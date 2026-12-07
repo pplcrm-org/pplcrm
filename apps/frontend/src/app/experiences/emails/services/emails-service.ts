@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { EmailStatus, JSend, jsend } from '../../../../../../../libs/common/src';
 
 import { HasRow } from '../../../../../../../libs/common/src/lib/emails';
-import { EmailDraftType, EmailType } from '../../../../../../../libs/common/src/lib/models';
+import { EmailType } from '../../../../../../../libs/common/src/lib/models';
 import { environment } from '../../../../environments/environment';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { TRPCService } from '../../../services/api/trpc-service';
@@ -72,7 +72,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   }
 
   public getDraft(id: string) {
-    return this.api.emails.getDraft.query(id) as Promise<EmailDraftType>;
+    return this.api.emails.getDraft.query(id);
   }
 
   public getEmailBody(id: string) {

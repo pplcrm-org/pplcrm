@@ -171,7 +171,7 @@ describe('CompanyForm', () => {
       notes: '',
     });
 
-    component['save']();
+    void component['save']();
     await new Promise((r) => setTimeout(r, 0));
 
     expect(mockCompaniesSvc.add).toHaveBeenCalledWith({
@@ -208,8 +208,8 @@ describe('CompanyForm', () => {
 
     // Two rapid clicks before the first add resolves: the loading gate stays invisible
     // for its first 300ms, so only the immediate `saving` guard can block the second.
-    component['save']();
-    component['save']();
+    void component['save']();
+    void component['save']();
 
     expect(mockCompaniesSvc.add).toHaveBeenCalledTimes(1);
 
@@ -231,7 +231,7 @@ describe('CompanyForm', () => {
 
     component['payload'].update((p) => ({ ...p, name: 'Acme Corp Updated' }));
 
-    component['save']();
+    void component['save']();
     await new Promise((r) => setTimeout(r, 0));
 
     expect(mockCompaniesSvc.update).toHaveBeenCalledWith('c-1', expect.objectContaining({ name: 'Acme Corp Updated' }));
@@ -250,7 +250,7 @@ describe('CompanyForm', () => {
     await fixture.whenStable();
 
     const done = vi.fn();
-    component['save'](done);
+    void component['save'](done);
     await new Promise((r) => setTimeout(r, 0));
 
     expect(done).toHaveBeenCalled();
@@ -264,7 +264,7 @@ describe('CompanyForm', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    component['save']();
+    void component['save']();
     await new Promise((r) => setTimeout(r, 0));
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith('Save exploded');

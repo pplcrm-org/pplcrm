@@ -1,40 +1,42 @@
 /* -----------------  apps/frontend/eslint.config.cjs  -------------- */
-/* Angular-specific rules + selector prefixes for the front-end app. */
+/* Angular-specific rules + selector prefixes for the frontend app. */
 
-const { FlatCompat } = require('@eslint/eslintrc');
-
-const compat = new FlatCompat({ baseDirectory: __dirname });
+const nx = require('@nx/eslint-plugin');
+const angular = require('angular-eslint');
 
 module.exports = [
-  /* Angular + inline-template processing for TS files */
-  ...compat
-    .config({
-      extends: ['plugin:@nx/angular', 'plugin:@angular-eslint/template/process-inline-templates'],
-    })
-    .map((cfg) => ({
-      ...cfg,
-      files: ['**/*.ts'],
-      rules: {
-        '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'pc', style: 'camelCase' }],
-        '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'pc', style: 'kebab-case' }],
-      },
-    })),
+  /* Angular rules + inline-template processing for TS files */
+  ...nx.configs['flat/angular'],
+  {
+    files: ['**/*.ts'],
+    rules: {
+      '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'pc', style: 'camelCase' }],
+      '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'pc', style: 'kebab-case' }],
+      /* Enabled by the angular-eslint 22 presets but never enforced under the old FlatCompat
+       * setup (lint was clean before the upgrade). Warn until the existing hits are cleaned up. */
+      '@angular-eslint/no-input-rename': 'warn',
+      '@angular-eslint/no-output-native': 'warn',
+    },
+  },
 
   /* Stand-alone HTML templates */
-  ...compat
-    .config({
-      extends: [
-        'plugin:@nx/angular-template',
-        'plugin:@angular-eslint/template/recommended',
-        'plugin:@angular-eslint/template/accessibility',
-      ],
-    })
-    .map((cfg) => ({
-      ...cfg,
-      files: ['**/*.html'],
-      rules: {
-        '@angular-eslint/template/no-negated-async': 'error',
-        '@angular-eslint/template/i18n': 'off',
-      },
-    })),
+  ...nx.configs['flat/angular-template'],
+  ...angular.configs.templateAccessibility.map((cfg) => ({ ...cfg, files: ['**/*.html'] })),
+  {
+    files: ['**/*.html'],
+    rules: {
+      '@angular-eslint/template/no-negated-async': 'error',
+      '@angular-eslint/template/i18n': 'off',
+      /* Accessibility/template rules the angular-eslint 22 presets now actually enforce; they were
+       * configured before but never fired under the old FlatCompat setup. Warn until the existing
+       * hits are cleaned up, then raise back to error. */
+      '@angular-eslint/template/alt-text': 'warn',
+      '@angular-eslint/template/click-events-have-key-events': 'warn',
+      '@angular-eslint/template/eqeqeq': 'warn',
+      '@angular-eslint/template/interactive-supports-focus': 'warn',
+      '@angular-eslint/template/label-has-associated-control': 'warn',
+      '@angular-eslint/template/mouse-events-have-key-events': 'warn',
+      '@angular-eslint/template/no-autofocus': 'warn',
+    },
+  },
 ];

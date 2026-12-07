@@ -235,8 +235,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       if (user_id && user_id !== actor_id) {
         try {
           const email = (await this.getRepo().getOneBy('id', { tenant_id, value: id })) as
-            | Selectable<Models['emails']>
-            | undefined;
+            Selectable<Models['emails']> | undefined;
           if (email) {
             const subject = email.subject || '(No Subject)';
             const assignee = await this.getRepo()
@@ -469,12 +468,26 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
-  public async getDraft(tenant_id: string, user_id: string, value: string, role: string | null | undefined) {
+  public async getDraft(
+    tenant_id: string,
+    user_id: string,
+    value: string,
+    role: string | null | undefined,
+  ): Promise<EmailDraftType> {
     await this.assertInboxCampaignScope(tenant_id, user_id, role, value);
     try {
-      const draft = await this.draftsRepo.getOneBy('id', { tenant_id, value });
+      const draft = await this.draftsRepo.getByIdForTenant(tenant_id, value);
       if (!draft) throw new NotFoundError('Draft not found');
-      return draft;
+      return {
+        id: draft.id,
+        to_list: jsonStringArray(draft.to_list),
+        cc_list: jsonStringArray(draft.cc_list),
+        bcc_list: jsonStringArray(draft.bcc_list),
+        subject: draft.subject ?? undefined,
+        body_html: draft.body_html ?? undefined,
+        body_delta: draft.body_delta ?? undefined,
+        updated_at: draft.updated_at,
+      };
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new InternalError('Failed to fetch draft', undefined, { cause: err });
@@ -485,8 +498,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await this.assertInboxCampaignScope(tenant_id, user_id, role, value);
     try {
       const email = (await this.bodiesRepo.getOneBy('email_id', { tenant_id, value })) as
-        | Selectable<Models['email_bodies']>
-        | undefined;
+        Selectable<Models['email_bodies']> | undefined;
       if (email) {
         // The HTML may live in blob storage rather than on the row; getBodyHtml resolves either.
         const html = await this.bodiesRepo.getBodyHtml(tenant_id, value);
@@ -816,4 +828,9 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       throw new InternalError('Failed to set email read status', undefined, { cause: err });
     }
   }
+}
+
+/** The recipient lists are jsonb columns; keep only the string entries the draft contract promises. */
+function jsonStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }

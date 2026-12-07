@@ -84,12 +84,12 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .leftJoin('persons as p_sender', (join) =>
         join
           .onRef('p_sender.tenant_id', '=', 'emails.tenant_id')
-          .on(sql`lower(p_sender.email) = lower(emails.from_email)`),
+          .on(sql<boolean>`lower(p_sender.email) = lower(emails.from_email)`),
       )
       .leftJoin('persons as p_sender2', (join) =>
         join
           .onRef('p_sender2.tenant_id', '=', 'emails.tenant_id')
-          .on(sql`lower(p_sender2.email2) = lower(emails.from_email)`),
+          .on(sql<boolean>`lower(p_sender2.email2) = lower(emails.from_email)`),
       )
       // `date_sent` now comes from selectAll('emails') — it is denormalized onto the row and kept
       // in step with the header, so selecting eh.date_sent as well would duplicate the alias.

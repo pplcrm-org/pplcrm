@@ -16,6 +16,11 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
     return Number(res?.count ?? 0);
   }
 
+  /** One draft by id, tenant-scoped, with the row's real column types (the generic getOneBy infers `{}`). */
+  public getByIdForTenant(tenant_id: string, id: string) {
+    return this.getSelect().selectAll().where('tenant_id', '=', tenant_id).where('id', '=', id).executeTakeFirst();
+  }
+
   public listByUser(tenant_id: string, campaign_id: string, user_id: string, limit?: number, offset?: number) {
     let q = this.getSelect()
       .selectAll()
