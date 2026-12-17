@@ -91,6 +91,9 @@
         "development": {
           "buildTarget": "frontend:build:development"
         }
+      },
+      "readyWhen": {
+        "signal": true
       }
     },
     "test": {
@@ -109,10 +112,9 @@
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
       "options": {
-        "lintFilePatterns": ["apps/frontend/**/*.ts", "apps/frontend/**/*.html"]
+        "command": "eslint",
+        "args": ["'apps/frontend/**/*.ts'", "'apps/frontend/**/*.html'", "--no-error-on-unmatched-pattern"]
       }
     }
   }

@@ -427,7 +427,7 @@ export async function purgeUnreferencedFiles(
   fileIds: readonly string[],
 ): Promise<void> {
   for (const fileId of fileIds) {
-    let storageKey: string | null = null;
+    let storageKey: string | null;
 
     try {
       storageKey = await db

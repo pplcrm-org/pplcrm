@@ -129,7 +129,10 @@ npx nx lint backend
 npx eslint --config apps/backend/eslint.config.cjs <path-to-a-modules-file>.ts
 ```
 
-If you "test" your query with bare `npx eslint file.ts`, you get a false all-clear.
+Since ESLint 10 (2026-12), bare `npx eslint file.ts` on a backend file uses the nearest config
+(`apps/backend/eslint.config.cjs`) and so does run the rule. But `npx eslint -c eslint.config.cjs
+file.ts` — the pre-commit hook's form — forces the root config and leaves the rule silent: that
+is a false all-clear. The hook covers this with its separate `nx lint backend` step.
 
 ## What trips it
 

@@ -20,7 +20,7 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
     // a short-lived token scoped to this one file (avatar <img> URLs).
     // Session JWTs in the query string are deliberately not accepted — URLs
     // leak into browser history, proxies, and logs.
-    let tenantId: string | null = null;
+    let tenantId: string | null;
     if (req.query.st) {
       // Short-lived token scoped to this one file (avatar <img> URLs).
       try {

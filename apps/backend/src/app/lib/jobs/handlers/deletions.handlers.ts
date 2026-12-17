@@ -231,7 +231,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
 
     // Capture owner emails before deletion — the whole tenant (background_jobs included) is wiped
     // inside the transaction, so read this first.
-    let ownerUsers: { email: string | null; first_name: string | null }[] = [];
+    let ownerUsers: { email: string | null; first_name: string | null }[];
     try {
       ownerUsers = await db
         .selectFrom('authusers')

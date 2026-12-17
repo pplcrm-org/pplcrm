@@ -778,7 +778,7 @@ export class BillingController {
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       logger.error(`Webhook signature verification failed: ${errMsg}`);
-      throw new Error(`Webhook Error: ${errMsg}`);
+      throw new Error(`Webhook Error: ${errMsg}`, { cause: err });
     }
 
     logger.info(`Persisting webhook event: ${event.id} (${event.type})`);

@@ -94,7 +94,7 @@ jobs:
           fi
           printf 'Linting %d changed file(s):\n' "${#files[@]}"
           printf '  %s\n' "${files[@]}"
-          npx eslint "${files[@]}" --report-unused-disable-directives-severity=off
+          npx eslint -c eslint.config.cjs "${files[@]}" --report-unused-disable-directives-severity=off
 
   test:
     runs-on: ubuntu-latest

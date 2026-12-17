@@ -411,7 +411,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
     // Map payload key aliases helper
     const getPayloadValue = (key: string): string => {
-      let value = '';
+      let value: string;
       if (key === 'first_name') value = payload['first_name'] || payload['firstName'] || '';
       else if (key === 'last_name') value = payload['last_name'] || payload['lastName'] || '';
       else if (key === 'full_name' || key === 'name') value = payload['full_name'] || payload['name'] || '';
@@ -1371,8 +1371,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   /** Hard delete is only allowed for a zero-response draft; everything else must be archived. */
   public async deleteForm(id: string, auth: IAuthKeyPayload) {
     const existing = (await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id })) as
-      | { status?: string }
-      | undefined;
+      { status?: string } | undefined;
     if (!existing) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Form not found.' });
     }

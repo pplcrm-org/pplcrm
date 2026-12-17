@@ -94,10 +94,9 @@
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
       "options": {
-        "lintFilePatterns": ["apps/backend/**/*.ts"]
+        "command": "eslint",
+        "args": ["'apps/backend/**/*.ts'", "--no-error-on-unmatched-pattern"]
       }
     }
   }

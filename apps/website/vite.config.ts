@@ -1,14 +1,15 @@
 /// <reference types='vitest' />
 import { defineConfig } from 'vite';
 import angular from '@analogjs/vite-plugin-angular';
+import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 export default defineConfig(() => ({
-  root: __dirname,
+  root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/website',
   resolve: {
     tsconfigPaths: true,
     alias: {
-      'apps/website/src': __dirname + '/src',
+      'apps/website/src': import.meta.dirname + '/src',
     },
   },
   server: {
@@ -16,7 +17,7 @@ export default defineConfig(() => ({
       ignored: ['**/node_modules/**', '**/.angular/**'],
     },
   },
-  plugins: [angular()],
+  plugins: [angular(), nxReadySignal()],
   test: {
     name: 'website',
     watch: false,

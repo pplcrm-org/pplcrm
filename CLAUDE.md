@@ -39,7 +39,7 @@ Builds, tests, linters, formatters and type checks are run to learn one bit of i
 ```bash
 tools/quiet.sh npx nx build frontend
 tools/quiet.sh npx prettier --write file-a.ts file-b.ts
-tools/quiet.sh npx eslint file-a.ts --report-unused-disable-directives-severity=off
+tools/quiet.sh npx eslint -c eslint.config.cjs file-a.ts --report-unused-disable-directives-severity=off
 ```
 
 Passing prints one line (`nx build frontend: success`). Failing prints one line plus the last 40 lines of the captured log, which is where the actual error is, and exits with the wrapped command's own status. Never paste a successful build or test log into a response — say "frontend build: success" and move on.
@@ -230,7 +230,7 @@ Before committing, run both of these on the files you changed — **neither one 
 
 ```bash
 npx prettier --write .
-npx eslint <changed-files> --report-unused-disable-directives-severity=off   # what the pre-commit hook runs
+npx eslint -c eslint.config.cjs <changed-files> --report-unused-disable-directives-severity=off   # what the pre-commit hook runs
 npx nx lint <project>                                                       # project-specific rules
 npx nx build frontend && npx nx build backend
 npx nx test frontend && npx nx test backend

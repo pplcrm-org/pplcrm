@@ -131,7 +131,7 @@ spread the root config, verification table) is owned by `pplcrm-quality-gate` â€
 **Practical rule:** before committing a spec, run the hook's actual command on it, not `nx lint`:
 
 ```bash
-npx eslint <your-spec>.spec.ts --report-unused-disable-directives-severity=off
+npx eslint -c eslint.config.cjs <your-spec>.spec.ts --report-unused-disable-directives-severity=off
 ```
 
 If that exits 0, the pre-commit hook will pass. Green `nx lint` alone does not guarantee it.

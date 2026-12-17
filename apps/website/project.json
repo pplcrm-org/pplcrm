@@ -118,6 +118,9 @@
         "development": {
           "buildTarget": "website:build:development"
         }
+      },
+      "readyWhen": {
+        "signal": true
       }
     },
     "test": {
@@ -130,10 +133,9 @@
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
       "options": {
-        "lintFilePatterns": ["apps/website/**/*.ts", "apps/website/**/*.html"]
+        "command": "eslint",
+        "args": ["'apps/website/**/*.ts'", "'apps/website/**/*.html'", "--no-error-on-unmatched-pattern"]
       }
     }
   }

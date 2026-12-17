@@ -1,6 +1,7 @@
 /// <reference types='vitest' />
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
+import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 // Local/dev DB credentials come from a gitignored `.env.test` file at the repo root
 // (DB_USER, DB_NAME, DB_PASSWORD, DB_PORT, DB_HOST, DB_SSL, JWT_SECRET, SHARED_SECRET —
@@ -11,7 +12,7 @@ import { defineConfig } from 'vite';
 // `loadEnvFile` throws. @nx/vite evaluates every vite config to infer targets, so a throw
 // escaping this file fails the whole Nx project graph — taking down unrelated targets
 // like `nx build frontend` with no diagnostic. See the pplcrm-quality-gate skill.
-const envTestPath = resolve(__dirname, '../../.env.test');
+const envTestPath = resolve(import.meta.dirname, '../../.env.test');
 try {
   process.loadEnvFile(envTestPath);
 } catch {
@@ -19,12 +20,12 @@ try {
 }
 
 export default defineConfig(() => ({
-  root: __dirname,
+  root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/backend',
   resolve: {
     tsconfigPaths: true,
   },
-  plugins: [],
+  plugins: [nxReadySignal()],
   test: {
     name: 'backend',
     watch: false,

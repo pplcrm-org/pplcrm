@@ -14,9 +14,6 @@
         "cwd": "libs/uxcommon",
         "command": "vitest run"
       }
-    },
-    "lint": {
-      "executor": "@nx/eslint:lint"
     }
   }
 }

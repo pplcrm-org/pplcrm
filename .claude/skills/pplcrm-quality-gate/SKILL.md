@@ -9,35 +9,36 @@ description: "Why `nx lint` passing does NOT mean the pre-commit hook will pass,
 
 **`nx lint <project>` and the pre-commit hook enforce DIFFERENT rules. A green `nx lint` does not mean the hook will pass.** This is not a caching or stale-file problem — the two commands load different ESLint config files.
 
-- The pre-commit hook's **first** step (`.husky/pre-commit` → `npx lint-staged`) runs plain `eslint` from the **repo root**, so ESLint loads the **root** `eslint.config.cjs`. That file declares the type-aware rules:
+- The pre-commit hook's **first** step (`.husky/pre-commit` → `npx lint-staged`) runs `eslint -c eslint.config.cjs`, which forces the **root** `eslint.config.cjs` for every file. The `-c` is required since ESLint 10 (2026-12): without it ESLint uses the config file **nearest each linted file**, so a frontend, companion or uxcommon file would get its project config and the promise rules below would silently stop applying. The CI changed-files step in `.github/workflows/verify.yml` passes the same `-c`. The root config declares the type-aware rules:
   ```
   '@typescript-eslint/no-floating-promises': 'error',
   '@typescript-eslint/no-misused-promises': 'error',
   ```
-- `nx lint <project>` runs the `@nx/eslint:lint` executor, which loads the **project-local** config (e.g. `apps/frontend/eslint.config.cjs`). Whether that enforces the root's promise rules depends on whether the project config spreads the root config in — and the four projects are split:
+- `nx lint <project>` runs `eslint '<project>/**/*.ts' ...` (an inferred `@nx/eslint/plugin` target since Nx 24; the patterns and the `command: "eslint"` override live in each `project.json`, and the globs must stay single-quoted or the shell expands `**` one directory deep). ESLint 10 then loads the **project-local** config (e.g. `apps/frontend/eslint.config.cjs`). Whether that enforces the root's promise rules depends on whether the project config spreads the root config in — and the four projects are split:
   - **backend** and **common**: their configs spread in the root config (`...require('../../eslint.config.cjs')`), so `nx lint backend` / `nx lint common` enforce the promise rules **and** their own project rules. For these two, `nx lint` is a superset of the hook.
   - **frontend** and **uxcommon**: their configs do **not** spread the root, so under `nx lint frontend` / `nx lint uxcommon`, `no-floating-promises` and `no-misused-promises` are **not enforced at all**. This is where the gap still lives. (They aren't merged yet because each has pre-existing violations that would surface: frontend trips `@angular-eslint/no-output-native` in `multiselect-filter.ts`/`singleselect-filter.ts`, uxcommon trips `@angular-eslint/prefer-inject` in several files. Fixing those and spreading the root config there too is the intended follow-up.)
 - The hook's **second** step (added 2026-07-30) runs `npx nx lint backend` when — and only when — the staged set contains a file matching `^apps/backend/src/.*\.ts$`. Rationale: `local/no-unscoped-db-query` lives only in `apps/backend/eslint.config.cjs`, so before this step a Kysely query missing its `.where('tenant_id', ...)` filter could reach a commit with nothing objecting. ~25s uncached, near-instant on an Nx cache hit. Frontend is deliberately **not** gated this way — its project config carries no security rule worth 25s on every commit.
 
 Verified with a throwaway file containing one floating promise:
 
-| Command                                                           | Result                                           |
-| ----------------------------------------------------------------- | ------------------------------------------------ |
-| `npx eslint <file>` (root config, = hook path)                    | **error** `no-floating-promises`                 |
-| `npx nx lint frontend` on the same file under `apps/frontend/src` | did **not** report it                            |
-| `npx nx lint backend` on the same file under `apps/backend/src`   | **error** — backend now composes the root config |
+| Command                                                           | Result                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------- |
+| `npx eslint -c eslint.config.cjs <file>` (root config, = hook)    | **error** `no-floating-promises`                  |
+| `npx eslint <file>` without `-c` (ESLint 10: nearest config)      | did **not** report it for an `apps/frontend` file |
+| `npx nx lint frontend` on the same file under `apps/frontend/src` | did **not** report it                             |
+| `npx nx lint backend` on the same file under `apps/backend/src`   | **error** — backend now composes the root config  |
 
 ## Verify the way the hook does (authoritative)
 
 Run plain ESLint from the repo root on exactly the files you changed, with the same flag lint-staged uses (see `lint-staged` in the root `package.json`):
 
 ```bash
-npx eslint <changed-file-1> <changed-file-2> --report-unused-disable-directives-severity=off
+npx eslint -c eslint.config.cjs <changed-file-1> <changed-file-2> --report-unused-disable-directives-severity=off
 ```
 
 If that exits 0, the pre-commit hook's `*.{ts,html}` step will pass. If you touched anything under `apps/backend/src`, also run `npx nx lint backend` — the hook now runs it for you, so a failure there rejects the commit rather than surfacing later. The full CLAUDE.md pipeline (`prettier --write .`, `nx lint frontend`, builds, tests) is still required before a PR; the hook covers formatting, the promise rules, and backend tenant-scoping, but not `nx lint frontend`, the builds, or the test suites.
 
-Run every command on this page through `tools/quiet.sh`, as CLAUDE.md §0a requires — `tools/quiet.sh npx eslint <files> --report-unused-disable-directives-severity=off`. It prints one labelled success/failure line and shows the last 40 lines of output only on failure. Do **not** hand-write a `>"$TMPDIR/x.log" 2>&1 && echo ... || { ...; }` suffix instead: that form prompts for permission on every run, because the `$TMPDIR` expansion, the `&&`/`||` segments and the `{ ...; }` group defeat the `Bash(npx eslint*)`-style prefix rules. Spell the helper exactly `tools/quiet.sh`, which is what the allow rule and the `sandbox.excludedCommands` entries in `.claude/settings.json` match.
+Run every command on this page through `tools/quiet.sh`, as CLAUDE.md §0a requires — `tools/quiet.sh npx eslint -c eslint.config.cjs <files> --report-unused-disable-directives-severity=off`. It prints one labelled success/failure line and shows the last 40 lines of output only on failure. Do **not** hand-write a `>"$TMPDIR/x.log" 2>&1 && echo ... || { ...; }` suffix instead: that form prompts for permission on every run, because the `$TMPDIR` expansion, the `&&`/`||` segments and the `{ ...; }` group defeat the `Bash(npx eslint*)`-style prefix rules. Spell the helper exactly `tools/quiet.sh`, which is what the allow rule and the `sandbox.excludedCommands` entries in `.claude/settings.json` match.
 
 ## Claude Code hooks (editor-side, `.claude/settings.json`)
 

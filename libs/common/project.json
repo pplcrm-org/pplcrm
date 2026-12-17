@@ -3,6 +3,7 @@
   "$schema": "../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/common/src",
   "projectType": "library",
+  "tags": [],
   "targets": {
     "generate-context": {
       "executor": "nx:run-commands",
@@ -11,10 +12,9 @@
       }
     },
     "lint": {
-      "executor": "@nx/eslint:lint",
-      "outputs": ["{options.outputFile}"],
       "options": {
-        "lintFilePatterns": ["libs/common/**/*.ts"]
+        "command": "eslint",
+        "args": ["'libs/common/**/*.ts'", "--no-error-on-unmatched-pattern"]
       }
     },
     "test": {
@@ -26,6 +26,5 @@
         "command": "vitest run"
       }
     }
-  },
-  "tags": []
+  }
 }
