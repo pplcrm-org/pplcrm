@@ -1,51 +1,50 @@
 <pc-site-header variant="solid" />
-
-<!-- Hero -->
-<section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
-  <div class="mx-auto max-w-[760px] text-center">
-    <div class="eyebrow">FAQ</div>
-    <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">Fair questions.</h1>
-    <p class="mx-auto mt-3.5 max-w-[540px] text-[16px] leading-relaxed text-base-content/60">
-      Straight answers about the free demo, your data, the field apps and pricing. Something missing? Write to
-      <a class="font-semibold text-primary hover:text-secondary" [href]="mailto">hello&#64;pplcrm.com</a> and a human
-      replies.
-    </p>
-  </div>
-</section>
-
-<!-- Groups -->
-<div class="px-5 pb-6 pt-8 sm:px-8">
-  @for (group of groups; track group.label) {
-  <section class="mx-auto max-w-[760px] pb-2 pt-8 first:pt-2">
-    <div class="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">{{ group.label }}</div>
-    <div class="mt-2">
-      @for (item of group.items; track item.q; let last = $last) {
-      <div class="py-5" [class.border-b]="!last" [class.border-line]="!last">
-        <div class="text-[16px] font-semibold">{{ item.q }}</div>
-        <p class="mt-2 text-[14.5px] leading-[1.65] text-base-content/65">{{ item.a }}</p>
-      </div>
-      }
+<main>
+  <!-- Hero -->
+  <section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
+    <div class="mx-auto max-w-[760px] text-center">
+      <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">Frequently asked questions</h1>
+      <p class="mx-auto mt-3.5 max-w-[540px] text-[16px] leading-relaxed text-base-content/60">
+        <a class="font-semibold text-primary hover:text-secondary" routerLink="/pricing">Compare plans</a> or contact
+        <a class="font-semibold text-primary hover:text-secondary" [href]="mailto">hello&#64;pplcrm.com</a> for help
+        with your workspace.
+      </p>
     </div>
   </section>
-  }
-</div>
 
-<!-- CTA band -->
-<section class="bg-navy px-5 py-14 text-center sm:px-8">
-  <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
-    Still wondering? Try it on sample data.
-  </h2>
-  <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-    <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
-      Start free with sample data
-    </a>
-    <a
-      [href]="mailto"
-      class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
-    >
-      Book a 15-minute walkthrough
-    </a>
+  <!-- Groups -->
+  <div class="px-5 pb-6 pt-8 sm:px-8">
+    @for (group of groups; track group.label) {
+    <section class="mx-auto max-w-[760px] pb-2 pt-8 first:pt-2">
+      <h2 class="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">{{ group.label }}</h2>
+      <div class="mt-2">
+        @for (item of group.items; track item.q; let last = $last) {
+        <div class="py-5" [class.border-b]="!last" [class.border-line]="!last">
+          <h3 class="text-[16px] font-semibold">{{ item.q }}</h3>
+          <p class="mt-2 text-[14.5px] leading-[1.65] text-base-content/65">{{ item.a }}</p>
+        </div>
+        }
+      </div>
+    </section>
+    }
   </div>
-</section>
 
+  <!-- CTA band -->
+  <section class="bg-navy px-5 py-14 text-center sm:px-8">
+    <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
+      Explore a sample workspace
+    </h2>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
+      <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
+        Get started for free
+      </a>
+      <a
+        [href]="mailto"
+        class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
+      >
+        Request a walkthrough
+      </a>
+    </div>
+  </section>
+</main>
 <pc-site-footer />

@@ -178,9 +178,9 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see.',
-          '**Modules**: what kind of organization this is — **Constituency office**, **Political campaign**, **Non-profit**, or **Church** — and which optional modules (Canvassing, Deliveries, Donations, Approvals) are available. Most appear in the sidebar; Deliveries shows up as the Requests tab on the Canvassing page. The organization type only picks the wording and the starting set: a constituency office starts without **Donations**, because a publicly funded office does not fundraise — the campaign or riding association behind it does, on separate books. A module that is off — whether the organization type left it off or you switched it off yourself — stays in the sidebar, dimmed, so you can see it exists; clicking it points you back here. Turn any module on here and it lights up immediately. Turning one off never deletes anything, and never blocks a link you already have. Whichever type you pick is shown at the top of your avatar menu, so you can always tell which one a workspace is on; administrators can click it to come straight back here.',
-          '**Campaigns**: your permanent office context and any election campaigns — create and archive them, set which office each one is running for, switch which one you (as an admin) are working in, and read how user assignment works. This section appears for organizations that run elections (a constituency office or a campaign). See [Campaigns and contexts](/help/campaigns-contexts) and [What office a campaign is running for](/help/campaign-jurisdictions).',
-          '**Boundaries**: the electoral maps your households are matched against — wards, ridings, districts, precincts. Import the names from a CSV, upload a published GeoJSON file, or draw the areas yourself over your own household pins. Adding or changing a map never calls a paid service. See [Boundary maps](/help/district-boundaries).',
+          '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
+          '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
+          '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
           '**Teams & access**: default role for invitations and the MFA requirement.',
           '**Data & duplicates**: maintenance for the address matching behind duplicate detection. Recomputing address fingerprints is worth doing if your addresses were imported oddly and duplicates are being missed; it is available once a month.',
           '**Communications**: default from-name and from-address (only an address on a domain you have verified, or your workspace’s own pplCRM address), reply-to, the newsletter footer disclaimer, and double opt-in for web-form subscribers.',
@@ -192,26 +192,26 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
-          '**Account**: pause your organization account, or permanently delete it and all its data.',
+          '**Account** lets you pause your organization account or request deletion. Export the records you need first.',
         ],
       },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
       {
         kind: 'p',
-        text: 'pplCRM has three feature tiers: **Free**, **Grassroots**, and **Movement**. Which tier you are on decides which features you have. Within a paid tier, the price scales smoothly with your emailable-subscriber count instead of jumping between price points, so growing your list never means a sudden shock to the bill.',
+        text: 'Choose Free, Grassroots or Movement for the features you need. All plans include unlimited contacts and households. Paid subscriptions are billed in **USD** by subscriber bracket.',
       },
       {
         kind: 'list',
         items: [
-          '**Free**: $0 forever. Up to 1,000 emailable subscribers, 2,000 emails a month, 2 staff seats, and 1 GB of storage. Includes the people CRM and newsletters. No shared inbox and no companion volunteers.',
-          '**Grassroots**: starts at $29 a month for up to 1,000 emailable subscribers, then rises in steps as your list grows, up to $359 a month at its 100,000-subscriber ceiling. Adds the shared inbox (Gmail and Microsoft mailbox sync), web forms, donations, automations, lists, volunteer management (teams and events), and API access with 300+ integrations.',
-          '**Movement**: starts at $55 a month for up to 1,000 emailable subscribers, then rises in steps up to $665 a month at its 200,000-subscriber ceiling. Adds the canvassing and deliveries companion apps with unlimited companion volunteers: turf cutting, walk lists and routes, field reports, yard signs, and route optimization, plus priority support.',
+          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox and mobile field tools require a paid plan.',
+          '**Grassroots** adds shared inboxes, forms, donations, automations, lists, volunteer teams, events and API access.',
+          '**Movement** adds unlimited staff and companion volunteers, canvassing, delivery outings, address lookups and field reporting.',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
       {
         kind: 'p',
-        text: 'Every plan meters **emailable subscribers**, not total contacts. Your whole voter or canvassing universe stays free to store; you only pay for the people you can actually email.',
+        text: 'The [Billing](/workspace/billing) page shows current prices and limits for subscribers, sending volume, staff and storage.',
       },
       {
         kind: 'p',
@@ -228,12 +228,12 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'When your emailable-subscriber count crosses into a higher price bracket, every admin and owner is notified, the subscription moves to the new bracket, and the prorated difference for the remainder of your current billing period is charged right away — on **either** interval. Growth never interrupts sending, and your monthly email allowance rises with the new bracket the moment it applies. If your list shrinks back below a bracket, the lower price reconciles at the next renewal rather than refunding the current period. If a payment fails, newsletter sending goes on hold until the payment method is updated on the [Billing](/workspace/billing) page — everything else keeps working.',
+        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal. If payment fails, newsletter sending goes on hold. Update your payment method in [Billing](/workspace/billing).',
       },
       { kind: 'h2', id: 'cancel-downgrade', text: 'Canceling a paid plan (moving to Free)' },
       {
         kind: 'p',
-        text: 'To cancel, use **Downgrade to Free** on the [Billing](/workspace/billing) page — the button appears both next to your current plan and on the Free plan card, and both start the same thing. It first shows exactly what will change in your workspace, then schedules the cancellation for the end of the period you have already paid for — and you can **Resume subscription** any time before that date. When the downgrade lands, Grassroots and Movement features turn off: published forms stop accepting submissions, API keys stop working, automations stop processing, and the shared inbox locks. If your workspace has more than **1,000 emailable subscribers**, newsletter sending is blocked until the list is reduced to the Free limit or you upgrade again. Your contacts and other data are never deleted, with one exception: email synced from a connected mailbox is permanently deleted **30 days** after the downgrade, and re-subscribing later cannot restore it — the workspace owner gets an email spelling out all of this, with the exact deletion date, when the downgrade takes effect.',
+        text: 'To cancel, use **Downgrade to Free** on the [Billing](/workspace/billing) page — the button appears both next to your current plan and on the Free plan card, and both start the same thing. It first shows exactly what will change in your workspace, then schedules the cancellation for the end of the period you have already paid for — and you can **Resume subscription** any time before that date. When the downgrade lands, Grassroots and Movement features turn off: published forms stop accepting submissions, API keys stop working, automations stop processing, and the shared inbox locks. If your workspace has more than **1,000 emailable subscribers**, newsletter sending is blocked until the list is reduced to the Free limit or you upgrade again. You keep your contacts. Synced mailbox messages are scheduled for deletion **30 days** after the downgrade. Once purged, they cannot be restored by upgrading.',
       },
       {
         kind: 'callout',
@@ -279,12 +279,12 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Canvassing turfs and delivery outings reach volunteers as personal links: no account, nothing to install. To keep a forwarded or leaked link from exposing voter data, opening one takes two steps: the volunteer verifies a one-time code sent to the email or mobile on their person record, and a first-time volunteer waits for an admin to approve them. Approval happens once per volunteer, not per link. After that, every current and future assignment just works.',
+        text: 'Volunteers open a personal link in their browser. They verify their email address or mobile number with a one-time code. First-time volunteers also need administrator approval. Review turf access before approving.',
       },
       { kind: 'h2', id: 'approve', text: 'Approving a volunteer' },
       {
         kind: 'p',
-        text: 'When someone verifies for the first time, every admin gets an email, an in-app notification in the bell menu, and a badge on [Volunteer access](/volunteer-access) in the Admin section. Opening the notification takes you straight there. Each row shows the volunteer, their contact on file, and a status chip: **Invited** (link sent, not yet verified), **Awaiting approval**, **Approved**, or **Revoked**. Click **Approve** and their open Companion page unlocks by itself within seconds. They never re-enter a code, and the sidebar badge drops as you approve. Someone you did not expect — a stranger who scanned a QR code on a poster — can be turned away with **Decline** on the same row, which stops their link and clears them off the waiting list. Declining is not permanent: approve them later if you change your mind.',
+        text: 'When someone verifies for the first time, every admin gets an email, an in-app notification in the bell menu, and a badge on [Volunteer access](/volunteer-access) in the Admin section. Opening the notification takes you straight there. Each row shows the volunteer, their contact on file, and a status chip: **Invited** (link sent, not yet verified), **Awaiting approval**, **Approved**, or **Revoked**. Click **Approve** and their open Companion page unlocks by itself within seconds. New devices can require another code. Someone you did not expect — a stranger who scanned a QR code on a poster — can be turned away with **Decline** on the same row, which stops their link and clears them off the waiting list. Declining is not permanent: approve them later if you change your mind.',
       },
       {
         kind: 'p',
@@ -293,16 +293,16 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'turf-access', text: 'How much a volunteer can pick for themselves' },
       {
         kind: 'p',
-        text: 'The **Turf access** column on an approved row decides whether that volunteer chooses their own [turfs](/canvassing) or only walks the ones you hand them. **Workspace default** follows the setting in Workspace → Companion apps. **Any turf in campaign** lets them open the turf picker in the Canvass Companion and start on any turf that isn’t retired — including one somebody else is already walking, which is how a group splits a turf. **Only assigned turfs** pins them to what you place them on. Changing it takes effect on their next tap; nothing needs resending.',
+        text: '**Turf access** overrides Workspace → Companion apps for one approved volunteer. **Workspace default** inherits the workspace policy, which initially allows roaming. **Any turf in campaign** permits self-assignment to eligible turfs. **Only assigned turfs** restricts the volunteer to assignments.',
       },
       {
         kind: 'p',
-        text: 'A volunteer you’ve never placed on a turf can still pick one, as long as they may roam. They see the turfs of every campaign that isn’t archived, unless they joined by scanning a QR code for one campaign, in which case they see that campaign’s turfs. Once they’re on a turf, roaming keeps them inside the campaigns they’re actually working.',
+        text: 'A roaming volunteer without an assignment can browse unretired turfs in **all active campaigns** unless their join code identifies an active campaign. Once assigned, they can browse turfs in the campaigns they work in.',
       },
       { kind: 'h2', id: 'revoke', text: 'Revoking access' },
       {
         kind: 'p',
-        text: '**Revoke** signs the volunteer out of every phone they ever verified, effective on their next request, and dead-ends their links. Use it when someone leaves the campaign or a phone is lost. You can approve them again later. They’ll verify a fresh code first. Every approval and revocation is recorded in the [activity log](/activity).',
+        text: 'Use **Revoke** if a volunteer leaves or loses a phone. Their verified devices lose server access on the next request. Revocation cannot remotely erase offline results. Reapproval requires a fresh code. Review changes in the [activity log](/activity).',
       },
       {
         kind: 'callout',
@@ -357,7 +357,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     category: 'admin',
     title: 'Campaigns and contexts',
     summary:
-      'One shared contact list, separate campaign workspaces: how the office and election campaigns coexist without mixing supporter data.',
+      'How campaign contexts affect access and why constituency work and election campaigns need separate workspaces.',
     keywords: [
       'campaigns',
       'campaign',
@@ -378,27 +378,27 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Your workspace always has one permanent **office** context, the constituency office’s day-to-day home. When an election comes, an administrator creates an **election campaign** alongside it under [Workspace → Campaigns](/workspace/campaigns). People, households, and companies are shared across every context: one contact list, no duplicates. What stays separate per campaign is what you learn and are permitted to do in it: supporter data, email consent, and outreach.',
+        text: '**Use separate workspaces for constituency service and partisan campaigns.** Do not use constituency records, correspondence or newsletter permissions for election outreach. A campaign context inside a workspace shares people, households and companies with other contexts. Changing context or organization type does not isolate these records.',
       },
-      { kind: 'h2', id: 'office', text: 'Each campaign declares what it is running for' },
+      { kind: 'h2', id: 'office', text: 'Setting up a campaign' },
       {
         kind: 'p',
-        text: 'A campaign also records the office it is contesting: the country, the level of government, the province or state, and the seat. That is what makes the app say **riding** to an Ottawa campaign, **constituency** to an Alberta one, **ward** to a Toronto councillor and **congressional district** to an Ohio campaign — on the same screens, without anybody configuring wording. It also decides which boundary maps your households are matched against. Two campaigns in one workspace can be at completely different levels, and a household holds the areas for both at once. See [What office a campaign is running for](/help/campaign-jurisdictions).',
+        text: 'Every workspace has a permanent context called **office**. In a dedicated campaign workspace, an administrator can create election contexts under [Workspace → Campaigns](/workspace/campaigns). The jurisdiction sets electoral labels and determines which maps apply. See [Campaign jurisdictions](/help/campaign-jurisdictions).',
       },
       { kind: 'h2', id: 'assignment', text: 'Who works in which campaign' },
       {
         kind: 'p',
-        text: 'Campaign membership is an admin decision, not a personal choice. **Editors and Viewers belong to exactly one campaign**: the one an admin assigned them to on the [Users](/users) page or in the invite dialog (unassigned members work in the office). Everything they see and do — newsletters, forms, donations, canvassing, the inbox — stays inside that campaign, and their [Profile](/profile) shows which campaign they are part of. **Admins and owners can work in every campaign**: they pick the context they are currently working in from [Workspace → Campaigns](/workspace/campaigns) (**Work in this campaign**), and that choice is theirs alone and follows them across devices.',
+        text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
       },
       { kind: 'h2', id: 'separate', text: 'What is separate per campaign' },
       {
         kind: 'list',
         items: [
-          '**Support level**: Strong, Leaning, Neutral, Leaning against, Against, Undecided; “Unknown” simply means never asked. Someone can back your office work and oppose the campaign, or vice versa.',
-          '**Voting status**: Will vote, Voted (advance or election day), Not voting, Ineligible. Once someone has voted in advance they drop out of later call and knock lists.',
-          '**Email consent**: subscribing to the office newsletter is not consent for campaign email, and unsubscribing from one never touches the other. A hard bounce or spam complaint suppresses the address everywhere, and **do-not-contact** on a person overrides every context.',
-          '**Newsletters, donations, forms, lists, events, canvassing turfs, and deliveries**: each belongs to the context it was created in, so campaign funds and office funds never mix.',
-          '**The Inbox and its email connection**: each campaign connects its own Office 365 or Gmail account and has its own Inbox. Switching context switches both the connected mailbox and the mail you see; connecting an account under one campaign never affects another. See [The shared inbox](/help/inbox).',
+          '**Support level** records a voter’s position for this election.',
+          '**Voting status** records voting intentions, advance or election day votes, or ineligibility.',
+          '**Email consent** is specific to its purpose. Check permission for each campaign. A hard bounce, spam complaint or do-not-contact flag can suppress messages across the workspace.',
+          '**Outreach and fundraising** records include campaign-specific newsletters, donations, forms, events and field assignments. Campaign contexts do not provide separate billing accounts.',
+          '**Inbox** connections are campaign-specific. Check the active context before connecting Gmail or Microsoft mail. See [The shared inbox](/help/inbox).',
         ],
       },
       { kind: 'h2', id: 'lifecycle', text: 'Campaign lifecycle' },
@@ -406,22 +406,22 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Create** a campaign before the race, with a start date and election day.',
-          '**Carry over** support levels from the office or a previous campaign as a starting assumption. Email subscriptions copy only behind an explicit confirmation. Consent judgment stays with you. Voting status never carries over.',
-          '**Work** in it during the campaign. Data recorded there never bleeds into the office.',
-          '**Archive** it after the race: everything stays viewable as read-only history, users assigned to it move back to the office context, and you can unarchive if late data needs to be entered.',
+          '**Carry over** can copy support levels and, with explicit confirmation, subscriptions between contexts. It excludes voting status. Verify permission for each use. Never transfer constituency data to a campaign.',
+          '**Check** the active campaign before importing data or sending messages.',
+          '**Archive** a completed campaign to retain its history. Assigned users revert to the permanent context. Review their access before archiving. You can unarchive later.',
         ],
       },
       {
         kind: 'callout',
         tone: 'info',
         title: 'The office cannot be archived or deleted',
-        text: 'It is the permanent workspace. Election campaigns cannot be deleted either. Archive them instead, so their history and attribution stay intact.',
+        text: 'The office context remains in the workspace. Use Archive for election campaigns.',
       },
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Only for organizations that run elections',
-        text: 'Election campaigns are offered to constituency offices and political campaigns. If your workspace is set to Non-profit or Church under [Workspace → Modules](/workspace/modules), the Campaigns section is hidden — you still have the one permanent context underneath, which is simply your workspace. Change the organization type there if that is wrong.',
+        title: 'Where Campaigns appears',
+        text: 'The Campaigns section appears in Constituency office and Political campaign modes. It is hidden in Non-profit and Church modes. Keep campaign work in a dedicated campaign workspace.',
       },
     ],
   },
@@ -518,8 +518,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'One workspace, several levels at once',
-        text: 'A councillor’s permanent office context and a provincial election campaign can live in the same workspace, each with its own jurisdiction and its own vocabulary. Nothing is shared between them but the contacts, and a household holds the boundaries for both at the same time. See [Campaigns and contexts](/help/campaigns-contexts).',
+        title: 'Separate workspaces for distinct purposes',
+        text: 'Campaign jurisdictions set labels and maps. They do not isolate contacts. Keep constituency records in a separate workspace from electoral activity. See [Campaigns and contexts](/help/campaigns-contexts).',
       },
       { kind: 'h2', id: 'effect', text: 'What changes once it is set' },
       {
@@ -535,7 +535,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'us-limits', text: 'What pplCRM does not do for US campaigns' },
       {
         kind: 'p',
-        text: 'Worth knowing before you plan around it. US political contributions are not tax-deductible federally, so there is no TAX receipt to issue and pplCRM issues none. Donors are still sent a plain donation receipt for every gift, which makes no tax claim. It also does not prepare or file FEC or state disclosure reports — that is a separate compliance system with its own contributor occupation, employer and per-donor limit rules, and this product does not have it. A US workspace records gifts in the [Donations](/donations) ledger and exports them; the filing itself happens elsewhere. Canadian receipting is unaffected — see [Donation receipts and giving statements](/help/donation-receipts).',
+        text: 'pplCRM records US political contributions and issues plain donation confirmations. It does not issue tax receipts for those gifts or prepare or file FEC or state disclosure reports. For supported Canadian receipts, see [Donation receipts and giving statements](/help/donation-receipts).',
       },
       {
         kind: 'callout',

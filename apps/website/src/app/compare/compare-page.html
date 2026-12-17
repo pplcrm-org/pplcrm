@@ -1,201 +1,80 @@
 <pc-site-header variant="solid" />
-
-<!-- Hero -->
-<section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
-  <div class="mx-auto max-w-[760px] text-center">
-    <div class="eyebrow">How we compare</div>
-    <h1 class="mt-3 text-balance text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">
-      You’re probably not choosing between CRMs.
-    </h1>
-    <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/60">
-      Most teams like yours run on a spreadsheet, an email tool and somebody’s inbox. That stack is free, familiar and
-      genuinely fine at first. Here is where it starts to cost you, job by job — and further down, how pplCRM compares
-      to the named tools you might be weighing.
-    </p>
-  </div>
-</section>
-
-<!-- The same jobs, side by side -->
-<section class="border-b border-line bg-base-100 px-5 py-14 sm:px-8 sm:py-16">
-  <div class="mx-auto flex max-w-[880px] flex-col gap-3.5">
-    @for (row of rows; track row.job) {
-    <div class="rounded-xl border border-line bg-base-50 p-5 sm:p-6">
-      <div class="text-[15px] font-semibold">{{ row.job }}</div>
-      <div class="mt-3 grid gap-3.5 sm:grid-cols-2">
-        <div class="rounded-[10px] bg-base-200/70 p-4">
-          <div class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-base-content/45">
-            The spreadsheet stack
-          </div>
-          <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/60">{{ row.stack }}</p>
-        </div>
-        <div class="rounded-[10px] bg-primary/8 p-4">
-          <div class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-primary">pplCRM</div>
-          <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/70">{{ row.crm }}</p>
-        </div>
-      </div>
-    </div>
-    }
-  </div>
-</section>
-
-<!-- The named tools, category by category -->
-<section class="border-b border-line bg-base-200 px-5 py-14 sm:px-8 sm:py-16">
-  <div class="mx-auto max-w-[880px]">
-    <div class="mx-auto max-w-[660px] text-center">
-      <div class="eyebrow">The named tools</div>
-      <h2 class="text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">
-        Comparing us to a tool you already know?
-      </h2>
-      <p class="mt-3 text-[15px] leading-relaxed text-base-content/60">
-        They are capable tools, and feature lists change. So these charts follow three rules to stay honest: the pplCRM
-        column states only what ships today, every claim that another product lacks something links to that product’s
-        own public documentation, and each chart shows the date we last checked. Where a competitor does something well,
-        the chart says so.
-      </p>
-      <p class="mt-3 text-[15px] leading-relaxed text-base-content/60">
-        Spotted something out of date?
-        <a [href]="mailto" class="font-semibold text-primary hover:text-secondary">Tell us and we will fix it.</a>
+<main>
+  <section class="border-b border-line bg-base-200 px-5 py-14 sm:px-8">
+    <div class="mx-auto max-w-[760px] text-center">
+      <h1 class="text-balance text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">
+        Compare pplCRM with your current tools
+      </h1>
+      <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/70">
+        These examples compare specific tasks and billing rules. For a cost estimate, use the
+        <a routerLink="/pricing" class="font-semibold text-primary hover:text-secondary">pricing calculator</a>.
       </p>
     </div>
+  </section>
 
-    @for (chart of charts; track chart.id) {
-    <div class="mt-12">
-      <h3 class="text-[clamp(1.25rem,3vw,1.5rem)] font-bold tracking-[-0.01em]">{{ chart.heading }}</h3>
-      <p class="mt-2 max-w-[720px] text-[14px] leading-relaxed text-base-content/60">{{ chart.intro }}</p>
-
-      <div class="mt-5 flex flex-col gap-3.5">
-        @for (row of chart.rows; track row.job) {
-        <div class="rounded-xl border border-line bg-base-100 p-5">
-          <div class="text-[15px] font-semibold">{{ row.job }}</div>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-[10px] bg-primary/8 p-3.5">
-              <div class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-primary">pplCRM</div>
-              <p class="mt-1.5 text-[13px] leading-relaxed text-base-content/70">{{ row.pplcrm }}</p>
-            </div>
-            @for (cell of row.cells; track $index) {
-            <div class="rounded-[10px] bg-base-200/70 p-3.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-base-content/45">
-                  {{ competitorName(chart, $index) }}
-                </div>
-                <span
-                  class="flex-none rounded-full px-2 py-0.5 text-[9.5px] font-semibold"
-                  [class]="verdictClass(cell.verdict)"
-                  >{{ verdictLabel(cell.verdict) }}</span
-                >
-              </div>
-              <!-- Below `sm` the prose note collapses behind the row's Show-details button;
-                   `sm:block` wins over the conditional `hidden` from that breakpoint up, so
-                   desktop always shows every note and the button never renders there. The SOURCE
-                   link stays OUTSIDE the collapsed region: a negative verdict about a named
-                   vendor must never render without its citation visible, even on a phone
-                   (REVIEW7 F8) — only the explanation collapses. -->
-              <p
-                class="mt-1.5 text-[12.5px] leading-relaxed text-base-content/60 sm:block"
-                [class.hidden]="!isExpanded(chart.id, row.job)"
-              >
-                {{ cell.note }}
-              </p>
-              @if (cell.source) {
-              <p class="mt-1 text-[12px]">
-                <a
-                  [href]="cell.source"
-                  target="_blank"
-                  rel="noopener"
-                  class="whitespace-nowrap font-semibold text-primary/80 hover:text-secondary"
-                  >their docs ↗</a
-                >
-              </p>
-              }
-            </div>
+  <section class="border-b border-line bg-base-100 px-5 py-10 sm:px-8">
+    <div class="mx-auto flex max-w-[880px] flex-col gap-3.5">
+      <p class="text-[13px] text-base-content/70">We checked the linked product documentation on {{ verifiedOn }}.</p>
+      @for (row of rows; track row.job) {
+      <article class="rounded-xl border border-line bg-base-50 p-5 sm:p-6">
+        <h2 class="text-[18px] font-semibold">{{ row.job }}</h2>
+        <div class="mt-3 grid gap-3.5 sm:grid-cols-2">
+          <div class="rounded-[10px] bg-base-200/70 p-4">
+            <h3 class="text-[14px] font-semibold">{{ row.name }}</h3>
+            <p class="mt-1.5 text-[14px] leading-relaxed text-base-content/75">{{ row.alternative }}</p>
+            @if (row.source) {
+            <a [href]="row.source" class="mt-3 inline-block text-[13px] font-semibold text-primary hover:text-secondary"
+              >{{ row.name }} documentation ↗</a
+            >
             }
           </div>
-          <button
-            type="button"
-            class="mt-3 w-full cursor-pointer rounded-[10px] border border-line bg-base-50 py-2 text-center text-[12.5px] font-semibold text-primary sm:hidden"
-            [attr.aria-expanded]="isExpanded(chart.id, row.job)"
-            (click)="toggleRow(chart.id, row.job)"
-          >
-            {{ isExpanded(chart.id, row.job) ? 'Hide the details' : 'Show the details' }}
-          </button>
+          <div class="rounded-[10px] bg-primary/8 p-4">
+            <h3 class="text-[14px] font-semibold">pplCRM</h3>
+            <p class="mt-1.5 text-[14px] leading-relaxed text-base-content/75">{{ row.crm }}</p>
+            <a
+              [routerLink]="row.path"
+              class="mt-3 inline-block text-[13px] font-semibold text-primary hover:text-secondary"
+              >{{ row.link }} →</a
+            >
+          </div>
         </div>
-        }
-      </div>
-
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
-        <p class="text-[12px] text-base-content/45">
-          Checked against each product’s public documentation on {{ chart.checkedOn }}.
-        </p>
-        <div class="flex flex-wrap gap-x-5 gap-y-1">
-          @for (competitor of chart.competitors; track competitor.slug) { @if (competitor.switchGuide) {
-          <a
-            [routerLink]="'/switch/' + competitor.switchGuide"
-            class="text-[12.5px] font-semibold text-primary hover:text-secondary"
-            >Switching from {{ competitor.name }}? →</a
-          >
-          } }
-        </div>
-      </div>
+      </article>
+      }
     </div>
-    }
-  </div>
-</section>
+  </section>
 
-<!-- What outlasts any chart -->
-<section class="border-b border-line bg-base-100 px-5 py-14 sm:px-8 sm:py-16">
-  <div class="mx-auto max-w-[760px]">
-    <div class="mx-auto max-w-[620px] text-center">
-      <h2 class="text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">
-        Three things no chart cell can capture.
-      </h2>
-      <p class="mt-3 text-[15px] leading-relaxed text-base-content/60">
-        Whichever tool you are weighing, these three are structural — they will still be true after everyone’s next
-        release.
-      </p>
-      <p class="mt-3 text-[15px] leading-relaxed text-base-content/60">
-        Already on one? The
-        <a routerLink="/switch" class="font-semibold text-primary hover:text-secondary">switch guides</a> for
+  <section class="bg-base-200 px-5 py-12 sm:px-8">
+    <div class="mx-auto max-w-[660px] text-center">
+      <h2 class="text-[clamp(1.5rem,4vw,1.875rem)] font-bold tracking-[-0.01em]">Before you switch</h2>
+      <p class="mt-3 text-[15px] leading-relaxed text-base-content/75">
+        Check which records you can bring with you. Our
+        <a routerLink="/switch" class="font-semibold text-primary hover:text-secondary">migration guides</a> cover
         <a routerLink="/switch/breeze" class="font-semibold text-primary hover:text-secondary">Breeze</a>,
         <a routerLink="/switch/planning-center" class="font-semibold text-primary hover:text-secondary"
           >Planning Center</a
         >,
         <a routerLink="/switch/nationbuilder" class="font-semibold text-primary hover:text-secondary">NationBuilder</a>
-        and
-        <a routerLink="/switch/mailchimp" class="font-semibold text-primary hover:text-secondary">Mailchimp</a>
-        show exactly what to export, what maps — and what does not come across.
+        and <a routerLink="/switch/mailchimp" class="font-semibold text-primary hover:text-secondary">Mailchimp</a>.
       </p>
     </div>
-    <div class="mt-9 grid gap-4 sm:grid-cols-3">
-      @for (point of platformPoints; track point.title) {
-      <div class="rounded-xl border border-line bg-base-50 p-6">
-        <div class="text-[15px] font-semibold">{{ point.title }}</div>
-        <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/60">{{ point.body }}</p>
-      </div>
-      }
+  </section>
+  <section class="bg-navy px-5 py-12 text-center sm:px-8">
+    <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
+      Test a task with sample data
+    </h2>
+    <p class="mx-auto mt-3 max-w-[540px] text-[15px] leading-relaxed text-white/80">
+      Explore paid features in the demo. When you remove the sample data, choose the plan you need for your own records.
+    </p>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
+      <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold"
+        >Get started for free</a
+      >
+      <a
+        [href]="mailto"
+        class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
+        >Request a walkthrough</a
+      >
     </div>
-  </div>
-</section>
-
-<!-- CTA band -->
-<section class="bg-navy px-5 py-14 text-center sm:px-8">
-  <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
-    See the difference on sample data.
-  </h2>
-  <p class="mx-auto mt-3.5 max-w-[540px] text-[15px] leading-relaxed text-white/75">
-    The free workspace opens with people, households, turfs and an inbox already in it. Compare with your own hands; no
-    card required.
-  </p>
-  <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-    <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
-      Start free with sample data
-    </a>
-    <a
-      [href]="mailto"
-      class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
-    >
-      Book a 15-minute walkthrough
-    </a>
-  </div>
-</section>
-
+  </section>
+</main>
 <pc-site-footer />

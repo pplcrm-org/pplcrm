@@ -37,7 +37,7 @@
             [routerLink]="['/docs', rel.id]"
             class="group flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm text-base-content/80 transition-colors hover:bg-base-200 hover:text-base-content"
           >
-            <span class="truncate">{{ rel.title }}</span>
+            <span class="break-words">{{ rel.title }}</span>
             <pc-site-icon
               name="chevron-right"
               [size]="16"
@@ -61,7 +61,7 @@
         <pc-site-icon name="chevron-left" [size]="18" class="flex-none text-base-content/40" />
         <span class="min-w-0">
           <span class="block text-[11px] uppercase tracking-wide text-base-content/45">Previous</span>
-          <span class="block truncate text-sm font-medium text-base-content">{{ prev.title }}</span>
+          <span class="block break-words text-sm font-medium text-base-content">{{ prev.title }}</span>
         </span>
       </a>
       } @else {
@@ -73,7 +73,7 @@
       >
         <span class="min-w-0">
           <span class="block text-[11px] uppercase tracking-wide text-base-content/45">Next</span>
-          <span class="block truncate text-sm font-medium text-base-content">{{ next.title }}</span>
+          <span class="block break-words text-sm font-medium text-base-content">{{ next.title }}</span>
         </span>
         <pc-site-icon name="chevron-right" [size]="18" class="flex-none text-base-content/40" />
       </a>
@@ -83,11 +83,14 @@
 
     <!-- CTA -->
     <div class="mt-12 rounded-2xl border border-line bg-base-200 p-6 text-center">
-      <p class="text-[15px] font-semibold text-base-content">Try this on sample data.</p>
+      <p class="text-[15px] font-semibold text-base-content">Explore a sample workspace</p>
       <p class="mx-auto mt-1.5 max-w-[420px] text-sm leading-relaxed text-base-content/60">
-        Every feature in the docs is live in the free demo workspace — no card, nothing to lose.
+        Try paid tools on sample data. When you remove the samples, your chosen plan determines which features you can
+        use.
       </p>
-      <a [href]="signupUrl" class="btn btn-primary mt-4 rounded-field px-6 text-[14px] font-semibold"> Start free </a>
+      <a [href]="signupUrl" class="btn btn-primary mt-4 rounded-field px-6 text-[14px] font-semibold">
+        Get started for free
+      </a>
     </div>
   </div>
 </article>

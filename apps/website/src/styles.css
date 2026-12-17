@@ -15,6 +15,8 @@
    `bg-navy` / `text-navy` (and opacity modifiers) are generated. */
 @theme {
   --color-navy: #0e182b;
+  /* Register the shared theme token for the border-line utility. */
+  --color-line: #e7e5e4;
 }
 
 html,

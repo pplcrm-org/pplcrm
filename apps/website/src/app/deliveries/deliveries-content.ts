@@ -48,23 +48,23 @@ export interface RequestStage {
 export const REQUEST_STAGES: readonly RequestStage[] = [
   {
     n: '1',
-    title: 'Asked at the door',
-    body: 'A canvasser taps “wants a yard sign” in the companion, a supporter checks the box on your web form, or a teammate records it in the CRM. Either way it lands in one queue — nothing lives in a text thread.',
+    title: 'Requested',
+    body: 'Collect requests from a canvasser, a web form or a staff member.',
   },
   {
     n: '2',
-    title: 'Approved and located',
-    body: 'You approve each request, and a readiness chip shows whether the address is placed on the map yet. A request with an address problem links straight to the household to fix it.',
+    title: 'Approved',
+    body: 'Review each request and check that the address appears on the map.',
   },
   {
     n: '3',
-    title: 'Out with an outing',
-    body: 'Cutting a delivery outing claims its requests, so two outings can never be sent to the same lawn. Each request’s row names the outing carrying it; retire the outing and its undelivered requests return to the pool.',
+    title: 'Assigned',
+    body: 'Each outing reserves its requests until you retire it. Other outings can’t pick up those same requests.',
   },
   {
     n: '4',
     title: 'Delivered',
-    body: 'Marked by the volunteer at the door, by a canvasser planting the sign mid-walk, or by a teammate in the CRM. All three flip the same request.',
+    body: 'Volunteers and staff can both mark a request delivered.',
   },
 ];
 
@@ -102,18 +102,18 @@ export const PANEL_ROUTES: readonly PanelRoute[] = [
 export const PLANNING_CARDS: readonly Feature[] = [
   {
     icon: 'map',
-    title: 'One button from pile to outings',
-    body: 'Press “Cut into outings” on the Requests tab and the wizard opens with delivery already chosen: pick signs, flyers or both, pick how many doors per outing, and the approved pile becomes batches a volunteer can say yes to. Anything without a map position is named, not hidden.',
+    title: 'Group requests',
+    body: 'Choose signs, flyers or both, then set a target number of stops per outing.',
   },
   {
     icon: 'clock',
-    title: 'Doors come in driving order',
-    body: 'A delivery outing’s doors are ordered for a car, not a walker’s street sweep. The math is deterministic and runs on our servers — no third-party routing service ever sees your addresses.',
+    title: 'Order the stops',
+    body: 'pplCRM calculates a driving order on its servers using the distance between addresses.',
   },
   {
     icon: 'arrow-top-right-on-square',
-    title: 'Turn-by-turn when you want it',
-    body: 'On the volunteer’s phone, every stop has a Navigate button, and one tap opens the next stretch of stops in Google Maps as a waypoint chain, for the driver who wants voice directions.',
+    title: 'Directions',
+    body: 'Drivers can open a stop or the next group of stops in Google Maps. This shares those destinations with Google.',
   },
 ];
 
@@ -121,28 +121,28 @@ export const PLANNING_CARDS: readonly Feature[] = [
 export const VOLUNTEER_POINTS: readonly Feature[] = [
   {
     icon: 'phone',
-    title: 'A link is the whole app',
-    body: 'Assigning a volunteer sends their personal link by email and text in the same moment. No install, no account — re-assigning rotates the link, and every volunteer verifies a one-time code and is approved once by an admin.',
+    title: 'Personal links',
+    body: 'Assign a driver to send a link by email or text. New volunteers verify their contact details and need administrator approval.',
   },
   {
     icon: 'queue-list',
-    title: 'The next stop, ringed',
-    body: 'The outing is a numbered stop list with the next undone door ringed, and two honest buttons on every row: Delivered, and Couldn’t deliver — which asks for a reason your office sees on the request.',
+    title: 'Delivery results',
+    body: 'Mark a stop Delivered or choose Couldn’t deliver and record a reason for staff.',
   },
   {
     icon: 'cloud-arrow-up',
-    title: 'Works in a dead zone',
-    body: 'It is the same offline-first companion canvassers use: taps queue on the phone and sync back when signal returns, and Undo is right there for the fat-fingered “Delivered” at a red light.',
+    title: 'Offline updates',
+    body: 'Open the assignment online. Results queue on the phone until it reconnects. Use Undo to correct a mistake.',
   },
   {
     icon: 'lock-closed',
-    title: 'No emails, no phones, no donations',
-    body: 'The volunteer sees what the doorstep needs — who lives there, the address, and what happened at the door before. Never an email, a phone number or a donation history. A lost phone leaks a door list, not your voter file.',
+    title: 'Volunteer access',
+    body: 'Drivers can see residents’ names, addresses and door history. The stop list omits emails, phone numbers and donation records.',
   },
   {
     icon: 'arrow-path',
-    title: 'A failed stop stays owed',
-    body: 'Mark a door “couldn’t deliver” and the request stays with the outing for a retry, reason attached. Retire the outing and every undelivered request returns to the pool on its own. Nobody keeps a list of leftovers in their head.',
+    title: 'Retries',
+    body: 'Failed stops stay on the outing for another attempt. Retiring the outing releases undelivered requests for reassignment.',
   },
 ];
 
@@ -150,13 +150,13 @@ export const VOLUNTEER_POINTS: readonly Feature[] = [
 export const STANDING_CARDS: readonly Feature[] = [
   {
     icon: 'yard-sign',
-    title: 'Standing follows the household',
-    body: 'Every household page — and the campaign card on every person — shows where the sign request stands: none, requested, approved, declined or delivered, with who asked and a link to the outing carrying it.',
+    title: 'Household history',
+    body: 'Check a sign request on the household record or a resident’s campaign card. See who asked and which outing is handling it.',
   },
   {
     icon: 'hand-thumb-up',
-    title: 'The canvasser closes the loop',
-    body: 'A canvasser carrying signs can mark one delivered right at the door. The request flips everywhere at once — including on a delivery outing that was carrying it, where the door shows as already served.',
+    title: 'Delivery during a canvass',
+    body: 'A canvasser who hands over a sign can mark it delivered. Once synced, the update also appears on the assigned outing.',
   },
 ];
 
@@ -170,7 +170,7 @@ export interface DriverStop {
 }
 
 export const DRIVER_MOCK = {
-  context: 'Maple outing · Signs & flyers',
+  context: 'Example · Signs & flyers',
   progress: 'Stop 3 of 6',
   delivered: '2 delivered',
   current: { addr: ADDRESSES[2], who: 'Denise Tran' } satisfies DriverStop,
@@ -184,17 +184,17 @@ export const DRIVER_MOCK = {
 export const LIMITS: readonly Limit[] = [
   {
     icon: 'map-pin',
-    title: 'Outings need located addresses',
-    body: 'A request joins an outing once its address is placed on the map. Address lookups run on the Movement plan, spread over a daily budget, and a request that cannot be placed says so on its row — with a link to fix the address — rather than being silently skipped.',
+    title: 'Address lookups',
+    body: 'Outings require mapped addresses. Lookups run within a daily budget. Check the request for address errors.',
   },
   {
     icon: 'paper-airplane',
-    title: 'The order is distance math, not roads',
-    body: 'The driving order is computed from distances between houses on our servers — it does not know about one-way streets or bridges. That is why every stop hands you to Google Maps for the actual roads, and why we don’t promise per-stop minutes.',
+    title: 'Driving estimates',
+    body: 'Stop order doesn’t account for one-way streets or bridges. Use navigation for road directions.',
   },
   {
     icon: 'banknotes',
-    title: 'Deliveries is a Movement feature',
-    body: 'Requests, delivery outings and the volunteer app are on the Movement plan. Every new workspace’s demo data unlocks all of it, so you can send out demo outings before paying anything.',
+    title: 'Movement plan',
+    body: 'You need Movement to manage requests and send volunteers out with your own data.',
   },
 ];

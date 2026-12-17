@@ -148,7 +148,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Every pplCRM newsletter leaves through a shared sending infrastructure, so one bad sender can hurt everyone’s deliverability. These protections keep spammers out — and for a legitimate organization they cost a few minutes, once.',
+        text: 'Newsletters use shared sending infrastructure. Other senders can affect deliverability. Domain verification, sending limits and content checks reduce risk, but cannot guarantee inbox placement.',
       },
       { kind: 'h2', id: 'before-first-send', text: 'Before your first send' },
       {
@@ -198,13 +198,13 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'How to never hit these',
+        title: 'Reduce the risk of a sending pause',
         text: 'Only email people who opted in through your [forms](/help/forms), events, or sign-ups. Purchased or scraped lists bounce hard and get reported — the tripwires exist precisely to catch them. If your sending was paused and you believe it’s a mistake, contact support.',
       },
       { kind: 'h2', id: 'plan-features', text: 'Plan-gated features' },
       {
         kind: 'p',
-        text: 'Some features are enforced by plan: the shared inbox (mailbox sync), forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; canvassing, deliveries and companion volunteer access need **Movement**. Moving to the Free plan turns these off — and synced inbox email is permanently deleted 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
+        text: 'Some features are enforced by plan: the shared inbox (mailbox sync), forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; canvassing, deliveries and companion volunteer access need **Movement**. Moving to the Free plan turns these off — and synced inbox email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
       },
     ],
   },
@@ -312,7 +312,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'The shared inbox is a Grassroots feature',
-        text: 'Connecting a real Gmail or Microsoft mailbox needs the **Grassroots** plan or higher; the demo workspace’s sample inbox is included free so you can try it. If a workspace moves to the Free plan, the inbox locks immediately, sync stops, and the synced email is permanently deleted **30 days** after the downgrade — upgrading within that window restores everything, but after it the mail cannot be recovered (your originals stay in Gmail or Microsoft either way). See [Plans and billing](/help/settings).',
+        text: 'Gmail and Microsoft mailbox connections require **Grassroots** or higher. The demo includes a sample inbox. Moving to Free locks the inbox and stops sync. Synced copies are scheduled for deletion **30 days** after the downgrade. Upgrade before deletion to keep them. See [Plans and billing](/help/settings).',
       },
       {
         kind: 'callout',

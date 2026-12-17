@@ -5,9 +5,12 @@ import {
   annualPriceForQuantity,
   bracketIndexForSubscribers,
   cadenceLabel,
+  emailCapForQuantity,
   FEATURE_MATRIX,
-  GB,
   PLANS,
+  PLANS_BY_KEY,
+  maxQuantity,
+  subscriberCapForQuantity,
   priceForQuantity,
 } from '@common';
 import type { BillingInterval, FeatureMatrixGroup, FeatureMatrixRow, PlanDef } from '@common';
@@ -19,20 +22,12 @@ import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
 import { SIGNUP_URL } from '../ui/site-nav';
 
-/** Discrete emailable-subscriber counts the slider walks through (slider index = position here). */
-const SLIDER_STOPS: readonly number[] = [
-  1_000, 2_500, 5_000, 10_000, 15_000, 20_000, 25_000, 50_000, 75_000, 100_000, 200_000,
-];
-
-/**
- * Default slider position: 1,000 subscribers — the FIRST stop, so the page opens on the same
- * "from $29 / from $55" numbers the FAQ quotes everywhere else. It defaulted to 2,500 until
- * 2026-08-01, which greeted every visitor with prices higher than the ones the FAQ had just
- * promised; for a site whose pitch is "no tricks", the first impression contradicted the copy.
- * People slide up from the honest floor instead of down to it.
- */
-const DEFAULT_STOP_INDEX = 0;
-const DEFAULT_STOP = 1_000;
+// Price the same subscriber brackets as checkout, including the largest Movement tier.
+const SLIDER_STOPS = [
+  ...new Set(
+    PLANS.flatMap((plan) => (plan.displayed ? (plan.pricing?.brackets.map((bracket) => bracket.upTo) ?? []) : [])),
+  ),
+].sort((a, b) => a - b);
 
 /** The plan keys `FEATURE_MATRIX` carries values for (exactly the displayed plans). */
 type MatrixPlanKey = keyof FeatureMatrixRow['values'];
@@ -50,11 +45,9 @@ function isAllTrueRow(row: FeatureMatrixRow): boolean {
 /** One-line "what this tier adds" summary per plan card. Mirrors the GATED_FEATURES split in
  * plans.ts; if a feature moves between tiers, update this wording too (pplcrm-website-claims). */
 const STEP_UP_LABELS: Readonly<Record<string, string>> = {
-  free: 'The core CRM: people, households and newsletters from your own domain.',
-  grassroots:
-    'Everything in Free, plus the shared inbox, forms, donations, automations, lists and volunteer management.',
-  movement:
-    'Everything in Grassroots, plus the field: canvassing, deliveries, companion volunteers and priority support.',
+  free: 'Manage people and households, import CSV files and send newsletters.',
+  grassroots: 'Adds the shared inbox, forms, donations and volunteer management.',
+  movement: 'Adds canvassing, deliveries and offline companion apps.',
 };
 
 @Component({
@@ -67,18 +60,26 @@ export class PricingPage {
   protected readonly mailto = 'mailto:hello@pplcrm.com';
 
   private readonly currency = inject(CurrencyService);
-  /** Whether prices are being shown in a non-USD currency (gates the billing disclaimer). */
-  protected readonly isConverted = this.currency.isConverted;
-  /** The active display currency's price symbol (e.g. `C$`), for the disclaimer copy. */
-  protected readonly currencySymbol = this.currency.priceSymbol;
+  protected readonly conversionNote = computed<string>(() => {
+    const selected = this.currency.currency();
+    if (selected === 'USD') return '';
+    return this.currency.isConverted() ? `${selected} prices are estimates.` : 'Conversion unavailable. Showing USD.';
+  });
 
-  /** The priced plan cards (Free / Grassroots / Movement); enterprise is a footnote. */
+  /** The self-service plans available through checkout. */
   protected readonly tiers: readonly PlanDef[] = PLANS.filter((plan) => plan.displayed);
 
   /** Features every plan includes (all-true matrix rows), shown once as a strip instead of
    * spending a table row on three identical checkmarks. */
   protected readonly includedEverywhere: readonly string[] = FEATURE_MATRIX.flatMap((group) =>
-    group.rows.filter(isAllTrueRow).map((row) => row.label),
+    group.rows
+      .filter(
+        (row) =>
+          isAllTrueRow(row) &&
+          // No verified custom report builder, code editor or conditional content editor.
+          !['Custom reports', 'Custom-coded templates', 'Dynamic content'].includes(row.label),
+      )
+      .map((row) => row.label),
   );
 
   /** The comparison table: only groups and rows where plans actually differ. */
@@ -93,8 +94,12 @@ export class PricingPage {
   protected readonly annualBadge = `${ANNUAL_MONTHS_FREE} months free`;
 
   protected readonly maxStopIndex = SLIDER_STOPS.length - 1;
-  protected readonly stopIndex = signal(DEFAULT_STOP_INDEX);
-  protected readonly subscribers = computed<number>(() => SLIDER_STOPS[this.stopIndex()] ?? DEFAULT_STOP);
+  protected readonly stopIndex = signal(0);
+  protected readonly firstStop = this.maxSubscribersLabel(PLANS_BY_KEY.free);
+  protected readonly lastStop = this.maxSubscribersLabel(PLANS_BY_KEY.movement);
+  protected readonly subscribers = computed<number>(
+    () => SLIDER_STOPS[this.stopIndex()] ?? subscriberCapForQuantity('free', 1),
+  );
   protected readonly subscribersLabel = computed<string>(() => this.subscribers().toLocaleString('en-US'));
 
   protected onSlide(event: Event): void {
@@ -123,17 +128,17 @@ export class PricingPage {
 
   /** The card's cadence line ('per month' / 'per month, billed annually' / 'forever'). */
   protected cadence(plan: PlanDef): string {
-    return cadenceLabel(plan, this.interval());
+    return plan.key === 'free' ? 'No subscription charge' : cadenceLabel(plan, this.interval());
   }
 
-  /** "Billed annually as $290 · 2 months free" under an annual paid-tier price; null whenever
+  /** "$290 per year" under an annual paid-tier price; null whenever
    * the plain monthly presentation applies (monthly interval, Free, out-of-ladder). */
   protected annualNote(plan: PlanDef): string | null {
     if (this.interval() !== 'year' || !plan.purchasable) return null;
     const index = bracketIndexForSubscribers(plan.key, this.subscribers());
     if (index === null) return null;
     const total = this.currency.format(annualPriceForQuantity(plan.key, index));
-    return `Billed annually as ${total} · ${this.annualBadge}`;
+    return `${total} per year`;
   }
 
   /** The Free tier's $0, formatted in the active currency (shown when the slider sits above 1,000). */
@@ -146,26 +151,25 @@ export class PricingPage {
     return bracketIndexForSubscribers(plan.key, this.subscribers()) === null;
   }
 
-  /** The tier's hard subscriber max, formatted (e.g. "100,000"). */
-  protected maxSubscribersLabel(plan: PlanDef): string {
-    const brackets = plan.pricing?.brackets;
-    const last = brackets?.[brackets.length - 1];
-    return (last?.upTo ?? 0).toLocaleString('en-US');
+  protected monthlyAllowance(plan: PlanDef): string | undefined {
+    const quantity = bracketIndexForSubscribers(plan.key, this.subscribers());
+    return quantity == null ? undefined : emailCapForQuantity(plan.key, quantity).toLocaleString('en-US');
   }
 
-  /** One-line caps summary for a plan card, derived from PlanDef so it can never drift
-   * (e.g. "Up to 100,000 subscribers · 5 seats · 10 GB"). */
-  protected capsLine(plan: PlanDef): string {
-    const parts: string[] = [`Up to ${this.maxSubscribersLabel(plan)} subscribers`];
-    if (plan.seats === null && plan.volunteers === null) {
-      parts.push('unlimited seats & volunteers');
-    } else {
-      parts.push(plan.seats === null ? 'unlimited seats' : `${plan.seats} seats`);
-      if (plan.volunteers === null) parts.push('unlimited volunteers');
-      else if (plan.volunteers > 0) parts.push(`${plan.volunteers} volunteers`);
+  protected maxSubscribersLabel(plan: PlanDef): string {
+    return subscriberCapForQuantity(plan.key, maxQuantity(plan.key)).toLocaleString('en-US');
+  }
+
+  // Keep the feature flags from the shared matrix while describing availability accurately.
+  protected featureLabel(label: string): string {
+    switch (label) {
+      case 'API access & 300+ integrations':
+        return 'API access and integrations';
+      case 'AI deliverability check on every send':
+        return 'Newsletter content checks';
+      default:
+        return label;
     }
-    if (plan.storageBytes !== null) parts.push(`${Math.round(plan.storageBytes / GB)} GB`);
-    return parts.join(' · ');
   }
 
   /** The card's "what this tier adds" one-liner. */
@@ -175,6 +179,8 @@ export class PricingPage {
 
   /** One matrix cell: true = included, false = not included, string = text value. */
   protected matrixValue(row: FeatureMatrixRow, plan: PlanDef): boolean | string {
-    return isMatrixPlanKey(plan.key) ? row.values[plan.key] : false;
+    if (!isMatrixPlanKey(plan.key)) return false;
+    const value = row.values[plan.key];
+    return value === 'Choose your region' ? 'Canada (US and EU requests recorded only)' : value;
   }
 }

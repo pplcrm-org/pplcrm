@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { USE_CASES, useCaseBySlug } from './use-cases-content';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
-import { SIGNUP_URL } from '../ui/site-nav';
+import { SIGNUP_URL, signupUrlFor } from '../ui/site-nav';
 
 /**
  * One use-case page, rendered for the scenario named in route data. Like the
@@ -21,7 +21,7 @@ export class UseCasePage {
   private readonly slug: string = String(inject(ActivatedRoute).snapshot.data['useCase'] ?? '');
 
   protected readonly useCase = useCaseBySlug(this.slug);
-  protected readonly signupUrl = SIGNUP_URL;
+  protected readonly signupUrl = this.useCase.mode ? signupUrlFor(this.useCase.mode) : SIGNUP_URL;
 
   /** The other scenarios, for the cross-links above the CTA. */
   protected readonly others = USE_CASES.filter((u) => u.slug !== this.useCase.slug);

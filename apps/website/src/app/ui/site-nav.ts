@@ -26,13 +26,7 @@ const AUDIENCE_BY_ID: Record<OrgMode, NavLink> = {
   church: { label: 'Churches', path: '/for/churches' },
 };
 
-/**
- * The four audience landing pages, in `ORG_MODES` order. One source for the header dropdown, the
- * mobile menu and the footer's Industries column — those used to be three hand-maintained copies.
- *
- * Labels here are PLURAL ("Campaigns"); the hero's "I'm a…" picker uses the singular form from
- * `AUDIENCE_CONTENT[id].pickerLabel`, because the two surfaces read as different sentences.
- */
+/** Shared by the audience picker, header and footer. */
 export const AUDIENCE_NAV: readonly AudienceNavLink[] = ORG_MODES.map((id) => ({ id, ...AUDIENCE_BY_ID[id] }));
 
 export function audiencePath(id: OrgMode): string {
@@ -45,6 +39,7 @@ export function audiencePath(id: OrgMode): string {
  * `AUDIENCE_NAV` uses for the audience links.
  */
 export const FEATURE_NAV: readonly NavLink[] = [
+  { label: 'All features', path: '/features' },
   { label: 'Canvassing & turfs', path: '/canvassing' },
   { label: 'Yard signs & deliveries', path: '/deliveries' },
   { label: 'Ridings & districts', path: '/districts' },
@@ -73,8 +68,7 @@ export const DASHBOARD_URL = environment.appUrl;
 
 /**
  * Signup URL that carries the visitor's audience through. The signup form reads `?for=` and
- * preselects that organization type, which decides the starter tags, starter forms and whether
- * the demo dataset is seeded — so a church visitor never has to answer the question twice.
+ * preselects that organization type, which determines starter tags, forms and demo records.
  */
 export function signupUrlFor(audience: OrgMode): string {
   return `${SIGNUP_URL}?for=${audience}`;

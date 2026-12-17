@@ -53,19 +53,19 @@ export interface TurfStatus {
 export const TURF_STATUSES: readonly TurfStatus[] = [
   {
     label: 'Needs canvassers',
-    body: 'Cut and ready, nobody assigned yet. Assign a roster and each volunteer gets their own personal link.',
+    body: 'Assign one or more volunteers to the turf.',
   },
   {
     label: 'Links sent',
-    body: 'The links went out by email and text to the contacts already on each volunteer’s record. Nothing knocked yet.',
+    body: 'The roster is in place. No one has recorded a knock yet.',
   },
   {
     label: 'Knocking now',
-    body: 'A knock landed in the last six hours. The map and the report are moving while you watch.',
+    body: 'Someone recorded a knock in the last six hours.',
   },
   {
     label: 'Every door knocked',
-    body: 'Exactly what it says — counted from the knock records, not from anyone remembering to close the turf.',
+    body: 'Canvassers have tried every door at least once.',
   },
 ];
 
@@ -153,18 +153,18 @@ export const WALK_SHEET_ROWS: readonly WalkSheetRow[] = [
 export const CUTTING_CARDS: readonly Feature[] = [
   {
     icon: 'map',
-    title: 'It never crosses the line',
-    body: 'Turfs are cut inside the finest voting-subdivision map your workspace holds for the race — the polling division or precinct — or the riding, ward or district map if that is what you have. A boundary line in real life follows a river, a rail line or an arterial road, so no volunteer is ever sent across one.',
+    title: 'Electoral boundaries',
+    body: 'pplCRM groups doors by polling division or precinct when available, then by seat if there’s no finer map. Without either, it uses proximity and labels the turf unbounded.',
   },
   {
     icon: 'route',
-    title: 'A walk order that walks',
-    body: 'Doors are ordered street by street: up one side in ascending house numbers, back down the other. The phone app, the turf page and the printed sheet all use the same order, so pin 7 on the map is row 7 on the paper.',
+    title: 'Walking order',
+    body: 'Walk up one side of a street and back down the other. The phone and printed sheet use the same order.',
   },
   {
     icon: 'funnel',
-    title: 'Nothing is silently dropped',
-    body: 'A household without coordinates is reported as unplaced, never quietly left out. And if you have no boundary map at all, turfs are cut by proximity alone and labelled unbounded — not dressed up in a fake area name.',
+    title: 'Missing coordinates',
+    body: 'The preview lists households it couldn’t place. Check their addresses before assigning the turf.',
   },
 ];
 
@@ -172,28 +172,28 @@ export const CUTTING_CARDS: readonly Feature[] = [
 export const COMPANION_POINTS: readonly Feature[] = [
   {
     icon: 'phone',
-    title: 'No install, no account',
-    body: 'A volunteer opens their personal link in the phone’s browser. Nothing to download, no password to invent — a one-time code to the email or mobile already on their record proves who they are.',
+    title: 'Personal links',
+    body: 'Volunteers open their assignment in a phone browser without installing an app or creating a staff account.',
   },
   {
     icon: 'queue-list',
-    title: 'One street at a time',
-    body: 'A turf is a neighbourhood; a shift is a street. The app opens narrowed to one street — nearest first once the phone shares its location — and apartment buildings fold into one row that opens into a unit list.',
+    title: 'Streets and apartments',
+    body: 'Start with the nearest street if you share your location. Tap an apartment building to see its units.',
   },
   {
     icon: 'hand-thumb-up',
-    title: 'Prior support travels to the door',
-    body: 'Support recorded anywhere in the CRM shows at the door, so a turf is useful on its first morning. And if somebody already knocked this door in the last 30 days — on any turf in the campaign — the app says so before you ring.',
+    title: 'Recent visits',
+    body: 'Check recorded support and see whether anyone in this campaign knocked at the address in the past 30 days.',
   },
   {
     icon: 'cloud-arrow-up',
-    title: 'Offline without losing work',
-    body: 'Knocks queue on the phone and send when the signal returns. Anything the server refuses lands in a visible blocked list with a reason and a Try again button — a recorded conversation is never silently discarded.',
+    title: 'Offline canvassing',
+    body: 'Open the turf while connected. The phone queues results offline and syncs on reconnection. Review blocked results and retry them in the app.',
   },
   {
     icon: 'clipboard-document-list',
-    title: 'Answers become records, immediately',
-    body: '“Wants a yard sign” creates a delivery request. “Wants to volunteer” marks them a prospective volunteer. “Do not contact” suppresses them on the spot. The clipboard-to-database evening shift stops existing.',
+    title: 'Follow-up requests',
+    body: 'Once synced, survey answers can create a sign request, flag a prospective volunteer or record a do-not-contact request.',
   },
 ];
 
@@ -201,23 +201,23 @@ export const COMPANION_POINTS: readonly Feature[] = [
 export const TRUST_CARDS: readonly Feature[] = [
   {
     icon: 'identification',
-    title: 'The link says what. The code says who.',
-    body: 'Every canvasser gets their own personal link to their turf — and the first open asks for a one-time code sent to the contact details already on their record. A forwarded link on its own gets nobody in.',
+    title: 'Verify a device',
+    body: 'Volunteers enter a one-time code sent to the email or mobile number on file.',
   },
   {
     icon: 'check-circle',
-    title: 'One approval per volunteer',
-    body: 'A first-time volunteer waits for an admin’s approval — once per person, not per link. Approve from the app, or straight from the text message it sends you.',
+    title: 'Approve new volunteers',
+    body: 'An administrator approves each new volunteer. Returning volunteers can open new assignments without another approval.',
   },
   {
     icon: 'user-plus',
-    title: 'QR codes for walk-in volunteers',
-    body: 'Print a QR code for the launch event. A walk-in who is not in your CRM scans it, signs up on the spot, and lands on the exact turf the code was scoped to — pending your approval.',
+    title: 'Walk-in volunteers',
+    body: 'A volunteer can scan a join code, enter their details and request access at the launch.',
   },
   {
     icon: 'lock-closed',
-    title: 'Revoke reaches every phone',
-    body: 'Removing one canvasser kills only their link. Revoking a volunteer signs them out of every device they ever verified. Either way, a volunteer only ever sees their own turf — never your list.',
+    title: 'Remove access',
+    body: 'Remove someone from a roster to invalidate their link. Revoking access across devices blocks future server access but can’t erase offline copies.',
   },
 ];
 
@@ -225,24 +225,24 @@ export const TRUST_CARDS: readonly Feature[] = [
 export const LIMITS: readonly Limit[] = [
   {
     icon: 'map-pin',
-    title: 'Turf cutting needs located doors',
-    body: 'A turf is cut from doors placed on the map, and placing them is the metered part: address lookups run on the Movement plan, spread over a daily budget. District columns imported from your voter file filter, count and export immediately — but a district name does not place a door.',
+    title: 'Address lookups',
+    body: 'Cutting turf requires coordinates. Movement processes address lookups within a daily budget. A district name alone won’t locate a door.',
   },
   {
     icon: 'banknotes',
-    title: 'Canvassing is a Movement feature',
-    body: 'Turf cutting, walk sheets, field reports and the companion app are on the Movement plan. Every new workspace’s demo data unlocks all of it, so you can cut turfs and knock demo doors before paying anything.',
+    title: 'Movement plan',
+    body: 'Use Movement for field reports, walk sheets and mobile canvassing with your own data.',
   },
   {
     icon: 'shield-exclamation',
-    title: 'We do not sell voter data',
-    body: 'pplCRM ships official boundary maps, not people. The list is yours: your voter file, your sign-up forms, your years of door notes. We would rather say that plainly than let you assume otherwise.',
+    title: 'Voter data',
+    body: 'Supply your own voter file or campaign contacts. The included boundary maps contain no voter records.',
   },
 ];
 
 /** The companion phone mock, wearing the shared five-door cast. */
 export const CANVASS_FIELD: FieldPreview = {
-  context: 'Demo campaign · Turf 3',
+  context: 'Illustration · Turf 3',
   place: 'Alder Street',
   meta: '14 doors · 21 voters',
   progressClass: 'w-[43%]',

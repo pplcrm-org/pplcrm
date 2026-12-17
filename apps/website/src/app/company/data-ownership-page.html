@@ -1,97 +1,56 @@
 <pc-site-header variant="solid" />
-
-<!-- Hero -->
-<section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
-  <div class="mx-auto max-w-[760px] text-center">
-    <div class="eyebrow">Data ownership</div>
-    <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">Your people are not our product.</h1>
-    <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/60">
-      Your list is the most valuable thing your organization owns. Here is exactly what we do, and refuse to do, with
-      it.
-    </p>
-  </div>
-</section>
-
-<!-- The promises -->
-<section class="px-5 py-14 sm:px-8">
-  <div class="site-wrap">
-    <div class="mx-auto max-w-[620px] text-center">
-      <div class="eyebrow">The commitments</div>
-      <h2 class="mt-2.5 text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">Six promises, written down.</h2>
-      <p class="mt-3 text-[15px] leading-relaxed text-base-content/60">
-        These are not marketing aspirations. They are the operating rules of the product, and the
-        <a routerLink="/privacy" class="font-semibold text-primary hover:text-secondary">privacy policy</a> and
-        <a routerLink="/eula" class="font-semibold text-primary hover:text-secondary">EULA</a> bind us to them.
+<main>
+  <!-- Hero -->
+  <section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
+    <div class="mx-auto max-w-[760px] text-center">
+      <div class="eyebrow">Data ownership</div>
+      <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">
+        Your organization owns its records
+      </h1>
+      <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/60">
+        You control who can work with the information you import, collect through forms or sync from your mailbox.
       </p>
     </div>
-    <div class="mx-auto mt-9 grid max-w-[980px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      @for (promise of promises; track promise.title) {
-      <div class="rounded-xl border border-line bg-base-50 p-6">
-        <span class="grid h-10 w-10 place-items-center rounded-[10px] bg-primary/12 text-primary">
-          <pc-site-icon [name]="promise.icon" [size]="20" />
-        </span>
-        <div class="mt-3.5 text-[15px] font-semibold">{{ promise.title }}</div>
-        <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/60">{{ promise.body }}</p>
+  </section>
+
+  <section class="px-5 py-14 sm:px-8">
+    <div class="site-wrap">
+      <div class="mx-auto grid max-w-[980px] gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        @for (policy of policies; track policy.title) {
+        <div class="rounded-xl border border-line bg-base-50 p-6">
+          <span class="grid h-10 w-10 place-items-center rounded-[10px] bg-primary/12 text-primary">
+            <pc-site-icon [name]="policy.icon" [size]="20" />
+          </span>
+          <h2 class="mt-3.5 text-[15px] font-semibold">{{ policy.title }}</h2>
+          <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/70">{{ policy.body }}</p>
+        </div>
+        }
       </div>
-      }
+      <p class="mx-auto mt-8 max-w-[640px] text-center text-[14px] text-base-content/70">
+        Our <a routerLink="/privacy" class="font-semibold text-primary hover:text-secondary">privacy policy</a> lists
+        service providers and retention periods. See our
+        <a routerLink="/security" class="font-semibold text-primary hover:text-secondary">security practices</a> and
+        <a routerLink="/eula" class="font-semibold text-primary hover:text-secondary">licence agreement</a> for details.
+      </p>
     </div>
-  </div>
-</section>
+  </section>
 
-<!-- What this means in practice -->
-<section class="border-t border-line bg-base-200 px-5 py-14 sm:px-8">
-  <div class="mx-auto max-w-[720px]">
-    <div class="eyebrow">In practice</div>
-    <h2 class="mt-2.5 text-[clamp(1.5rem,4vw,1.875rem)] font-bold tracking-[-0.01em]">
-      What ownership looks like day to day.
+  <!-- CTA band -->
+  <section class="bg-navy px-5 py-14 text-center sm:px-8">
+    <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
+      Try pplCRM with sample data
     </h2>
-    <div class="mt-5 space-y-4 text-[15px] leading-[1.75] text-base-content/70">
-      <p>
-        <strong class="font-semibold text-base-content">Getting data in does not sign it away.</strong> Importing a
-        spreadsheet, syncing a mailbox or collecting signups through a public form gives us no rights to that data
-        beyond running the service for you. It stays yours, under your workspace, subject to your instructions.
-      </p>
-      <p>
-        <strong class="font-semibold text-base-content">Volunteers see slices, never the list.</strong> A canvasser gets
-        the turf they are walking; a driver gets the route they are driving. Nobody hands a whole voter file to a phone
-        in the field, so a lost phone is an inconvenience, not a breach of your list.
-      </p>
-      <p>
-        <strong class="font-semibold text-base-content">Leaving is a button, not a negotiation.</strong> Export
-        everything to CSV from settings, then delete your workspace. Deletion runs after a 30-day grace window that
-        protects you from a bad day, not us; cancel it any time before it runs. We do not do retention calls, exit fees
-        or deliberately awkward export formats.
-      </p>
-      <p>
-        <strong class="font-semibold text-base-content">We compete on the product, not on lock-in.</strong> Your
-        newsletters carry your organization’s name, address and sending domain, not ours. Your engagement data is never
-        rented to platforms or pooled across customers. A tool you can leave in an afternoon has to keep earning your
-        business every month, and that is the point.
-      </p>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
+      <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
+        Get started for free
+      </a>
+      <a
+        [href]="mailto"
+        class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
+      >
+        Contact us
+      </a>
     </div>
-    <p class="mt-6 text-[13.5px] text-base-content/60">
-      The technical side of these promises, from workspace isolation to encryption, lives on the
-      <a routerLink="/security" class="font-semibold text-primary hover:text-secondary">security page</a>.
-    </p>
-  </div>
-</section>
-
-<!-- CTA band -->
-<section class="bg-navy px-5 py-14 text-center sm:px-8">
-  <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
-    Bring your list somewhere it stays yours.
-  </h2>
-  <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-    <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
-      Start free with sample data
-    </a>
-    <a
-      [href]="mailto"
-      class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
-    >
-      Ask us anything
-    </a>
-  </div>
-</section>
-
+  </section>
+</main>
 <pc-site-footer />

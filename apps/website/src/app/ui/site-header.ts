@@ -38,7 +38,7 @@ type HeaderVariant = 'over-hero' | 'solid';
             <a [href]="dashboardUrl" class="btn btn-primary btn-sm rounded-field font-semibold">Dashboard</a>
           } @else {
             <a [href]="loginUrl" class="btn btn-outline btn-sm rounded-field">Log in</a>
-            <a [href]="signupUrl" class="btn btn-primary btn-sm rounded-field font-semibold">Start free</a>
+            <a [href]="signupUrl()" class="btn btn-primary btn-sm rounded-field font-semibold">Start free</a>
           }
         </nav>
 
@@ -64,7 +64,9 @@ type HeaderVariant = 'over-hero' | 'solid';
 
       <!-- Mobile menu -->
       @if (open()) {
-        <nav class="border-t border-line bg-base-100 px-5 py-3 text-sm font-medium text-base-content lg:hidden">
+        <nav
+          class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-line bg-base-100 px-5 py-3 text-sm font-medium text-base-content lg:hidden"
+        >
           <!-- No accordion: vertical space is free on mobile, so the groups are simply
                labelled rather than hidden behind another tap. -->
           <p class="pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-base-content/45">Features</p>
@@ -91,7 +93,7 @@ type HeaderVariant = 'over-hero' | 'solid';
               <a [href]="dashboardUrl" class="btn btn-primary btn-sm rounded-field font-semibold">Dashboard</a>
             } @else {
               <a [href]="loginUrl" class="btn btn-outline btn-sm rounded-field">Log in</a>
-              <a [href]="signupUrl" class="btn btn-primary btn-sm rounded-field font-semibold">Start free</a>
+              <a [href]="signupUrl()" class="btn btn-primary btn-sm rounded-field font-semibold">Start free</a>
             }
           </div>
         </nav>
@@ -108,7 +110,7 @@ export class SiteHeader {
   protected readonly audiences = AUDIENCE_NAV;
   protected readonly featurePages = FEATURE_NAV;
   protected readonly loginUrl = LOGIN_URL;
-  protected readonly signupUrl = SIGNUP_URL;
+  public readonly signupUrl = input(SIGNUP_URL);
   protected readonly dashboardUrl = DASHBOARD_URL;
   protected readonly signedIn = this.auth.signedIn;
   protected readonly open = signal(false);

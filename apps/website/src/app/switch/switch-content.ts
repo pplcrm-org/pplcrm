@@ -49,149 +49,104 @@ export interface SwitchGuide {
 export const WIZARD_STEPS: readonly { title: string; body: string }[] = [
   {
     title: 'Upload',
-    body: 'A CSV with a header row — Excel’s save-as-CSV is fine. A very large list can be split into smaller files and imported one after another.',
+    body: 'Choose People in Import CSV. Include a header row and split files above your plan’s limit.',
   },
+  { title: 'Map columns', body: 'Check the suggested fields. Columns without a match are skipped.' },
   {
-    title: 'Map',
-    body: 'Every column gets a best-guess match you can correct with a dropdown. Unmapped columns are left out — nothing imports by accident.',
-  },
-  {
-    title: 'Review',
-    body: 'Rows matching an existing person by email can merge (fills blanks, never overwrites), be skipped, or import as new. You can also tag everyone in the file and add them to a list, so the import stays findable afterwards.',
+    title: 'Review duplicates',
+    body: 'For matching emails, choose to fill blank fields, skip the row or create a new record.',
   },
   {
     title: 'Import',
-    body: 'Runs in the background and reports back how many rows landed — with skipped rows downloadable as a CSV that names the reason for each.',
+    body: 'Confirm the import, check a few records and download any skipped rows to see why they failed.',
   },
 ];
 
-/** The import-time email check-up, shared by the hub and every guide. */
 export const EMAIL_CHECK =
-  'Every people import also runs a quiet check on each email address — whether its domain can actually ' +
-  'receive mail, and whether it belongs to a throwaway-address provider. Failing addresses stay on the ' +
-  'record but are suppressed from sending, so dead addresses from an old export are never sent to.';
+  'pplCRM checks email domains and suppresses addresses that fail its mail or disposable-domain checks. These checks cannot confirm individual mailboxes or consent.';
 
 const SUBSCRIPTION_LIMIT: SwitchLimit = {
-  title: 'Mailing-list status does not import',
-  body:
-    'The import creates and updates contacts; it never marks anyone as a newsletter subscriber. pplCRM ' +
-    'records consent on each person separately, so after the import people are subscribed one at a time ' +
-    'from their record — there is no one-click bulk subscribe — or they confirm themselves through one of ' +
-    'your signup forms. Plan for this step before your first send.',
+  title: 'Newsletter consent',
+  body: 'Importing a person does not subscribe them. Record permission individually or use an opt-in form on Grassroots or Movement. Keep your original consent records.',
 };
 
-const GIVING_LIMIT_BODY_TAIL =
-  'Going forward, offline gifts (cash, cheque, bank transfer) are recorded one at a time on the ' +
-  'person’s record, and online giving runs through pplCRM donation pages.';
+const GIVING_LIMIT: SwitchLimit = {
+  title: 'Giving history',
+  body: 'Keep a separate archive of donations and receipts. There is no bulk gift import. Grassroots and Movement support individual gift entry and online donations.',
+};
+
+const CONTACT_FIELDS: readonly SwitchMappingRow[] = [
+  { theirs: 'First and last names', lands: 'Name', note: 'Use separate columns.' },
+  { theirs: 'Email', lands: 'Email address', note: 'Check shared family addresses before merging.' },
+  { theirs: 'Mobile or cell phone', lands: 'Mobile number' },
+];
+
+const ADDRESS: SwitchMappingRow = {
+  theirs: 'Street, city, province or state, postal or ZIP code',
+  lands: 'Household address',
+  note: 'Include unit numbers so people in different apartments have distinct addresses.',
+};
+
+const TAGS: SwitchMappingRow = {
+  theirs: 'Tags',
+  lands: 'Person tags',
+  note: 'Separate multiple tags with commas.',
+};
+
+const NOTES: SwitchMappingRow = {
+  theirs: 'Notes',
+  lands: 'Person notes',
+  note: 'Review sensitive details before including them.',
+};
 
 export const SWITCH_GUIDES: readonly SwitchGuide[] = [
   {
     slug: 'breeze',
     name: 'Breeze',
     kind: 'Church management',
-    hubLine:
-      'People, families, tags and notes come across in one CSV. Giving history does not, and the guide says so up front.',
-    heroSub:
-      'Breeze can export your people to a spreadsheet in a few clicks, and pplCRM imports that file through a ' +
-      'guided wizard. People, families, tags and notes come across; this guide also says plainly what does not.',
+    hubLine: 'Group people by address and keep family phone numbers.',
+    heroSub: 'Prepare a CSV of members and their household details. Keep donation records separately.',
     exportSteps: [
-      'In Breeze, open People and export everyone to a spreadsheet. If it opens in Excel, save it as a CSV — the import wizard reads CSV files, not .xlsx.',
-      'Keep the header row. Columns named things like First Name, Last Name, Email, Mobile, Street Address, City, State and Zip are matched to pplCRM fields automatically; anything else gets a dropdown on the mapping step.',
-      'A very large list can be split into smaller files and imported one after another.',
+      'Start with one row per person. Repeat the home address on each family member’s row.',
+      'Separate home and mobile numbers. Keep only the profile details you need.',
+      'Save the spreadsheet as a CSV with column headings.',
     ],
     mappings: [
-      {
-        theirs: 'First and last name',
-        lands: 'The person’s name',
-        note: 'Matched automatically under most spellings.',
-      },
-      {
-        theirs: 'Email',
-        lands: 'The person’s email address',
-        note: 'Also the duplicate key: a row matching an existing person can merge into their record instead of duplicating it.',
-      },
-      { theirs: 'Mobile / cell phone', lands: 'The person’s mobile number' },
-      { theirs: 'Home phone', lands: 'The household’s phone' },
-      {
-        theirs: 'Street, city, state/province, zip',
-        lands: 'A household at that address',
-        note: 'Rows sharing an address land in the same household, so families arrive together.',
-      },
-      { theirs: 'Tags', lands: 'Tags on each person', note: 'Comma-separated values become individual tags.' },
-      { theirs: 'Notes', lands: 'The person’s notes' },
+      ...CONTACT_FIELDS,
+      { theirs: 'Home phone', lands: 'Household phone' },
+      ADDRESS,
+      TAGS,
+      NOTES,
       {
         theirs: 'Custom profile fields',
-        lands: 'No matching field',
-        note: 'Combine what you want to keep into your Notes column before exporting, or map a column to Tags to keep each value as a filterable tag.',
+        lands: 'No direct match',
+        note: 'Consider tags for groups you need to filter.',
       },
     ],
-    limits: [
-      {
-        title: 'Giving history does not import',
-        body:
-          'There is no donation import in pplCRM. Past gifts stay in Breeze — keep the giving export as your ' +
-          'archive of record. ' +
-          GIVING_LIMIT_BODY_TAIL,
-      },
-      SUBSCRIPTION_LIMIT,
-    ],
+    limits: [GIVING_LIMIT, SUBSCRIPTION_LIMIT],
   },
   {
     slug: 'planning-center',
     name: 'Planning Center',
     kind: 'Church management',
-    hubLine:
-      'Your People list comes across, column by column. Giving and service plans stay behind — the guide says which.',
-    heroSub:
-      'Planning Center People can export your list as a CSV, and pplCRM imports it through a guided wizard. ' +
-      'People, households, tags and notes come across; giving and service plans do not, and this guide says so plainly.',
+    hubLine: 'Use tags for campuses and ministries. Review what happens to schedules and giving records.',
+    heroSub: 'Import member details and households. You can also turn group names into tags.',
     exportSteps: [
-      'In Planning Center People, make a list of the people you want (or everyone) and export it as a CSV.',
-      'Keep the header row. Name, email, phone and address columns are matched to pplCRM fields automatically under most common spellings; anything else gets a dropdown on the mapping step.',
-      'A very large list can be split into smaller files and imported one after another.',
+      'Prepare a CSV of the people you want in the directory.',
+      'Use one row per person with separate name and address fields.',
+      'Combine campus and ministry names into a comma-separated Tags column.',
     ],
     mappings: [
-      {
-        theirs: 'First and last name',
-        lands: 'The person’s name',
-        note: 'Matched automatically under most spellings.',
-      },
-      {
-        theirs: 'Email',
-        lands: 'The person’s email address',
-        note: 'Also the duplicate key: a row matching an existing person can merge into their record instead of duplicating it.',
-      },
-      { theirs: 'Phone', lands: 'The person’s mobile number' },
-      {
-        theirs: 'Street, city, state/province, zip',
-        lands: 'A household at that address',
-        note: 'Rows sharing an address land in the same household, so families arrive together.',
-      },
-      {
-        theirs: 'Campus, group or list columns',
-        lands: 'Tags on each person',
-        note: 'Map the column to Tags on the mapping step and each value becomes a tag you can filter and segment by.',
-      },
-      { theirs: 'Notes', lands: 'The person’s notes' },
-      {
-        theirs: 'Custom fields',
-        lands: 'No matching field',
-        note: 'Combine what you want to keep into your Notes column before exporting, or map a column to Tags.',
-      },
+      ...CONTACT_FIELDS,
+      ADDRESS,
+      { theirs: 'Campus or ministry', lands: 'Person tags', note: 'Map your combined column to Tags.' },
+      NOTES,
     ],
     limits: [
+      GIVING_LIMIT,
       {
-        title: 'Giving history does not import',
-        body:
-          'There is no donation import in pplCRM. Past gifts recorded in Planning Center Giving stay there — ' +
-          'keep that export as your archive of record. ' +
-          GIVING_LIMIT_BODY_TAIL,
-      },
-      {
-        title: 'Service plans and scheduling do not import',
-        body:
-          'Planning Center Services rosters and plans have no counterpart here. pplCRM tracks the people side — ' +
-          'households, volunteer status, tasks and follow-ups — not service scheduling.',
+        title: 'Service plans and schedules',
+        body: 'Keep rosters and service plans separately. The contact import does not create schedules or events.',
       },
       SUBSCRIPTION_LIMIT,
     ],
@@ -199,62 +154,36 @@ export const SWITCH_GUIDES: readonly SwitchGuide[] = [
   {
     slug: 'nationbuilder',
     name: 'NationBuilder',
-    kind: 'Organizing platform',
-    hubLine:
-      'Bring the whole database — contacts and households are unlimited on every plan here. Tags come across; support levels start fresh.',
+    kind: 'Campaigns',
+    hubLine: 'Match voter addresses, district columns and tags to campaign records.',
     heroSub:
-      'NationBuilder exports your people as a CSV, and pplCRM imports it through a guided wizard. One difference ' +
-      'is structural: NationBuilder prices by the size of your database. Here contacts and households are ' +
-      'unlimited on every plan, and you pay only for the people you email.',
+      'Import campaign contacts with district data. Use a dedicated campaign workspace and exclude constituency office records.',
     exportSteps: [
-      'In NationBuilder, filter People down to the set you want (or take everyone) and export a CSV.',
-      'NationBuilder exports carry dozens of columns. The wizard matches the common ones — first_name, last_name, email, mobile, city, state, zip — automatically; columns it does not recognize get a dropdown, and anything left unmapped is simply left out.',
-      'A very large export can be split into smaller files and imported one after another.',
+      'Choose the records you have permission to use for this campaign.',
+      'Prepare a CSV with separate columns for address, unit, district and precinct.',
+      'Keep any original voting history, support levels and consent records in a separate archive.',
     ],
     mappings: [
-      { theirs: 'first_name / last_name', lands: 'The person’s name', note: 'Matched automatically.' },
+      ...CONTACT_FIELDS,
       {
-        theirs: 'email',
-        lands: 'The person’s email address',
-        note: 'Also the duplicate key: a row matching an existing person can merge into their record instead of duplicating it.',
-      },
-      { theirs: 'mobile / phone', lands: 'The person’s mobile number' },
-      {
-        theirs: 'Address columns with a primary_ prefix',
-        lands: 'A household at that address',
-        note: 'The prefix is not one of the spellings the wizard guesses — pick Street, City, State and Zip for those columns on the mapping step. Rows sharing an address land in the same household.',
+        theirs: 'Address fields with a primary_ prefix',
+        lands: 'Household address',
+        note: 'Choose the street, city, state and ZIP fields manually.',
       },
       {
-        theirs: 'tag_list',
-        lands: 'Tags on each person',
-        note: 'Map it to Tags on the mapping step; the comma-separated list becomes individual tags.',
+        theirs: 'District, ward, precinct',
+        lands: 'Electoral areas',
+        note: 'Review the suggested matches. Assign SD and HD manually.',
       },
-      {
-        theirs: 'Notes or background columns',
-        lands: 'The person’s notes',
-        note: 'Map the column to Notes on the mapping step.',
-      },
-      {
-        theirs: 'Support level, districts, voter data',
-        lands: 'No matching field',
-        note: 'Support is recorded per campaign here, not imported — see below.',
-      },
+      { theirs: 'tag_list', lands: 'Person tags', note: 'Choose Tags and separate values with commas.' },
+      NOTES,
     ],
     limits: [
       {
-        title: 'Support levels and voter history do not import',
-        body:
-          'In pplCRM, support level and voting status are recorded per campaign — from the person’s record, or ' +
-          'from the doorstep in the canvassing companion — so they attach to the campaign you are running now ' +
-          'rather than arriving as history from someone else’s race.',
+        title: 'Support levels and voting history',
+        body: 'The contact importer skips these fields. Record support and voting status for the current campaign in pplCRM.',
       },
-      {
-        title: 'Donation history does not import',
-        body:
-          'There is no donation import in pplCRM. Past gifts stay in your NationBuilder export — keep it as ' +
-          'your archive of record. ' +
-          GIVING_LIMIT_BODY_TAIL,
-      },
+      GIVING_LIMIT,
       SUBSCRIPTION_LIMIT,
     ],
   },
@@ -262,58 +191,29 @@ export const SWITCH_GUIDES: readonly SwitchGuide[] = [
     slug: 'mailchimp',
     name: 'Mailchimp',
     kind: 'Email marketing',
-    hubLine:
-      'Your audience becomes people you actually know — contacts and tags import in one CSV. Consent is recorded here, and the guide shows how.',
+    hubLine: 'Prepare contacts and tags, then review consent before sending a newsletter.',
     heroSub:
-      'Mailchimp holds an audience; pplCRM holds the people behind it, with newsletters built in. The audience ' +
-      'export comes across in one CSV. One thing does not copy over — subscription status — and this guide ' +
-      'explains exactly what to do about it.',
+      'A CSV can bring your contacts into pplCRM. Plan how to handle subscriptions and address suppressions before importing.',
     exportSteps: [
-      'In Mailchimp, open your audience and export it as a CSV. Export only subscribed contacts — leave unsubscribed and cleaned addresses out of the file entirely. pplCRM cannot import an unsubscribe flag, so the safe, compliant move is to never import those rows at all.',
-      'Keep the header row. Email Address, First Name, Last Name, Phone Number and Tags are matched to pplCRM fields automatically.',
-      'A very large audience export can be split into smaller files and imported one after another.',
+      'Start with a CSV of people who have opted in. Exclude unsubscribed and cleaned addresses.',
+      'Check that each person has an individual row. Keep email addresses and tags in separate columns.',
+      'Save a copy of your opt-in history and suppression list outside the import file.',
     ],
     mappings: [
-      {
-        theirs: 'Email Address',
-        lands: 'The person’s email address',
-        note: 'Also the duplicate key: a row matching an existing person can merge into their record instead of duplicating it.',
-      },
-      { theirs: 'First Name / Last Name', lands: 'The person’s name', note: 'Matched automatically.' },
-      { theirs: 'Phone Number', lands: 'The person’s mobile number' },
-      {
-        theirs: 'Address',
-        lands: 'The street line of a household',
-        note: 'Mailchimp keeps the whole address in one column, so it lands on the street line unsplit. Separate city, state and zip columns, if your export has them, map cleanly.',
-      },
-      { theirs: 'Tags', lands: 'Tags on each person', note: 'Comma-separated values become individual tags.' },
-      {
-        theirs: 'Subscription status, opt-in dates, member ratings',
-        lands: 'No matching field',
-        note: 'Status is the honest limit of this move — see below. Ratings and dates can go into a Notes column if you want to keep them.',
-      },
+      ...CONTACT_FIELDS,
+      { theirs: 'Address', lands: 'Street address', note: 'Separate city, region and postal code before importing.' },
+      TAGS,
+      { theirs: 'Subscription status, opt-in dates and ratings', lands: 'No direct match' },
     ],
     limits: [
+      SUBSCRIPTION_LIMIT,
       {
-        title: 'Subscription status does not import — plan for this first',
-        body:
-          'The import creates contacts, not subscribers. pplCRM records newsletter consent on each person ' +
-          'separately, and no import writes it, so freshly imported people are not yet sendable. Today that ' +
-          'means subscribing each person from their record — there is no one-click bulk subscribe — or ' +
-          'inviting people to confirm through one of your pplCRM signup forms. Do this before your first send.',
+        title: 'Unsubscribes and suppressions',
+        body: 'The CSV import cannot apply a suppression list. Check existing contacts against your exclusions before sending.',
       },
       {
-        title: 'Unsubscribes cannot be imported either',
-        body:
-          'There is no way to load an unsubscribe or suppression list, which is why step one says to leave ' +
-          'those rows out of the file entirely. Once people are subscribed here, every unsubscribe is recorded ' +
-          'and honored automatically.',
-      },
-      {
-        title: 'Campaign history stays behind',
-        body:
-          'Past campaigns, opens and clicks stay in Mailchimp — keep the account export as your archive. Going ' +
-          'forward, every newsletter here runs a deliverability check before it can send.',
+        title: 'Newsletter history',
+        body: 'Archive past newsletters and reports separately. Opens and clicks do not transfer.',
       },
     ],
   },

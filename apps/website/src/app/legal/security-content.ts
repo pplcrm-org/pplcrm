@@ -1,28 +1,22 @@
+import { INBOX_PURGE_DELAY_DAYS, PLANS_BY_KEY, PREFLIGHT_BLOCK, subscriberCapForQuantity } from '@common';
 import type { LegalDoc } from './legal-types';
 
-/**
- * The security page. Every mechanism named here (argon2id, hashed tokens,
- * AES-256-GCM OAuth secrets, signature-verified webhooks, tenant-scoping
- * checks, retention windows) exists in the codebase; if an implementation
- * changes, change this document in the same commit. The honesty section
- * (no certification claims) is deliberate; do not add badges we have not
- * earned.
- */
+// Check these mechanisms and retention periods against the website claims registry when editing.
 export const SECURITY_DOC: LegalDoc = {
   eyebrow: 'Trust',
   title: 'Security',
   intro:
-    'Boring, deliberate security: what we actually do to protect your list, described specifically enough to be checked. No badges we have not earned.',
-  updated: 'September 16, 2026',
+    'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
+  updated: 'December 17, 2026',
   blocks: [
     {
       kind: 'h2',
       id: 'approach',
-      text: 'Our approach',
+      text: 'Protecting sensitive records',
     },
     {
       kind: 'p',
-      text: 'A political or community list is one of the most sensitive databases an organization holds: names, addresses, donations, opinions. We designed for that from the first table. The principles are simple: hold as little as possible, encrypt what must be held, hand out the narrowest slice that does the job, make deletion real, and verify everything that arrives from outside. This page describes the mechanisms, not aspirations.',
+      text: 'Give each staff member their own login, assign the access they need and require two-factor authentication. Review active accounts when staff change. For volunteers who only need field assignments, use companion access instead of a staff login.',
     },
     {
       kind: 'h2',
@@ -32,9 +26,9 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'list',
       items: [
-        'Every organization’s workspace is isolated. Every database query in the product is scoped to your workspace, and that rule is enforced by an automated check that runs on every build: code that touches workspace tables without workspace scoping fails and cannot ship.',
-        'The application connects to the database with a least-privilege role, and row-level security in the database provides defense in depth behind the application checks.',
-        'Public identifiers for people are deliberately non-sequential, so records cannot be enumerated by walking IDs.',
+        'The application scopes access to workspace records by organization. An automated code check flags missing workspace filters in supported query patterns. Some operations, such as identifying a session from a token, need to find the workspace before they can apply a filter. PostgreSQL row-level security adds a second check on protected tables.',
+        'Public identifiers for people are non-sequential, which makes guessing neighbouring records harder.',
+        'Owners and administrators can access all campaigns in their workspace. Keep constituency casework and partisan campaign records in separate workspaces, with separate access reviews.',
       ],
     },
     {
@@ -45,11 +39,12 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'list',
       items: [
-        '**Passwords** are hashed with argon2id (64 MB memory cost), the current best practice, and are never stored or logged in plain text. At signup, passwords are checked against known breach corpora and you are warned before choosing one that has leaked elsewhere.',
-        '**Passkeys** (WebAuthn) are supported for phishing-resistant sign-in.',
-        '**Two-factor authentication** challenges sign-ins from a new device or location with a short-lived one-time code, and workspace admins can require 2FA for everyone in the organization.',
-        '**Sessions** use a short-lived access token plus a refresh token kept in an HttpOnly, secure cookie that page scripts cannot read. Session and refresh tokens are stored server-side only as SHA-256 hashes, so a database leak does not yield usable sessions. Sessions expire after 24 hours, or 30 days with “remember me”, and you can see and revoke your active sessions.',
-        '**Abuse resistance:** sign-in attempts are rate limited per IP, verification codes expire in minutes and allow limited attempts, and sign-in responses are constant-time so attackers cannot discover which emails have accounts.',
+        '**Passwords** are hashed with Argon2id using 64 MiB of memory. At signup, pplCRM checks proposed passwords against known breaches using a hash prefix. The lookup sends only the first five characters of the hash. If the breach service is unavailable, signup can continue.',
+        '**Passkeys** use WebAuthn for phishing-resistant sign-in.',
+        '**Two-factor authentication** can require a short-lived code on a new device or from a new location. Administrators can require two-factor authentication across the workspace.',
+        '**Sessions** use a short-lived access token and a refresh token in a Secure, HttpOnly cookie. Page scripts cannot read that cookie. The server stores SHA-256 hashes of session and refresh tokens. Sessions last up to 24 hours, or 30 days with “remember me”. Inactivity for 14 days also ends a session. You can review and revoke active sessions.',
+        '**Token rotation.** Refreshing a session issues a new token without extending the original expiry. The previous refresh token remains valid for 60 seconds so simultaneous requests from different tabs can finish.',
+        '**Sign-in limits** restrict repeated attempts. Codes expire and have a retry limit. When an email address has no matching account, the server still performs a password hash check to reduce differences in response time.',
       ],
     },
     {
@@ -60,10 +55,9 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'list',
       items: [
-        'All traffic is encrypted in transit with TLS, with HSTS enforced. The application sets a strict content security policy and does not allow itself to be framed by other sites.',
-        'Database connections are encrypted, and stored data is encrypted at rest by the hosting platform.',
-        'OAuth tokens for connected mailboxes (Gmail, Microsoft 365) get an extra application-level layer: AES-256-GCM encryption with a key held outside the database.',
-        'Secrets that only need comparison (session tokens, verification codes, reset codes, volunteer device sessions) are stored as one-way hashes, never as plaintext.',
+        'HTTPS protects traffic in transit. The backend sets HTTP Strict Transport Security and a Content Security Policy that blocks other sites from framing its pages.',
+        'Azure provides encryption at rest for the workspace database. Production database connections use TLS.',
+        'OAuth tokens for connected Gmail and Microsoft 365 mailboxes use AES-256-GCM encryption with a key held outside the database.',
       ],
     },
     {
@@ -73,15 +67,23 @@ export const SECURITY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'Field tools are where lists usually leak, so companion access is least-privilege by construction. A volunteer link exposes exactly one turf or delivery outing, never the list, and a volunteer never sees an email, a phone number or a donation history. Volunteers verify with a one-time code sent to the contact your organization has on file (codes expire in 10 minutes, five attempts maximum) and must be approved once by an admin before first use. By default an approved canvasser can also pick another turf inside the campaign they are already working in — never another campaign, never another organization — and you can turn that off for the whole workspace or for one person. Device sessions are stored hashed and expire after 30 days; links expire too, and both are revocable at any time. A lost phone is an inconvenience, not a breach of your list.',
+      text: 'Volunteers verify a contact method on file using a code valid for ten minutes and up to five attempts. An organizer must approve access. Companion device sessions are stored as hashes on the server and expire after 30 days. Organizers can revoke sessions and assignment links.',
     },
     {
       kind: 'p',
-      text: 'The two links we text to staff are held to the same rule. An approve-by-text link decides one volunteer and dies on the first tap, after three days at most. The organizer link for a sign-up QR code shows that code and the people who scanned it, can approve only those people, and stops working after twelve hours or the moment you rotate the code. Both are stored hashed, and both only ever go to the mobile number on the recipient’s own profile.',
+      text: 'A turf or delivery outing can show names, addresses and door history. The door list excludes email addresses, phone numbers and donation history. By default, approved canvassers can choose other turfs within eligible campaigns. An unassigned volunteer without an active campaign restriction from a join code may see choices across all active campaigns in the workspace. You can restrict this access by workspace or volunteer. Individual settings take precedence over workspace defaults.',
     },
     {
       kind: 'p',
-      text: 'A donor’s giving-page link follows the same construction: it shows that one donor their own giving and nothing else, is stored hashed, expires on its own, and can be revoked by the organization at any time. Card updates on that page happen on Stripe’s hosted pages — card numbers never touch ours.',
+      text: 'The companion app saves pending results in local browser storage so volunteers can work offline. Protect devices with a screen lock. If a phone goes missing, revoke access promptly. Revocation cannot remotely erase data already on the device.',
+    },
+    {
+      kind: 'p',
+      text: 'Canvassers can decline browser location permission and still record results. When the app shares location, a banner stays visible during the shift. End the shift to stop sharing. Before clearing browser storage, check for unsent results, including any the server could not accept.',
+    },
+    {
+      kind: 'p',
+      text: 'Staff approval links sent by text cover one volunteer and expire after a decision or 72 hours. Organizer links for QR signups apply to people joining through that code and expire after 12 hours or when the code rotates. The server stores hashes of both links.',
     },
     {
       kind: 'h2',
@@ -90,7 +92,7 @@ export const SECURITY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'Card details never touch our servers. Subscriptions and card donations are processed by Stripe. We store the donation record; Stripe stores the payment instruments, under its PCI DSS obligations.',
+      text: 'Stripe processes subscriptions and card donations. We store donation records while Stripe handles card details. A personal giving link shows one donor’s giving history. The server stores a hash of the link, which expires after 365 days and can be revoked earlier. Donors update payment details on Stripe’s hosted pages. Anyone with the link can open the donor page until it expires or is revoked. If a link was forwarded by mistake, ask the organization to revoke it.',
     },
     {
       kind: 'h2',
@@ -100,50 +102,62 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'list',
       items: [
-        'Every inbound webhook is authenticated before we act on it: Stripe events by signature, SendGrid events by ECDSA signature, and Postmark events by a shared token compared in constant time.',
-        'Mailbox sync is opt-in per workspace, scoped by OAuth consent, disconnectable at any time, and its tokens are encrypted as described above.',
-        'API keys for integrations are issued per workspace, stored only as a SHA-256 hash, and shown once at creation. A workspace can hold two at a time so a key can be rotated without downtime, and either can be revoked at any moment — revocation takes effect on the next request.',
+        'For incoming events, pplCRM checks Stripe signatures, SendGrid ECDSA signatures and a shared Postmark token. The Postmark check uses a timing-safe comparison.',
+        `You authorize mailbox sync through OAuth and can disconnect a mailbox. After a downgrade to Free, sync stops and the CRM schedules synced mail for deletion after ${INBOX_PURGE_DELAY_DAYS} days.`,
+        'Each workspace can have two integration API keys, so you can replace a key before revoking it. Each key is shown once and stored as a SHA-256 hash. The next request checks whether the key is still valid. API access requires Grassroots or above. After a downgrade to Free, stored keys stop working.',
       ],
     },
     {
       kind: 'h2',
       id: 'sending',
-      text: 'Sending protections',
-    },
-    {
-      kind: 'p',
-      text: 'Outbound email is guarded because deliverability and trust are shared resources. Newsletters only leave from a domain you have verified with SPF and DKIM, and every workspace verifies a mobile number by SMS before its first send. New Free-plan senders also warm up gradually under a daily cap — 100 messages a day for their first seven days. Every newsletter also passes a deliverability check before it sends — a 0–100 score over content best practices plus an AI review that catches phishing-shaped and scam-like content; drafts scoring below 50 cannot send until fixed. The AI review runs on every send, on every plan — it exists to stop a compromised account from blasting phishing before a single message leaves, not just to police new signups. Each plan’s monthly email allowance (2× your subscriber cap on Free, 8× on Grassroots, 12× on Movement) is enforced in the send path, and emails sent by automations count toward the same allowance — send volume is tied to the audience size a workspace actually pays for, so a small plan cannot be used to blast a huge imported list. The Free plan’s 1,000-emailable-subscriber limit is enforced in the same path: a free workspace whose emailable list exceeds the limit cannot send newsletters at all until it reduces the list or upgrades. Sending pauses automatically when hard bounces exceed 5% and is suspended when spam complaints exceed 1%. Imported contact lists are checked on import — each address’s domain is verified and disposable addresses flagged — and undeliverable addresses are suppressed automatically; an import with an extreme rate of them pauses sending pending review. Suppression is enforced in the send path itself, for newsletters and automation emails alike: unsubscribed, bounced and do-not-contact addresses are excluded from every future send, and nobody in your workspace can override that.',
-    },
-    {
-      kind: 'h2',
-      id: 'infrastructure',
-      text: 'Infrastructure, residency and backups',
+      text: 'Newsletter safeguards',
     },
     {
       kind: 'list',
       items: [
-        'The platform runs on Microsoft Azure, with workspaces hosted in Canada; workspace data stays there for processing and backups.',
-        'The marketing site and public pages are served from Cloudflare’s edge with strict TLS between the edge and our origin.',
-        'Databases are backed up automatically every day, with backups retained for 7 days in Canada. Deleted data therefore leaves backups within 7 days of leaving the live database.',
+        '**Sender verification.** Before sending, verify a mobile number by SMS, add a postal address and use an authenticated sending domain. For your own domain, follow the SPF and DKIM instructions. These checks cannot guarantee inbox placement. Receiving systems may also consider the reputation of shared mail infrastructure.',
+        `**Draft review.** A pre-send check scores content from 0 to 100 and blocks scores below ${PREFLIGHT_BLOCK}. On any plan, the AI review can send Anthropic the subject, up to 8,000 characters of body text and linked domains. The review does not require the recipient list. Avoid putting sensitive information in drafts.`,
+        '**External checks.** If AI review is unavailable, automated content rules still apply. Running the manual deliverability check also sends the subject and HTML to Postmark for spam analysis.',
+        `**Sending limits.** A new Free workspace can send up to 100 emails per 24 hours for its first seven days. Above ${subscriberCapForQuantity('free', 1).toLocaleString('en-US')} email subscribers, Free workspaces must reduce the count or upgrade before sending newsletters.`,
+        `**Monthly allowances.** The limit is the subscriber cap for your bracket multiplied by ${PLANS_BY_KEY.free.pricing?.emailsPerSubscriber} on Free, ${PLANS_BY_KEY.grassroots.pricing?.emailsPerSubscriber} on Grassroots or ${PLANS_BY_KEY.movement.pricing?.emailsPerSubscriber} on Movement. Automated emails count towards the same allowance. Hourly limits also apply.`,
+        '**Bounces and complaints.** With at least 20 recipients, hard bounces above 5% trigger a sending pause and spam complaints above 1% trigger suspension. Checks apply per newsletter and over seven days for automation emails. Sending also checks unsubscribes, suppressed addresses and do-not-contact preferences.',
+      ],
+    },
+    {
+      kind: 'h2',
+      id: 'infrastructure',
+      text: 'Hosting, backups and deletion',
+    },
+    {
+      kind: 'list',
+      items: [
+        'Azure Canada Central is the only active workspace region. US and EU requests are recorded. Cloudflare serves the website and public pages. Some providers process information outside Canada, including Stripe, Anthropic and Sentry. The [privacy policy](/privacy) lists our service providers.',
+        'Azure retains automated database backups for seven days. The current configuration uses a single region with geo-redundant backup disabled.',
+        'Authorized staff can export supported records to CSV. Export files are scheduled for cleanup after 30 days and processed import files after 90 days.',
+        'You can cancel scheduled workspace deletion during a 30-day grace period. The deletion job then removes workspace records from the live database. Older backups expire on their own schedule.',
       ],
     },
     {
       kind: 'h2',
       id: 'monitoring',
-      text: 'Audit trails',
+      text: 'Audit trails and monitoring',
     },
     {
       kind: 'p',
-      text: 'Every change to a record is written to the workspace activity log with who, what and when, including actions taken through volunteer links, which are labeled as such. Exports are logged too, so an admin can always answer “who pulled the list”. Activity is retained for 90 days and exportable. When a background mailbox sync fails, the error recorded on the connection carries a support code that lets us find the exact server-side event without you sending us your data. Our servers are also monitored around the clock: automated probes running outside our hosting provider check the service that stores and serves your data every few minutes and page us when it is unreachable, background processing is checked on the same cycle, and server errors are reported to an error-tracking service (with credentials and workspace content stripped — see the privacy policy’s subprocessor list) so we usually know about a problem before you do.',
+      text: 'The workspace activity log records actions such as edits and exports, along with the actor and time. You can export the log, which covers 90 days. A failed mailbox sync can provide a support code to help us locate the server event.',
+    },
+    {
+      kind: 'p',
+      text: 'External probes check the API and background worker every few minutes and alert us to sustained outages. Probes run outside Azure and check the API separately from the worker, so a stalled background job processor can trigger an alert even when the application is reachable. The backend excludes cookies, request bodies and authorization headers from Sentry error reports.',
     },
     {
       kind: 'h2',
       id: 'honesty',
-      text: 'What we do not claim',
+      text: 'Security reviews',
     },
     {
       kind: 'p',
-      text: 'We are a small team and we would rather show you exactly what we do than imply an audit we have not had. We do not currently hold SOC 2 or ISO 27001 certification, and we do not display compliance badges we have not earned. What you get instead is specific, checkable engineering: the mechanisms on this page, the retention windows in the [privacy policy](/privacy), and the commitments on the [data ownership page](/data-ownership). If your organization requires a security questionnaire for procurement, write to us and we will answer it honestly.',
+      text: 'We do not hold a SOC 2 report or ISO 27001 certification. For a procurement questionnaire, contact hello@pplcrm.com. See [data ownership](/data-ownership) for details about access and export.',
     },
     {
       kind: 'h2',

@@ -1,248 +1,249 @@
 <pc-site-header variant="solid" />
-
-<!-- Hero -->
-<section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
-  <div class="mx-auto max-w-[760px] text-center">
-    <div class="eyebrow">Pricing</div>
-    <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">Fair, simple pricing.</h1>
-    <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/60">
-      Unlimited contacts and households on every plan, including Free. You pay only for features and email subscribers,
-      never for the size of your list.
-    </p>
-  </div>
-</section>
-
-<!-- Slider + plan cards: the one input that re-prices the three cards below. -->
-<section class="px-5 pt-12 sm:px-8">
-  <div class="site-wrap rounded-xl border border-line bg-base-100 px-6 py-5">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-      <label for="subscriber-slider" class="text-[14.5px] font-semibold">
-        How many email subscribers do you have?
-      </label>
-      <div class="text-[15px] font-bold tabular-nums text-primary">{{ subscribersLabel() }} subscribers</div>
+<main>
+  <!-- Hero -->
+  <section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
+    <div class="mx-auto max-w-[760px] text-center">
+      <h1 class="mt-3 text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">Plans and pricing</h1>
+      <p class="mx-auto mt-3.5 max-w-[560px] text-[16px] leading-relaxed text-base-content/60">
+        Every plan includes unlimited contacts and households. Your price depends on features and email subscribers.
+      </p>
     </div>
-    <input
-      id="subscriber-slider"
-      type="range"
-      min="0"
-      [max]="maxStopIndex"
-      step="1"
-      class="range range-primary range-sm mt-4 w-full"
-      [value]="stopIndex()"
-      (input)="onSlide($event)"
-    />
-    <div class="mt-1.5 flex justify-between text-[11px] tabular-nums text-base-content/40">
-      <span>1,000</span>
-      <span>200,000</span>
-    </div>
+  </section>
 
-    <!-- Monthly / Annual billing toggle, and the currency these numbers are shown in -->
-    <div class="mt-4 flex flex-col items-center gap-2 border-t border-line pt-4">
-      <div class="flex flex-wrap items-center justify-center gap-3">
-        <div role="tablist" class="tabs tabs-box tabs-sm">
-          <button role="tab" class="tab" [class.tab-active]="interval() === 'month'" (click)="setInterval('month')">
-            Monthly
-          </button>
-          <button role="tab" class="tab" [class.tab-active]="interval() === 'year'" (click)="setInterval('year')">
-            Annual
-          </button>
-        </div>
-        <pc-currency-switcher />
+  <!-- Slider + plan cards: the one input that re-prices the three cards below. -->
+  <section class="px-5 pt-12 sm:px-8">
+    <div class="site-wrap rounded-xl border border-line bg-base-100 px-6 py-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <label for="subscriber-slider" class="text-[14.5px] font-semibold"> Email subscribers </label>
+        <div class="text-[15px] font-bold tabular-nums text-primary">{{ subscribersLabel() }} subscribers</div>
       </div>
-      <span class="rounded-full bg-success/12 px-2.5 py-1 text-[11px] font-semibold text-success">
-        Annual billing: {{ annualBadge }}
-      </span>
-    </div>
-  </div>
+      <input
+        id="subscriber-slider"
+        type="range"
+        min="0"
+        [max]="maxStopIndex"
+        step="1"
+        class="range range-primary range-sm mt-4 w-full"
+        [value]="stopIndex()"
+        [attr.aria-valuetext]="subscribersLabel() + ' subscribers'"
+        (input)="onSlide($event)"
+      />
+      <div class="mt-1.5 flex justify-between text-[11px] tabular-nums text-base-content/70">
+        <span>{{ firstStop }}</span>
+        <span>{{ lastStop }}</span>
+      </div>
 
-  <!-- Plan cards -->
-  <div class="site-wrap mt-4 grid gap-4 sm:grid-cols-3">
-    @for (tier of tiers; track tier.key) {
-    <div
-      class="flex flex-col rounded-xl bg-base-100 p-6"
-      [class]="tier.featured ? 'border-2 border-primary' : 'border border-line'"
-    >
-      <div class="flex h-6 items-center justify-between">
-        <div class="text-[16px] font-semibold">{{ tier.name }}</div>
-        @if (tier.featured) {
-        <span class="rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-semibold text-primary"> Best value </span>
+      <p class="mt-2 text-[13px] text-base-content/70">
+        We count contacts with a primary email address, excluding suppressed addresses and records marked “Do not
+        contact”. Duplicate records and contacts without newsletter consent can count.
+      </p>
+
+      <!-- Monthly / Annual billing toggle, and the currency these numbers are shown in -->
+      <div class="mt-4 flex flex-col items-center gap-2 border-t border-line pt-4">
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <div role="group" aria-label="Billing interval" class="tabs tabs-box tabs-sm">
+            <button
+              type="button"
+              class="tab"
+              [attr.aria-pressed]="interval() === 'month'"
+              [class.tab-active]="interval() === 'month'"
+              (click)="setInterval('month')"
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              class="tab"
+              [attr.aria-pressed]="interval() === 'year'"
+              [class.tab-active]="interval() === 'year'"
+              (click)="setInterval('year')"
+            >
+              Annual
+            </button>
+          </div>
+          <pc-currency-switcher />
+        </div>
+        <span class="rounded-full bg-success/12 px-2.5 py-1 text-[11px] font-semibold text-success">
+          {{ annualBadge }} with annual billing
+        </span>
+        <p class="text-center text-[13px] text-base-content/70" aria-live="polite">
+          Billed in USD plus applicable taxes. {{ conversionNote() }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Plan cards -->
+    <div class="site-wrap mt-4 grid gap-4 md:grid-cols-3">
+      @for (tier of tiers; track tier.key) {
+      <div
+        class="flex flex-col rounded-xl bg-base-100 p-6"
+        [class]="tier.featured ? 'border-2 border-primary' : 'border border-line'"
+      >
+        <h2 class="text-[16px] font-semibold">{{ tier.name }}</h2>
+        <div class="mt-3 min-h-[52px]">
+          @if (!overMax(tier)) {
+          <div class="text-[30px] font-bold tabular-nums leading-none">{{ priceLabel(tier) }}</div>
+          <div class="mt-1.5 text-[12px] text-base-content/70">{{ cadence(tier) }}</div>
+          @if (annualNote(tier); as note) {
+          <div class="mt-1 text-[12px] font-medium text-success">{{ note }}</div>
+          } } @else if (tier.key === 'free') {
+          <div class="text-[30px] font-bold tabular-nums leading-none text-base-content/65">{{ zeroPrice() }}</div>
+          <div class="mt-1.5 text-[12px] text-base-content/70">Up to {{ maxSubscribersLabel(tier) }} subscribers</div>
+          } @else {
+          <div class="pt-1.5 text-[18px] font-semibold leading-none text-base-content/70">Contact us</div>
+          <div class="mt-2 text-[12px] text-base-content/70">
+            For more than {{ maxSubscribersLabel(tier) }} subscribers
+          </div>
+          }
+        </div>
+        <p class="mt-3 text-[13.5px] leading-relaxed text-base-content/70">{{ stepUpLabel(tier) }}</p>
+        @if (monthlyAllowance(tier); as allowance) {
+        <p class="mt-2 text-[13px] text-base-content/70">{{ allowance }} emails per month</p>
         }
-      </div>
-      <div class="mt-3 min-h-[52px]">
-        @if (!overMax(tier)) {
-        <div class="text-[30px] font-bold tabular-nums leading-none">{{ priceLabel(tier) }}</div>
-        <div class="mt-1.5 text-[12px] text-base-content/50">
-          {{ cadence(tier) }} · at {{ subscribersLabel() }} subscribers
+        <div class="mt-auto pt-5">
+          <a
+            [href]="signupUrl"
+            [attr.aria-label]="'Start free with sample data to explore ' + tier.name"
+            class="btn w-full rounded-field text-[13.5px] font-semibold"
+            [class]="tier.featured ? 'btn-primary' : 'btn-outline btn-primary'"
+            >Start free</a
+          >
         </div>
-        @if (annualNote(tier); as note) {
-        <div class="mt-1 text-[12px] font-medium text-success">{{ note }}</div>
-        } } @else if (tier.key === 'free') {
-        <div class="text-[30px] font-bold tabular-nums leading-none text-base-content/35">{{ zeroPrice() }}</div>
-        <div class="mt-1.5 text-[12px] text-base-content/50">Covers up to 1,000 subscribers</div>
-        } @else {
-        <div class="pt-1.5 text-[18px] font-semibold leading-none text-base-content/70">Contact us</div>
-        <div class="mt-2 text-[12px] text-base-content/50">
-          For more than {{ maxSubscribersLabel(tier) }} subscribers
-        </div>
-        }
       </div>
-      <p class="mt-3 text-[13.5px] leading-relaxed text-base-content/70">{{ stepUpLabel(tier) }}</p>
-      <p class="mt-2 text-[12px] leading-relaxed text-base-content/50">{{ capsLine(tier) }}</p>
-      <div class="mt-auto pt-5">
-        <a
-          [href]="signupUrl"
-          class="btn w-full rounded-field text-[13.5px] font-semibold"
-          [class]="tier.featured ? 'btn-primary' : 'btn-outline btn-primary'"
-          >Start free</a
-        >
-      </div>
-    </div>
-    }
-  </div>
-
-  @if (interval() === 'year') {
-  <p class="site-wrap mt-3 text-center text-[12px] text-base-content/50">
-    Per-month prices on annual billing are rounded to the nearest dollar. You're billed once a year, at the exact annual
-    total shown on each card.
-  </p>
-  }
-
-  <!-- Included in every plan -->
-  <div class="site-wrap mt-4 rounded-xl border border-line bg-base-50 p-6">
-    <div class="eyebrow">Included in every plan, including Free</div>
-    <ul class="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-      @for (item of includedEverywhere; track item) {
-      <li class="flex items-center gap-2 text-[13px] text-base-content/70">
-        <pc-site-icon name="check-circle" [size]="15" class="flex-none text-primary" />
-        <span>{{ item }}</span>
-      </li>
       }
-    </ul>
-  </div>
-</section>
+    </div>
 
-<!-- What differs between plans -->
-<section class="px-5 py-12 sm:px-8">
-  <div class="site-wrap">
-    <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em]">What changes as you step up.</h2>
-    <p class="mt-2 max-w-[620px] text-[13.5px] text-base-content/60">
-      The grid below only lists what differs between plans; everything above is in all of them.
+    <p class="site-wrap mt-3 text-center text-[13px] text-base-content/70">
+      @if (interval() === 'year') { Annual plans are prepaid. Monthly equivalents are rounded. } On paid plans, moving
+      up a subscriber bracket triggers an immediate prorated charge. A lower bracket takes effect at renewal.
     </p>
-  </div>
+    <p class="site-wrap mt-2 text-center text-[13px] text-base-content/70">
+      Card donations carry a 1% platform fee plus Stripe processing fees.
+    </p>
 
-  <div class="site-wrap mt-5 overflow-x-auto rounded-xl border border-line bg-base-100">
-    <table class="w-full min-w-[640px] border-separate border-spacing-0">
-      <thead>
-        <tr>
-          <th class="sticky left-0 z-[2] w-[240px] border-b border-line bg-base-100 px-5 py-4 text-left align-bottom">
-            <div class="text-[12.5px] font-normal text-base-content/50">
-              Prices shown at {{ subscribersLabel() }} subscribers
-            </div>
-          </th>
-          @for (tier of tiers; track tier.key) {
-          <th
-            class="min-w-[150px] border-b border-line px-4 py-4 text-center"
-            [class]="tier.featured ? 'bg-primary/5' : ''"
-          >
-            <div class="text-[15px] font-semibold">{{ tier.name }}</div>
-            <div class="mt-0.5 text-[12.5px] font-normal tabular-nums text-base-content/60">
-              @if (!overMax(tier)) { {{ priceLabel(tier) }} {{ cadence(tier) }} } @else if (tier.key === 'free') { Up to
-              1,000 subscribers } @else { Contact us }
-            </div>
-          </th>
-          }
-        </tr>
-      </thead>
-      <tbody>
-        @for (group of diffMatrix; track group.category; let groupLast = $last) {
-        <tr>
-          <th class="sticky left-0 z-[1] bg-base-100 px-5 pb-2 pt-6 text-left">
-            <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">
-              {{ group.category }}
-            </span>
-          </th>
-          @for (tier of tiers; track tier.key) {
-          <td class="pb-2 pt-6" [class]="tier.featured ? 'bg-primary/5' : ''"></td>
-          }
-        </tr>
-        @for (row of group.rows; track row.label; let rowLast = $last) {
-        <tr>
-          <th
-            class="sticky left-0 z-[1] border-line bg-base-100 px-5 py-3 text-left text-[13.5px] font-normal text-base-content/80"
-            [class.border-b]="!(groupLast && rowLast)"
-          >
-            {{ row.label }}
-          </th>
-          @for (tier of tiers; track tier.key) {
-          <!-- `relative` contains the absolute sr-only spans, so they can't widen the page
-               past the overflow-x wrapper on small screens. -->
-          <td
-            class="relative border-line px-4 py-3 text-center text-[13px] text-base-content/70"
-            [class.border-b]="!(groupLast && rowLast)"
-            [class]="tier.featured ? 'bg-primary/5' : ''"
-          >
-            @let value = matrixValue(row, tier); @if (value === true) {
-            <svg class="mx-auto h-4 w-4 text-primary" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path
-                fill-rule="evenodd"
-                d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.3 3.3 6.8-6.8a1 1 0 0 1 1.4 0Z"
-                clip-rule="evenodd"
-              />
-            </svg>
-            <span class="sr-only">Included</span>
-            } @else if (value === false) {
-            <span class="text-base-content/30" aria-hidden="true">—</span>
-            <span class="sr-only">Not included</span>
-            } @else { {{ value }} }
-          </td>
-          }
-        </tr>
-        } }
-      </tbody>
-    </table>
-  </div>
+    <!-- Included in every plan -->
+    <div class="site-wrap mt-4 rounded-xl border border-line bg-base-50 p-6">
+      <h2 class="eyebrow">Included in every plan</h2>
+      <ul class="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+        @for (item of includedEverywhere; track item) {
+        <li class="flex items-center gap-2 text-[13px] text-base-content/70">
+          <pc-site-icon name="check-circle" [size]="15" class="flex-none text-primary" />
+          <span>{{ featureLabel(item) }}</span>
+        </li>
+        }
+      </ul>
+    </div>
+  </section>
 
-  @if (isConverted()) {
-  <p
-    class="site-wrap mt-4 rounded-xl border border-line bg-base-200/60 px-5 py-3 text-center text-[13px] text-base-content/70"
-  >
-    Prices shown in {{ currencySymbol() }} are estimates at today's exchange rate. You'll be billed in US dollars.
-  </p>
-  }
+  <!-- What differs between plans -->
+  <section class="px-5 py-12 sm:px-8">
+    <div class="site-wrap">
+      <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em]">Compare features and limits</h2>
+    </div>
 
-  <p class="site-wrap mt-5 text-center text-[13.5px] text-base-content/60">
-    Need more than 200,000 subscribers, SSO or custom contracts?
-    <a class="font-semibold text-primary hover:text-secondary" [href]="mailto">Talk to us</a>.
-  </p>
-
-  <p class="site-wrap mt-3 text-center text-[13px] text-base-content/50">
-    Donations processed through Stripe carry a 1% platform fee plus Stripe’s own processing fees. Subscriptions have no
-    hidden fees.
-  </p>
-
-  <p class="site-wrap mt-3 text-center text-[13px] text-base-content/50">
-    Volunteers join the companion apps by invite and never take a staff seat. Questions about a plan?
-    <a class="font-semibold text-primary hover:text-secondary" [href]="mailto">Write to us</a> or
-    <a class="font-semibold text-primary hover:text-secondary" routerLink="/faq">read the FAQ</a>.
-  </p>
-</section>
-
-<!-- CTA band -->
-<section class="bg-navy px-5 py-14 text-center sm:px-8">
-  <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
-    Every plan starts on sample data.
-  </h2>
-  <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-    <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
-      Start free with sample data
-    </a>
-    <a
-      [href]="mailto"
-      class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
+    <div
+      class="site-wrap mt-5 overflow-x-auto rounded-xl border border-line bg-base-100"
+      role="region"
+      aria-label="Plan comparison"
+      tabindex="0"
     >
-      Book a 15-minute walkthrough
-    </a>
-  </div>
-</section>
+      <table aria-label="Features and limits by plan" class="w-full min-w-[640px] border-separate border-spacing-0">
+        <thead>
+          <tr>
+            <th class="sticky left-0 z-[2] w-[240px] border-b border-line bg-base-100 px-5 py-4 text-left align-bottom">
+              <div class="text-[12.5px] font-normal text-base-content/70">
+                {{ subscribersLabel() }} subscribers · Billed in USD
+              </div>
+            </th>
+            @for (tier of tiers; track tier.key) {
+            <th
+              class="min-w-[150px] border-b border-line px-4 py-4 text-center"
+              [class]="tier.featured ? 'bg-primary/5' : ''"
+            >
+              <div class="text-[15px] font-semibold">{{ tier.name }}</div>
+              <div class="mt-0.5 text-[12.5px] font-normal tabular-nums text-base-content/60">
+                @if (!overMax(tier)) { {{ priceLabel(tier) }} {{ cadence(tier) }} } @else if (tier.key === 'free') { Up
+                to {{ maxSubscribersLabel(tier) }} subscribers } @else { Contact us }
+              </div>
+            </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (group of diffMatrix; track group.category; let groupLast = $last) {
+          <tr>
+            <th class="sticky left-0 z-[1] bg-base-100 px-5 pb-2 pt-6 text-left">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">
+                {{ group.category }}
+              </span>
+            </th>
+            @for (tier of tiers; track tier.key) {
+            <td class="pb-2 pt-6" [class]="tier.featured ? 'bg-primary/5' : ''"></td>
+            }
+          </tr>
+          @for (row of group.rows; track row.label; let rowLast = $last) {
+          <tr>
+            <th
+              class="sticky left-0 z-[1] border-line bg-base-100 px-5 py-3 text-left text-[13.5px] font-normal text-base-content/80"
+              [class.border-b]="!(groupLast && rowLast)"
+            >
+              {{ featureLabel(row.label) }}
+            </th>
+            @for (tier of tiers; track tier.key) {
+            <!-- `relative` contains the absolute sr-only spans, so they can't widen the page
+               past the overflow-x wrapper on small screens. -->
+            <td
+              class="relative border-line px-4 py-3 text-center text-[13px] text-base-content/70"
+              [class.border-b]="!(groupLast && rowLast)"
+              [class]="tier.featured ? 'bg-primary/5' : ''"
+            >
+              @let value = matrixValue(row, tier); @if (value === true) {
+              <svg class="mx-auto h-4 w-4 text-primary" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fill-rule="evenodd"
+                  d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.3 3.3 6.8-6.8a1 1 0 0 1 1.4 0Z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+              <span class="sr-only">Included</span>
+              } @else if (value === false) {
+              <span class="text-base-content/30" aria-hidden="true">—</span>
+              <span class="sr-only">Not included</span>
+              } @else { {{ value }} }
+            </td>
+            }
+          </tr>
+          } }
+        </tbody>
+      </table>
+    </div>
 
+    <p class="site-wrap mt-5 text-center text-[13.5px] text-base-content/70">
+      Over {{ lastStop }} subscribers?
+      <a class="font-semibold text-primary hover:text-secondary" [href]="mailto">Contact us</a> or
+      <a class="font-semibold text-primary hover:text-secondary" routerLink="/faq">read the FAQ</a>.
+    </p>
+  </section>
+
+  <!-- CTA band -->
+  <section class="bg-navy px-5 py-14 text-center sm:px-8">
+    <h2 class="text-[clamp(1.375rem,4vw,1.625rem)] font-bold tracking-[-0.01em] text-white">
+      Try paid features with sample data
+    </h2>
+    <p class="mx-auto mt-3 max-w-[580px] text-white/80">
+      Remove the sample data and choose a plan before sending email or connecting accounts.
+    </p>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3.5">
+      <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
+        Get started for free
+      </a>
+      <a
+        [href]="mailto"
+        class="rounded-field border border-white/35 px-6 py-2.5 text-[14.5px] font-semibold text-white/85 hover:bg-white/10"
+      >
+        Request a walkthrough
+      </a>
+    </div>
+  </section>
+</main>
 <pc-site-footer />

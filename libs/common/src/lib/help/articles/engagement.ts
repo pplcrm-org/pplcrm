@@ -44,18 +44,18 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'If a card gift is later refunded or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
       },
-      { kind: 'h2', id: 'processor', text: 'Choose your payment processor' },
+      { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
         kind: 'p',
-        text: 'Online gifts are processed by **Stripe**, set up under [Workspace → Donations](/workspace/donations). Stripe handles both one-time and monthly (recurring) gifts, and processes and stores donor payment data in the United States.',
+        text: 'Online donations require Grassroots or Movement. Connect Stripe in [Workspace → Donations](/workspace/donations) to accept one-time or monthly gifts.',
       },
       {
         kind: 'p',
-        text: 'Setting up Stripe means **connecting your own Stripe account** — click **Connect with Stripe**, pick your campaign’s country, and Stripe walks you through verifying the campaign before returning you to pplCRM. There are no API keys or webhook URLs to copy. Donations are charged directly to your Stripe account, so your campaign stays the merchant of record for compliance and receipting, and you manage payouts, refunds, and disputes from your own Stripe dashboard (the **Open Stripe dashboard** button). pplCRM deducts a **1% platform fee** from each card donation; Stripe’s own processing fees also apply and are billed to your account by Stripe. If a gift is fully refunded, the platform fee is refunded too.',
+        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee.',
       },
       {
         kind: 'p',
-        text: 'Why your own account? Campaign finance rules generally require contributions to be received by the campaign itself, so donations settle directly into your campaign’s bank account and never pass through pplCRM. It also puts the money in the safest possible hands: Stripe is certified to PCI DSS Level 1, the industry’s highest payment-security standard, and card details never touch pplCRM’s servers. And the account stays yours; your processing history remains with you even if you stop using pplCRM.',
+        text: 'Select **Open Stripe dashboard** to manage payouts, refunds and disputes.',
       },
       {
         kind: 'callout',
@@ -469,7 +469,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Confirm',
             detail:
-              'Turfs are cut from the addresses the app has placed on the map, into batches whose doors sit next to each other. A turf never crosses a boundary line, and those lines tend to follow the rivers, rail lines and arterial roads, so nobody is sent across one. New turfs arrive marked **Needs canvassers**.',
+              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Review the route for physical obstacles before assigning it.',
           },
         ],
       },
@@ -489,7 +489,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
         kind: 'p',
-        text: 'A turf cut in **delivery** mode takes its doors from the approved [delivery requests](/deliveries) pool rather than a list. Cutting one claims those requests — they leave the pool and the planning screens, so two outings can never be sent to the same lawn — and each request shows which outing is carrying it. Declining a request mid-outing takes its door off the volunteer’s list and frees nothing else; retiring the outing returns its undelivered requests to the pool. **Refresh doors from the request pool** (in the turf’s row menu) pulls in requests approved after the cut and drops doors whose requests were pulled back; doors already delivered stay put. Delivery outings default to **by car**, so the doors come in a driving order. On the volunteer’s phone each door offers **Delivered**, **Couldn’t deliver** (with a reason the office sees on the request), and **Navigate**; a signs-and-flyers outing serves both requests at a door in one tap, and everything works offline like any other turf.',
+        text: 'A turf cut in **delivery** mode takes its doors from the approved [delivery requests](/deliveries) pool rather than a list. Cutting one claims those requests — they leave the pool and the planning screens, so a request belongs to only one outing at a time — and each request shows which outing is carrying it. Declining a request mid-outing takes its door off the volunteer’s list and frees nothing else; retiring the outing returns its undelivered requests to the pool. **Refresh doors from the request pool** (in the turf’s row menu) pulls in requests approved after the cut and drops doors whose requests were pulled back; doors already delivered stay put. Delivery outings default to **by car**, so the doors come in a driving order. On the volunteer’s phone each door offers **Delivered**, **Couldn’t deliver** (with a reason the office sees on the request), and **Navigate**; a signs-and-flyers outing serves both requests at a door in one tap, and everything works offline like any other turf.',
       },
       { kind: 'h2', id: 'statuses', text: 'What the badge on a turf means' },
       {
@@ -581,7 +581,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion is a web app, nothing to install. After verifying, the volunteer lands on their assignment, taps **Start walking**, and works the door list in the suggested walk order (any order works). Each row shows who lives there by full name — with a shared surname said once, so “Heather & Ross Gagnon” rather than the surname twice — plus a small people count, so a full house reads as one before the knock even when the names are cut short on a narrow screen. Tapping a row unfolds the common outcomes as one-tap buttons — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — with an **Open this door** link to the full door screen, so a walk list stays compact until a door needs attention. On the door screen they survey the people on file (support level, top issues, follow-up flags, and notes) or record a one-tap result like not home or moved. There is no save button — every answer is saved the moment it is tapped, and the visit syncs as one record when the volunteer moves on. Door-level outcomes (nobody home, inaccessible, refused, moved out) close a door with one tap and can be cleared just as fast, and “+ Add someone at this door” captures a new name on the spot. One recorded answer resolves the door — canvassers talk to whoever answers, so nobody has to survey every name on file before moving on. A conversation marks the door **Canvassed**; a one-tap result for one person (not home, moved, refused) marks it **Visited**. Either way the door counts as attempted and leaves the **Remaining** filter, and the other residents keep their open state on the door screen for a later pass. Every result syncs live to the person, the household, the turf’s progress, and the Activity log, attributed honestly as “via Canvass Companion”. No signal? Results queue on the phone and upload automatically when the volunteer is back online.',
+        text: 'The Companion is a web app, nothing to install. After verifying, the volunteer lands on their assignment, taps **Start walking**, and works the door list in the suggested walk order (any order works). Each row shows who lives there by full name — with a shared surname said once, so “Heather & Ross Gagnon” rather than the surname twice — plus a small people count, so a full house reads as one before the knock even when the names are cut short on a narrow screen. Tapping a row unfolds the common outcomes as one-tap buttons — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — with an **Open this door** link to the full door screen, so a walk list stays compact until a door needs attention. On the door screen they survey the people on file (support level, top issues, follow-up flags, and notes) or record a one-tap result like not home or moved. There is no save button — every answer is saved the moment it is tapped, and the visit syncs as one record when the volunteer moves on. Door-level outcomes (nobody home, inaccessible, refused, moved out) close a door with one tap and can be cleared just as fast, and “+ Add someone at this door” captures a new name on the spot. One recorded answer resolves the door — canvassers talk to whoever answers, so nobody has to survey every name on file before moving on. A conversation marks the door **Canvassed**; a one-tap result for one person (not home, moved, refused) marks it **Visited**. Either way the door counts as attempted and leaves the **Remaining** filter, and the other residents keep their open state on the door screen for a later pass. Results sync to the CRM when connected. Offline results stay in browser storage until they sync. Review blocked results before clearing the device.',
       },
       {
         kind: 'p',
@@ -739,12 +739,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Put a volunteer on each outing',
             detail:
-              'Same as any turf: assign a volunteer (their personal link is sent automatically by email or text), or let approved volunteers pick outings up themselves where roaming is on. Cutting claims the requests, so two outings can never be sent to the same lawn; each request’s row says which outing is carrying it.',
+              'Same as any turf: assign a volunteer (their personal link is sent automatically by email or text), or let approved volunteers pick outings up themselves where roaming is on. Cutting claims the requests, so a request belongs to only one outing at a time; each request’s row says which outing is carrying it.',
           },
           {
             title: 'Volunteers deliver from their phone',
             detail:
-              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. It all works offline, like any canvass.',
+              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Load the outing online. You can record results offline and sync later. Navigation may need a connection.',
           },
         ],
       },

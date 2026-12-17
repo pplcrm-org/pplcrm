@@ -1,29 +1,6 @@
 import type { OrgMode } from '@common';
 
-/**
- * Per-audience home-page copy.
- *
- * The `/for/…` routes all render one component, so without this every audience read the same
- * campaign-flavoured story below the hero — a non-profit was told about cutting turfs. A block
- * lives here when the JOB differs by vertical, not merely the vocabulary: rewording "Doors & the
- * field" to "Volunteers in the field" would still spend a prime card on the thing a food bank
- * cares least about, so slots are REPLACED rather than relabelled.
- *
- * Blocks that stayed shared (in home-page.ts): most "Why pplCRM" pillars, the FAQ and the
- * pricing teasers. Three spots proved to be per-audience after all (2026-08-01): the long-game
- * pillar's body, the "one list" grow card, and the whole network band — a church administrator
- * reading "however long you work the same streets" or "every touch sharpens the map" hears the
- * campaign template underneath, and outside the organizing context the network copy read as
- * relationship surveillance. Those three now live here, per audience, and must describe things
- * the app actually shows that audience.
- *
- * `AUDIENCE_CONTENT` is a TOTAL Record, so adding a fifth organization type is a compile error
- * until every cell is filled — the same discipline `ORG_MODE_TERMS` uses in libs/common.
- *
- * Church wording deliberately mirrors what church mode actually renders in the app (Visitation,
- * Drop-offs, Giving — see `ORG_MODE_TERMS`). A pitch that says "visits" over an app that says
- * "Canvassing" is the credibility gap the website-claims registry exists to prevent.
- */
+/** Only copy specific to the four /for/ pages belongs here. The root has no organization mode. */
 export type Audience = OrgMode;
 
 export interface Hero {
@@ -33,6 +10,7 @@ export interface Hero {
   readonly url: string;
   /** Product screenshot. Required: there is no mock fallback, so a missing shot is a build error. */
   readonly img: string;
+  readonly alt: string;
   /**
    * Set when `img` is a borrowed shot standing in for one that has not been taken yet, so the
    * build can name it instead of the placeholder passing silently. The asset guard only checks
@@ -60,7 +38,7 @@ export interface Door {
   readonly chipClass: string;
 }
 
-/** The phone mock in the Companion apps band: its header strings plus the door rows. */
+/** Illustrative field view shared with the canvassing page. */
 export interface FieldPreview {
   readonly context: string;
   readonly place: string;
@@ -78,25 +56,11 @@ export interface Closing {
 }
 
 export interface AudienceCopy {
-  /** Singular, for the hero's "I'm a…" picker. The nav uses plural labels — see site-nav.ts. */
-  readonly pickerLabel: string;
   readonly hero: Hero;
+  readonly workflow: string;
   readonly steps: readonly Step[];
-  readonly features: readonly Feature[];
-  readonly companionFeatures: readonly Feature[];
-  readonly field: FieldPreview;
+  readonly features: readonly (Feature & { readonly href: string })[];
   readonly closing: Closing;
-  /** Body of the "Built for the long game" pillar — the compounding story in this audience's
-   * own arc (case → volunteer → donor is a campaign's arc, not a congregation's). */
-  readonly longGameBody: string;
-  /** The fourth "grow" card: what "one list" means here (a campaign season, a program year,
-   * a set of ministries) — replaces the old shared "One list, every campaign" card. */
-  readonly oneList: Feature;
-  /** The three claims beside the constellation animation. Same graphic on every audience; the
-   * text must describe visible product behavior (households, records, logs) in this
-   * audience's terms — never abstract network-building. */
-  readonly networkPoints: readonly Feature[];
-  /** SoftwareApplication JSON-LD description; each /for/… URL declares its own. */
   readonly jsonLdDescription: string;
 }
 
@@ -134,463 +98,281 @@ export function doorsWith(first: string, second: string): readonly Door[] {
   ];
 }
 
-/** Slots 2, 3 and 6 keep their shape across audiences; only the example changes. */
-const IMPORT_CARD: Feature = {
-  icon: 'arrow-up-tray',
-  title: 'Your spreadsheet, welcomed',
-  body: 'Bring the whole messy spreadsheet; duplicates merge on the way in. If you ever leave, everything leaves with you: plain-CSV export, on every plan.',
-};
-
-const NEWSLETTER_CARD: Feature = {
-  icon: 'megaphone',
-  title: 'Newsletters that land',
-  body: 'Write once, send to the 1,284 people it’s actually for. An AI deliverability check scores every send before it leaves, so spam-filter surprises get caught while they’re still fixable.',
-};
-
-const IMPORT_STEP: Step = {
-  n: '3',
-  title: 'Import your list when it clicks',
-  body: 'Bring your spreadsheet. Duplicates merge automatically and the sample data steps aside.',
-};
-
 export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   office: {
-    pickerLabel: 'Constituency office',
-    longGameBody:
-      'A sales pipeline forgets a deal the day it closes. Casework compounds: the file you closed two years ago is the context for today’s call, and the resident you helped is the volunteer who shows up next term. pplCRM keeps that whole story on one record, for as long as you hold the seat.',
-    oneList: {
-      icon: 'rectangle-stack',
-      title: 'One list, office and election',
-      body: 'The office’s records carry on year-round; when an election comes, the campaign runs alongside in its own context with its own supporters, mail and routes. Admins decide who works in which.',
-    },
-    networkPoints: [
-      {
-        icon: 'user-group',
-        title: 'Households, not just names',
-        body: 'The Ramos household is one address, three residents and one open case. Records connect, so the office sees the whole picture before it calls back.',
-      },
-      {
-        icon: 'route',
-        title: 'Context follows the resident',
-        body: 'Every case, note and email lives on the resident’s record. Whoever picks up the file sees what the office already knows — nobody asks a resident to tell their story twice.',
-      },
-      {
-        icon: 'presentation-chart-line',
-        title: 'Memory that survives turnover',
-        body: 'Staff change; the record stays. The activity log keeps who did what and when, so the next caseworker starts where the last one stopped.',
-      },
-    ],
     hero: {
-      h1: 'Every case answered. Every constituent remembered.',
-      sub: 'A shared inbox, tasks with due dates, and an activity log that remembers every touch. Casework that survives staff turnover and election cycles.',
+      h1: 'Keep track of every constituent case',
+      sub: 'Use pplCRM to assign requests, check correspondence and see which residents are waiting for a reply from your office.',
       url: 'app.pplcrm.com/inbox',
       img: 'assets/site-shots/01-shot.webp',
+      alt: 'Sample inbox showing an assigned email, an overdue first response and the sender’s contact details.',
     },
-    steps: [
-      {
-        n: '1',
-        title: 'Create your free workspace',
-        body: 'Sign up and land in a ready-made demo workspace: sample constituents and households, a live inbox and open case files. No card.',
-      },
-      {
-        n: '2',
-        title: 'Try everything on sample data',
-        body: 'Triage a case, assign a follow-up, send a test newsletter. Nothing is locked, and nothing you break is real.',
-      },
-      IMPORT_STEP,
-    ],
     features: [
       {
-        icon: 'users',
-        title: 'People & households',
-        body: 'The Ramos family is one door, two constituents and one open case file, and the system knows it.',
-      },
-      {
         icon: 'inbox',
-        title: 'A shared inbox & tasks',
-        body: 'Connect Gmail or Outlook and mail flows both ways. Every message gets an owner and a due date, so nobody writes to your office twice about the same pothole.',
-      },
-      NEWSLETTER_CARD,
-      {
-        icon: 'map-pin',
-        title: 'Doors & the field',
-        body: 'Cut your riding, ward or congressional district into walkable routes that stop at the boundary line. Staff and volunteers see them on their phones — or on a printed walk sheet. Every conversation syncs back live.',
+        title: 'Shared inbox',
+        body: 'On Grassroots and above, connect Gmail or Microsoft Outlook. Assign each conversation to a caseworker and see when the first reply is due.',
+        href: '/features/casework',
       },
       {
-        // An office does not fundraise — in Canada the riding association does, in the United
-        // States the campaign committee does. The shared card used to advertise donations here,
-        // which was the wrong pitch for the site's default audience.
+        icon: 'clipboard-document-list',
+        title: 'Casework and deadlines',
+        body: 'Track each request as a task with an owner and a due date. Review outstanding cases together on the task board.',
+        href: '/docs/tasks',
+      },
+      {
+        icon: 'phone',
+        title: 'Staff handovers',
+        body: 'When a colleague covers the front desk, they can check previous emails and logged calls on the resident’s record.',
+        href: '/docs/person-profile',
+      },
+      {
         icon: 'calendar',
-        title: 'Events & clinics',
-        body: 'Mobile office hours, town halls and community clinics. People register online and arrive already on your list.',
-      },
-      IMPORT_CARD,
-    ],
-    companionFeatures: [
-      {
-        icon: 'map-pin',
-        title: 'Door-knock companion',
-        body: 'Route lists by street, offline-first, one tap to log a conversation. Visits land in the report live.',
+        title: 'Clinics and town halls',
+        body: 'Publish a registration page for a tax clinic. Staff can check who registered and record who attended.',
+        href: '/features/events',
       },
       {
-        icon: 'ticket',
-        title: 'Leaflet routes',
-        body: 'Every drop becomes a stop on a route. Mark it done and roll on.',
+        icon: 'map',
+        title: 'Constituency boundaries',
+        body: 'Check which riding covers an address using a boundary map and a geocoded household. Address lookups require Movement.',
+        href: '/districts',
       },
       {
-        icon: 'house-modern',
-        title: 'Deliveries',
-        body: 'Notices, newsletters and meeting invitations become delivery outings with live progress for volunteer drivers.',
+        icon: 'lock-closed',
+        title: 'Access to constituent records',
+        body: 'Review staff roles before recording sensitive details. Use a separate workspace for election work because campaigns in one workspace share contacts.',
+        href: '/docs/users-roles',
       },
     ],
-    field: {
-      // Named for the work, not for a ward: an office may sit in a riding, a ward or a
-      // congressional district, and the caption should not pick one country's answer. "Door
-      // knocking" is also the label office mode actually renders (ORG_MODE_TERMS).
-      context: 'Door knocking · Route 12',
-      place: 'Maple Heights',
-      meta: '14 doors · 21 constituents',
-      progressClass: 'w-[43%]',
-      progressNote: '6 of 14 doors attempted',
-      conversations: '5 conversations',
-      doors: doorsWith('Spoke', 'Follow-up'),
-    },
-    closing: {
-      h2: 'Try everything before you trust us with a single name.',
-      body: 'Your free workspace opens with sample constituents, households, routes and a live inbox already in it. Triage a case, send a test newsletter, break things. When it clicks, import your real list. No card, no time limit.',
-    },
-    jsonLdDescription:
-      'A people-first CRM for constituency offices: one shared list for constituents and volunteers, ' +
-      'with a shared inbox, casework tasks, newsletters, events and field apps.',
-  },
-
-  campaign: {
-    pickerLabel: 'Campaign',
-    longGameBody:
-      'A sales pipeline forgets a deal the day it closes. Your work compounds: this year’s case becomes next year’s volunteer becomes next cycle’s donor. pplCRM keeps that whole story on one record, however long you work the same streets.',
-    oneList: {
-      icon: 'rectangle-stack',
-      title: 'One list, every campaign',
-      body: 'Run this season and the next from one shared rolodex. Each campaign keeps its own supporters, mail and routes; admins decide who works in which, and the whole workspace follows.',
-    },
-    networkPoints: [
-      {
-        icon: 'user-group',
-        title: 'See the web, not the spreadsheet',
-        body: 'Households, workplaces, tags and shared causes tie your list together. pplCRM keeps every thread.',
-      },
-      {
-        icon: 'route',
-        title: 'Warm paths beat cold lists',
-        body: 'Reach new people through the neighbour who already knows you. An introduction opens doors a cold call never will.',
-      },
-      {
-        icon: 'presentation-chart-line',
-        title: 'Every touch sharpens the map',
-        body: 'Visits, notes, gifts and RSVPs each add a datapoint. The longer you organize, the smarter your network gets.',
-      },
-    ],
-    hero: {
-      h1: 'Built for the people who knock and win campaigns.',
-      sub: 'Turf cutting, live field reports, donations and yard-sign routes. A campaign HQ that keeps score.',
-      url: 'app.pplcrm.com/canvassing',
-      img: 'assets/site-shots/02-shot.webp',
-    },
+    workflow: 'Following up on a delayed application',
     steps: [
       {
         n: '1',
-        title: 'Create your free workspace',
-        body: 'Sign up and land in a ready-made demo workspace: sample people and households, a live inbox, cut turfs and a donor ledger. No card.',
+        title: 'A resident calls about a delay',
+        body: 'Find their record, log the call and assign a task to check the status of their application.',
       },
       {
         n: '2',
-        title: 'Try everything on sample data',
-        body: 'Triage a case, cut a turf, send a test newsletter, record a donation. Nothing is locked, and nothing you break is real.',
-      },
-      IMPORT_STEP,
-    ],
-    features: [
-      {
-        icon: 'users',
-        title: 'People & households',
-        body: 'The Ramos family is one door, two voters and a sign request, and the system knows it.',
-      },
-      {
-        icon: 'inbox',
-        title: 'A shared inbox & tasks',
-        body: 'Connect Gmail or Outlook and mail flows both ways. Every message gets an owner and a due date, so nobody writes to your office twice about the same pothole.',
-      },
-      NEWSLETTER_CARD,
-      {
-        icon: 'map-pin',
-        title: 'Doors & the field',
-        body: 'Cut turfs that never cross your riding’s boundary lines. The crew sees them on their phones — or on a printed walk sheet — and every knock syncs back live.',
-      },
-      {
-        icon: 'currency-dollar',
-        title: 'Donations, gratefully',
-        body: '611 donors, every gift on its donor’s record and receipted by email the moment it arrives — plus numbered official contribution receipts at year end when your regime allows them. Pledges and running totals without a second spreadsheet.',
-      },
-      IMPORT_CARD,
-    ],
-    companionFeatures: [
-      {
-        icon: 'map-pin',
-        title: 'Canvass companion',
-        body: 'Door lists by turf, offline-first, one tap to log a conversation. Knocks land in the field report live.',
-      },
-      {
-        icon: 'ticket',
-        title: 'Yard sign routes',
-        body: 'Every sign request becomes a stop on a route. Mark it placed and roll on.',
-      },
-      {
-        icon: 'house-modern',
-        title: 'Deliveries',
-        body: 'Leaflets, hampers and meeting notices become delivery outings with live progress for volunteer drivers.',
-      },
-    ],
-    field: {
-      context: 'Demo campaign · Turf 12',
-      place: 'Maple Heights',
-      meta: '14 doors · 21 voters',
-      progressClass: 'w-[43%]',
-      progressNote: '6 of 14 doors attempted',
-      conversations: '5 conversations',
-      doors: doorsWith('Supporter', 'Mixed'),
-    },
-    closing: {
-      h2: 'Try everything before you trust us with a single name.',
-      body: 'Your free workspace opens with sample people, households, turfs and a live inbox already in it. Cut a turf, send a test newsletter, break things. When it clicks, import your real list. No card, no time limit.',
-    },
-    jsonLdDescription:
-      'A people-first CRM for campaigns: one shared list for voters, donors and volunteers, with ' +
-      'turf cutting, live field reports, donations, newsletters and field apps.',
-  },
-
-  nonprofit: {
-    pickerLabel: 'Non-profit',
-    longGameBody:
-      'A sales pipeline forgets a deal the day it closes. Your work compounds: this year’s event guest becomes next year’s monthly donor becomes the volunteer who runs the drive. pplCRM keeps that whole story on one record, for as long as the mission runs.',
-    oneList: {
-      icon: 'rectangle-stack',
-      title: 'One list, every appeal',
-      body: 'The spring appeal, the fall drive and next year’s gala all draw on the same supporter list — one record per person, never copies drifting apart in separate spreadsheets.',
-    },
-    networkPoints: [
-      {
-        icon: 'user-group',
-        title: 'Households and workplaces connect',
-        body: 'A family’s giving, volunteering and event history reads as one relationship, not four rows. Households and employers link records together, so you see who you already know.',
-      },
-      {
-        icon: 'route',
-        title: 'One person, many roles',
-        body: 'The same supporter can be a donor, a volunteer and an event guest. One record holds all of it, so nobody gets three conflicting emails from three different lists.',
-      },
-      {
-        icon: 'presentation-chart-line',
-        title: 'History informs the next ask',
-        body: 'Gifts, RSVPs and notes sit on the record where anyone on the team can read them, so the next request goes to the right person, for the right thing, at a respectful moment.',
-      },
-    ],
-    hero: {
-      h1: 'Donors, volunteers and neighbours. One list.',
-      sub: 'Stop reconciling three spreadsheets. Gifts, drives and newsletters live on one person’s record.',
-      // Must name the person actually on screen in 03-shot.webp — the browser frame is chrome
-      // around a real screenshot, so a URL for a different record is a caption that lies.
-      url: 'app.pplcrm.com/people/eleanor-vance',
-      img: 'assets/site-shots/03-shot.webp',
-    },
-    steps: [
-      {
-        n: '1',
-        title: 'Create your free workspace',
-        body: 'Sign up and land in a ready-made demo workspace: sample supporters and households, a live inbox and a donor ledger. No card.',
-      },
-      {
-        n: '2',
-        title: 'Try everything on sample data',
-        body: 'Answer a supporter email, open a volunteer shift, send a test newsletter, record a gift. Nothing is locked, and nothing you break is real.',
-      },
-      IMPORT_STEP,
-    ],
-    features: [
-      {
-        icon: 'users',
-        title: 'People & households',
-        body: 'One household can be two donors and a volunteer, and the system knows it.',
-      },
-      {
-        icon: 'inbox',
-        title: 'A shared inbox & tasks',
-        body: 'Connect Gmail or Outlook and mail flows both ways. Every message gets an owner and a due date, so no supporter gets two replies, or none.',
-      },
-      NEWSLETTER_CARD,
-      {
-        // Field work is a means, not the point, for most non-profits — volunteers are.
-        icon: 'user-group',
-        title: 'Volunteers, organized',
-        body: 'Publish shifts, let volunteers claim them, and see who actually showed. Hours roll up per person without a clipboard.',
-      },
-      {
-        icon: 'currency-dollar',
-        title: 'Giving, gratefully',
-        body: '611 donors, every gift on its donor’s record and receipted by email as it arrives. Recurring gifts, pledges, year-end official donation receipts and running totals without a second spreadsheet.',
-      },
-      IMPORT_CARD,
-    ],
-    companionFeatures: [
-      {
-        icon: 'map-pin',
-        title: 'Outreach companion',
-        body: 'Visit lists by neighbourhood, offline-first, one tap to log a conversation. Every visit syncs back live.',
-      },
-      {
-        icon: 'ticket',
-        title: 'Drop-off routes',
-        body: 'Every request becomes a stop on a route. Mark it delivered and roll on.',
-      },
-      {
-        icon: 'house-modern',
-        title: 'Deliveries',
-        body: 'Hampers, leaflets and program notices become delivery outings with live progress for volunteer drivers.',
-      },
-    ],
-    field: {
-      context: 'Outreach · Route 12',
-      place: 'Maple Heights',
-      meta: '14 homes · 21 neighbours',
-      progressClass: 'w-[43%]',
-      progressNote: '6 of 14 homes visited',
-      conversations: '5 conversations',
-      doors: doorsWith('Interested', 'Follow-up'),
-    },
-    closing: {
-      h2: 'Try everything before you trust us with a single name.',
-      body: 'Your free workspace opens with sample supporters, households, volunteer shifts and a donor ledger already in it. Record a gift, send a test newsletter, break things. When it clicks, import your real list. No card, no time limit.',
-    },
-    jsonLdDescription:
-      'A people-first CRM for non-profits: one shared list for donors, volunteers and neighbours, ' +
-      'with a shared inbox, giving, volunteer shifts, newsletters and field apps.',
-  },
-
-  church: {
-    pickerLabel: 'Church',
-    longGameBody:
-      'A sales pipeline forgets a deal the day it closes. A congregation compounds: a first-time visitor becomes a member, and a member becomes the volunteer who leads the food drive. pplCRM keeps that whole story on one record, for as long as you serve the parish.',
-    oneList: {
-      icon: 'rectangle-stack',
-      title: 'One list, every ministry',
-      body: 'Sunday services, the youth group and the food drive all draw on the same family list — one record per person, however many ministries they touch. No copies drifting apart in separate spreadsheets.',
-    },
-    networkPoints: [
-      {
-        icon: 'user-group',
-        title: 'Families, not just names',
-        body: 'The Chen family is one household: two members, three kids, one address. Records connect, so a note about the family is one note — not five records to keep in step.',
-      },
-      {
-        icon: 'route',
-        title: 'Care that follows the person',
-        body: 'Visitation notes and drop-offs live on the member’s record, so whoever visits next knows what was said last time — and no one has to re-explain a hard season.',
-      },
-      {
-        icon: 'presentation-chart-line',
-        title: 'A memory that outlasts volunteers',
-        body: 'Serving teams change with the seasons; the record stays. A new volunteer sees the history, and no family slips through a handover.',
-      },
-    ],
-    hero: {
-      h1: 'Know every family by name.',
-      sub: 'Members, visitors and volunteers on one list. Giving, groups and follow-up visits all live on the family’s record.',
-      // Households, not People: "know every family by name" is a claim about the household being
-      // the unit, and the grid shows exactly that — the Haddads as four members on one row.
-      url: 'app.pplcrm.com/households',
-      img: 'assets/site-shots/04-shot.webp',
-    },
-    steps: [
-      {
-        n: '1',
-        title: 'Create your free workspace',
-        body: 'Sign up and land in a ready-made workspace: sample families and households, a live inbox and a giving ledger. No card.',
-      },
-      {
-        n: '2',
-        title: 'Try everything on sample data',
-        body: 'Add a family, log a visit, send a test email, record a gift. Nothing is locked, and nothing you break is real.',
+        title: 'The department asks for a document',
+        body: 'Record what’s missing and set a reminder to call the resident on Friday.',
       },
       {
         n: '3',
-        title: 'Import your directory when it clicks',
-        body: 'Bring your directory. Duplicates merge automatically and the sample data steps aside.',
+        title: 'A colleague takes over',
+        body: 'They can review the last update, make the call and record the outcome before closing the task.',
       },
     ],
+    closing: {
+      h2: 'Try the sample inbox',
+      body: 'Assign a message and check its deadline before connecting your office mailbox.',
+    },
+    jsonLdDescription:
+      'Constituency case management software for tracking requests, correspondence, staff assignments and follow-up deadlines.',
+  },
+  campaign: {
+    hero: {
+      h1: 'Run your campaign from one place',
+      sub: 'Plan canvassing routes from your voter list, assign volunteers and track results by electoral district. Manage donations and yard sign requests in the same campaign workspace.',
+      url: 'app.pplcrm.com/canvassing',
+      img: 'assets/site-shots/02-shot.webp',
+      alt: 'Sample canvassing dashboard with an Ottawa map, turf assignments and counts of doors knocked and conversations.',
+    },
     features: [
       {
-        // A church thinks in households first — so the family, not the individual, leads.
+        icon: 'map',
+        title: 'Turf creation',
+        body: 'On Movement, create walking routes that follow the electoral boundaries on your map. Review addresses that couldn’t be placed before sending teams out.',
+        href: '/canvassing',
+      },
+      {
         icon: 'users',
-        title: 'Families, not contacts',
-        body: 'The Ramos family is one household, two members and a child in Sunday school, and the system knows it.',
-      },
-      {
-        icon: 'inbox',
-        title: 'A shared inbox & tasks',
-        body: 'Connect Gmail or Outlook and mail flows both ways. Every message gets an owner and a due date, so nobody in the office answers the same request twice.',
-      },
-      {
-        icon: 'megaphone',
-        title: 'Newsletters that land',
-        body: 'Write once, send to the 1,284 people it’s actually for. An AI deliverability check scores every send before it leaves, so the weekly email doesn’t end up in spam.',
+        title: 'Voter records',
+        body: 'Import your own voter list by CSV. Group people at one address and record support separately for each voter.',
+        href: '/docs/import',
       },
       {
         icon: 'map-pin',
-        title: 'Visits & follow-up',
-        body: 'New-visitor follow-ups and care visits go out to the team on their phones. Every visit comes back logged, so nobody gets missed and nobody gets visited twice.',
+        title: 'Electoral maps',
+        body: 'Choose an included map, such as Canadian federal ridings or US congressional districts. For municipal wards, upload or draw the boundaries.',
+        href: '/districts',
+      },
+      {
+        icon: 'user-group',
+        title: 'Canvassing volunteers',
+        body: 'Give volunteers personal links to their assignments. The mobile app queues results offline for syncing when they reconnect. You can also print walk sheets.',
+        href: '/docs/volunteer-access',
+      },
+      {
+        icon: 'route',
+        title: 'Yard signs',
+        body: 'Record sign requests at the door to add them to the delivery list. Assign delivery outings to drivers and check which signs are still outstanding.',
+        href: '/deliveries',
       },
       {
         icon: 'currency-dollar',
-        title: 'Giving, gratefully',
-        body: 'Tithes, offerings and pledges land on each family’s record — receipted by email as they arrive, and summed at year end into official CRA receipts you can email or print. No second spreadsheet.',
-      },
-      {
-        icon: 'arrow-up-tray',
-        title: 'Bring the directory',
-        body: 'Import the whole messy directory; duplicates merge on the way in. If you ever leave, everything leaves with you: plain-CSV export, on every plan.',
+        title: 'Campaign contributions',
+        body: 'On Grassroots and above, record contributions and connect Stripe for online donations. Check which receipts pplCRM supports for your jurisdiction.',
+        href: '/docs/donation-receipts',
       },
     ],
-    companionFeatures: [
+    workflow: 'A Saturday canvass',
+    steps: [
       {
-        icon: 'map-pin',
-        title: 'Visitation companion',
-        body: 'Visit lists by neighbourhood, offline-first, one tap to log how it went. Every visit syncs back live.',
+        n: '1',
+        title: 'Plan Saturday’s canvass',
+        body: 'Choose a list and set the target number of doors per turf. Check the estimated walking time before assigning volunteers.',
       },
       {
-        icon: 'ticket',
-        title: 'Drop-off routes',
-        body: 'Meals, hampers and welcome bags become stops on a route. Mark it delivered and roll on.',
+        n: '2',
+        title: 'Record each visit',
+        body: 'Canvassers can select “Not home” or record a conversation with an individual voter.',
       },
       {
-        icon: 'house-modern',
-        title: 'Deliveries',
-        body: 'Newsletters, invitations and care packages become delivery outings with live progress for volunteer drivers.',
+        n: '3',
+        title: 'Review the field report',
+        body: 'Compare coverage by area and see where to send the next shift.',
       },
     ],
-    field: {
-      context: 'Visitation · Route 12',
-      place: 'Maple Heights',
-      meta: '14 homes · 21 people',
-      progressClass: 'w-[43%]',
-      progressNote: '6 of 14 homes visited',
-      conversations: '5 conversations',
-      doors: doorsWith('Welcomed', 'Follow-up'),
-    },
     closing: {
-      h2: 'Try everything before you trust us with a single name.',
-      body: 'Your free workspace opens with sample families, households and a giving ledger already in it. Add a family, send a test email, break things. When it clicks, import your directory. No card, no time limit.',
+      h2: 'Try canvassing with sample voters',
+      body: 'Explore the field report in the demo. Canvassing, deliveries and the volunteer app require Movement for live work.',
     },
     jsonLdDescription:
-      'A people-first CRM for churches: one shared list for members, visitors and volunteers, with ' +
-      'a shared inbox, giving, newsletters, visitation and field apps.',
+      'Campaign CRM and canvassing software with electoral maps, voter records, offline walk lists, yard sign deliveries and field reports.',
+  },
+  nonprofit: {
+    hero: {
+      h1: 'Spend less time managing spreadsheets',
+      sub: 'See donations and volunteer hours on each supporter’s record. Use pplCRM to run your next fundraiser, from the first invitation to year-end receipts.',
+      url: 'app.pplcrm.com/people/eleanor-vance',
+      img: 'assets/site-shots/03-shot.webp',
+      alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt status.',
+    },
+    features: [
+      {
+        icon: 'users',
+        title: 'Donor records',
+        body: 'Find a donor’s previous gifts and check which events they attended before you call to thank them.',
+        href: '/docs/person-profile',
+      },
+      {
+        icon: 'currency-dollar',
+        title: 'Fundraising and monthly gifts',
+        body: 'Connect Stripe to collect one-time and recurring donations online. You can also record gifts received by cheque.',
+        href: '/features/fundraising',
+      },
+      {
+        icon: 'document-check',
+        title: 'Donation receipts',
+        body: 'Prepare year-end giving summaries. Registered Canadian charities can configure official receipts for eligible donations.',
+        href: '/docs/donation-receipts',
+      },
+      {
+        icon: 'calendar',
+        title: 'Events and volunteers',
+        body: 'Publish an event page for guests and separate shifts for volunteers. See who signed up and track hours worked.',
+        href: '/features/events',
+      },
+      {
+        icon: 'megaphone',
+        title: 'Donor communications',
+        body: 'Send a newsletter to subscribers or set up a thank-you email that goes out after a gift.',
+        href: '/features/email',
+      },
+      {
+        icon: 'route',
+        title: 'Neighbourhood outreach',
+        body: 'On Movement, plan flyer drops for a neighbourhood food drive. Volunteers can report missed stops from their phones.',
+        href: '/deliveries',
+      },
+    ],
+    workflow: 'Running a food drive',
+    steps: [
+      {
+        n: '1',
+        title: 'Launch a food drive',
+        body: 'Share a fundraising page where supporters can give once or set up monthly donations.',
+      },
+      { n: '2', title: 'Fill packing shifts', body: 'Post separate signup links for the morning and afternoon crews.' },
+      {
+        n: '3',
+        title: 'Report back',
+        body: 'Check the donation ledger and volunteer hours, then share the results with newsletter subscribers.',
+      },
+    ],
+    closing: {
+      h2: 'Explore a sample donor record',
+      body: 'Try the demo before importing your list. Fundraising and volunteer management with your own data start on Grassroots.',
+    },
+    jsonLdDescription:
+      'Donor management software for non-profits with recurring donations, receipts, event registration and volunteer shifts.',
+  },
+  church: {
+    hero: {
+      h1: 'More time for your congregation',
+      sub: 'Keep your member directory up to date, follow up with visitors and coordinate ministry teams. Track giving and prepare year-end receipts in pplCRM.',
+      url: 'app.pplcrm.com/households',
+      img: 'assets/site-shots/04-shot.webp',
+      alt: 'Sample directory showing household members, shared addresses and the date of last contact.',
+    },
+    features: [
+      {
+        icon: 'house-modern',
+        title: 'Members and families',
+        body: 'Group family members who live together at one address. Each person keeps their own contact details and history.',
+        href: '/features/contacts',
+      },
+      {
+        icon: 'currency-dollar',
+        title: 'Giving and tax receipts',
+        body: 'Record gifts and accept monthly donations through Stripe. Registered Canadian charities can issue official receipts for eligible gifts.',
+        href: '/docs/donation-receipts',
+      },
+      {
+        icon: 'user-group',
+        title: 'Ministry teams',
+        body: 'Keep a roster for each ministry, from the welcome team to the choir. Look up who serves on a team when you need a substitute.',
+        href: '/docs/teams',
+      },
+      {
+        icon: 'calendar',
+        title: 'Events and volunteers',
+        body: 'Invite families to register for a retreat. Share shift signups with volunteers helping with meals or setup.',
+        href: '/features/events',
+      },
+      {
+        icon: 'map-pin',
+        title: 'Visitation and drop-offs',
+        body: 'On Movement, enable Visitation for home visits or Drop-offs to deliver flyers about your next community event.',
+        href: '/docs/settings',
+      },
+      {
+        icon: 'lock-closed',
+        title: 'Confidential information',
+        body: 'Review who has access to your directory. Keep private pastoral conversations out of shared household notes.',
+        href: '/docs/users-roles',
+      },
+    ],
+    workflow: 'Following up with a first-time visitor',
+    steps: [
+      {
+        n: '1',
+        title: 'Welcome a visitor',
+        body: 'If someone asks to hear more about a ministry, add their preferred contact details.',
+      },
+      { n: '2', title: 'Arrange a call', body: 'Assign a follow-up task to a staff member with a date for the call.' },
+      {
+        n: '3',
+        title: 'Record the next step',
+        body: 'If the visitor wants to attend the next gathering, send them the registration link.',
+      },
+    ],
+    closing: {
+      h2: 'Explore a sample church directory',
+      body: 'Look up a household or review a volunteer’s shifts. Giving and volunteer management start on Grassroots.',
+    },
+    jsonLdDescription:
+      'Church management software for family directories, giving, visitor follow-up, volunteer scheduling and visitation.',
   },
 };

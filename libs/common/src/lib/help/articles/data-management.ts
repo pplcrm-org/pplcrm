@@ -97,18 +97,18 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'export',
     category: 'data',
     title: 'Export your data',
-    summary: 'Download any grid (or just your selection) as CSV, and collect finished exports from one page.',
+    summary: 'Export supported records as CSV and find completed exports.',
     keywords: ['export', 'csv', 'download', 'backup', 'report', 'extract', 'spreadsheet'],
     related: ['import', 'bulk-actions', 'filters'],
     blocks: [
       {
         kind: 'p',
-        text: 'Your data is yours. Every grid has **Export CSV** in its toolbar, and the file reflects the grid as you see it, filters applied. For a subset, select rows first and use **Export** in the bulk action bar: exactly those rows, nothing more.',
+        text: 'Look for **Export CSV** on supported grids such as People, Households and Tasks. Where available, select specific rows before exporting. Review the columns in your file. A CSV is not a complete workspace backup.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
         kind: 'p',
-        text: 'Large exports are prepared in the background. **Import / export** in the sidebar has an **Exports** tab listing every export with its status and a download link when ready. The export-ready notification tells you the moment it is done, so there is no need to wait around. Files stay downloadable for 30 days, and every export lands in the Activity log. Clicking **New export** there is a signpost, not a wizard: it points you back to the People grid or Donations, because that’s where the filters live.',
+        text: 'Large exports run in the background. Find their status under **Import / export → Exports**. Download the file when it is ready. A small export that downloaded directly to your browser may only have a history entry.',
       },
       {
         kind: 'p',

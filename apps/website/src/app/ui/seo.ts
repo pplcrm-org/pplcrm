@@ -1,4 +1,4 @@
-import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { DOCUMENT, DestroyRef, Injectable, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
@@ -6,8 +6,7 @@ import { environment } from '../../environments/environment';
 
 /** Site-wide fallback description for any route that doesn't declare its own. */
 export const SITE_DESCRIPTION =
-  'One shared list for constituents, voters, donors and volunteers — a shared inbox, ' +
-  'canvassing, donations, newsletters and field apps on one people-first CRM. Free to start, no card.';
+  'CRM software for constituency offices, campaigns, non-profits and churches. Start free with unlimited contacts and households. Workspace data is hosted in Canada.';
 
 /** The social share card served from the marketing origin (see index.html). */
 const OG_IMAGE = `${environment.siteUrl}/assets/og-card.png`;
@@ -59,7 +58,7 @@ export class SeoService {
    * Keyed by `data-seo` so re-running on the same page updates in place instead
    * of appending duplicates (matters for client-side hydration after SSG).
    */
-  public setJsonLd(key: string, data: Record<string, unknown>): void {
+  public setJsonLd(key: string, data: Record<string, unknown>, owner: DestroyRef): void {
     const head = this.doc.head;
     if (!head) return;
     const selector = `script[type="application/ld+json"][data-seo="${key}"]`;
@@ -71,6 +70,8 @@ export class SeoService {
       head.appendChild(script);
     }
     script.textContent = JSON.stringify(data);
+    // Remove route-specific schema on client navigation, keeping the site-wide graph.
+    owner.onDestroy(() => script.remove());
   }
 
   private absoluteUrl(path: string): string {

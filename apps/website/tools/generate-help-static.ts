@@ -25,6 +25,7 @@ import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import type { HelpArticle } from '@common';
 import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown } from '@common';
 
+import { GUIDES } from '../src/app/features/feature-list';
 import { AUDIENCE_CONTENT } from '../src/app/home/audience-content';
 
 /**
@@ -43,6 +44,8 @@ const SITE_URL: string = (process.env['WEBSITE_SITE_URL'] ?? 'https://pplcrm.com
 const MARKETING_PATHS: readonly string[] = [
   '',
   'faq',
+  'features',
+  ...GUIDES.map((guide) => guide.href.slice(1)),
   'for/offices',
   'for/campaigns',
   'for/nonprofits',
@@ -118,9 +121,11 @@ function buildLlmsTxt(): string {
   const lines: string[] = [
     '# pplCRM',
     '',
-    '> pplCRM is a CRM for constituency offices, campaigns, non-profits, and churches — one list ' +
-      'for constituents, voters, donors, members, and volunteers, with newsletters, canvassing, ' +
-      'deliveries, events, donations, and forms built in.',
+    '> CRM software for constituency offices, campaigns, non-profits and churches. Start free with unlimited contacts and households. Workspace data is hosted in Canada.',
+    '',
+    '## Product',
+    '',
+    ...GUIDES.map((guide) => '[' + guide.title + '](' + SITE_URL + guide.href + ')'),
     '',
     '## Docs',
     '',
@@ -253,9 +258,8 @@ async function main(): Promise<void> {
   await mkdir(DOCS_DIR, { recursive: true });
 
   await Promise.all(
-    HELP_ARTICLES.map(
-      (article: HelpArticle): Promise<void> =>
-        writeFile(join(DOCS_DIR, `${article.id}.md`), articleMarkdownFile(article), 'utf8'),
+    HELP_ARTICLES.map((article: HelpArticle): Promise<void> =>
+      writeFile(join(DOCS_DIR, `${article.id}.md`), articleMarkdownFile(article), 'utf8'),
     ),
   );
 

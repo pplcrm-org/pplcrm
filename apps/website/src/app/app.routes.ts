@@ -1,22 +1,30 @@
 import type { Route } from '@angular/router';
 
-/**
- * The /for/… audience URLs render the home page with that audience's hero
- * preselected (via route data) — the full story, tailored, instead of a thin
- * duplicate page that would strand visitors who land on it first. Footer
- * links to pages we haven't built yet resolve to the shared "coming soon"
- * stub so the nav never 404s; swap a stub for a real component when the page
- * exists.
- */
+import { GUIDES } from './features/feature-list';
+import { SITE_DESCRIPTION } from './ui/seo';
+
 export const appRoutes: Route[] = [
+  {
+    path: 'features',
+    title: 'CRM features | pplCRM',
+    data: {
+      description:
+        'Explore contact management, casework, newsletters, fundraising, events and field tools. Find setup guides and plan requirements.',
+    },
+    loadComponent: () => import('./features/feature-page').then((m) => m.FeaturePage),
+  },
+  ...GUIDES.map((guide): Route => ({
+    path: guide.href.slice(1),
+    title: guide.title + ' | pplCRM',
+    data: { description: guide.body },
+    loadComponent: () => import('./features/feature-page').then((m) => m.FeaturePage),
+  })),
   {
     path: '',
     pathMatch: 'full',
-    title: 'pplCRM — One list for constituents, voters, donors and volunteers',
+    title: 'pplCRM | CRM for offices, campaigns, non-profits and churches',
     data: {
-      description:
-        'One shared list for constituents, voters, donors and volunteers — a shared inbox, ' +
-        'canvassing, donations, newsletters and field apps. Free to start with sample data, no card.',
+      description: SITE_DESCRIPTION,
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
@@ -32,98 +40,86 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'for/offices',
-    title: 'For constituency offices — pplCRM',
+    title: 'Constituency case management software | pplCRM',
     data: {
       audience: 'office',
       description:
-        'Casework that survives staff turnover: a shared inbox, tasks with due dates and an ' +
-        'activity log that remembers every constituent touch. Free to start, no card.',
+        'Manage constituent requests in a shared inbox. Assign casework, review correspondence and track follow-up deadlines across your office.',
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
   {
     path: 'for/campaigns',
-    title: 'For campaigns — pplCRM',
+    title: 'Campaign management and canvassing software | pplCRM',
     data: {
       audience: 'campaign',
       description:
-        'A campaign HQ that keeps score — turf cutting, live field reports, donations and ' +
-        'yard-sign routes on one shared list. Free to start with sample data.',
+        'Use your voter file to plan turfs, print walk sheets, track sign requests and review field reports. Record visits offline and sync when connected.',
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
   {
     path: 'for/nonprofits',
-    title: 'For non-profits — pplCRM',
+    title: 'Donor management software for non-profits | pplCRM',
     data: {
       audience: 'nonprofit',
       description:
-        'Donors, volunteers and neighbours on one list. Gifts, drives and newsletters live on ' +
-        "every person's record, so you stop reconciling three spreadsheets.",
+        'Manage donor records, recurring donations and volunteer shifts. Register guests for events and prepare receipts for eligible gifts.',
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
   {
     path: 'for/churches',
-    title: 'For churches — pplCRM',
+    title: 'Church management software | pplCRM',
     data: {
       audience: 'church',
       description:
-        'Members, visitors and volunteers on one list. Giving, groups and follow-up visits all ' +
-        "live on the family's record. Free to start, no card.",
+        'Keep a member and family directory, coordinate ministry teams, follow up with visitors and track giving.',
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
   {
     path: 'compare',
-    title: 'pplCRM vs. the spreadsheet stack — pplCRM',
+    title: 'Compare pplCRM with other tools',
     data: {
       description:
-        'See how one people-first list compares to the usual spreadsheet-and-point-tools stack ' +
-        'for constituency office, campaign, non-profit and church work.',
+        'Compare contact limits, email billing, household records and field tools across spreadsheets, email services and specialist CRMs.',
     },
     loadComponent: () => import('./compare/compare-page').then((m) => m.ComparePage),
   },
   {
     path: 'canvassing',
-    title: 'Canvassing: turf cutting, walk sheets and the companion app — pplCRM',
+    title: 'Canvassing software and walk sheets | pplCRM',
     data: {
       description:
-        'Cut any list into walkable turfs that never cross your riding’s boundary lines, print each ' +
-        'one as a walk sheet with a QR code, and put the same doors on volunteers’ phones — no app ' +
-        'install, no volunteer accounts. Every knock syncs back live.',
+        'Group mapped households into turfs using available electoral boundaries. Print walk sheets or record visits offline on a phone and sync later.',
     },
     loadComponent: () => import('./canvassing/canvassing-page').then((m) => m.CanvassingPage),
   },
   {
     path: 'deliveries',
-    title: 'Yard signs and delivery routes — pplCRM',
+    title: 'Yard sign and flyer deliveries | pplCRM',
     data: {
       description:
-        'One queue for yard-sign requests, planned into hour-sized driving routes you preview before ' +
-        'saving. Each driver gets a one-stop-at-a-time page carrying a first name and an address — ' +
-        'nothing else — and a failed stop routes itself back into the pool.',
+        'Group household requests into delivery outings. Assign volunteers, record delivery attempts from a phone and review outstanding stops.',
     },
     loadComponent: () => import('./deliveries/deliveries-page').then((m) => m.DeliveriesPage),
   },
   {
     path: 'districts',
-    title: 'Ridings, wards and districts — pplCRM',
+    title: 'Ridings, wards and districts | pplCRM',
     data: {
       description:
-        'One CRM for seven North American jurisdictions: Canadian federal, provincial and ' +
-        'municipal races, US federal, state and local races, and at-large seats with no district. ' +
-        'Import your voter file’s district columns or draw your own boundaries.',
+        'Check available electoral maps in Canada and the US. Learn how to import district information or draw boundaries for local races.',
     },
     loadComponent: () => import('./districts/districts-page').then((m) => m.DistrictsPage),
   },
   {
     path: 'switch',
-    title: 'Switch to pplCRM from Breeze, Planning Center, NationBuilder or Mailchimp',
+    title: 'Migrate to pplCRM',
     data: {
       description:
-        'Step-by-step guides for moving your list to pplCRM: what to export, where every column ' +
-        'lands, and what does not come across — stated as plainly as what does.',
+        'Prepare contact data from Breeze, Planning Center, NationBuilder or Mailchimp for a CSV import. Review field mappings and migration limits.',
     },
     loadComponent: () => import('./switch/switch-page').then((m) => m.SwitchPage),
   },
@@ -133,8 +129,7 @@ export const appRoutes: Route[] = [
     data: {
       guide: 'breeze',
       description:
-        'Export your people from Breeze, import them through the pplCRM wizard, and see exactly ' +
-        'what maps — people, families, tags and notes in one CSV, limits stated plainly.',
+        'Prepare your Breeze contact file, review which fields to include and check the results of a test import in pplCRM.',
     },
     loadComponent: () => import('./switch/switch-guide-page').then((m) => m.SwitchGuidePage),
   },
@@ -144,8 +139,7 @@ export const appRoutes: Route[] = [
     data: {
       guide: 'planning-center',
       description:
-        'Export your Planning Center People list, import it through the pplCRM wizard, and see ' +
-        'exactly what maps — households, tags and notes in one CSV, limits stated plainly.',
+        'Prepare your Planning Center contact file, review which fields to include and check the results of a test import in pplCRM.',
     },
     loadComponent: () => import('./switch/switch-guide-page').then((m) => m.SwitchGuidePage),
   },
@@ -155,8 +149,7 @@ export const appRoutes: Route[] = [
     data: {
       guide: 'nationbuilder',
       description:
-        'Export your NationBuilder people as a CSV and import them into pplCRM, where contacts ' +
-        'and households are unlimited on every plan. Column-by-column mapping, limits stated plainly.',
+        'Prepare your NationBuilder contact file, review which fields to include and check the results of a test import in pplCRM.',
     },
     loadComponent: () => import('./switch/switch-guide-page').then((m) => m.SwitchGuidePage),
   },
@@ -166,100 +159,83 @@ export const appRoutes: Route[] = [
     data: {
       guide: 'mailchimp',
       description:
-        'Export your subscribed Mailchimp audience and import it into pplCRM in four steps — ' +
-        'plus the honest part: how newsletter consent works here and what to do before your first send.',
+        'Prepare your Mailchimp contact file, review which fields to include and check the results of a test import in pplCRM.',
     },
     loadComponent: () => import('./switch/switch-guide-page').then((m) => m.SwitchGuidePage),
   },
   {
     path: 'use-cases',
-    title: 'Use cases — pplCRM',
+    title: 'How organizations use pplCRM',
     data: {
       description:
-        'Six walkthroughs of real seasons of work: federal, provincial and municipal campaigns, ' +
-        'constituency offices, advocacy campaigns and non-profits — what pplCRM does at each ' +
-        'stage, and the limits stated plainly.',
+        'Explore practical examples of constituency casework, election canvassing, advocacy and non-profit fundraising.',
     },
     loadComponent: () => import('./use-cases/use-cases-page').then((m) => m.UseCasesPage),
   },
   {
     path: 'use-cases/federal-campaign',
-    title: 'Run a federal riding campaign — pplCRM',
+    title: 'Federal riding campaigns | pplCRM',
     data: {
       useCase: 'federal-campaign',
       description:
-        'The Elections Canada federal riding map is built in. Cut turfs that stop at ' +
-        'polling-division lines, print walk sheets, route yard signs, and receipt contributions ' +
-        'under the federal political regime.',
+        'Check riding coverage, import your voter file, assign canvassers and manage sign requests. Review the limits on financial reporting.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'use-cases/provincial-campaign',
-    title: 'Run a provincial campaign — pplCRM',
+    title: 'Provincial election campaigns | pplCRM',
     data: {
       useCase: 'provincial-campaign',
       description:
-        'Ontario and Alberta provincial maps are included; every other province arrives by CSV ' +
-        'import, GeoJSON upload or hand drawing. The vocabulary follows the province: riding, ' +
-        'constituency or circonscription.',
+        'Check provincial map coverage and contribution receipting options. Import district data and compare canvassing progress by area.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'use-cases/municipal-campaign',
-    title: 'Run a municipal campaign — pplCRM',
+    title: 'Municipal election campaigns | pplCRM',
     data: {
       useCase: 'municipal-campaign',
-      description:
-        'No city ward map ships — draw your wards over your own geocoded doors or import the ' +
-        'ward column your list already has, then cut turfs that stop at ward lines and put the ' +
-        'signs on lawns.',
+      description: 'Import or draw ward boundaries, plan a neighbourhood canvass and track yard sign requests.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'use-cases/constituency-office',
-    title: 'Run a constituency office — pplCRM',
+    title: 'Constituency office casework | pplCRM',
     data: {
       useCase: 'constituency-office',
       description:
-        'Casework in a shared inbox with owners and due dates, the riding on every household, ' +
-        'and a year-round list an election campaign runs beside in its own context.',
+        'Follow a request from a resident through assignment, correspondence and follow-up. Keep office records separate from election work.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'use-cases/advocacy',
-    title: 'Organize an advocacy campaign — pplCRM',
+    title: 'Advocacy campaigns | pplCRM',
     data: {
       useCase: 'advocacy',
-      description:
-        'QR join codes that turn strangers into approved volunteers, signup forms, smart lists ' +
-        'that know which riding every supporter lives in, and newsletters gated by a ' +
-        'deliverability score.',
+      description: 'Organize volunteers, collect newsletter consent and plan local outreach with forms and lists.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'use-cases/nonprofit',
-    title: 'Grow a non-profit on one list — pplCRM',
+    title: 'Non-profit fundraising and volunteers | pplCRM',
     data: {
       useCase: 'nonprofit',
       description:
-        'Donations through your own Stripe account, CRA official receipts with gap-free ' +
-        'numbering, volunteer shifts with online signup, and delivery routes for hampers and ' +
-        'drives.',
+        'Coordinate volunteer shifts, collect donations through Stripe and review receipt options for eligible charitable gifts.',
     },
     loadComponent: () => import('./use-cases/use-case-page').then((m) => m.UseCasePage),
   },
   {
     path: 'pricing',
-    title: 'Pricing — pplCRM',
+    title: 'Plans and pricing | pplCRM',
     data: {
       description:
-        'Start free forever, then scale on plans priced by your emailable subscribers, not your ' +
-        'total contacts. Store your whole list for free and pay only for who you email.',
+        'Compare Free, Grassroots and Movement. Estimate monthly or annual costs by email subscriber count and review plan limits. Billing is in USD.',
     },
     loadComponent: () => import('./pricing/pricing-page').then((m) => m.PricingPage),
   },
@@ -283,11 +259,10 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'about',
-    title: 'About us — pplCRM',
+    title: 'About pplCRM',
     data: {
       description:
-        'Why we build pplCRM — a people-first CRM for the constituency offices, campaigns and ' +
-        'non-profits that treat their list as their most important asset.',
+        'Learn why we built pplCRM for constituency offices, campaigns, non-profits and churches, and how to reach our Canadian team.',
     },
     loadComponent: () => import('./company/about-page').then((m) => m.AboutPage),
   },
@@ -301,21 +276,19 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'data-ownership',
-    title: 'Data ownership — pplCRM',
+    title: 'Data ownership and exports | pplCRM',
     data: {
       description:
-        'Your list is yours: never sold, never shared, never mined. Export everything to plain ' +
-        'CSV on every plan, and delete means deleted.',
+        'Learn which records you can export to CSV and what happens to your workspace data after a downgrade or deletion request.',
     },
     loadComponent: () => import('./company/data-ownership-page').then((m) => m.DataOwnershipPage),
   },
   {
     path: 'privacy',
-    title: 'Privacy policy — pplCRM',
+    title: 'Privacy policy | pplCRM',
     data: {
       description:
-        'How pplCRM handles your data: no third-party analytics, no ad trackers, per-organization ' +
-        'isolated workspaces, and plain-CSV export on every plan.',
+        'Read how pplCRM collects, processes and retains data, which providers help operate the service and how to contact us about privacy.',
     },
     loadComponent: () => import('./legal/privacy-page').then((m) => m.PrivacyPage),
   },
@@ -327,11 +300,10 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'security',
-    title: 'Security — pplCRM',
+    title: 'Security and infrastructure | pplCRM',
     data: {
       description:
-        'How pplCRM keeps your list safe: isolated per-organization workspaces, encrypted data, ' +
-        'and newsletters sent from your own verified domain.',
+        'Review workspace access controls, account security, encryption, Canadian hosting, backups and how external services process data.',
     },
     loadComponent: () => import('./legal/security-page').then((m) => m.SecurityPage),
   },

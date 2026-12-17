@@ -1,5 +1,5 @@
 /**
- * Copy and mock data for the /districts page — "one product, every North American race".
+ * Electoral geography examples for the /districts page.
  *
  * Everything here is a factual claim about what the product does, so it is governed by the
  * `pplcrm-website-claims` registry. The sources of truth:
@@ -150,7 +150,7 @@ export const DEFAULT_VOCABULARY_SAMPLE: VocabularySample = {
   seatColumn: 'Riding',
   subdivisionColumn: 'Polling division',
   grain: '5,012 households across 4 ridings',
-  note: 'Riding is the default word for a Canadian federal race, and a federal race needs no province: the seat is the geography.',
+  note: 'Federal campaigns in Canada use ridings and polling divisions.',
   rows: [
     { seat: 'Ottawa Centre', subdivision: 'PD 412' },
     { seat: 'Ottawa Centre', subdivision: 'PD 412' },
@@ -176,7 +176,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     seatColumn: 'Ward',
     subdivisionColumn: 'Poll',
     grain: '5,012 households across 8 wards',
-    note: 'A municipal race asks which city, because ward numbers only mean something inside one. Quebec municipalities say district instead, and pplCRM already knows.',
+    note: 'Choose a city to distinguish wards with the same number.',
     rows: [
       { seat: 'Ward 14', subdivision: 'Poll 22' },
       { seat: 'Ward 14', subdivision: 'Poll 22' },
@@ -194,7 +194,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     seatColumn: 'Constituency',
     subdivisionColumn: 'Polling division',
     grain: '5,012 households across 6 constituencies',
-    note: 'Nobody typed the word constituency. Alberta and Saskatchewan use it, so choosing Alberta chose the word, right down to the plural.',
+    note: 'Selecting Alberta sets the seat label to constituency.',
     rows: [
       { seat: 'Calgary-Elbow', subdivision: 'PD 31' },
       { seat: 'Calgary-Elbow', subdivision: 'PD 31' },
@@ -212,7 +212,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     seatColumn: 'Congressional district',
     subdivisionColumn: 'Precinct',
     grain: '5,012 households across 3 congressional districts',
-    note: 'The same grid, the American word, and precincts underneath instead of polling divisions.',
+    note: 'US congressional districts can contain multiple precincts.',
     rows: [
       { seat: 'OH-3', subdivision: 'FRA-0142' },
       { seat: 'OH-3', subdivision: 'FRA-0142' },
@@ -230,7 +230,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     seatColumn: 'Legislative district',
     subdivisionColumn: 'Precinct',
     grain: '5,012 households across 5 legislative districts',
-    note: 'A state race says which chamber, because the upper and lower maps are different lines over the same street. Arizona elects two representatives per district, so the seat carries a position.',
+    note: 'Choose the legislative chamber and specify a position for a multi-member seat.',
     rows: [
       { seat: 'LD-12', subdivision: 'MAR-0088' },
       { seat: 'LD-12', subdivision: 'MAR-0088' },
@@ -239,7 +239,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     ],
   },
   {
-    tab: 'No district at all',
+    tab: 'At large',
     level: 'United States — federal',
     region: 'Ohio',
     chamber: '—',
@@ -248,7 +248,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
     seatColumn: null,
     subdivisionColumn: 'Precinct',
     grain: '5,012 households across 214 precincts',
-    note: 'A US Senate race is statewide, so there is no district column to show. Precincts do the organizing, and the seat-name field never appears.',
+    note: 'A statewide race uses precincts without a district column.',
     rows: [
       { seat: '', subdivision: 'FRA-0142' },
       { seat: '', subdivision: 'FRA-0142' },
@@ -259,13 +259,7 @@ export const VOCABULARY_SAMPLES: readonly VocabularySample[] = [
 ];
 
 /** Offices elected across a whole region with no seat area of their own. */
-export const AT_LARGE_EXAMPLES: readonly string[] = [
-  'US Senate, elected across the state',
-  'Governor, Attorney General, Secretary of State',
-  'The single at-large House seat in Alaska, Delaware, North Dakota, South Dakota, Vermont and Wyoming',
-  'Mayors, and at-large city council seats',
-  'All of Vancouver city council',
-];
+export const AT_LARGE_EXAMPLES: readonly string[] = ['US Senate', 'Mayor or at-large councillor'];
 
 /**
  * The four ways a boundary map reaches a workspace, and there are only four.
@@ -285,10 +279,10 @@ export interface MapSource {
 }
 
 export const MAP_SOURCES: readonly MapSource[] = [
-  { n: '1', label: 'Select', note: 'a published federal or state map' },
-  { n: '2', label: 'Import', note: 'columns your file already has' },
-  { n: '3', label: 'Upload', note: 'a GeoJSON from open data' },
-  { n: '4', label: 'Draw', note: 'by hand, over your own doors' },
+  { n: '1', label: 'Select', note: 'a published map' },
+  { n: '2', label: 'Import', note: 'district columns' },
+  { n: '3', label: 'Upload', note: 'a GeoJSON file' },
+  { n: '4', label: 'Draw', note: 'around household pins' },
 ];
 
 /** A CSV column in the import mock, and the field it lands in. */
@@ -425,22 +419,22 @@ export interface Limit {
 export const LIMITS: readonly Limit[] = [
   {
     icon: 'exclamation-triangle',
-    title: 'A boundary you draw is approximate',
-    body: 'Two areas drawn next to each other can leave a sliver of gap or a sliver of overlap unless you trace carefully. That is fine for the job it is for: turfs, walk lists and coverage. It is not fine for anything legal or compliance-facing, including the electoral district printed on a donation receipt, and pplCRM says so on the page where you draw.',
+    title: 'Drawn boundaries are approximate',
+    body: 'Use hand-drawn areas for field planning. Verify official boundaries separately for reporting or receipting.',
   },
   {
     icon: 'funnel',
-    title: 'We tell you what did not match',
-    body: 'We report two counts for every boundary set: households that landed in no area, and households that landed in more than one. They are counted when you open the map and again whenever you press Check again — a full count checks every located household against every area, so re-running it after each edit would make an editing session pay for that scan over and over, and a notice reminds you the numbers are out of date until you ask. You still find out about the gap you left, on demand, instead of a month later from a volunteer standing on a sidewalk.',
+    title: 'Gaps and overlaps',
+    body: 'Select Check again after editing to count mapped households that fall in no area or in more than one.',
   },
   {
     icon: 'document-currency-dollar',
-    title: 'US political contributions get no TAX receipt',
-    body: 'They are not tax-deductible federally, so there is no tax receipt to issue and pplCRM issues none. Ask us for a US political contribution regime and the answer is that none exists. Your donors are still sent a plain donation receipt by email for every gift, which confirms the gift and makes no tax claim. Canadian political and charitable receipting is unchanged: numbered official receipts, gap-free, on the regimes that allow them.',
+    title: 'US political contributions',
+    body: 'pplCRM emails a donation confirmation for US political gifts. It does not issue a tax receipt for them.',
   },
   {
     icon: 'shield-exclamation',
-    title: 'We do not file your disclosure reports',
-    body: 'pplCRM does not prepare or submit FEC or state campaign-finance reports, and does not claim to. Keeping the record and filing the report are two different jobs; we do the first one.',
+    title: 'US campaign reporting',
+    body: 'Campaigns handle their own filings. pplCRM does not prepare or submit FEC or state disclosure reports.',
   },
 ];

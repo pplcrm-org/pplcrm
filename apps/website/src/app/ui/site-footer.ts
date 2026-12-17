@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { SiteLogo } from './site-logo';
@@ -35,15 +35,12 @@ const CONTACT_EMAIL = 'hello@pplcrm.com';
         <div class="grid grid-cols-2 gap-x-7 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
           <div class="col-span-2 sm:col-span-3 lg:col-span-1">
             <pc-site-logo />
-            <p class="mt-3 max-w-[200px] text-[12.5px] leading-relaxed text-base-content/50">
-              One list for constituents, voters, donors, members and volunteers. Your people are not our product.
-            </p>
-            <a class="mt-3.5 block text-[12.5px] text-base-content/60 hover:text-primary" [href]="mailto">{{
+            <a class="mt-3.5 block text-[12.5px] text-base-content/75 hover:text-primary" [href]="mailto">{{
               email
             }}</a>
           </div>
 
-          @for (col of columns; track col.heading) {
+          @for (col of columns(); track col.heading) {
             <div class="flex flex-col gap-2.5 text-[13px]">
               <div class="eyebrow mb-1">{{ col.heading }}</div>
               @for (link of col.links; track link.label) {
@@ -63,13 +60,10 @@ const CONTACT_EMAIL = 'hello@pplcrm.com';
         </div>
 
         <div
-          class="mt-12 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-5 text-xs text-base-content/45"
+          class="mt-12 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-5 text-xs text-base-content/70"
         >
           <span>© 2026 pplCRM · pplcrm.com</span>
-          <span
-            >Built in Canada. Your data is stored in Canada, protected under PIPEDA. Export everything anytime. Delete
-            means deleted.</span
-          >
+          <span>Built in Canada</span>
         </div>
       </div>
     </footer>
@@ -79,7 +73,8 @@ export class SiteFooter {
   protected readonly email = CONTACT_EMAIL;
   protected readonly mailto = `mailto:${CONTACT_EMAIL}`;
 
-  protected readonly columns: readonly FooterColumn[] = [
+  public readonly signupUrl = input(SIGNUP_URL);
+  protected readonly columns = computed<readonly FooterColumn[]>(() => [
     {
       heading: 'Product',
       links: [
@@ -89,11 +84,11 @@ export class SiteFooter {
         ...FEATURE_NAV.map((item) => ({ label: item.label, path: item.path })),
         { label: 'Switch to pplCRM', path: '/switch' },
         { label: 'FAQ', path: '/faq' },
-        { label: 'Start free', href: SIGNUP_URL },
+        { label: 'Start free', href: this.signupUrl() },
       ],
     },
     {
-      heading: 'Industries',
+      heading: 'Who it’s for',
       // Derived, not a second literal: this column used to be a hand-maintained copy of the
       // header's audience list, so the two could drift apart silently.
       links: AUDIENCE_NAV.map((item) => ({ label: item.label, path: item.path })),
@@ -101,7 +96,7 @@ export class SiteFooter {
     {
       heading: 'Resources',
       links: [
-        { label: 'Help center', path: '/docs' },
+        { label: 'Help centre', path: '/docs' },
         { label: 'Use cases', path: '/use-cases' },
         { label: 'Support', href: `mailto:${CONTACT_EMAIL}` },
         { label: 'Data ownership', path: '/data-ownership' },
@@ -123,5 +118,5 @@ export class SiteFooter {
         { label: 'Security', path: '/security' },
       ],
     },
-  ];
+  ]);
 }
