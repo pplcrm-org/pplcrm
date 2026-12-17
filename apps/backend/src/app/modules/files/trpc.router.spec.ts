@@ -89,7 +89,11 @@ describe('FilesRouter', () => {
 
   it('rejects registerFile when the upload handle is missing', async () => {
     const caller = FilesRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.registerFile({ filename: 'report.pdf' } as any)).rejects.toThrow();
+    const spy = vi.spyOn(FilesController.prototype, 'registerFile').mockResolvedValue({} as any);
+    await expect(caller.registerFile({ filename: 'report.pdf' } as any)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   // SECURITY REGRESSION (C1/H2) — the schema must not carry a client-chosen blob key or
@@ -123,7 +127,9 @@ describe('FilesRouter', () => {
 
   it('rejects deleteMany with an empty array of ids', async () => {
     const caller = FilesRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.deleteMany([])).rejects.toThrow();
+    const spy = vi.spyOn(FilesController.prototype, 'deleteMany').mockResolvedValue(true as any);
+    await expect(caller.deleteMany([])).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('calls deleteMany on the controller with tenant/user scoping', async () => {

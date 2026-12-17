@@ -1125,6 +1125,13 @@ describe('NewslettersController scheduling validation', () => {
     const baseUpdate = vi.spyOn(BaseController.prototype, 'update').mockResolvedValue({ id: '7' } as any);
     await controller.update({ tenant_id: '1', id: '7', row: { status: 'scheduled', send_date: FUTURE } as any });
     expect(baseUpdate).toHaveBeenCalledTimes(1);
+    // The scheduled status and the future send date reach the base update unchanged, for the
+    // right tenant and newsletter.
+    expect(baseUpdate).toHaveBeenCalledWith({
+      tenant_id: '1',
+      id: '7',
+      row: expect.objectContaining({ status: 'scheduled', send_date: FUTURE }),
+    });
   });
 
   it('update: leaves non-scheduling edits of a scheduled newsletter alone even when its time has come', async () => {
@@ -1230,5 +1237,9 @@ describe('NewslettersController sendTestEmail sender/recipient hardening', () =>
   it('compares the recipient case-insensitively', async () => {
     await controller.sendTestEmail(auth() as any, draft({ to: callerEmail.toUpperCase() }));
     expect(sendSpy).toHaveBeenCalledTimes(1);
+    // The mail goes to exactly one recipient: the address as the caller typed it.
+    expect((sendSpy.mock.calls[0][0] as any).recipients).toEqual([
+      expect.objectContaining({ email: callerEmail.toUpperCase() }),
+    ]);
   });
 });

@@ -65,7 +65,9 @@ describe('EventsRouter', () => {
 
   it('rejects getById with an invalid id format', async () => {
     const caller = EventsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.getById('not-an-id')).rejects.toThrow();
+    const spy = vi.spyOn(EventsController.prototype, 'getOneById').mockResolvedValue({} as any);
+    await expect(caller.getById('not-an-id')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('calls addEvent on the controller with valid input', async () => {
@@ -85,7 +87,11 @@ describe('EventsRouter', () => {
 
   it('rejects add with an invalid slug', async () => {
     const caller = EventsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.add(validAddEventInput({ slug: 'Invalid Slug!' }))).rejects.toThrow();
+    const spy = vi.spyOn(EventsController.prototype, 'addEvent').mockResolvedValue({} as any);
+    await expect(caller.add(validAddEventInput({ slug: 'Invalid Slug!' }))).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('propagates BAD_REQUEST from the controller when adding a duplicate slug', async () => {
@@ -135,7 +141,9 @@ describe('EventsRouter', () => {
 
   it('rejects addRegistration with a missing person_id', async () => {
     const caller = EventsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.addRegistration({ event_id: '1' } as any)).rejects.toThrow();
+    const spy = vi.spyOn(EventsController.prototype, 'addRegistration').mockResolvedValue({} as any);
+    await expect(caller.addRegistration({ event_id: '1' } as any)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('calls addRegistration on the controller and propagates NOT_FOUND for a missing event', async () => {

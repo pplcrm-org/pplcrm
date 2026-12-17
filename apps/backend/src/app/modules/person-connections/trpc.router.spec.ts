@@ -45,7 +45,9 @@ describe('PersonConnectionsRouter', () => {
   });
 
   it('should reject getForPerson with a non-numeric id', async () => {
-    await expect(caller().getForPerson('abc')).rejects.toThrow();
+    const spy = vi.spyOn(PersonConnectionsController.prototype, 'getForPerson').mockResolvedValue([] as any);
+    await expect(caller().getForPerson('abc')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call countForPerson on the controller', async () => {
@@ -83,15 +85,19 @@ describe('PersonConnectionsRouter', () => {
   });
 
   it('should reject add with an invalid relation_type', async () => {
+    const spy = vi.spyOn(PersonConnectionsController.prototype, 'addConnection').mockResolvedValue({} as any);
     await expect(
       caller().add({ person_id: '1', data: { to_person_id: '2', relation_type: 'not-a-real-type' } as any }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should reject add with a non-numeric person_id', async () => {
+    const spy = vi.spyOn(PersonConnectionsController.prototype, 'addConnection').mockResolvedValue({} as any);
     await expect(
       caller().add({ person_id: 'abc', data: { to_person_id: '2', relation_type: 'colleague' } }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call removeConnection on the controller', async () => {

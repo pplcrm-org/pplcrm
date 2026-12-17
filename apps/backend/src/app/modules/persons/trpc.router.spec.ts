@@ -39,7 +39,9 @@ describe('PersonsRouter', () => {
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
     } as any);
 
-    await expect(caller.getById('p1')).rejects.toThrow();
+    const spy = vi.spyOn(PersonsController.prototype, 'getOneById').mockResolvedValue({} as any);
+    await expect(caller.getById('p1')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call getAll on the controller', async () => {
@@ -60,7 +62,9 @@ describe('PersonsRouter', () => {
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
     } as any);
 
-    await expect(caller.add({ email: 'not-an-email' })).rejects.toThrow();
+    const spy = vi.spyOn(PersonsService.prototype, 'addPerson').mockResolvedValue({ id: '1' } as any);
+    await expect(caller.add({ email: 'not-an-email' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should allow valid email, empty string, or null on add', async () => {
@@ -74,6 +78,12 @@ describe('PersonsRouter', () => {
     await caller.add({ email: null });
 
     expect(spy).toHaveBeenCalledTimes(3);
+    // The router passes the parsed payload and the caller's auth context straight through:
+    // a real address, an empty string and null all reach the service unchanged.
+    expect(spy.mock.calls.map(([payload]) => payload.email)).toEqual(['john@example.com', '', null]);
+    for (const [, auth] of spy.mock.calls) {
+      expect(auth).toMatchObject({ tenant_id: '1', user_id: '1' });
+    }
   });
 
   it('should throw validation error for invalid tag name (empty or too long)', async () => {
@@ -81,7 +91,11 @@ describe('PersonsRouter', () => {
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
     } as any);
 
-    await expect(caller.attachTag({ id: '1', tag_name: '' })).rejects.toThrow();
-    await expect(caller.attachTag({ id: '1', tag_name: 'a'.repeat(51) })).rejects.toThrow();
+    const spy = vi.spyOn(PersonsService.prototype, 'attachTag').mockResolvedValue({} as any);
+    await expect(caller.attachTag({ id: '1', tag_name: '' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(caller.attachTag({ id: '1', tag_name: 'a'.repeat(51) })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

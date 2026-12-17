@@ -190,7 +190,9 @@ describe('WorkflowsController Integration', () => {
     const workflowId = await seedWorkflow(db, { tenantId, userId });
     await seedStep(db, { tenantId, workflowId, stepNumber: 1, delayDays: 1 });
 
+    const beforeEnroll = Date.now();
     const enrollment = await controller.enrollPerson(tenantId, personId, workflowId, userId);
+    const afterEnroll = Date.now();
 
     expect(enrollment.id).toBeTypeOf('string');
     expect(enrollment.workflow_id).toBe(workflowId);
@@ -198,6 +200,11 @@ describe('WorkflowsController Integration', () => {
     expect(enrollment.status).toBe('active');
     expect(enrollment.current_step_number).toBe(1);
     expect(enrollment.next_run_at).toBeDefined();
+    // The first step is processed immediately: next_run_at is "now" at enrol time, not now + the
+    // step's delay (the worker reschedules a leading wait step itself).
+    const nextRunMs = new Date(enrollment.next_run_at as unknown as string | Date).getTime();
+    expect(nextRunMs).toBeGreaterThanOrEqual(beforeEnroll - 5000);
+    expect(nextRunMs).toBeLessThanOrEqual(afterEnroll + 5000);
   });
 
   it('should throw NOT_FOUND when enrolling a person that does not exist', async () => {
@@ -259,6 +266,8 @@ describe('WorkflowsController Integration', () => {
 
     expect(enrollment).toBeDefined();
     expect(enrollment?.status).toBe('active');
+    expect(enrollment?.person_id).toBe(personId);
+    expect(enrollment?.current_step_number).toBe(1);
   });
 
   it('should not enroll anyone when triggerWorkflow finds no matching active workflow', async () => {
@@ -295,6 +304,9 @@ describe('WorkflowsController Integration', () => {
       .executeTakeFirst();
 
     expect(enrollment).toBeDefined();
+    expect(enrollment?.status).toBe('active');
+    expect(enrollment?.person_id).toBe(personId);
+    expect(enrollment?.current_step_number).toBe(1);
   });
 
   it('should replace all steps and log update activity on saveSteps', async () => {
@@ -338,6 +350,8 @@ describe('WorkflowsController Integration', () => {
       .where('activity', '=', 'update')
       .executeTakeFirst();
     expect(activity).toBeDefined();
+    expect(activity?.entity_id).toBe(workflowId);
+    expect(activity?.user_id).toBe(userId);
   });
 
   it('should throw NOT_FOUND from saveSteps when the workflow does not exist', async () => {
@@ -432,6 +446,7 @@ describe('WorkflowsController Integration', () => {
     const workflow = await controller.getOneById({ tenant_id: tenantId, id: workflowId });
 
     expect(workflow).toBeDefined();
+    expect(workflow).toMatchObject({ id: workflowId, tenant_id: tenantId });
     expect((workflow as any).created_by_name).toBe('Test User');
     expect((workflow as any).updated_by_name).toBe('Test User');
   });
@@ -480,8 +495,16 @@ describe('WorkflowsController — date_arrives activation guard', () => {
   it('allows an unconfigured DRAFT (built later) and a configured ACTIVE one', async () => {
     const draft = await controller.add(row({ status: 'draft', trigger_event_id: null }));
     expect(draft).toBeDefined();
+    expect(draft).toMatchObject({ tenant_id: tenantId, status: 'draft', trigger_type: 'date_arrives' });
+    expect((draft as { trigger_event_id: unknown }).trigger_event_id).toBeNull();
     const active = await controller.add(row({ status: 'active', trigger_event_id: validConfig() }));
     expect(active).toBeDefined();
+    expect(active).toMatchObject({ tenant_id: tenantId, status: 'active', trigger_type: 'date_arrives' });
+    expect(JSON.parse(String((active as { trigger_event_id: unknown }).trigger_event_id))).toEqual({
+      days_before: 14,
+      campaign_id: campaignId,
+      list_id: '1',
+    });
   });
 
   it('refuses a bare status flip to active while the stored config is missing', async () => {
@@ -499,5 +522,6 @@ describe('WorkflowsController — date_arrives activation guard', () => {
       row: { status: 'active' },
     });
     expect(updated).toBeDefined();
+    expect(updated).toMatchObject({ id: (draft as { id: unknown }).id, tenant_id: tenantId, status: 'active' });
   });
 });

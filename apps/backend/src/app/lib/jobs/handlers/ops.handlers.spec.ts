@@ -56,6 +56,14 @@ const QUIET: Record<string, unknown[]> = {
   tenants: [[]],
 };
 
+const RECENT_WINDOW_MS = 60_000;
+
+/** A heartbeat timestamp must be a real ISO time from this run, not just any truthy value. */
+function expectRecentIso(value: unknown): void {
+  expect(typeof value).toBe('string');
+  expect(Math.abs(Date.now() - Date.parse(String(value)))).toBeLessThan(RECENT_WINDOW_MS);
+}
+
 function withFailures(overrides: Partial<Record<string, unknown[]>> = {}): Record<string, unknown[]> {
   return {
     ops_heartbeats: [{ details: null }],
@@ -104,6 +112,8 @@ describe('handleOpsWatchdog', () => {
     expect(details['last_alert_fingerprint']).toBe('job:geocode_household:m0');
     expect(details['last_alerted_at']).toBeTruthy();
     expect(details['last_checked_at']).toBeTruthy();
+    expectRecentIso(details['last_alerted_at']);
+    expectRecentIso(details['last_checked_at']);
   });
 
   it('suppresses a repeat of the same findings within the suppression window', async () => {
@@ -148,6 +158,10 @@ describe('handleOpsWatchdog', () => {
     await handleOpsWatchdog(db);
 
     expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.to).toBe('ops@test');
+    expect(mail.subject).toContain('200 failed jobs');
+    expect(mail.text).toContain('geocode_household');
   });
 
   it('alerts again when the findings change even inside the window', async () => {
@@ -168,6 +182,10 @@ describe('handleOpsWatchdog', () => {
     await handleOpsWatchdog(db);
 
     expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.to).toBe('ops@test');
+    expect(mail.subject).toContain('2 failed jobs');
+    expect(mail.text).toContain('geocode_household');
   });
 
   it('flags a jammed queue via the oldest runnable pending job', async () => {
@@ -202,6 +220,7 @@ describe('handleOpsWatchdog', () => {
     expect(details['last_alert_fingerprint']).toBeUndefined();
     expect(details['last_alerted_at']).toBeUndefined();
     expect(details['last_checked_at']).toBeTruthy();
+    expectRecentIso(details['last_checked_at']);
     expect(scheduleNextRun).toHaveBeenCalledWith(db, 'ops_watchdog', FIVE_MINUTES_MS);
   });
 

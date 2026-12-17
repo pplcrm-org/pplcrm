@@ -56,7 +56,9 @@ describe('UsersRouter', () => {
   });
 
   it('should reject getProfileById with a non-numeric id', async () => {
-    await expect(caller().getProfileById('abc')).rejects.toThrow();
+    const spy = vi.spyOn(AuthController.prototype, 'getUserById').mockResolvedValue({} as any);
+    await expect(caller().getProfileById('abc')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call updateUser on the AuthController for updateUserProfile', async () => {
@@ -76,7 +78,11 @@ describe('UsersRouter', () => {
   });
 
   it('should reject updateUserProfile with an invalid email', async () => {
-    await expect(caller().updateUserProfile({ id: '2', data: { email: 'not-an-email' } })).rejects.toThrow();
+    const spy = vi.spyOn(AuthController.prototype, 'updateUser').mockResolvedValue({} as any);
+    await expect(caller().updateUserProfile({ id: '2', data: { email: 'not-an-email' } })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should reject a mutation from a viewer role', async () => {

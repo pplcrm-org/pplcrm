@@ -67,7 +67,9 @@ describe('VolunteerRouter', () => {
 
   it('rejects getById with an invalid id format', async () => {
     const caller = VolunteerRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.getById('bad-id')).rejects.toThrow();
+    const spy = vi.spyOn(VolunteerEventsController.prototype, 'getOneById').mockResolvedValue({} as any);
+    await expect(caller.getById('bad-id')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('calls addEvent on the controller with valid input', async () => {
@@ -86,7 +88,11 @@ describe('VolunteerRouter', () => {
 
   it('rejects add with an invalid slug', async () => {
     const caller = VolunteerRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.add(validAddEventInput({ slug: 'Not A Slug' }))).rejects.toThrow();
+    const spy = vi.spyOn(VolunteerEventsController.prototype, 'addEvent').mockResolvedValue({} as any);
+    await expect(caller.add(validAddEventInput({ slug: 'Not A Slug' }))).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('propagates BAD_REQUEST from the controller when adding a duplicate slug', async () => {
@@ -138,7 +144,9 @@ describe('VolunteerRouter', () => {
 
   it('rejects signupVolunteer with a missing person_id', async () => {
     const caller = VolunteerRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.signupVolunteer({ event_id: '1' } as any)).rejects.toThrow();
+    const spy = vi.spyOn(VolunteerEventsController.prototype, 'signupVolunteer').mockResolvedValue({} as any);
+    await expect(caller.signupVolunteer({ event_id: '1' } as any)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('propagates errors from signupVolunteer when a duplicate signup is attempted', async () => {
@@ -147,7 +155,9 @@ describe('VolunteerRouter', () => {
     );
 
     const caller = VolunteerRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.signupVolunteer({ event_id: '1', person_id: '2' })).rejects.toThrow();
+    await expect(caller.signupVolunteer({ event_id: '1', person_id: '2' })).rejects.toMatchObject({
+      message: 'This person is already signed up for this event.',
+    });
   });
 
   it('calls updateShift and deleteShift on the controller', async () => {

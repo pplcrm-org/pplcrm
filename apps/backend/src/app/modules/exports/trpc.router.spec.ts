@@ -62,7 +62,11 @@ describe('ExportsRouter', () => {
 
   it('rejects queue for an unsupported entity', async () => {
     const caller = ExportsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.queue({ entity: 'not-a-real-entity' as any, options: {} })).rejects.toThrow();
+    const spy = vi.spyOn(ExportsController.prototype, 'queueExport').mockResolvedValue(makeExportRecord() as any);
+    await expect(caller.queue({ entity: 'not-a-real-entity' as any, options: {} })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('calls list on the controller for list', async () => {

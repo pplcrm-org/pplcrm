@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../env', () => ({
   env: { apiUrl: 'https://api.test', sharedSecret: 'test-secret', sendgridFreeTierSubuser: '' },
@@ -389,9 +389,17 @@ describe('handleDetectDateArrivals', () => {
   const TENANT = { admin_id: 'u9' };
 
   beforeEach(() => {
+    // Pin the JS clock (the handler reads "today" from `new Date()`), so the day offsets built
+    // by utcDateString() and the handler's own "today" cannot straddle UTC midnight.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
     triggerWorkflowSpy.mockReset();
     getCurrentMembersSpy.mockReset();
     getCurrentMembersSpy.mockResolvedValue({ object: 'people', ids: ['p1', 'p2'], count: 2 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('enrolls every list member on the target day (end date minus days_before)', async () => {
@@ -418,6 +426,8 @@ describe('handleDetectDateArrivals', () => {
     });
     await handleDetectDateArrivals(db as any);
     expect(triggerWorkflowSpy).toHaveBeenCalledTimes(2);
+    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p1', 'date_arrives', CONFIG);
+    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p2', 'date_arrives', CONFIG);
   });
 
   it('does nothing before the target day', async () => {

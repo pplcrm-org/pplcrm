@@ -47,7 +47,9 @@ describe('UserProfilesRouter', () => {
   });
 
   it('should reject a non-numeric profile id', async () => {
-    await expect(caller().getById('not-a-number')).rejects.toThrow();
+    const spy = vi.spyOn(UserProfilesController.prototype, 'getOneById').mockResolvedValue({} as any);
+    await expect(caller().getById('not-a-number')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should reject an unauthenticated caller', async () => {

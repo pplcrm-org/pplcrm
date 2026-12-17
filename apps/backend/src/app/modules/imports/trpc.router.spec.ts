@@ -57,14 +57,16 @@ describe('ImportsRouter', () => {
 
   it('rejects delete when the id is not a valid numeric id', async () => {
     const caller = ImportsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.delete({ id: 'not-an-id' } as any)).rejects.toThrow();
+    const spy = vi.spyOn(ImportsController.prototype, 'deleteImport').mockResolvedValue({ deleted: true } as any);
+    await expect(caller.delete({ id: 'not-an-id' } as any)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('propagates errors thrown by the controller', async () => {
     vi.spyOn(ImportsController.prototype, 'deleteImport').mockRejectedValue(new Error('boom'));
 
     const caller = ImportsRouter.createCaller({ auth: AUTH } as any);
-    await expect(caller.delete({ id: '1' })).rejects.toThrow();
+    await expect(caller.delete({ id: '1' })).rejects.toMatchObject({ message: 'boom' });
   });
 
   describe('getUploadUrl', () => {

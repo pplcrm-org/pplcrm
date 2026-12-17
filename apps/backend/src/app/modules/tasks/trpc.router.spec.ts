@@ -56,6 +56,7 @@ describe('TasksRouter', () => {
   });
 
   it('should throw validation error when assigned_to is an invalid format (non-digits)', async () => {
+    const updateSpy = vi.spyOn(TasksController.prototype, 'updateTask').mockResolvedValue({} as any);
     const caller = TasksRouter.createCaller({
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
     } as any);
@@ -65,7 +66,8 @@ describe('TasksRouter', () => {
         id: '1',
         data: { assigned_to: 'abc' },
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 
   it('should delegate countSlaBreaches to the controller (sidebar badge, spec §4)', async () => {
@@ -107,12 +109,15 @@ describe('TasksRouter', () => {
   });
 
   it('should reject a reorder with no columns, empty ids, too many columns, or a non-board status', async () => {
+    const reorderSpy = vi.spyOn(TasksController.prototype, 'reorderTasks').mockResolvedValue({} as any);
     const caller = TasksRouter.createCaller({
       auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any,
     } as any);
 
-    await expect(caller.reorder({ columns: [] } as any)).rejects.toThrow();
-    await expect(caller.reorder({ columns: [{ status: 'todo', ids: [] }] } as any)).rejects.toThrow();
+    await expect(caller.reorder({ columns: [] } as any)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(caller.reorder({ columns: [{ status: 'todo', ids: [] }] } as any)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
     await expect(
       caller.reorder({
         columns: [
@@ -121,8 +126,11 @@ describe('TasksRouter', () => {
           { status: 'waiting', ids: ['3'] },
         ],
       } as any),
-    ).rejects.toThrow();
-    await expect(caller.reorder({ columns: [{ status: 'archived', ids: ['1'] }] } as any)).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(caller.reorder({ columns: [{ status: 'archived', ids: ['1'] }] } as any)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(reorderSpy).not.toHaveBeenCalled();
   });
 
   it('should delegate subtask reorder to the subtasks controller', async () => {

@@ -52,7 +52,9 @@ describe('TeamsRouter', () => {
   });
 
   it('should throw a validation error for a non-numeric team id', async () => {
-    await expect(caller().getById('not-a-number')).rejects.toThrow();
+    const spy = vi.spyOn(TeamsController.prototype, 'getById').mockResolvedValue({} as any);
+    await expect(caller().getById('not-a-number')).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call addTeam on the controller with valid input', async () => {
@@ -66,7 +68,9 @@ describe('TeamsRouter', () => {
   });
 
   it('should reject add with an empty team name', async () => {
-    await expect(caller().add({ name: '' })).rejects.toThrow();
+    const spy = vi.spyOn(TeamsController.prototype, 'addTeam').mockResolvedValue({} as any);
+    await expect(caller().add({ name: '' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call updateTeam on the controller with id and data', async () => {

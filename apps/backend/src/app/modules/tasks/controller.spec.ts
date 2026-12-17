@@ -45,7 +45,15 @@ describe('TasksController Notifications', () => {
 
     const result = await controller.addTask(payload, auth);
 
-    expect(addSpy).toHaveBeenCalled();
+    expect(addSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Test Task',
+        assigned_to: 'user-2',
+        tenant_id: 'tenant-1',
+        createdby_id: 'user-1',
+        updatedby_id: 'user-1',
+      }),
+    );
     expect(pushSpy).toHaveBeenCalledWith({
       tenant_id: 'tenant-1',
       user_id: 'user-2',
@@ -74,7 +82,11 @@ describe('TasksController Notifications', () => {
     const result = await controller.updateTask('task-1', updatePayload, auth);
 
     expect(getSpy).toHaveBeenCalledWith({ tenant_id: 'tenant-1', id: 'task-1' });
-    expect(updateSpy).toHaveBeenCalled();
+    expect(updateSpy).toHaveBeenCalledWith({
+      tenant_id: 'tenant-1',
+      id: 'task-1',
+      row: { assigned_to: 'user-3', updatedby_id: 'user-1' },
+    });
     expect(pushSpy).toHaveBeenCalledWith({
       tenant_id: 'tenant-1',
       user_id: 'user-3',
@@ -162,7 +174,11 @@ describe('TasksController Notifications', () => {
 
       await controller.updateTask('task-1', { assigned_to: null } as any, auth);
 
-      expect(updateSpy).toHaveBeenCalled();
+      expect(updateSpy).toHaveBeenCalledWith({
+        tenant_id: 'tenant-1',
+        id: 'task-1',
+        row: { assigned_to: null, updatedby_id: 'user-1' },
+      });
     });
   });
 });
