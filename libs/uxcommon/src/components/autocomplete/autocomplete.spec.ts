@@ -2,9 +2,12 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AutoComplete } from './autocomplete';
+
+const FILTER_DEBOUNCE_MS = 250;
+const BLUR_HIDE_DELAY_MS = 200;
 
 describe('AutoComplete Component', () => {
   let component: AutoComplete;
@@ -26,6 +29,10 @@ describe('AutoComplete Component', () => {
     fixture.detectChanges();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('should create the component', () => {
     expect(component).toBeTruthy();
   });
@@ -38,13 +45,14 @@ describe('AutoComplete Component', () => {
   });
 
   it('should fetch and show matches on input', async () => {
+    vi.useFakeTimers();
     const input = fixture.debugElement.query(By.css('input'));
     input.triggerEventHandler('focus', null);
     input.nativeElement.value = 'ap';
     input.triggerEventHandler('input', { target: input.nativeElement });
 
-    // debounce is 250ms
-    await new Promise((r) => setTimeout(r, 250 + 20));
+    // debounce is 250ms (FILTER_DEBOUNCE_MS)
+    await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
 
     fixture.detectChanges();
 
@@ -83,12 +91,13 @@ describe('AutoComplete Component', () => {
 
   it('should select match from list and emit', async () => {
     const emitSpy = vi.spyOn(component.valueChange, 'emit');
+    vi.useFakeTimers();
     const input = fixture.debugElement.query(By.css('input'));
     input.triggerEventHandler('focus', null);
     input.nativeElement.value = 'ap';
     input.triggerEventHandler('input', { target: input.nativeElement });
 
-    await new Promise((r) => setTimeout(r, 250 + 20));
+    await vi.advanceTimersByTimeAsync(FILTER_DEBOUNCE_MS);
 
     fixture.detectChanges();
 
@@ -107,11 +116,12 @@ describe('AutoComplete Component', () => {
     component['hideAutoComplete'].set(false);
     fixture.detectChanges();
 
+    vi.useFakeTimers();
     const input = fixture.debugElement.query(By.css('input'));
     input.triggerEventHandler('blur', null);
 
-    // setTimeout is 200ms
-    await new Promise((r) => setTimeout(r, 200 + 20));
+    // hide timer is 200ms (BLUR_HIDE_DELAY_MS)
+    await vi.advanceTimersByTimeAsync(BLUR_HIDE_DELAY_MS);
     fixture.detectChanges();
 
     expect(component['hideAutoComplete']()).toBe(true);
