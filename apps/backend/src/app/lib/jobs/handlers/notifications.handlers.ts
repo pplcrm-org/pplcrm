@@ -174,9 +174,9 @@ export async function handleSendFormNotifications(
           <p><strong>Date &amp; time:</strong> ${startFormatted} - ${endFormatted}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
           <p>
-            <strong>Event coordinator:</strong><br />${coordinatorDetailsHtml.length
-              ? joinHtml(coordinatorDetailsHtml, trustedHtml('<br>'))
-              : 'N/A'}
+            <strong>Event coordinator:</strong><br />${
+              coordinatorDetailsHtml.length ? joinHtml(coordinatorDetailsHtml, trustedHtml('<br>')) : 'N/A'
+            }
           </p>
         </div>
         <p>We look forward to seeing you there!</p>`.toString(),

@@ -66,8 +66,7 @@ describe('UserProfilesController', () => {
     expect(created).toBeDefined();
 
     const fetched = (await controller.getOneById({ tenant_id: tenantId, id: String(created.id) })) as
-      | { last_name: string }
-      | undefined;
+      { last_name: string } | undefined;
     expect(fetched?.last_name).toBe('Smith');
   });
 

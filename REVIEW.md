@@ -232,7 +232,7 @@ Churn ranking came from `git log --name-only -n 300`. The top hand-written files
   ```
   `apps/backend/src/app/lib/storage-key.spec.ts` has the same property (a control character in a test fixture at line 30).
 - **Confidence:** High — reproduced directly, and it caused a confirmed false negative in this review.
-- **Fix sketch:** Write the sentinel as an escape (`' uncomparable'`) or pick a value that cannot collide with a bigint id without needing a control character at all. Separately, PostgreSQL rejects NUL in text values (`invalid byte sequence for encoding "UTF8": 0x00`), so this constant would throw if it ever reached a query parameter. Today it is only compared, but that is a live trap.
+- **Fix sketch:** Write the sentinel as an escape (`'�uncomparable'`) or pick a value that cannot collide with a bigint id without needing a control character at all. Separately, PostgreSQL rejects NUL in text values (`invalid byte sequence for encoding "UTF8": 0x00`), so this constant would throw if it ever reached a query parameter. Today it is only compared, but that is a live trap.
 
 ---
 

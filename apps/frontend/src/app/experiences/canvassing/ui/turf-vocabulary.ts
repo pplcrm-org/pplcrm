@@ -169,9 +169,7 @@ export function renameTurfPrompt(currentName: string): PromptOptions {
  * different ways of saying "leave it alone", none of which should fire a request.
  */
 export type TurfRenameIntent =
-  | { kind: 'none' }
-  | { kind: 'invalid'; reason: string }
-  | { kind: 'rename'; name: string };
+  { kind: 'none' } | { kind: 'invalid'; reason: string } | { kind: 'rename'; name: string };
 
 export function turfRenameIntent(answer: string | null, currentName: string): TurfRenameIntent {
   const next = (answer ?? '').trim();

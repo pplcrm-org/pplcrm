@@ -2,15 +2,7 @@ import { Injectable } from '@angular/core';
 import type { ColumnDef as ColDef } from '../grid-defaults';
 
 export type Op =
-  | 'contains'
-  | 'equals'
-  | 'in'
-  | 'isEmpty'
-  | 'isNotEmpty'
-  | 'notContains'
-  | 'notEquals'
-  | 'startsWith'
-  | 'endsWith';
+  'contains' | 'equals' | 'in' | 'isEmpty' | 'isNotEmpty' | 'notContains' | 'notEquals' | 'startsWith' | 'endsWith';
 
 export interface SelectOption {
   value: string;

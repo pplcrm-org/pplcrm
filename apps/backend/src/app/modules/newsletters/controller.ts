@@ -154,8 +154,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     let current: Record<string, unknown> | undefined;
     const loadCurrent = async (): Promise<Record<string, unknown> | undefined> => {
       current ??= (await this.getOneById({ tenant_id: input.tenant_id, id: input.id })) as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       return current;
     };
 

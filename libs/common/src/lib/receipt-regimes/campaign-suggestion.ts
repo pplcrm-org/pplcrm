@@ -58,8 +58,7 @@ export const US_POLITICAL_CONTRIBUTIONS_NOT_RECEIPTED =
  * picker that cannot be answered correctly.
  */
 export type CampaignReceiptRegimeHint =
-  | { kind: 'suggested'; regime: ReceiptRegimeId; message: string }
-  | { kind: 'not_receipted'; message: string };
+  { kind: 'suggested'; regime: ReceiptRegimeId; message: string } | { kind: 'not_receipted'; message: string };
 
 /** The region's full name if this module knows it, else the stored code, else null. */
 function regionLabel(country: 'CA' | 'US' | null, region: string | null): string | null {

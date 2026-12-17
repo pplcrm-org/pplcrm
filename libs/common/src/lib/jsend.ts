@@ -38,9 +38,7 @@ export class JSendFail<E extends object = Record<string, unknown>> extends Error
 }
 
 export type JSend<T = unknown, E extends object = Record<string, unknown>> =
-  | JSendSuccessInterface<T>
-  | JSendFailInterface<E>
-  | JSendErrorInterface;
+  JSendSuccessInterface<T> | JSendFailInterface<E> | JSendErrorInterface;
 
 export type JSendStatus = 'success' | 'fail' | 'error';
 

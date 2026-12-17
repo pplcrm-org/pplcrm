@@ -2028,15 +2028,13 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       issues: campaign.issues,
       expires_at: assignment.expires_at ? assignment.expires_at.toISOString() : null,
       households,
-      segment_claims: claims.map(
-        (c): CompanionSegmentClaim => ({
-          street_key: c.street_key,
-          street: c.street_label,
-          canvasser_name: c.canvasser_name,
-          claimed_at: c.claimed_at.toISOString(),
-          mine: c.assignment_id === assignment.id,
-        }),
-      ),
+      segment_claims: claims.map((c): CompanionSegmentClaim => ({
+        street_key: c.street_key,
+        street: c.street_label,
+        canvasser_name: c.canvasser_name,
+        claimed_at: c.claimed_at.toISOString(),
+        mine: c.assignment_id === assignment.id,
+      })),
     };
   }
 

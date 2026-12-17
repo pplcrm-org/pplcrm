@@ -98,7 +98,7 @@ That is the pattern to copy if you need a user-facing support code: log the full
 The repo doesn't take Kysely's `Insertable`/`Updateable` directly — it wraps them as `OperationDataType<T, 'insert' | 'update'>` (defined in `libs/common/src/lib/kysely.models.ts`):
 
 ```ts
-insert: Insertable<Models[K]> & { tenant_id: string }; // tenant_id is mandatory on inserts
+insert: (Insertable<Models[K]>) & { tenant_id: string }; // tenant_id is mandatory on inserts
 update: Updateable<Models[K]>;
 ```
 
@@ -120,21 +120,9 @@ Real multi-table write, `addTeam` in `teams/controller.ts` (inserts the team, it
 return repo.transaction().execute(async (trx) => {
   await this.ensureVolunteerTag(auth.tenant_id, volunteerIds, auth.user_id, trx);
   const created = await repo.add({ row }, trx);
-  await this.mapRepo.replaceVolunteers(
-    {
-      /* ... */
-    },
-    trx,
-  );
-  await this.mapListsRepo.replaceLists(
-    {
-      /* ... */
-    },
-    trx,
-  );
-  return {
-    /* assembled DTO */
-  };
+  await this.mapRepo.replaceVolunteers({/* ... */}, trx);
+  await this.mapListsRepo.replaceLists({/* ... */}, trx);
+  return {/* assembled DTO */};
 });
 ```
 

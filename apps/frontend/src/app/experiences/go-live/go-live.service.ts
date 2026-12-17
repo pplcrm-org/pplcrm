@@ -93,17 +93,15 @@ export class GoLiveService extends TRPCService<any> {
   /** Inviting teammates is genuinely optional, so it is never a blocker — only ever "not yet". */
   public readonly teamDone = computed(() => false);
 
-  public readonly isDone = computed(
-    (): Record<GoLiveStepId, boolean> => ({
-      demo: this.demoDone(),
-      plan: this.planDone(),
-      organization: this.organizationDone(),
-      phone: this.phoneDone(),
-      sending: this.sendingDone(),
-      people: this.peopleDone(),
-      team: this.teamDone(),
-    }),
-  );
+  public readonly isDone = computed((): Record<GoLiveStepId, boolean> => ({
+    demo: this.demoDone(),
+    plan: this.planDone(),
+    organization: this.organizationDone(),
+    phone: this.phoneDone(),
+    sending: this.sendingDone(),
+    people: this.peopleDone(),
+    team: this.teamDone(),
+  }));
 
   /**
    * Steps whose server-side gate isn't satisfied yet, so the button would throw rather than work.

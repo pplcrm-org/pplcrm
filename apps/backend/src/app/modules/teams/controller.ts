@@ -161,8 +161,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
 
   public async getById(auth: IAuthKeyPayload, id: string) {
     const team = (await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id })) as
-      | Selectable<Models['teams']>
-      | undefined;
+      Selectable<Models['teams']> | undefined;
     if (!team) throw new NotFoundError('Team not found');
 
     const volunteerIds = await this.mapRepo.getVolunteerIds({ tenant_id: auth.tenant_id, team_id: id });
@@ -218,8 +217,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
 
   public async updateTeam(auth: IAuthKeyPayload, id: string, input: UpdateTeamType) {
     const existing = (await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id })) as
-      | Selectable<Models['teams']>
-      | undefined;
+      Selectable<Models['teams']> | undefined;
     if (!existing) throw new NotFoundError('Team not found');
 
     const row: Record<string, unknown> = {};

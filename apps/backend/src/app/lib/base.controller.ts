@@ -193,8 +193,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     let original: Record<string, unknown> | undefined;
     try {
       original = (await this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id })) as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
     } catch (err) {
       logger.error({ err }, 'Failed to fetch original record for activity log');
     }

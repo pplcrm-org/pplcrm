@@ -242,15 +242,13 @@ export class CanvassMap {
     this.store
       .scopedHouseholds()
       .filter((h) => h.lat != null && h.lng != null)
-      .map(
-        (h): PcMapMarker => ({
-          // lat/lng narrowed by the filter above; ?? 0 keeps the types honest.
-          position: { lat: h.lat ?? 0, lng: h.lng ?? 0 },
-          id: h.id,
-          tooltip: h.address,
-          variant: this.resultsVariant(h),
-        }),
-      ),
+      .map((h): PcMapMarker => ({
+        // lat/lng narrowed by the filter above; ?? 0 keeps the types honest.
+        position: { lat: h.lat ?? 0, lng: h.lng ?? 0 },
+        id: h.id,
+        tooltip: h.address,
+        variant: this.resultsVariant(h),
+      })),
   );
 
   protected readonly unmappedCount = computed(

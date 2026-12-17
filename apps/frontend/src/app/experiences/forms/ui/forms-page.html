@@ -480,8 +480,7 @@
             class="textarea textarea-bordered textarea-sm min-h-[64px] w-full"
             (input)="editDescription($any($event.target).value)"
           >
-{{ form.description }}</textarea
-          >
+{{ form.description }}</textarea>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-sm font-medium text-base-content">Redirect after submit (optional)</span>
@@ -716,8 +715,7 @@
   </p>
 
   <pre class="max-h-72 overflow-auto rounded-lg bg-base-200 p-3 font-mono text-xs text-base-content">
-{{ embedCode() }}</pre
-  >
+{{ embedCode() }}</pre>
 
   <div pc-modal-footer>
     <button class="btn btn-primary btn-sm gap-1" (click)="copyEmbed()" type="button">

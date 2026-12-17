@@ -12,12 +12,7 @@
  */
 
 export type ReceiptRegimeId =
-  | 'cra_charity'
-  | 'political_federal'
-  | 'political_on'
-  | 'political_bc'
-  | 'political_ab'
-  | 'political_qc';
+  'cra_charity' | 'political_federal' | 'political_on' | 'political_bc' | 'political_ab' | 'political_qc';
 
 export const RECEIPT_REGIME_IDS = [
   'cra_charity',

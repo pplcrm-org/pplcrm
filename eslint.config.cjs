@@ -144,5 +144,4 @@ module.exports = [
     ...cfg,
     files: ['apps/frontend/**/*.ts', 'libs/uxcommon/**/*.ts'],
   })),
-
 ];

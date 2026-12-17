@@ -75,8 +75,7 @@ export class TaskSubtasksController extends BaseController<'task_subtasks', Task
     row: OperationDataType<'task_subtasks', 'update'>;
   }) {
     const subtaskBefore = (await this.getOneById({ tenant_id: input.tenant_id, id: input.id })) as
-      | Selectable<Models['task_subtasks']>
-      | undefined;
+      Selectable<Models['task_subtasks']> | undefined;
     const result = await super.update(input);
     if (result && subtaskBefore) {
       const actorId = input.row.updatedby_id || subtaskBefore.updatedby_id || '';

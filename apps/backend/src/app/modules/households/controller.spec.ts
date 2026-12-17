@@ -228,8 +228,7 @@ describe('HouseholdsController', () => {
 
   it('should flag the placeholder household when fetched by id', async () => {
     const fetched = (await controller.getOneById({ tenant_id: tenantId, id: placeholderHouseholdId })) as
-      | { is_placeholder: boolean }
-      | undefined;
+      { is_placeholder: boolean } | undefined;
     expect(fetched?.is_placeholder).toBe(true);
 
     const regular = (await controller.addHousehold({ street1: '1 Elm St' }, auth)) as { id: string };

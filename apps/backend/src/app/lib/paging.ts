@@ -64,8 +64,7 @@ export function clampPageLimit(value: unknown, max: number = MAX_PAGE_SIZE): num
  */
 export function resolvePageWindow(
   options:
-    | { startRow?: number | null; endRow?: number | null; limit?: number | null; offset?: number | null }
-    | undefined,
+    { startRow?: number | null; endRow?: number | null; limit?: number | null; offset?: number | null } | undefined,
   defaultLimit: number = MAX_PAGE_SIZE,
 ): PageWindow {
   const startOffset = clampRowOffset(options?.startRow);

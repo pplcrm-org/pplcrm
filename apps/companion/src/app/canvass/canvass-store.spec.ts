@@ -396,11 +396,10 @@ describe('CanvassStore', () => {
       fetchMock.mockImplementation((url: string, init?: RequestInit) => {
         if (!init || init.method !== 'POST') return Promise.resolve(jsonResponse(turfPayload()));
         const body = JSON.parse(String(init.body)) as { ops: { op_id: string; type: string }[] };
-        const acks = body.ops.map(
-          (op): CompanionOpAck =>
-            op.type === 'person_create'
-              ? { op_id: op.op_id, status: 'applied', person_id: '55' }
-              : { op_id: op.op_id, status: 'applied' },
+        const acks = body.ops.map((op): CompanionOpAck =>
+          op.type === 'person_create'
+            ? { op_id: op.op_id, status: 'applied', person_id: '55' }
+            : { op_id: op.op_id, status: 'applied' },
         );
         return Promise.resolve(jsonResponse({ acks }));
       });
@@ -555,11 +554,10 @@ describe('CanvassStore', () => {
       fetchMock.mockImplementation((url: string, init?: RequestInit) => {
         if (!init || init.method !== 'POST') return Promise.resolve(jsonResponse(turfPayload()));
         const body = JSON.parse(String(init.body)) as { ops: { op_id: string; type: string }[] };
-        const acks = body.ops.map(
-          (op): CompanionOpAck =>
-            op.type === 'person_create'
-              ? { op_id: op.op_id, status: 'duplicate', person_id: '55' }
-              : { op_id: op.op_id, status: 'duplicate' },
+        const acks = body.ops.map((op): CompanionOpAck =>
+          op.type === 'person_create'
+            ? { op_id: op.op_id, status: 'duplicate', person_id: '55' }
+            : { op_id: op.op_id, status: 'duplicate' },
         );
         return Promise.resolve(jsonResponse({ acks }));
       });
@@ -661,13 +659,11 @@ describe('CanvassStore', () => {
         if (reject) {
           return Promise.resolve(
             jsonResponse({
-              acks: body.ops.map(
-                (op): CompanionOpAck => ({
-                  op_id: op.op_id,
-                  status: 'rejected',
-                  error: 'That household is not part of this turf.',
-                }),
-              ),
+              acks: body.ops.map((op): CompanionOpAck => ({
+                op_id: op.op_id,
+                status: 'rejected',
+                error: 'That household is not part of this turf.',
+              })),
             }),
           );
         }

@@ -88,8 +88,7 @@ export interface PhoneVerificationStatus {
           </button>
         </div>
         <p class="mt-2 text-xs text-base-content/50">
-          We texted a code to <strong>{{ codeSentTo() }}</strong
-          >. It expires in 10 minutes.
+          We texted a code to <strong>{{ codeSentTo() }}</strong>. It expires in 10 minutes.
         </p>
       }
     }

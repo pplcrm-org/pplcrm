@@ -229,8 +229,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     await assertAssigneeInTenant(this.getRepo().db, auth.tenant_id, row.assigned_to);
 
     const existingTask = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as
-      | Selectable<Models['tasks']>
-      | undefined;
+      Selectable<Models['tasks']> | undefined;
     const rowWithUpdatedBy = { ...row, updatedby_id: auth.user_id } as OperationDataType<'tasks', 'update'>;
     const updated = await this.update({ tenant_id: auth.tenant_id, id, row: rowWithUpdatedBy });
 

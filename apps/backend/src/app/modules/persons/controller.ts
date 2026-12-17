@@ -75,8 +75,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
     const row = input.row as Record<string, unknown>;
     if ('first_name' in row || 'last_name' in row) {
       const original = (await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id })) as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       const first = ('first_name' in row ? row['first_name'] : original?.['first_name']) ?? '';
       const last = ('last_name' in row ? row['last_name'] : original?.['last_name']) ?? '';
       const existing = original?.['public_id'];

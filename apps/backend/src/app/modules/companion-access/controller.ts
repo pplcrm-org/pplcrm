@@ -1005,14 +1005,12 @@ export class CompanionAccessController {
       matrix: qrMatrix(url),
       expiresAt: organizer.expires_at.toISOString(),
       approvedCount: approved.length,
-      pending: pending.map(
-        (v): CompanionOrganizerPending => ({
-          volunteer_id: v.id,
-          name: `${v.first_name ?? ''} ${v.last_name ?? ''}`.trim() || 'A volunteer',
-          contact: v.email ? maskEmail(v.email) : this.maskedMobile(v.mobile),
-          requestedAt: v.verified_at?.toISOString(),
-        }),
-      ),
+      pending: pending.map((v): CompanionOrganizerPending => ({
+        volunteer_id: v.id,
+        name: `${v.first_name ?? ''} ${v.last_name ?? ''}`.trim() || 'A volunteer',
+        contact: v.email ? maskEmail(v.email) : this.maskedMobile(v.mobile),
+        requestedAt: v.verified_at?.toISOString(),
+      })),
     };
   }
 

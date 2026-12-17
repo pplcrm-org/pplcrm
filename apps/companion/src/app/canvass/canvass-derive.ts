@@ -169,12 +169,10 @@ export function deriveSegments(households: readonly CompanionHousehold[]): Canva
   }
 
   return [...byKey.values()]
-    .map(
-      ({ latSum, lngSum, geocoded, ...segment }): CanvassSegment => ({
-        ...segment,
-        centroid: geocoded > 0 ? { lat: latSum / geocoded, lng: lngSum / geocoded } : null,
-      }),
-    )
+    .map(({ latSum, lngSum, geocoded, ...segment }): CanvassSegment => ({
+      ...segment,
+      centroid: geocoded > 0 ? { lat: latSum / geocoded, lng: lngSum / geocoded } : null,
+    }))
     .sort((a, b) => a.minWalkOrder - b.minWalkOrder);
 }
 

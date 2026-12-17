@@ -2,17 +2,7 @@ import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE, WORKSPACE_CURRENCIES, WORKSPACE_CUR
 import type { PcIconNameType } from '@icons/icons.index';
 
 export type SettingsFieldType =
-  | 'text'
-  | 'textarea'
-  | 'email'
-  | 'tel'
-  | 'number'
-  | 'select'
-  | 'toggle'
-  | 'password'
-  | 'url'
-  | 'date'
-  | 'day-toggles';
+  'text' | 'textarea' | 'email' | 'tel' | 'number' | 'select' | 'toggle' | 'password' | 'url' | 'date' | 'day-toggles';
 
 export interface SettingsOptionConfig {
   label: string;

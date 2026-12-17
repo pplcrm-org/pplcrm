@@ -292,8 +292,7 @@ RouteStop {
   status: "pending" | "delivered" | "skipped"
   reason?: "No safe spot" | "Wrong address" | "Resident declined" | "Other"
   actedAt?, actedVia?: "volunteer_link" | "staff"
-}</pre
-          >
+}</pre>
           <h3 style="font-size: 13.5px; font-weight: 700; margin: 14px 0 6px 0">State machines</h3>
           <ul style="margin: 0 0 8px 0; padding-left: 20px">
             <li style="margin-bottom: 5px">
@@ -830,8 +829,7 @@ POST   /api/deliveries/routes/:id/cancel
 // Public (token is the only credential — scope: this route, first names + addresses only)
 GET    /r/:token                                   // { campaignName, routeName, status, stops[] }
 POST   /r/:token/stops/:sid                        // { action: "deliver" | "skip" | "defer" | "undo", reason? }
-                                                   // defer = move to end; server renumbers seq</pre
-          >
+                                                   // defer = move to end; server renumbers seq</pre>
           <p style="margin: 0 0 8px 0">
             Rate-limit the public endpoints per token; expire tokens by default after 30 days; log every public action
             to the route activity feed as "via volunteer link".
