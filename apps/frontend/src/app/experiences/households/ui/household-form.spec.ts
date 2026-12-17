@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { Loader } from '@googlemaps/js-api-loader';
+import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { TagsService } from '../../tags/services/tags-service';
@@ -86,7 +86,7 @@ const setupTestBed = async (mode: 'new' | 'edit') => {
       { provide: TagsService, useValue: mockTagsSvc },
       { provide: AlertService, useValue: mockAlertSvc },
       { provide: ActivatedRoute, useValue: mockActivatedRoute },
-      { provide: Loader, useValue: mockLoader },
+      { provide: GOOGLE_MAPS_LOADER, useValue: mockLoader },
     ],
   }).compileComponents();
 

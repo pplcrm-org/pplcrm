@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { Loader } from '@googlemaps/js-api-loader';
+import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
 import { HouseholdView } from './household-view';
 import { UserService } from '../../../services/user.service';
@@ -128,7 +128,7 @@ describe('HouseholdView', () => {
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
-        { provide: Loader, useValue: mockLoader },
+        { provide: GOOGLE_MAPS_LOADER, useValue: mockLoader },
         { provide: UserService, useValue: mockUserService },
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: ActivityService, useValue: mockActivitySvc },

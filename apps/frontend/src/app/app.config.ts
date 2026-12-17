@@ -12,7 +12,7 @@ import {
   withPreloading,
 } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { Loader } from '@googlemaps/js-api-loader';
+import { provideGoogleMapsLoader } from '@uxcommon/components/map/google-maps-loader';
 import { environment } from '../environments/environment';
 
 import { appRoutes } from './app.routes';
@@ -33,20 +33,14 @@ export const appConfig: ApplicationConfig = {
   providers: [
     { provide: ENVIRONMENT, useValue: environment },
     provideTanStackQuery(new QueryClient()),
-    {
-      provide: Loader,
-      useFactory: () => {
-        const env = inject(ENVIRONMENT);
-        return new Loader({
-          apiKey: env.googleMapsApiKey,
-          // 'drawing' is deliberately NOT loaded. Google removed DrawingManager from the Maps
-          // JavaScript API at v3.65, so the library is dead weight. <pc-map>'s boundary drawing
-          // places vertices from map clicks instead, which is also the only way vertex snapping
-          // can work — DrawingManager only ever returned a completed shape.
-          libraries: ['places'],
-        });
-      },
-    },
+    provideGoogleMapsLoader(() => ({
+      apiKey: inject(ENVIRONMENT).googleMapsApiKey,
+      // 'drawing' is deliberately NOT loaded. Google removed DrawingManager from the Maps
+      // JavaScript API at v3.65, so the library is dead weight. <pc-map>'s boundary drawing
+      // places vertices from map clicks instead, which is also the only way vertex snapping
+      // can work — DrawingManager only ever returned a completed shape.
+      libraries: ['places'],
+    })),
 
     {
       provide: RouteReuseStrategy,

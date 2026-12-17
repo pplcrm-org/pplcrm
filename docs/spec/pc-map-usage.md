@@ -6,16 +6,18 @@ Platform only — **no mixed providers**, §22.10). Lives in `libs/uxcommon`
 
 ## How it loads (and why it never breaks tests)
 
-`<pc-map>` injects the `@googlemaps/js-api-loader` `Loader` **optionally**. The
-loader is provided once in `apps/frontend/src/app/app.config.ts` with the key
-from `environment.googleMapsApiKey` (`VITE_GOOGLE_MAPS_API_KEY`).
+`<pc-map>` injects the `GOOGLE_MAPS_LOADER` token
+(`libs/uxcommon/src/components/map/google-maps-loader.ts`) **optionally**. Each app
+provides it once with `provideGoogleMapsLoader(...)` in its `app.config.ts`, with the key
+from `environment.googleMapsApiKey` (`VITE_GOOGLE_MAPS_API_KEY`). It wraps the
+`setOptions`/`importLibrary` functions of `@googlemaps/js-api-loader` v2.
 
 - **Real browser + key** → lazy-loads the `maps` + `marker` libraries and draws.
-- **No `Loader` (unit tests) / offline / bad key** → renders a deterministic
+- **No `GOOGLE_MAPS_LOADER` (unit tests) / offline / bad key** → renders a deterministic
   **placeholder** surface (a pin icon + a count/label) and never hits the
   network. This mirrors the geocoding mock's degrade-don't-crash approach.
 
-So component tests provide **no** `Loader` and assert the placeholder — see
+So component tests provide **no** `GOOGLE_MAPS_LOADER` and assert the placeholder — see
 `map.spec.ts`.
 
 ## Theming & motion

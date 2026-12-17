@@ -1,5 +1,5 @@
 import { Component, ElementRef, OnInit, effect, inject, input, output, viewChild } from '@angular/core';
-import { Loader } from '@googlemaps/js-api-loader';
+import { GOOGLE_MAPS_LOADER } from '../map/google-maps-loader';
 import { AddressType } from '../../../../common/src/lib/kysely.models';
 import { parseAddress } from './googlePlacesAddressMapper';
 
@@ -14,7 +14,7 @@ import { parseAddress } from './googlePlacesAddressMapper';
  *   signal in sync via `textChange` (freeform typing) *and* `addressSelected`
  *   (picking a suggestion).
  *
- * The `Loader` is injected **optionally** — mirroring `<pc-map>` — so unit tests
+ * The `GOOGLE_MAPS_LOADER` is injected **optionally** — mirroring `<pc-map>` — so unit tests
  * and any host without an API key keep a plain, fully-functional text input and
  * never touch the network.
  */
@@ -38,7 +38,7 @@ import { parseAddress } from './googlePlacesAddressMapper';
 })
 export class AddressAutocomplete implements OnInit {
   /** Optional so unit tests (and any host without the SDK key) keep a plain text input. */
-  private readonly loader = inject(Loader, { optional: true });
+  private readonly loader = inject(GOOGLE_MAPS_LOADER, { optional: true });
 
   public readonly disabled = input<boolean>(false);
   public readonly placeholder = input<string>('Start typing an address…');

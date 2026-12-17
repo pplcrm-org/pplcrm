@@ -149,7 +149,7 @@ describe('BoundariesSettingsComponent', () => {
   /**
    * Watch what the page asks the map to frame.
    *
-   * `<pc-map>` renders its placeholder in tests (no Loader is provided), so `focusOn` records the
+   * `<pc-map>` renders its placeholder in tests (no GOOGLE_MAPS_LOADER is provided), so `focusOn` records the
    * request and applies nothing — which is exactly what a test of this page wants to assert: which
    * points it decided to frame, not what Google did with them.
    */

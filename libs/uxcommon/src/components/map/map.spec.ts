@@ -17,24 +17,24 @@ import type { PcLatLng } from './map-types';
 
 /**
  * `<pc-map>` is deliberately built to render a deterministic placeholder when no
- * `Loader` is provided (as here) — so component tests never touch the network
+ * `GOOGLE_MAPS_LOADER` is provided (as here) — so component tests never touch the network
  * and never depend on the Google Maps SDK. See `docs/spec/pc-map-usage.md`.
  */
 describe('PcMap', () => {
   let fixture: ComponentFixture<PcMap>;
 
   beforeEach(async () => {
-    // No Loader provider on purpose → optional injection is null → placeholder.
+    // No GOOGLE_MAPS_LOADER provider on purpose → optional injection is null → placeholder.
     await TestBed.configureTestingModule({ imports: [PcMap] }).compileComponents();
     fixture = TestBed.createComponent(PcMap);
   });
 
-  it('renders the placeholder (no network) when no Loader is provided', () => {
+  it('renders the placeholder (no network) when no GOOGLE_MAPS_LOADER is provided', () => {
     fixture.detectChanges();
     const host = fixture.debugElement.query(By.css('[role="img"]'));
     expect(host).toBeTruthy();
     // The live-map <div> carries data-testid="map-canvas"; it is never created
-    // without a Loader. (`#mapHost` is a template reference variable, not a CSS
+    // without a GOOGLE_MAPS_LOADER. (`#mapHost` is a template reference variable, not a CSS
     // id, so querying for it could never fail — this selector is the real one.)
     expect(fixture.debugElement.query(By.css('[data-testid="map-canvas"]'))).toBeNull();
   });
@@ -42,7 +42,7 @@ describe('PcMap', () => {
   it('tears down cleanly in placeholder mode, where there is no SDK to release', () => {
     fixture.detectChanges();
     // The destroy hook disconnects the theme observer and releases overlays.
-    // With no Loader none of those exist, and teardown must not touch google.*.
+    // With no GOOGLE_MAPS_LOADER none of those exist, and teardown must not touch google.*.
     expect(() => fixture.destroy()).not.toThrow();
   });
 

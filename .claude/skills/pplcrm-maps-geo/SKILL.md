@@ -85,15 +85,20 @@ on a `viewChild(PcMap)`. Live example: the boundary map editor,
 
 ### Why it never breaks tests
 
-`<pc-map>` injects the `Loader` **optionally** (`inject(Loader, { optional: true })`).
-The `Loader` is provided once in `apps/frontend/src/app/app.config.ts` with
-`environment.googleMapsApiKey` (`VITE_GOOGLE_MAPS_API_KEY`).
+`<pc-map>` and `<pc-address-autocomplete>` inject the `GOOGLE_MAPS_LOADER` token
+**optionally** (`inject(GOOGLE_MAPS_LOADER, { optional: true })`), defined in
+`libs/uxcommon/src/components/map/google-maps-loader.ts`. Each app (frontend, companion)
+provides it once in its `app.config.ts` via `provideGoogleMapsLoader(() => ({ apiKey, libraries }))`
+with `environment.googleMapsApiKey` (`VITE_GOOGLE_MAPS_API_KEY`). It wraps the
+`setOptions`/`importLibrary` functions of `@googlemaps/js-api-loader` v2 — that version's
+`Loader` class is an empty deprecated stub, so never inject or construct `Loader`. A test
+that needs the SDK path provides `{ provide: GOOGLE_MAPS_LOADER, useValue: { importLibrary: vi.fn() } }`.
 
 - Real browser + key → lazy-loads `maps` + `marker` and draws.
-- No `Loader` (unit tests) / offline / bad key / a partial SDK → renders a
+- No `GOOGLE_MAPS_LOADER` (unit tests) / offline / bad key / a partial SDK → renders a
   deterministic **placeholder** (pin + count/label), never touches the network,
   never throws. `buildMap` is wrapped so any SDK error falls back to the
-  placeholder. Component tests provide **no** `Loader` and assert `[role="img"]`
+  placeholder. Component tests provide **no** `GOOGLE_MAPS_LOADER` and assert `[role="img"]`
   (see `map.spec.ts`). Degrade honestly — never fake a pin.
 
 ## Geocode-status chip — the binding contract

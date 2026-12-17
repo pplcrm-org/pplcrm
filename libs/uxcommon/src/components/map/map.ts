@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Loader } from '@googlemaps/js-api-loader';
+import { GOOGLE_MAPS_LOADER } from './google-maps-loader';
 import { Icon } from '../icons/icon';
 import type {
   PcLatLng,
@@ -240,9 +240,9 @@ function readPolygonPath(shape: google.maps.Polygon): PcLatLng[] {
  * `<pc-map>` — the single Google Maps primitive for the whole app (§13 maps
  * ruling: Google Maps Platform only, no mixed providers).
  *
- * - **Real browser + a provided `Loader`** → lazy-loads the `maps` + `marker`
+ * - **Real browser + a provided `GOOGLE_MAPS_LOADER`** → lazy-loads the `maps` + `marker`
  *   libraries and draws markers/polygons tinted by DaisyUI semantic tokens.
- * - **No `Loader` (unit tests) / offline / a load failure** → renders a
+ * - **No `GOOGLE_MAPS_LOADER` (unit tests) / offline / a load failure** → renders a
  *   deterministic placeholder (a pin icon + label) and never touches the
  *   network. This mirrors the geocoding mock's degrade-don't-crash approach, so
  *   the app never crashes and never fakes a pin.
@@ -296,7 +296,7 @@ function readPolygonPath(shape: google.maps.Polygon): PcLatLng[] {
 })
 export class PcMap {
   /** Optional so unit tests (and any host without the SDK key) fall back to the placeholder. */
-  private readonly loader = inject(Loader, { optional: true });
+  private readonly loader = inject(GOOGLE_MAPS_LOADER, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   public readonly markers = input<PcMapMarker[]>([]);
@@ -388,7 +388,7 @@ export class PcMap {
   protected readonly placeholderLabel = signal('Map unavailable');
 
   constructor() {
-    // Kick off the SDK load once. If there is no Loader we stay a placeholder.
+    // Kick off the SDK load once. If there is no loader we stay a placeholder.
     void this.tryLoad();
 
     // Redraw whenever inputs change and the map is live.
