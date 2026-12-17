@@ -11,6 +11,8 @@ import { ActivityService } from '@experiences/activity/services/activity.service
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const MICROTASK_FLUSH_PASSES = 10;
+
 describe('TaskView', () => {
   let component: TaskView;
   let fixture: ComponentFixture<TaskView>;
@@ -98,8 +100,20 @@ describe('TaskView', () => {
     fixture.detectChanges();
   });
 
+  /**
+   * Waits until load(id) has finished: the task landed, the child lists were requested, and the
+   * already-resolved mocked promises have run their continuations (comments/attachments/subtasks set).
+   */
+  async function taskLoaded(id: string): Promise<void> {
+    await vi.waitFor(() => expect(component['task']()?.id).toBe(id));
+    await vi.waitFor(() => expect(mockTasks.api.tasks.getSubtasks.query).toHaveBeenCalledWith(id));
+    for (let i = 0; i < MICROTASK_FLUSH_PASSES; i++) {
+      await Promise.resolve();
+    }
+  }
+
   it('should load task details on init', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     expect(mockTasks.getById).toHaveBeenCalledWith('t1');
     expect(component['task']()).toBeDefined();
@@ -107,7 +121,7 @@ describe('TaskView', () => {
   });
 
   it('should reload the task when the id input changes (record navigation reuses the component)', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
     expect(mockTasks.getById).toHaveBeenCalledWith('t1');
 
     mockTasks.getById.mockResolvedValue({
@@ -122,7 +136,7 @@ describe('TaskView', () => {
 
     fixture.componentRef.setInput('id', 't2');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t2');
 
     expect(mockTasks.getById).toHaveBeenCalledWith('t2');
     expect(component['task']().id).toBe('t2');
@@ -131,7 +145,7 @@ describe('TaskView', () => {
   });
 
   it('does not refetch users or teams when navigating between tasks (reference data is kept)', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
     expect(mockUserService.getUsers).toHaveBeenCalledTimes(1);
     expect(mockTeams.getAll).toHaveBeenCalledTimes(1);
     // The default teams mock returns no rows, and an empty list is legitimately re-asked (a
@@ -149,7 +163,7 @@ describe('TaskView', () => {
     });
     fixture.componentRef.setInput('id', 't2');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t2');
 
     expect(component['task']().id).toBe('t2');
     expect(mockUserService.getUsers).toHaveBeenCalledTimes(1);
@@ -157,7 +171,7 @@ describe('TaskView', () => {
   });
 
   it('should update task and trigger refresh', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     await component['update']({ name: 'Updated Task Name' });
 
@@ -167,7 +181,7 @@ describe('TaskView', () => {
   });
 
   it('should reorder subtasks optimistically and persist the new order', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     component['subtasks'].set([
       { id: 's1', name: 'A', status: 'todo', position: 0 },
@@ -183,7 +197,7 @@ describe('TaskView', () => {
   });
 
   it('should roll back the subtask order when persistence fails', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     const original = [
       { id: 's1', name: 'A', status: 'todo', position: 0 },
@@ -199,7 +213,7 @@ describe('TaskView', () => {
   });
 
   it('should no-op a subtask drop that lands in the same slot', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     component['subtasks'].set([{ id: 's1', name: 'A', status: 'todo', position: 0 }]);
     await component['onSubtaskDrop']({ previousIndex: 0, currentIndex: 0 } as any);
@@ -208,7 +222,7 @@ describe('TaskView', () => {
   });
 
   it('should delete task and trigger refresh', async () => {
-    await new Promise((r) => setTimeout(r, 10));
+    await taskLoaded('t1');
 
     const mockRouter = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(mockRouter, 'navigate').mockResolvedValue(true);

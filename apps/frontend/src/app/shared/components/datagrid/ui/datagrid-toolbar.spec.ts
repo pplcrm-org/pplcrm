@@ -2,117 +2,243 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { DataGridToolbarComponent } from './datagrid-toolbar';
 import { DataGrid } from '../datagrid';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-describe('DataGridToolbarComponent', () => {
-  let component: DataGridToolbarComponent;
+/**
+ * Renders the real toolbar template against a stand-in grid. State members are plain functions
+ * (the template only calls them); action members are spies. `over` replaces any member.
+ */
+function makeGrid(over: Record<string, unknown> = {}) {
+  const base = {
+    // actions
+    doAdd: vi.fn(),
+    doClone: vi.fn(),
+    doConfirmDelete: vi.fn(),
+    doConfirmExport: vi.fn(),
+    doConfirmMerge: vi.fn(),
+    doImportCSV: vi.fn(),
+    doRefresh: vi.fn().mockResolvedValue(undefined),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    filter: vi.fn(),
+    openAdvancedFilterBuilder: vi.fn(),
+    toggleArchiveModePublic: vi.fn(),
+    showAllColsPublic: vi.fn(),
+    hideAllColsPublic: vi.fn(),
+    resetAllWidthsPublic: vi.fn(),
+    toggleColPublic: vi.fn(),
+    // state
+    entityNoun: 'person',
+    entityNounPlural: 'people',
+    addRoute: () => 'add',
+    plusIcon: () => 'add-home',
+    disableDelete: () => false,
+    disableExport: () => false,
+    disableImport: () => false,
+    disableMerge: () => false,
+    disableRefresh: () => false,
+    isRefreshing: () => false,
+    hasSelectionState: () => false,
+    hasSingleSelection: () => false,
+    getCountRowSelected: () => 0,
+    canUndo: () => false,
+    canRedo: () => false,
+    allowFilter: () => false,
+    showNarrowTypeFilter: () => false,
+    showTagFilter: () => false,
+    showIssueFilter: () => false,
+    showListFilter: () => false,
+    showQueryBuilder: () => false,
+    showColumnsButton: () => true,
+    showArchiveIcon: () => false,
+    archiveIcon: () => 'archive-box',
+    archiveTip: () => 'Show archived',
+    archiveModeState: () => false,
+    anyFilterActive: () => false,
+    hasActiveFilters: () => false,
+    hasActiveAdvancedFilters: () => false,
+    showFiltersState: () => false,
+    showAdvancedFilterBuilder: () => false,
+    selectedNarrowType: () => null,
+    selectedTags: () => [],
+    selectedIssues: () => [],
+    selectedListId: () => null,
+    availableLists: () => [],
+    totalCountAll: () => 0,
+    getColDefsForToolbar: () => [
+      { field: 'firstName', headerName: 'First name' },
+      { field: 'email', headerName: 'Email' },
+    ],
+    getColVisibilityMap: () => ({}),
+  };
+  return { ...base, ...over };
+}
+
+describe('DataGridToolbarComponent (rendered)', () => {
   let fixture: ComponentFixture<DataGridToolbarComponent>;
-  let mockDataGrid: any;
+  let grid: ReturnType<typeof makeGrid>;
 
-  beforeEach(async () => {
-    mockDataGrid = {
-      doAdd: vi.fn(),
-      doConfirmDelete: vi.fn(),
-      doConfirmExport: vi.fn(),
-      hideAllColsPublic: vi.fn(),
-      doImportCSV: vi.fn(),
-      redo: vi.fn(),
-      doRefresh: vi.fn(),
-      resetAllWidthsPublic: vi.fn(),
-      showAllColsPublic: vi.fn(),
-      toggleArchiveModePublic: vi.fn(),
-      toggleColPublic: vi.fn(),
-      filter: vi.fn(),
-      undo: vi.fn(),
-      // Tag filter mocks
-      showTagFilter: vi.fn().mockReturnValue(false),
-      selectedTags: vi.fn().mockReturnValue([]),
-      clearTagsFilter: vi.fn(),
-      tagSearchQuery: vi.fn().mockReturnValue(''),
-      filteredAvailableTags: vi.fn().mockReturnValue([]),
-      selectAllTags: vi.fn(),
-      clearAllTagsVisible: vi.fn(),
-      toggleTagFilter: vi.fn(),
-      // Columns mocks
-      getColDefsForToolbar: vi.fn().mockReturnValue([]),
-      getColVisibilityMap: vi.fn().mockReturnValue({}),
-    };
-
-    await TestBed.configureTestingModule({
+  function render(over: Record<string, unknown> = {}): void {
+    grid = makeGrid(over);
+    TestBed.configureTestingModule({
       imports: [DataGridToolbarComponent],
-      providers: [{ provide: DataGrid, useValue: mockDataGrid }],
-    }).compileComponents();
-
+      providers: [{ provide: DataGrid, useValue: grid }],
+    });
     fixture = TestBed.createComponent(DataGridToolbarComponent);
-    component = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  /** The two template roots: the icon row shown below lg and the group shown at lg+. */
+  const mobile = (): HTMLElement => root().querySelector(':scope > ul') as HTMLElement;
+  const desktop = (): HTMLElement => root().querySelector(':scope > div') as HTMLElement;
+  const tool = (scope: HTMLElement, tip: string): HTMLElement | null =>
+    scope.querySelector<HTMLElement>(`pc-grid-tool-btn li[data-tip="${tip}"]`);
+  /** A menu row or button whose visible text contains `text`. */
+  const row = (scope: HTMLElement, text: string): HTMLElement | undefined =>
+    Array.from(scope.querySelectorAll<HTMLElement>('a, button')).find((el) => el.textContent?.includes(text));
+
+  beforeEach(() => TestBed.resetTestingModule());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers a "New {noun}" button only when the grid has an add route, and adds once per click', () => {
+    render();
+    const button = row(desktop(), 'New person');
+    expect(button).toBeDefined();
+    button?.click();
+    expect(grid.doAdd).toHaveBeenCalledTimes(1);
+
+    TestBed.resetTestingModule();
+    render({ addRoute: () => '' });
+    expect(row(desktop(), 'New person')).toBeUndefined();
+    expect(row(mobile(), 'New person')).toBeUndefined();
+    tool(mobile(), 'New person')?.click();
+    expect(grid.doAdd).not.toHaveBeenCalled();
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
+  it('lists Import and Export according to the disable flags, labels Export with the count, and fires each once', () => {
+    render({ totalCountAll: () => 5012, anyFilterActive: () => true });
+    expect(row(desktop(), 'Import from CSV')).toBeDefined();
+    const exportRow = row(desktop(), 'Export 5,012 matching people');
+    expect(exportRow).toBeDefined();
+
+    row(desktop(), 'Import from CSV')?.click();
+    exportRow?.click();
+    expect(grid.doImportCSV).toHaveBeenCalledTimes(1);
+    expect(grid.doConfirmExport).toHaveBeenCalledTimes(1);
+
+    TestBed.resetTestingModule();
+    render({ disableImport: () => true, totalCountAll: () => 1 });
+    expect(row(desktop(), 'Import from CSV')).toBeUndefined();
+    expect(row(desktop(), 'Export 1 person')).toBeDefined();
+
+    TestBed.resetTestingModule();
+    render({ disableExport: () => true });
+    expect(row(desktop(), 'Import from CSV')).toBeDefined();
+    expect(row(desktop(), 'Export')).toBeUndefined();
+
+    TestBed.resetTestingModule();
+    render({ disableImport: () => true, disableExport: () => true });
+    expect(row(desktop(), 'Import from CSV')).toBeUndefined();
+    expect(row(desktop(), 'Export')).toBeUndefined();
+    expect(row(mobile(), 'Import CSV')).toBeUndefined();
+    expect(row(mobile(), 'Export CSV')).toBeUndefined();
   });
 
-  it('should delegate onAdd to grid.doAdd', () => {
-    component.onAdd();
-    expect(mockDataGrid.doAdd).toHaveBeenCalled();
+  it('keeps Delete inert until rows are selected, then deletes once per click', () => {
+    render();
+    tool(mobile(), 'Delete selected row(s)')?.click();
+    expect(grid.doConfirmDelete).not.toHaveBeenCalled();
+    expect(mobile().textContent).toContain('Select rows to delete first');
+
+    TestBed.resetTestingModule();
+    render({ hasSelectionState: () => true });
+    expect(mobile().textContent).not.toContain('Select rows to delete first');
+    tool(mobile(), 'Delete selected row(s)')?.click();
+    expect(grid.doConfirmDelete).toHaveBeenCalledTimes(1);
+    row(mobile(), 'Delete selected')?.click();
+    expect(grid.doConfirmDelete).toHaveBeenCalledTimes(2);
+
+    TestBed.resetTestingModule();
+    render({ disableDelete: () => true, hasSelectionState: () => true });
+    expect(row(mobile(), 'Delete selected')).toBeUndefined();
+    tool(mobile(), 'Delete selected row(s)')?.click();
+    expect(grid.doConfirmDelete).not.toHaveBeenCalled();
   });
 
-  it('should delegate onDeleteSelected to grid.doConfirmDelete', () => {
-    component.onDeleteSelected();
-    expect(mockDataGrid.doConfirmDelete).toHaveBeenCalled();
+  it('shows the selected count and what is needed for Merge and Clone, and acts once when allowed', () => {
+    render({ getCountRowSelected: () => 1, hasSingleSelection: () => true });
+    expect(mobile().textContent).toContain('Select exactly 2 rows to merge. 1 selected');
+    expect(mobile().textContent).not.toContain('Select exactly one row to clone');
+    row(mobile(), 'Clone')?.click();
+    expect(grid.doClone).toHaveBeenCalledTimes(1);
+
+    TestBed.resetTestingModule();
+    render({ getCountRowSelected: () => 3 });
+    expect(mobile().textContent).toContain('Select exactly 2 rows to merge. 3 selected');
+    expect(mobile().textContent).toContain('Select exactly one row to clone');
+
+    TestBed.resetTestingModule();
+    render({ getCountRowSelected: () => 2 });
+    expect(mobile().textContent).not.toContain('Select exactly 2 rows to merge');
+    row(mobile(), 'Merge')?.click();
+    expect(grid.doConfirmMerge).toHaveBeenCalledTimes(1);
+
+    TestBed.resetTestingModule();
+    render({ disableMerge: () => true, addRoute: () => '' });
+    expect(row(mobile(), 'Merge')).toBeUndefined();
+    expect(row(mobile(), 'Clone')).toBeUndefined();
   });
 
-  it('should delegate onExportCsv to grid.doConfirmExport', () => {
-    component.onExportCsv();
-    expect(mockDataGrid.doConfirmExport).toHaveBeenCalled();
+  it('runs Undo, Redo and Refresh once when available and ignores clicks when they are not', () => {
+    render({ canUndo: () => true, canRedo: () => true });
+    tool(desktop(), 'Undo')?.click();
+    tool(desktop(), 'Redo')?.click();
+    tool(desktop(), 'Refresh the grid')?.click();
+    expect(grid.undo).toHaveBeenCalledTimes(1);
+    expect(grid.redo).toHaveBeenCalledTimes(1);
+    expect(grid.doRefresh).toHaveBeenCalledTimes(1);
+
+    TestBed.resetTestingModule();
+    render({ isRefreshing: () => true });
+    tool(desktop(), 'Undo')?.click();
+    tool(desktop(), 'Redo')?.click();
+    tool(desktop(), 'Refresh the grid')?.click();
+    expect(grid.undo).not.toHaveBeenCalled();
+    expect(grid.redo).not.toHaveBeenCalled();
+    expect(grid.doRefresh).not.toHaveBeenCalled();
   });
 
-  it('should delegate onHideAllCols to grid.hideAllColsPublic', () => {
-    component.onHideAllCols();
-    expect(mockDataGrid.hideAllColsPublic).toHaveBeenCalled();
+  it('shows the filter and archive buttons only when enabled and runs each once', () => {
+    render({ allowFilter: () => true, showArchiveIcon: () => true });
+    tool(desktop(), 'Advanced Filters')?.click();
+    tool(desktop(), 'Show archived')?.click();
+    expect(grid.filter).toHaveBeenCalledTimes(1);
+    expect(grid.toggleArchiveModePublic).toHaveBeenCalledTimes(1);
+    expect(row(mobile(), 'Show archived')).toBeDefined();
+
+    TestBed.resetTestingModule();
+    render();
+    expect(row(mobile(), 'Show archived')).toBeUndefined();
+    expect(row(mobile(), 'Advanced Filter')).toBeUndefined();
   });
 
-  it('should delegate onImportCsv to grid.doImportCSV', () => {
-    component.onImportCsv();
-    expect(mockDataGrid.doImportCSV).toHaveBeenCalled();
-  });
+  it('wires the column picker: bulk actions and per-column checkboxes reach the grid', () => {
+    render();
+    const picker = desktop().querySelector('pc-dg-columns-dropdown') as HTMLElement;
+    expect(picker.textContent).toContain('First name');
+    expect(picker.textContent).toContain('Email');
 
-  it('should delegate onRedo to grid.redo', () => {
-    component.onRedo();
-    expect(mockDataGrid.redo).toHaveBeenCalled();
-  });
+    row(picker, 'Show all')?.click();
+    row(picker, 'Hide all')?.click();
+    row(picker, 'Reset widths')?.click();
+    expect(grid.showAllColsPublic).toHaveBeenCalledTimes(1);
+    expect(grid.hideAllColsPublic).toHaveBeenCalledTimes(1);
+    expect(grid.resetAllWidthsPublic).toHaveBeenCalledTimes(1);
 
-  it('should delegate onRefresh to grid.doRefresh', () => {
-    component.onRefresh();
-    expect(mockDataGrid.doRefresh).toHaveBeenCalled();
-  });
-
-  it('should delegate onResetAllWidths to grid.resetAllWidthsPublic', () => {
-    component.onResetAllWidths();
-    expect(mockDataGrid.resetAllWidthsPublic).toHaveBeenCalled();
-  });
-
-  it('should delegate onShowAllCols to grid.showAllColsPublic', () => {
-    component.onShowAllCols();
-    expect(mockDataGrid.showAllColsPublic).toHaveBeenCalled();
-  });
-
-  it('should delegate onToggleArchive to grid.toggleArchiveModePublic', () => {
-    component.onToggleArchive();
-    expect(mockDataGrid.toggleArchiveModePublic).toHaveBeenCalled();
-  });
-
-  it('should delegate onToggleCol to grid.toggleColPublic', () => {
-    component.onToggleCol('firstName', true);
-    expect(mockDataGrid.toggleColPublic).toHaveBeenCalledWith('firstName', true);
-  });
-
-  it('should delegate onToggleFilters to grid.filter', () => {
-    component.onToggleFilters();
-    expect(mockDataGrid.filter).toHaveBeenCalled();
-  });
-
-  it('should delegate onUndo to grid.undo', () => {
-    component.onUndo();
-    expect(mockDataGrid.undo).toHaveBeenCalled();
+    const box = picker.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement;
+    box.click(); // checked by default (not in the hidden map) -> unchecking hides it
+    expect(grid.toggleColPublic).toHaveBeenCalledWith('firstName', false);
+    expect(grid.toggleColPublic).toHaveBeenCalledTimes(1);
   });
 });

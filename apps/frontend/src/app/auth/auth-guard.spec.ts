@@ -43,4 +43,56 @@ describe('AuthGuard', () => {
       expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/signin');
     });
   });
+
+  function run(user: unknown): unknown {
+    mockAuthSvc.getUser.mockReturnValue(user);
+    return TestBed.runInInjectionContext(() => authGuard({} as any, {} as any));
+  }
+
+  it('sends an unverified email to sign-in with the address URL-encoded (+ becomes %2B)', () => {
+    run({ id: 'u1', email: 'jo+tag@example.com', email_verified: false });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledTimes(1);
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith(
+      '/signin?verificationPending=true&email=jo%2Btag%40example.com',
+    );
+  });
+
+  it('sends a tenant scheduled for deletion to /cancel-deletion', () => {
+    run({ id: 'u1', email: 'a@b.com', email_verified: true, tenant_deletion_scheduled_at: '2026-12-01T00:00:00Z' });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/cancel-deletion');
+  });
+
+  it('sends a paused tenant to /resume-account', () => {
+    run({ id: 'u1', email: 'a@b.com', email_verified: true, tenant_paused_at: '2026-12-01T00:00:00Z' });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/resume-account');
+  });
+
+  it('checks deletion before pause when a tenant is both scheduled for deletion and paused', () => {
+    run({
+      id: 'u1',
+      email: 'a@b.com',
+      email_verified: true,
+      tenant_deletion_scheduled_at: '2026-12-01T00:00:00Z',
+      tenant_paused_at: '2026-11-01T00:00:00Z',
+    });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledTimes(1);
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/cancel-deletion');
+  });
+
+  it('checks email verification before the tenant state', () => {
+    run({
+      id: 'u1',
+      email: 'a@b.com',
+      email_verified: false,
+      tenant_deletion_scheduled_at: '2026-12-01T00:00:00Z',
+      tenant_paused_at: '2026-11-01T00:00:00Z',
+    });
+
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledTimes(1);
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith(expect.stringContaining('/signin?verificationPending=true'));
+  });
 });

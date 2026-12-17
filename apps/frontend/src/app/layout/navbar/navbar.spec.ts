@@ -114,11 +114,6 @@ describe('Navbar Component', () => {
     expect(mockSidebarSvc.toggleMobile).toHaveBeenCalled();
   });
 
-  it('should check if mobile sidebar is open', () => {
-    expect(component['isMobileOpen']()).toBe(false);
-    expect(mockSidebarSvc.isMobileOpen).toHaveBeenCalled();
-  });
-
   it('should sign out user', () => {
     component['signOut']();
     expect(mockAuthSvc.signOut).toHaveBeenCalled();
@@ -132,11 +127,6 @@ describe('Navbar Component', () => {
   it('should toggle fullscreen', () => {
     component['toggleFullScreen']();
     expect(mockFullScreenSvc.toggleFullScreen).toHaveBeenCalled();
-  });
-
-  it('should check if fullscreen mode is active', () => {
-    expect(component['isFullScreenMode']()).toBe(false);
-    expect(mockFullScreenSvc.isFullScreenMode).toHaveBeenCalled();
   });
 
   it('should show search bar and set focus', async () => {

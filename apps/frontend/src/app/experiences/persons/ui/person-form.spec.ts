@@ -14,6 +14,15 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const MICROTASK_FLUSH_PASSES = 10;
+
+/** Lets chained promise continuations (mocked service calls) run to completion. */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < MICROTASK_FLUSH_PASSES; i++) {
+    await Promise.resolve();
+  }
+}
+
 describe('PersonForm', () => {
   let component: PersonForm;
   let fixture: ComponentFixture<PersonForm>;
@@ -128,8 +137,7 @@ describe('PersonForm', () => {
   it('should create and load data on init in edit mode', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
-    void component.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await component['loadOnInit']();
 
     expect(component['id']()).toBe('p1');
     expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1');
@@ -142,8 +150,7 @@ describe('PersonForm', () => {
   it('should format name properly', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
-    void component.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await component['loadOnInit']();
 
     // Test computed value
     expect(component['formName']()).toBe('John A Doe');
@@ -153,8 +160,7 @@ describe('PersonForm', () => {
   it('should save updates when in edit mode', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
-    void component.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await component['loadOnInit']();
 
     component['payload'].set({
       ...component['payload'](),
@@ -179,8 +185,7 @@ describe('PersonForm', () => {
     fixtureNew.componentRef.setInput('mode', 'new');
     fixtureNew.componentRef.setInput('id', null);
 
-    void componentNew.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await componentNew['loadOnInit']();
 
     componentNew['payload'].set({
       ...componentNew['payload'](),
@@ -203,8 +208,7 @@ describe('PersonForm', () => {
     fixtureNew.componentRef.setInput('mode', 'new');
     fixtureNew.componentRef.setInput('id', null);
 
-    void componentNew.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await componentNew['loadOnInit']();
 
     componentNew['payload'].set({
       ...componentNew['payload'](),
@@ -218,7 +222,8 @@ describe('PersonForm', () => {
     componentNew['draftDnc'].set(true);
 
     await componentNew.save();
-    await new Promise((r) => setTimeout(r, 10));
+    // applyStanding runs un-awaited after save(); setSubscription is its last call.
+    await vi.waitFor(() => expect(mockCampaignsSvc.setSubscription).toHaveBeenCalled());
 
     // do_not_contact rides along in the add payload (it is a plain person field).
     expect(mockPersonsSvc.add.mock.calls[0][0].do_not_contact).toBe(true);
@@ -244,12 +249,14 @@ describe('PersonForm', () => {
     fixtureNew.componentRef.setInput('mode', 'new');
     fixtureNew.componentRef.setInput('id', null);
 
-    void componentNew.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await componentNew['loadOnInit']();
 
     componentNew['payload'].set({ ...componentNew['payload'](), first_name: 'Ann' });
     await componentNew.save();
-    await new Promise((r) => setTimeout(r, 10));
+    // Positive signal that the add finished (applyStanding starts right after it), then let
+    // the un-awaited applyStanding settle before asserting that it did nothing.
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Added'));
+    await flushMicrotasks();
 
     expect(mockCampaignsSvc.upsertPersonFact).not.toHaveBeenCalled();
     expect(mockCampaignsSvc.setSubscription).not.toHaveBeenCalled();
@@ -258,8 +265,7 @@ describe('PersonForm', () => {
   it('should remove household address with confirmation', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
-    void component.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await component['loadOnInit']();
 
     await component['removeAddress']();
 
@@ -271,8 +277,7 @@ describe('PersonForm', () => {
   it('should detach a tag without any team cascade (volunteer is a status now, §15)', async () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
-    void component.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await component['loadOnInit']();
 
     await component['tagRemoved']('volunteer');
 
@@ -286,8 +291,7 @@ describe('PersonForm', () => {
     fixtureNew.componentRef.setInput('mode', 'new');
     fixtureNew.componentRef.setInput('id', null);
 
-    void componentNew.ngOnInit();
-    await new Promise((r) => setTimeout(r, 10));
+    await componentNew['loadOnInit']();
     await componentNew['assignToHousehold']('h1');
 
     expect(componentNew['pendingHouseholdId']()).toBe('h1');

@@ -1,13 +1,20 @@
 import { TestBed } from '@angular/core/testing';
 import { SearchService } from './search-service';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 describe('SearchService', () => {
   let service: SearchService;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     TestBed.configureTestingModule({});
     service = TestBed.inject(SearchService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should be created', () => {
@@ -40,9 +47,49 @@ describe('SearchService', () => {
     // Initially should not be set due to debounce
     expect(service.getFilterText()).toBe('');
 
-    await new Promise((r) => setTimeout(r, 310));
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    TestBed.tick();
 
     expect(service.getFilterText()).toBe('debounced term');
+  });
+
+  // The two tests above cannot observe the delay itself: Angular's `debounced()` resolves the
+  // FIRST value immediately when the source changes before its effects have run once, which is
+  // the state a freshly injected service is in. A running app is past that point by the time
+  // anyone types, so these two tests flush the effects first and then measure the real delay.
+  it('holds a search typed in a running app until the debounce period has passed', async () => {
+    TestBed.tick();
+
+    service.doSearch('late term');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1);
+    TestBed.tick();
+    expect(service.getFilterText()).toBe('');
+
+    await vi.advanceTimersByTimeAsync(1);
+    TestBed.tick();
+    expect(service.getFilterText()).toBe('late term');
+  });
+
+  it('collapses rapid typing into one update carrying the last value', async () => {
+    TestBed.tick();
+    const seen: string[] = [];
+    const originalSet = service.searchSignal.set.bind(service.searchSignal);
+    service.searchSignal.set = (val) => {
+      seen.push(val);
+      originalSet(val);
+    };
+
+    for (const typed of ['a', 'am', 'ami', 'amir']) {
+      service.doSearch(typed);
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    TestBed.tick();
+
+    expect(service.getFilterText()).toBe('amir');
+    expect(seen.filter((value) => value !== '')).toEqual(['amir']);
   });
 
   it('should only update if the normalized value is different', async () => {
@@ -58,12 +105,14 @@ describe('SearchService', () => {
 
     // First search
     service.doSearch('test term');
-    await new Promise((r) => setTimeout(r, 310));
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    TestBed.tick();
     expect(signalCallCount).toBe(1);
 
     // Second search with same normalized value (different whitespace/case)
     service.doSearch('  TEST   Term  ');
-    await new Promise((r) => setTimeout(r, 310));
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    TestBed.tick();
 
     // Set should not have been called again because value is identical
     expect(signalCallCount).toBe(1);

@@ -154,6 +154,15 @@ describe('PersonView', () => {
     fixture.detectChanges();
   });
 
+  /**
+   * Waits until loadAllData has finished: the person landed (which also starts the sections
+   * load, setting sectionsLoading) and every section has been applied (sectionsLoading false).
+   */
+  async function personLoaded(): Promise<void> {
+    await vi.waitFor(() => expect(component['person']()).not.toBeNull());
+    await vi.waitFor(() => expect(component['sectionsLoading']()).toBe(false));
+  }
+
   it('should load all details and activities on init', async () => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -178,7 +187,8 @@ describe('PersonView', () => {
     fixture.detectChanges();
 
     component['copyToClipboard']('john@example.com', 'Email');
-    await new Promise((r) => setTimeout(r, 10));
+    // copyToClipboard does not return its promise; the success toast is the end of the chain.
+    await vi.waitFor(() => expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Email copied to clipboard'));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('john@example.com');
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Email copied to clipboard');
@@ -224,7 +234,7 @@ describe('PersonView', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('id', 'p1');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
+    await personLoaded();
 
     expect(component['hasActivePledge']()).toBe(true);
     expect(component['statusChip']()).toBe('Monthly donor');
@@ -237,7 +247,7 @@ describe('PersonView', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('id', 'p1');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
+    await personLoaded();
 
     component['person'].set({ volunteer_status: 'active' });
     expect(component['statusChip']()).toBe('Volunteer');
@@ -251,8 +261,7 @@ describe('PersonView', () => {
     // Default fixture has one donation, so the person IS a donor: the band renders on the
     // overview (no tab click needed) and the portal panel lives there — exactly once.
     await fixture.whenStable();
-    fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 10));
+    await personLoaded();
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
@@ -270,13 +279,14 @@ describe('PersonView', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('id', 'p1');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
+    await personLoaded();
 
     expect(component['isDonor']()).toBe(false);
     component['activeTab'].set('donations');
-    fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 10));
-    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelectorAll('pc-donor-portal-panel').length).toBe(1);
+    });
 
     const host = fixture.nativeElement as HTMLElement;
     const panels = host.querySelectorAll('pc-donor-portal-panel');
