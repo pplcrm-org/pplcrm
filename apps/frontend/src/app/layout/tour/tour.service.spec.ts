@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../auth/auth-service';
@@ -54,6 +54,23 @@ describe('TourService', () => {
     it('starts once for a demo workspace that has never been offered the tour', async () => {
       await service.maybeAutoStart();
       expect(service.active()).toBe(true);
+    });
+
+    /** The dashboard does not await auto-start; a user who already left must not be pulled back. */
+    it('does not start, or navigate, when the user left the page while the state was loading', async () => {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/dashboard');
+      let releaseState: (value: unknown) => void = () => undefined;
+      getState.mockReturnValue(new Promise((resolve) => (releaseState = resolve)));
+
+      const pending = service.maybeAutoStart();
+      await router.navigateByUrl('/people');
+      releaseState({ lastStep: 0, startedAt: null, completedAt: null, dismissedAt: null });
+      await pending;
+
+      expect(router.url).toBe('/people');
+      expect(service.active()).toBe(false);
+      expect(setState).not.toHaveBeenCalled();
     });
 
     /** Every stop lands on a seeded record. Outside demo mode there is nothing to point at. */

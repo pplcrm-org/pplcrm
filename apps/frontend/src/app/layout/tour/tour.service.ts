@@ -87,8 +87,13 @@ export class TourService extends TRPCService<any> {
    * wizard and the dashboard checklist instead. A mode-neutral tour is its own piece of work.
    */
   public async maybeAutoStart(): Promise<void> {
+    // The dashboard fires this without awaiting it. If the user has already moved to another page
+    // by the time the tour state has loaded, starting now would navigate them back to the first
+    // stop. Leave the tour unoffered instead; it auto-starts on their next dashboard visit.
+    const triggeredOn = this.currentPath();
     await this.load();
     if (!this.isDemo() || this.hasBeenOffered() || !this.canRunHere()) return;
+    if (this.currentPath() !== triggeredOn) return;
     await this.start();
   }
 
@@ -108,8 +113,10 @@ export class TourService extends TRPCService<any> {
     const resumeAt = fromBeginning ? 0 : Math.min(this._state().lastStep, this.stops().length - 1);
     this._index.set(resumeAt);
     this._active.set(true);
-    await this.persist({ startedAt: this._state().startedAt ?? new Date().toISOString() });
+    // Navigate before the progress write: navigating after a network round trip could pull the
+    // user back from a page they opened in the meantime.
     await this.navigateToStop();
+    await this.persist({ startedAt: this._state().startedAt ?? new Date().toISOString() });
   }
 
   public async next(): Promise<void> {
@@ -147,9 +154,15 @@ export class TourService extends TRPCService<any> {
     await this.persist({ completedAt: new Date().toISOString(), lastStep: this.stops().length - 1 });
   }
 
+  private currentPath(): string {
+    const url = this.appRouter.url;
+    const queryStart = url.indexOf('?');
+    return queryStart < 0 ? url : url.slice(0, queryStart);
+  }
+
   private async navigateToStop(): Promise<void> {
     const route = this.stop()?.route;
-    if (!route || this.appRouter.url.split('?')[0] === route) return;
+    if (!route || this.currentPath() === route) return;
     try {
       await this.appRouter.navigateByUrl(route);
     } catch {
