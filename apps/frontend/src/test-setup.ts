@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import '@angular/localize/init';
-import '@analogjs/vite-plugin-angular/setup-vitest';
+import '@analogjs/vitest-angular/setup-zone';
 
 import { vi } from 'vitest';
 (globalThis as any).jest = vi;
