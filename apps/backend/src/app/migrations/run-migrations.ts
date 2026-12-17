@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
-import { FileMigrationProvider, Kysely, Migrator, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect } from 'kysely';
+import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import path from 'path';
 import { Pool } from 'pg';
 

@@ -14,7 +14,37 @@ Sentry.init({
   enabled: Boolean(process.env['SENTRY_DSN']),
   environment: process.env['NODE_ENV'] ?? 'development',
   tracesSampleRate: 0,
-  sendDefaultPii: false,
+  // Sentry 11 replaced `sendDefaultPii` with `dataCollection`, and an UNSET `dataCollection`
+  // collects user info, cookies, bodies, query params and DB/queue/AI payloads by default. Every
+  // category is listed explicitly so a future default change cannot widen what we send.
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: {
+      request: {
+        deny: [
+          'cookie',
+          'authorization',
+          'x-companion-session',
+          'x-forwarded-for',
+          'x-real-ip',
+          'cf-connecting-ip',
+          'true-client-ip',
+          'forwarded',
+          'via',
+        ],
+      },
+      response: { deny: ['set-cookie'] },
+    },
+    httpBodies: [],
+    urlQueryParams: false,
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    stackFrameVariables: false,
+  },
   beforeSend(event) {
     if (event.request) {
       delete event.request.cookies;

@@ -748,7 +748,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       try {
         await this.storage.delete(removedAvatarKey);
       } catch (err) {
-        logger.error({ err }, `Failed to delete removed avatar blob ${removedAvatarKey}`);
+        logger.error({ err, storageKey: removedAvatarKey }, 'Failed to delete removed avatar blob');
       }
     }
 
@@ -817,7 +817,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       try {
         await this.storage.delete(tombstonedAvatarKey);
       } catch (err) {
-        logger.error({ err }, `Failed to delete avatar blob ${tombstonedAvatarKey} for a deleted user`);
+        logger.error({ err, storageKey: tombstonedAvatarKey }, 'Failed to delete avatar blob for a deleted user');
       }
     }
 
@@ -2239,7 +2239,7 @@ ${waitlistNote}
       try {
         await this.storage.delete(replacedAvatarKey);
       } catch (err) {
-        logger.error({ err }, `Failed to delete replaced avatar blob ${replacedAvatarKey}`);
+        logger.error({ err, storageKey: replacedAvatarKey }, 'Failed to delete replaced avatar blob');
       }
     }
 
@@ -2867,9 +2867,7 @@ ${waitlistNote}
       // Lives on the profile, not authusers — a flat row (the users list) simply has no mobile.
       mobile:
         (((record['profile'] as Record<string, unknown>)?.['mobile'] ?? record['mobile']) as
-          | string
-          | null
-          | undefined) ?? null,
+          string | null | undefined) ?? null,
       verified: this.coerceBoolean(record['verified']),
       email_verified: this.coerceBoolean(record['verified']),
       two_factor_enabled: this.coerceBoolean(record['two_factor_enabled']),

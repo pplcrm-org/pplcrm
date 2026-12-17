@@ -115,7 +115,10 @@ is outside the `local/no-unscoped-db-query` rule's scope (`modules/**` only).
 ## Sentry (backend ONLY)
 
 - Init in `apps/backend/src/instrument.ts` — **must stay the first import of `main.ts`**. Disabled
-  entirely when `SENTRY_DSN` unset. Errors only (`tracesSampleRate: 0`), `sendDefaultPii: false`.
+  entirely when `SENTRY_DSN` unset. Errors only (`tracesSampleRate: 0`). Sentry 11 dropped
+  `sendDefaultPii` for a `dataCollection` block, and an unset field there means _collect_ — so every
+  field is set explicitly (user info, cookies, bodies, query params, IP/auth headers all off). A new
+  `dataCollection` field added by a Sentry upgrade defaults to on: set it when you upgrade.
 - `beforeSend` strips cookies, `authorization`, `x-companion-session`, request bodies, user
   email/IP. This scrubbing is a **published privacy commitment** (privacy policy subprocessor
   entry) — widening what Sentry receives requires updating `privacy-content.ts` in the same change.
