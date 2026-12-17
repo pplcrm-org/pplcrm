@@ -63,19 +63,28 @@ export default defineConfig(() => ({
     coverage: {
       reportsDirectory: '../../coverage/apps/backend',
       provider: 'v8' as const,
-      // Coverage ratchet: set just under the measured baseline (2026-07-04:
-      // 46.85% stmts / 33.24% branch / 55.24% funcs / 48% lines). These may
-      // only ever be raised, never lowered — if your change drops coverage
-      // below them, add tests rather than editing the thresholds.
-      // NOT enforced by CI (unlike frontend/common/uxcommon, whose verify.yml step
-      // passes --coverage): under V8 instrumentation this DB-heavy suite slows enough
-      // that its largest fixture (demo-seed.spec.ts) exceeds even the 30s test timeout,
-      // and these numbers were never re-measured. Fires only on a manual --coverage run.
+      // Count EVERY source file, not only the ones some spec happens to import. Without this
+      // a file no test loads is simply absent from the report, so the percentage flatters the
+      // suite — on 2026-12-17, 35 files (routes.ts, the root tRPC router, twelve module
+      // routers, both Stripe webhook routes) were invisible that way.
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.spec.ts', 'src/app/_migrations/**', 'src/test-setup/**'],
+      // Coverage ratchet: set about two points under the figures measured on 2026-12-17 over
+      // all source files (70.63% stmts / 58.46% branch / 72.25% funcs / 72.6% lines). These may
+      // only ever be raised, never lowered — if your change drops coverage below them, add
+      // tests rather than editing the thresholds. (The previous values, 45/32/54/46, dated from
+      // 2026-07-04 and had fallen 20+ points behind the suite.)
+      // NOT yet enforced by CI (unlike frontend/common/uxcommon/companion, whose verify.yml
+      // step passes --coverage). The old reason — demo-seed.spec.ts exceeding the 30s test
+      // timeout under V8 instrumentation — no longer reproduces locally: the whole suite
+      // passes under --coverage at the default timeouts. It has not been tried on the CI
+      // runner; do that on a pull request before adding `backend` to that step.
+      // Until then this fires only on a manual run: `npx nx test backend --args=--coverage`.
       thresholds: {
-        statements: 45,
-        branches: 32,
-        functions: 54,
-        lines: 46,
+        statements: 68,
+        branches: 56,
+        functions: 70,
+        lines: 70,
       },
     },
   },

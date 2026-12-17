@@ -41,6 +41,9 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    # A hung step otherwise runs to the 6-hour default and bills every minute of it. Limits are
+    # at least four times the 2026-12-17 durations (lint 2 min, test 6, build 2, e2e 3).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,6 +101,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -159,17 +163,20 @@ jobs:
         run: apps/backend/scripts/setup-test-db.sh
       # Schema is built by globalSetup (0001_baseline) on the first backend run.
       - name: Unit + integration tests
-        run: npx nx run-many -t test -p backend companion website
-      # These three also enforce their coverage ratchets (thresholds in each project's vite
-      # config, re-baselined to measured reality 2026-08-20 — they had drifted while nothing
-      # ran --coverage). Backend stays outside the coverage gate: under V8 instrumentation the
-      # DB-heavy suite slows enough that its largest fixture (demo-seed) exceeds even the 30s
-      # test timeout. Revisit if those specs are ever restructured.
+        run: npx nx run-many -t test -p backend website
+      # These four also enforce their coverage ratchets (thresholds in each project's vite
+      # config; frontend/common/uxcommon re-baselined to measured reality 2026-08-20, companion
+      # added 2026-12-17). Backend stays outside the coverage gate FOR NOW: the original reason
+      # (demo-seed exceeding the 30s test timeout under V8 instrumentation) no longer reproduces
+      # on a developer machine — the whole suite passed under --coverage on 2026-12-17 — but that
+      # has not been tried on this runner. Trial it on a pull request before adding `backend`
+      # here; its thresholds in apps/backend/vite.config.ts are already current. docs/TESTING.md.
       - name: Unit tests + coverage ratchet
-        run: npx nx run-many -t test -p frontend common uxcommon --args="--coverage"
+        run: npx nx run-many -t test -p frontend common uxcommon companion --args="--coverage"
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -182,6 +189,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # The authenticated-journey spec runs against the REAL backend (no route stubbing), so this
     # job now provisions the same disposable Postgres as the `test` job — same service container,
     # same least-privilege roles, same setup-test-db.sh. Playwright's webServer block starts the

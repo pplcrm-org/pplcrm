@@ -36,6 +36,17 @@ export default defineConfig(() => ({
     coverage: {
       reportsDirectory: '../../coverage/apps/companion',
       provider: 'v8' as const,
+      // Coverage ratchet, added 2026-12-17: set about two points under the measured figures
+      // (76.48% stmts / 65.38% branch / 78.3% funcs / 78.68% lines). These may only ever be
+      // raised, never lowered — if your change drops coverage below them, add tests rather
+      // than editing the thresholds. Enforced by CI: verify.yml runs this project's tests
+      // with --coverage. See docs/TESTING.md.
+      thresholds: {
+        statements: 74,
+        branches: 63,
+        functions: 76,
+        lines: 76,
+      },
     },
     // Suppress NG0914: Angular fires this when provideZonelessChangeDetection() is used
     // alongside Zone.js (which the Angular testing harness always loads). It's harmless.

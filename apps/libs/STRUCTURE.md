@@ -97,6 +97,7 @@ libs/
         testing/
           csv-parser-fixtures.ts
         auth.ts
+        canvass-universes.ts
         data-residency.ts
         dns-label.ts
         emails.ts
@@ -167,6 +168,7 @@ libs/
         input/
           input.ts
         map/
+          google-maps-loader.ts
           map-types.ts
           map.ts
         modal-shell/

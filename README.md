@@ -156,6 +156,7 @@ Deployment is automated by `.github/workflows/deploy.yml`; there is nothing to r
 - [Setup Guide](SETUP.md)
 - [Common UX Elements Guide](docs/UX_COMMON.md)
 - [Feature Components Catalog](docs/COMPONENTS.md)
+- [Testing Policy](docs/TESTING.md)
 - [Nx Docs](https://nx.dev)
 - [tRPC](https://trpc.io)
 - [Kysely](https://github.com/kysely-org/kysely)

@@ -103,6 +103,7 @@ apps/
           test-utils/
             db-test-isolation.ts
             exclusive-db-lock.ts
+            query-counter.ts
           address-normalize.ts
           api-key.ts
           auth-util.ts
