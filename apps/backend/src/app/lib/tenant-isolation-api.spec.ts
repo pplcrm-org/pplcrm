@@ -310,8 +310,32 @@ async function purgeTenant(t: SeededTenant): Promise<void> {
   await db.deleteFrom('campaigns').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('sessions').where('tenant_id', '=', t.tenantId).execute();
   await db.updateTable('tenants').set({ admin_id: null, createdby_id: null }).where('id', '=', t.tenantId).execute();
-  await db.deleteFrom('authusers').where('tenant_id', '=', t.tenantId).execute();
+  await deleteUsersOf(t);
   await db.deleteFrom('tenants').where('id', '=', t.tenantId).execute();
+}
+
+/** How many times the user delete is tried, and how long to wait between tries. */
+const USER_DELETE_ATTEMPTS = 5;
+const USER_DELETE_RETRY_MS = 200;
+
+/**
+ * Deletes the tenant's users. The inbox actions this spec calls write their activity row without
+ * waiting for it (`emails/controller.ts` ends those writes with `.catch`), so a row can arrive
+ * after the `user_activity` delete at the top of purgeTenant and make this delete fail on
+ * fk_user_activity_createdby. That failed a CI run on which every test had passed. Activity rows
+ * are cleared again before each try, and the delete is tried again after a short wait.
+ */
+async function deleteUsersOf(t: SeededTenant): Promise<void> {
+  for (let attempt = 1; attempt <= USER_DELETE_ATTEMPTS; attempt++) {
+    await db.deleteFrom('user_activity').where('tenant_id', '=', t.tenantId).execute();
+    try {
+      await db.deleteFrom('authusers').where('tenant_id', '=', t.tenantId).execute();
+      return;
+    } catch (error) {
+      if (attempt === USER_DELETE_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, USER_DELETE_RETRY_MS));
+    }
+  }
 }
 
 /** The tRPC context a signed-in request carries, for the given seeded tenant. */
