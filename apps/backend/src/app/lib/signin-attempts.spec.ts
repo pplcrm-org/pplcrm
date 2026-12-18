@@ -28,6 +28,7 @@ vi.mock('./hibp', () => ({
 }));
 
 const MAX_FAILED_ATTEMPTS = 10;
+const WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD = 'Correct-Horse-Battery-42!';
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
@@ -59,9 +60,14 @@ describe('sign-in attempt throttling (finding M1)', () => {
 
   beforeEach(() => {
     usedEmails = [];
+    // Failures are counted per fixed 15-minute window. Hold the clock at the middle of the current
+    // one, so a test that runs across a quarter hour does not see its count start again at zero.
+    const middleOfWindow = (Math.floor(Date.now() / WINDOW_MS) + 0.5) * WINDOW_MS;
+    vi.useFakeTimers({ toFake: ['Date'], now: middleOfWindow });
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     if (usedEmails.length > 0) {
       await db
         .deleteFrom('rate_limits')
