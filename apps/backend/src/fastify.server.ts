@@ -1,17 +1,17 @@
-import * as Sentry from '@sentry/node';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import sensible from '@fastify/sensible';
 import multipart from '@fastify/multipart';
+import sensible from '@fastify/sensible';
+import * as Sentry from '@sentry/node';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 
 import fastify from 'fastify';
 
+import { trpcRouter } from './app/modules/trpc';
 import jsendPlugin from './app/plugins/jsend-error-handler.plugin';
 import { helmetOptions } from './app/plugins/security-headers';
 import { routes } from './app/routes';
-import { trpcRouter } from './app/modules/trpc';
 import { createContext } from './context';
 import { env } from './env';
 
@@ -115,6 +115,7 @@ export class FastifyServer {
       trpcOptions: {
         router: trpcRouter,
         createContext,
+        allowBatching: false,
       },
     });
   }
