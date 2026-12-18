@@ -16,6 +16,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { Router, RouterModule } from '@angular/router';
 import { IAuthUser, TASK_BOARD_STATUSES, TASK_STATUS_LABELS, isTaskStatus } from '../../../../../../../libs/common/src';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
+import { type DueDateValue, dueDateKey } from '@experiences/tasks/services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
 import { ContentChange, QuillModule } from 'ngx-quill';
 import type Quill from 'quill';
@@ -208,10 +209,8 @@ export class TaskView {
     return v ? new Date(v) : null;
   }
 
-  protected dateOnly(v: any) {
-    if (!v) return '';
-    const s = typeof v === 'string' ? v : new Date(v).toISOString();
-    return s.slice(0, 10);
+  protected dateOnly(v: DueDateValue): string {
+    return dueDateKey(v);
   }
 
   protected async update(patch: any) {

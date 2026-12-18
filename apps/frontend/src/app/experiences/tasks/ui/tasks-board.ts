@@ -15,6 +15,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
+import { type DueDateValue, dueDateKey } from '../services/task-due-date';
 import { computeTaskSla } from '../services/task-sla';
 
 interface BoardTask {
@@ -23,7 +24,7 @@ interface BoardTask {
   status: TaskBoardStatus;
   priority: string | null;
   assigned_to: string | null;
-  due_at: string | null;
+  due_at: string | Date | null;
   created_at: string | null;
   details: string | null;
   team_name: string | null;
@@ -151,6 +152,7 @@ export class TasksBoard implements OnInit {
 
   private toBoardTask(r: Record<string, unknown>): BoardTask | null {
     const status = String(r['status'] ?? 'todo');
+    const dueAt = r['due_at'];
     if (!(this.columns as readonly string[]).includes(status)) return null; // done/archived-excluded rows never reach the board
     return {
       id: String(r['id']),
@@ -158,7 +160,7 @@ export class TasksBoard implements OnInit {
       status: status as TaskBoardStatus,
       priority: (r['priority'] as string | null) ?? null,
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
-      due_at: (r['due_at'] as string | null) ?? null,
+      due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
       details: (r['details'] as string | null) ?? null,
       team_name: (r['team_name'] as string | null) ?? null,
@@ -206,10 +208,8 @@ export class TasksBoard implements OnInit {
     return oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine || null;
   }
 
-  protected dateLabel(v?: string | null): string {
-    if (!v) return '';
-    const s = typeof v === 'string' ? v : String(v);
-    return s.length > 10 ? s.slice(0, 10) : s;
+  protected dateLabel(v: DueDateValue): string {
+    return dueDateKey(v);
   }
 
   protected priorityBadgeClass(p?: string | null): string {

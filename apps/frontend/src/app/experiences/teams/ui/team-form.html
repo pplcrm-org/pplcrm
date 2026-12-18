@@ -158,7 +158,7 @@
                   {{ task.status || 'todo' }}
                 </span>
               </td>
-              <td>{{ task.due_at ? (task.due_at | date:'mediumDate') : '—' }}</td>
+              <td>{{ task.due_at ? (task.due_at | date:'mediumDate':'UTC') : '—' }}</td>
               <td>
                 <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-ghost text-primary"> View details </a>
               </td>

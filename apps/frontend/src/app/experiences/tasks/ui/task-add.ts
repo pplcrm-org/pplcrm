@@ -15,6 +15,7 @@ import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
+import { addDaysToDateKey, dateKeyToUtcDate, dueDateKey, localDateKey } from '../services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
@@ -93,7 +94,7 @@ export class TaskAddComponent implements OnInit {
           details: data.details || '',
           status: data.status || 'todo',
           priority: data.priority || 'medium',
-          due_at: data.due_at ? new Date(data.due_at).toISOString().split('T')[0]! : '',
+          due_at: dueDateKey(data.due_at),
           assigned_to: data.assigned_to ? String(data.assigned_to) : '',
           team_id: data.team_id ? String(data.team_id) : '',
         });
@@ -118,9 +119,7 @@ export class TaskAddComponent implements OnInit {
 
   private dueDateFor(pick: Exclude<DueQuickPick, null>): string {
     const days = pick === 'today' ? 0 : pick === 'tomorrow' ? 1 : 7;
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    return d.toISOString().split('T')[0] ?? '';
+    return addDaysToDateKey(localDateKey(), days);
   }
 
   protected async submit(done?: (() => void) | Event) {
@@ -189,7 +188,7 @@ export class TaskAddComponent implements OnInit {
       details: raw.details.trim() || undefined,
       status: raw.status as any,
       priority: raw.priority as any,
-      due_at: raw.due_at ? new Date(raw.due_at) : undefined,
+      due_at: raw.due_at ? dateKeyToUtcDate(raw.due_at) : undefined,
       assigned_to: raw.assigned_to ? String(raw.assigned_to) : null,
       team_id: raw.team_id ? String(raw.team_id) : null,
     };

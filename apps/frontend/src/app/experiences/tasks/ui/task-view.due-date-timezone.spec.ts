@@ -100,17 +100,15 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
     expect(tasksSvc.update).toHaveBeenCalledWith('t1', { due_at: '2027-01-15' });
   });
 
-  // KNOWN DEFECT FLD-2 (REVIEW8.md / REVIEW10.md) — a date-only due date is read as UTC midnight and shown in local time, one day early west of UTC.
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('shows a date-only due date (2026-12-31) as Dec 31, 2026', async () => {
+  // Regression: FLD-2 (REVIEW8.md / REVIEW10.md).
+  it('shows a date-only due date (2026-12-31) as Dec 31, 2026', async () => {
     await openTask('2026-12-31');
 
     expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');
   });
 
-  // KNOWN DEFECT FLD-2 (REVIEW8.md / REVIEW10.md) — the same date-only value arriving as a UTC-midnight ISO string is shown one day early west of UTC.
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('shows a UTC-midnight due date (2026-12-31T00:00:00.000Z) as Dec 31, 2026', async () => {
+  // Regression: FLD-2 (REVIEW8.md / REVIEW10.md).
+  it('shows a UTC-midnight due date (2026-12-31T00:00:00.000Z) as Dec 31, 2026', async () => {
     await openTask('2026-12-31T00:00:00.000Z');
 
     expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');

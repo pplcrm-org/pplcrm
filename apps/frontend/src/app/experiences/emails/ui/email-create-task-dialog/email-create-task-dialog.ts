@@ -16,6 +16,7 @@ import type { EmailType } from '../../../../../../../../libs/common/src/lib/mode
 import { UserService } from '../../../../services/user.service';
 import { TeamsService } from '../../../teams/services/teams-service';
 import { TasksService } from '../../../tasks/services/tasks-service';
+import { dateKeyToUtcDate, formatDueDate } from '../../../tasks/services/task-due-date';
 
 @Component({
   selector: 'pc-email-create-task-dialog',
@@ -124,7 +125,7 @@ export class EmailCreateTaskDialog {
         details: raw.details.trim() || undefined,
         status: raw.status as any,
         priority: raw.priority as any,
-        due_at: raw.due_at ? new Date(raw.due_at) : undefined,
+        due_at: raw.due_at ? dateKeyToUtcDate(raw.due_at) : undefined,
         assigned_to: raw.assigned_to || null,
         team_id: raw.team_id || null,
       });
@@ -161,10 +162,8 @@ export class EmailCreateTaskDialog {
 
   // "due May 3, 2026" / "no due date".
   private dueFact(dueAt: string): string {
-    if (!dueAt) return 'no due date';
-    const date = new Date(dueAt);
-    if (Number.isNaN(date.getTime())) return 'no due date';
-    return `due ${date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`;
+    const date = formatDueDate(dueAt);
+    return date ? `due ${date}` : 'no due date';
   }
 
   protected toTitleCase(s: string): string {

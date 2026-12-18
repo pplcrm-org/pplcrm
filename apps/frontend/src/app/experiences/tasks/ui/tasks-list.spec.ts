@@ -131,7 +131,9 @@ describe('TasksList', () => {
     const overdue = groups.find((g) => g.key === 'overdue');
     const none = groups.find((g) => g.key === 'none');
     expect(overdue?.rows.map((t) => t.id)).toEqual(['t1']);
-    expect(none?.rows.map((t) => t.id).sort()).toEqual(['t2', 't3']);
+    const done = groups.find((g) => g.key === 'done');
+    expect(none?.rows.map((t) => t.id)).toEqual(['t2']);
+    expect(done?.rows.map((t) => t.id)).toEqual(['t3']);
   });
 
   it('should surface the waiting reason only for waiting tasks with details', async () => {

@@ -18,7 +18,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue/Today/Upcoming/No due date headings. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
+          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due Today, Coming Up, No due date, and Done headings. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
           '[Task board](/tasks/board) shows one column per status: To do, In progress, Waiting, Done. Drag a card to another column to change its status, or drag it up and down within a column to set the order you want; the order sticks. Prefer the keyboard? The ‹ › buttons on a card still move it one column and dim at either end of the row. Jump to the board anytime with `g` then `b`.',
           'Every header carries a swap button (Open board / Open list), so you never have to hunt for the sidebar to switch.',
         ],
@@ -35,6 +35,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
+          'A due date is a calendar date with no time of day: everyone sees the same date, whatever time zone they are in. The list uses the date on your own computer or phone to decide what is due today and what is overdue.',
           'A task with no assignee shows a dashed Unassigned pill. One click takes it and assigns it to you. Assigning a task notifies the assignee; due-today and overdue reminders follow automatically. Everyone tunes their own notifications on their [Profile](/profile).',
           "If your workspace sets a task SLA, every open task shows an honest SLA pill (due-in or overdue, in working hours) and the sidebar's Tasks badge is the live breach count. The [Dashboard](/dashboard) shows the rollup. See [The dashboard and SLA health](/help/dashboard).",
         ],

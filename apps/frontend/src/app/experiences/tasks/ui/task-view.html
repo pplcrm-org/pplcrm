@@ -404,7 +404,7 @@
             >
               <div class="flex items-center gap-2">
                 <pc-icon name="clock" [size]="4" class="text-teal-500"></pc-icon>
-                <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate') : 'No Due Date' }}</span>
+                <span>{{ t.due_at ? (asDate(t.due_at) | date:'mediumDate':'UTC') : 'No Due Date' }}</span>
               </div>
               <pc-icon name="pencil-square" [size]="4" class="text-base-content/40"></pc-icon>
             </div>

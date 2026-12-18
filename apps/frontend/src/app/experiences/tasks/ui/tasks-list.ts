@@ -11,10 +11,18 @@ import { UpdateTaskType } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
+import {
+  type DueDateValue,
+  dateKeyToUtcDate,
+  daysBetweenDateKeys,
+  dueDateKey,
+  formatDueDate,
+  localDateKey,
+} from '../services/task-due-date';
 import { computeTaskSla } from '../services/task-sla';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
-type DueBucket = 'overdue' | 'today' | 'upcoming' | 'none';
+type DueBucket = 'overdue' | 'today' | 'upcoming' | 'none' | 'done';
 
 interface ListTask {
   id: string;
@@ -22,7 +30,7 @@ interface ListTask {
   status: string;
   priority: string | null;
   assigned_to: string | null;
-  due_at: string | null;
+  due_at: string | Date | null;
   created_at: string | null;
   details: string | null;
 }
@@ -32,11 +40,13 @@ const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warni
   today: { label: 'Due Today', tone: 'warning' },
   upcoming: { label: 'Coming Up', tone: 'info' },
   none: { label: 'No due date', tone: 'neutral' },
+  done: { label: 'Done', tone: 'neutral' },
 };
-const DUE_BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'upcoming', 'none'];
+const DUE_BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'upcoming', 'none', 'done'];
+/** Finished work is never late, so these statuses leave the due-date groups. */
+const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MS_PER_HOUR = 3_600_000;
-const MS_PER_DAY = 86_400_000;
+const DAYS_PER_WEEK = 7;
 
 @Component({
   selector: 'pc-tasks-list',
@@ -164,29 +174,27 @@ export class TasksList implements OnInit {
   }
 
   private toListTask(r: Record<string, unknown>): ListTask {
+    const dueAt = r['due_at'];
     return {
       id: String(r['id']),
       name: String(r['name'] || '(no name)'),
       status: String(r['status'] ?? 'todo'),
       priority: (r['priority'] as string | null) ?? null,
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
-      due_at: (r['due_at'] as string | null) ?? null,
+      due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
       details: (r['details'] as string | null) ?? null,
     };
   }
 
   private bucketFor(t: ListTask): DueBucket {
-    if (!t.due_at) return 'none';
-    const due = this.dateOnly(t.due_at);
-    const today = this.dateOnly(new Date().toISOString());
+    if (CLOSED_STATUSES.has(t.status)) return 'done';
+    const due = dueDateKey(t.due_at);
+    if (!due) return 'none';
+    const today = localDateKey();
     if (due < today) return 'overdue';
     if (due === today) return 'today';
     return 'upcoming';
-  }
-
-  private dateOnly(v: string): string {
-    return v.length > 10 ? v.slice(0, 10) : v;
   }
 
   protected setTab(tab: string): void {
@@ -230,31 +238,17 @@ export class TasksList implements OnInit {
     return null;
   }
 
-  /** "Due 4h ago" / "Due yesterday" / "Due today, 5:00" / "Due tomorrow" / "Due Thursday" (spec §4). */
-  protected dateLabel(v?: string | null): string {
-    if (!v) return '';
-    const due = new Date(v);
-    const now = new Date();
-    const dueDay = this.dateOnly(v);
-    const today = this.dateOnly(now.toISOString());
-
-    if (dueDay < today) {
-      const hoursAgo = Math.round((now.getTime() - due.getTime()) / MS_PER_HOUR);
-      if (hoursAgo < 24) return `Due ${hoursAgo}h ago`;
-      if (hoursAgo < 48) return 'Due yesterday';
-      const daysAgo = Math.round((now.getTime() - due.getTime()) / MS_PER_DAY);
-      return `Due ${daysAgo}d ago`;
-    }
-
-    if (dueDay === today) {
-      const time = due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      return `Due today, ${time}`;
-    }
-
-    const daysAhead = Math.round((new Date(dueDay).getTime() - new Date(today).getTime()) / MS_PER_DAY);
+  /** "Due 3d ago" / "Due yesterday" / "Due today" / "Due tomorrow" / "Due Thursday" / "Due Mar 9" (spec §4). */
+  protected dateLabel(v: DueDateValue): string {
+    const due = dueDateKey(v);
+    if (!due) return '';
+    const daysAhead = daysBetweenDateKeys(localDateKey(), due);
+    if (daysAhead < -1) return `Due ${-daysAhead}d ago`;
+    if (daysAhead === -1) return 'Due yesterday';
+    if (daysAhead === 0) return 'Due today';
     if (daysAhead === 1) return 'Due tomorrow';
-    if (daysAhead < 7) return `Due ${WEEKDAY_NAMES[due.getDay()]}`;
-    return `Due ${due.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+    if (daysAhead < DAYS_PER_WEEK) return `Due ${WEEKDAY_NAMES[dateKeyToUtcDate(due).getUTCDay()]}`;
+    return `Due ${formatDueDate(due, { month: 'short', day: 'numeric' })}`;
   }
 
   protected priorityBadgeClass(p?: string | null): string {
