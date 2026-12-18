@@ -29,7 +29,7 @@ const INVOICE_PAYMENTS_LOOKUP_LIMIT = 10;
 /** The `status` Stripe gives an invoice payment that has actually collected money. */
 const INVOICE_PAYMENT_STATUS_PAID = 'paid';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

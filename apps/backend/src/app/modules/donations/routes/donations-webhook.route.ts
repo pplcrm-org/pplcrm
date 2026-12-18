@@ -2,6 +2,7 @@ import type { FastifyPluginCallback } from 'fastify';
 import type Stripe from 'stripe';
 import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
+import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../../lib/jobs/webhook-retry-policy';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { logger } from '../../../logger';
 import { STRIPE_ACCOUNT_ID_KEY } from '../stripe-connect';
@@ -73,6 +74,7 @@ const donationsWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
           type: event.type,
           payload: JSON.stringify(event),
           status: 'pending',
+          max_attempts: STRIPE_EVENT_MAX_ATTEMPTS,
         })
         .onConflict((oc) => oc.column('stripe_event_id').doNothing())
         .execute();

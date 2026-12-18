@@ -983,8 +983,19 @@ export class DonationsController extends BaseController<'donations', DonationsRe
           createdby_id: userId,
           updatedby_id: userId,
         })
+        // Two workers can hold events for the same checkout at once, and both can pass the lookup
+        // above. The unique constraint lets one insert; the other uses that row.
+        .onConflict((oc) => oc.column('stripe_subscription_id').doNothing())
         .returningAll()
-        .executeTakeFirstOrThrow()) as Selectable<Models['donation_pledges']>;
+        .executeTakeFirst()) as Selectable<Models['donation_pledges']> | undefined;
+      if (!inserted) {
+        return trx
+          .selectFrom('donation_pledges')
+          .selectAll()
+          .where('tenant_id', '=', tenantId)
+          .where('stripe_subscription_id', '=', stripeSubscriptionId)
+          .executeTakeFirstOrThrow();
+      }
 
       // "Donor" is derived from donations/pledges data (§15) — no tag to maintain.
 
@@ -1053,6 +1064,13 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     );
   }
 
+  /**
+   * Record a gift. A `sessionId` (Stripe checkout session id, or invoice id for a monthly gift) is
+   * recorded at most once: when a row for it already exists, that row is returned and nothing else
+   * happens (no second acknowledgement, activity entry or automation). The staff confirmation page
+   * and the webhook worker both record the same checkout, possibly at the same moment, so this rests
+   * on the `donations_stripe_session_id_key` unique constraint and not on a lookup beforehand.
+   */
   public async recordSuccessfulDonation(
     tenantId: string,
     personId: string,
@@ -1073,7 +1091,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
      */
     address?: DonationAddressType | null,
     /**
-     * When the gift was received, for a gift entered after the fact. Written to `created_at`,
+     * When the gift was received, for a gift recorded after the fact. Written to `created_at`,
      * which is the column receipts read for the printed gift date and the coverage year. Absent
      * means now (the column's own default).
      */
@@ -1134,8 +1152,22 @@ export class DonationsController extends BaseController<'donations', DonationsRe
             // Only set for a backdated entry; otherwise the column default (now) stands.
             ...(receivedAt ? { created_at: receivedAt } : {}),
           })
+          // Waits for a concurrent insert of the same id to commit or roll back before deciding.
+          .onConflict((oc) => oc.column('stripe_session_id').doNothing())
           .returningAll()
-          .executeTakeFirstOrThrow()) as Selectable<Models['donations']>;
+          .executeTakeFirst()) as Selectable<Models['donations']> | undefined;
+
+        if (!inserted) {
+          // Tenant-scoped, so an id already held by ANOTHER workspace throws here and is never
+          // mistaken for success (the constraint is across all workspaces).
+          const alreadyRecorded = await trx
+            .selectFrom('donations')
+            .selectAll()
+            .where('tenant_id', '=', tenantId)
+            .where('stripe_session_id', '=', sessionId)
+            .executeTakeFirstOrThrow();
+          return { isFirstGift: false, record: alreadyRecorded };
+        }
 
         // Every gift is acknowledged, unconditionally — no workspace setting, no receipting regime,
         // no mailing address required. A donor who gives and hears nothing back assumes the payment
@@ -1211,9 +1243,10 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   ): Promise<boolean> {
     const donation = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, opts.invoiceId);
     if (!donation) {
-      logger.warn(
+      // Info, not warn: the webhook worker retries this for hours and reports the final outcome.
+      logger.info(
         { tenantId, paymentIntentId: opts.paymentIntentId, invoiceId: opts.invoiceId, status: opts.status },
-        'Refund/dispute webhook did not match any donation; nothing to reverse',
+        'Refund/dispute webhook did not match any donation yet',
       );
       return false;
     }

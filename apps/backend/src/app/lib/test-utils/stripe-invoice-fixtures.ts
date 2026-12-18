@@ -32,6 +32,8 @@ export interface InvoiceFixtureInput {
   amountPaidCents: number;
   /** Null for an invoice settled without a payment intent. */
   paymentIntentId: string | null;
+  /** The subscription's metadata, which Stripe copies onto each invoice. Empty when not given. */
+  subscriptionMetadata?: Record<string, string>;
 }
 
 /** OLD LAYOUT (`2025-02-24.acacia`) invoice: subscription and payment intent are top-level fields. */
@@ -42,6 +44,7 @@ export function oldLayoutInvoice(input: InvoiceFixtureInput): Record<string, unk
     amount_paid: input.amountPaidCents,
     customer_address: null,
     subscription: input.subscriptionId,
+    subscription_details: { metadata: input.subscriptionMetadata ?? {} },
     payment_intent: input.paymentIntentId,
     charge: input.paymentIntentId ? `ch_of_${input.paymentIntentId}` : null,
   };
@@ -63,7 +66,7 @@ export function newLayoutInvoice(input: Omit<InvoiceFixtureInput, 'paymentIntent
     parent: {
       type: 'subscription_details',
       quote_details: null,
-      subscription_details: { metadata: {}, subscription: input.subscriptionId },
+      subscription_details: { metadata: input.subscriptionMetadata ?? {}, subscription: input.subscriptionId },
     },
   };
 }

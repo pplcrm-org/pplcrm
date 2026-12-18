@@ -298,6 +298,13 @@ live separately):
 
 ## 9. Post-launch / operations
 
+- **Re-queue failed Stripe events.** A stored Stripe event is tried eight times over about 10 h 40 min,
+  then stays `failed` in `webhook_events` (reported by the ops digest email, deleted after 90 days).
+  Once the cause is fixed, from an IP allowed through the Postgres firewall:
+  `node --env-file=.env.production --import tsx apps/backend/src/app/requeue-webhook-events-cli.ts`
+  lists the failed events and changes nothing; add event ids, or `--all`, to queue them again.
+  Re-processing an event does not record a payment twice.
+
 - [ ] Confirm the in-process worker/cron is running (background jobs draining; no stuck `background_jobs`).
 - [x] Set up alerting on `/healthz` failures, Container App restarts, and DB connection saturation
       (keep `DB_POOL_MAX` under Postgres `max_connections`). **Done in bicep, deployed by CI** —

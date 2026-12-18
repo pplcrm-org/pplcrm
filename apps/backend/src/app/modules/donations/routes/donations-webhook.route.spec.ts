@@ -138,6 +138,7 @@ describe('donations Connect webhook route (real Stripe signature verification)',
     expect(rows).toHaveLength(1);
     expect(String(rows[0].tenant_id)).toBe(tenantId);
     expect(rows[0].status).toBe('pending');
+    expect(rows[0].max_attempts).toBe(8); // PAY-11: the column default (3) is too few
   });
 
   it('stores one row when the same event id is delivered twice', async () => {

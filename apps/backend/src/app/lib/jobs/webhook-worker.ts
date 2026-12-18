@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { Client } from 'pg';
-import type { Transaction } from 'kysely';
+import type { Transaction, Updateable } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { BillingController } from '../../modules/billing/controller';
@@ -9,13 +9,15 @@ import { DonationsController, mapStripeBillingAddress } from '../../modules/dona
 import { updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
 import { sql } from 'kysely';
 import { getStripe, isMockMode } from '../stripe-platform-client';
-import { isStaleStripeSubscriptionEvent } from './stripe-event-order';
+import { isStaleStripeEvent } from './stripe-event-order';
+import { chargeOwner, hasUnfinishedGiftEvent, invoiceSubscriptionOwner } from './stripe-event-owner';
 import {
   chargeInvoiceId,
   fetchInvoicePaymentIntentId,
   invoiceSubscriptionId,
   readInvoicePaymentIntent,
 } from './stripe-invoice-shape';
+import { webhookRetryDelayMs } from './webhook-retry-policy';
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
 
@@ -35,6 +37,26 @@ const WEBHOOK_HEARTBEAT_MS = 5 * 60 * 1000;
 const WEBHOOK_TIMEOUT_MS = 2 * 60 * 1000;
 /** Longest stop() waits for in-flight events before continuing shutdown; matches the job worker. */
 const SHUTDOWN_DRAIN_DEADLINE_MS = 15_000;
+
+/**
+ * A connected-account event that refers to a pledge or a gift we do not hold (yet). Stripe does not
+ * guarantee delivery order, so the event is tried again later. `isProblem` decides how it ends if no
+ * match ever appears: true fails the event and alerts the operator, false closes it without an alert.
+ */
+interface UnmatchedEvent {
+  reason: string;
+  isProblem: boolean;
+}
+
+/**
+ * When Stripe created the event, used as the gift date. An event can be recorded hours after the
+ * payment (retries) or days after (an operator re-queue), and the gift date decides the receipt
+ * year. Undefined (the column default, now) when the payload has no usable value.
+ */
+function stripeEventDate(createdUnix: unknown): Date | undefined {
+  const createdMs = Number(createdUnix) * 1000;
+  return createdMs > 0 && createdMs <= Date.now() ? new Date(createdMs) : undefined;
+}
 
 export class WebhookEventWorker {
   private isRunning = false;
@@ -285,10 +307,14 @@ export class WebhookEventWorker {
       'Processing webhook event',
     );
 
+    const attempts = Number(eventRecord.attempts || 0);
+    const maxAttempts = Number(eventRecord.max_attempts || 3);
+    const isLastAttempt = attempts >= maxAttempts;
+
     const payload = typeof eventRecord.payload === 'string' ? JSON.parse(eventRecord.payload) : eventRecord.payload;
 
     // Keep this event's lock fresh while it runs. Without it, recoverStaleEvents reclaims a
-    // still-running event after WEBHOOK_STALE_MS and a second pass processes the same Stripe event
+    // still-running event after STALE_EVENT_THRESHOLD_MS and a second pass processes the same Stripe event
     // concurrently. `donations_stripe_session_id_key` saves the donation path, but the billing
     // handler's subscription/plan mutations have no such guard. Same shape as BackgroundJobWorker.
     const heartbeat = setInterval(() => {
@@ -313,6 +339,7 @@ export class WebhookEventWorker {
         (async () => {
           const stripeObj = payload.data?.object;
           const eventType: string = payload.type;
+          let unmatched: UnmatchedEvent | null = null;
 
           // Helper to resolve an admin userId for the tenant
           const resolveUserId = async (tenantId: string, metaUserId: string | null): Promise<string> => {
@@ -406,25 +433,25 @@ export class WebhookEventWorker {
           const isDisputeCreated = eventType === 'charge.dispute.created';
           const isDisputeClosed = eventType === 'charge.dispute.closed';
 
-          // Stripe retries can redeliver an OLDER subscription event after a newer one for the
-          // same subscription was already processed; applying it would roll subscription state
-          // back to a stale snapshot. This one check covers BOTH the Connect pledge branches
-          // below AND the platform billing fall-through, because the BillingController's webhook
-          // handler is only ever invoked from here. Same-subscription-object ordering only — it
-          // does not order across object types (e.g. invoice.* vs customer.subscription.*).
-          const isStaleSubscriptionEvent =
-            eventType.startsWith('customer.subscription.') && stripeObj?.id
-              ? await isStaleStripeSubscriptionEvent(this.db, {
-                  stripeEventId: String(payload.id ?? eventRecord.stripe_event_id),
-                  subscriptionId: String(stripeObj.id),
-                  createdUnix: Number(payload.created),
-                  tenantId: eventRecord.tenant_id ? String(eventRecord.tenant_id) : null,
-                })
-              : false;
+          // An OLDER event can run after a newer one for the same Stripe object was already
+          // processed (Stripe redelivers, and this worker reschedules for hours); applying it would
+          // roll state back to a stale snapshot. Covers subscription changes, a failed invoice that
+          // has since been paid, and a dispute that has since been closed. This one check covers
+          // BOTH the Connect branches below AND the platform billing fall-through, because the
+          // BillingController's webhook handler is only ever invoked from here.
+          const isStaleEvent = stripeObj?.id
+            ? await isStaleStripeEvent(this.db, {
+                stripeEventId: String(payload.id ?? eventRecord.stripe_event_id),
+                eventType,
+                objectId: String(stripeObj.id),
+                createdUnix: Number(payload.created),
+                tenantId: eventRecord.tenant_id ? String(eventRecord.tenant_id) : null,
+              })
+            : false;
 
-          if (isStaleSubscriptionEvent) {
+          if (isStaleEvent) {
             // Acknowledged without action — the newer, already-processed event's state stands.
-            // (The skip is logged at info level by isStaleStripeSubscriptionEvent.)
+            // (The skip is logged at info level by isStaleStripeEvent.)
           } else if (isAccountUpdated && eventRecord.tenant_id) {
             // Connect onboarding progress: cache details_submitted / charges_enabled — this is what
             // flips the tenant's "charges enabled" gate on after they finish Stripe-hosted onboarding.
@@ -459,6 +486,7 @@ export class WebhookEventWorker {
               undefined,
               paymentIntentId,
               mapStripeBillingAddress(stripeObj.customer_details?.address),
+              stripeEventDate(payload.created),
             );
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
@@ -544,8 +572,17 @@ export class WebhookEventWorker {
                   invoicePaymentIntentId,
                   // Invoices carry the customer's billing address once Checkout collected it.
                   mapStripeBillingAddress(stripeObj.customer_address),
+                  stripeEventDate(payload.created),
                 );
               }
+            } else if (!pledge && amountPaidCents > 0 && isConnectEvent) {
+              // Stripe can deliver the first invoice before the checkout event that creates the
+              // pledge. Connected accounts only: a platform invoice is a workspace paying for
+              // pplCRM itself and never has a pledge.
+              unmatched = {
+                reason: `No pledge for subscription ${subscriptionId} (invoice ${invoiceId})`,
+                isProblem: invoiceSubscriptionOwner(stripeObj, String(eventRecord.tenant_id)) !== 'other',
+              };
             }
           } else if (isSubscriptionUpdated) {
             // Sync pledge status from Stripe subscription status
@@ -624,19 +661,27 @@ export class WebhookEventWorker {
             if (fullyRefunded) {
               const donationsController = new DonationsController();
               const userId = await resolveUserId(tenantId, null);
-              await donationsController.reverseDonation(tenantId, userId, {
+              const matched = await donationsController.reverseDonation(tenantId, userId, {
                 paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
                 // Old-layout charges only; a new-layout charge carries no invoice id and is
                 // matched on its payment intent alone (stripe-invoice-shape.ts).
                 invoiceId: chargeInvoiceId(stripeObj),
                 status: 'refunded',
               });
+              if (!matched) {
+                unmatched = {
+                  reason: `No gift for refunded charge ${String(stripeObj.id)}`,
+                  isProblem: chargeOwner(stripeObj) !== 'other',
+                };
+              }
 
               // Return our platform fee on a fully refunded gift (decided 2026-07-16) — keeping it
               // would leave the campaign out of pocket. Application fees live on the PLATFORM account,
               // so no stripeAccount option. Non-fatal: the donation reversal above must stand even if
-              // the fee refund fails (it can be replayed from the Stripe dashboard).
-              if (!isMockMode && stripeObj.application_fee) {
+              // the fee refund fails (it can be replayed from the Stripe dashboard). While the event
+              // is still waiting for its gift this is skipped, so that it runs once and not on every
+              // attempt; the last attempt does it either way, because the donor was refunded.
+              if (!isMockMode && stripeObj.application_fee && (matched || isLastAttempt)) {
                 try {
                   await getStripe().applicationFees.createRefund(String(stripeObj.application_fee));
                 } catch (feeErr) {
@@ -657,26 +702,33 @@ export class WebhookEventWorker {
             const tenantId = String(eventRecord.tenant_id);
             const donationsController = new DonationsController();
             const userId = await resolveUserId(tenantId, null);
-            await donationsController.reverseDonation(tenantId, userId, {
-              paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
+            const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
+            const matched = await donationsController.reverseDonation(tenantId, userId, {
+              paymentIntentId,
               invoiceId: null,
               status: 'disputed',
             });
+            if (!matched) unmatched = await this.unmatchedDispute(tenantId, String(stripeObj.id), paymentIntentId);
           } else if (isDisputeClosed && eventRecord.tenant_id) {
             // Chargeback resolved: 'won' restores the gift; 'lost' makes the reversal permanent.
             const tenantId = String(eventRecord.tenant_id);
             const donationsController = new DonationsController();
             const userId = await resolveUserId(tenantId, null);
             const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
+            let matched = true;
             if (stripeObj.status === 'won') {
-              await donationsController.restoreDisputedDonation(tenantId, userId, { paymentIntentId, invoiceId: null });
+              matched = await donationsController.restoreDisputedDonation(tenantId, userId, {
+                paymentIntentId,
+                invoiceId: null,
+              });
             } else if (stripeObj.status === 'lost') {
-              await donationsController.reverseDonation(tenantId, userId, {
+              matched = await donationsController.reverseDonation(tenantId, userId, {
                 paymentIntentId,
                 invoiceId: null,
                 status: 'refunded',
               });
             }
+            if (!matched) unmatched = await this.unmatchedDispute(tenantId, String(stripeObj.id), paymentIntentId);
           } else if (isConnectEvent) {
             // A connected-account event we don't have a handler for. Never hand it to the billing
             // controller — its customer-id lookups only make sense for platform-account events.
@@ -689,18 +741,30 @@ export class WebhookEventWorker {
             await billingController.processWebhookEvent(payload);
           }
 
+          if (unmatched && !isLastAttempt) {
+            // Not an error: no Sentry report and no error log, just another attempt later.
+            const runAt = new Date(Date.now() + webhookRetryDelayMs(attempts));
+            logger.info(
+              { webhookEventId: eventRecord.id, reason: unmatched.reason, runAt: runAt.toISOString(), attempts },
+              'Webhook event refers to a record that does not exist yet; trying again later',
+            );
+            await this.settleEvent(eventRecord.id, workerId, {
+              status: 'pending',
+              error: `Waiting: ${unmatched.reason}`,
+              run_at: runAt,
+            });
+            return;
+          }
+          // Out of attempts for something pplCRM created: the catch below marks the event failed,
+          // which is what the ops watchdog reports and what the re-queue command picks up.
+          if (unmatched?.isProblem) throw new Error(`${unmatched.reason} after ${attempts} attempts`);
+
           // Mark event as processed/completed
-          await this.db
-            .updateTable('webhook_events')
-            .set({
-              status: 'processed',
-              locked_at: null,
-              locked_by: null,
-              processed_at: new Date(),
-              updated_at: new Date(),
-            })
-            .where('id', '=', eventRecord.id)
-            .execute();
+          await this.settleEvent(eventRecord.id, workerId, {
+            status: 'processed',
+            error: unmatched ? `Closed without action: ${unmatched.reason}` : null,
+            processed_at: new Date(),
+          });
 
           logger.info({ webhookEventId: eventRecord.id }, 'Webhook event completed successfully');
         })(),
@@ -727,46 +791,20 @@ export class WebhookEventWorker {
         extra: { webhookEventId: eventRecord.id, attempts: eventRecord.attempts },
       });
 
-      const attempts = Number(eventRecord.attempts || 0);
-      const maxAttempts = Number(eventRecord.max_attempts || 3);
-
-      if (attempts < maxAttempts) {
-        // Retry with backoff (attempts * 30s delay)
-        const delaySeconds = attempts * 30;
-        const runAt = new Date(Date.now() + delaySeconds * 1000);
+      if (!isLastAttempt) {
+        const runAt = new Date(Date.now() + webhookRetryDelayMs(attempts));
         logger.info(
           { webhookEventId: eventRecord.id, runAt: runAt.toISOString(), attempt: attempts, maxAttempts },
           'Rescheduling webhook event',
         );
 
-        await this.db
-          .updateTable('webhook_events')
-          .set({
-            status: 'pending',
-            locked_at: null,
-            locked_by: null,
-            error: errorMsg,
-            run_at: runAt,
-            updated_at: new Date(),
-          })
-          .where('id', '=', eventRecord.id)
-          .execute();
+        await this.settleEvent(eventRecord.id, workerId, { status: 'pending', error: errorMsg, run_at: runAt });
       } else {
         logger.error(
           { webhookEventId: eventRecord.id, maxAttempts },
           'Webhook event exceeded maximum attempts, marking as failed',
         );
-        await this.db
-          .updateTable('webhook_events')
-          .set({
-            status: 'failed',
-            locked_at: null,
-            locked_by: null,
-            error: errorMsg,
-            updated_at: new Date(),
-          })
-          .where('id', '=', eventRecord.id)
-          .execute();
+        await this.settleEvent(eventRecord.id, workerId, { status: 'failed', error: errorMsg });
       }
     } finally {
       clearInterval(heartbeat);
@@ -774,6 +812,40 @@ export class WebhookEventWorker {
     }
 
     return true;
+  }
+
+  /**
+   * Release an event with its outcome, only while this run still holds it. A handler that outlives
+   * its time limit keeps running after the event was rescheduled; without the lock check its late
+   * write would overwrite whatever a second run has done with the row since.
+   */
+  private async settleEvent(
+    eventId: string,
+    workerId: string,
+    outcome: Updateable<Models['webhook_events']>,
+  ): Promise<void> {
+    const result = await this.db
+      .updateTable('webhook_events')
+      .set({ ...outcome, locked_at: null, locked_by: null, updated_at: new Date() })
+      .where('id', '=', eventId)
+      .where('status', '=', 'processing')
+      .where('locked_by', '=', workerId)
+      .executeTakeFirst();
+    if (Number(result.numUpdatedRows) === 0) {
+      logger.warn({ webhookEventId: eventId, status: outcome.status }, 'Webhook event is no longer held by this run');
+    }
+  }
+
+  /** A dispute payload cannot say who created the charge, so our own queue is the evidence. */
+  private async unmatchedDispute(
+    tenantId: string,
+    disputeId: string,
+    paymentIntentId: string | null,
+  ): Promise<UnmatchedEvent> {
+    return {
+      reason: `No gift for dispute ${disputeId}`,
+      isProblem: paymentIntentId !== null && (await hasUnfinishedGiftEvent(this.db, tenantId, paymentIntentId)),
+    };
   }
 
   /**

@@ -417,6 +417,28 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
 
   it('a fully refunded Connect charge refunds the platform application fee', async () => {
     platform.applicationFeeRefund.mockResolvedValue({ id: 'fr_1' });
+    const campaign = await db
+      .insertInto('campaigns')
+      .values({
+        tenant_id: tenantId,
+        admin_id: adminId,
+        name: 'Refund Campaign',
+        createdby_id: adminId,
+        updatedby_id: adminId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('donations')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaign.id,
+        person_id: await seedPerson(tenantId, adminId),
+        amount: 5000,
+        status: 'succeeded',
+        stripe_payment_intent_id: 'pi_refund_1',
+      })
+      .execute();
     const eventId = await enqueueEvent(tenantId, {
       id: 'evt_refund_1',
       type: 'charge.refunded',

@@ -114,6 +114,7 @@ describe('billing webhook route (real Stripe signature verification)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].type).toBe('customer.created');
     expect(rows[0].status).toBe('pending');
+    expect(rows[0].max_attempts).toBe(8); // PAY-11: the column default (3) is too few
   });
 
   it('stores one row when the same event id is delivered twice', async () => {

@@ -15,6 +15,7 @@ import {
 } from '@common';
 import { env } from '../../../env';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
+import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
@@ -793,6 +794,7 @@ export class BillingController {
         type: event.type,
         payload: JSON.stringify(event),
         status: 'pending',
+        max_attempts: STRIPE_EVENT_MAX_ATTEMPTS,
       })
       .onConflict((oc) => oc.column('stripe_event_id').doNothing())
       .execute();

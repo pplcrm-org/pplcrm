@@ -266,14 +266,17 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
   });
 
-  // KNOWN DEFECT PAY-1 (REVIEW9.md / REVIEW10.md) — an invoice that arrives before its pledge exists is marked processed and never recorded.
-  // This test asserts the correct behaviour and is expected to fail until the defect is fixed.
-  // When it starts "failing" because the code now passes, change it.fails to it.
-  it.fails('PAY-1: an invoice that arrives before its pledge is recorded once the pledge exists', async () => {
+  // Regression for PAY-1 (REVIEW9.md / REVIEW10.md). More cases in webhook-worker.ordering.spec.ts.
+  it('PAY-1: an invoice that arrives before its pledge is recorded once the pledge exists', async () => {
     const eventId = await enqueueEvent(tenantId, invoiceEvent('old', 'invoice.payment_succeeded'));
     await (worker as any).processNextEvent(eventId); // no pledge yet
     await createPledge();
-    // A correct fix reschedules the event (or reconciles later); replay it the way the queue would.
+    // The worker rescheduled the event; bring it due the way the clock would.
+    await db
+      .updateTable('webhook_events')
+      .set({ run_at: new Date(Date.now() - 60_000) })
+      .where('id', '=', eventId)
+      .execute();
     await (worker as any).processNextEvent(eventId);
 
     expect(await donationsForInvoice()).toHaveLength(1);
