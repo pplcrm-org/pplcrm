@@ -1,29 +1,98 @@
 import { sql } from 'kysely';
-import type { Kysely, Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { chunk } from '../../../lib/chunk';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
 import { PersonsRepo } from '../repositories/persons.repo';
 import { DuplicatesRepo } from '../../duplicates/repositories/duplicates.repo';
+
+type DuplicateRow = OperationDataType<'potential_duplicates', 'insert'>;
+
+/** Rows per INSERT. Each row binds at most six values, far below Postgres's 65,535 per statement. */
+const INSERT_CHUNK_SIZE = 1000;
+
+/** Keeps the advisory lock below apart from every other use of hashtext() as a lock key. */
+const REBUILD_LOCK_PREFIX = 'recompute_duplicates:';
 
 export class DuplicateMaintenanceService {
   private readonly personsRepo = new PersonsRepo();
   private readonly duplicatesRepo = new DuplicatesRepo();
 
   /**
-   * Rebuilds the tenant's `potential_duplicates` queue from scratch. Normally the nightly
-   * `recompute_all_duplicates` cron calls this; pass `trx` to run it inside an open
-   * transaction (demo seeding at signup) so it sees the rows that transaction just wrote.
+   * Rebuilds the tenant's `potential_duplicates` queue from scratch, in one transaction: if any
+   * step fails, the previous queue stays. Normally the nightly `recompute_all_duplicates` cron
+   * calls this; pass `trx` to run it inside an open transaction (demo seeding at signup) so it
+   * sees the rows that transaction just wrote.
    */
   public async recomputeAllDuplicates(tenantId: string, trx?: Transaction<Models>): Promise<void> {
-    const db: Kysely<Models> = trx ?? this.personsRepo.db;
+    await withStatementTimeout(trx ?? this.personsRepo.db, LONG_STATEMENT_TIMEOUT_MS, async (db) => {
+      // Two rebuilds of one workspace take turns. Otherwise the second cannot see the first one's
+      // uncommitted rows, so it leaves them in place and fails on the table's unique indexes.
+      await sql`select pg_advisory_xact_lock(hashtext(${REBUILD_LOCK_PREFIX + tenantId}))`.execute(db);
+      // The slow part only reads. Nothing is locked against people edits or merges until replaceRows.
+      await this.replaceRows(tenantId, await this.computeRows(tenantId, db), db);
+    });
+  }
 
-    // §9.3 rule: "'Not duplicates' remembered so the pair isn't re-flagged." Read the
-    // tenant's dismissals up front and filter every candidate group against it below.
-    const dismissedGroupKeys = await this.duplicatesRepo.getDismissedGroupKeys(tenantId, trx);
+  private async replaceRows(tenantId: string, computed: DuplicateRow[], db: Transaction<Models>): Promise<void> {
+    // The records may have been merged or deleted since they were read, and inserting a row for a
+    // missing one would fail the rebuild. Lock the ones that still exist: edits are not blocked, a
+    // merge or delete of one waits until this commits. This comes before the delete because a merge
+    // takes its locks in the same order (the person, then that person's duplicate rows); the other
+    // way round the two could deadlock.
+    const persons = await this.lockExisting('persons', tenantId, computed, (row) => row.person_id, db);
+    const households = await this.lockExisting('households', tenantId, computed, (row) => row.household_id, db);
+    const companies = await this.lockExisting('companies', tenantId, computed, (row) => row.company_id, db);
 
-    // 1. Delete all potential duplicates for the tenant
+    // §9.3 rule: "'Not duplicates' remembered so the pair isn't re-flagged." Read late so that a
+    // dismissal made while the rows were being computed counts.
+    const dismissedGroupKeys = await this.duplicatesRepo.getDismissedGroupKeys(tenantId, db);
+
+    const rows = computed.filter(
+      (row) =>
+        !dismissedGroupKeys.has(String(row.group_key)) &&
+        (row.person_id == null || persons.has(String(row.person_id))) &&
+        (row.household_id == null || households.has(String(row.household_id))) &&
+        (row.company_id == null || companies.has(String(row.company_id))),
+    );
+
     await db.deleteFrom('potential_duplicates').where('tenant_id', '=', tenantId).execute();
+    for (const part of chunk(rows, INSERT_CHUNK_SIZE)) {
+      await db.insertInto('potential_duplicates').values(part).execute();
+    }
+  }
 
-    // 2. Fetch the placeholder household id
+  /** Locks the referenced records of one kind that still exist, and returns their ids. */
+  private async lockExisting(
+    table: 'companies' | 'households' | 'persons',
+    tenantId: string,
+    rows: DuplicateRow[],
+    idOf: (row: DuplicateRow) => unknown,
+    db: Transaction<Models>,
+  ): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const row of rows) {
+      const id = idOf(row);
+      if (id != null) ids.add(String(id));
+    }
+    const existing = new Set<string>();
+    for (const part of chunk([...ids])) {
+      const found = await db
+        .selectFrom(table)
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', part)
+        .orderBy('id')
+        .forKeyShare()
+        .execute();
+      for (const row of found) existing.add(String(row.id));
+    }
+    return existing;
+  }
+
+  /** Every row the queue should hold, before dismissals are applied. Reads only. */
+  private async computeRows(tenantId: string, db: Transaction<Models>): Promise<DuplicateRow[]> {
+    // 1. Fetch the placeholder household id
     const tenantRow = await db
       .selectFrom('tenants')
       .select('placeholder_household_id')
@@ -31,7 +100,7 @@ export class DuplicateMaintenanceService {
       .executeTakeFirst();
     const placeholderHhId = tenantRow?.placeholder_household_id;
 
-    // 3. Find duplicates using bulk queries (equivalent to the old findPotentialDuplicates logic)
+    // 2. Find duplicates using bulk queries (equivalent to the old findPotentialDuplicates logic)
     // Email duplicates
     const duplicateEmails = await db
       .selectFrom('persons')
@@ -89,7 +158,7 @@ export class DuplicateMaintenanceService {
       .having(sql`count(distinct persons.household_id)`, '>', 1)
       .execute();
 
-    // 4. Collect names of people to construct friendly reasons
+    // 3. Collect names of people to construct friendly reasons
     const allMatchingPersonIds = new Set<string>();
     const collectIds = (groups: Array<{ ids: string[] }>) => {
       for (const g of groups) {
@@ -103,19 +172,19 @@ export class DuplicateMaintenanceService {
     collectIds(duplicateNamesInSameAddress);
 
     const personsMap = new Map<string, { first_name: string | null; last_name: string | null }>();
-    if (allMatchingPersonIds.size > 0) {
+    for (const ids of chunk([...allMatchingPersonIds])) {
       const dbRows = await db
         .selectFrom('persons')
         .select(['id', 'first_name', 'last_name'])
         .where('tenant_id', '=', tenantId)
-        .where('id', 'in', Array.from(allMatchingPersonIds))
+        .where('id', 'in', ids)
         .execute();
       for (const row of dbRows) {
         personsMap.set(String(row.id), { first_name: row.first_name, last_name: row.last_name });
       }
     }
 
-    const inserts: OperationDataType<'potential_duplicates', 'insert'>[] = [];
+    const inserts: DuplicateRow[] = [];
 
     // Email duplicates
     for (const group of duplicateEmails) {
@@ -190,20 +259,21 @@ export class DuplicateMaintenanceService {
     }
 
     if (hhIds.size > 0) {
-      const dbRows = await db
-        .selectFrom('households')
-        .select(['id', 'street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country', 'apt'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', 'in', Array.from(hhIds))
-        .execute();
+      const loadHouseholds = (ids: string[]) =>
+        db
+          .selectFrom('households')
+          .select(['id', 'street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country', 'apt'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', ids)
+          .execute();
 
       // Typed off the query itself rather than Record<string, unknown> — the frontend
       // type-checks this file through the tRPC router graph under
       // noPropertyAccessFromIndexSignature, where `first.street_num` on an index type fails.
-      type HouseholdRow = (typeof dbRows)[number];
+      type HouseholdRow = Awaited<ReturnType<typeof loadHouseholds>>[number];
       const hhMap = new Map<string, HouseholdRow>();
-      for (const row of dbRows) {
-        hhMap.set(String(row.id), row);
+      for (const ids of chunk([...hhIds])) {
+        for (const row of await loadHouseholds(ids)) hhMap.set(String(row.id), row);
       }
 
       for (const group of duplicateAddresses) {
@@ -255,17 +325,18 @@ export class DuplicateMaintenanceService {
     }
 
     if (companyIds.size > 0) {
-      const dbRows = await db
-        .selectFrom('companies')
-        .select(['id', 'name'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', 'in', Array.from(companyIds))
-        .execute();
+      const loadCompanies = (ids: string[]) =>
+        db
+          .selectFrom('companies')
+          .select(['id', 'name'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', ids)
+          .execute();
 
-      type CompanyRow = (typeof dbRows)[number];
+      type CompanyRow = Awaited<ReturnType<typeof loadCompanies>>[number];
       const companyMap = new Map<string, CompanyRow>();
-      for (const row of dbRows) {
-        companyMap.set(String(row.id), row);
+      for (const ids of chunk([...companyIds])) {
+        for (const row of await loadCompanies(ids)) companyMap.set(String(row.id), row);
       }
 
       for (const group of duplicateNames) {
@@ -291,16 +362,6 @@ export class DuplicateMaintenanceService {
       }
     }
 
-    const keptInserts =
-      dismissedGroupKeys.size > 0 ? inserts.filter((row) => !dismissedGroupKeys.has(String(row.group_key))) : inserts;
-
-    if (keptInserts.length > 0) {
-      // Use chunked inserts just in case the list is very large
-      const chunkSize = 1000;
-      for (let i = 0; i < keptInserts.length; i += chunkSize) {
-        const chunk = keptInserts.slice(i, i + chunkSize);
-        await db.insertInto('potential_duplicates').values(chunk).execute();
-      }
-    }
+    return inserts;
   }
 }
