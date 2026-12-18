@@ -214,6 +214,37 @@
             }
           </div>
 
+          <!--
+            The stored steps are shown and editable only once they have been read. Before the read
+            returns, and after it fails, the step list on this page is empty without the automation
+            being empty, so the editor is withheld and a save leaves the stored steps alone.
+          -->
+          @if (stepsState().status === 'loading') {
+          <div class="flex flex-col items-center" aria-busy="true">
+            <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
+            <div class="skeleton h-24 w-80 rounded-2xl"></div>
+            <span class="sr-only">Loading the steps of this automation</span>
+            <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
+          </div>
+          } @else if (stepsState().status === 'error') {
+          <div class="flex flex-col items-center">
+            <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
+            <div
+              class="flex w-80 items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5"
+              role="alert"
+            >
+              <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+              <div class="grid gap-2">
+                <p class="text-xs leading-relaxed text-base-content/80">
+                  We could not load the steps of this automation, so they cannot be edited right now. Saving the rest of
+                  this page is safe: it leaves the steps exactly as they are.
+                </p>
+                <button type="button" class="btn btn-outline btn-xs w-fit" (click)="retryLoadSteps()">Try again</button>
+              </div>
+            </div>
+            <div class="h-8 w-0.5 border-l-2 border-dashed border-base-content/20"></div>
+          </div>
+          } @else {
           <!-- Insertion point 0 -->
           <ng-container [ngTemplateOutlet]="insertionPoint" [ngTemplateOutletContext]="{ index: 0 }"></ng-container>
 
@@ -377,7 +408,7 @@
               mixed in any order.
             </p>
           </div>
-          }
+          } }
 
           <!-- Exit terminator -->
           <div
@@ -519,7 +550,8 @@
             <h3 class="border-b border-base-200 pb-2 pc-eyebrow">Sequence overview</h3>
             <div class="mt-3 flex flex-col gap-1.5 text-xs text-base-content/70">
               <div class="flex justify-between">
-                <span>Total steps</span><span class="font-mono">{{ steps().length }}</span>
+                <span>Total steps</span
+                ><span class="font-mono">{{ stepsState().status === 'loaded' ? steps().length : '—' }}</span>
               </div>
               <div class="flex justify-between">
                 <span>Enrolled contacts</span><span class="font-mono">{{ enrollments().length }}</span>

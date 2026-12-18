@@ -99,6 +99,17 @@ describe('WorkflowsRouter', () => {
     expect(result).toEqual(mockUpdated);
   });
 
+  it('passes an update through with only the fields the caller sent', async () => {
+    // The update schema used to add status: 'draft' and trigger_type: 'manual' to every update that
+    // did not mention them, which would have switched an active automation off on a rename.
+    const spy = vi.spyOn(WorkflowsController.prototype, 'update').mockResolvedValue({ id: '2' } as any);
+
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+    await caller.update({ id: '2', data: { name: 'Renamed Workflow' } });
+
+    expect(spy.mock.calls[0][0].row).toEqual({ name: 'Renamed Workflow', updatedby_id: '1' });
+  });
+
   it('should call delete on the controller', async () => {
     const spy = vi.spyOn(WorkflowsController.prototype, 'delete').mockResolvedValue(true as any);
 
@@ -132,8 +143,31 @@ describe('WorkflowsRouter', () => {
       '2',
       [expect.objectContaining({ kind: 'send_email', delay_days: 1, delay_unit: 'days', subject: 'Step 1' })],
       '1',
+      { confirmRemoveAll: false },
     );
     expect(result).toEqual({ success: true });
+  });
+
+  it('tells saveSteps that removing every step is confirmed only when the request says so', async () => {
+    const spy = vi.spyOn(WorkflowsController.prototype, 'saveSteps').mockResolvedValue({ success: true } as any);
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+
+    await caller.saveSteps({ workflowId: '2', steps: [] });
+    await caller.saveSteps({ workflowId: '2', steps: [], confirm_remove_all: false });
+    await caller.saveSteps({ workflowId: '2', steps: [], confirm_remove_all: true });
+
+    expect(spy.mock.calls.map((call) => call[4])).toEqual([
+      { confirmRemoveAll: false },
+      { confirmRemoveAll: false },
+      { confirmRemoveAll: true },
+    ]);
+  });
+
+  it('should reject saveSteps when confirm_remove_all is not a boolean', async () => {
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+    await expect(
+      caller.saveSteps({ workflowId: '2', steps: [], confirm_remove_all: 'yes' as any }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   it('should reject saveSteps when a step has a negative delay', async () => {

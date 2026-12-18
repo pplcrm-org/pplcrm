@@ -73,8 +73,15 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     return this.api.workflows.getSteps.query(id);
   }
 
-  public async saveSteps(workflowId: string, steps: SequenceStepPayload[]) {
-    return this.api.workflows.saveSteps.mutate({ workflowId, steps });
+  /**
+   * Replaces the automation's step list. The server refuses an empty list for an automation that
+   * has steps unless `confirmRemoveAll` is set, so set it only when the caller read the stored
+   * steps and the user removed every one of them.
+   */
+  public async saveSteps(workflowId: string, steps: SequenceStepPayload[], options?: { confirmRemoveAll?: boolean }) {
+    return this.api.workflows.saveSteps.mutate(
+      options?.confirmRemoveAll === true ? { workflowId, steps, confirm_remove_all: true } : { workflowId, steps },
+    );
   }
 
   public async getEnrollments(workflowId: string, options?: any) {

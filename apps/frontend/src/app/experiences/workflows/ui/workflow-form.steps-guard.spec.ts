@@ -13,11 +13,16 @@ import { WorkflowsService } from '../services/workflows-service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 
+// Audit finding COM-3 (REVIEW8.md / REVIEW10.md). A save used to send whatever step list the page
+// held, including the empty list it holds before the step read returns and after the read fails.
+// The server took the empty list as "remove every step" and ended every contact part-way through
+// the sequence. Steps are now written back only after they were read.
 describe('WorkflowFormComponent save guard for unloaded steps', () => {
   let component: WorkflowFormComponent;
   let fixture: ComponentFixture<WorkflowFormComponent>;
   let wfSvc: any;
   let alertSvc: any;
+  let dialogSvc: any;
 
   const emptyList = { rows: [], count: 0 };
   const storedStep = { kind: 'wait', config: null, delay_days: 2, delay_unit: 'days', subject: null };
@@ -40,9 +45,14 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       triggerRefresh: vi.fn(),
     };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
+    dialogSvc = { confirm: vi.fn().mockResolvedValue(true), choose: vi.fn().mockResolvedValue('save') };
   });
 
-  async function openExisting(): Promise<void> {
+  /**
+   * @param render draw the template. The first change detection runs `ngOnInit` itself, so the
+   * rendered case must not also call it by hand: that would read the steps twice.
+   */
+  async function openExisting(render = false): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [WorkflowFormComponent],
       providers: [
@@ -51,7 +61,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
           provide: ActivityService,
           useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) },
         },
-        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+        { provide: ConfirmDialogService, useValue: dialogSvc },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: vi.fn().mockReturnValue('wf-1') } } } },
       ],
@@ -72,7 +82,8 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     fixture = TestBed.createComponent(WorkflowFormComponent);
     component = fixture.componentInstance;
-    component.ngOnInit();
+    if (render) fixture.detectChanges();
+    else component.ngOnInit();
   }
 
   // Lets the fire-and-forget loaders settle.
@@ -81,40 +92,189 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
   }
 
-  it('control: after the steps load, saving sends the loaded steps', async () => {
+  /** Leaves the page with one changed field and picks "Save changes" in the leave prompt. */
+  async function leaveAndSave(): Promise<boolean> {
+    component['form'].name().markAsDirty();
+    return component.canDeactivate();
+  }
+
+  it('after the steps load, an edit and a save sends the edited steps', async () => {
     await openExisting();
     await settle();
+    expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 1 });
+    expect(component['steps']()).toHaveLength(1);
+
+    component['setStepDelay'](0, '5');
+    component['addStepAt'](1, 'add_tag');
+    await component['save']();
+
+    expect(wfSvc.saveSteps).toHaveBeenCalledTimes(1);
+    const [id, steps, options] = wfSvc.saveSteps.mock.calls[0];
+    expect(id).toBe('wf-1');
+    expect(steps).toEqual([
+      expect.objectContaining({ kind: 'wait', delay_days: 5, delay_unit: 'days' }),
+      expect.objectContaining({ kind: 'add_tag' }),
+    ]);
+    expect(options).toEqual({ confirmRemoveAll: false });
+    expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 2 });
+  });
+
+  it('does not call saveSteps when the step load failed, and says the load failed', async () => {
+    wfSvc.getSteps.mockRejectedValue(new Error('network down'));
+    await openExisting();
+    await settle();
+    expect(component['stepsState']()).toEqual({ status: 'error' });
+    expect(component['steps']()).toHaveLength(0);
+    expect(alertSvc.showError).toHaveBeenCalledWith(
+      'Could not load the steps of this automation. Saving will leave them unchanged.',
+    );
+
+    await expect(component['save']()).resolves.toBe(true);
+
+    // The other fields are still saved; that the save ran is the positive signal.
+    expect(wfSvc.update).toHaveBeenCalledTimes(1);
+    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(alertSvc.showSuccess).toHaveBeenCalledWith(
+      'Automation settings saved. The steps were left unchanged because they could not be loaded.',
+    );
+  });
+
+  it('does not call saveSteps from the leave prompt when the step load failed', async () => {
+    wfSvc.getSteps.mockRejectedValue(new Error('network down'));
+    await openExisting();
+    await settle();
+
+    await expect(leaveAndSave()).resolves.toBe(true);
+
+    expect(dialogSvc.choose).toHaveBeenCalledTimes(1);
+    expect(wfSvc.update).toHaveBeenCalledTimes(1);
+    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+  });
+
+  it('loads the steps on retry after a failed load, and the next save sends them', async () => {
+    wfSvc.getSteps.mockRejectedValueOnce(new Error('network down'));
+    await openExisting();
+    await settle();
+    expect(component['stepsState']()).toEqual({ status: 'error' });
+
+    component['retryLoadSteps']();
+    expect(component['stepsState']()).toEqual({ status: 'loading' });
+    await vi.waitFor(() => expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 1 }));
     expect(component['steps']()).toHaveLength(1);
 
     await component['save']();
 
     expect(wfSvc.saveSteps).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps.mock.calls[0][0]).toBe('wf-1');
-    expect(wfSvc.saveSteps.mock.calls[0][1]).toHaveLength(1);
+    expect(wfSvc.saveSteps.mock.calls[0][1]).toEqual([expect.objectContaining({ kind: 'wait', delay_days: 2 })]);
   });
 
-  // KNOWN DEFECT COM-3 (REVIEW8.md / REVIEW10.md) — saving after the step load failed sends an empty step list, which the server treats as "delete every step".
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('does not call saveSteps when the step load failed', async () => {
-    wfSvc.getSteps.mockRejectedValue(new Error('network down'));
+  it('does not call saveSteps while the steps are still loading', async () => {
+    wfSvc.getSteps.mockReturnValue(new Promise(() => undefined));
     await openExisting();
     await settle();
-    expect(component['steps']()).toHaveLength(0);
+    expect(component['stepsState']()).toEqual({ status: 'loading' });
 
-    await component['save']();
+    await expect(component['save']()).resolves.toBe(true);
 
+    expect(wfSvc.update).toHaveBeenCalledTimes(1);
     expect(wfSvc.saveSteps).not.toHaveBeenCalled();
   });
 
-  // KNOWN DEFECT COM-3 (REVIEW8.md / REVIEW10.md) — saving before the step request returns sends an empty step list, which the server treats as "delete every step".
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('does not call saveSteps while the steps are still loading', async () => {
+  it('does not call saveSteps from the leave prompt while the steps are still loading', async () => {
     wfSvc.getSteps.mockReturnValue(new Promise(() => undefined));
     await openExisting();
     await settle();
 
+    await expect(leaveAndSave()).resolves.toBe(true);
+
+    expect(wfSvc.update).toHaveBeenCalledTimes(1);
+    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+  });
+
+  it('does not send steps that finish loading while the save is already running', async () => {
+    let deliverSteps: (rows: unknown[]) => void = () => undefined;
+    wfSvc.getSteps.mockReturnValue(
+      new Promise<unknown[]>((resolve) => {
+        deliverSteps = resolve;
+      }),
+    );
+    // The step read returns while the automation itself is being written.
+    wfSvc.update.mockImplementation(async () => {
+      deliverSteps([storedStep]);
+      await vi.waitFor(() => expect(component['stepsState']().status).toBe('loaded'));
+      return { id: 'wf-1' };
+    });
+    await openExisting();
+    await settle();
+
+    await expect(component['save']()).resolves.toBe(true);
+
+    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(component['steps']()).toHaveLength(1);
+  });
+
+  it('does not seed a starter step into an unread step list when the trigger is changed', async () => {
+    wfSvc.getSteps.mockRejectedValue(new Error('network down'));
+    await openExisting();
+    await settle();
+
+    component['selectTrigger']('tag_added');
+
+    expect(component['steps']()).toHaveLength(0);
+  });
+
+  it('confirms removing every step only when stored steps were loaded and the user removed them all', async () => {
+    await openExisting();
+    await settle();
+
+    component['removeStep'](0);
     await component['save']();
 
+    expect(wfSvc.saveSteps).toHaveBeenCalledWith('wf-1', [], { confirmRemoveAll: true });
+  });
+
+  it('does not confirm removing every step for an automation that had none', async () => {
+    wfSvc.getSteps.mockResolvedValue([]);
+    await openExisting();
+    await settle();
+    expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 0 });
+
+    await component['save']();
+
+    expect(wfSvc.saveSteps).toHaveBeenCalledWith('wf-1', [], { confirmRemoveAll: false });
+  });
+
+  it('shows the failure with a Try again button in place of the step editor, and the editor after a retry', async () => {
+    wfSvc.getSteps.mockRejectedValueOnce(new Error('network down'));
+    await openExisting(true);
+    await settle();
+    expect(wfSvc.getSteps).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+
+    expect(page.textContent).toContain('We could not load the steps of this automation');
+    // The step editor is withheld: no "Add a step" control and no "No steps yet" empty state.
+    expect(page.querySelector('[title="Add a step"]')).toBeNull();
+    expect(page.textContent).not.toContain('No steps yet');
+
+    const retry = Array.from(page.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again');
+    expect(retry).toBeDefined();
+    retry?.click();
+    await vi.waitFor(() => expect(component['stepsState']().status).toBe('loaded'));
+    expect(wfSvc.getSteps).toHaveBeenCalledTimes(2);
+    fixture.detectChanges();
+
+    expect(page.textContent).not.toContain('We could not load the steps of this automation');
+    expect(page.querySelectorAll('[title="Add a step"]').length).toBe(2);
+  });
+
+  it('treats a step read that returns no list as a failed load', async () => {
+    wfSvc.getSteps.mockResolvedValue(undefined);
+    await openExisting();
+    await settle();
+
+    expect(component['stepsState']()).toEqual({ status: 'error' });
+    await component['save']();
     expect(wfSvc.saveSteps).not.toHaveBeenCalled();
   });
 });

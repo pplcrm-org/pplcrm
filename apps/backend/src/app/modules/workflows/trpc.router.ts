@@ -1,6 +1,6 @@
 import {
   AddWorkflowObj,
-  AddWorkflowStepObj,
+  SaveWorkflowStepsObj,
   UpdateWorkflowObj,
   getAllOptions,
   idSchema,
@@ -26,11 +26,13 @@ export const WorkflowsRouter = router({
 
   getSteps: authProcedure.input(idSchema).query(({ input, ctx }) => workflows.getSteps(ctx.auth.tenant_id, input)),
 
-  saveSteps: authProcedure
-    .input(z.object({ workflowId: idSchema, steps: z.array(AddWorkflowStepObj) }))
-    .mutation(async ({ input, ctx }) =>
-      workflows.saveSteps(ctx.auth.tenant_id, input.workflowId, input.steps, ctx.auth.user_id),
-    ),
+  // An empty `steps` list on an automation that has steps is refused unless the request sets
+  // `confirm_remove_all` (see WorkflowsController.saveSteps).
+  saveSteps: authProcedure.input(SaveWorkflowStepsObj).mutation(async ({ input, ctx }) =>
+    workflows.saveSteps(ctx.auth.tenant_id, input.workflowId, input.steps, ctx.auth.user_id, {
+      confirmRemoveAll: input.confirm_remove_all === true,
+    }),
+  ),
 
   setStatus: authProcedure
     .input(z.object({ id: idSchema, status: z.enum(['active', 'paused']) }))

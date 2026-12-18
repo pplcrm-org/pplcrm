@@ -74,6 +74,17 @@ interface RunRow {
   person_last_name: string | null;
 }
 
+/**
+ * Whether this page holds the automation's stored steps.
+ *
+ * `loaded` is the only state in which the step list on screen may be written back to the server.
+ * `storedStepCount` is how many steps the server held at the last successful read or save; it
+ * tells a save that removes every step apart from one that never had any.
+ *
+ * A new automation starts `loaded` with a count of 0: it has nothing to read.
+ */
+type StepsLoadState = { status: 'loading' } | { status: 'loaded'; storedStepCount: number } | { status: 'error' };
+
 interface EnrollmentRow {
   id: string;
   status: string;
@@ -152,6 +163,13 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly editingEmailStepIndex = signal<number | null>(null);
 
   protected readonly steps = signal<SequenceStep[]>([]);
+  /**
+   * Audit finding COM-3: a save used to send whatever was in `steps`, including the empty list it
+   * holds before the read returns and after the read fails. The server took that as "remove every
+   * step" and ended every contact part-way through the sequence. Steps are now written back only
+   * from the `loaded` state, and the step editor is withheld in the other two.
+   */
+  protected readonly stepsState = signal<StepsLoadState>({ status: 'loaded', storedStepCount: 0 });
   protected readonly enrollments = signal<EnrollmentRow[]>([]);
   protected readonly runs = signal<RunRow[]>([]);
 
@@ -345,7 +363,8 @@ export class WorkflowFormComponent implements OnInit {
       this.dateArrivesCampaignId.set('');
       this.dateArrivesListId.set('');
     }
-    if (this.steps().length === 0) {
+    // Only when the stored steps are known: an unread list is also empty, and it is not blank.
+    if (this.stepsState().status === 'loaded' && this.steps().length === 0) {
       // Seed a sensible first step so the sequence isn't blank.
       this.steps.set([this.makeStep('send_email')]);
     }
@@ -587,6 +606,9 @@ export class WorkflowFormComponent implements OnInit {
               conditions,
               exit_conditions: this.exitConditions().length > 0 ? this.exitConditions() : null,
             };
+            // Read together, before the first await: a step read that returns while the
+            // automation itself is being saved must not change what this save believes it holds.
+            const stepsState = this.stepsState();
             const stepPayload = this.toStepPayload();
 
             if (this.isNew()) {
@@ -595,6 +617,7 @@ export class WorkflowFormComponent implements OnInit {
               this.workflowId.set(newId);
               this.isNew.set(false);
               await this.workflowsSvc.saveSteps(newId, stepPayload);
+              this.stepsState.set({ status: 'loaded', storedStepCount: stepPayload.length });
               this.workflowsSvc.triggerRefresh();
               this.alertSvc.showSuccess('Automation created');
               saved = true;
@@ -604,10 +627,24 @@ export class WorkflowFormComponent implements OnInit {
               const id = this.workflowId();
               if (id) {
                 await this.workflowsSvc.update(id, data);
-                await this.workflowsSvc.saveSteps(id, stepPayload);
+                // Steps that were never read are not written back. The editor withholds the step
+                // list in that state, so there are no step edits to lose.
+                if (stepsState.status === 'loaded') {
+                  await this.workflowsSvc.saveSteps(id, stepPayload, {
+                    // Removing every step ends every contact part-way through, so the server
+                    // refuses an empty list unless told it is meant. It is meant only when this
+                    // page read stored steps and the user then removed them all.
+                    confirmRemoveAll: stepPayload.length === 0 && stepsState.storedStepCount > 0,
+                  });
+                  this.stepsState.set({ status: 'loaded', storedStepCount: stepPayload.length });
+                }
               }
               this.workflowsSvc.triggerRefresh();
-              this.alertSvc.showSuccess('Automation saved');
+              this.alertSvc.showSuccess(
+                stepsState.status === 'error'
+                  ? 'Automation settings saved. The steps were left unchanged because they could not be loaded.'
+                  : 'Automation saved',
+              );
               saved = true;
               if (typeof done === 'function') done();
               else void this.loadRuns();
@@ -807,14 +844,27 @@ export class WorkflowFormComponent implements OnInit {
     }
   }
 
+  /** Try the step read again, for the "Try again" button the failure message offers. */
+  protected retryLoadSteps(): void {
+    void this.loadSteps();
+  }
+
   private async loadSteps(): Promise<void> {
     const id = this.workflowId();
     if (!id) return;
+    this.stepsState.set({ status: 'loading' });
     try {
-      const records = await this.workflowsSvc.getSteps(id);
-      this.steps.set((records ?? []).map((r) => this.fromDbStep(r as Record<string, unknown>)));
+      const records: unknown = await this.workflowsSvc.getSteps(id);
+      // Anything other than a list is a failed read, not an automation with no steps.
+      if (!Array.isArray(records)) throw new Error('The step list did not arrive.');
+      const rows: unknown[] = records;
+      const steps = rows.map((r) => this.fromDbStep(r as Record<string, unknown>));
+      this.steps.set(steps);
+      this.stepsState.set({ status: 'loaded', storedStepCount: steps.length });
     } catch {
-      /* non-fatal */
+      this.steps.set([]);
+      this.stepsState.set({ status: 'error' });
+      this.alertSvc.showError('Could not load the steps of this automation. Saving will leave them unchanged.');
     }
   }
 

@@ -142,6 +142,18 @@ describe('WorkflowsService', () => {
     expect(result).toBe(true);
   });
 
+  it('sends confirm_remove_all only when the caller confirms removing every step', async () => {
+    mockApi.workflows.saveSteps.mutate.mockResolvedValue(true);
+
+    await service.saveSteps('1', [], { confirmRemoveAll: false });
+    await service.saveSteps('1', [], { confirmRemoveAll: true });
+
+    expect(mockApi.workflows.saveSteps.mutate.mock.calls).toEqual([
+      [{ workflowId: '1', steps: [] }],
+      [{ workflowId: '1', steps: [], confirm_remove_all: true }],
+    ]);
+  });
+
   it('should get enrollments for a workflow', async () => {
     const enrollments = [{ id: 'e1' }];
     mockApi.workflows.getEnrollments.query.mockResolvedValue(enrollments);

@@ -119,7 +119,24 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     }));
   }
 
-  public async saveSteps(tenantId: string, workflowId: string, steps: SequenceStepInput[], userId: string) {
+  /**
+   * Replaces the automation's whole step list with `steps`, in array order, and moves every
+   * active enrollment onto the renumbered steps.
+   *
+   * An empty `steps` list on an automation that has stored steps is refused unless
+   * `options.confirmRemoveAll` is true (audit finding COM-3). Removing every step leaves no step
+   * for an active enrollment to continue on, so the remap below marks all of them completed. The
+   * editor used to send an empty list whenever its own read of the steps had failed or had not
+   * returned yet, and that request was indistinguishable from "remove everything". The caller now
+   * has to say that removing everything is what it means.
+   */
+  public async saveSteps(
+    tenantId: string,
+    workflowId: string,
+    steps: SequenceStepInput[],
+    userId: string,
+    options: { confirmRemoveAll?: boolean } = {},
+  ) {
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
@@ -158,6 +175,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           .where('workflow_id', '=', workflowId)
           .orderBy('step_number', 'asc')
           .execute();
+
+        // Refuse before any write, inside the same transaction as the delete, so a refused save
+        // leaves the steps and the enrollments exactly as they were.
+        if (steps.length === 0 && oldSteps.length > 0 && options.confirmRemoveAll !== true) {
+          throw new BadRequestError(REMOVE_ALL_STEPS_REFUSED_MESSAGE);
+        }
 
         await trx
           .deleteFrom('workflow_steps')
@@ -807,6 +830,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
 }
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** What `saveSteps` answers when it is sent an empty step list for an automation that has steps
+ * and the request does not confirm that removing all of them is intended. */
+export const REMOVE_ALL_STEPS_REFUSED_MESSAGE =
+  'This save would remove every step of the automation, so it was not applied and nothing was changed. ' +
+  'Reload the page and try again.';
 
 // REVIEW4 T1-3 — content identity of a step for the saveSteps enrollment remap's FIRST pass.
 // An in-place subject/body/delay edit changes this signature, which is why the remap runs a

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import type { UserActivityRepo } from '../../lib/user-activity.repo';
-import { WorkflowsController } from './controller';
+import { REMOVE_ALL_STEPS_REFUSED_MESSAGE, WorkflowsController } from './controller';
 import type { SequenceStepInput } from './controller';
 
 /**
@@ -411,6 +411,117 @@ describe('WorkflowsController.saveSteps enrollment remap', () => {
     const enrollment = await readEnrollment(db, cancelledId);
     expect(enrollment.status).toBe('cancelled');
     expect(enrollment.current_step_number).toBe(2);
+  });
+});
+
+/**
+ * Audit finding COM-3. The editor sent an empty step list whenever its own read of the steps had
+ * failed or had not returned yet. `saveSteps` took that as "remove every step": it deleted them
+ * all and, because no step was left to continue on, marked every active enrollment completed.
+ * An empty list is now refused for an automation that has steps unless the caller confirms it.
+ */
+describe('WorkflowsController.saveSteps refuses an unconfirmed empty step list', () => {
+  const controller = new WorkflowsController();
+  const db = getDb();
+  let tenantId: string;
+  let userId: string;
+  let personId: string;
+
+  beforeEach(async () => {
+    const seed = await seedTenantAndUser(db);
+    tenantId = seed.tenantId;
+    userId = seed.userId;
+    personId = await seedPerson(db, {
+      tenantId,
+      campaignId: seed.campaignId,
+      householdId: seed.householdId,
+      userId,
+    });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await cleanTenant(db, tenantId);
+  });
+
+  async function readStepSubjects(workflowId: string): Promise<(string | null)[]> {
+    const rows = await db
+      .selectFrom('workflow_steps')
+      .select(['subject'])
+      .where('tenant_id', '=', tenantId)
+      .where('workflow_id', '=', workflowId)
+      .orderBy('step_number', 'asc')
+      .execute();
+    return rows.map((r: { subject: string | null }) => r.subject);
+  }
+
+  it('refuses an empty list for an automation that has steps, and leaves the steps and the active enrollment as they were', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    await seedSteps(db, tenantId, workflowId, [seededEmail('Welcome'), seededEmail('Follow up')]);
+    const enrollmentId = await seedEnrollment(db, { tenantId, workflowId, personId, stepNumber: 2 });
+
+    await expect(controller.saveSteps(tenantId, workflowId, [], userId)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: REMOVE_ALL_STEPS_REFUSED_MESSAGE,
+    });
+
+    expect(await readStepSubjects(workflowId)).toEqual(['Welcome', 'Follow up']);
+    const enrollment = await readEnrollment(db, enrollmentId);
+    expect(enrollment.status).toBe('active');
+    expect(enrollment.current_step_number).toBe(2);
+    expect(enrollment.next_run_at).not.toBeNull();
+  });
+
+  it('treats confirmRemoveAll: false the same as leaving it out', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    await seedSteps(db, tenantId, workflowId, [seededEmail('Welcome')]);
+
+    await expect(
+      controller.saveSteps(tenantId, workflowId, [], userId, { confirmRemoveAll: false }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: REMOVE_ALL_STEPS_REFUSED_MESSAGE });
+
+    expect(await readStepSubjects(workflowId)).toEqual(['Welcome']);
+  });
+
+  it('removes every step and completes the active enrollment when the caller confirms it', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    await seedSteps(db, tenantId, workflowId, [seededEmail('Welcome'), seededEmail('Follow up')]);
+    const enrollmentId = await seedEnrollment(db, { tenantId, workflowId, personId, stepNumber: 2 });
+
+    const result = await controller.saveSteps(tenantId, workflowId, [], userId, { confirmRemoveAll: true });
+
+    expect(result).toEqual({ success: true });
+    expect(await readStepSubjects(workflowId)).toEqual([]);
+    const enrollment = await readEnrollment(db, enrollmentId);
+    expect(enrollment.status).toBe('completed');
+    expect(enrollment.next_run_at).toBeNull();
+  });
+
+  it('accepts an empty list, with no confirmation, for an automation that has no steps', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+
+    const result = await controller.saveSteps(tenantId, workflowId, [], userId);
+
+    expect(result).toEqual({ success: true });
+    expect(await readStepSubjects(workflowId)).toEqual([]);
+  });
+
+  it('still remaps an active enrollment when a step is removed but others remain, with no confirmation', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    await seedSteps(db, tenantId, workflowId, [
+      seededEmail('Welcome'),
+      { kind: 'wait', delay_days: 3 },
+      seededEmail('Follow up'),
+    ]);
+    const enrollmentId = await seedEnrollment(db, { tenantId, workflowId, personId, stepNumber: 3 });
+
+    await controller.saveSteps(tenantId, workflowId, [email('Welcome'), email('Follow up')], userId);
+
+    expect(await readStepSubjects(workflowId)).toEqual(['Welcome', 'Follow up']);
+    const enrollment = await readEnrollment(db, enrollmentId);
+    // "Follow up" moved from step 3 to step 2, and the enrollee moves with it.
+    expect(enrollment.current_step_number).toBe(2);
+    expect(enrollment.status).toBe('active');
   });
 });
 

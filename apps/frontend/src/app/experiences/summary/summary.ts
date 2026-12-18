@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal, OnInit, computed, effect } from '@angular/core';
+import { Component, DestroyRef, inject, signal, OnInit, computed, effect, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardService, DashboardStats, DashboardUserLiveRow } from './services/dashboard.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -73,6 +73,9 @@ const WINDOW_TAB_OPTIONS: PcTabOption[] = [
   { id: 'd90', label: '90d' },
 ];
 
+/** The two lists of the SLA drill-down. */
+type SlaTab = 'emails' | 'tasks';
+
 function isDashboardStatsWindowKey(value: string): value is DashboardStatsWindowKey {
   return (DASHBOARD_STATS_WINDOW_KEYS as readonly string[]).includes(value);
 }
@@ -139,6 +142,15 @@ export class Summary implements OnInit {
 
   private fieldExtrasLoaded = false;
 
+  /**
+   * Which drill-down lists have had their first page requested. Plain fields, not signals, so
+   * reading them subscribes nothing. Set when a tab is opened; cleared only by the two events
+   * that must cause a reload: fresh stats (`applyStats`) and a failed first-page request (so
+   * that re-opening the tab tries again). An empty result leaves the flag set — "no rows" is a
+   * final answer, not a reason to ask again (ADM-2).
+   */
+  private readonly firstPageRequested: Record<SlaTab, boolean> = { emails: false, tasks: false };
+
   constructor() {
     // The readiness counts load once the gate opens. On a cold load the user signal (which
     // carries the plan) can arrive after ngOnInit, so a plain init-time call skipped them for
@@ -149,22 +161,16 @@ export class Summary implements OnInit {
         void this.loadFieldExtras();
       }
     });
+    // Load a drill-down list's first page when its tab is opened. This effect must depend on
+    // exactly two signals — is the drill-down open, and which tab is showing — so the load runs
+    // untracked. It used to run tracked and to test the list for emptiness: the loaders read
+    // their own loading flag and page number, so every finished request re-ran the effect, and
+    // while the list stayed empty (zero rows, or a failed request) each re-run sent another
+    // request, without end (ADM-2).
     effect(() => {
       const tab = this.defaultSlaTab();
-      const open = this.showSlaDetails();
-      if (open) {
-        if (tab === 'emails') {
-          if (this.breachedEmails().length === 0) {
-            this.emailPage.set(1);
-            void this.loadMoreEmails();
-          }
-        } else {
-          if (this.breachedTasks().length === 0) {
-            this.taskPage.set(1);
-            void this.loadMoreTasks();
-          }
-        }
-      }
+      if (!this.showSlaDetails()) return;
+      untracked(() => this.loadFirstPageOnce(tab));
     });
 
     // Poll while a snapshot refresh is pending (queued on load or by the Refresh control) and stop
@@ -413,23 +419,22 @@ export class Summary implements OnInit {
     this.unassignedEmailSlaBreaches.set(stats.unassignedEmailSlaBreaches || 0);
     this.unassignedTaskSlaBreaches.set(stats.unassignedTaskSlaBreaches || 0);
 
-    // Reset breached lists (loaded on demand when the drill-down opens)
-    if (this.showSlaDetails()) {
-      if (this.defaultSlaTab() === 'emails') {
-        this.breachedEmails.set([]);
-        this.emailPage.set(1);
-      } else {
-        this.breachedTasks.set([]);
-        this.taskPage.set(1);
-      }
-    } else {
-      this.breachedEmails.set([]);
-      this.emailPage.set(1);
-      this.hasMoreEmails.set(false);
+    // Fresh stats make both breached lists out of date: empty them and forget that their first
+    // pages were requested. An open drill-down reloads the tab it is showing now; the other tab
+    // reloads when it is next opened. This call is the reload — the opening effect no longer
+    // watches the lists, so emptying them does not start a request by itself.
+    this.breachedEmails.set([]);
+    this.emailPage.set(1);
+    this.hasMoreEmails.set(false);
+    this.firstPageRequested.emails = false;
 
-      this.breachedTasks.set([]);
-      this.taskPage.set(1);
-      this.hasMoreTasks.set(false);
+    this.breachedTasks.set([]);
+    this.taskPage.set(1);
+    this.hasMoreTasks.set(false);
+    this.firstPageRequested.tasks = false;
+
+    if (this.showSlaDetails()) {
+      this.loadFirstPageOnce(this.defaultSlaTab());
     }
 
     this.emailSlaHours.set(stats.emailSlaHours ?? 24);
@@ -608,6 +613,22 @@ export class Summary implements OnInit {
     }
   }
 
+  /**
+   * Requests the first page of one drill-down list unless it has already been requested since
+   * the last reset of `firstPageRequested`. Called when a tab is opened and after fresh stats.
+   */
+  private loadFirstPageOnce(tab: SlaTab): void {
+    if (this.firstPageRequested[tab]) return;
+    this.firstPageRequested[tab] = true;
+    if (tab === 'emails') {
+      this.emailPage.set(1);
+      void this.loadMoreEmails();
+    } else {
+      this.taskPage.set(1);
+      void this.loadMoreTasks();
+    }
+  }
+
   protected async loadMoreEmails() {
     if (this.isLoadingEmails()) return;
     this.isLoadingEmails.set(true);
@@ -621,6 +642,9 @@ export class Summary implements OnInit {
       this.hasMoreEmails.set(res.hasMore);
       this.emailPage.update((p) => p + 1);
     } catch {
+      // The first page is still missing: let the next opening of the tab request it again.
+      // Nothing re-requests it automatically. A failed later page keeps its "Load More" button.
+      if (this.emailPage() === 1) this.firstPageRequested.emails = false;
       this.alertSvc.showError('Failed to load breached emails');
     } finally {
       this.isLoadingEmails.set(false);
@@ -640,6 +664,8 @@ export class Summary implements OnInit {
       this.hasMoreTasks.set(res.hasMore);
       this.taskPage.update((p) => p + 1);
     } catch {
+      // Same rule as the emails list: only the next opening of the tab retries a failed first page.
+      if (this.taskPage() === 1) this.firstPageRequested.tasks = false;
       this.alertSvc.showError('Failed to load breached tasks');
     } finally {
       this.isLoadingTasks.set(false);
