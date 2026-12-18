@@ -67,6 +67,38 @@ export function fingerprintFull(input: {
   return parts.join(' ');
 }
 
+/**
+ * The household address fields the geocoder sends to Google, in the order it sends them.
+ *
+ * `apt` is deliberately absent: Google places a building, not a unit, so every unit in one building
+ * is the same request. The cache key below is built from this same list, so units that send Google
+ * an identical string share one cache entry and one paid request. (`fingerprintFull` includes `apt`
+ * on purpose — duplicate-household detection needs units kept apart — so it must not be the cache
+ * key.) A unit written into `street2` is sent to Google and so stays part of the key.
+ */
+export const GEOCODE_REQUEST_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'] as const;
+
+type GeocodeRequestInput = Partial<Record<(typeof GEOCODE_REQUEST_FIELDS)[number], string | null>>;
+
+/** The exact address string sent to Google for a household. */
+export function geocodeRequestString(input: GeocodeRequestInput): string {
+  return GEOCODE_REQUEST_FIELDS.map((field) => input[field])
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * The `geocode_cache` key for a household: a normalised fingerprint of exactly the fields in
+ * `GEOCODE_REQUEST_FIELDS`. For an address with no `apt` this equals `fingerprintFull`, so cache
+ * entries written under the earlier key keep answering; entries written for an address with an
+ * `apt` are simply no longer looked up.
+ */
+export function fingerprintGeocodeRequest(input: GeocodeRequestInput): string | null {
+  const parts = GEOCODE_REQUEST_FIELDS.map((field) => norm(input[field])).filter(Boolean);
+  if (!parts.length) return null;
+  return parts.join(' ');
+}
+
 export function isBlankAddress(input: {
   home_phone?: string | null;
   street_num?: string | null;

@@ -33,8 +33,10 @@ type Db = Kysely<Models> | Transaction<Models>;
  * lookup for a specific street address is already answered discloses that another workspace holds
  * that address. One first lookup per tenant is the right price for not making that trade.
  *
- * The key is the same normalised fingerprint the household row carries in
- * `households.address_fp_full`, so the same address written two ways hits the same entry.
+ * The key is `fingerprintGeocodeRequest` (address-normalize.ts): a normalised fingerprint of exactly
+ * the fields sent to Google, so the same address written two ways hits the same entry, and the units
+ * of one building — which differ only in `apt`, which is never sent — share one entry. It is NOT
+ * `households.address_fp_full`, which includes `apt` because duplicate detection needs it.
  */
 
 /** What a cache entry says about an address. */

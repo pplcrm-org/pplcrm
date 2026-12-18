@@ -2,7 +2,12 @@ import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
-import { fingerprintFull, isBlankAddress, isIncompleteAddress } from '../address-normalize';
+import {
+  fingerprintGeocodeRequest,
+  geocodeRequestString,
+  isBlankAddress,
+  isIncompleteAddress,
+} from '../address-normalize';
 import { applyHouseholdMatches, matchHouseholdBoundaries } from './boundary-match';
 import { geocodeAddressCached } from './geocode-cache';
 
@@ -45,10 +50,10 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
   //    same address up before — including when the previous answer was "no such address", so a bad
   //    row in a repeatedly re-imported file is paid for once and never again. ZERO_RESULTS ⇒ null ⇒
   //    mark failed; transient errors re-throw so the worker retries with backoff.
-  const addressStr = [hh.street_num, hh.street1, hh.street2, hh.city, hh.state, hh.zip, hh.country]
-    .filter(Boolean)
-    .join(', ');
-  const addressFp = hh.address_fp_full ?? fingerprintFull(hh);
+  //    The cache key is built from exactly the fields in the request, so the units of one building
+  //    (which differ only in `apt`, never sent) share one entry and one paid request.
+  const addressStr = geocodeRequestString(hh);
+  const addressFp = fingerprintGeocodeRequest(hh);
 
   let geocoded: Awaited<ReturnType<typeof geocodeAddressCached>>;
   try {
