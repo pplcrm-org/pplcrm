@@ -21,6 +21,22 @@ import { handleNotifyDonorPledgeCancelled, handleSendDonorPortalLink } from './d
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
+/**
+ * Values a person might type into a name, and what the `html` tagged template (lib/html-escape)
+ * turns each into. The first two carry markup; the last two are ordinary names. An apostrophe
+ * becomes `&#39;`, the HTML character reference for an apostrophe, so the name still reads
+ * "O'Brien" when the email is displayed.
+ */
+const TYPED_VALUES = [
+  { typed: '<img src=x onerror=alert(1)>', escaped: '&lt;img src=x onerror=alert(1)&gt;' },
+  { typed: 'Ann & "Bob" <b>', escaped: 'Ann &amp; &quot;Bob&quot; &lt;b&gt;' },
+  { typed: "O'Brien", escaped: 'O&#39;Brien' },
+  { typed: 'Jean-Luc', escaped: 'Jean-Luc' },
+] as const;
+
+/** The opening tags in TYPED_VALUES. None of them may appear in an email's HTML. */
+const TYPED_TAGS = ['<img', '<b>'] as const;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = (BaseRepository as any)._db;
 
@@ -125,6 +141,13 @@ describe('donor-portal job handlers', () => {
   const linkRowsFor = async (): Promise<Array<{ person_id: unknown }>> =>
     db.selectFrom('donor_portal_links').select('person_id').where('tenant_id', '=', seed.tenantId).execute();
 
+  /** The one message a handler passed to the mail service, with its HTML as the string that is sent. */
+  const sentMail = (): { subject: string; text: string; html: string } => {
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const options = sendMail.mock.calls[0]?.[0];
+    return { subject: options?.subject ?? '', text: options?.text ?? '', html: String(options?.html ?? '') };
+  };
+
   beforeEach(async () => {
     vi.restoreAllMocks();
     sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
@@ -203,6 +226,48 @@ describe('donor-portal job handlers', () => {
       expect(String(links[0].person_id)).toBe(donorId);
       expect(sendMail).toHaveBeenCalledTimes(1);
     });
+
+    /**
+     * PUB-3 (REVIEW10.md): the person's first name and the organization's name were placed into
+     * the HTML of this email exactly as typed. Anyone can request this email for an address, and a
+     * first name can come from a public form, so the recipient could be sent markup chosen by
+     * somebody else in an email that pplCRM signs.
+     */
+    describe.each(TYPED_VALUES)('with the typed value $typed', ({ typed, escaped }) => {
+      it('escapes the first name and the organization name in the HTML body, and nowhere else', async () => {
+        const email = `typed-${rand()}@example.com`;
+        await addPerson({ first_name: typed, email });
+        // No organization.name setting is saved, so the email uses the workspace's own name.
+        await db
+          .updateTable('tenants')
+          .set({ name: `Friends of ${typed}` })
+          .where('id', '=', seed.tenantId)
+          .execute();
+
+        await handleSendDonorPortalLink({ type: 'send-donor-portal-link', tenant_id: seed.tenantId, email }, db);
+
+        const mail = sentMail();
+        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`giving page for Friends of ${escaped} —`);
+        for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
+
+        expect(mail.text).toContain(`Hi ${typed},\n`);
+        expect(mail.text).toContain(`giving page for Friends of ${typed} —`);
+        expect(mail.subject).toBe(`Your giving page for Friends of ${typed}`);
+      });
+    });
+
+    it('puts the same link in the button as in the text body', async () => {
+      const email = `link-${rand()}@example.com`;
+      await addPerson({ first_name: 'Ann & "Bob" <b>', email });
+
+      await handleSendDonorPortalLink({ type: 'send-donor-portal-link', tenant_id: seed.tenantId, email }, db);
+
+      const mail = sentMail();
+      const url = mail.text.match(/\S+\/g\/\S+/)?.[0];
+      expect(url).toBeTruthy();
+      expect(mail.html).toContain(`<a href="${url}" class="btn">Open your giving page</a>`);
+    });
   });
 
   describe('handleNotifyDonorPledgeCancelled', () => {
@@ -246,6 +311,45 @@ describe('donor-portal job handlers', () => {
       expect(message['to']).toBe(`admin-${seed.userId}@example.com`);
       expect(String(message['text'])).toContain('Dana Donor');
       expect(String(message['text'])).toContain('$25/month');
+    });
+
+    /**
+     * PUB-3 (REVIEW10.md): the donor's name was placed into the HTML of this email exactly as
+     * typed, and a donor types their own name on the public donation form. Every admin and owner
+     * receives this email.
+     */
+    describe.each(TYPED_VALUES)('with the typed value $typed', ({ typed, escaped }) => {
+      it("escapes the donor's name and the admin's first name in the HTML body, and nowhere else", async () => {
+        await db
+          .updateTable('authusers')
+          .set({ first_name: typed })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', seed.userId)
+          .execute();
+        const personId = await addPerson({ first_name: typed, last_name: 'Donor' });
+        const pledgeId = await addPledge(personId);
+
+        await handleNotifyDonorPledgeCancelled(
+          { type: 'notify-donor-pledge-cancelled', tenant_id: seed.tenantId, pledge_id: pledgeId, source: 'portal' },
+          db,
+        );
+
+        const summary = 'Donor cancelled their $25/month gift from their giving portal.';
+        const mail = sentMail();
+        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`<p>${escaped} ${summary}</p>`);
+        for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
+
+        expect(mail.text).toContain(`Hi ${typed},\n\n${typed} ${summary}\n`);
+        expect(mail.subject).toBe('A donor cancelled their monthly pledge');
+        // The bell message is stored as plain text too, with the name as typed.
+        const bells = await db
+          .selectFrom('notifications')
+          .select('message')
+          .where('tenant_id', '=', seed.tenantId)
+          .execute();
+        expect(bells.map((bell: { message: unknown }) => bell.message)).toEqual([`${typed} ${summary}`]);
+      });
     });
 
     it('sends neither half to an admin who turned both preferences off', async () => {

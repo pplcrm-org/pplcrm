@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { env } from '../../../../env';
 import { TransactionalEmailService, type SendMailOptions } from '../../mail/transactional-mail.service';
 import { TransactionalSendBlockedError } from '../../mail/transactional-send-guard';
 import { useTestTransaction } from '../../test-utils/db-test-isolation';
@@ -15,6 +16,22 @@ import {
 } from './notifications.handlers';
 
 const rand = () => String(Math.floor(Math.random() * 100000000) + 1000000);
+
+/**
+ * Values a person might type into a name, and what the `html` tagged template (lib/html-escape)
+ * turns each into. The first two carry markup; the last two are ordinary names. An apostrophe
+ * becomes `&#39;`, the HTML character reference for an apostrophe, so the name still reads
+ * "O'Brien" when the email is displayed.
+ */
+const TYPED_VALUES = [
+  { typed: '<img src=x onerror=alert(1)>', escaped: '&lt;img src=x onerror=alert(1)&gt;' },
+  { typed: 'Ann & "Bob" <b>', escaped: 'Ann &amp; &quot;Bob&quot; &lt;b&gt;' },
+  { typed: "O'Brien", escaped: 'O&#39;Brien' },
+  { typed: 'Jean-Luc', escaped: 'Jean-Luc' },
+] as const;
+
+/** The opening tags in TYPED_VALUES. None of them may appear in an email's HTML. */
+const TYPED_TAGS = ['<img', '<b>'] as const;
 
 /**
  * A public form submission produces two emails: a confirmation to the member of the public who
@@ -544,12 +561,12 @@ describe('event times printed in emails', () => {
    * is in. Printing it in Toronto time would say 9 March.
    */
   describe('the tasks-due email', () => {
-    const dueTaskMail = async (dueAt: Date): Promise<Rendered> => {
+    const dueTaskMail = async (dueAt: Date, taskName = 'Call the venue'): Promise<Rendered> => {
       await ctx.trx
         .insertInto('tasks')
         .values({
           tenant_id: tenantId,
-          name: 'Call the venue',
+          name: taskName,
           status: 'todo',
           assigned_to: ownerId,
           due_at: dueAt,
@@ -590,6 +607,49 @@ describe('event times printed in emails', () => {
       const mail = await dueTaskMail(new Date('2026-03-10'));
 
       expect(mail.text).toContain('- Call the venue (due: Tue, Mar 10, 2026)\n');
+    });
+
+    /**
+     * PUB-3 (REVIEW10.md): the HTML of this email was built by joining strings, so a task name or
+     * a first name was placed into it exactly as typed. A task is usually named by one user and
+     * assigned to another, so one user could put a link or an image of their choosing into an
+     * email that pplCRM signs and sends to a colleague.
+     *
+     * The HTML body now escapes both values. The text body is plain text and keeps them as typed;
+     * the subject carries only a count.
+     */
+    describe.each(TYPED_VALUES)('with the typed value $typed', ({ typed, escaped }) => {
+      it('escapes the task name and the first name in the HTML body, and nowhere else', async () => {
+        await ctx.trx
+          .updateTable('authusers')
+          .set({ first_name: typed })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', ownerId)
+          .execute();
+
+        const mail = await dueTaskMail(new Date('2025-03-10'), `Call ${typed}`);
+
+        expect(mail.html).toContain(`<p>Hi ${escaped},</p>`);
+        expect(mail.html).toContain(`<strong>Call ${escaped}</strong> (due: Mon, Mar 10, 2025):`);
+        for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
+
+        expect(mail.text).toContain(`Hi ${typed},\n`);
+        expect(mail.text).toContain(`- Call ${typed} (due: Mon, Mar 10, 2025)\n`);
+        expect(mail.subject).toBe('You have 1 task due or overdue');
+      });
+    });
+
+    it('still links each task to its own page', async () => {
+      const mail = await dueTaskMail(new Date('2025-03-10'), 'Ann & "Bob" <b>');
+      const task = await ctx.trx
+        .selectFrom('tasks')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+
+      const taskUrl = `${env.appUrl}/tasks/${task.id}`;
+      expect(mail.html).toContain(`<a href="${taskUrl}">View task</a>`);
+      expect(mail.text).toContain(`Link: ${taskUrl}\n`);
     });
   });
 });

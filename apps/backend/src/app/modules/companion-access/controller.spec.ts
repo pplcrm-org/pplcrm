@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IAuthKeyPayload } from '@common';
 
+import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import { generateTurfToken } from '../canvassing/repositories/turf-assignments.repo';
 import { CompanionAccessController } from './controller';
@@ -10,6 +11,24 @@ import { CompanionAccessController } from './controller';
 type Db = typeof BaseRepository.dbInstance;
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+
+/**
+ * First names a person might type on the QR join form, and what the `html` tagged template
+ * (lib/html-escape) turns each into. The first two carry markup; the last two are ordinary names.
+ * An apostrophe becomes `&#39;`, the HTML character reference for an apostrophe, so the name still
+ * reads "O'Brien" when the email is displayed.
+ *
+ * Each has its own address because the join form allows five requests per address per 15 minutes.
+ */
+const TYPED_NAMES = [
+  { typed: '<img src=x onerror=alert(1)>', escaped: '&lt;img src=x onerror=alert(1)&gt;', ip: '198.51.100.1' },
+  { typed: 'Ann & "Bob" <b>', escaped: 'Ann &amp; &quot;Bob&quot; &lt;b&gt;', ip: '198.51.100.2' },
+  { typed: "O'Brien", escaped: 'O&#39;Brien', ip: '198.51.100.3' },
+  { typed: 'Jean-Luc', escaped: 'Jean-Luc', ip: '198.51.100.4' },
+] as const;
+
+/** The opening tags in TYPED_NAMES. None of them may appear in an email's HTML. */
+const TYPED_TAGS = ['<img', '<b>'] as const;
 
 interface Seed {
   tenantId: string;
@@ -479,6 +498,53 @@ describe('CompanionAccessController', () => {
 
     // One message for three very different causes — otherwise this is an oracle.
     expect(new Set(messages).size).toBe(1);
+  });
+
+  /**
+   * PUB-3 (REVIEW10.md): the first name typed on the QR join form, by a person with no account,
+   * was placed exactly as typed into the HTML of the "waiting for approval" email that every
+   * admin and owner receives. The form accepts any 100 characters, so a stranger could put a link
+   * or an image of their choosing into an email that pplCRM signs.
+   *
+   * The HTML body now escapes the name. The subject and the text body are plain text and keep it
+   * as typed.
+   */
+  describe.each(TYPED_NAMES)('when a QR joiner types the first name $typed', ({ typed, escaped, ip }) => {
+    it('escapes it in the HTML of the email to the admin, and nowhere else', async () => {
+      await givePlaceholderHousehold();
+      const code = await makeJoinCode();
+      const started = await controller.joinStart(
+        { code, first_name: typed, email: `joiner-${rand()}@example.com` },
+        ip,
+      );
+      const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
+      await controller.verifyConfirm('join', started.claim, verifyCode, null);
+
+      const rows = await db
+        .selectFrom('background_jobs')
+        .select(['payload'])
+        .where('tenant_id', '=', s.tenantId)
+        .orderBy('id', 'asc')
+        .execute();
+      const toAdmin = rows
+        .map((row) => (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload))
+        .filter((p) => p?.type === 'send-transactional-email' && p?.to === `t-${s.adminId}@example.com`);
+      expect(toAdmin).toHaveLength(1);
+      const mail = {
+        subject: String(toAdmin[0].subject),
+        text: String(toAdmin[0].text),
+        html: String(toAdmin[0].html),
+      };
+
+      const sentence = 'verified their contact and is waiting for approval to use their volunteer link.';
+      const approveUrl = `${env.appUrl}/volunteer-access`;
+      expect(mail.html).toContain(`<p>${escaped} ${sentence}</p>`);
+      expect(mail.html).toContain(`<a class="btn" href="${approveUrl}">Review in pplCRM</a>`);
+      for (const tag of TYPED_TAGS) expect(mail.html).not.toContain(tag);
+
+      expect(mail.text).toBe(`${typed} ${sentence} Approve them at ${approveUrl}`);
+      expect(mail.subject).toBe(`${typed} is waiting for companion app approval`);
+    });
   });
 
   it('verifies a QR joiner through the claim and places them on the turf once approved', async () => {

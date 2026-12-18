@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
+import { html } from '../../html-escape';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
 import { notificationEnabled } from '../../profile-preferences';
 import { publicOrgName } from '../../public-tenant';
@@ -65,10 +66,14 @@ export async function handleSendDonorPortalLink(
     to: email,
     subject: `Your giving page for ${orgName}`,
     text: `Hi ${person.first_name || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}\n\nIf you didn't ask for this link, you can ignore this email.`,
-    html: `<p>Hi ${person.first_name || 'there'},</p>
-<p>Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:</p>
-<div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>
-<p>If you didn't ask for this link, you can ignore this email.</p>`,
+    // The first name and the organization name are typed by people (a donor on a public form, a
+    // workspace admin in settings): `html` escapes them. The subject and text body are plain text.
+    html: html`<p>Hi ${person.first_name || 'there'},</p>
+      <p>
+        Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
+      </p>
+      <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>
+      <p>If you didn't ask for this link, you can ignore this email.</p>`,
     tenant_id: job.tenant_id,
     audience: 'contact',
   });
@@ -133,10 +138,12 @@ export async function handleNotifyDonorPledgeCancelled(
           notificationSettingsLink: true,
           tenant_id: job.tenant_id,
           text: `Hi ${admin.first_name || 'there'},\n\n${summary}\n\nSee your pledges under Donations → Pledges: ${env.appUrl}/donations/pledges`,
-          html: `<h2>Monthly pledge cancelled</h2>
-<p>Hi ${admin.first_name || 'there'},</p>
-<p>${summary}</p>
-<div class="btn-container"><a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a></div>`,
+          // `summary` carries the donor's name as the donor typed it on the public donation
+          // form: `html` escapes it here. The text body and the bell use it as plain text.
+          html: html`<h2>Monthly pledge cancelled</h2>
+            <p>Hi ${admin.first_name || 'there'},</p>
+            <p>${summary}</p>
+            <div class="btn-container"><a href="${env.appUrl}/donations/pledges" class="btn">Review pledges</a></div>`,
         });
       }
     } catch (err) {

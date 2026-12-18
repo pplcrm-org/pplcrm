@@ -35,6 +35,7 @@ import { insertPersonWithPublicId } from '../../lib/person-public-id';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
 import { checkRateLimit } from '../../lib/rate-limiter';
+import { html } from '../../lib/html-escape';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { SmsService } from '../../lib/sms/sms.service';
 import { maskEmail, maskPhone, normalizeE164 } from '../../lib/sms/phone';
@@ -1312,7 +1313,12 @@ export class CompanionAccessController {
           subject: `${volunteerName} is waiting for companion app approval`,
           audience: 'staff',
           text: `${volunteerName} verified their contact and is waiting for approval to use their volunteer link. Approve them at ${approveUrl}`,
-          html: `<h2>Volunteer waiting for approval</h2><p>${volunteerName} verified their contact and is waiting for approval to use their volunteer link.</p><div class="btn-container"><a class="btn" href="${approveUrl}">Review in pplCRM</a></div>`,
+          // The name can be whatever an anonymous person typed on the QR join form, and this
+          // goes to every admin over the platform's signed domain: `html` escapes it. The
+          // subject and the text body are plain text, so they carry the name as typed.
+          html: html`<h2>Volunteer waiting for approval</h2>
+            <p>${volunteerName} verified their contact and is waiting for approval to use their volunteer link.</p>
+            <div class="btn-container"><a class="btn" href="${approveUrl}">Review in pplCRM</a></div>`,
           tenant_id: link.tenant_id,
         },
         trx,

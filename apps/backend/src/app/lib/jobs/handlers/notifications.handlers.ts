@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { env } from '../../../../env';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
-import { html, joinHtml, trustedHtml } from '../../html-escape';
+import { html, joinHtml, trustedHtml, type TrustedHtml } from '../../html-escape';
 import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone } from '../../local-time';
 import { NotificationsRepo } from '../../../modules/notifications/repositories/notifications.repo';
 import { notificationEnabled } from '../../profile-preferences';
@@ -719,15 +719,28 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
 
       if (optedIn && userEmail) {
         let textContent = `Hi ${firstName || 'there'},\n\nHere are your active tasks needing attention today:\n\n`;
-        let htmlContent = `<h2>Tasks due today</h2><p>Hi ${firstName || 'there'},</p><p>Here are your active tasks needing attention today:</p><div class="panel"><ul>`;
+        // A task name is typed by whoever created the task, who is often not the person it is
+        // assigned to, and the first name is typed too: `html` escapes both. The text body is
+        // plain text, so it carries them as typed.
+        const taskItemsHtml: TrustedHtml[] = [];
 
         for (const t of tasks) {
           const dueDateStr = t.due_at ? formatZonedDate(new Date(t.due_at), TASK_DUE_DATE_ZONE) : 'No due date';
-          textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${env.appUrl}/tasks/${t.task_id}\n\n`;
-          htmlContent += `<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${env.appUrl}/tasks/${t.task_id}">View task</a></li>`;
+          const taskUrl = `${env.appUrl}/tasks/${t.task_id}`;
+          textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${taskUrl}\n\n`;
+          taskItemsHtml.push(
+            html`<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${taskUrl}">View task</a></li>`,
+          );
         }
 
-        htmlContent += `</ul></div>`;
+        const htmlContent = html`<h2>Tasks due today</h2>
+          <p>Hi ${firstName || 'there'},</p>
+          <p>Here are your active tasks needing attention today:</p>
+          <div class="panel">
+            <ul>
+              ${taskItemsHtml}
+            </ul>
+          </div>`;
 
         // Classified and attributed: this is a notice to one of the workspace's own users, and
         // the tenant_id is what lets a bounce or complaint be traced back to a workspace at all.
