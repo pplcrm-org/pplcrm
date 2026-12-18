@@ -18,6 +18,7 @@ import {
   ELECTORAL_AREA_FIELD,
   RULE_FIELD_LABELS,
   ruleFieldLabel,
+  ruleNegativeOpLabel,
   ruleOpUsesSetWording,
 } from './list-rule-fields';
 
@@ -88,6 +89,21 @@ describe('the saved definition sentence', () => {
   it('says "is not set" for an absent boundary', () => {
     const sentence = describeListDefinition(definitionWith(ELECTORAL_AREA_FIELD, 'isEmpty', ''), 'Ward');
     expect(sentence).toBe('Ward is not set');
+  });
+
+  it.each([
+    ['support_level', 'neq', 'strong', "Support level is set, but not 'Strong'"],
+    ['senior', 'neq', 'true', "Senior (65+) is set, but not 'Yes — 65 or older'"],
+    [ELECTORAL_AREA_FIELD, 'notEquals', 'Ward 4', "Ward is set, but not 'Ward 4'"],
+    [ANY_ELECTORAL_AREA_FIELD, 'notContains', 'Ward 4', "Any electoral boundary is set, without 'Ward 4'"],
+    ['company_name', 'notEquals', 'Acme', "Company is set, but not 'Acme'"],
+    ['tags', 'neq', 'donor', "Tags has one that’s not 'donor'"],
+    ['issues', 'notContains', 'tax', "Issues has one without 'tax'"],
+    ['do_not_contact', 'neq', 'true', "Do not contact is not 'Yes — do not contact'"],
+    ['city', 'notEquals', 'Ottawa', "City is set, but not 'Ottawa'"],
+    ['email', 'notContains', 'gmail', "Email is set, without 'gmail'"],
+  ])('words a negative rule on %s (%s) by what it matches', (field, op, value, sentence) => {
+    expect(describeListDefinition(definitionWith(field, op, value), 'Ward')).toBe(sentence);
   });
 });
 
@@ -226,6 +242,81 @@ describe('rule-builder field parity with the backend columnMapping', () => {
     const mapped = new Set(HOUSEHOLDS_COLUMN_MAPPING_KEYS);
     const unmapped = names.filter((name) => !mapped.has(name));
     expect(unmapped).toEqual([]);
+  });
+
+  it('words every negative operator by what it does with people who have no value', () => {
+    const negativeLabels = (object: 'people' | 'households') => {
+      const component = TestBed.createComponent(ListForm).componentInstance as any;
+      component.payload.update((p: Record<string, unknown>) => ({ ...p, object }));
+      const labels: Record<string, string[]> = {};
+      for (const field of component.listFields()) {
+        const negative = field.operators.filter((op: { value: string }) =>
+          ['neq', 'notEquals', 'notContains'].includes(op.value),
+        );
+        if (negative.length) labels[field.name] = negative.map((op: { label: string }) => op.label);
+      }
+      return labels;
+    };
+    const tag = ['has one that’s not', 'has one without', 'has one not equal to'];
+    const choice = ['is set, but not'];
+    const yesNo = ['is not'];
+    const text = ['is set, without', 'is set, but not'];
+    const electoral = {
+      [ELECTORAL_AREA_FIELD]: ['is set, but not', 'is set, without'],
+      [ANY_ELECTORAL_AREA_FIELD]: ['is set, without'],
+    };
+
+    expect(negativeLabels('people')).toEqual({
+      tags: tag,
+      issues: tag,
+      volunteer_status: choice,
+      subscription_status: choice,
+      staff_status: choice,
+      support_level: choice,
+      voting_status: choice,
+      do_not_contact: yesNo,
+      senior: choice,
+      deceased: yesNo,
+      has_active_pledge: yesNo,
+      first_name: text,
+      last_name: text,
+      email: text,
+      mobile: text,
+      company_name: text,
+      ...electoral,
+      city: text,
+      state: text,
+      street1: text,
+      street_num: text,
+      zip: text,
+      country: text,
+      notes: text,
+    });
+    expect(negativeLabels('households')).toEqual({
+      tags: tag,
+      issues: tag,
+      ...electoral,
+      city: text,
+      state: text,
+      street1: text,
+      street2: text,
+      street_num: text,
+      zip: text,
+      country: text,
+      home_phone: text,
+    });
+  });
+
+  it('keeps the plain words for operators that are not negative', () => {
+    expect(ruleNegativeOpLabel('support_level', 'eq')).toBeNull();
+    expect(ruleNegativeOpLabel('tags', 'isEmpty')).toBeNull();
+  });
+
+  it('explains the missing values under the builder, in the words of the list type', () => {
+    const component = TestBed.createComponent(ListForm).componentInstance as any;
+    expect(component.noValueNote()).toContain('leave out people with no value');
+    component.payload.update((p: Record<string, unknown>) => ({ ...p, object: 'households' }));
+    expect(component.noValueNote()).toContain('leave out households with no value');
   });
 
   it('no rule field is offered twice', () => {

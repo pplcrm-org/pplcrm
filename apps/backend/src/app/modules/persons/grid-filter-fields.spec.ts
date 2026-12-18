@@ -346,8 +346,18 @@ describe('every filter the People and Households pages offer', () => {
     expect(rows.map((row) => row['id'])).toEqual([personIds[2]]);
   });
 
-  it('a stored smart-list rule still leaves people whose value is NULL out of "is not"', async () => {
-    const rules = [{ field: 'city', op: 'notEquals', value: 'Ottawa' }];
-    expect(await matching('persons', { advancedFilterModel: { conjunction: 'AND', rules } })).toEqual([1, 3]);
+  // The third record has NULL in these columns and the fourth an empty string.
+  it.each([
+    ['persons', 'city', 'notEquals', 'Ottawa'],
+    ['persons', 'city', 'neq', 'Ottawa'],
+    ['persons', 'email', 'notContains', 'ada@'],
+    ['persons', 'notes', 'notContains', 'fair'],
+    ['persons', 'street_num', 'notEquals', '12'],
+    ['persons', 'street_num', 'notContains', '12'],
+    ['households', 'city', 'notEquals', 'Ottawa'],
+    ['households', 'street_num', 'notEquals', '12'],
+  ] as const)('a smart-list rule leaves out %s with no value: %s %s', async (table, field, op, value) => {
+    const rules = [{ field, op, value }];
+    expect(await matching(table, { advancedFilterModel: { conjunction: 'AND', rules } })).toEqual([1]);
   });
 });

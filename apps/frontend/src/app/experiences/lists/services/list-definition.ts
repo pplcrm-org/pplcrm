@@ -1,5 +1,5 @@
 import type { QueryBuilderGroupNode, QueryBuilderNode } from '../../../../../../../libs/common/src';
-import { ruleFieldLabel, ruleOpUsesSetWording, ruleValueLabel } from './list-rule-fields';
+import { ruleFieldLabel, ruleNegativeOpLabel, ruleOpUsesSetWording, ruleValueLabel } from './list-rule-fields';
 
 /**
  * Render a list's stored rule `definition` as the human "DEFINITION" sentence
@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function opLabel(field: string, op: string): string {
   if (ruleOpUsesSetWording(field) && CHOICE_OP_LABELS[op]) return CHOICE_OP_LABELS[op];
-  return OP_LABELS[op] ?? op;
+  return ruleNegativeOpLabel(field, op) ?? OP_LABELS[op] ?? op;
 }
 
 function describeNode(node: QueryBuilderNode, seatLabel: string | null): string {

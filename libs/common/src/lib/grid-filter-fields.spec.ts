@@ -75,6 +75,11 @@ describe('isOfferedGridFilter', () => {
     expect(offered(COMPANY_FILTER_FIELDS, 'persons_count', 'gt', 'many')).toBe(false);
   });
 
+  it('accepts a payment method only as one of the stored values', () => {
+    expect(offered(DONATION_FILTER_FIELDS, 'method', 'equals', 'bank_transfer')).toBe(true);
+    expect(offered(DONATION_FILTER_FIELDS, 'method', 'contains', 'bank')).toBe(false);
+  });
+
   it('accepts a receipt status only as one of the states the column shows', () => {
     expect(offered(DONATION_FILTER_FIELDS, 'receipt_status', 'notEquals', 'none')).toBe(true);
     expect(offered(DONATION_FILTER_FIELDS, 'receipt_status', 'equals', 'sent')).toBe(false);

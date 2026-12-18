@@ -131,6 +131,23 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
           },
         ],
       },
+      { kind: 'h2', id: 'no-value', text: 'Rules that say “not”, and records with no value' },
+      {
+        kind: 'p',
+        text: 'A rule that asks for something different has to decide what to do with people or households that have nothing recorded. The wording in the query builder tells you:',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Is set, but not** and **is set, without** leave out records with no value. You see these on status fields, names, email, phone, address, notes, company, and the electoral areas. “Support level is set, but not Strong” does not include people whose support level is unknown, and “City is set, but not Ottawa” does not include people with no city.',
+          '**Has one that’s not**, **has one without** and **has one not equal to** appear on tags and issues. They match records with at least one other tag or issue, even if the record also has the one you name. Records with no tags or issues are left out. These rules cannot find everyone who lacks a particular tag.',
+          '**Is not** appears on the yes/no questions: do not contact, deceased, and recurring pledge. Everyone has an answer to these, so nobody is left out for a missing one.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'To include every record with no value, press **Group**, set that group to **OR (Any)**, and put two rules in it: “City is set, but not Ottawa” and “City is empty”. On status fields and areas, the second rule is “is not set”.',
+      },
       { kind: 'h2', id: 'table', text: 'Read the Lists table' },
       {
         kind: 'list',

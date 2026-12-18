@@ -748,6 +748,12 @@ export class BaseRepository<T extends keyof Models> {
     // Allow users to type * as a wildcard; normalize to SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
     const normalized = String(val ?? '').replace(/\*/g, '%');
+    // "Is set, but not" and "is set, without" leave out records with no value, whether that is NULL
+    // (NOT ILIKE never matches it) or the empty string a form saves for a box left blank.
+    const setButNot = (unwanted: string) =>
+      isCast
+        ? sql`(${sql.raw(column)} NOT ILIKE ${unwanted} AND ${sql.raw(column)} != '')` // parentheses: see applyCastColumnFilter
+        : eb.and([eb(column, 'not ilike', unwanted), eb(column, '!=', '')]);
 
     const pattern = op || 'contains';
     switch (pattern) {
@@ -758,11 +764,9 @@ export class BaseRepository<T extends keyof Models> {
       case 'endsWith':
         return isCast ? sql`${sql.raw(column)} ILIKE ${'%' + normalized}` : eb(column, 'ilike', `%${normalized}`);
       case 'notContains':
-        return isCast
-          ? sql`${sql.raw(column)} NOT ILIKE ${'%' + normalized + '%'}`
-          : eb(column, 'not ilike', `%${normalized}%`);
+        return setButNot(`%${normalized}%`);
       case 'notEquals':
-        return isCast ? sql`${sql.raw(column)} NOT ILIKE ${normalized}` : eb(column, 'not ilike', normalized);
+        return setButNot(normalized);
       case 'isEmpty':
       case 'empty':
         return isCast

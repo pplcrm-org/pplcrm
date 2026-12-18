@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { DONATION_RECEIPT_STATES, GRID_FILTER_OPERATORS } from '../../../../../../../libs/common/src';
+import {
+  DONATION_FILTER_FIELDS,
+  DONATION_RECEIPT_STATES,
+  GRID_FILTER_OPERATORS,
+} from '../../../../../../../libs/common/src';
 import { BaseRepository } from '../../../lib/base.repo';
 import { DonationsRepo } from './donations.repo';
 
@@ -160,6 +164,30 @@ describe('the receipt status of a gift', () => {
     const unsent = [...gifts.values()].filter((state) => state === 'none').length;
     expect((await list({ filterModel: oneTime })).count).toBe(unsent);
     expect((await list({ filterModel: { ...oneTime, method: { op: 'equals', value: 'card' } } })).count).toBe(0);
+  });
+
+  it.each([
+    ['equals', '50', true],
+    ['equals', '50.00', true],
+    ['equals', '$50', true],
+    ['equals', '5', false],
+    ['equals', '5000', false],
+    ['equals', 'fifty', false],
+    ['notEquals', '50', false],
+    ['notEquals', '51', true],
+    ['startsWith', '5', true],
+    ['contains', '0.0', true],
+  ])('finds a gift of $50.00 by its amount: %s %s', async (op, value, found) => {
+    expect((await list({ filterModel: { amount: { op, value } } })).count).toBe(found ? gifts.size : 0);
+  });
+
+  it('filters by every payment method the menu offers', async () => {
+    const counts: Record<string, number> = {};
+    for (const { value } of DONATION_FILTER_FIELDS.fields['method']?.choices ?? []) {
+      counts[value] = (await list({ filterModel: { method: { op: 'equals', value } } })).count;
+    }
+    expect(counts).toEqual({ card: 0, check: 0, cash: gifts.size, bank_transfer: 0 });
+    expect((await list({ filterModel: { method: { op: 'notEquals', value: 'cash' } } })).count).toBe(0);
   });
 
   it('names the first issued of two documents that give the same state', async () => {

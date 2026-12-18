@@ -93,7 +93,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'On [Companies](/companies) you can filter by name, website, description and number of people. For **People**, choose **equals**, **more than** or **fewer than** and type a whole number, or choose **none** for companies with nobody linked to them. On [Donations](/donations) you can filter by donor, email, amount, method, date and receipt status: **Tax receipt**, **Receipt cancelled**, **Acknowledged** or **Not sent**.',
+        text: 'On [Companies](/companies) you can filter by name, website, description and number of people. For **People**, choose **equals**, **more than** or **fewer than** and type a whole number, or choose **none** for companies with nobody linked to them. On [Donations](/donations) you can filter by donor, email, amount, method, date and receipt status. For the amount, type it as 50 or 50.00. The method is **Card**, **Check**, **Cash** or **Bank transfer**, and the receipt status is **Tax receipt**, **Receipt cancelled**, **Acknowledged** or **Not sent**.',
       },
       {
         kind: 'p',

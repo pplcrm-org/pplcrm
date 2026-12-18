@@ -27,6 +27,7 @@ import {
   NUMERIC_RULE_FIELDS,
   RULE_FIELD_CHOICES,
   ruleFieldLabel,
+  ruleNegativeOpLabel,
 } from '@experiences/lists/services/list-rule-fields';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
@@ -36,6 +37,8 @@ interface RuleOperator {
   label: string;
 }
 
+// The negative labels below are the plain words. `listFields` replaces them, field by field, with
+// `ruleNegativeOpLabel` where the plain words would mislead about people with no value.
 const TAG_OPERATORS: RuleOperator[] = [
   { value: 'eq', label: 'is' },
   { value: 'neq', label: 'is not' },
@@ -321,6 +324,16 @@ export class ListForm implements OnInit {
     );
   });
 
+  /** What the negative operators do with records that have no value. Shown under the builder. */
+  protected readonly noValueNote = computed<string>(() => {
+    const noun = this.listType();
+    return (
+      `“Is set, but not” and “is set, without” leave out ${noun} with no value. On tags and issues, “has one …” ` +
+      `matches ${noun} with at least one other tag or issue, even if they also have the one you name. ` +
+      `To include ${noun} with no value, use OR with an “is empty” or “is not set” rule.`
+    );
+  });
+
   protected readonly isDynamic = computed<boolean>(() => this.payload().is_dynamic);
 
   protected setObject(object: 'people' | 'households'): void {
@@ -450,7 +463,7 @@ export class ListForm implements OnInit {
     const field = (name: string, inputType: QueryBuilderField['inputType'], operators: RuleOperator[]) => ({
       name,
       label: ruleFieldLabel(name, seat),
-      operators,
+      operators: operators.map((op) => ({ ...op, label: ruleNegativeOpLabel(name, op.value) ?? op.label })),
       inputType,
       ...(RULE_FIELD_CHOICES[name] ? { choices: RULE_FIELD_CHOICES[name] } : {}),
     });

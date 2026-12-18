@@ -44,7 +44,7 @@ export const DO_NOT_CONTACT_CHOICES: RuleChoice[] = [
 /**
  * `persons.senior` is deliberately tri-state: NULL means nobody has asked, which is not
  * the same as "under 65". "Not recorded" is therefore a real answer, reached with the
- * `is not` operator against either value.
+ * `is not set` operator.
  */
 export const SENIOR_CHOICES: RuleChoice[] = [
   { value: 'true', label: 'Yes — 65 or older' },
@@ -167,6 +167,39 @@ export function ruleOpUsesSetWording(field: string): boolean {
     // NULL on a recency/total field means "never happened" — has-happened / never wording.
     (NUMERIC_RULE_FIELDS as readonly string[]).includes(field)
   );
+}
+
+/** Yes/no fields the backend computes for everyone, so there is never a missing value. */
+const ALWAYS_ANSWERED_FIELDS = ['do_not_contact', 'deceased', 'has_active_pledge'];
+
+/** Both names read the same joined tag row on the backend; `tag` appears only in older definitions. */
+const TAG_RULE_FIELDS = ['tags', 'issues', 'tag'];
+
+const SET_BUT_NOT_LABELS: Record<string, string> = {
+  neq: 'is set, but not',
+  notEquals: 'is set, but not',
+  notContains: 'is set, without',
+};
+
+const TAG_NEGATIVE_LABELS: Record<string, string> = {
+  neq: 'has one that’s not',
+  notEquals: 'has one not equal to',
+  notContains: 'has one without',
+};
+
+/**
+ * The words for "is not", "does not equal" and "does not contain" on fields where the plain words
+ * would mislead, or null where the plain words stand. Wording only; `buildRuleExpression` in the
+ * backend's base.repo.ts decides who matches.
+ *
+ * - Tags and issues: the rule tests one tag at a time, so it matches anyone with at least one other.
+ * - Yes/no fields: everyone has an answer, so "is not" is exact.
+ * - Every other field: people with no value, or a value saved blank, are left out and the label says so.
+ */
+export function ruleNegativeOpLabel(field: string, op: string): string | null {
+  if (TAG_RULE_FIELDS.includes(field)) return TAG_NEGATIVE_LABELS[op] ?? null;
+  if (ALWAYS_ANSWERED_FIELDS.includes(field)) return null;
+  return SET_BUT_NOT_LABELS[op] ?? null;
 }
 
 /**

@@ -56,8 +56,16 @@ const DONATION_FILTER_COLUMNS: Record<string, { col: string; isCast?: boolean }>
   person_email: { col: DONOR_EMAIL_SQL, isCast: true },
   method: { col: 'donations.method' },
   created_at: { col: 'donations.created_at::text', isCast: true },
-  amount: { col: '(donations.amount / 100.0)::text', isCast: true },
+  // Two decimals, as the page shows it: "50.00".
+  amount: { col: "to_char(donations.amount / 100.0, 'FM999999990.00')", isCast: true },
 };
+
+/** "50", "$50" and "1,250.5" typed for the Amount column, written the way the column is: "50.00". */
+function wholeAmountFilter(filter: GridColumnFilter): GridColumnFilter {
+  if (filter.op !== 'equals' && filter.op !== 'notEquals') return filter;
+  const typed = String(filter.value ?? '').replace(/[$,\s]/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(typed) ? { ...filter, value: Number(typed).toFixed(2) } : filter;
+}
 
 /** Plain donations columns the client may sort by; joined/derived columns are mapped explicitly. */
 const DONATION_SORTABLE_COLUMNS = ['amount', 'method', 'created_at', 'country', 'state'];
@@ -266,8 +274,9 @@ export class DonationsRepo extends BaseRepository<'donations'> {
           ),
         );
       for (const [field, mapping] of Object.entries(DONATION_FILTER_COLUMNS)) {
-        const filter = filterModel[field];
-        if (!filter) continue;
+        const requested = filterModel[field];
+        if (!requested) continue;
+        const filter = field === 'amount' ? wholeAmountFilter(requested) : requested;
         q = mapping.isCast
           ? this.applyCastColumnFilter(q, sql.raw(mapping.col), filter)
           : this.applyColumnFilter(q, mapping.col, filter);

@@ -5,7 +5,12 @@ import {
   VOTING_STATUSES,
   VOTING_STATUS_LABELS,
 } from './schemas/campaigns.schema';
-import { DONATION_RECEIPT_STATES, DONATION_RECEIPT_STATE_LABELS } from './schemas/donations.schema';
+import {
+  DONATION_METHODS,
+  DONATION_METHOD_LABELS,
+  DONATION_RECEIPT_STATES,
+  DONATION_RECEIPT_STATE_LABELS,
+} from './schemas/donations.schema';
 
 /**
  * The columns the People, Households, Companies and Donations pages may filter on.
@@ -13,7 +18,7 @@ import { DONATION_RECEIPT_STATES, DONATION_RECEIPT_STATE_LABELS } from './schema
  * The list queries ignore a filter on a column they do not know, and the page then shows every
  * row. So the grid offers only what is listed here, and backend specs run the offered filters against
  * the database: `grid-filter-fields.spec.ts` in the persons module (People, Households),
- * `companies.repo.spec.ts`, and `donations.repo.spec.ts` for the receipt status. Add a column here
+ * `companies.repo.spec.ts`, and `donations.repo.spec.ts` for the amount, method and receipt status. Add a column here
  * only together with its SQL in the repository of that page.
  */
 
@@ -159,7 +164,11 @@ export const DONATION_FILTER_FIELDS: GridFilterFields = {
     donor_name: COLUMN_TEXT,
     person_email: COLUMN_TEXT,
     amount: COLUMN_TEXT,
-    method: COLUMN_TEXT,
+    method: {
+      kind: 'status',
+      menus: ['columns'],
+      choices: DONATION_METHODS.map((value) => ({ value, label: DONATION_METHOD_LABELS[value] })),
+    },
     created_at: COLUMN_TEXT,
     receipt_status: {
       kind: 'status',
