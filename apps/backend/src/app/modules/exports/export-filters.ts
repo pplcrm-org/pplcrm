@@ -2,9 +2,11 @@ import type { Kysely } from 'kysely';
 import type { GridColumnFilter, GridFilterFields } from '../../../../../../libs/common/src';
 import {
   AREA_SET_FIELD_PREFIX,
+  COMPANY_FILTER_FIELDS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
   gridFilterFieldNames,
+  isOfferedGridFilter,
 } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { HOUSEHOLD_STATS_RULE_FIELDS, PERSON_STATS_RULE_FIELDS } from '../../lib/engagement-stats';
@@ -39,9 +41,10 @@ type OptionFilter = keyof typeof OPTION_LABELS;
  *  - `operators`: every operator, through `applyColumnFilter`;
  *  - `valueRequired`: every operator, but ignored without a value;
  *  - `contains` / `exact`: one fixed comparison that ignores the operator;
+ *  - `number`: an operator with a whole number, or "none";
  *  - `yesNo`: a boolean, where `false` is a value too.
  */
-type ColumnKind = 'operators' | 'valueRequired' | 'contains' | 'exact' | 'yesNo';
+type ColumnKind = 'operators' | 'valueRequired' | 'contains' | 'exact' | 'number' | 'yesNo';
 
 export interface ExportFilterSupport {
   readonly options: readonly OptionFilter[];
@@ -64,9 +67,12 @@ const simpleTable = (
 
 /** The columns a page offers as filters, except tags and issues, which need a value. */
 const offeredColumns = (set: GridFilterFields): Record<string, ColumnKind> =>
-  columnsOf(
-    'operators',
-    gridFilterFieldNames(set, 'columns').filter((name) => set.fields[name]?.kind !== 'tag'),
+  Object.fromEntries(
+    gridFilterFieldNames(set, 'columns').flatMap((name): [string, ColumnKind][] => {
+      const kind = set.fields[name]?.kind;
+      if (kind === 'tag') return [];
+      return [[name, kind === 'number' ? 'number' : 'operators']];
+    }),
   );
 
 const ADDRESS_FIELDS = ['city', 'state', 'street1', 'street_num', 'zip'] as const;
@@ -104,7 +110,7 @@ export const EXPORT_FILTER_SUPPORT: Readonly<Record<string, ExportFilterSupport>
     numericRuleFields: HOUSEHOLD_STATS_RULE_FIELDS,
     boundaryMaps: true,
   },
-  companies: simpleTable(columnsOf('operators', ['name', 'website', 'description'])),
+  companies: simpleTable(offeredColumns(COMPANY_FILTER_FIELDS)),
   tags: simpleTable(columnsOf('contains', ['name', 'description'])),
   tasks: simpleTable(
     {
@@ -167,6 +173,8 @@ function columnApplies(kind: ColumnKind | undefined, filter: GridColumnFilter): 
       return Boolean(filter.value) && op === 'contains';
     case 'exact':
       return Boolean(filter.value) && (op === 'contains' || op === 'equals');
+    case 'number':
+      return isOfferedGridFilter({ kind: 'number', menus: [] }, filter);
     case 'yesNo':
       return !isBlank(filter.value) && (op === 'contains' || op === 'equals');
     default: {

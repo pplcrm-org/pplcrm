@@ -5,15 +5,16 @@ import {
   VOTING_STATUSES,
   VOTING_STATUS_LABELS,
 } from './schemas/campaigns.schema';
+import { DONATION_RECEIPT_STATES, DONATION_RECEIPT_STATE_LABELS } from './schemas/donations.schema';
 
 /**
- * The columns the People and Households pages may filter on.
+ * The columns the People, Households, Companies and Donations pages may filter on.
  *
  * The list queries ignore a filter on a column they do not know, and the page then shows every
- * row. So both sides read this file: the grid offers only what is listed here, and
- * `grid-filter-fields.spec.ts` in the backend persons module runs every column with every operator
- * against the database. Add a column here only together with its SQL in `persons.repo.ts` or
- * `households.repo.ts`.
+ * row. So the grid offers only what is listed here, and backend specs run the offered filters against
+ * the database: `grid-filter-fields.spec.ts` in the persons module (People, Households),
+ * `companies.repo.spec.ts`, and `donations.repo.spec.ts` for the receipt status. Add a column here
+ * only together with its SQL in the repository of that page.
  */
 
 export interface GridFilterOption {
@@ -23,11 +24,13 @@ export interface GridFilterOption {
 
 /**
  * - `text`: free text, every text operator;
- * - `choice`: one value of a fixed set, picked from a select;
+ * - `choice`: one value of a fixed set, picked from a select; a record may have none;
+ * - `status`: like `choice`, but every record has a value, so nothing asks whether it is set;
+ * - `number`: how many of something a record has, a whole number from 0;
  * - `tag`: one of several names on the record. The queries compare one name at a time, so
  *   "does not contain" and "is empty" would give wrong rows and are not offered.
  */
-export type GridFilterKind = 'text' | 'choice' | 'tag';
+export type GridFilterKind = 'text' | 'choice' | 'status' | 'number' | 'tag';
 
 /** `columns`: "+ Add filter", the filter panel and the column header menu. `rules`: the query builder. */
 export type GridFilterMenu = 'columns' | 'rules';
@@ -71,6 +74,16 @@ export const GRID_FILTER_OPERATORS: Readonly<Record<GridFilterKind, readonly Gri
     { value: 'isNotEmpty', label: 'is set' },
     { value: 'isEmpty', label: 'is not set' },
   ],
+  status: [
+    { value: 'equals', label: 'is' },
+    { value: 'notEquals', label: 'is not' },
+  ],
+  number: [
+    { value: 'equals', label: 'equals' },
+    { value: 'gt', label: 'more than' },
+    { value: 'lt', label: 'fewer than' },
+    { value: 'isEmpty', label: 'none' },
+  ],
   tag: [
     { value: 'contains', label: 'contains' },
     { value: 'equals', label: 'equals' },
@@ -81,6 +94,8 @@ export const GRID_FILTER_OPERATORS: Readonly<Record<GridFilterKind, readonly Gri
 
 const EVERY_MENU: readonly GridFilterMenu[] = ['columns', 'rules'];
 const TEXT: GridFilterField = { kind: 'text', menus: EVERY_MENU };
+/** For pages without the rule builder. */
+const COLUMN_TEXT: GridFilterField = { kind: 'text', menus: ['columns'] };
 const RULE_TEXT: GridFilterField = { kind: 'text', menus: ['rules'] };
 const TAG: GridFilterField = { kind: 'tag', menus: EVERY_MENU };
 
@@ -129,6 +144,32 @@ export const HOUSEHOLD_FILTER_FIELDS: GridFilterFields = {
   boundaryMaps: true,
 };
 
+export const COMPANY_FILTER_FIELDS: GridFilterFields = {
+  fields: {
+    name: COLUMN_TEXT,
+    persons_count: { kind: 'number', menus: ['columns'] },
+    website: COLUMN_TEXT,
+    description: COLUMN_TEXT,
+  },
+  boundaryMaps: false,
+};
+
+export const DONATION_FILTER_FIELDS: GridFilterFields = {
+  fields: {
+    donor_name: COLUMN_TEXT,
+    person_email: COLUMN_TEXT,
+    amount: COLUMN_TEXT,
+    method: COLUMN_TEXT,
+    created_at: COLUMN_TEXT,
+    receipt_status: {
+      kind: 'status',
+      menus: ['columns'],
+      choices: DONATION_RECEIPT_STATES.map((value) => ({ value, label: DONATION_RECEIPT_STATE_LABELS[value] })),
+    },
+  },
+  boundaryMaps: false,
+};
+
 /** How a column can be filtered in one menu, or null when that menu must not offer it. */
 export function gridFilterField(set: GridFilterFields, name: string, menu: GridFilterMenu): GridFilterField | null {
   if (set.boundaryMaps && name.startsWith(AREA_SET_FIELD_PREFIX)) return TEXT;
@@ -144,11 +185,18 @@ export function gridFilterFieldNames(set: GridFilterFields, menu: GridFilterMenu
 /** Whether an operator asks about the presence of a value, so it needs none itself. */
 export const isValuelessFilterOperator = (op: string): boolean => op === 'isEmpty' || op === 'isNotEmpty';
 
+/** The value of a `number` filter, or null when it is not a whole number from 0 to 999,999,999. */
+export function parseGridCount(value: unknown): number | null {
+  const text = String(value ?? '').trim();
+  return /^\d{1,9}$/.test(text) ? Number(text) : null;
+}
+
 /** Whether the menus could have produced this filter. A saved filter that fails this is dropped. */
 export function isOfferedGridFilter(field: GridFilterField, filter: GridColumnFilter): boolean {
   const op = filter.op ?? 'contains';
   if (!GRID_FILTER_OPERATORS[field.kind].some((offered) => offered.value === op)) return false;
   if (isValuelessFilterOperator(op)) return true;
   if (filter.value == null || String(filter.value).trim() === '') return false;
+  if (field.kind === 'number') return parseGridCount(filter.value) !== null;
   return !field.choices || field.choices.some((offered) => offered.value === filter.value);
 }

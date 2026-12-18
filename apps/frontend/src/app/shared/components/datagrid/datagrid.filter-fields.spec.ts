@@ -136,6 +136,85 @@ describe('DataGrid with declared filter columns', () => {
     ]);
   });
 
+  describe('a column that counts something', () => {
+    const COUNTS: GridFilterFields = {
+      fields: { name: { kind: 'number', menus: ['columns'] }, notes: { kind: 'text', menus: ['columns'] } },
+      boundaryMaps: false,
+    };
+    const numberInput = (selector: string): HTMLInputElement | null =>
+      host().querySelector<HTMLInputElement>(`${selector}[type="number"]`);
+
+    it('takes a whole number and an operator, and will not apply anything else', async () => {
+      const grid = await create(COUNTS);
+      grid.selectAddFilterField('name');
+      fixture.detectChanges();
+      expect(grid.addFilterOperators().map((op) => op.label)).toEqual(['equals', 'more than', 'fewer than', 'none']);
+      expect(numberInput('details input')).not.toBeNull();
+
+      const requests = getAll.mock.calls.length;
+      for (const value of ['', 'many', '-1', '2.5']) {
+        grid.addFilterValue.set(value);
+        expect(grid.addFilterReady(), value).toBe(false);
+        grid.applyAddFilter();
+      }
+      expect(getAll.mock.calls).toHaveLength(requests);
+
+      grid.addFilterOp.set('gt');
+      grid.addFilterValue.set('3');
+      grid.applyAddFilter();
+      await settle();
+      expect(lastRequest()['filterModel']).toMatchObject({ name: { op: 'gt', value: '3' } });
+      expect(grid['filterChips']().map((chip) => chip.label)).toEqual(['Name: more than 3']);
+    });
+
+    it('can ask for none, which needs no number', async () => {
+      const grid = await create(COUNTS);
+      grid.selectAddFilterField('name');
+      grid.addFilterOp.set('isEmpty');
+      grid.applyAddFilter();
+      await settle();
+      expect(lastRequest()['filterModel']).toMatchObject({ name: { op: 'isEmpty', value: '' } });
+      expect(grid['filterChips']().map((chip) => chip.label)).toEqual(['Name: none']);
+    });
+
+    it('matches the exact number typed in the column header menu', async () => {
+      const grid = await create(COUNTS);
+      expect(numberInput('thead input')).not.toBeNull();
+      grid.onHeaderFilterInput('name', '12');
+      await settle();
+      expect(lastRequest()['filterModel']).toMatchObject({ name: { op: 'equals', value: '12' } });
+      grid.onHeaderFilterInput('name', '1.5');
+      await settle();
+      expect(lastRequest()['filterModel']).toEqual({});
+      grid.onHeaderFilterInput('notes', '12');
+      await settle();
+      expect(lastRequest()['filterModel']).toMatchObject({ notes: { op: 'contains', value: '12' } });
+    });
+
+    it('takes a number in the filter panel, and leaves out an entry that is not one', async () => {
+      const grid = await create(COUNTS);
+      grid.filter();
+      fixture.detectChanges();
+      expect(numberInput('pc-dg-filter-panel input')).not.toBeNull();
+      grid['onPanelOpChange']('name', 'lt');
+      grid['onPanelValueChange']('name', 'many');
+      grid['applyPanelFilters']();
+      expect(grid['filterValues']()).toEqual({});
+      grid['onPanelValueChange']('name', '4');
+      grid['applyPanelFilters']();
+      expect(grid['filterValues']()).toEqual({ name: { op: 'lt', value: '4' } });
+    });
+  });
+
+  it.each([true, false])('links the filter panel to the query builder only where there is one (%s)', async (shown) => {
+    const grid = await create(PEOPLE_FILTER_FIELDS);
+    fixture.componentRef.setInput('showQueryBuilder', shown);
+    grid.filter();
+    fixture.detectChanges();
+    const panel = host().querySelector('pc-dg-filter-panel');
+    expect(panel?.textContent?.includes('Advanced query builder')).toBe(shown);
+  });
+
   describe('saved filters', () => {
     const saved = {
       seat_status: { op: 'contains', value: 'in' },

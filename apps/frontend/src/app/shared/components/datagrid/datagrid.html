@@ -136,7 +136,9 @@
         </select>
         } @else {
         <input
-          type="text"
+          [type]="filterInputTypeFor(addFilterField())"
+          min="0"
+          step="1"
           class="input input-bordered input-xs w-full"
           placeholder="Value"
           i18n-placeholder="Datagrid|Add-filter value placeholder@@datagrid.pills.addFilter.value"
@@ -157,7 +159,7 @@
           <button
             type="button"
             class="btn btn-primary btn-xs"
-            [disabled]="!addFilterField() || (addFilterNeedsValue() && !addFilterValue().trim())"
+            [disabled]="!addFilterReady()"
             (click)="applyAddFilter(); addFilterDd.removeAttribute('open')"
             i18n="Datagrid|Apply add-filter@@datagrid.pills.addFilter.apply"
           >
@@ -510,7 +512,9 @@
                       <li class="px-2 py-1">
                         <input
                           class="input input-bordered input-xs w-full"
-                          type="text"
+                          [type]="filterInputTypeFor(h.column.id)"
+                          min="0"
+                          step="1"
                           placeholder="Filter value"
                           i18n-placeholder="@@datagrid.columns.filterValuePlaceholder"
                           [value]="getFilterValue(h.column.id)"
@@ -974,6 +978,8 @@
   [labelFor]="labelForFn"
   [optionsFor]="filterChoicesFor"
   [operatorsFor]="filterOperatorsFor"
+  [inputTypeFor]="filterInputTypeFor"
+  [showAdvanced]="showQueryBuilder()"
   [hasActiveFilters]="hasActiveFilters()"
   (closePanel)="closePanel()"
   (apply)="applyPanelFilters()"

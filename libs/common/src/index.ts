@@ -332,6 +332,8 @@ export {
   DELIVERY_SKIP_REASONS,
   DONATION_METHODS,
   DONATION_METHOD_LABELS,
+  DONATION_RECEIPT_STATES,
+  DONATION_RECEIPT_STATE_LABELS,
   donationMethodSchema,
   donationAddressSchema,
   RecordDonationObj,
@@ -433,6 +435,8 @@ export type {
 } from './lib/grid-filter-fields';
 export {
   AREA_SET_FIELD_PREFIX,
+  COMPANY_FILTER_FIELDS,
+  DONATION_FILTER_FIELDS,
   GRID_FILTER_OPERATORS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
@@ -440,6 +444,7 @@ export {
   gridFilterFieldNames,
   isOfferedGridFilter,
   isValuelessFilterOperator,
+  parseGridCount,
 } from './lib/grid-filter-fields';
 
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
@@ -517,6 +522,7 @@ export type {
 export type {
   DonationAddressType,
   DonationMethod,
+  DonationReceiptStatus,
   RecordDonationType,
   StripeConnectCountry,
 } from './lib/schemas/donations.schema';

@@ -1,5 +1,6 @@
 import { Component, signal, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { COMPANY_FILTER_FIELDS } from '../../../../../../../libs/common/src';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
@@ -29,7 +30,8 @@ import { CompaniesService } from '../services/companies-service';
         [disableView]="false"
         [disableExport]="true"
         [disableImport]="false"
-        [allowFilter]="false"
+        [filterFields]="filterFields"
+        [showQueryBuilder]="false"
         [addRoute]="'add'"
         [totalSentence]="totalSentence()"
         (importCSV)="openImportWizard()"
@@ -92,6 +94,8 @@ export class CompaniesGrid {
       console.error('Failed to load company grain counts', err);
     }
   }
+
+  protected readonly filterFields = COMPANY_FILTER_FIELDS;
 
   protected col: ColDef[] = [
     {

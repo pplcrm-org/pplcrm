@@ -281,6 +281,50 @@ describe('a filtered background export', () => {
     expect(names).toEqual(['Maple 1', 'Maple 2', 'Maple 3', 'Maple 4']);
   });
 
+  it('applies the People filter to companies', async () => {
+    const add = async (table: string, values: Record<string, unknown>): Promise<string> => {
+      const row = await db
+        .insertInto(table)
+        .values({ ...values, ...audit })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const household_id = await add('households', {});
+    const company_id = await add('companies', { name: 'Staffed' });
+    const empty = ['Empty 1', 'Empty 2', 'Empty 3', 'Empty 4'];
+    for (const name of empty) await add('companies', { name });
+    await add('persons', { household_id, company_id, first_name: 'Ada' });
+    const people = (op: string, value: string) => ({ filterModel: { persons_count: { op, value } } });
+    expect(await run('companies', people('isEmpty', ''))).toEqual(empty);
+    expect(await run('companies', people('gt', '0'))).toEqual(['Staffed']);
+    await expect(run('companies', people('gt', 'many'))).rejects.toThrow('persons_count');
+  });
+
+  it.each([{}, { includeArchived: false }, { searchStr: 'example.com' }])(
+    'leaves deleted users out of an export of users, as the Users page does (%o)',
+    async (options) => {
+      for (const [first_name, deleted_at] of [
+        ['Current', null],
+        ['Deleted', PAST],
+      ]) {
+        await db
+          .insertInto('authusers')
+          .values({
+            email: `${String(first_name)}-${userId}@example.com`,
+            password: 'x',
+            first_name,
+            verified: true,
+            role: 'user',
+            deleted_at,
+            ...audit,
+          })
+          .execute();
+      }
+      expect(await run('authusers', options, 'first_name')).toEqual(['Current', 'Exporter']);
+    },
+  );
+
   it.each(['persons', 'households'])('applies a filter on one boundary map to %s', async (table) => {
     const set = await db
       .insertInto('boundary_sets')
@@ -352,7 +396,10 @@ describe('a filtered background export', () => {
       status: 'archived',
       priority: 'low',
       role: 'owner',
+      persons_count: '999',
     };
+    /** The operator of a column that has no default one. */
+    const OPERATOR: Record<string, string> = { persons_count: 'equals' };
 
     /** One row in every export table, so an ignored filter shows up as a row in the file. */
     async function seedOneRowEach(): Promise<void> {
@@ -406,7 +453,8 @@ describe('a filtered background export', () => {
         expect(await run(table, {}, 'id'), table).toHaveLength(1);
         const requests: [string, Record<string, unknown>][] = [['searchStr', { searchStr: 'zz-none' }]];
         for (const column of Object.keys(support.columns)) {
-          requests.push([column, { filterModel: { [column]: { value: OTHER_VALUE[column] ?? 'zz-none' } } }]);
+          const filter = { op: OPERATOR[column], value: OTHER_VALUE[column] ?? 'zz-none' };
+          requests.push([column, { filterModel: { [column]: filter } }]);
         }
         for (const [fields, rule] of [
           [support.ruleFields, { op: 'equals', value: 'zz-none' }],

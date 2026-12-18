@@ -15,9 +15,11 @@ export class DataGridFilterPanelComponent {
   public closePanel = output<void>();
   public openAdvanced = output<void>();
   public hasActiveFilters = input<boolean>(false);
+  public inputTypeFor = input<(field: string) => 'number' | 'text'>((_f) => 'text');
   public labelFor = input<(field: string) => string>((f) => f);
   public optionsFor = input<(field: string) => readonly GridFilterOption[] | null>((_f) => null);
   public operatorsFor = input<(field: string) => readonly GridFilterOption[]>((_f) => GRID_FILTER_OPERATORS.text);
   public panelFields = input<string[]>([]);
+  public showAdvanced = input<boolean>(true);
   public panelFilters = input<Record<string, { op: string; value: unknown }>>({});
 }

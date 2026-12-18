@@ -1,9 +1,37 @@
-import type { Selectable, Transaction } from 'kysely';
+import type { ExpressionBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { GridFilterModel } from '../../../../../../../libs/common/src';
+import type { GridColumnFilter, GridFilterModel } from '../../../../../../../libs/common/src';
+import {
+  COMPANY_FILTER_FIELDS,
+  isOfferedGridFilter,
+  isValuelessFilterOperator,
+  parseGridCount,
+} from '../../../../../../../libs/common/src';
+import { BadRequestError } from '../../../errors/app-errors';
 import type { AnyQB, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+
+/** SQL comparison for each operator the People filter offers with a number. */
+const COUNT_COMPARISONS = { equals: '=', gt: '>', lt: '<' } as const;
+
+/**
+ * The People filter as a comparison with a company's number of people, or null when it is not set.
+ * Anything that is not a whole number is refused: ignoring it would show, and let "select all
+ * matching" act on, every company.
+ */
+function peopleCountComparison(filter: GridColumnFilter | undefined): { op: '=' | '>' | '<'; count: number } | null {
+  if (!filter) return null;
+  const op = filter.op ?? '';
+  if (!isValuelessFilterOperator(op) && String(filter.value ?? '').trim() === '') return null;
+  const field = COMPANY_FILTER_FIELDS.fields['persons_count'];
+  if (!field || !isOfferedGridFilter(field, filter)) {
+    throw new BadRequestError('The People filter needs a whole number, such as 3.');
+  }
+  const comparison = op === 'equals' || op === 'gt' || op === 'lt' ? COUNT_COMPARISONS[op] : null;
+  // "None" carries no number.
+  return comparison ? { op: comparison, count: parseGridCount(filter.value) ?? 0 } : { op: '=', count: 0 };
+}
 
 export class CompaniesRepo extends BaseRepository<'companies'> {
   constructor() {
@@ -61,6 +89,13 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
     const tenant_id = input.tenant_id;
     const text = this.normalizeSearch(input.options?.searchStr);
     const filterModel = (input.options?.filterModel ?? {}) as GridFilterModel;
+    const peopleCount = (eb: ExpressionBuilder<Models, 'companies'>) =>
+      eb
+        .selectFrom('persons')
+        .whereRef('persons.company_id', '=', 'companies.id')
+        .where('persons.tenant_id', '=', tenant_id)
+        .select(({ fn }) => fn.count<number>('persons.id').as('persons_count'));
+    const peopleFilter = peopleCountComparison(filterModel['persons_count']);
     const applyFilters = <QB extends AnyQB>(qb: QB) => {
       let q = qb.where('companies.tenant_id', '=', tenant_id).$if(!!text, (builder) =>
         builder.where(
@@ -72,21 +107,19 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
         ),
       );
       for (const column of ['name', 'website', 'description']) {
-        q = this.applyColumnFilter(q, `companies.${column}`, filterModel[column]);
+        q = this.applyColumnFilter(q, `companies.${column}`, filterModel[column], { keepBlanks: true });
+      }
+      if (peopleFilter) {
+        q = q.where((eb: ExpressionBuilder<Models, 'companies'>) =>
+          eb(peopleCount(eb), peopleFilter.op, peopleFilter.count),
+        );
       }
       return q;
     };
 
     const [rows, counted] = await Promise.all([
       applyFilters(this.getSelectWithColumns(input.options, trx))
-        .select((eb) => [
-          eb
-            .selectFrom('persons')
-            .whereRef('persons.company_id', '=', 'companies.id')
-            .where('persons.tenant_id', '=', tenant_id)
-            .select(({ fn }) => fn.count<number>('persons.id').as('persons_count'))
-            .as('persons_count'),
-        ])
+        .select((eb) => [peopleCount(eb).as('persons_count')])
         // Many companies have the same number of people. Without a last, unique sort key a page
         // boundary among them could repeat or skip a company.
         .orderBy('companies.id')

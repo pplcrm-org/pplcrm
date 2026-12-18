@@ -18,6 +18,7 @@
       </div>
       <div class="flex justify-between items-center mb-3">
         <span class="text-sm opacity-70">Combine column filters and operators.</span>
+        @if (showAdvanced()) {
         <button
           class="btn btn-link btn-xs text-primary font-bold p-0 no-underline hover:underline flex items-center gap-0.5"
           [disabled]="hasActiveFilters()"
@@ -25,6 +26,7 @@
         >
           Advanced query builder &gt;
         </button>
+        }
       </div>
 
       <!-- Apply / Clear buttons pinned at top -->
@@ -69,7 +71,9 @@
           } @else {
           <input
             class="input input-bordered input-xs flex-1"
-            type="text"
+            [type]="inputTypeFor()(field)"
+            min="0"
+            step="1"
             placeholder="Value"
             (input)="changeValue.emit({ field, value: $any($event.target).value })"
             [value]="$any(panelFilters())[field]?.value || ''"

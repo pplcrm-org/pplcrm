@@ -228,7 +228,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The Companies page has a search box that looks in the name, website and description, CSV import and inline editing. Companies also have their own view in the [Duplicates](/duplicates) finder.',
+        text: 'The Companies page has a search box that looks in the name, website and description, [filters](/help/filters) (by number of people, for example), CSV import and inline editing. Companies also have their own view in the [Duplicates](/duplicates) finder.',
       },
     ],
   },

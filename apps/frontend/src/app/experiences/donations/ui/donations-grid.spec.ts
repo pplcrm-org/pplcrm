@@ -3,6 +3,9 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { DONATION_FILTER_FIELDS, gridFilterFieldNames } from '@common';
+import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
@@ -202,6 +205,35 @@ describe('DonationsGridComponent', () => {
 
     const none = col.cellRenderer?.({ data: {}, value: 'none', colDef: col });
     expect(String(none)).toContain('Not sent');
+  });
+
+  it('filters by receipt status, with the labels the column shows', async () => {
+    await flushGrid(fixture);
+    const grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<any, any>;
+    const columns = gridFilterFieldNames(DONATION_FILTER_FIELDS, 'columns').sort();
+    expect(
+      grid
+        .addFilterFields()
+        .map((f) => f.field)
+        .sort(),
+    ).toEqual(columns);
+
+    grid.selectAddFilterField('receipt_status');
+    expect(grid.addFilterOperators().map((op) => op.label)).toEqual(['is', 'is not']);
+    const render = findCol('receipt_status').cellRenderer;
+    const choices = grid.addFilterChoices() ?? [];
+    expect(choices).toHaveLength(4);
+    for (const { value, label } of choices) {
+      expect(String(render?.({ data: {}, value, colDef: findCol('receipt_status') }))).toContain(label);
+    }
+
+    grid.addFilterValue.set('none');
+    grid.applyAddFilter();
+    await flushGrid(fixture);
+    expect(mockDonationsSvc.getAll.mock.calls.at(-1)[0].filterModel).toMatchObject({
+      receipt_status: { op: 'equals', value: 'none' },
+    });
+    expect(grid['filterChips']().map((chip) => chip.label)).toEqual(['Receipt: is Not sent']);
   });
 
   it('marks pledge installments with a Monthly badge in the method cell', () => {

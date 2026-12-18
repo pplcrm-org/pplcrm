@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { GRID_FILTER_OPERATORS } from '../../../../../../../libs/common/src';
 import { BaseRepository } from '../../../lib/base.repo';
 import { useTestTransaction } from '../../../lib/test-utils/db-test-isolation';
 import { CompaniesController } from '../controller';
@@ -137,6 +138,95 @@ describe('CompaniesRepo.getAllWithCounts', () => {
     ['description', { op: 'isNotEmpty', value: '' }, ['Harbour Printing']],
   ])('applies a column filter on %s', async (column, filter, expected) => {
     expect(await list({ filterModel: { [column]: filter } })).toMatchObject({ names: expected, count: 1 });
+  });
+
+  it('includes companies with no value in "does not contain"', async () => {
+    const { names, count } = await list({ filterModel: { website: { op: 'notContains', value: 'law' } } });
+    expect(names.sort()).toEqual(['Harbour Printing', 'Maple Bakery', 'Quiet Books']);
+    expect(count).toBe(3);
+  });
+});
+
+describe('Companies: the People filter', () => {
+  const db: any = BaseRepository.dbInstance;
+  const controller = new CompaniesController();
+  let own: Seeded;
+  let other: Seeded;
+
+  async function addStaffed(seeded: Seeded, people: number): Promise<void> {
+    const company_id = await addCompany(db, seeded, { name: `Has ${people}` });
+    const audit = { tenant_id: seeded.tenantId, createdby_id: seeded.userId, updatedby_id: seeded.userId };
+    const household = await db.insertInto('households').values(audit).returning('id').executeTakeFirstOrThrow();
+    for (let i = 0; i < people; i++) {
+      await db
+        .insertInto('persons')
+        .values({ household_id: household.id, company_id, first_name: `P${i}`, ...audit })
+        .execute();
+    }
+  }
+
+  /** The grid's request. Without a page window it is the request of "select all matching". */
+  const list = (op: string | undefined, value: unknown, more: Record<string, unknown> = {}) =>
+    controller.getAllWithCounts(own.tenantId, { filterModel: { persons_count: { op, value } }, ...more });
+  const names = (rows: Record<string, unknown>[]) => rows.map((row) => String(row['name'])).sort();
+
+  beforeEach(async () => {
+    own = await seedTenant(db);
+    other = await seedTenant(db);
+    // 10 as well as 2: compared as text, 10 would be fewer than 2.
+    for (const people of [0, 1, 2, 10]) await addStaffed(own, people);
+    for (const people of [0, 1]) await addStaffed(other, people);
+  });
+
+  afterEach(async () => {
+    const tenantIds = [own.tenantId, other.tenantId];
+    for (const table of ['user_activity', 'persons', 'households', 'companies', 'authusers']) {
+      await db.deleteFrom(table).where('tenant_id', 'in', tenantIds).execute();
+    }
+    await db.deleteFrom('tenants').where('id', 'in', tenantIds).execute();
+  });
+
+  it('offers exactly the operators tested here', () => {
+    expect(GRID_FILTER_OPERATORS.number.map((op) => op.value)).toEqual(['equals', 'gt', 'lt', 'isEmpty']);
+  });
+
+  it.each([
+    ['equals', '2', ['Has 2']],
+    ['equals', '0', ['Has 0']],
+    ['equals', ' 10 ', ['Has 10']],
+    ['equals', 7, []],
+    ['gt', '1', ['Has 10', 'Has 2']],
+    ['gt', '0', ['Has 1', 'Has 10', 'Has 2']],
+    ['lt', '2', ['Has 0', 'Has 1']],
+    ['lt', '0', []],
+    ['isEmpty', '', ['Has 0']],
+  ])('gives the same companies to a page, the count and "select all matching": %s %o', async (op, value, expected) => {
+    const all = await list(op, value);
+    expect(names(all.rows)).toEqual(expected);
+    expect(all.count).toBe(expected.length);
+    const page = await list(op, value, { startRow: 0, endRow: 1 });
+    expect(page.rows).toHaveLength(Math.min(1, expected.length));
+    expect(page.count).toBe(expected.length);
+  });
+
+  it('combines with the search', async () => {
+    expect(await list('isEmpty', '', { searchStr: 'has 1' })).toMatchObject({ rows: [], count: 0 });
+  });
+
+  it.each([
+    ['equals', 'many'],
+    ['gt', '-1'],
+    ['lt', '2.5'],
+    ['equals', '9999999999999999999999'],
+    ['gt', "0' OR '1'='1"],
+    ['contains', '1'],
+    [undefined, '1'],
+  ])('refuses %s %o instead of showing every company', async (op, value) => {
+    await expect(list(op, value)).rejects.toThrow('whole number');
+  });
+
+  it('does nothing without a value', async () => {
+    expect((await list('gt', ' ')).count).toBe(4);
   });
 });
 

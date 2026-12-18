@@ -8,7 +8,12 @@ import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
-import { DONATION_METHOD_LABELS, type DonationMethod } from '../../../../../../../libs/common/src';
+import {
+  DONATION_FILTER_FIELDS,
+  DONATION_METHOD_LABELS,
+  DONATION_RECEIPT_STATE_LABELS,
+  type DonationMethod,
+} from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { DonationsService, type DonationLedgerSummary } from '../../../services/api/donations-service';
@@ -62,6 +67,8 @@ export class DonationsGridComponent implements OnInit {
   /** Which tab rendered this instance. Each route has its own reuse key, so the snapshot
    * value is fixed for the lifetime of the component — no need to track route changes. */
   protected readonly scope: DonationsScope = this.route.snapshot.data['scope'] === 'one-time' ? 'one-time' : 'all';
+
+  protected readonly filterFields = DONATION_FILTER_FIELDS;
 
   protected readonly _loading = createLoadingGate();
 
@@ -179,15 +186,15 @@ export class DonationsGridComponent implements OnInit {
         const numberText = typeof number === 'string' && number ? escapeHtml(number) : null;
         switch (params.value) {
           case 'receipted':
-            return `<span class="badge badge-success badge-outline text-xs font-semibold px-2.5 py-1">${numberText ?? 'Tax receipt'}</span>`;
+            return `<span class="badge badge-success badge-outline text-xs font-semibold px-2.5 py-1">${numberText ?? DONATION_RECEIPT_STATE_LABELS.receipted}</span>`;
           case 'cancelled':
-            return `<span class="badge badge-warning badge-outline text-xs font-semibold px-2.5 py-1">Receipt cancelled</span>`;
+            return `<span class="badge badge-warning badge-outline text-xs font-semibold px-2.5 py-1">${DONATION_RECEIPT_STATE_LABELS.cancelled}</span>`;
           case 'acknowledged':
             // Every gift lands here. Neutral, not success-green: the green badge is reserved for
             // an official tax receipt, which is a stronger claim than "we thanked them".
-            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1" title="Donation receipt sent to the donor">${numberText ?? 'Acknowledged'}</span>`;
+            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1" title="Donation receipt sent to the donor">${numberText ?? DONATION_RECEIPT_STATE_LABELS.acknowledged}</span>`;
           default:
-            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1 text-base-content/50">Not sent</span>`;
+            return `<span class="badge badge-ghost text-xs font-semibold px-2.5 py-1 text-base-content/50">${DONATION_RECEIPT_STATE_LABELS.none}</span>`;
         }
       },
     },

@@ -1,4 +1,4 @@
-import type { SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
+import type { RawBuilder, SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { GetOperandType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -66,6 +66,12 @@ export function authCodeLookupForms(code: string, purpose: AuthCodePurpose): str
   }
 }
 
+/**
+ * A deleted user keeps the row, because other records point at it, but is left out of the Users
+ * page, the assignee pickers and the export of users. The page's query and the export share this.
+ */
+export const userNotDeletedCondition = (): RawBuilder<boolean> => sql<boolean>`authusers.deleted_at IS NULL`;
+
 export class AuthUsersRepo extends BaseRepository<'authusers'> {
   constructor() {
     super('authusers');
@@ -86,9 +92,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
       qb
         .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
         .where('authusers.tenant_id', '=', tenantId)
-        // Tombstoned (deleted) users keep their row for FK integrity but never appear in the
-        // users grid or assignee pickers — both read through this query.
-        .where('authusers.deleted_at', 'is', null)
+        .where(userNotDeletedCondition())
         .$if(!!searchStr, (builder) => {
           const text = searchStr;
           return builder.where(

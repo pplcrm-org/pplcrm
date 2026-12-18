@@ -93,7 +93,11 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**Support level** and **voting status** are picked from a list and belong to the campaign you are working in. **Is not set** finds people with no answer in that campaign. **Is set, but not** finds people with a different answer and leaves out people with none. For the other columns on these two pages, **does not contain** and **does not equal** include records where the column is empty.',
+        text: 'On [Companies](/companies) you can filter by name, website, description and number of people. For **People**, choose **equals**, **more than** or **fewer than** and type a whole number, or choose **none** for companies with nobody linked to them. On [Donations](/donations) you can filter by donor, email, amount, method, date and receipt status: **Tax receipt**, **Receipt cancelled**, **Acknowledged** or **Not sent**.',
+      },
+      {
+        kind: 'p',
+        text: '**Support level** and **voting status** are picked from a list and belong to the campaign you are working in. **Is not set** finds people with no answer in that campaign. **Is set, but not** finds people with a different answer and leaves out people with none. For text columns on People, Households and Companies, **does not contain** and **does not equal** include records where the column is empty.',
       },
       { kind: 'h2', id: 'advanced', text: 'Per-column filters' },
       {
@@ -103,7 +107,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'builder', text: 'The query builder' },
       {
         kind: 'p',
-        text: 'When per-column matching is not expressive enough, the **Advanced query builder** composes full conditions with and/or groups: “city is Springfield AND (donated this year OR volunteers)”. It is the same builder that powers dynamic lists, so a query you like can become a [list](/help/lists) that maintains itself.',
+        text: 'When per-column matching is not expressive enough, the **Advanced query builder**, on grids that have it, composes full conditions with and/or groups: “city is Springfield AND (donated this year OR volunteers)”. It is the same builder that powers dynamic lists, so a query you like can become a [list](/help/lists) that maintains itself.',
       },
       {
         kind: 'callout',

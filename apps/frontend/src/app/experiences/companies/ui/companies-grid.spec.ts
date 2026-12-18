@@ -3,6 +3,9 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { COMPANY_FILTER_FIELDS, gridFilterFieldNames } from '@common';
+import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { CompaniesGrid } from './companies-grid';
 import { CompaniesService } from '../services/companies-service';
 import { PersonsService } from '../../persons/services/persons-service';
@@ -71,6 +74,26 @@ describe('CompaniesGrid', () => {
     expect(peopleCol?.valueFormatter?.({ data: { persons_count: 1 } } as any)).toBe('1 person');
     expect(peopleCol?.valueFormatter?.({ data: { persons_count: 12 } } as any)).toBe('12 people');
     expect(peopleCol?.valueFormatter?.({ data: {} } as any)).toBe('0 people');
+  });
+
+  it('offers as filters exactly the columns the list query applies, and no query builder', async () => {
+    const grid = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const found = fixture.debugElement.query(By.directive(DataGrid))?.componentInstance as DataGrid<any, any>;
+      expect(found['panelFields']()).not.toEqual([]);
+      return found;
+    });
+    const columns = gridFilterFieldNames(COMPANY_FILTER_FIELDS, 'columns').sort();
+    expect(
+      grid
+        .addFilterFields()
+        .map((f) => f.field)
+        .sort(),
+    ).toEqual(columns);
+    expect(grid['panelFields']().sort()).toEqual(columns);
+    expect(grid.allowFilter()).toBe(true);
+    // The companies query does not read the query builder's rules.
+    expect(grid.showQueryBuilder()).toBe(false);
   });
 
   it('should send Import CSV to the shared wizard preselecting companies', () => {

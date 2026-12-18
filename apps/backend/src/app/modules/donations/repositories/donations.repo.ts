@@ -1,7 +1,7 @@
-import type { Selectable, Transaction } from 'kysely';
+import type { RawBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import type { GridColumnFilter } from '../../../../../../../libs/common/src';
+import type { DonationReceiptStatus, GridColumnFilter } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -21,18 +21,25 @@ import { torontoDateRange, torontoYearRange } from '../donation-time';
  *   recorded before this feature existed, or its acknowledgement job has not run yet.
  */
 export interface DonationReceiptState {
-  receipt_status: 'receipted' | 'cancelled' | 'acknowledged' | 'none';
+  receipt_status: DonationReceiptStatus;
   receipt_id: string | null;
   receipt_number: string | null;
 }
 
-/** Strongest-first, so a later row only overwrites an earlier one when it outranks it. */
-const RECEIPT_STATE_RANK: Record<DonationReceiptState['receipt_status'], number> = {
-  receipted: 3,
-  cancelled: 2,
-  acknowledged: 1,
-  none: 0,
-};
+/**
+ * The state one document gives the gift it covers, or NULL when it gives none: a year-end summary,
+ * or a cancelled acknowledgement (the gift was reversed, and the tax-receipt states already carry
+ * "needs attention" for anything that did). The Receipt column and its filter both read this.
+ */
+const RECEIPT_DOCUMENT_STATE = sql<DonationReceiptStatus | null>`CASE
+  WHEN dr.kind = 'statement' THEN NULL
+  WHEN dr.kind = 'acknowledgement' THEN CASE WHEN dr.status = 'issued' THEN 'acknowledged' END
+  WHEN dr.status = 'issued' THEN 'receipted'
+  ELSE 'cancelled'
+END`;
+
+/** Sorts the documents of one gift strongest first. */
+const RECEIPT_STATE_RANK = sql`array_position(ARRAY['receipted', 'cancelled', 'acknowledged'], ${RECEIPT_DOCUMENT_STATE})`;
 
 /** Donor identity as the ledger shows it: the live person record when the gift is still linked,
  * else the snapshot recorded on the donation row. Plain SQL strings because the advanced-filter
@@ -42,7 +49,8 @@ const DONOR_EMAIL_SQL = `COALESCE(persons.email, donations.email, '')`;
 
 /** Allow-list mapping the grid's filterable fields (column chips, "+ Add filter", the query
  * builder) to real SQL. A field missing here is silently unfiltered rather than an error —
- * same contract as every other grid. `created_at::text` makes "date contains 2026-07" work. */
+ * same contract as every other grid. `created_at::text` makes "date contains 2026-07" work.
+ * `receipt_status` is not here: it needs the tenant, see `receiptStatusOfGift`. */
 const DONATION_FILTER_COLUMNS: Record<string, { col: string; isCast?: boolean }> = {
   donor_name: { col: DONOR_NAME_SQL, isCast: true },
   person_email: { col: DONOR_EMAIL_SQL, isCast: true },
@@ -64,6 +72,26 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     super('donations');
   }
 
+  /** The documents that give a gift a receipt state, each joined to the gifts it covers. */
+  private receiptDocuments(tenantId: string) {
+    return this.db
+      .selectFrom('donation_receipt_items as dri')
+      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
+      .where('dri.tenant_id', '=', tenantId)
+      .where('dr.tenant_id', '=', tenantId)
+      .where(sql<boolean>`${RECEIPT_DOCUMENT_STATE} IS NOT NULL`);
+  }
+
+  /** The Receipt column of one `donations` row as SQL, to filter by. Same rule as the column. */
+  private receiptStatusOfGift(tenantId: string): RawBuilder<DonationReceiptStatus> {
+    const strongest = this.receiptDocuments(tenantId)
+      .select(RECEIPT_DOCUMENT_STATE.as('receipt_status'))
+      .where('dri.donation_id', '=', sql<string>`donations.id`)
+      .orderBy(RECEIPT_STATE_RANK)
+      .limit(1);
+    return sql<DonationReceiptStatus>`COALESCE((${strongest}), 'none')`;
+  }
+
   /**
    * Receipt state for a batch of donations in one query, strongest document per gift.
    *
@@ -78,30 +106,23 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     const state = new Map<string, DonationReceiptState>();
     if (donationIds.length === 0) return state;
 
-    const rows = await this.db
-      .selectFrom('donation_receipt_items as dri')
-      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
-      .select(['dri.donation_id', 'dr.id as receipt_id', 'dr.receipt_number', 'dr.status', 'dr.kind', 'dr.issued_at'])
-      .where('dri.tenant_id', '=', tenantId)
-      .where('dr.tenant_id', '=', tenantId)
-      .where('dr.kind', '!=', 'statement')
+    const rows = await this.receiptDocuments(tenantId)
+      .distinctOn('dri.donation_id')
+      .select([
+        'dri.donation_id',
+        'dr.id as receipt_id',
+        'dr.receipt_number',
+        RECEIPT_DOCUMENT_STATE.as('receipt_status'),
+      ])
       .where('dri.donation_id', 'in', donationIds)
+      .orderBy('dri.donation_id')
+      .orderBy(RECEIPT_STATE_RANK)
       .orderBy('dr.issued_at', 'asc')
+      .orderBy('dr.id', 'asc')
       .execute();
 
-    for (const row of rows) {
-      // A cancelled acknowledgement contributes nothing: the gift was reversed, and the tax-receipt
-      // states already carry "needs attention" for anything that did.
-      if (row.kind === 'acknowledgement' && row.status !== 'issued') continue;
-      const status: DonationReceiptState['receipt_status'] =
-        row.kind === 'acknowledgement' ? 'acknowledged' : row.status === 'issued' ? 'receipted' : 'cancelled';
-      const existing = state.get(row.donation_id);
-      if (existing && RECEIPT_STATE_RANK[existing.receipt_status] >= RECEIPT_STATE_RANK[status]) continue;
-      state.set(row.donation_id, {
-        receipt_status: status,
-        receipt_id: row.receipt_id,
-        receipt_number: row.receipt_number,
-      });
+    for (const { donation_id, receipt_status, receipt_id, receipt_number } of rows) {
+      if (receipt_status) state.set(donation_id, { receipt_status, receipt_id, receipt_number });
     }
     return state;
   }
@@ -202,8 +223,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    *
    * The `donation_scope` filter-model key is how the One-time tab excludes monthly-pledge
    * installments (`pledge_id` non-null) without a second endpoint. Receipt state is merged after
-   * the page is cut — it spans two more tables, and filtering or sorting by it is deliberately
-   * unsupported rather than paid for on every page load.
+   * the page is cut, because it spans two more tables. A filter on it looks it up per gift, only
+   * when that filter is set; sorting by it is not supported.
    */
   public override async getAllWithCounts(
     input: { tenant_id: string; options?: QueryParams<'donations' | 'persons'> },
@@ -251,6 +272,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
           ? this.applyCastColumnFilter(q, sql.raw(mapping.col), filter)
           : this.applyColumnFilter(q, mapping.col, filter);
       }
+      const receiptFilter = filterModel['receipt_status'];
+      if (receiptFilter) q = this.applyCastColumnFilter(q, this.receiptStatusOfGift(tenantId), receiptFilter);
       return this.applyAdvancedFilters(q, options.advancedFilterModel, DONATION_FILTER_COLUMNS);
     };
 

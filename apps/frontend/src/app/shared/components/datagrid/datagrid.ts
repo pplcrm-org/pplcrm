@@ -461,9 +461,20 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly filterChoicesFor = (field: string): readonly GridFilterOption[] | null => {
     const declared = this.declaredFilter(field, 'columns');
     if (declared?.choices) return declared.choices;
-    if (declared?.kind === 'text') return null;
+    if (declared && declared.kind !== 'tag') return null;
     return this.panelOptionsFor(field)?.map((option) => ({ value: option, label: option })) ?? null;
   };
+
+  /** The kind of box a typed filter value goes in. */
+  protected readonly filterInputTypeFor = (field: string): 'number' | 'text' =>
+    this.declaredFilter(field, 'columns')?.kind === 'number' ? 'number' : 'text';
+
+  /** Whether a filter is complete enough to send. On other grids any value will do. */
+  private isUsableFilter(field: string, op: string, value: string): boolean {
+    const declared = this.declaredFilter(field, 'columns');
+    if (declared) return isOfferedGridFilter(declared, { op, value });
+    return isValuelessFilterOperator(op) || value !== '';
+  }
 
   /** The column header menu's select on a page with declared columns: one value, or any. */
   public onHeaderFilterChoice(field: string, value: string): void {
@@ -537,14 +548,20 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return op !== 'isEmpty' && op !== 'isNotEmpty';
   });
 
+  /** Whether the Add-filter pill holds a filter that can be applied. */
+  public readonly addFilterReady = computed(
+    () =>
+      this.addFilterField() !== '' &&
+      this.isUsableFilter(this.addFilterField(), this.addFilterOp(), this.addFilterValue().trim()),
+  );
+
   /** Commit the Add-filter pill selection as a column chip, then reload from page 1. */
   public applyAddFilter(): void {
+    if (!this.addFilterReady()) return;
     const field = this.addFilterField();
-    if (!field) return;
     const op = this.addFilterOp();
-    const needsValue = op !== 'isEmpty' && op !== 'isNotEmpty';
+    const needsValue = this.addFilterNeedsValue();
     const value = this.addFilterValue().trim();
-    if (needsValue && !value) return;
     const next = { ...this.filterValues() };
     next[field] = { op, value: needsValue ? value : '' };
     this.filterValues.set(next);
@@ -1363,7 +1380,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       const sv = String(v?.value ?? '').trim();
       if (op === 'isEmpty' || op === 'isNotEmpty') {
         cleaned[k] = { op, value: '' };
-      } else if (sv) {
+      } else if (this.isUsableFilter(k, op, sv)) {
         cleaned[k] = { op, value: sv };
       }
     }
@@ -2300,8 +2317,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public onHeaderFilterInput(field: string, value: unknown) {
     const v = String(value ?? '').trim();
     const next = { ...this.filterValues() };
-    if (!v) delete next[field];
-    else next[field] = { op: 'contains', value: v };
+    const op = this.filterInputTypeFor(field) === 'number' ? 'equals' : 'contains';
+    if (!v || (op === 'equals' && !this.isUsableFilter(field, op, v))) delete next[field];
+    else next[field] = { op, value: v };
     this.filterValues.set(next);
     void this.loadPage(0);
     this.store?.requestPersist();

@@ -14,6 +14,16 @@ export const DONATION_METHOD_LABELS: Record<(typeof DONATION_METHODS)[number], s
   bank_transfer: 'Bank transfer',
 };
 
+/** What document covers a gift, strongest first. The labels are the ones the Donations page shows. */
+export const DONATION_RECEIPT_STATES = ['receipted', 'cancelled', 'acknowledged', 'none'] as const;
+export type DonationReceiptStatus = (typeof DONATION_RECEIPT_STATES)[number];
+export const DONATION_RECEIPT_STATE_LABELS: Record<DonationReceiptStatus, string> = {
+  receipted: 'Tax receipt',
+  cancelled: 'Receipt cancelled',
+  acknowledged: 'Acknowledged',
+  none: 'Not sent',
+};
+
 export const donationMethodSchema = z.enum(DONATION_METHODS);
 export type DonationMethod = z.infer<typeof donationMethodSchema>;
 
