@@ -944,10 +944,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     );
   }
   public applyAdvancedFilter() {
-    this.advFilter.apply(() => void this.doRefresh());
+    this.advFilter.apply(() => void this.loadPage(0));
   }
   public clearAdvancedFilter() {
-    this.advFilter.clear(() => void this.doRefresh());
+    this.advFilter.clear(() => void this.loadPage(0));
   }
   public onAdvancedFilterChanged() {
     this.advFilterRoot.update((root) => cloneQueryBuilderNode(root) as QueryBuilderGroupNode);
@@ -1034,6 +1034,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       );
     });
 
+    // The four effects below react to inputs that change WHICH rows match. Each loads the first
+    // page directly: doRefresh() is for the Refresh button only — it keeps the current page and
+    // ignores a call made while it is still running, which dropped these changes.
     // React to limitToTags input signal changes
     effect(() => {
       // Fallback to an empty array if the input is undefined or null
@@ -1042,7 +1045,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       untracked(() => {
         this.tagFilter.selectedTags.set([...tags]);
         if (this._initialized) {
-          void this.doRefresh();
+          void this.loadPage(0);
         }
       });
     });
@@ -1055,7 +1058,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       untracked(() => {
         this.tagFilter.selectedIssues.set([...issues]);
         if (this._initialized) {
-          void this.doRefresh();
+          void this.loadPage(0);
         }
       });
     });
@@ -1064,7 +1067,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.externalAdvancedFilterModel();
       untracked(() => {
         if (this._initialized) {
-          void this.doRefresh();
+          void this.loadPage(0);
         }
       });
     });
@@ -1073,7 +1076,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.listId();
       untracked(() => {
         if (this._initialized) {
-          void this.doRefresh();
+          void this.loadPage(0);
         }
       });
     });
@@ -1144,8 +1147,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
         limitToTags: this.limitToTags(),
         limitToIssues: this.limitToIssues(),
         tagOptionsSvc: this.dgTagOptionsSvc,
+        // Every tag/issue filter action calls this. A filter change loads the first page of the
+        // new result; it must not go through doRefresh() (see the comment on that method).
         doRefresh: () => {
-          void this.doRefresh();
+          void this.loadPage(0);
         },
       });
 
@@ -2387,6 +2392,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public async refresh(): Promise<void> {
     await this.loadPage(this.pageIndex());
   }
+  /**
+   * The toolbar Refresh button: reload the page on screen and keep the icon spinning for at
+   * least a second. A call made while one is still running is ignored, so nothing that changes
+   * which rows match (search, tag, issue, list, column or advanced filter, or a filter input) may
+   * call this — those call `loadPage(0)`, and FetchController's `loadSeq` discards the response
+   * to any request that a newer one has replaced.
+   */
   public async doRefresh() {
     if (this.isRefreshing()) return;
     this.isRefreshing.set(true);
