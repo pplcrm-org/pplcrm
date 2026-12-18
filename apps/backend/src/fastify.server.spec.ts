@@ -237,6 +237,30 @@ describe('assembled Fastify application (HTTP)', () => {
     });
   });
 
+  // REVIEW10 PLAT-1: the server used to accept any number of procedure calls in one HTTP request
+  // (`/a,b,c?batch=1`), so one request could run about a hundred calls and pass the per-request
+  // rate limits once. No client of this API batches — the frontend uses `httpLink`, one call per
+  // request — so batching is turned off (`allowBatching: false` in fastify.server.ts).
+  describe('batched tRPC calls', () => {
+    const batchInput = encodeURIComponent(JSON.stringify({ 0: { json: null }, 1: { json: null } }));
+
+    it('refuses two calls sent in one request with 400, and runs neither', async () => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/auth.currentUser,auth.currentUser?batch=1&input=${batchInput}`,
+        headers: { authorization: `Bearer ${ownerToken()}` },
+      });
+      expect(res.statusCode, res.body.slice(0, 300)).toBe(400);
+      expect(res.body).not.toContain('"result"');
+      expect(res.body).not.toContain(`http-${ownerId}@example.com`);
+    });
+
+    it('control: the same call sent on its own is still answered', async () => {
+      const res = await getCurrentUser(`Bearer ${ownerToken()}`);
+      expect(res.statusCode).toBe(200);
+    });
+  });
+
   describe('unknown routes', () => {
     it('answers an unknown REST path with 404 and no stack trace or internal paths', async () => {
       const res = await app.inject({ method: 'GET', url: '/api/definitely-not-a-route' });
