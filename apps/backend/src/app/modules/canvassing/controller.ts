@@ -1679,6 +1679,11 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const orgName = await publicOrgName(auth.tenant_id);
     let sent: VolunteerLinkSendResult = { email: false, sms: false };
 
+    // Capped like the deliveries re-send (H3): repeated assign/unassign of the same turf
+    // would otherwise be an unlimited SMS bomber aimed at the person's number. Counted before the
+    // transaction because the limiter uses its own connection (N-1).
+    await assertVolunteerLinkResendAllowed(auth.tenant_id, input.turf_id, person.mobile);
+
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
@@ -1717,9 +1722,6 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
           trx,
         );
         // Assignment sends the personal link — same transaction, so a rollback sends nothing.
-        // Capped like the deliveries re-send (H3): repeated assign/unassign of the same turf
-        // would otherwise be an unlimited SMS bomber aimed at the person's number.
-        await assertVolunteerLinkResendAllowed(auth.tenant_id, input.turf_id, person.mobile);
         sent = await notifyVolunteerOfLink(
           {
             tenant_id: auth.tenant_id,
@@ -2632,7 +2634,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
         }
         // CANVASS/GOTV: no knock row — handing over a sign is not a report of a visit,
         // and counting it as one would inflate the turf's door numbers.
-        const campaignId = await this.resolveKnockCampaignId(tenant_id, turf_id);
+        const campaignId = await this.resolveKnockCampaignId(tenant_id, turf_id, trx);
         if (!campaignId) throw new BadRequestError('This turf has no campaign to record a sign against.');
         const auth = this.companionAuth(tenant_id, actor);
         let changed: boolean;
@@ -2783,7 +2785,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       .where('id', '=', person_id)
       .executeTakeFirst();
     const who = [person?.first_name, person?.last_name].filter(Boolean).join(' ') || 'a resident';
-    const campaignId = await this.resolveKnockCampaignId(tenant_id, input.turf_id);
+    const campaignId = await this.resolveKnockCampaignId(tenant_id, input.turf_id, trx);
     const admin = campaignId
       ? await trx
           .selectFrom('campaigns')
@@ -2831,7 +2833,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     // volunteer instead of painting unqualified success (REVIEW7 B6).
     let warning: string | undefined;
     const personId = survey.person_id != null ? String(survey.person_id) : null;
-    const campaignId = await this.resolveKnockCampaignId(tenant_id, turf_id);
+    const campaignId = await this.resolveKnockCampaignId(tenant_id, turf_id, trx);
 
     // Support / turnout facts (person-level only, and only with a stance).
     if (personId && survey.support && campaignId) {
@@ -3363,16 +3365,25 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     });
   }
 
-  /** The campaign a knock's support reading belongs to: the turf's own context. */
-  private async resolveKnockCampaignId(tenant_id: string, turf_id: string): Promise<string | null> {
-    const turf = await this.knocks.db
+  /**
+   * The campaign a knock's support reading belongs to: the turf's own context.
+   *
+   * Inside a transaction, pass it. A query sent without it waits for a second pooled connection
+   * while the caller holds the first, and enough of those at once leave none to finish (N-1).
+   */
+  private async resolveKnockCampaignId(
+    tenant_id: string,
+    turf_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<string | null> {
+    const turf = await (trx ?? this.knocks.db)
       .selectFrom('turfs')
       .select(['campaign_id'])
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', turf_id)
       .executeTakeFirst();
     if (turf?.campaign_id) return String(turf.campaign_id);
-    const campaigns = await this.campaignsRepo.getSwitcherList({ tenant_id });
+    const campaigns = await this.campaignsRepo.getSwitcherList({ tenant_id }, trx);
     const office = campaigns.find((c) => c.kind === 'office');
     return office ? String(office.id) : null;
   }

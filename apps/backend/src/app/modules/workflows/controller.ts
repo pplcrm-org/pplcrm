@@ -2,8 +2,8 @@ import { parseDateArrivesConfig, resolveWorkflowMessageClass } from '@common';
 import { BaseController } from '../../lib/base.controller';
 import { WorkflowsRepo } from './repositories/workflows.repo';
 import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.repo';
-import { sql } from 'kysely';
-import type { Transaction, Kysely } from 'kysely';
+import { sql, Transaction } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
 import { BadRequestError } from '../../errors/app-errors';
@@ -448,7 +448,9 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
             next_run_at: nextRunAt.toISOString(),
           },
         },
-        typeof (t as { transaction?: unknown }).transaction === 'undefined' ? (t as Transaction<Models>) : undefined,
+        // On the caller's transaction when there is one. A Transaction also has a `transaction`
+        // method, so testing for that method always chose a second connection.
+        t instanceof Transaction ? t : undefined,
       );
 
       return {
