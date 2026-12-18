@@ -10,6 +10,23 @@ import { type EmailId, EmailStateStore } from './email-state.store';
 import { ALL_FOLDERS, EmailStatus } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailDraftType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 
+/** How long after a send the automatic mailbox sync runs, so the server has had time to dispatch the email. */
+const SYNC_AFTER_SEND_DELAY_MS = 4000;
+
+/**
+ * Shown when the server accepted an email and the folder reload after it failed. It says the
+ * email was sent, because the request layer has already shown its own error for the failed
+ * reload, and that error on its own reads as "the send failed".
+ */
+export const SENT_BUT_NOT_REFRESHED_MESSAGE =
+  'Your email was sent. The folder list could not be refreshed, so reload the page to see it.';
+
+/**
+ * Every action here follows one rule: it rejects only when the server refused the change itself
+ * (or never answered). The reload of the folder list and counts that follows an accepted change
+ * goes through {@link EmailActionsStore.refreshAfterChange}, which never rejects, so a failed
+ * reload is never reported as a failed change and never undoes one.
+ */
 @Service()
 export class EmailActionsStore {
   public readonly sendingCount = signal(0);
@@ -18,6 +35,14 @@ export class EmailActionsStore {
   private readonly folders = inject(EmailFoldersStore);
   private readonly state = inject(EmailStateStore);
   private readonly svc = inject(EmailsService);
+
+  /**
+   * The reload started by the most recent send. It settles when that reload has finished and it
+   * never rejects. `deleteDraft` waits for it before starting its own reload: a draft that was
+   * just sent is deleted straight after the send, and the reload that no longer contains the
+   * draft has to be the one that arrives last.
+   */
+  private postSendRefresh: Promise<void> = Promise.resolve();
 
   public async addComment(emailId: EmailId, authorId: string, commentText: string): Promise<any> {
     const created = await this.svc.addComment(String(emailId), authorId, commentText);
@@ -75,27 +100,24 @@ export class EmailActionsStore {
 
   public async deleteDraft(id: string): Promise<void> {
     await this.svc.deleteDraft(id);
-    await this.folders.refreshFolderCounts();
-    if (this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS) {
-      await this.folders.loadEmailsForFolder(ALL_FOLDERS.DRAFTS);
-    }
+    // See postSendRefresh: this reload must arrive after the one a send has just started.
+    await this.postSendRefresh;
+    await this.refreshAfterChange({
+      folder: this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS,
+      counts: true,
+    });
   }
 
   public async deleteEmail(emailId: EmailId): Promise<void> {
     const key = String(emailId);
     try {
       await this.svc.delete(key);
-      this.state.removeEmail(key);
-
-      const currentFolderId = this.folders.currentSelectedFolderId();
-      if (currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
-      }
-      await this.folders.refreshFolderCounts();
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not delete the email. Please try again.'));
       throw e;
     }
+    this.state.removeEmail(key);
+    await this.refreshAfterChange({ folder: true, counts: true });
   }
 
   public getDraft(id: string): Promise<EmailDraftType> {
@@ -106,67 +128,49 @@ export class EmailActionsStore {
     const key = String(emailId);
     try {
       await this.svc.restoreFromTrash([key]);
-      this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
-      const currentFolderId = this.folders.currentSelectedFolderId();
-      if (currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
-      }
-      await this.folders.refreshFolderCounts();
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not restore the email. Please try again.'));
       throw e;
     }
+    this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
+    await this.refreshAfterChange({ folder: true, counts: true });
   }
 
   public async saveDraft(input: DraftPayload): Promise<{ id: string }> {
     const saved = await this.svc.saveDraft(input);
-    const currentFolderId = this.folders.currentSelectedFolderId();
-    if (currentFolderId === ALL_FOLDERS.DRAFTS) {
-      await this.folders.loadEmailsForFolder(ALL_FOLDERS.DRAFTS);
-    } else {
-      await this.folders.refreshFolderCounts();
-    }
+    // The draft is saved, so its id goes back to the compose window whatever the reload does.
+    // Without the id the next save would create a second draft instead of updating this one.
+    const inDrafts = this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS;
+    await this.refreshAfterChange({ folder: inDrafts, counts: !inDrafts });
     return saved as { id: string };
   }
 
+  /**
+   * Sends an email. Resolves as soon as the server has accepted it and rejects, after showing
+   * the reason, only when the server refused it or never answered.
+   *
+   * The folder reload that follows runs on its own and is not awaited here. A reload that fails
+   * or never finishes must not hold the compose window open or be reported as a failed send:
+   * the user would press Send again and the recipient would get the email twice (COM-2,
+   * REVIEW8.md).
+   */
   public async sendEmail(input: ComposePayload): Promise<EmailType> {
     this.sendingCount.update((c) => c + 1);
+    let created: EmailType;
     try {
-      const created = await this.svc.sendEmail(input);
-
-      // Reload the current folder to show the new email in Outbox/Sent immediately.
-      const currentFolderId = this.folders.currentSelectedFolderId();
-      if (currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
-      }
-      await this.folders.refreshFolderCounts();
-
-      // Trigger automatic background sync shortly after sending to give the dispatch time to process.
-      setTimeout(() => {
-        this.svc
-          .syncEmails()
-          .then(async () => {
-            const fid = this.folders.currentSelectedFolderId();
-            if (fid) {
-              await this.folders.loadEmailsForFolder(fid);
-            }
-            await this.folders.refreshFolderCounts();
-          })
-          .catch((err) => {
-            console.warn('Auto-sync after send failed:', err);
-          });
-      }, 4000);
-
-      // Optional: warm header cache (if your API returns header)
-      // this.cache.replaceHeader(String(created.id), created.header ?? null);
-
-      return created;
+      created = await this.svc.sendEmail(input);
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not send the email. Please try again.'));
       throw e;
     } finally {
       this.sendingCount.update((c) => c - 1);
     }
+
+    // The email is sent. Nothing from here on can make this method reject.
+    this.postSendRefresh = this.refreshAfterSend();
+    this.scheduleSyncAfterSend();
+
+    return created;
   }
 
   public async toggleEmailFavoriteStatus(emailId: EmailId, isFavorite: boolean): Promise<void> {
@@ -198,17 +202,58 @@ export class EmailActionsStore {
     const key = String(emailId);
     try {
       await this.svc.moveToFolder(key, folderId);
-      this.state.removeEmail(key);
-
-      const currentFolderId = this.folders.currentSelectedFolderId();
-      if (currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
-      }
-      await this.folders.refreshFolderCounts();
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not move the email. Please try again.'));
       throw e;
     }
+    this.state.removeEmail(key);
+    await this.refreshAfterChange({ folder: true, counts: true });
+  }
+
+  /**
+   * Reloads the open folder and the folder counts after the server has accepted a change.
+   *
+   * Never rejects. A reload that fails is not a failure of the change before it, so the caller
+   * has nothing to report or undo. The request layer has already shown its own message for the
+   * failed request (ErrorService.handle), and the full error is logged here.
+   *
+   * @returns true when everything that was asked for reloaded.
+   */
+  private async refreshAfterChange(what: { counts: boolean; folder: boolean }): Promise<boolean> {
+    try {
+      const currentFolderId = this.folders.currentSelectedFolderId();
+      if (what.folder && currentFolderId) {
+        await this.folders.loadEmailsForFolder(currentFolderId);
+      }
+      if (what.counts) {
+        await this.folders.refreshFolderCounts();
+      }
+      return true;
+    } catch (e) {
+      console.error('The inbox could not be reloaded after a change the server accepted', e);
+      return false;
+    }
+  }
+
+  /**
+   * Reloads the open folder so a sent email shows in Outbox or Sent straight away. When the
+   * reload fails, tells the user that the email itself was sent. Never rejects.
+   */
+  private async refreshAfterSend(): Promise<void> {
+    const refreshed = await this.refreshAfterChange({ folder: true, counts: true });
+    if (!refreshed) this.alerts.showSuccess(SENT_BUT_NOT_REFRESHED_MESSAGE);
+  }
+
+  /** Runs a mailbox sync shortly after a send, then reloads the open folder and the counts. */
+  private scheduleSyncAfterSend(): void {
+    setTimeout(() => {
+      this.svc
+        .syncEmails()
+        .then(() => this.refreshAfterChange({ folder: true, counts: true }))
+        .catch((err: unknown) => {
+          console.warn('Auto-sync after send failed:', err);
+        });
+    }, SYNC_AFTER_SEND_DELAY_MS);
   }
 
   private async updateProperty(
@@ -225,17 +270,15 @@ export class EmailActionsStore {
 
     try {
       await serverCall();
-
-      const currentFolderId = this.folders.currentSelectedFolderId();
-      if (opts?.refreshFolder && currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
-      }
-      if (opts?.refreshCounts) {
-        await this.folders.refreshFolderCounts();
-      }
     } catch (e) {
       this.state.replaceEmail(emailKey, prev);
       throw e;
     }
+    // The server has the new value, so the row keeps it whatever the reload does (RX-7, REVIEW8.md:
+    // a failed reload used to put the old value back on screen while the server held the new one).
+    await this.refreshAfterChange({
+      folder: opts?.refreshFolder ?? false,
+      counts: opts?.refreshCounts ?? false,
+    });
   }
 }

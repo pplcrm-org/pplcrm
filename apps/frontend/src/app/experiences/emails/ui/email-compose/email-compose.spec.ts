@@ -1,11 +1,16 @@
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import type { ComponentFixture} from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { QuillModule } from 'ngx-quill';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
-import { EmailActionsStore } from '../../services/store/email-actions.store';
+import { EmailsService } from '../../services/emails-service';
+import { EmailActionsStore, SENT_BUT_NOT_REFRESHED_MESSAGE } from '../../services/store/email-actions.store';
+import { EmailCacheStore } from '../../services/store/email-cache.store';
+import { EmailFoldersStore } from '../../services/store/email-folders.store';
+import { EmailStateStore } from '../../services/store/email-state.store';
 import { ComposeEmailComponent } from './email-compose';
 
 /**
@@ -341,5 +346,141 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
       html: '',
       attachments: [],
     });
+  });
+});
+
+/**
+ * The compose window joined to the real EmailActionsStore; only the server (EmailsService) and
+ * the folder reloads (EmailFoldersStore) are fakes. This is the whole path a press of Send takes.
+ *
+ * COM-2 (REVIEW8.md): the reload of the folder list that follows a send used to share one
+ * try/catch with the send. When the reload failed, the user was told the send had failed and the
+ * window stayed open, so a second press of Send delivered the email twice.
+ */
+describe('ComposeEmailComponent with the real store: a send followed by a folder reload', () => {
+  let alerts: { showError: ReturnType<typeof vi.fn>; showSuccess: ReturnType<typeof vi.fn> };
+  let component: ComposeEmailComponent;
+  let finished: ReturnType<typeof vi.fn>;
+  let folders: {
+    currentSelectedFolderId: ReturnType<typeof vi.fn>;
+    loadEmailsForFolder: ReturnType<typeof vi.fn>;
+    refreshFolderCounts: ReturnType<typeof vi.fn>;
+  };
+  let svc: {
+    deleteDraft: ReturnType<typeof vi.fn>;
+    sendEmail: ReturnType<typeof vi.fn>;
+    syncEmails: ReturnType<typeof vi.fn>;
+  };
+
+  const written = {
+    to: 'ada@example.org',
+    cc: '',
+    bcc: '',
+    subject: 'Volunteer shift',
+    html: '<p>See you Saturday.</p>',
+  };
+
+  /** Lets the reload that the store started after the send (and does not await) run to its end. */
+  const letReloadFinish = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
+
+  beforeEach(() => {
+    // The store schedules a mailbox sync four seconds after a send; fake timers keep it from
+    // running after the test has ended.
+    vi.useFakeTimers();
+    // A failed reload is logged with console.error by design; keep it out of the test output.
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+
+    alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    folders = {
+      currentSelectedFolderId: vi.fn(() => 'inbox'),
+      loadEmailsForFolder: vi.fn().mockResolvedValue(undefined),
+      refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
+    };
+    svc = {
+      deleteDraft: vi.fn().mockResolvedValue(undefined),
+      sendEmail: vi.fn().mockResolvedValue({ id: 'sent-1' }),
+      syncEmails: vi.fn().mockResolvedValue({ inserted: 0, failedProviders: [], needsReconnect: false }),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        EmailActionsStore,
+        EmailStateStore,
+        { provide: AlertService, useValue: alerts },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+        { provide: EmailCacheStore, useValue: {} },
+        { provide: EmailFoldersStore, useValue: folders },
+        { provide: EmailsService, useValue: svc },
+      ],
+    });
+    // The real template mounts Quill; onSend never touches the DOM.
+    TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
+    const fixture = TestBed.createComponent(ComposeEmailComponent);
+    fixture.detectChanges();
+    component = fixture.componentInstance;
+    finished = vi.fn();
+    component.finished.subscribe(finished);
+    component.payload.set({ ...written });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['loadEmailsForFolder', 'refreshFolderCounts'] as const)(
+    'sent, then %s fails: the window closes once, the user is told the email was sent, and no error is shown',
+    async (step) => {
+      folders[step].mockRejectedValue(new Error('reload failed'));
+
+      await component.onSend();
+      await letReloadFinish();
+
+      expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+      expect(finished).toHaveBeenCalledTimes(1);
+      expect(alerts.showError).not.toHaveBeenCalled();
+      expect(alerts.showSuccess).toHaveBeenCalledTimes(1);
+      expect(alerts.showSuccess).toHaveBeenCalledWith(SENT_BUT_NOT_REFRESHED_MESSAGE);
+      expect(component.sending()).toBe(false);
+    },
+  );
+
+  it('sent, and the reload never answers: the window still closes once', async () => {
+    folders.loadEmailsForFolder.mockReturnValue(new Promise<void>(() => undefined));
+
+    await component.onSend();
+
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(alerts.showError).not.toHaveBeenCalled();
+  });
+
+  it('send refused: the error is shown, the window stays open with what was written, and nothing is reloaded', async () => {
+    svc.sendEmail.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await component.onSend();
+    await letReloadFinish();
+
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+    expect(finished).not.toHaveBeenCalled();
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
+    expect(alerts.showError).toHaveBeenCalledWith('Could not send the email. Please try again.');
+    expect(alerts.showSuccess).not.toHaveBeenCalled();
+    expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+    expect(component.payload()).toEqual(written);
+    expect(component.sending()).toBe(false); // Send can be pressed again
+  });
+
+  it('sent and reloaded: the window closes once, the open folder is reloaded, and no message is shown', async () => {
+    await component.onSend();
+    await letReloadFinish();
+
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(folders.loadEmailsForFolder).toHaveBeenCalledWith('inbox');
+    expect(folders.refreshFolderCounts).toHaveBeenCalledTimes(1);
+    expect(alerts.showError).not.toHaveBeenCalled();
+    expect(alerts.showSuccess).not.toHaveBeenCalled();
   });
 });

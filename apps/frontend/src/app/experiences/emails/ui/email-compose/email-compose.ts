@@ -264,6 +264,9 @@ export class ComposeEmailComponent {
     };
     this.sending.set(true);
     try {
+      // Resolves as soon as the server has accepted the email, and rejects only when the server
+      // refused it or never answered. The folder reload after a send is the store's own
+      // business and cannot reject here, so reaching the next line always means "sent".
       await this.actions.sendEmail(input);
       // Sent from a draft: the message now lives in Sent, so retire the draft.
       const draftId = this.draftIdSignal();
@@ -276,8 +279,8 @@ export class ComposeEmailComponent {
       }
       this.finished.emit(); // close only once the send has actually succeeded
     } catch {
-      // EmailActionsStore.sendEmail already showed the error toast; keep the
-      // composer open so the user's message and attachments are not lost.
+      // The email was not sent. EmailActionsStore.sendEmail already showed the error toast; keep
+      // the composer open so the user's message and attachments are not lost.
     } finally {
       this.sending.set(false);
     }
