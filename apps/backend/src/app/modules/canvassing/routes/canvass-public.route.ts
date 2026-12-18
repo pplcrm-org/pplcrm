@@ -3,7 +3,10 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 import {
   CompanionClaimSegmentObj,
   CompanionLocationPingObj,
-  CompanionResultsObj,
+  CompanionOpObj,
+  CompanionResultsEnvelopeObj,
+  type CompanionOpAck,
+  type CompanionOpType,
 } from '../../../../../../../libs/common/src';
 import { CanvassingController } from '../controller';
 import { isRateLimited } from '../../../lib/rate-limiter';
@@ -49,6 +52,93 @@ function sessionTokenOf(req: FastifyRequest): string | null {
   return null;
 }
 
+/** What the volunteer is told about an op that failed validation, when no field-specific reason fits. */
+const INVALID_OP_REASON = 'This result is not in a form pplCRM can save.';
+
+/**
+ * Plain reasons for the op fields a volunteer can actually get wrong, keyed by the field's name.
+ *
+ * Deliberately a fixed list written here, never the validator's own message: that message names
+ * schema internals ("expected string, received undefined"), and this text is shown on a phone
+ * to a volunteer who is not signed in to the CRM.
+ */
+const INVALID_OP_FIELD_REASONS: Readonly<Record<string, string>> = {
+  type: 'This kind of result is not one this version of pplCRM can save.',
+  recorded_at: 'The time this result was recorded cannot be read.',
+  household_id: 'The door this result was recorded at cannot be identified.',
+  person_id: 'The person this result was recorded for cannot be identified.',
+  notes: 'The note is too long.',
+  note: 'The note is too long.',
+  contact_email: 'The email address is not one pplCRM can accept.',
+  contact_phone: 'The phone number is too long.',
+  issues: 'One of the issues picked is not valid, or too many were picked.',
+  name: 'The name is missing or too long.',
+  reason: 'The reason is missing or too long.',
+};
+
+/** The first failing field of an op, as a field name: `['payload', 'notes']` reads as `notes`. */
+function failingFieldOf(path: readonly PropertyKey[]): string | null {
+  const field = path[0] === 'payload' ? path[1] : path[0];
+  return typeof field === 'string' ? field : null;
+}
+
+/** A results body split into the ops the controller may apply and the ones refused up front. */
+interface ParsedResultsBody {
+  /** Ops that passed validation, in the order they arrived. */
+  valid: CompanionOpType[];
+  /** Fold the controller's acks for `valid` back in with the refusals, in the original order. */
+  mergeAcks: (applied: readonly CompanionOpAck[]) => CompanionOpAck[];
+  /** Per refused op: its id and which fields failed with which code — values are never logged. */
+  refused: { op_id: string; issues: { path: string; code: string }[] }[];
+}
+
+/**
+ * Validate a results body op by op.
+ *
+ * Returns null only when the request as a whole is malformed (not a list, empty, over the batch
+ * cap, or an entry with no usable `op_id`), which stays a 400. Otherwise every op is validated
+ * on its own: one that fails becomes a `rejected` ack — the same shape the controller already
+ * answers a refused op with, and the phone already shows — and the rest go on to the controller.
+ * Rejecting the whole body for one op kept every other door in that batch off the server and
+ * had the phone re-send the same batch without end (REVIEW10 CMP-1).
+ */
+function parseResultsBody(body: unknown): ParsedResultsBody | null {
+  const envelope = CompanionResultsEnvelopeObj.safeParse(body);
+  if (!envelope.success) return null;
+
+  const valid: CompanionOpType[] = [];
+  const refused: ParsedResultsBody['refused'] = [];
+  // One slot per op as sent: a refusal, or null where the controller's ack belongs.
+  const slots: (CompanionOpAck | null)[] = [];
+  for (const raw of envelope.data.ops) {
+    const parsed = CompanionOpObj.safeParse(raw);
+    if (parsed.success) {
+      valid.push(parsed.data);
+      slots.push(null);
+      continue;
+    }
+    const issues = parsed.error.issues;
+    const field = issues[0] ? failingFieldOf(issues[0].path) : null;
+    slots.push({
+      op_id: raw.op_id,
+      status: 'rejected',
+      error: (field != null ? INVALID_OP_FIELD_REASONS[field] : undefined) ?? INVALID_OP_REASON,
+    });
+    refused.push({ op_id: raw.op_id, issues: issues.map((i) => ({ path: i.path.join('.'), code: i.code })) });
+  }
+
+  const mergeAcks = (applied: readonly CompanionOpAck[]): CompanionOpAck[] => {
+    let next = 0;
+    const merged: CompanionOpAck[] = [];
+    for (const slot of slots) {
+      const ack = slot ?? applied[next++];
+      if (ack) merged.push(ack);
+    }
+    return merged;
+  };
+  return { valid, mergeAcks, refused };
+}
+
 const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   // The full spec-§3 turf payload for a verified companion device.
   fastify.get('/t/:token', async (req: FastifyRequest, reply: FastifyReply) => {
@@ -67,11 +157,14 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   fastify.post('/t/:token/results', async (req: FastifyRequest, reply: FastifyReply) => {
     const { token } = req.params as { token: string };
     if (rateLimited(req.ip)) return reply.status(429).send({ error: 'Too many requests. Please slow down.' });
-    const parsed = CompanionResultsObj.safeParse(req.body);
-    if (!parsed.success) return reply.status(400).send({ error: 'Invalid results payload.' });
+    const parsed = parseResultsBody(req.body);
+    if (!parsed) return reply.status(400).send({ error: 'Invalid results payload.' });
     try {
-      const result = await controller.postCompanionResults(String(token), sessionTokenOf(req), parsed.data.ops);
-      return reply.status(200).send(result);
+      // Called even when no op passed validation: the link and the session are checked in
+      // there, and a caller who fails either must get that answer, not a list of refusals.
+      const result = await controller.postCompanionResults(String(token), sessionTokenOf(req), parsed.valid);
+      if (parsed.refused.length > 0) fastify.log.warn({ refused: parsed.refused }, 'companion ops refused');
+      return reply.status(200).send({ acks: parsed.mergeAcks(result.acks) });
     } catch (err: unknown) {
       fastify.log.error(err);
       return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record these results.') });
@@ -174,15 +267,13 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   fastify.post('/turf/:turfId/results', async (req: FastifyRequest, reply: FastifyReply) => {
     const { turfId } = req.params as { turfId: string };
     if (rateLimited(req.ip)) return reply.status(429).send({ error: 'Too many requests. Please slow down.' });
-    const parsed = CompanionResultsObj.safeParse(req.body);
-    if (!parsed.success) return reply.status(400).send({ error: 'Invalid results payload.' });
+    const parsed = parseResultsBody(req.body);
+    if (!parsed) return reply.status(400).send({ error: 'Invalid results payload.' });
     try {
-      const result = await controller.postCompanionResultsBySession(
-        sessionTokenOf(req),
-        String(turfId),
-        parsed.data.ops,
-      );
-      return reply.status(200).send(result);
+      // Called even when no op passed validation — see the link-first handler above.
+      const result = await controller.postCompanionResultsBySession(sessionTokenOf(req), String(turfId), parsed.valid);
+      if (parsed.refused.length > 0) fastify.log.warn({ refused: parsed.refused }, 'companion ops refused');
+      return reply.status(200).send({ acks: parsed.mergeAcks(result.acks) });
     } catch (err: unknown) {
       fastify.log.error(err);
       return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record these results.') });

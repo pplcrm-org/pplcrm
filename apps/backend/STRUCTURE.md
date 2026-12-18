@@ -71,6 +71,7 @@ apps/
             job-payloads.ts
             reschedule.ts
             stripe-event-order.ts
+            stripe-invoice-shape.ts
             webhook-worker.ts
             worker.ts
           mail/
@@ -104,6 +105,7 @@ apps/
             db-test-isolation.ts
             exclusive-db-lock.ts
             query-counter.ts
+            stripe-invoice-fixtures.ts
           address-normalize.ts
           api-key.ts
           auth-util.ts

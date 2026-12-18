@@ -1,14 +1,26 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionPerson, KnockResponse } from '@common';
-import { KNOCK_RESPONSES, KNOCK_RESPONSE_LABELS } from '@common';
+import {
+  COMPANION_SURVEY_NOTES_MAX,
+  COMPANION_SURVEY_PHONE_MAX,
+  CompanionSurveyObj,
+  KNOCK_RESPONSES,
+  KNOCK_RESPONSE_LABELS,
+} from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 
 import { CanvassStore, type SurveyDraft } from './canvass-store';
 import { supportLevelLabel } from './canvass-ui';
 
-const EMAIL_SHAPE = /^\S+@\S+\.\S+$/;
+/**
+ * The server's own rule for a survey email. The screen used to judge emails with a looser
+ * pattern of its own, so an address it called fine ("sam@example.com," with the comma a phone
+ * keyboard adds) was saved into the survey and then refused by the server — along with the
+ * support level, the note and everything else recorded in that conversation.
+ */
+const SURVEY_EMAIL = CompanionSurveyObj.shape.contact_email;
 /** Typing saves too — this just lets a sentence land as one update, not one per key. */
 const SAVE_DEBOUNCE_MS = 600;
 
@@ -189,6 +201,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
             class="input input-bordered min-h-11 w-full"
             placeholder="Phone"
             aria-label="Phone"
+            [attr.maxlength]="phoneMax"
             [value]="phone()"
             (input)="onText('phone', $event)"
           />
@@ -225,6 +238,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
         class="textarea textarea-bordered min-h-24 w-full"
         placeholder="Anything the organizer should know?"
         aria-label="Notes for the organizer"
+        [attr.maxlength]="notesMax"
         [value]="notes()"
         (input)="onText('notes', $event)"
       ></textarea>
@@ -374,9 +388,13 @@ export class CanvassSurvey {
   protected readonly script = computed(() => this.store.payload()?.script?.trim() ?? '');
   protected readonly issueOptions = computed(() => this.store.payload()?.issues ?? []);
 
+  /** The server's length limits, applied while typing so nothing over them is ever queued. */
+  protected readonly phoneMax = COMPANION_SURVEY_PHONE_MAX;
+  protected readonly notesMax = COMPANION_SURVEY_NOTES_MAX;
+
   protected readonly emailValid = computed(() => {
     const email = this.email().trim();
-    return email === '' || EMAIL_SHAPE.test(email);
+    return email === '' || SURVEY_EMAIL.safeParse(email).success;
   });
   /** A subscription needs somewhere to go: a phone, or an email that is actually one. */
   protected readonly canSubscribe = computed(

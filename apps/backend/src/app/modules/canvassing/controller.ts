@@ -2339,6 +2339,11 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     assignment: CompanionContext,
     ops: CompanionOpType[],
   ): Promise<{ acks: CompanionOpAck[] }> {
+    // The public route validates each op on its own and passes on only the ones that passed, so
+    // a batch can arrive here empty. Both callers have already checked the link/session and the
+    // turf assignment; with nothing to apply there is nothing to load and no shift to open.
+    if (ops.length === 0) return { acks: [] };
+
     const tenant_id = assignment.tenant_id;
     const turf_id = assignment.turf_id;
 

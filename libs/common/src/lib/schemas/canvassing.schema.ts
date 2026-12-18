@@ -271,37 +271,51 @@ export function isKnockResponse(v: unknown): v is KnockResponse {
 
 /**
  * A full survey (spec §3.5). `person_id` null = the anonymous household-level
- * survey. `support` is the one required field — EXCEPT that a save carrying only
- * "Do not contact" or only "65 or older" is still a save worth keeping, which the
- * refine below encodes. Any of the three is a fact learned at the door.
+ * survey.
+ *
+ * No field is required, `support` included. The survey screen saves on every tap and has
+ * no save button, so it only ever sends a survey whose answers differ from what the screen
+ * opened with — and a note, an issue, a phone number, "wants to volunteer" or a yard-sign
+ * request heard at a door is a fact worth keeping without a support level beside it. The
+ * knock row stores `response` as nullable and every side effect keys off its own field, so
+ * the server has always been able to store such a survey; a rule here that refused it
+ * (REVIEW10 CMP-1) threw away what the volunteer typed. A survey whose every field is back
+ * at its default is the volunteer withdrawing answers shown from an earlier visit (the
+ * "65 or older" un-tick is the case the server acts on), and is accepted for the same reason.
  */
-export const CompanionSurveyObj = z
-  .object({
-    household_id: idSchema,
-    person_id: idSchema.nullable().optional(),
-    support: knockResponseSchema.nullable().optional(),
-    issues: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
-    wants_volunteer: z.boolean().default(false),
-    wants_yard_sign: z.boolean().default(false),
-    /**
-     * "…and I gave them one just now" — only meaningful alongside `wants_yard_sign`.
-     *
-     * A canvasser walking with signs in the car asks and hands one over in the same thirty
-     * seconds. Making that two round trips (save the survey, wait for the sign request to
-     * exist, tap again) is two chances to lose it at a doorstep, so the request is created
-     * and marked delivered in one transaction. Not stored on the knock: the delivery record
-     * is the truth about the sign, and re-opening the survey reads it from there.
-     */
-    yard_sign_delivered: z.boolean().default(false),
-    set_dnc: z.boolean().default(false),
-    /** 65 or older — person-level only; a household has no age. */
-    senior: z.boolean().default(false),
-    contact_phone: z.string().trim().max(40).nullable().optional(),
-    contact_email: z.string().trim().email().max(200).nullable().optional(),
-    subscribe: z.boolean().default(false),
-    notes: z.string().trim().max(2000).nullable().optional(),
-  })
-  .refine((v) => v.support != null || v.set_dnc || v.senior, { message: 'Pick a support level to save' });
+/**
+ * Length limits on what a volunteer types into the survey. Exported so the survey screen can
+ * stop the typing at the same number the server refuses at — a survey over either limit is
+ * refused whole, support level and all, and the volunteer cannot edit it once it is queued.
+ */
+export const COMPANION_SURVEY_NOTES_MAX = 2000;
+export const COMPANION_SURVEY_PHONE_MAX = 40;
+
+export const CompanionSurveyObj = z.object({
+  household_id: idSchema,
+  person_id: idSchema.nullable().optional(),
+  support: knockResponseSchema.nullable().optional(),
+  issues: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  wants_volunteer: z.boolean().default(false),
+  wants_yard_sign: z.boolean().default(false),
+  /**
+   * "…and I gave them one just now" — only meaningful alongside `wants_yard_sign`.
+   *
+   * A canvasser walking with signs in the car asks and hands one over in the same thirty
+   * seconds. Making that two round trips (save the survey, wait for the sign request to
+   * exist, tap again) is two chances to lose it at a doorstep, so the request is created
+   * and marked delivered in one transaction. Not stored on the knock: the delivery record
+   * is the truth about the sign, and re-opening the survey reads it from there.
+   */
+  yard_sign_delivered: z.boolean().default(false),
+  set_dnc: z.boolean().default(false),
+  /** 65 or older — person-level only; a household has no age. */
+  senior: z.boolean().default(false),
+  contact_phone: z.string().trim().max(COMPANION_SURVEY_PHONE_MAX).nullable().optional(),
+  contact_email: z.string().trim().email().max(200).nullable().optional(),
+  subscribe: z.boolean().default(false),
+  notes: z.string().trim().max(COMPANION_SURVEY_NOTES_MAX).nullable().optional(),
+});
 
 /**
  * One-tap codes for a person when there was no survey to record (spec §3.5).
@@ -388,6 +402,23 @@ export const COMPANION_OPS_MAX_PER_BATCH = 200;
 
 export const CompanionResultsObj = z.object({
   ops: z.array(CompanionOpObj).min(1).max(COMPANION_OPS_MAX_PER_BATCH),
+});
+
+/**
+ * What a results POST must be before any single op is looked at: a non-empty list, no longer
+ * than the batch cap, in which every entry names the `op_id` its answer will be addressed to.
+ *
+ * The public route checks THIS and then validates each op on its own, answering an op that
+ * fails with a `rejected` ack. Checking the whole body against `CompanionResultsObj` instead
+ * refused every op in the batch because of one — and the phone re-sent that same batch without
+ * end, so one unusual survey kept a whole shift off the server (REVIEW10 CMP-1). An entry with
+ * no usable `op_id` cannot be answered individually, so that alone is still a malformed request.
+ */
+export const CompanionResultsEnvelopeObj = z.object({
+  ops: z
+    .array(z.looseObject({ op_id: companionOpBase.op_id }))
+    .min(1)
+    .max(COMPANION_OPS_MAX_PER_BATCH),
 });
 
 /**

@@ -48,7 +48,8 @@ import {
  * op in `localOps`, and the visible households are a computed replay of those
  * ops over the payload (`applyLocalOps`) — "derived, never stored". The queue
  * (ops not yet acked) persists to localStorage so an offline shift survives a
- * reload, and drains in order through one idempotent POST.
+ * reload, and drains through idempotent POSTs — one turf at a time, each turf's
+ * results in the order they were recorded.
  */
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error';
@@ -151,6 +152,77 @@ const BLOCKED_KEY = 'pc-canvass-blocked';
 const UNRESOLVABLE_REASON =
   'The person this was recorded against was saved, but this phone lost track of their record. Refresh the turf and record it again.';
 /**
+ * What a held result says when the server refused its whole turf and gave no usable reason of
+ * its own (a 404 from something in front of the API, say).
+ */
+const TURF_REFUSED_REASON =
+  'pplCRM did not accept results for this turf. Ask your organizer whether you are still on it, then try again.';
+/** What a held result says when the server refused the request that carried only that result. */
+const RESULT_REFUSED_REASON = 'pplCRM could not accept this result as it was recorded.';
+/**
+ * Queue entries written before ops carried their turf have no `turf_id`; they travel as one
+ * group, to whichever turf is open. A real turf id is never the empty string.
+ */
+const NO_TURF_KEY = '';
+
+function turfKeyOf(entry: QueuedOp): string {
+  return entry.turf_id ?? NO_TURF_KEY;
+}
+
+/**
+ * What the phone should do about the HTTP status of one results POST.
+ *
+ * - `accepted`: the body carries one ack per op.
+ * - `session`: 401/403 — the device session is dead or not approved; back through the gate.
+ * - `body`: 400/413/422 — the server refused THIS request body (unreadable, or too large).
+ *   Something in the batch is the cause, so the batch is narrowed until the op is found.
+ * - `turf`: every other 4xx (404 "not on this turf" above all, 410, 409…) — the answer is about
+ *   the turf, and would be the same for any op sent to it. Its results are set aside.
+ * - `busy`: 429 — the per-device rate limit. Other turfs would get the same answer right now.
+ * - `retry`: 408, every 5xx, and anything else that is not a success (status 0, a redirect) —
+ *   nothing says the results are wrong, so they stay queued for the next sync.
+ */
+export type ResultsVerdict = 'accepted' | 'session' | 'body' | 'turf' | 'busy' | 'retry';
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_REQUEST_TIMEOUT = 408;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
+const HTTP_UNPROCESSABLE_CONTENT = 422;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_CLIENT_ERROR_MIN = 400;
+const HTTP_CLIENT_ERROR_MAX = 499;
+/** Bad request, payload too large, unprocessable content: all three are about the body sent. */
+const BODY_REFUSED_STATUSES: ReadonlySet<number> = new Set([
+  HTTP_BAD_REQUEST,
+  HTTP_PAYLOAD_TOO_LARGE,
+  HTTP_UNPROCESSABLE_CONTENT,
+]);
+
+export function classifyResultsResponse(res: { ok: boolean; status: number }): ResultsVerdict {
+  if (res.ok) return 'accepted';
+  const status = res.status;
+  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) return 'session';
+  if (status === HTTP_REQUEST_TIMEOUT) return 'retry';
+  if (status === HTTP_TOO_MANY_REQUESTS) return 'busy';
+  if (BODY_REFUSED_STATUSES.has(status)) return 'body';
+  if (status >= HTTP_CLIENT_ERROR_MIN && status <= HTTP_CLIENT_ERROR_MAX) return 'turf';
+  return 'retry';
+}
+
+/** How one turf's share of a sync pass ended. */
+type TurfDrain =
+  /** Nothing sendable is left for the turf: acked, or set aside for the volunteer. */
+  | 'drained'
+  /** Its results stay queued; the rest of the pass carries on without it. */
+  | 'deferred'
+  /** Its results stay queued, and the pass stops — the answer applies to the whole device. */
+  | 'stop'
+  /** The session was refused; the store has already sent the volunteer back to the gate. */
+  | 'session';
+
+/**
  * Doors THIS device logged this shift.
  *
  * Kept separately from the queue because the queue empties as results sync, while
@@ -181,13 +253,35 @@ function maskTempPersonId(op: unknown): unknown {
   return { ...op, payload: { ...payload, person_id: TEMP_ID_MASK } };
 }
 
+/**
+ * Validation failures that say a value is the right KIND of thing but outside what the server
+ * accepts: a note past the length limit, an email the server's rule refuses, an id that is not
+ * a number. Every other failure (a wrong type, an unknown op type, a missing field) means the
+ * stored entry is not an op this app could have written, or can safely render.
+ */
+const CONTENT_ONLY_ISSUE_CODES: ReadonlySet<string> = new Set(['too_big', 'too_small', 'invalid_format', 'custom']);
+
+/**
+ * Whether a stored value is an op this phone can keep and show.
+ *
+ * Stricter than "is an object", looser than the wire schema — on purpose. An op whose content
+ * the server will refuse is still something a volunteer recorded: it has to stay on the phone
+ * until the server accepts it or refuses it BY NAME (a `rejected` ack, which lands it in the
+ * held list with a reason). Checking stored entries against the wire schema unchanged meant a
+ * reload was what removed such a result, with nothing shown to anyone.
+ */
+function isStorableOp(op: unknown): op is CompanionOpType {
+  const parsed = CompanionOpObj.safeParse(maskTempPersonId(op));
+  return parsed.success || parsed.error.issues.every((issue) => CONTENT_ONLY_ISSUE_CODES.has(issue.code));
+}
+
 function isQueuedOp(value: unknown): value is QueuedOp {
   if (value == null || typeof value !== 'object') return false;
   const candidate = value as { label?: unknown; op?: unknown; temp_person_id?: unknown; turf_id?: unknown };
   if (typeof candidate.label !== 'string') return false;
   if (candidate.temp_person_id !== undefined && typeof candidate.temp_person_id !== 'string') return false;
   if (candidate.turf_id !== undefined && typeof candidate.turf_id !== 'string') return false;
-  return CompanionOpObj.safeParse(maskTempPersonId(candidate.op)).success;
+  return isStorableOp(candidate.op);
 }
 
 function isBlockedOp(value: unknown): value is BlockedOp {
@@ -939,7 +1033,16 @@ export class CanvassStore {
 
   // ------------------------------------------------------------------ sync --
 
-  /** Drain the queue in order. Manual = the "Sync now" button (overrides work-offline). */
+  /**
+   * Send everything that can be sent, one turf at a time. Manual = the "Sync now" button
+   * (overrides work-offline).
+   *
+   * Each turf's results go to that turf's own endpoint, and what happens to one turf decides
+   * nothing about the next: a turf the server refuses is set aside for the volunteer, a turf
+   * the server cannot take right now stays queued, and either way the other turfs on this
+   * phone are still sent. Before this, the first failed response ended the pass, so one turf
+   * that could never be accepted kept every other turf's doors on the phone (REVIEW10 CMP-2).
+   */
   public async flush(manual = false): Promise<void> {
     if (this.flushing) return;
     // Before any early return, including the offline one: a wedged queue must show up in
@@ -960,52 +1063,29 @@ export class CanvassStore {
     this.flushing = true;
     this.syncStatus.set('syncing');
     try {
-      while (hasSendable()) {
-        // Hold back ops that reference a temp person id — their person_create
-        // (still queued) must ack first so the real id can swap in.
-        const batch = this.sendableBatch();
-        if (batch.length === 0) {
-          this.syncStatus.set('error');
-          return;
-        }
-        // Mark the batch in-flight so undo can't remove an op the server may
-        // be applying right now (canUndo/undo consult this set).
-        this.inFlightOpIds.set(new Set(batch.map((entry) => entry.op.op_id)));
-        // Post to the turf the batch was recorded on, not the one currently open.
-        const batchTurfId = batch[0]?.turf_id ?? this.payload()?.turf_id;
-        if (!batchTurfId) {
-          this.syncStatus.set('error');
-          return;
-        }
-        const res = await fetch(`/api/canvass/turf/${encodeURIComponent(batchTurfId)}/results`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...this.session.headers() },
-          body: JSON.stringify({ ops: batch.map((entry) => entry.op) }),
-        });
-        if (res.status === 401 || res.status === 403) {
-          this.expireSession();
-          return;
-        }
-        if (!res.ok) {
-          this.syncStatus.set('error');
-          return;
-        }
-        const { acks } = (await res.json()) as { acks: CompanionOpAck[] };
-        this.applyAcks(batch, acks);
-        this.inFlightOpIds.set(new Set<string>());
-        // A response that acknowledged nothing we sent leaves this batch at the head of
-        // the queue, and the loop would post it again forever. Measured against the batch
-        // rather than the queue length, because a volunteer can record another door while
-        // the POST is in flight. Stop and show the sync failure instead of spinning.
-        const sentIds = new Set(batch.map((entry) => entry.op.op_id));
-        if (this.queue().filter((entry) => sentIds.has(entry.op.op_id)).length === batch.length) {
-          this.syncStatus.set('error');
-          return;
-        }
+      // Turfs whose results could not be delivered on this pass and stay queued for the next.
+      const deferred = new Set<string>();
+      for (;;) {
+        const turfKey = this.nextTurfToSend(deferred);
+        if (turfKey == null) break;
+        const drain = await this.drainTurf(turfKey);
+        if (drain === 'session') return;
+        if (drain === 'drained') continue;
+        deferred.add(turfKey);
+        if (drain === 'stop') break;
+      }
+      // Anything still sendable here is a deferred turf's, or is waiting on a person whose
+      // own op has not gone through. Either way the queue did not empty, and saying 'idle'
+      // would claim it had.
+      if (hasSendable()) {
+        this.syncStatus.set('error');
+        return;
       }
       this.syncStatus.set('idle');
       this.lastSyncedAt.set(new Date());
     } catch {
+      // The request never got an answer (no connection). That is about the device, not about
+      // a turf, so the pass ends here and every result stays queued.
       this.syncStatus.set('offline');
     } finally {
       // A failed batch is treated as not applied — its ops stay queued and
@@ -1232,6 +1312,137 @@ export class CanvassStore {
     this.localOps.update((l) => l.filter((e) => e.op.op_id !== entry.op.op_id));
     this.announceHeld(this.blockOpsReferencing(tempId, UNRESOLVABLE_REASON));
     void this.refresh();
+  }
+
+  /**
+   * Send one turf's queued results until none are left to send, or the server says to stop.
+   *
+   * The two refusals are handled differently because they mean different things:
+   *
+   * - The server refused the REQUEST BODY (see `classifyResultsResponse`). One op in the batch
+   *   is the cause and the others are fine, so the batch is halved and re-sent until the
+   *   refusal is down to a single op, which is set aside. The ops around it are delivered.
+   *   (The current server answers an invalid op individually and never does this; a server one
+   *   release behind still does, and so does a body over the size limit.)
+   * - The server refused the TURF. Every op sent to it would get the same answer, so all of
+   *   its sendable results are set aside together, in one request rather than one each.
+   */
+  private async drainTurf(turfKey: string): Promise<TurfDrain> {
+    let limit = COMPANION_OPS_MAX_PER_BATCH;
+    for (;;) {
+      const batch = this.sendableBatch(turfKey, limit);
+      if (batch.length === 0) return 'drained';
+      // Post to the turf the batch was recorded on, not the one currently open.
+      const turfId = turfKey === NO_TURF_KEY ? this.payload()?.turf_id : turfKey;
+      if (!turfId) return 'deferred';
+      // Mark the batch in-flight so undo can't remove an op the server may
+      // be applying right now (canUndo/undo consult this set).
+      this.inFlightOpIds.set(new Set(batch.map((entry) => entry.op.op_id)));
+      const res = await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}/results`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...this.session.headers() },
+        body: JSON.stringify({ ops: batch.map((entry) => entry.op) }),
+      });
+      const verdict = classifyResultsResponse(res);
+      // Anything but an acceptance means the server applied none of the batch, so its ops are
+      // ordinary queued ops again (undoable) for the rest of this pass.
+      if (verdict !== 'accepted') this.inFlightOpIds.set(new Set<string>());
+      switch (verdict) {
+        case 'accepted': {
+          const { acks } = (await res.json()) as { acks: CompanionOpAck[] };
+          this.applyAcks(batch, acks);
+          this.inFlightOpIds.set(new Set<string>());
+          // A response that acknowledged nothing we sent leaves this batch at the head of
+          // the turf's queue, and the loop would post it again forever. Measured against the
+          // batch rather than the queue length, because a volunteer can record another door
+          // while the POST is in flight. Leave the turf for the next pass instead of spinning.
+          const sentIds = new Set(batch.map((entry) => entry.op.op_id));
+          if (this.queue().filter((entry) => sentIds.has(entry.op.op_id)).length === batch.length) return 'deferred';
+          break;
+        }
+        case 'session':
+          this.expireSession();
+          return 'session';
+        case 'body':
+          if (batch.length > 1) {
+            limit = Math.ceil(batch.length / 2);
+            break;
+          }
+          this.setAside(batch, RESULT_REFUSED_REASON);
+          // The op that was refused is out of the way; the rest go at full size again.
+          limit = COMPANION_OPS_MAX_PER_BATCH;
+          break;
+        case 'turf':
+          this.setAside(this.sendableBatch(turfKey, Infinity), await this.refusalReason(res));
+          return 'drained';
+        case 'busy':
+          return 'stop';
+        case 'retry':
+          return 'deferred';
+        default: {
+          const _exhaustive: never = verdict;
+          return _exhaustive;
+        }
+      }
+    }
+  }
+
+  /**
+   * The server's own sentence for why it refused a turf ("You are not on this turf."), when it
+   * sent one. These bodies come from the public companion routes, which only ever put
+   * client-safe wording in `error`. Anything else — an HTML error page from a proxy, an empty
+   * body — falls back to a sentence written here.
+   */
+  private async refusalReason(res: Response): Promise<string> {
+    const body: unknown = await res.json().catch((): null => null);
+    if (body != null && typeof body === 'object') {
+      const message = (body as { error?: unknown }).error;
+      // The toast and the held list put another sentence after this one.
+      if (typeof message === 'string' && message.trim()) return message.trim().replace(/[^.!?]$/, '$&.');
+    }
+    return TURF_REFUSED_REASON;
+  }
+
+  /**
+   * Take results the server refused as a request (not op by op) off the queue and put them in
+   * front of the volunteer, all still retryable.
+   *
+   * Retryable because none of these refusals is final: an organizer can put the volunteer back
+   * on the turf, and a result a one-release-old server refused is accepted by the next one.
+   * Results recorded for a person one of these ops was going to create go with it — left
+   * behind, they would wait on an id that is no longer coming and be held as unrecoverable,
+   * so "Try again" would bring the person back without anything recorded for them.
+   */
+  private setAside(entries: readonly QueuedOp[], reason: string): void {
+    if (entries.length === 0) return;
+    const ids = new Set(entries.map((entry) => entry.op.op_id));
+    const tempIds = new Set<string>();
+    for (const entry of entries) {
+      if (entry.op.type === 'person_create' && entry.temp_person_id != null) tempIds.add(entry.temp_person_id);
+    }
+    // Read from the queue so the held list keeps the order the results were recorded in —
+    // "Try again" re-queues in that order, and a person must be created before their survey.
+    const moving = this.queue().filter((entry) => {
+      if (ids.has(entry.op.op_id)) return true;
+      if (this.heldOpIds().has(entry.op.op_id)) return false;
+      const personId = opPersonId(entry.op);
+      return personId != null && tempIds.has(personId);
+    });
+    if (moving.length === 0) return;
+    const movingIds = new Set(moving.map((entry) => entry.op.op_id));
+    this.queue.update((q) => q.filter((entry) => !movingIds.has(entry.op.op_id)));
+    // The server did not record these, so the optimistic overlay has to go with them.
+    this.localOps.update((l) => l.filter((entry) => !movingIds.has(entry.op.op_id)));
+    const last = this.lastAction();
+    if (last != null && movingIds.has(last.op_id)) this.lastAction.set(null);
+    for (const entry of moving) this.block(entry, reason, true);
+    this.persistQueue();
+    const first = moving[0];
+    this.alerts.showError(
+      moving.length === 1 && first
+        ? `Couldn't sync "${first.label}": ${reason} It is kept under Sync in the Me tab.`
+        : `${moving.length} results couldn't be synced: ${reason} They are kept under Sync in the Me tab.`,
+    );
   }
 
   private expireSession(): void {
@@ -1468,33 +1679,49 @@ export class CanvassStore {
     this.announceHeld(stuck);
   }
 
+  /** Not mid-edit on an open survey screen, and not waiting on a person still being created. */
+  private isSendable(entry: QueuedOp, producible: ReadonlySet<string>): boolean {
+    // A held draft is mid-edit on an open survey screen; it travels once released.
+    if (this.heldOpIds().has(entry.op.op_id)) return false;
+    const personId = opPersonId(entry.op);
+    return !(personId != null && isTempPersonId(personId) && producible.has(personId));
+  }
+
   /**
-   * The next batch to send: entries that share one turf, skipping any still waiting on a
-   * `person_create` ahead of them in the queue.
+   * The turf of the first queued result that can be sent now, leaving out turfs this pass has
+   * already given up on. Null when nothing is left to try.
+   */
+  private nextTurfToSend(deferred: ReadonlySet<string>): string | null {
+    const producible = this.producibleTempPersonIds();
+    for (const entry of this.queue()) {
+      const key = turfKeyOf(entry);
+      if (!deferred.has(key) && this.isSendable(entry, producible)) return key;
+    }
+    return null;
+  }
+
+  /**
+   * The next batch to send for one turf: its entries in the order they were recorded, skipping
+   * any still waiting on a `person_create` ahead of them in the queue.
    *
    * Skipping rather than stopping is the point. One held-back entry used to end the scan,
    * so a single unresolvable result at the head froze every unrelated door recorded after
    * it. The held-back entry travels in a later batch, once its person has an id.
    *
-   * Stopping at a turf change still matters — each batch posts to one turf's endpoint, and
-   * a queue can span turfs after a mid-shift switch. The next flush picks up the rest.
+   * One turf per batch because each batch posts to one turf's endpoint, and a queue can span
+   * turfs after a mid-shift switch. Entries for other turfs are passed over, not stopped at:
+   * they are sent in their own turn whatever happens to this turf's batch.
    *
-   * Capped at the server's per-POST limit: a batch over it is rejected whole by the request
-   * schema, and since nothing here would shrink it, the phone re-sent the same over-limit
-   * body forever. The overflow travels in the next flush, exactly like a turf change.
+   * Capped at `limit`, which is at most the server's per-POST limit: a batch over it is
+   * rejected whole by the request schema, and since nothing here would shrink it, the phone
+   * re-sent the same over-limit body forever. The overflow travels in the next batch.
    */
-  private sendableBatch(): QueuedOp[] {
+  private sendableBatch(turfKey: string, limit: number): QueuedOp[] {
     const producible = this.producibleTempPersonIds();
     const out: QueuedOp[] = [];
-    let turfId: string | undefined;
     for (const entry of this.queue()) {
-      if (out.length >= COMPANION_OPS_MAX_PER_BATCH) break;
-      // A held draft is mid-edit on an open survey screen; it travels once released.
-      if (this.heldOpIds().has(entry.op.op_id)) continue;
-      const personId = opPersonId(entry.op);
-      if (personId != null && isTempPersonId(personId) && producible.has(personId)) continue;
-      if (out.length === 0) turfId = entry.turf_id;
-      else if (entry.turf_id !== turfId) break;
+      if (out.length >= limit) break;
+      if (turfKeyOf(entry) !== turfKey || !this.isSendable(entry, producible)) continue;
       out.push(entry);
     }
     return out;
