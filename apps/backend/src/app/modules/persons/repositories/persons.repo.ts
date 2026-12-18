@@ -1018,7 +1018,6 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         'home_phone',
         'notes',
         'company_id',
-        'file_id',
       ] as const;
 
       for (const field of fields) {
@@ -1031,6 +1030,19 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         ) {
           targetUpdate[field] = sourceVal;
         }
+      }
+
+      // `file_id` is deliberately NOT in the list above. It names the import that created a
+      // person, and deleting that import with "also delete people" deletes every person carrying
+      // its id (ImportsController.deleteImport). Copying it from the source therefore made an
+      // older person deletable by an import that never created them (REVIEW9 DATA-5).
+      //
+      // The same loss ran the other way: when the imported row was the one kept, it kept the
+      // import's id while now holding the older person's tags, lists and history. So the
+      // survivor keeps an import's id only when both rows came from that same import; in every
+      // other case it holds data from outside that import and is attributed to no import.
+      if (target.file_id != null && (source.file_id == null || String(source.file_id) !== String(target.file_id))) {
+        targetUpdate['file_id'] = null;
       }
 
       // Do-not-contact carries over — a merge must never make someone MORE contactable.

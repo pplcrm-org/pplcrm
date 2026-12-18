@@ -465,6 +465,67 @@ describe('PersonsRepo Integration', () => {
     expect(checkSource).toBeUndefined();
   });
 
+  // REVIEW9 DATA-5. `file_id` names the import that created a person, and deleting that import
+  // with "also delete people" deletes every person carrying its id. The merge used to copy the
+  // source's `file_id` onto a target that had none, so an older person became deletable by an
+  // import that never created them. The end-to-end proof (merge, then delete the import) is in
+  // modules/imports/controller.spec.ts; these pin the merge's own rule for the column.
+  describe('mergePersons and the import file id', () => {
+    const rand = () => String(Math.floor(Math.random() * 100000000) + 10000000);
+
+    async function addPerson(firstName: string, fileId: string | null): Promise<{ id: string }> {
+      const person = await repo.add({
+        row: {
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          household_id: householdId,
+          first_name: firstName,
+          last_name: 'FileId',
+          file_id: fileId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        },
+      });
+      return { id: String(person.id) };
+    }
+
+    async function mergeAndReadFileId(targetId: string, sourceId: string): Promise<unknown> {
+      await repo.mergePersons({ tenant_id: tenantId, target_id: targetId, source_id: sourceId, user_id: userId });
+      const survivor = await repo.getOneBy('id', { tenant_id: tenantId, value: targetId });
+      expect(survivor, 'the merge target must still exist').toBeDefined();
+      return survivor?.file_id;
+    }
+
+    it('does not copy the file id from an imported person onto the older person it is merged into', async () => {
+      const older = await addPerson('Older', null);
+      const imported = await addPerson('Imported', rand());
+
+      expect(await mergeAndReadFileId(older.id, imported.id)).toBeNull();
+    });
+
+    it('clears the file id when the imported person is kept and the older person is merged into it', async () => {
+      const imported = await addPerson('Imported', rand());
+      const older = await addPerson('Older', null);
+
+      expect(await mergeAndReadFileId(imported.id, older.id)).toBeNull();
+    });
+
+    it('clears the file id when the two people came from different imports', async () => {
+      const first = await addPerson('First', rand());
+      const second = await addPerson('Second', rand());
+
+      expect(await mergeAndReadFileId(first.id, second.id)).toBeNull();
+    });
+
+    it('keeps the file id when both people came from the same import', async () => {
+      const importId = rand();
+      const first = await addPerson('First', importId);
+      const second = await addPerson('Second', importId);
+
+      expect(await mergeAndReadFileId(first.id, second.id)).toBe(importId);
+    });
+  });
+
   it('should re-point donations, form submissions, shifts, workflow enrollments and connections on merge', async () => {
     const rand = () => String(Math.floor(Math.random() * 100000000) + 10000000);
     const addPerson = (first: string) =>

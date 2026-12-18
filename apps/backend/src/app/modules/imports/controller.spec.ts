@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ImportsController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { PersonsRepo } from '../persons/repositories/persons.repo';
 import type { IAuthKeyPayload } from '@common';
 
 async function createTestSeed(db: any) {
@@ -477,6 +478,205 @@ describe('ImportsController Delete Import logic', () => {
     await db.deleteFrom('lists').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tags').where('tenant_id', '=', tenantId).execute();
+  });
+
+  // REVIEW9 DATA-5. Deleting an import with "also delete people" deletes every person whose
+  // `file_id` is that import. A merge used to leave the survivor carrying the import's id while
+  // holding a person who existed before the import, so the delete removed that older person with
+  // their tags and list memberships. Each test also seeds an imported person who is never merged
+  // and asserts they ARE deleted, so a delete that removed nobody cannot pass.
+  describe('deleting an import after one of its people was merged with an older person', () => {
+    const personsRepo = new PersonsRepo();
+    const rand = () => String(Math.floor(Math.random() * 100000000) + 10000000);
+    let importId: string;
+    let tagId: string;
+    let listId: string;
+
+    async function addPerson(firstName: string, fileId: string | null): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('persons')
+        .values({
+          id,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          household_id: householdId,
+          first_name: firstName,
+          last_name: 'Merged',
+          file_id: fileId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      return id;
+    }
+
+    /** Tag the person and put them on the list — the two things an import delete removes by person id. */
+    async function tagAndList(personId: string): Promise<void> {
+      await db
+        .insertInto('map_peoples_tags')
+        .values({ tenant_id: tenantId, person_id: personId, tag_id: tagId, createdby_id: userId, updatedby_id: userId })
+        .execute();
+      await db
+        .insertInto('map_lists_persons')
+        .values({
+          tenant_id: tenantId,
+          list_id: listId,
+          person_id: personId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+    }
+
+    async function remainingPersonIds(ids: string[]): Promise<string[]> {
+      const rows = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', ids)
+        .execute();
+      return rows.map((r: { id: unknown }) => String(r.id));
+    }
+
+    async function taggedPersonIds(): Promise<string[]> {
+      const rows = await db
+        .selectFrom('map_peoples_tags')
+        .select('person_id')
+        .where('tenant_id', '=', tenantId)
+        .where('tag_id', '=', tagId)
+        .execute();
+      return rows.map((r: { person_id: unknown }) => String(r.person_id));
+    }
+
+    async function listedPersonIds(): Promise<string[]> {
+      const rows = await db
+        .selectFrom('map_lists_persons')
+        .select('person_id')
+        .where('tenant_id', '=', tenantId)
+        .where('list_id', '=', listId)
+        .execute();
+      return rows.map((r: { person_id: unknown }) => String(r.person_id));
+    }
+
+    beforeEach(async () => {
+      importId = rand();
+      tagId = rand();
+      listId = rand();
+      await db
+        .insertInto('data_imports')
+        .values({
+          id: importId,
+          tenant_id: tenantId,
+          file_name: 'test.csv',
+          source: 'people',
+          row_count: 2,
+          inserted_count: 2,
+          error_count: 0,
+          skipped_count: 0,
+          households_created: 0,
+          status: 'completed',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      await db
+        .insertInto('tags')
+        .values({
+          id: tagId,
+          tenant_id: tenantId,
+          name: `merge-undo-${tagId}`,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      await db
+        .insertInto('lists')
+        .values({
+          id: listId,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          name: `Merge Undo List ${listId}`,
+          object: 'people',
+          is_dynamic: false,
+          definition: JSON.stringify({}),
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+    });
+
+    // Runs before the outer afterEach (cleanTenant), which does not cover lists or tags.
+    afterEach(async () => {
+      await db.deleteFrom('map_lists_persons').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('lists').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tags').where('tenant_id', '=', tenantId).execute();
+    });
+
+    it('keeps the older person when the imported person was merged into them', async () => {
+      const olderId = await addPerson('Older', null);
+      const importedId = await addPerson('Imported', importId);
+      const unmergedImportedId = await addPerson('Unmerged', importId);
+      await tagAndList(olderId);
+
+      await personsRepo.mergePersons({
+        tenant_id: tenantId,
+        target_id: olderId,
+        source_id: importedId,
+        user_id: userId,
+      });
+
+      const result = await controller.deleteImport({ id: importId, deletePeople: true }, auth);
+      expect(result).toEqual({ deleted: true, contactsRemoved: true });
+
+      expect(await remainingPersonIds([olderId, importedId, unmergedImportedId])).toEqual([olderId]);
+      expect(await taggedPersonIds()).toEqual([olderId]);
+      expect(await listedPersonIds()).toEqual([olderId]);
+    });
+
+    it('keeps the survivor when the older person was merged into the imported person', async () => {
+      const olderId = await addPerson('Older', null);
+      const importedId = await addPerson('Imported', importId);
+      const unmergedImportedId = await addPerson('Unmerged', importId);
+      await tagAndList(olderId);
+
+      // The imported row is the one kept; the merge moves the older person's tag and list
+      // membership onto it.
+      await personsRepo.mergePersons({
+        tenant_id: tenantId,
+        target_id: importedId,
+        source_id: olderId,
+        user_id: userId,
+      });
+      expect(await taggedPersonIds()).toEqual([importedId]);
+
+      const result = await controller.deleteImport({ id: importId, deletePeople: true }, auth);
+      expect(result).toEqual({ deleted: true, contactsRemoved: true });
+
+      expect(await remainingPersonIds([olderId, importedId, unmergedImportedId])).toEqual([importedId]);
+      expect(await taggedPersonIds()).toEqual([importedId]);
+      expect(await listedPersonIds()).toEqual([importedId]);
+    });
+
+    it('still deletes a survivor whose two merged people both came from this import', async () => {
+      const firstId = await addPerson('First', importId);
+      const secondId = await addPerson('Second', importId);
+      await tagAndList(secondId);
+
+      await personsRepo.mergePersons({
+        tenant_id: tenantId,
+        target_id: firstId,
+        source_id: secondId,
+        user_id: userId,
+      });
+
+      await controller.deleteImport({ id: importId, deletePeople: true }, auth);
+
+      expect(await remainingPersonIds([firstId, secondId])).toEqual([]);
+      expect(await taggedPersonIds()).toEqual([]);
+      expect(await listedPersonIds()).toEqual([]);
+    });
   });
 
   it('should only clear file_id when deleting import without checkboxes checked', async () => {
