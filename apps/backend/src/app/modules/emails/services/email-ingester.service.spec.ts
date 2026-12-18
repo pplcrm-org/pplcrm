@@ -182,6 +182,30 @@ describe('EmailIngesterService dedup (integration)', () => {
     expect(await countByFolder(INBOX)).toBe(1);
   });
 
+  // The sender chooses the Message-ID, and it goes into a LIKE pattern. Unescaped, `%` and `_` in it
+  // matched some other stored message: the new mail was dropped and the other one's key overwritten.
+  it.each([
+    ['%', (id: string) => `<${id}%>`],
+    ['_', (id: string) => `<${id}_mail@example.com>`],
+  ])('a Message-ID containing %s does not match a different message', async (_char, craft) => {
+    const id = rand();
+    await seedLocalSentEmail(`<${id}.mail@example.com>`, 'ORIGINAL');
+
+    const crafted = makeIngestable(craft(id), 'CRAFTED');
+    expect(await ingester.ingestEmail(crafted, tenantId, campaignId, userId, SENT)).toBe(true);
+
+    const rows = await db.selectFrom('emails').select('preview').where('tenant_id', '=', tenantId).execute();
+    expect(rows.map((r: { preview: string }) => r.preview).sort()).toEqual(['ms:CRAFTED', 'ms:ORIGINAL']);
+  });
+
+  it('a Message-ID containing %, _ and a backslash still matches its own message', async () => {
+    const imid = `<${rand()}\\a_b%c@example.com>`;
+    await seedLocalSentEmail(imid, 'DRAFT_ID');
+
+    expect(await ingester.ingestEmail(makeIngestable(imid, 'SENT_ID'), tenantId, campaignId, userId, SENT)).toBe(false);
+    expect(await countByFolder(SENT)).toBe(1);
+  });
+
   // Detaching is what the sync does when a message merely leaves the folder. Disconnecting the
   // mailbox is different: the user asked for the synced copy to be gone, and that must still
   // destroy everything, including the comments — otherwise "remove local emails" is a lie.

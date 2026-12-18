@@ -1,6 +1,7 @@
 import type { Kysely, Updateable } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { escapeLike } from '../../../lib/like-escape';
 import { StorageService } from '../../../lib/storage.service';
 import {
   EAGER_ATTACHMENT_MAX_BYTES,
@@ -418,7 +419,8 @@ export class EmailIngesterService {
         .where('emails.tenant_id', '=', tenantId)
         .where('emails.campaign_id', '=', campaignId)
         .where('email_headers.tenant_id', '=', tenantId)
-        .where('email_headers.raw_headers', 'like', `%Message-ID: ${email.internetMessageId}%`)
+        // The sender chooses this value, so its wildcards must not reach the pattern.
+        .where('email_headers.raw_headers', 'like', `%Message-ID: ${escapeLike(email.internetMessageId)}%`)
         .execute();
 
       // 1. Same message already present in THIS folder. This is the same item
