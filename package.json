@@ -16,8 +16,11 @@
     "boundary-catalog": "tsx scripts/boundary-catalog.ts"
   },
   "lint-staged": {
-    "*.{ts,html}": "eslint -c eslint.config.cjs --fix --report-unused-disable-directives-severity=off",
-    "*.{ts,html,css,json,md}": "prettier --write"
+    "*.{ts,html}": [
+      "eslint -c eslint.config.cjs --fix --report-unused-disable-directives-severity=off",
+      "prettier --write"
+    ],
+    "*.{css,json,md}": "prettier --write"
   },
   "private": true,
   "type": "module",
