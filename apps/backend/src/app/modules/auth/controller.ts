@@ -72,6 +72,7 @@ import {
   DEFAULT_AUTH_ROLE,
   TourStateObj,
   isAuthRole,
+  canChangeAnotherUsersEmail,
   isPrivilegedRole,
   type TourStateType,
 } from '../../../../../../libs/common/src';
@@ -100,7 +101,8 @@ import { ensureSystemLists, queueSystemListRefreshes } from '../lists/system-lis
 import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../demo/demo-guard';
 import { seedDemoData } from '../demo/demo-seed';
 import { demoDatasetFor } from '../demo/demo-datasets';
-import { AuthUsersRepo } from './repositories/authusers.repo';
+import { AuthUsersRepo, authCodeLookupForms } from './repositories/authusers.repo';
+import type { AuthCodePurpose } from './repositories/authusers.repo';
 import type { ActiveSessionRow } from './repositories/sessions.repo';
 import { SessionsRepo } from './repositories/sessions.repo';
 import { TenantsRepo } from './repositories/tenants.repo';
@@ -351,7 +353,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         .where('tenant_id', '=', auth.tenant_id)
         .execute();
 
-      const codeObj = await repo.addPasswordResetCode(authUser.id, trx);
+      // An invitation is activated by setting a password, so its code is a password-reset code.
+      const codeObj = await repo.addPasswordResetCode(authUser.id, 'password-reset', trx);
       await this.enqueueInviteEmail(trx, {
         to: authUser.email,
         tenantId: auth.tenant_id,
@@ -399,7 +402,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const codeObj = await this.getRepo().addPasswordResetCode(authUser.id, trx);
+        const codeObj = await this.getRepo().addPasswordResetCode(authUser.id, 'password-reset', trx);
         const code = codeObj?.password_reset_code;
 
         await this.mailService.enqueueMail(
@@ -1056,7 +1059,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       } as OperationDataType<'profiles', 'insert'>;
       await this.profiles.add({ row: profileRow }, trx);
 
-      const codeObj = await repo.addPasswordResetCode(user.id, trx);
+      // An invitation is activated by setting a password, so its code is a password-reset code.
+      const codeObj = await repo.addPasswordResetCode(user.id, 'password-reset', trx);
       await this.enqueueInviteEmail(trx, {
         to: email,
         tenantId: auth.tenant_id,
@@ -1273,7 +1277,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const codeObj = await this.getRepo().addPasswordResetCode(user.id, trx);
+        const codeObj = await this.getRepo().addPasswordResetCode(user.id, 'email-verify', trx);
         const code = codeObj?.password_reset_code;
 
         await this.mailService.enqueueMail(
@@ -1302,7 +1306,9 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     const user = await this.getRepo()
       .db.selectFrom('authusers')
       .select(['email', 'first_name', 'tenant_id', 'verified'])
-      .where('password_reset_code', '=', hashToken(code))
+      // Password-reset form only: a code minted to verify an email address is stored in a
+      // different form and never matches here (finding N-3).
+      .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
       .executeTakeFirst();
 
     if (!user) {
@@ -1311,7 +1317,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
     // Check if the code is valid. An unverified user is activating an invitation — that link
     // lives 7 days; a password reset for an established account stays short-lived.
-    const msec = await this.getCodeAge(code);
+    const msec = await this.getCodeAge(code, 'password-reset');
     if (user.verified) {
       if (msec > PASSWORD_RESET_CODE_MAX_AGE_MS) {
         throw new BadRequestError('The code is expired. Please request a new code');
@@ -1327,7 +1333,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         const u = await trx
           .selectFrom('authusers')
           .select('id')
-          .where('password_reset_code', '=', hashToken(code))
+          .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
           .executeTakeFirst();
         if (u) {
           await trx.deleteFrom('sessions').where('user_id', '=', u.id).execute();
@@ -1352,6 +1358,12 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
           trx,
         );
       });
+
+    // A reset usually follows a run of failed sign-ins. Those failures stay on the per-account
+    // lockout counter, which answers with the generic "wrong password" message, so without this
+    // the new password is refused for up to 15 minutes. Holding the emailed code proves the
+    // caller controls the account, so the counter is cleared once the new password is saved.
+    await clearSignInAttempts(user.email);
   }
 
   public async resumeTenant(auth: IAuthKeyPayload) {
@@ -1504,7 +1516,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const codeObj = await this.getRepo().addPasswordResetCode(user.id, trx);
+        const codeObj = await this.getRepo().addPasswordResetCode(user.id, 'password-reset', trx);
         const code = codeObj?.password_reset_code;
 
         // send the reset email
@@ -1876,7 +1888,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         // Lists page shows real counts on first visit instead of two zeroes.
         await queueSystemListRefreshes({ tenant_id, user_id: userId, campaign_id: String(campaign.id) }, trx);
 
-        const codeObj = await this.getRepo().addPasswordResetCode(user.id, trx);
+        const codeObj = await this.getRepo().addPasswordResetCode(user.id, 'email-verify', trx);
         const verificationCode = codeObj?.password_reset_code;
         // Verification is still worth doing while the workspace waits: by the time ops
         // approves, the address is already confirmed and the owner can sign straight in.
@@ -1988,6 +2000,29 @@ ${waitlistNote}
       throw new ForbiddenError('Verification status cannot be changed manually.');
     }
 
+    // SECURITY (AUTH-1): the new address receives the verification link, so whoever picks it can
+    // take the account over. The account holder changes their own email; an admin or owner may
+    // correct somebody else's only on an account that was never verified and holds no admin or
+    // owner role (see canChangeAnotherUsersEmail). Sending the current address back unchanged is
+    // not a change and is never refused. FORBIDDEN, not UNAUTHORIZED: a 401 signs the caller out.
+    const isEmailChange = !!data.email && data.email.toLowerCase() !== existingUser.email.toLowerCase();
+    if (isEmailChange && userId !== auth.user_id && !canChangeAnotherUsersEmail(existingUser)) {
+      throw new ForbiddenError(
+        'Only the account holder can change the email address on this account, from their own profile.',
+      );
+    }
+
+    // The per-account two-factor flag belongs to the account holder. There is no separate
+    // procedure for it, so this update is the only place it is written; nobody else may switch
+    // it, in either direction (AUTH-1: an admin could turn the owner's two-factor off).
+    if (
+      data.two_factor_enabled !== undefined &&
+      userId !== auth.user_id &&
+      Boolean(data.two_factor_enabled) !== Boolean(existingUser.two_factor_enabled)
+    ) {
+      throw new ForbiddenError('Only the account holder can change their own two-factor setting.');
+    }
+
     // The mobile exists only to be texted (companion approvals, "send to my phone"), so store it
     // in the shape the sender needs and refuse one it could never reach — accepting an un-textable
     // number would just reproduce the "no mobile on file" dead end after saving.
@@ -2007,8 +2042,7 @@ ${waitlistNote}
 
     const row: Record<string, unknown> = {};
 
-    const isOwnEmailChange =
-      data.email && data.email.toLowerCase() !== existingUser.email.toLowerCase() && userId === auth.user_id;
+    const isOwnEmailChange = isEmailChange && userId === auth.user_id;
 
     if (data.email) {
       const nextEmail = data.email.toLowerCase();
@@ -2045,7 +2079,10 @@ ${waitlistNote}
       }
     }
     if (data.verified !== undefined) row['verified'] = data.verified;
-    if (data.two_factor_enabled !== undefined) row['two_factor_enabled'] = data.two_factor_enabled;
+    // Own account only — refused above for anybody else.
+    if (data.two_factor_enabled !== undefined && userId === auth.user_id) {
+      row['two_factor_enabled'] = data.two_factor_enabled;
+    }
     if (Object.keys(row).length > 0) {
       row['updated_at'] = new Date();
       row['updatedby_id'] = auth.user_id;
@@ -2073,7 +2110,9 @@ ${waitlistNote}
             const oldEmail = existingUser.email;
             const nextEmail = row['email'];
 
-            const codeObj = await this.getRepo().addPasswordResetCode(userId, trx);
+            // The new address only has to be proven readable. This code must never be usable to set
+            // a password (finding N-3), so it is minted as an email-verification code.
+            const codeObj = await this.getRepo().addPasswordResetCode(userId, 'email-verify', trx);
             const code = codeObj?.password_reset_code;
 
             if (!isOwnEmailChange) {
@@ -2357,7 +2396,7 @@ ${waitlistNote}
   }
 
   public async verifyEmail(code: string) {
-    const msec = await this.getCodeAge(code);
+    const msec = await this.getCodeAge(code, 'email-verify');
     // 24 hours in milliseconds for verification links
     if (msec > 24 * 60 * 60 * 1000) {
       throw new BadRequestError('The verification link has expired. Please request a new one.');
@@ -2367,7 +2406,7 @@ ${waitlistNote}
     const user = await repo.db
       .selectFrom('authusers')
       .select(['id', 'previous_email', 'previous_role'])
-      .where('password_reset_code', '=', hashToken(code))
+      .where('password_reset_code', 'in', authCodeLookupForms(code, 'email-verify'))
       .executeTakeFirst();
 
     if (!user) {
@@ -2763,13 +2802,13 @@ ${waitlistNote}
     return row?.value;
   }
 
-  private async getCodeAge(code: string): Promise<number> {
+  private async getCodeAge(code: string, purpose: AuthCodePurpose): Promise<number> {
     const nowData: QueryResult<INow> = await this.getRepo().nowTime();
     if (!nowData || !nowData?.rows[0]?.now) {
       throw new InternalError('Something went wrong, please try again');
     }
 
-    const data: AuthUsersType = (await this.getRepo().getPasswordResetCodeTime(code)) as AuthUsersType;
+    const data: AuthUsersType = (await this.getRepo().getPasswordResetCodeTime(code, purpose)) as AuthUsersType;
     if (!data) {
       throw new PreconditionFailedError('Invalid password reset code');
     }

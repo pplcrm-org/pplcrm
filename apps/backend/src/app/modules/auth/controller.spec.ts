@@ -430,6 +430,43 @@ describe('AuthController', () => {
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
+  it('lets the new password sign in after a reset even when failed sign-ins had locked the account', async () => {
+    const owner = await signUpOwner(controller, db);
+
+    // Burn the per-account sign-in allowance (10 failures / 15 min) with wrong passwords.
+    for (let i = 0; i < 10; i++) {
+      await expect(controller.signIn({ email: owner.email, password: 'WrongPassword!1' })).rejects.toThrow(
+        UnauthorizedError,
+      );
+    }
+
+    let plaintextCode: string | undefined;
+    const origAddCode = AuthUsersRepo.prototype.addPasswordResetCode;
+    const spy = vi.spyOn(AuthUsersRepo.prototype, 'addPasswordResetCode').mockImplementation(async function (
+      this: AuthUsersRepo,
+      ...args: Parameters<typeof origAddCode>
+    ) {
+      const result = await origAddCode.apply(this, args);
+      plaintextCode = result?.password_reset_code;
+      return result;
+    });
+    await controller.sendPasswordResetEmail(owner.email);
+    spy.mockRestore();
+    if (!plaintextCode) throw new Error('reset code was not captured');
+
+    // See the nowTime() note in the test above.
+    const nowSpy = vi
+      .spyOn(BaseRepository.prototype, 'nowTime')
+      .mockResolvedValue({ rows: [{ now: new Date() }] } as any);
+    await controller.resetPassword('AnotherStrong1!', plaintextCode);
+    nowSpy.mockRestore();
+
+    const signInResult = await controller.signIn({ email: owner.email, password: 'AnotherStrong1!' });
+    expect('auth_token' in signInResult).toBe(true);
+
+    await cleanup(db, owner.id, owner.tenant_id);
+  });
+
   it('should renew tokens with a valid refresh token and reject an invalid one', async () => {
     const owner = await signUpOwner(controller, db);
     const tokens = await controller.signIn({ email: owner.email, password: 'StrongPassword123!' });
