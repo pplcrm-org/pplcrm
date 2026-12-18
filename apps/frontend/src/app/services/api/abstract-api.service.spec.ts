@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { vi } from 'vitest';
+import { MAX_BULK_IDS } from '@common';
 import { AbstractAPIService } from './abstract-api.service';
 
 class TestApiService extends AbstractAPIService<'persons', unknown> {
@@ -104,6 +105,17 @@ describe('AbstractAPIService', () => {
 
       expect(mockApi.persons.deleteMany.mutate).toHaveBeenCalledWith(['1', '2']);
       expect(result).toBe(true);
+    });
+
+    it('splits more than MAX_BULK_IDS ids into several calls, and is false when any answer is null', async () => {
+      const ids = Array.from({ length: MAX_BULK_IDS + 1 }, (_, i) => String(i));
+      mockApi.persons.deleteMany = { mutate: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(true) };
+
+      const result = await service.deleteMany(ids);
+
+      const sent = mockApi.persons.deleteMany.mutate.mock.calls.map((c: unknown[]) => c[0]);
+      expect(sent).toEqual([ids.slice(0, MAX_BULK_IDS), ids.slice(MAX_BULK_IDS)]);
+      expect(result).toBe(false);
     });
 
     it('falls back to calling delete() once per id when no bulk endpoint exists', async () => {

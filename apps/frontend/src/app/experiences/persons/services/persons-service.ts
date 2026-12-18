@@ -3,7 +3,6 @@ import {
   CompanionVolunteerStatus,
   ExportCsvInputType,
   ExportCsvResponseType,
-  MAX_BULK_IDS,
   PERSONINHOUSEHOLDTYPE,
   PersonMergeImpactType,
   UpdatePersonsType,
@@ -32,11 +31,9 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.attachTag.mutate({ id: id, tag_name, type });
   }
 
-  /** One round trip per MAX_BULK_IDS chunk instead of the base class's one mutation per id. */
+  /** One round trip per chunk of ids instead of the base class's one mutation per id. */
   public override async attachTagToMany(ids: string[], tag_name: string, type: 'tag' | 'issue' = 'tag'): Promise<void> {
-    for (let i = 0; i < ids.length; i += MAX_BULK_IDS) {
-      await this.api.persons.attachTagToMany.mutate({ ids: ids.slice(i, i + MAX_BULK_IDS), tag_name, type });
-    }
+    await this.sendInChunks(ids, (chunk) => this.api.persons.attachTagToMany.mutate({ ids: chunk, tag_name, type }));
   }
 
   public count(): Promise<number> {
@@ -62,10 +59,10 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
 
   public override async deleteMany(ids: string[], force?: boolean, skipAlert = false): Promise<boolean> {
     const opts = skipAlert ? { context: { skipErrorHandler: true } } : undefined;
-    if (force !== undefined) {
-      return await this.api.persons.deleteMany.mutate({ ids, force }, opts as any);
-    }
-    return await this.api.persons.deleteMany.mutate(ids, opts as any);
+    const results = await this.sendInChunks(ids, (chunk) =>
+      this.api.persons.deleteMany.mutate(force === undefined ? chunk : { ids: chunk, force }, opts as any),
+    );
+    return results.every(Boolean);
   }
   public moveEntireHousehold(fromHouseholdId: string, toHouseholdId: string) {
     return this.api.persons.moveEntireHousehold.mutate({ fromHouseholdId, toHouseholdId });

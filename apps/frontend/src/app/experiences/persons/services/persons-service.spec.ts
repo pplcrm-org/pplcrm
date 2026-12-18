@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import { MAX_BULK_IDS } from '@common';
+import { PartialBulkError } from '../../../services/api/api-error';
 import { COMPANION_MERGE_CHECK_FAILED, PersonsService, companionAccessMergeWarning } from './persons-service';
 
 describe('PersonsService', () => {
@@ -82,6 +84,52 @@ describe('PersonsService', () => {
         { context: { skipErrorHandler: true } },
       );
       expect(result).toBe(true);
+    });
+
+    // CRM-5: the server refuses a call holding more than MAX_BULK_IDS ids, so all ids in one call
+    // deleted nobody.
+    const manyIds = Array.from({ length: MAX_BULK_IDS * 2 + 500 }, (_, i) => String(i + 1));
+    const chunks = [
+      manyIds.slice(0, MAX_BULK_IDS),
+      manyIds.slice(MAX_BULK_IDS, MAX_BULK_IDS * 2),
+      manyIds.slice(MAX_BULK_IDS * 2),
+    ];
+
+    it('splits 4,500 ids into three calls that together hold every id once', async () => {
+      mockApi.persons.deleteMany.mutate.mockResolvedValue(true);
+
+      const result = await service.deleteMany(manyIds);
+
+      expect(mockApi.persons.deleteMany.mutate.mock.calls.map((c: unknown[]) => c[0])).toEqual(chunks);
+      expect(result).toBe(true);
+    });
+
+    it('sends force and skip-alert with every call', async () => {
+      mockApi.persons.deleteMany.mutate.mockResolvedValue(true);
+
+      await service.deleteMany(manyIds, true, true);
+
+      const opts = { context: { skipErrorHandler: true } };
+      expect(mockApi.persons.deleteMany.mutate.mock.calls).toEqual(chunks.map((ids) => [{ ids, force: true }, opts]));
+    });
+
+    it('stops at the first failing call and reports how many ids were already deleted', async () => {
+      mockApi.persons.deleteMany.mutate
+        .mockResolvedValueOnce(true)
+        .mockRejectedValueOnce(new Error('people are team captains'));
+
+      const failure: unknown = await service.deleteMany(manyIds).catch((e: unknown) => e);
+
+      expect(failure).toBeInstanceOf(PartialBulkError);
+      expect(failure).toMatchObject({ completed: MAX_BULK_IDS, message: 'people are team captains' });
+      expect(mockApi.persons.deleteMany.mutate).toHaveBeenCalledTimes(2);
+    });
+
+    it('passes the original error through when the first call fails, because nothing was deleted', async () => {
+      const refused = new Error('refused');
+      mockApi.persons.deleteMany.mutate.mockRejectedValue(refused);
+
+      await expect(service.deleteMany(manyIds)).rejects.toBe(refused);
     });
   });
 

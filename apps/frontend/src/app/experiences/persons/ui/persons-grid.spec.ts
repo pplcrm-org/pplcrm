@@ -1,5 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { PartialBulkError } from '../../../services/api/api-error';
 import { PersonsGrid } from './persons-grid';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PersonsService } from '../services/persons-service';
@@ -252,5 +253,31 @@ describe('PersonsGrid', () => {
     expect(mockPersonsSvc.deleteMany).toHaveBeenCalledTimes(1);
     expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['p1'], undefined, true);
     expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+  });
+
+  it('says some people are already deleted when a later call fails, and retries only the rest', async () => {
+    const selected = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
+    mockDialogSvc.confirm.mockResolvedValue(true);
+    mockPersonsSvc.deleteMany
+      .mockRejectedValueOnce(new PartialBulkError(new Error('One or more are team captains.'), 2))
+      .mockResolvedValueOnce(true);
+
+    await component['confirmDelete'](selected);
+
+    expect(mockDialogSvc.confirm.mock.calls[1][0].message).toBe(
+      '2 of the 3 selected people were already deleted. One or more are team captains.',
+    );
+    expect(mockPersonsSvc.deleteMany).toHaveBeenNthCalledWith(2, ['p3'], true, true);
+  });
+
+  it('the error toast for a delete that failed partway says how many people are already deleted', async () => {
+    mockDialogSvc.confirm.mockResolvedValue(true);
+    mockPersonsSvc.deleteMany.mockRejectedValueOnce(new PartialBulkError(new Error('Server error.'), 2));
+
+    await component['confirmDelete']([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]);
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      '2 of the 3 selected people were already deleted. Server error.',
+    );
   });
 });

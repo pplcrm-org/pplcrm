@@ -28,6 +28,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -542,6 +543,9 @@ export class PersonsGrid implements OnInit {
       await this.personsService.deleteMany(ids, undefined, true);
       this.alertSvc.showSuccess(deleteSuccessMessageFor(this.config.messages, ids.length));
     } catch (err) {
+      // More than MAX_BULK_IDS people are deleted in several calls, so an earlier call may already
+      // have deleted some. Say so: without it, "Cancel" below would read as "nobody was deleted".
+      const deleted = deletedBeforeFailure(err);
       // Check if it's the captain error message
       const errMsg =
         err instanceof Error && err.message
@@ -556,14 +560,14 @@ export class PersonsGrid implements OnInit {
         // Ask the user if they want to proceed despite being a team captain
         const forceOk = await this.dialogs.confirm({
           title: 'Team Captain Warning',
-          message: errMsg,
+          message: partialDeletePrefix(deleted, ids.length) + errMsg,
           variant: 'warning',
           confirmText: 'Yes, delete anyway',
           cancelText: 'Cancel',
         });
         if (forceOk) {
           try {
-            await this.personsService.deleteMany(ids, true, true);
+            await this.personsService.deleteMany(ids.slice(deleted), true, true);
             this.alertSvc.showSuccess(deleteSuccessMessageFor(this.config.messages, ids.length));
           } catch (forceErr) {
             const forceErrMsg =
@@ -575,11 +579,15 @@ export class PersonsGrid implements OnInit {
                     forceErr['data']['message']
                   ? forceErr['data']['message']
                   : 'Delete failed';
-            this.alertSvc.showError(forceErrMsg);
+            this.alertSvc.showError(
+              partialDeletePrefix(deleted + deletedBeforeFailure(forceErr), ids.length) + forceErrMsg,
+            );
           }
         }
       } else {
-        this.alertSvc.showError(errMsg || this.config.messages.deleteFailed);
+        this.alertSvc.showError(
+          partialDeletePrefix(deleted, ids.length) + (errMsg || this.config.messages.deleteFailed),
+        );
       }
     } finally {
       end();
@@ -588,6 +596,16 @@ export class PersonsGrid implements OnInit {
     }
     return true;
   }
+}
+
+/** How many of the selected people were already deleted when a bulk delete failed. */
+function deletedBeforeFailure(err: unknown): number {
+  return err instanceof PartialBulkError ? err.completed : 0;
+}
+
+/** Opening sentence for a failure that came after some people were deleted; empty when none were. */
+function partialDeletePrefix(deleted: number, selected: number): string {
+  return deleted > 0 ? `${deleted} of the ${selected} selected people were already deleted. ` : '';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

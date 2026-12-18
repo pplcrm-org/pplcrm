@@ -8,6 +8,7 @@ import {
   MAX_BULK_IDS,
   QueueExportInputType,
 } from '../../../../../../libs/common/src';
+import { PartialBulkError } from './api-error';
 import { TRPCService } from './trpc-service';
 import { TRPCClient } from '@trpc/client';
 import { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
@@ -50,14 +51,9 @@ export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPC
       throw new Error(`Endpoint for "${String(this.endpointName)}" not found on tRPC client.`);
     }
     if ('deleteMany' in endpoint && endpoint.deleteMany) {
-      // The backend caps one deleteMany call at MAX_BULK_IDS ids, while "select all matching"
-      // can hold a larger selection — an oversized array was rejected wholesale by input
-      // validation and the bulk delete simply failed. Send sequential chunks instead.
-      let allOk = true;
-      for (let i = 0; i < ids.length; i += MAX_BULK_IDS) {
-        allOk = (await endpoint.deleteMany.mutate(ids.slice(i, i + MAX_BULK_IDS))) !== null && allOk;
-      }
-      return allOk;
+      const { deleteMany } = endpoint;
+      const results = await this.sendInChunks(ids, (chunk) => deleteMany.mutate(chunk));
+      return results.every((result) => result !== null);
     }
     // Fallback for entities without a deleteMany endpoint: bounded parallelism, not one
     // unbounded Promise.all that fires a request per id all at once.
@@ -68,6 +64,27 @@ export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPC
       allOk = results.every(Boolean) && allOk;
     }
     return allOk;
+  }
+
+  /**
+   * Send a bulk mutation as sequential calls of at most MAX_BULK_IDS ids, and return each call's
+   * answer. The backend caps one call at that many ids while "select all matching" can hold far
+   * more; an oversized array is refused whole by input validation, so the action simply fails.
+   * Every bulk method, including a subclass's override, must send its ids through this.
+   *
+   * Each call commits on its own. If a later one fails, the earlier ones stay done and the
+   * failure is thrown as a `PartialBulkError` that says how many ids were already handled.
+   */
+  protected async sendInChunks<R>(ids: string[], send: (chunk: string[]) => Promise<R>): Promise<R[]> {
+    const results: R[] = [];
+    for (let i = 0; i < ids.length; i += MAX_BULK_IDS) {
+      try {
+        results.push(await send(ids.slice(i, i + MAX_BULK_IDS)));
+      } catch (err) {
+        throw i === 0 ? err : new PartialBulkError(err, i);
+      }
+    }
+    return results;
   }
 
   /**
