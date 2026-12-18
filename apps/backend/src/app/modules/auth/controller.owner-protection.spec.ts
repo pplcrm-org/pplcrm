@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } 
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import { ForbiddenError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
 import { storeChallenge } from '../../lib/webauthn-challenges';
 import { AuthController } from './controller';
@@ -12,7 +13,9 @@ import { PasskeyController } from './passkey.controller';
 /**
  * Two protections on the auth surface that had no test:
  *
- *  1. Owner protection inside `AuthController.updateUser` - what an Admin may change on the Owner.
+ *  1. Owner protection inside `AuthController.updateUser` - what an Admin may change on the Owner,
+ *     and the wider rule it is part of: who may change the sign-in email or the two-factor flag
+ *     of an account that is not their own (finding AUTH-1).
  *  2. Suspended workspaces on the two sign-in paths that mint a session from a credential
  *     (password sign-in and passkey sign-in).
  *
@@ -72,7 +75,7 @@ interface SeededUser {
 
 async function insertUser(
   tenantId: string,
-  role: 'owner' | 'admin' | 'user',
+  role: 'owner' | 'admin' | 'user' | 'viewer',
   overrides: Record<string, unknown> = {},
 ): Promise<SeededUser> {
   const id = rand();
@@ -124,12 +127,21 @@ describe('AuthController.updateUser - owner protection', () => {
     session_id: 'owner-protection-owner',
     role: 'owner',
   });
+  interface UserState {
+    email: string;
+    role: string;
+    verified: boolean;
+    two_factor_enabled: boolean | null;
+    previous_email: string | null;
+    previous_role: string | null;
+  }
   const readUser = (id: string) =>
     db
       .selectFrom('authusers')
-      .select(['email', 'role', 'two_factor_enabled'])
+      .select(['email', 'role', 'verified', 'two_factor_enabled', 'previous_email', 'previous_role'])
       .where('id', '=', id)
-      .executeTakeFirstOrThrow() as Promise<{ email: string; role: string; two_factor_enabled: boolean | null }>;
+      .executeTakeFirstOrThrow() as Promise<UserState>;
+  const nextEmail = (): string => `changed-${rand()}@example.com`;
 
   beforeEach(async () => {
     tenantId = await insertTenant();
@@ -144,6 +156,7 @@ describe('AuthController.updateUser - owner protection', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await purgeTenant(tenantId);
     tenantsToPurge.delete(tenantId);
   });
@@ -154,37 +167,186 @@ describe('AuthController.updateUser - owner protection', () => {
       expect((await readUser(owner.id)).role).toBe('owner');
     });
 
-    it('an owner can change an admin email (so the fixtures and the call path work)', async () => {
-      const next = `changed-by-owner-${rand()}@example.com`;
-      await controller.updateUser(asOwner(), admin.id, { email: next });
-      expect((await readUser(admin.id)).email).toBe(next);
+    it('an owner can rename an admin (so the fixtures and the call path work)', async () => {
+      await controller.updateUser(asOwner(), admin.id, { first_name: 'Renamed' });
+      const row = await db
+        .selectFrom('authusers')
+        .select('first_name')
+        .where('id', '=', admin.id)
+        .executeTakeFirstOrThrow();
+      expect(row.first_name).toBe('Renamed');
     });
   });
 
-  // KNOWN DEFECT AUTH-1 (REVIEW9.md / REVIEW10.md) - updateUser guards an admin changing the owner's
-  // role but not the owner's email, so an Admin can re-point the Owner's login email and receive the
-  // verification code that resetPassword then accepts. Asserts the correct behaviour (a permission
-  // error and an unchanged email); expected to fail until fixed. When this starts failing because the
-  // code now passes, change it.fails to it.
-  // Observed as a normal `it`: "promise resolved ... instead of rejecting".
-  it.fails('an admin cannot change the owner email', async () => {
-    const before = (await readUser(owner.id)).email;
-    const attack = `attacker-${rand()}@example.com`;
+  // Finding AUTH-1. updateUser guarded an admin changing the owner's role but not the owner's
+  // email: an Admin could re-point the Owner's sign-in email to an address the Admin reads,
+  // receive the code mailed there, and set a new password with it. These were `it.fails` until
+  // the rule in canChangeAnotherUsersEmail (libs/common/src/lib/auth.ts) was enforced.
+  describe("changing another account's email (AUTH-1)", () => {
+    /** Refused, nothing written, and no mail queued to either address. */
+    async function expectRefused(caller: IAuthKeyPayload, target: SeededUser): Promise<void> {
+      const before = await readUser(target.id);
+      const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
 
-    await expect(controller.updateUser(asAdmin(), owner.id, { email: attack })).rejects.toThrow(ForbiddenError);
-    expect((await readUser(owner.id)).email).toBe(before);
+      const err = await controller.updateUser(caller, target.id, { email: nextEmail() }).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ForbiddenError);
+      // 403, never 401: the client signs the user out on a 401.
+      expect((err as ForbiddenError).status).toBe(403);
+      expect((err as Error).message).toMatch(/account holder/i);
+      expect(await readUser(target.id)).toEqual(before);
+      expect(mail).not.toHaveBeenCalled();
+    }
+
+    it('an admin cannot change the owner email', async () => {
+      await expectRefused(asAdmin(), owner);
+    });
+
+    it('an admin cannot change another admin email', async () => {
+      const otherAdmin = await insertUser(tenantId, 'admin');
+      await expectRefused(asAdmin(), otherAdmin);
+    });
+
+    it('an owner cannot change a verified admin email', async () => {
+      await expectRefused(asOwner(), admin);
+    });
+
+    it.each(['user', 'viewer'] as const)('an owner cannot change a verified %s email', async (role) => {
+      const member = await insertUser(tenantId, role);
+      await expectRefused(asOwner(), member);
+    });
+
+    it('an admin cannot change a verified editor email', async () => {
+      const member = await insertUser(tenantId, 'user');
+      await expectRefused(asAdmin(), member);
+    });
+
+    it.each(['owner', 'admin'] as const)('nobody can change the email of an invited (unverified) %s', async (role) => {
+      const invited = await insertUser(tenantId, role, { verified: false });
+      await expectRefused(asOwner(), invited);
+      await expectRefused(asAdmin(), invited);
+    });
+
+    // While the owner's own email change waits for verification the account is unverified and
+    // holds the viewer role, with 'owner' parked in previous_role. Read literally ("unverified
+    // and not privileged") that account would be open to an admin, who would then verify the
+    // address they chose and get the owner role restored to it.
+    it('an admin cannot change the email of an owner whose own email change is pending', async () => {
+      const pending = await insertUser(tenantId, 'viewer', {
+        verified: false,
+        previous_email: `before-${rand()}@example.com`,
+        previous_role: 'owner',
+      });
+      await expectRefused(asAdmin(), pending);
+      await expectRefused(asOwner(), pending);
+    });
+
+    it.each([
+      ['an admin', asAdmin],
+      ['an owner', asOwner],
+    ])('%s can correct the email of an invited (unverified) editor', async (_label, caller) => {
+      const invited = await insertUser(tenantId, 'user', { verified: false });
+      const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
+      const next = nextEmail();
+
+      await controller.updateUser(caller(), invited.id, { email: next });
+
+      const after = await readUser(invited.id);
+      expect(after.email).toBe(next);
+      expect(after.verified).toBe(false);
+      // Not the holder's own change: the role is kept and nothing is parked.
+      expect(after.role).toBe('user');
+      expect(after.previous_email).toBeNull();
+      expect(after.previous_role).toBeNull();
+      expect(mail.mock.calls.map(([options]) => options.to)).toEqual([next, invited.email]);
+    });
+
+    it('an admin can correct the email of an invited (unverified) viewer', async () => {
+      const invited = await insertUser(tenantId, 'viewer', { verified: false });
+      const next = nextEmail();
+      await controller.updateUser(asAdmin(), invited.id, { email: next });
+      expect((await readUser(invited.id)).email).toBe(next);
+    });
+
+    it('the account holder can change their own email; the role is parked until the new address is verified', async () => {
+      const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
+      const next = nextEmail();
+
+      await controller.updateUser(asAdmin(), admin.id, { email: next });
+
+      const after = await readUser(admin.id);
+      expect(after.email).toBe(next);
+      expect(after.verified).toBe(false);
+      expect(after.role).toBe('viewer');
+      expect(after.previous_email).toBe(admin.email);
+      expect(after.previous_role).toBe('admin');
+      expect(mail.mock.calls.map(([options]) => options.to)).toEqual([next, admin.email]);
+    });
+
+    // The user page sends the whole identity form, email included, on every save.
+    it.each([
+      ['the same address', (email: string) => email],
+      ['the same address in another letter case', (email: string) => email.toUpperCase()],
+    ])('an admin saving another user with %s is not refused and changes no email', async (_label, sent) => {
+      const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
+
+      await controller.updateUser(asAdmin(), owner.id, { email: sent(owner.email), first_name: 'Renamed' });
+
+      const after = await readUser(owner.id);
+      expect(after.email).toBe(owner.email);
+      expect(after.verified).toBe(true);
+      expect(after.role).toBe('owner');
+      expect(mail).not.toHaveBeenCalled();
+    });
+
+    it('an editor still cannot update another user at all', async () => {
+      const editor = await insertUser(tenantId, 'user');
+      const invited = await insertUser(tenantId, 'user', { verified: false });
+      const asEditor: IAuthKeyPayload = {
+        tenant_id: tenantId,
+        user_id: editor.id,
+        session_id: 'owner-protection-editor',
+        role: 'user',
+      };
+      await expect(controller.updateUser(asEditor, invited.id, { email: nextEmail() })).rejects.toThrow(ForbiddenError);
+      expect((await readUser(invited.id)).email).toBe(invited.email);
+    });
   });
 
-  // KNOWN DEFECT AUTH-1 (REVIEW9.md / REVIEW10.md) - the same missing guard covers the owner's
-  // two-factor flag: an Admin can switch the Owner's two-factor sign-in off. Asserts the correct
-  // behaviour; expected to fail until fixed. When this starts failing because the code now passes,
-  // change it.fails to it.
-  // Observed as a normal `it`: "promise resolved ... instead of rejecting".
-  it.fails('an admin cannot turn off the owner two-factor flag', async () => {
-    await expect(controller.updateUser(asAdmin(), owner.id, { two_factor_enabled: false })).rejects.toThrow(
-      ForbiddenError,
-    );
-    expect((await readUser(owner.id)).two_factor_enabled).toBe(true);
+  // Finding AUTH-1, second half. The per-account two-factor flag has no procedure of its own, so
+  // this update is the only place it is written. It belongs to the account holder.
+  describe("changing another account's two-factor flag (AUTH-1)", () => {
+    it('an admin cannot turn off the owner two-factor flag', async () => {
+      await expect(controller.updateUser(asAdmin(), owner.id, { two_factor_enabled: false })).rejects.toThrow(
+        ForbiddenError,
+      );
+      expect((await readUser(owner.id)).two_factor_enabled).toBe(true);
+    });
+
+    it('an owner cannot turn off, or turn on, the two-factor flag of another user', async () => {
+      const member = await insertUser(tenantId, 'user', { two_factor_enabled: true });
+      await expect(controller.updateUser(asOwner(), member.id, { two_factor_enabled: false })).rejects.toThrow(
+        ForbiddenError,
+      );
+      expect((await readUser(member.id)).two_factor_enabled).toBe(true);
+
+      await expect(controller.updateUser(asOwner(), admin.id, { two_factor_enabled: true })).rejects.toThrow(
+        ForbiddenError,
+      );
+      expect(Boolean((await readUser(admin.id)).two_factor_enabled)).toBe(false);
+    });
+
+    it('the flag is not refused, and not written, when another user is saved with its current value', async () => {
+      await controller.updateUser(asAdmin(), owner.id, { two_factor_enabled: true, first_name: 'Renamed' });
+      expect((await readUser(owner.id)).two_factor_enabled).toBe(true);
+    });
+
+    it('the account holder can switch their own two-factor flag', async () => {
+      await controller.updateUser(asOwner(), owner.id, { two_factor_enabled: false });
+      expect((await readUser(owner.id)).two_factor_enabled).toBe(false);
+      await controller.updateUser(asOwner(), owner.id, { two_factor_enabled: true });
+      expect((await readUser(owner.id)).two_factor_enabled).toBe(true);
+    });
   });
 });
 

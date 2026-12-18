@@ -104,13 +104,105 @@ describe('UserViewComponent (merged view + edit)', () => {
   it('should save identity fields in place and reload', async () => {
     component['payload'].set({ email: 'john@example.com', first_name: 'Johnny', last_name: ' Doe ' });
     await component['save']();
-    expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {
-      email: 'john@example.com',
-      first_name: 'Johnny',
-      last_name: 'Doe',
-    });
+    // John is a verified account that is not the viewer's own, so the email is locked and is
+    // left out of the save (see the email-lock tests below).
+    expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'Johnny', last_name: 'Doe' });
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('User updated');
     expect(mockUsersSvc.triggerRefresh).toHaveBeenCalled();
+  });
+
+  // Finding AUTH-1: only the account holder changes a sign-in email; an admin or owner may only
+  // correct the address on an invitation that was never accepted, and not an admin's or owner's.
+  // The server refuses anything else; the page locks the field and says why.
+  describe('email lock', () => {
+    const emailInput = (): HTMLInputElement => fixture.nativeElement.querySelector('input[type="email"]');
+    const lockReason = (): string | null =>
+      fixture.nativeElement.querySelector('#user-email-lock-reason')?.textContent?.trim() ?? null;
+
+    it.each([
+      ['an owner', 'owner', 'user'],
+      ['an owner', 'owner', 'admin'],
+      ['an admin', 'admin', 'viewer'],
+      ['an admin', 'admin', 'owner'],
+    ])(
+      'locks the email of a verified account for %s (viewer role %s, target role %s)',
+      async (_l, callerRole, role) => {
+        await setup(userDetail({ role }), { id: 'current-user-id', role: callerRole });
+        expect(component['emailLock']()).toBe(
+          'Only the account holder can change this email address, from their own profile.',
+        );
+        expect(emailInput().disabled).toBe(true);
+        expect(lockReason()).toBe('Only the account holder can change this email address, from their own profile.');
+      },
+    );
+
+    it('never sends the email when it is locked, even if the payload was altered', async () => {
+      component['payload'].set({ email: 'attacker@example.com', first_name: 'John', last_name: 'Doe' });
+      await component['save']();
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', { first_name: 'John', last_name: 'Doe' });
+    });
+
+    it.each(['user', 'viewer'])('leaves the email of an invited (unverified) %s editable', async (role) => {
+      await setup(userDetail({ role, verified: false }), { id: 'current-user-id', role: 'admin' });
+      expect(component['emailLock']()).toBeNull();
+      expect(emailInput().disabled).toBe(false);
+      expect(lockReason()).toBeNull();
+
+      component['payload'].set({ email: 'right@example.com', first_name: 'John', last_name: 'Doe' });
+      await component['save']();
+      expect(mockDialogSvc.confirm).toHaveBeenCalled();
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {
+        email: 'right@example.com',
+        first_name: 'John',
+        last_name: 'Doe',
+      });
+      // The new address only gets a verification link; the toast names the step that sends the invitation.
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(
+        'Email updated. Use Resend invite to send the invitation to right@example.com',
+      );
+    });
+
+    it('locks the email of an invited admin and offers the exit: delete and invite again', async () => {
+      await setup(userDetail({ role: 'admin', verified: false }), { id: 'current-user-id', role: 'admin' });
+      expect(emailInput().disabled).toBe(true);
+      expect(lockReason()).toBe(
+        "The email on an admin or owner invitation can't be edited. To use another address, delete this user and invite them again.",
+      );
+    });
+
+    it('does not offer an admin a delete they do not have on an invited owner', async () => {
+      await setup(userDetail({ role: 'owner', verified: false }), { id: 'current-user-id', role: 'admin' });
+      expect(component['canDelete']()).toBe(false);
+      expect(lockReason()).toBe(
+        "The email on an owner invitation can't be edited. An owner can delete this user and invite them again.",
+      );
+    });
+
+    it("locks the email while the holder's own email change is waiting to be verified", async () => {
+      await setup(
+        userDetail({ role: 'viewer', verified: false, previous_email: 'before@example.com', previous_role: 'owner' }),
+        { id: 'current-user-id', role: 'admin' },
+      );
+      expect(emailInput().disabled).toBe(true);
+      expect(lockReason()).toBe(
+        'An email change is waiting to be verified. Only the account holder can change or cancel it, from their own profile.',
+      );
+    });
+
+    it('leaves your own email editable when you open your own user page', async () => {
+      await setup(userDetail({ role: 'admin' }), { id: 'user-123', role: 'admin' });
+      expect(component['emailLock']()).toBeNull();
+      expect(emailInput().disabled).toBe(false);
+
+      component['payload'].set({ email: 'mine@example.com', first_name: 'John', last_name: 'Doe' });
+      await component['save']();
+      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {
+        email: 'mine@example.com',
+        first_name: 'John',
+        last_name: 'Doe',
+      });
+    });
   });
 
   it('should apply a role change instantly without touching the identity form', async () => {

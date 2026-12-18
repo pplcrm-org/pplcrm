@@ -98,6 +98,11 @@ export const UpdateAuthUserObj = z.object({
    */
   mobile: phoneSchema('Mobile number'),
   verified: z.boolean().optional(),
+  /**
+   * The caller's own account only. There is no separate procedure for this flag, so the update
+   * is where the account holder switches it; `AuthController.updateUser` refuses a change to
+   * anybody else's (finding AUTH-1).
+   */
   two_factor_enabled: z.boolean().optional(),
   notification_preferences: NotificationPreferencesObj.optional(),
   /** Campaigns §15 — admin-assigned campaign; null = the office context. Admin/owner callers only. */

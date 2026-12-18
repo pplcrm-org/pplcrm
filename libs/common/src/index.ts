@@ -17,12 +17,13 @@ export {
   TENANT_PENDING_APPROVAL_MESSAGE,
   TENANT_PENDING_APPROVAL_REASON,
   authRoleLabel,
+  canChangeAnotherUsersEmail,
   isAuthRole,
   isPrivilegedRole,
   signInInputObj,
   signUpInputObj,
 } from './lib/auth';
-export type { AuthRole } from './lib/auth';
+export type { AuthRole, EmailChangeTarget } from './lib/auth';
 
 export type {
   INow,
@@ -121,6 +122,7 @@ export {
   AddTagObj,
   AddListObj,
   AddMarketingEmailObj,
+  NEWSLETTER_CLIENT_STATUSES,
   AddTaskObj,
   TASK_STATUSES,
   TASK_BOARD_STATUSES,
@@ -634,6 +636,7 @@ export type {
   WorkflowExitCondition,
   WorkflowMessageClass,
   DateArrivesConfigType,
+  SaveWorkflowStepsType,
 } from './lib/schemas/workflows.schema';
 export {
   WORKFLOW_SEND_CONDITIONS,
@@ -641,6 +644,7 @@ export {
   WORKFLOW_MESSAGE_CLASSES,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
   DateArrivesConfigObj,
+  SaveWorkflowStepsObj,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
   lockedMessageClassForTrigger,

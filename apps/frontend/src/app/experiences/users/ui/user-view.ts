@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { form, required, email } from '@angular/forms/signals';
+import { form, required, email, disabled } from '@angular/forms/signals';
 import {
   IAuthUserDetail,
   IUserStatsSnapshot,
@@ -28,6 +28,7 @@ import { injectRecordNavigation } from '@frontend/services/record-navigation.ser
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import {
+  userEmailLockReason,
   userIsDeactivated,
   userLastActiveLabel,
   userRoleLockReason,
@@ -78,10 +79,28 @@ export class UserViewComponent {
 
   protected readonly payload = signal({ email: '', first_name: '', last_name: '' });
 
+  /**
+   * Why the email field is locked for the signed-in user, or null when they may edit it. Only
+   * the account holder changes a sign-in email; an admin or owner may correct the address on an
+   * invitation that was never accepted. The server enforces this (it refuses the save) — the
+   * lock only says so up front. Declared before `form`, whose `disabled()` rule reads it.
+   */
+  protected readonly emailLock = computed(() => {
+    const user = this.detail();
+    if (!user) return null;
+    const me = this.auth.getUser();
+    return userEmailLockReason({
+      isSelf: me?.id != null && String(me.id) === String(this.id()),
+      callerRole: me?.role ?? null,
+      target: user,
+    });
+  });
+
   protected readonly form = form(this.payload, (p) => {
     required(p.email);
     email(p.email);
     required(p.first_name);
+    disabled(p.email, () => this.emailLock() !== null);
   });
 
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
@@ -328,7 +347,9 @@ export class UserViewComponent {
     // a plain "User updated" toast, so say it before it happens.
     const previousEmail = this.detail()?.email?.trim().toLowerCase() ?? '';
     const nextEmail = this.payload().email?.trim().toLowerCase() ?? '';
-    if (previousEmail && nextEmail && previousEmail !== nextEmail) {
+    // A locked email is never sent (see buildPayload), so there is nothing to confirm.
+    const emailChanging = this.emailLock() === null && !!previousEmail && !!nextEmail && previousEmail !== nextEmail;
+    if (emailChanging) {
       const confirmed = await this.dialogs.confirm({
         title: 'Change this sign-in email?',
         message:
@@ -342,11 +363,17 @@ export class UserViewComponent {
       if (!confirmed) return false;
     }
 
+    // Correcting the address on an invitation mails the new address a verification link only.
+    // The activation link and temporary password went to the old one, so name the next step.
+    const correctedInvite = this.isInvited() && emailChanging;
+
     this.saving.set(true);
     this.error.set(null);
     try {
       await this.users.update(this.id(), this.buildPayload());
-      this.alerts.showSuccess('User updated');
+      this.alerts.showSuccess(
+        correctedInvite ? `Email updated. Use Resend invite to send the invitation to ${nextEmail}` : 'User updated',
+      );
       this.users.triggerRefresh();
       await this.load();
       return true;
@@ -528,11 +555,14 @@ export class UserViewComponent {
   private buildPayload(): UpdateAuthUserType {
     const raw = this.payload();
     const lastName = raw.last_name?.trim() ?? '';
-    return {
-      email: raw.email?.trim() ?? '',
+    const identity = {
       first_name: raw.first_name?.trim() ?? '',
       last_name: lastName.length ? lastName : null,
-    } as UpdateAuthUserType;
+    };
+    // A locked email is not ours to send. Leaving it out also keeps a save made from a stale
+    // page (the holder changed their email meanwhile) from asking to change it back.
+    if (this.emailLock() !== null) return identity as UpdateAuthUserType;
+    return { email: raw.email?.trim() ?? '', ...identity } as UpdateAuthUserType;
   }
 
   private flashRole(): void {

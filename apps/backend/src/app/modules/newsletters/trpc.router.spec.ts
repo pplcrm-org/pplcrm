@@ -85,6 +85,59 @@ describe('NewslettersRouter', () => {
     expect(result).toEqual(mockUpdated);
   });
 
+  // MAIL-3: the status decides whether `send` may claim a newsletter, so a client may only ever
+  // ask for the two statuses the composer writes. Everything else is refused at the input schema,
+  // before the controller runs.
+  it.each(['queuing', 'sending', 'sent', 'paused', 'archived'])(
+    'should reject update with the server-owned status %s before reaching the controller',
+    async (status) => {
+      const spy = vi.spyOn(NewslettersController.prototype, 'update').mockResolvedValue({ id: '3' } as any);
+
+      const caller = NewslettersRouter.createCaller({ auth } as any);
+      await expect(caller.update({ id: '3', data: { status } as any })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+      expect(spy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['sent', 'paused'])('should reject add with the server-owned status %s', async (status) => {
+    const spy = vi.spyOn(NewslettersController.prototype, 'add').mockResolvedValue({ id: '9' } as any);
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    await expect(caller.add({ name: 'Winter Update', status } as any)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('should pass the statuses the composer sets through to the controller', async () => {
+    const spy = vi.spyOn(NewslettersController.prototype, 'update').mockResolvedValue({ id: '3' } as any);
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    await caller.update({ id: '3', data: { status: 'draft' } });
+    await caller.update({ id: '3', data: { status: 'scheduled', send_date: new Date(Date.now() + 3_600_000) } });
+
+    expect(spy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ row: expect.objectContaining({ status: 'draft' }) }),
+    );
+    expect(spy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ row: expect.objectContaining({ status: 'scheduled' }) }),
+    );
+  });
+
+  it('should not add a status to an update that did not send one', async () => {
+    // The update schema used to default `status` to 'draft', so renaming a sent newsletter
+    // through the API also moved it back to draft.
+    const spy = vi.spyOn(NewslettersController.prototype, 'update').mockResolvedValue({ id: '3' } as any);
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    await caller.update({ id: '3', data: { name: 'Updated Name' } });
+
+    const row = (spy.mock.calls[0]?.[0] as { row: Record<string, unknown> }).row;
+    expect(row).not.toHaveProperty('status');
+  });
+
   it('should call getReport with tenant_id and id', async () => {
     const mockReport = { timeline: [], bounces: { total: 0, hard: 0, soft: 0, dropped: 0, rows: [] } };
     const spy = vi.spyOn(NewslettersController.prototype, 'getReport').mockResolvedValue(mockReport as any);

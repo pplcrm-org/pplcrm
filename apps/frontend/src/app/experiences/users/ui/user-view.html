@@ -68,9 +68,14 @@
                 [formField]="form.email"
                 autocomplete="email"
               ></pc-input>
+              <!-- Locked email explains itself (§2). The server refuses the change either way. -->
+              @if (emailLock(); as reason) {
+              <p id="user-email-lock-reason" class="mt-1 text-xs text-warning">{{ reason }}</p>
+              } @else {
               <p class="mt-1 text-xs text-base-content/50">
                 Email is how they sign in. Changing it sends a confirmation to the new address first.
               </p>
+              }
             </div>
           </div>
 

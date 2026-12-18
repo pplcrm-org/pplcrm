@@ -4,6 +4,7 @@ import {
   AUTH_ROLES,
   DEFAULT_AUTH_ROLE,
   authRoleLabel,
+  canChangeAnotherUsersEmail,
   isAuthRole,
   isPrivilegedRole,
   signInInputObj,
@@ -31,6 +32,51 @@ describe('isPrivilegedRole', () => {
     ['an unknown role', 'superadmin'],
   ])('does not treat %s as privileged', (_label, role) => {
     expect(isPrivilegedRole(role)).toBe(false);
+  });
+});
+
+/**
+ * Finding AUTH-1. Whoever chooses an account's new sign-in email receives its verification link,
+ * so this decides who can take an account over. The backend enforces it and the user page locks
+ * the email field with it; both must refuse everything except a never-verified, non-privileged
+ * account.
+ */
+describe('canChangeAnotherUsersEmail', () => {
+  it.each(['user', 'viewer', null, undefined])('allows an unverified account with the role %s', (role) => {
+    expect(canChangeAnotherUsersEmail({ verified: false, role })).toBe(true);
+    expect(canChangeAnotherUsersEmail({ verified: false, role, previous_email: null, previous_role: null })).toBe(true);
+  });
+
+  it.each(['owner', 'admin', 'user', 'viewer', null])('refuses a verified account with the role %s', (role) => {
+    expect(canChangeAnotherUsersEmail({ verified: true, role })).toBe(false);
+  });
+
+  it.each(['owner', 'admin'])('refuses an unverified %s (an invited admin or owner)', (role) => {
+    expect(canChangeAnotherUsersEmail({ verified: false, role })).toBe(false);
+  });
+
+  // The holder's own email change leaves the account unverified with the viewer role and the real
+  // role parked. It is not an invitation that was never accepted.
+  it.each(['owner', 'admin', 'user', 'viewer', null])(
+    'refuses an account whose own email change is pending (parked role %s)',
+    (previous_role) => {
+      expect(
+        canChangeAnotherUsersEmail({
+          verified: false,
+          role: 'viewer',
+          previous_email: 'before@example.org',
+          previous_role,
+        }),
+      ).toBe(false);
+    },
+  );
+
+  it('refuses a privileged parked role even when no previous email is recorded', () => {
+    expect(canChangeAnotherUsersEmail({ verified: false, role: 'viewer', previous_role: 'owner' })).toBe(false);
+  });
+
+  it.each([null, undefined])('fails closed when the verified flag is %s', (verified) => {
+    expect(canChangeAnotherUsersEmail({ verified, role: 'user' })).toBe(false);
   });
 });
 

@@ -223,6 +223,38 @@ export function isPrivilegedRole(role: string | null | undefined): boolean {
   return role === 'owner' || role === 'admin';
 }
 
+/** The account facts {@link canChangeAnotherUsersEmail} decides on. */
+export interface EmailChangeTarget {
+  verified: boolean | null | undefined;
+  role: string | null | undefined;
+  previous_email?: string | null;
+  previous_role?: string | null;
+}
+
+/**
+ * Whether an admin or owner may change the sign-in email of an account that is NOT their own.
+ *
+ * SECURITY (AUTH-1): the new address receives the verification link, and whoever holds a
+ * verified sign-in email can request a password reset for the account. So changing somebody
+ * else's email is a way to take the account over, and it is allowed only where there is nothing
+ * to take over: an account that was never verified (an invitation sent to a mistyped address)
+ * and whose role is not owner or admin.
+ *
+ * An account in the middle of its holder's own email change is also unverified and temporarily
+ * holds the viewer role, with the real role parked in `previous_role`. It is a verified account
+ * in every way that matters, so a pending change (`previous_email` set) or a privileged parked
+ * role refuses the change too. Fails closed.
+ *
+ * The backend (`AuthController.updateUser`) enforces this; the user page calls the same function
+ * so the email field is locked exactly when the server would refuse.
+ */
+export function canChangeAnotherUsersEmail(target: EmailChangeTarget): boolean {
+  if (target.verified !== false) return false;
+  if (target.previous_email != null && target.previous_email !== '') return false;
+  if (isPrivilegedRole(target.role) || isPrivilegedRole(target.previous_role)) return false;
+  return true;
+}
+
 export type signInInputType = z.infer<typeof signInInputObj>;
 
 export type signUpInputType = z.infer<typeof signUpInputObj>;

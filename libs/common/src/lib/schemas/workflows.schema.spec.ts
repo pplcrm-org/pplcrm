@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AddWorkflowObj,
+  AddWorkflowStepObj,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
+  SaveWorkflowStepsObj,
+  UpdateWorkflowObj,
+  UpdateWorkflowStepObj,
   WORKFLOW_STEP_KINDS,
   WORKFLOW_TRIGGER_TYPES,
   defaultMessageClassForTrigger,
@@ -78,5 +83,73 @@ describe('message classing of the field-ops triggers', () => {
     // …and fall back to marketing when no class was sent at all.
     expect(resolveWorkflowMessageClass('date_arrives', null)).toBe('marketing');
     expect(resolveWorkflowMessageClass('date_arrives', undefined)).toBe('marketing');
+  });
+});
+
+// `.partial()` keeps a field's `.default(...)`. Before these two schemas re-declared their
+// defaulted fields, an update that named one field was parsed with the others filled in, so
+// renaming an active automation would also have set it to draft and reset its trigger.
+describe('workflow update schemas add nothing the caller did not send', () => {
+  it('UpdateWorkflowObj: an update that names one field carries only that field', () => {
+    expect(UpdateWorkflowObj.parse({ name: 'x' })).toEqual({ name: 'x' });
+  });
+
+  it('UpdateWorkflowObj: an empty update stays empty', () => {
+    expect(UpdateWorkflowObj.parse({})).toEqual({});
+  });
+
+  it('UpdateWorkflowObj: keeps the status and trigger the caller does send, and still validates them', () => {
+    expect(UpdateWorkflowObj.parse({ status: 'active', trigger_type: 'tag_added' })).toEqual({
+      status: 'active',
+      trigger_type: 'tag_added',
+    });
+    expect(UpdateWorkflowObj.safeParse({ status: 'archived' }).success).toBe(false);
+    expect(UpdateWorkflowObj.safeParse({ trigger_type: 'not_a_trigger' }).success).toBe(false);
+  });
+
+  it('UpdateWorkflowStepObj: an update that names one field carries only that field', () => {
+    expect(UpdateWorkflowStepObj.parse({ subject: 'x' })).toEqual({ subject: 'x' });
+    expect(UpdateWorkflowStepObj.parse({})).toEqual({});
+  });
+
+  it('UpdateWorkflowStepObj: keeps the delay the caller does send, and still validates it', () => {
+    expect(UpdateWorkflowStepObj.parse({ delay_days: 3, delay_unit: 'hours' })).toEqual({
+      delay_days: 3,
+      delay_unit: 'hours',
+    });
+    expect(UpdateWorkflowStepObj.safeParse({ delay_days: -1 }).success).toBe(false);
+    expect(UpdateWorkflowStepObj.safeParse({ delay_unit: 'weeks' }).success).toBe(false);
+  });
+
+  it('the create schemas keep their defaults', () => {
+    expect(AddWorkflowObj.parse({ name: 'x' })).toEqual({ name: 'x', trigger_type: 'manual', status: 'draft' });
+    expect(AddWorkflowStepObj.parse({ kind: 'wait' })).toEqual({ kind: 'wait', delay_days: 0, delay_unit: 'days' });
+  });
+});
+
+describe('SaveWorkflowStepsObj', () => {
+  it('accepts a step list with no confirmation flag, and does not add one', () => {
+    expect(SaveWorkflowStepsObj.parse({ workflowId: '7', steps: [] })).toEqual({ workflowId: '7', steps: [] });
+  });
+
+  it('carries the confirmation flag when it is sent', () => {
+    expect(SaveWorkflowStepsObj.parse({ workflowId: '7', steps: [], confirm_remove_all: true })).toEqual({
+      workflowId: '7',
+      steps: [],
+      confirm_remove_all: true,
+    });
+  });
+
+  it('rejects a confirmation flag that is not a boolean, and a missing step list', () => {
+    expect(SaveWorkflowStepsObj.safeParse({ workflowId: '7', steps: [], confirm_remove_all: 'yes' }).success).toBe(
+      false,
+    );
+    expect(SaveWorkflowStepsObj.safeParse({ workflowId: '7' }).success).toBe(false);
+  });
+
+  it('applies the step defaults to each step', () => {
+    expect(SaveWorkflowStepsObj.parse({ workflowId: '7', steps: [{ kind: 'wait' }] }).steps).toEqual([
+      { kind: 'wait', delay_days: 0, delay_unit: 'days' },
+    ]);
   });
 });

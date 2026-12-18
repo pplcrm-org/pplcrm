@@ -1109,6 +1109,8 @@ describe('NewslettersController scheduling validation', () => {
   });
 
   it('update: rejects re-scheduling to the past', async () => {
+    // A status write reads the stored row first (status guard), so the lookup is spied out here too.
+    vi.spyOn(controller, 'getOneById').mockResolvedValue({ status: 'scheduled', send_date: FUTURE } as any);
     await expect(
       controller.update({ tenant_id: '1', id: '7', row: { status: 'scheduled', send_date: PAST } as any }),
     ).rejects.toThrow(/future/i);
@@ -1123,6 +1125,7 @@ describe('NewslettersController scheduling validation', () => {
 
   it('update: accepts scheduling with a future send date', async () => {
     const baseUpdate = vi.spyOn(BaseController.prototype, 'update').mockResolvedValue({ id: '7' } as any);
+    vi.spyOn(controller, 'getOneById').mockResolvedValue({ status: 'draft', send_date: null } as any);
     await controller.update({ tenant_id: '1', id: '7', row: { status: 'scheduled', send_date: FUTURE } as any });
     expect(baseUpdate).toHaveBeenCalledTimes(1);
     // The scheduled status and the future send date reach the base update unchanged, for the

@@ -8,6 +8,64 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { generateToken, hashToken } from '../../../lib/token-hash';
 
+/**
+ * What a code stored in `authusers.password_reset_code` may be used for. The one column carries
+ * both kinds, so the purpose is encoded in the stored value (see {@link storedAuthCode}).
+ *
+ *  - `password-reset`: a password reset, or the activation link of an invitation. Consumed by
+ *    `resetPassword`, which sets a new password.
+ *  - `email-verify`: proof that the holder can read mail at the account's address (signup,
+ *    "resend verification", email change). Consumed by `verifyEmail`, which never sets a password.
+ */
+export type AuthCodePurpose = 'password-reset' | 'email-verify';
+
+/**
+ * Marks a stored value as an email-verification code (finding N-3).
+ *
+ * It is prepended to the stored HASH, not to the code before hashing. A password-reset lookup
+ * compares the column against `hashToken(input)`, which is always 64 hex characters and so can
+ * never start with this text, whatever the caller submits. Hashing `prefix + code` instead would
+ * not separate the two purposes: a caller holding an email-verification code could submit
+ * `prefix + code` as the "reset code" and reproduce the stored value.
+ */
+export const EMAIL_VERIFY_CODE_PREFIX = 'email-verify:';
+
+/** The value written to `authusers.password_reset_code` for a code minted for `purpose`. */
+export function storedAuthCode(code: string, purpose: AuthCodePurpose): string {
+  const hash = hashToken(code);
+  switch (purpose) {
+    case 'password-reset':
+      return hash;
+    case 'email-verify':
+      return `${EMAIL_VERIFY_CODE_PREFIX}${hash}`;
+    default: {
+      const _exhaustive: never = purpose;
+      throw new Error(`Unknown auth code purpose: ${String(_exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * Every stored value a submitted code may match when it is presented for `purpose`.
+ *
+ * A password-reset lookup matches the password-reset form only, so an email-verification code is
+ * never accepted where a password is set. An email-verification lookup also matches the
+ * un-prefixed form: verification links mailed before the prefix existed were stored that way and
+ * stay valid for their 24 hours. That direction only ever marks an address as verified.
+ */
+export function authCodeLookupForms(code: string, purpose: AuthCodePurpose): string[] {
+  switch (purpose) {
+    case 'password-reset':
+      return [storedAuthCode(code, 'password-reset')];
+    case 'email-verify':
+      return [storedAuthCode(code, 'email-verify'), storedAuthCode(code, 'password-reset')];
+    default: {
+      const _exhaustive: never = purpose;
+      throw new Error(`Unknown auth code purpose: ${String(_exhaustive)}`);
+    }
+  }
+}
+
 export class AuthUsersRepo extends BaseRepository<'authusers'> {
   constructor() {
     super('authusers');
@@ -144,15 +202,22 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
     return false;
   }
 
+  /**
+   * Mints a one-time code for `purpose`, stores it (replacing any code the account already had,
+   * of either purpose — the column holds one) and returns the plaintext for the email.
+   *
+   * The name is historical: the column is `password_reset_code`, but the code is only a
+   * password-reset code when `purpose` says so.
+   */
   public async addPasswordResetCode(
     id: string,
+    purpose: AuthCodePurpose,
     trx?: Transaction<Models>,
   ): Promise<{ password_reset_code: string } | undefined> {
     const plaintext = generateToken();
-    const hash = hashToken(plaintext);
     await this.getUpdate(trx)
       .set({
-        password_reset_code: hash,
+        password_reset_code: storedAuthCode(plaintext, purpose),
         password_reset_code_created_at: sql`now()`,
       })
       .where('id', '=', id)
@@ -178,7 +243,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
     return parseInt(count);
   }
 
-  public getPasswordResetCodeTime(code: string, trx?: Transaction<Models>) {
+  public getPasswordResetCodeTime(code: string, purpose: AuthCodePurpose, trx?: Transaction<Models>) {
     const options = {
       columns: ['password_reset_code_created_at'] as (keyof Models['authusers'])[],
     };
@@ -186,10 +251,11 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
     // "no such code" case with a clean BadRequest/PreconditionFailed. Throwing here fired
     // first and surfaced an unknown verification code as a 500.
     return this.getSelectWithColumns(options, trx)
-      .where('password_reset_code', '=', hashToken(code))
+      .where('password_reset_code', 'in', authCodeLookupForms(code, purpose))
       .executeTakeFirst();
   }
 
+  /** Sets the password for the account holding `code` as a password-reset (or invitation) code. */
   public updatePassword(password: string, code: string, trx?: Transaction<Models>) {
     return this.getUpdate(trx)
       .set({
@@ -198,7 +264,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
         password_reset_code_created_at: null,
         verified: true,
       })
-      .where('password_reset_code', '=', hashToken(code))
+      .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
       .executeTakeFirst() as unknown as UpdateResult;
   }
 
@@ -209,7 +275,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
         password_reset_code: null,
         password_reset_code_created_at: null,
       })
-      .where('password_reset_code', '=', hashToken(code))
+      .where('password_reset_code', 'in', authCodeLookupForms(code, 'email-verify'))
       .executeTakeFirst() as unknown as UpdateResult;
   }
 }

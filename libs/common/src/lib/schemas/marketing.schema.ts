@@ -45,32 +45,38 @@ export const MarketingEmailObj = z.object({
   updatedby_id: z.string(),
 });
 
+/**
+ * The only newsletter statuses a client may write through `newsletters.add` / `newsletters.update`
+ * — the two the composer sets ("Save draft" and "Schedule").
+ *
+ * Every other status (`queuing`, `sending`, `sent`, `paused`, `archived`) is written by the server
+ * alone: `newsletters.send` claims any newsletter that is not `sent`/`queuing`/`sending`, and
+ * resumes from the stored send position only when the status is `paused`. A client that could
+ * write those statuses could move a sent newsletter back to `draft` and mail the whole audience a
+ * second time, so they are refused here, at the input boundary.
+ */
+export const NEWSLETTER_CLIENT_STATUSES = ['draft', 'scheduled'] as const;
+
 export const AddMarketingEmailObj = z.object({
   /** Campaigns §15 — the context this newsletter sends within; backend defaults to the office. */
   campaign_id: idSchema.optional(),
   name: z.string(),
-  status: z.enum(['draft', 'scheduled', 'paused', 'sent', 'archived']).default('draft').optional(),
+  status: z.enum(NEWSLETTER_CLIENT_STATUSES).default('draft').optional(),
   subject: z.string().nullable().optional(),
   preview_text: z.string().nullable().optional(),
   audience_description: z.string().nullable().optional(),
   target_lists: z.string().nullable().optional(),
   segments: z.string().nullable().optional(),
+  /** The composer's audience estimate at save time; the send job overwrites it with the real count. */
   total_recipients: z.number().int().nonnegative().default(0).optional(),
-  delivered_count: z.number().int().nonnegative().default(0).optional(),
-  bounce_count: z.number().int().nonnegative().default(0).optional(),
-  open_rate: z.number().min(0).max(100).default(0).optional(),
-  click_rate: z.number().min(0).max(100).default(0).optional(),
-  unique_opens: z.number().int().nonnegative().default(0).optional(),
-  unique_clicks: z.number().int().nonnegative().default(0).optional(),
-  unsubscribe_count: z.number().int().nonnegative().default(0).optional(),
-  spam_complaint_count: z.number().int().nonnegative().default(0).optional(),
-  reply_count: z.number().int().nonnegative().default(0).optional(),
+  // Delivery and engagement statistics (delivered_count, bounce_count, open_rate, click_rate,
+  // unique_opens, unique_clicks, unsubscribe_count, spam_complaint_count, reply_count,
+  // last_engagement_at, top_links) are deliberately absent: only the send job and the provider
+  // webhook write them. A client that sends them has them dropped by z.object's key stripping.
   send_date: z.coerce.date().nullable().optional(),
-  last_engagement_at: z.coerce.date().nullable().optional(),
   summary: z.string().nullable().optional(),
   html_content: z.string().nullable().optional(),
   plain_text_content: z.string().nullable().optional(),
-  top_links: z.array(marketingEmailTopLinkObj).nullable().optional(),
   /** From name to send under; null/absent means "use the workspace default". */
   from_name: z.string().max(200).nullable().optional(),
   /** From address to send from; null/absent means "use the workspace default". Must be one of
@@ -78,7 +84,19 @@ export const AddMarketingEmailObj = z.object({
   from_email: z.email().nullable().optional(),
 });
 
-export const UpdateMarketingEmailObj = AddMarketingEmailObj.partial();
+/**
+ * `status` is re-declared without the create-time default. `.partial()` keeps a field's
+ * `.default(...)`, so with the Add field unchanged every update that did not mention a status was
+ * parsed as `status: 'draft'` — renaming a sent newsletter also moved it back to draft. An update
+ * changes the status only when the caller asks it to; the backend then allows that change only
+ * from `draft` or `scheduled` (NewslettersController.update).
+ */
+export const UpdateMarketingEmailObj = AddMarketingEmailObj.partial().extend({
+  status: z.enum(NEWSLETTER_CLIENT_STATUSES).optional(),
+  // Same reason as `status`: without this, an update that did not mention the estimate was
+  // parsed as `total_recipients: 0` and overwrote the stored recipient count.
+  total_recipients: z.number().int().nonnegative().optional(),
+});
 
 /* ------------------------------------------------------------------ */
 /* Newsletter report — the shape of newsletters.getReport             */

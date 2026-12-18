@@ -86,9 +86,11 @@ describe('UpdateAuthUserObj', () => {
     expect(parsed).toEqual({ first_name: 'Ada' });
   });
 
-  // The schema itself lets a caller set these two security-relevant flags; whether a given caller
-  // may is decided by the router, not here. Pinned so removing either key is a visible change.
-  it('lets verified and two_factor_enabled through (the router must restrict them)', () => {
+  // The schema itself lets a caller send these two security-relevant flags; whether a given caller
+  // may is decided by AuthController.updateUser, not here: `verified` can never be changed through
+  // it, and `two_factor_enabled` only on the caller's own account (finding AUTH-1, tested in
+  // controller.owner-protection.spec.ts). Pinned so removing either key is a visible change.
+  it('lets verified and two_factor_enabled through (the controller must restrict them)', () => {
     expect(UpdateAuthUserObj.parse({ verified: true, two_factor_enabled: false })).toEqual({
       verified: true,
       two_factor_enabled: false,

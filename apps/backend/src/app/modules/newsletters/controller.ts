@@ -20,7 +20,8 @@ import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { ListsController } from '../lists/controller';
-import { NewslettersRepo } from './repositories/newsletters.repo';
+import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
+import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { assertNotDemoMode } from '../demo/demo-guard';
 import {
@@ -77,6 +78,47 @@ export interface SendQuota {
   subscriberCapBlock: { emailableCount: number; cap: number; message: string } | null;
 }
 
+/**
+ * A status written through add/update must be one the composer sets (`draft` or `scheduled`).
+ * The tRPC input schema already refuses anything else; this repeats the rule for callers that
+ * reach the controller without passing that schema, so `sent`/`paused`/`queuing`/`sending` can
+ * never be written through the generic CRUD path. The server-side writers of those statuses
+ * (sendNewsletter's claim, the send job, the dead-letter handler) use their own statements.
+ */
+function assertClientSettableStatus(status: unknown): void {
+  if (!NEWSLETTER_CLIENT_STATUSES.some((allowed) => allowed === status)) {
+    throw new BadRequestError('A newsletter can only be saved as a draft or scheduled.');
+  }
+}
+
+/** Why a status change is refused, worded for the status the newsletter is in now. */
+function statusChangeRefusal(storedStatus: unknown): string {
+  switch (storedStatus) {
+    case 'queuing':
+    case 'sending':
+      return 'This newsletter is being sent right now, so it can no longer be saved as a draft or rescheduled.';
+    case 'sent':
+      return (
+        'This newsletter has already been sent, so it cannot be saved as a draft or scheduled again. ' +
+        'To send the same content again, duplicate it and send the copy.'
+      );
+    case 'paused':
+      return (
+        'This newsletter was paused partway through sending, so it cannot be saved as a draft or rescheduled: ' +
+        'that would send it again to the people who already received it.'
+      );
+    case 'archived':
+      return 'This newsletter is archived, so it cannot be saved as a draft or scheduled.';
+    default:
+      return 'This newsletter can no longer be saved as a draft or rescheduled.';
+  }
+}
+
+/** True while a newsletter has not been handed to the send pipeline (stored status draft/scheduled). */
+function isStatusChangeAllowedFrom(storedStatus: unknown): boolean {
+  return NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM.some((allowed) => allowed === storedStatus);
+}
+
 export class NewslettersController extends BaseController<'newsletters', NewslettersRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
 
@@ -91,6 +133,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
    */
   public override async add(row: OperationDataType<'newsletters', 'insert'>, trx?: Transaction<Models>) {
     const pending = row as Record<string, unknown>;
+    // A newsletter is created as a draft or scheduled — never already sent or paused (MAIL-3).
+    // Callers always pass a status: the tRPC input schema defaults it to 'draft', and
+    // resendToNonOpeners passes 'draft' itself.
+    if (pending['status'] !== undefined) assertClientSettableStatus(pending['status']);
     // Scheduling is server-validated here because it has no dedicated endpoint (the router only
     // has send/cancelSchedule): a `scheduled` row with a null send_date would sit invisible
     // forever — the cron fires `send_date <= now`, which NULL never matches.
@@ -158,6 +204,23 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       return current;
     };
 
+    // Status guard (MAIL-3). `sendNewsletter` claims any newsletter that is not
+    // sent/queuing/sending and resumes from the stored send position only when it is `paused`, so
+    // a status written here decides whether an audience is mailed again. Two rules:
+    //   1. the requested status must be one the composer sets (draft or scheduled);
+    //   2. the newsletter must currently be draft or scheduled.
+    // This read gives the user a specific reason up front. It is not what enforces rule 2 — a send
+    // can claim the row after this read — the conditional write in NewslettersRepo.update is,
+    // and its zero-row result is handled after the write below.
+    const setsStatus = rowObj['status'] !== undefined;
+    if (setsStatus) {
+      assertClientSettableStatus(rowObj['status']);
+      const stored = await loadCurrent();
+      if (stored && !isStatusChangeAllowedFrom(stored['status'])) {
+        throw new BadRequestError(statusChangeRefusal(stored['status']));
+      }
+    }
+
     const editsScoredContent = NewslettersController.SCORED_CONTENT_FIELDS.some((field) => rowObj[field] !== undefined);
     if (editsScoredContent) {
       const status = (await loadCurrent())?.['status'];
@@ -186,6 +249,24 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }
 
     const result = await super.update(input);
+    if (setsStatus && result === undefined) {
+      // The write that sets a status only matches a row still in draft/scheduled, so no row came
+      // back. Either the newsletter does not exist for this tenant (the generic update's ordinary
+      // "nothing to update" result, returned as before), or its status moved on between the read
+      // above and the write — a concurrent send claimed it. In that case nothing was written, and
+      // the caller is told so instead of being shown a save that did not happen.
+      const now = (await this.getOneById({ tenant_id: input.tenant_id, id: input.id })) as
+        Record<string, unknown> | undefined;
+      if (now) {
+        throw new ConflictError(
+          isStatusChangeAllowedFrom(now['status'])
+            ? // Back in draft/scheduled already: the row changed twice while this request ran.
+              'This newsletter changed while you were saving it. Reload the page and try again.'
+            : statusChangeRefusal(now['status']),
+        );
+      }
+      return result;
+    }
     const resultObj = result as Record<string, unknown> | undefined;
     if (rowObj['target_lists'] !== undefined) {
       await this.syncTargetLists(

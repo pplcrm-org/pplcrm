@@ -826,7 +826,7 @@ describe('AuthController Integration', () => {
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
-  it('should enforce verification logic: block sign-in for unverified, reject manual changes, set verified false on email change, and clear sessions', async () => {
+  it('should enforce verification logic: block sign-in for unverified, reject manual changes, refuse an admin changing the owner email, set verified false on an allowed email change, and clear sessions', async () => {
     const { BaseRepository } = await import('../../lib/base.repo');
     const { ForbiddenError } = await import('../../errors/app-errors');
     const db = (BaseRepository as any)._db;
@@ -875,7 +875,9 @@ describe('AuthController Integration', () => {
       role: 'admin',
     });
 
-    // 5. Change email via updateUser -> should set verified: false and clear sessions
+    // 5. An admin changing the owner's email is refused (finding AUTH-1): the new address would
+    // receive the verification link, which is a way to take the owner's account over. Nothing
+    // about the owner changes and the owner stays signed in.
     const nextEmail = `next-${Date.now()}@example.com`;
     const otherAuthPayload = {
       tenant_id: String(user.tenant_id),
@@ -883,19 +885,54 @@ describe('AuthController Integration', () => {
       session_id: 'verif-session',
       role: 'admin',
     };
-    const updateResult = await controller.updateUser(otherAuthPayload, user.id, { email: nextEmail });
+    await expect(controller.updateUser(otherAuthPayload, user.id, { email: nextEmail })).rejects.toThrow(
+      ForbiddenError,
+    );
+
+    const ownerAfterRefusal = await db
+      .selectFrom('authusers')
+      .selectAll()
+      .where('id', '=', user.id)
+      .executeTakeFirstOrThrow();
+    expect(ownerAfterRefusal.email).toBe(email);
+    expect(ownerAfterRefusal.verified).toBe(true);
+    const ownerSession = await db.selectFrom('sessions').selectAll().where('user_id', '=', user.id).executeTakeFirst();
+    expect(ownerSession).toBeDefined();
+
+    // 6. The one email an admin or owner may change for somebody else: an invitation that was
+    // never accepted, on an account that is not an admin or owner. It sets verified: false and
+    // clears that account's sessions.
+    await db.updateTable('authusers').set({ role: 'user' }).where('id', '=', invitedUser.id).execute();
+    await db
+      .insertInto('sessions')
+      .values({
+        session_id: hashToken(generateToken()),
+        refresh_token: hashToken(generateToken()),
+        user_id: invitedUser.id,
+        tenant_id: user.tenant_id,
+        ip_address: '127.0.0.1',
+        user_agent: 'Vitest',
+        status: 'active',
+      })
+      .execute();
+
+    const updateResult = await controller.updateUser(authPayload, String(invitedUser.id), { email: nextEmail });
     expect(updateResult.verified).toBe(false);
 
     const userAfterUpdate = await db
       .selectFrom('authusers')
       .selectAll()
-      .where('id', '=', user.id)
+      .where('id', '=', invitedUser.id)
       .executeTakeFirstOrThrow();
     expect(userAfterUpdate.email).toBe(nextEmail);
     expect(userAfterUpdate.verified).toBe(false);
 
     // Verify session was deleted
-    const session = await db.selectFrom('sessions').selectAll().where('user_id', '=', user.id).executeTakeFirst();
+    const session = await db
+      .selectFrom('sessions')
+      .selectAll()
+      .where('user_id', '=', invitedUser.id)
+      .executeTakeFirst();
     expect(session).toBeUndefined();
 
     await cleanup(db, user.id, user.tenant_id);

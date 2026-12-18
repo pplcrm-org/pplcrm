@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { queryBuilderNodeSchema } from './core.schema';
+import { idSchema, queryBuilderNodeSchema } from './core.schema';
 
 // Spec §16 Automations — the trigger picker's cards. `volunteer_signup` is kept for
 // backward compatibility with the pre-rebuild volunteer onboarding trigger (fired from the
@@ -160,6 +160,11 @@ export const WorkflowStepConfigObj = z
 
 export type WorkflowStepConfigType = z.infer<typeof WorkflowStepConfigObj>;
 
+const workflowStatusSchema = z.enum(['draft', 'active', 'paused']);
+
+const stepDelayDaysSchema = z.number().int().nonnegative();
+const stepDelayUnitSchema = z.enum(['days', 'hours']);
+
 export const WorkflowObj = z.object({
   id: z.string(),
   tenant_id: z.string(),
@@ -168,7 +173,7 @@ export const WorkflowObj = z.object({
   trigger_type: triggerTypeSchema.default('manual'),
   trigger_event_id: z.string().nullable().optional(),
   message_class: messageClassSchema.default('marketing'),
-  status: z.enum(['draft', 'active', 'paused']).default('draft'),
+  status: workflowStatusSchema.default('draft'),
   conditions: queryBuilderNodeSchema.nullable().optional(),
   exit_conditions: z.array(z.enum(WORKFLOW_EXIT_CONDITIONS)).nullable().optional(),
   createdby_id: z.string(),
@@ -185,12 +190,22 @@ export const AddWorkflowObj = z.object({
   // Optional at the boundary: the controller derives/normalizes it from the trigger
   // (resolveWorkflowMessageClass), so a client that omits it still gets the right class.
   message_class: messageClassSchema.optional(),
-  status: z.enum(['draft', 'active', 'paused']).default('draft').optional(),
+  status: workflowStatusSchema.default('draft').optional(),
   conditions: queryBuilderNodeSchema.nullable().optional(),
   exit_conditions: z.array(z.enum(WORKFLOW_EXIT_CONDITIONS)).nullable().optional(),
 });
 
-export const UpdateWorkflowObj = AddWorkflowObj.partial();
+/**
+ * `trigger_type` and `status` are re-declared without their create-time defaults. `.partial()`
+ * keeps a field's `.default(...)`, so with the Add fields unchanged an update that did not mention
+ * them was parsed as `trigger_type: 'manual'` and `status: 'draft'`: renaming an active automation
+ * would also have switched it off and reset its trigger. An update changes those two fields only
+ * when the caller sends them.
+ */
+export const UpdateWorkflowObj = AddWorkflowObj.partial().extend({
+  trigger_type: triggerTypeSchema.optional(),
+  status: workflowStatusSchema.optional(),
+});
 
 export type AddWorkflowType = z.infer<typeof AddWorkflowObj>;
 export type UpdateWorkflowType = z.infer<typeof UpdateWorkflowObj>;
@@ -216,15 +231,41 @@ export const WorkflowStepObj = z.object({
 export const AddWorkflowStepObj = z.object({
   kind: stepKindSchema,
   config: WorkflowStepConfigObj.nullable().optional(),
-  delay_days: z.number().int().nonnegative().default(0),
-  delay_unit: z.enum(['days', 'hours']).default('days'),
+  delay_days: stepDelayDaysSchema.default(0),
+  delay_unit: stepDelayUnitSchema.default('days'),
   subject: z.string().nullable().optional(),
   preview_text: z.string().nullable().optional(),
   html_content: z.string().nullable().optional(),
   plain_text_content: z.string().nullable().optional(),
 });
 
-export const UpdateWorkflowStepObj = AddWorkflowStepObj.partial();
+/**
+ * `delay_days` and `delay_unit` are re-declared without their create-time defaults, for the same
+ * reason as `UpdateWorkflowObj` above: a step update that did not mention the delay must not be
+ * parsed as "no delay, in days".
+ */
+export const UpdateWorkflowStepObj = AddWorkflowStepObj.partial().extend({
+  delay_days: stepDelayDaysSchema.optional(),
+  delay_unit: stepDelayUnitSchema.optional(),
+});
+
+/**
+ * Input of `workflows.saveSteps`. The procedure replaces the automation's whole step list with
+ * `steps`, in array order.
+ *
+ * An empty `steps` list on an automation that has steps is refused unless `confirm_remove_all` is
+ * true. Removing every step also ends every contact who is part-way through the sequence, so the
+ * server does not accept "no steps" as the meaning of a list the client merely failed to load
+ * (audit finding COM-3). The editor sends the flag only after it loaded the stored steps and the
+ * user removed them all.
+ */
+export const SaveWorkflowStepsObj = z.object({
+  workflowId: idSchema,
+  steps: z.array(AddWorkflowStepObj),
+  confirm_remove_all: z.boolean().optional(),
+});
+
+export type SaveWorkflowStepsType = z.infer<typeof SaveWorkflowStepsObj>;
 
 export type AddWorkflowStepType = z.infer<typeof AddWorkflowStepObj>;
 export type UpdateWorkflowStepType = z.infer<typeof UpdateWorkflowStepObj>;

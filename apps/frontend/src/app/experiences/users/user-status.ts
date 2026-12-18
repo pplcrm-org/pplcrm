@@ -1,4 +1,6 @@
 import type { PcStatusType } from '@uxcommon/components/status-badge/status-badge';
+import { canChangeAnotherUsersEmail, isPrivilegedRole } from '../../../../../../libs/common/src';
+import type { EmailChangeTarget } from '../../../../../../libs/common/src';
 
 /**
  * Lifecycle/role derivations shared by the Users list and the user detail page,
@@ -37,6 +39,37 @@ export function userRoleLockReason(opts: {
   if (opts.deactivated) return 'Deactivated accounts keep their role';
   if (opts.callerRole === 'admin' && opts.targetRole === 'owner') return "Only an owner can change an owner's role";
   return null;
+}
+
+/**
+ * Why the signed-in admin or owner can't edit this account's sign-in email — null when they can.
+ * Doubles as the visible reason (§2 explained-disabled).
+ *
+ * The decision is the server's rule (`canChangeAnotherUsersEmail`, shared from libs/common, and
+ * enforced in `AuthController.updateUser`): only the account holder changes a sign-in email,
+ * except that an admin or owner may correct the address on an invitation that was never
+ * accepted, unless the invited account is itself an admin or owner. This function only picks
+ * the wording.
+ */
+export function userEmailLockReason(opts: {
+  isSelf: boolean;
+  callerRole: string | null | undefined;
+  target: EmailChangeTarget;
+}): string | null {
+  if (opts.isSelf) return null;
+  const { target } = opts;
+  if (canChangeAnotherUsersEmail(target)) return null;
+  if (target.previous_email) {
+    return 'An email change is waiting to be verified. Only the account holder can change or cancel it, from their own profile.';
+  }
+  if (target.verified === false && isPrivilegedRole(target.role)) {
+    // Same condition as the page's delete action: an admin can't remove an owner's account.
+    const callerCanDelete = !(opts.callerRole === 'admin' && target.role === 'owner');
+    return callerCanDelete
+      ? "The email on an admin or owner invitation can't be edited. To use another address, delete this user and invite them again."
+      : "The email on an owner invitation can't be edited. An owner can delete this user and invite them again.";
+  }
+  return 'Only the account holder can change this email address, from their own profile.';
 }
 
 /** Roles the caller may assign; includes the target's current role so the select never shows blank. */

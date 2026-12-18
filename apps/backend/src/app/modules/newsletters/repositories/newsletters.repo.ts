@@ -1,13 +1,62 @@
+import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { clampPageLimit, clampRowOffset, resolvePageWindow } from '../../../lib/paging';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
+import type {
+  Models,
+  OperationDataType,
+  TypeId,
+  TypeTenantId,
+} from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/**
+ * The stored statuses from which the generic update may change a newsletter's status: one that
+ * has not been handed to the send pipeline yet. Once `newsletters.send` has claimed a newsletter
+ * (`queuing`, `sending`), finished it (`sent`) or stopped partway (`paused`), its status belongs
+ * to the server — moving it back to `draft` would let it be claimed and mailed a second time.
+ * `archived` is not written by any flow today and is treated as closed too.
+ */
+export const NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM = ['draft', 'scheduled'] as const;
 
 export class NewslettersRepo extends BaseRepository<'newsletters'> {
   constructor() {
     super('newsletters');
+  }
+
+  /**
+   * The generic by-id update, with one difference: a write that sets `status` only matches a row
+   * whose stored status is still `draft` or `scheduled`. The condition is part of the UPDATE
+   * statement itself, so it holds against a concurrent `newsletters.send` — a read-then-check in
+   * the controller cannot, because the send can claim the row between the read and this write.
+   * When the stored status is anything else, no row is written and the result is `undefined`;
+   * NewslettersController.update turns that into the refusal the user sees.
+   *
+   * Server-side status transitions (the send claim, the worker's sending/sent/paused writes, the
+   * cron's back-to-draft) do not come through here — they are their own statements.
+   */
+  public override async update(
+    input: {
+      tenant_id: TypeTenantId<'newsletters'>;
+      id: TypeId<'newsletters'>;
+      row: OperationDataType<'newsletters', 'update'>;
+    },
+    trx?: Transaction<Models>,
+  ) {
+    if (input.row.status === undefined) return super.update(input, trx);
+
+    let query = (trx ?? this.db)
+      .updateTable('newsletters')
+      .set(input.row)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where('status', 'in', [...NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM]);
+    // Same campaign pin the base update applies to a by-id write (§15).
+    const campaignId = this.campaignPin();
+    if (campaignId) query = query.where('campaign_id', '=', campaignId);
+    return query.returningAll().executeTakeFirst();
   }
 
   public async getAllWithCount(
