@@ -52,6 +52,18 @@ param containerAppResourceId string = ''
 @description('Alert when active Postgres connections exceed this. B1ms max_connections is ~50.')
 param pgConnectionAlertThreshold int = 40
 
+// Normal running cost is about CAD 21/month (one idle-billed 0.5 vCPU / 1 GiB replica; Postgres on
+// the 12-month free offer until about July 2027, then about CAD 46/month). November 2026 billed
+// CAD 130 because a replica stuck on ImagePullUnauthorized ran beside the serving one, both at the
+// active rate — and nothing alerted. Raise this when the free offer ends or real load arrives.
+@description('Monthly cost budget for this resource group, in the billing currency (CAD). Azure budgets only notify; they never stop spending.')
+param monthlyBudgetAmount int = 40
+
+// A budget's start date must be the first day of a month and cannot be changed after the budget
+// exists, so it is a fixed value rather than utcNow().
+@description('First day of the first budget month (YYYY-MM-01).')
+param budgetStartDate string = '2026-12-01'
+
 // The Postgres server lives in main.bicep; monitoring only needs its resource id for alert scopes.
 resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = {
   name: pgServerName
@@ -153,6 +165,84 @@ resource containerAppReplicasAlert 'Microsoft.Insights/metricAlerts@2018-03-01' 
         actionGroupId: opsActionGroup.id
       }
     ]
+  }
+}
+
+// More than one replica for a whole hour. max replicas is 1, so a second replica only appears while
+// a new revision is starting; if it never becomes ready (e.g. ImagePullUnauthorized after the GHCR
+// token expires) the old replica keeps serving and BOTH bill at the active rate. That ran unnoticed
+// from about 2026-10-30 to 2026-11-24 and raised the Container App charge from CAD 0.74 to CAD 5.09 a day. Minimum over a
+// 1-hour window ignores the few minutes of overlap during a normal deploy.
+resource containerAppExtraReplicaAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(containerAppResourceId)) {
+  name: 'pplcrm-alert-api-extra-replica-${regionCode}'
+  location: 'global'
+  properties: {
+    description: 'pplcrm-api has run more than one replica for an hour. A new revision is probably failing to start (check for ImagePullBackOff / an expired GHCR token in secret ghcrio-pplcrm), and both replicas are being billed.'
+    severity: 2
+    enabled: true
+    scopes: [containerAppResourceId]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          criterionType: 'StaticThresholdCriterion'
+          name: 'Replicas'
+          metricNamespace: 'Microsoft.App/containerApps'
+          metricName: 'Replicas'
+          operator: 'GreaterThan'
+          threshold: 1
+          timeAggregation: 'Minimum'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: opsActionGroup.id
+      }
+    ]
+  }
+}
+
+// Monthly cost budget for the resource group. Notifies the ops action group and email at 80% and
+// 100% of actual spend, and when Azure FORECASTS the month will pass 100%. A budget never stops
+// or caps spending on a pay-as-you-go subscription. Cost data lags by up to about a day.
+resource monthlyBudget 'Microsoft.Consumption/budgets@2023-11-01' = {
+  name: 'pplcrm-budget-${regionCode}'
+  properties: {
+    category: 'Cost'
+    amount: monthlyBudgetAmount
+    timeGrain: 'Monthly'
+    timePeriod: {
+      startDate: budgetStartDate
+    }
+    notifications: {
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactEmails: [opsAlertEmail]
+        contactGroups: [opsActionGroup.id]
+      }
+      actual100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Actual'
+        contactEmails: [opsAlertEmail]
+        contactGroups: [opsActionGroup.id]
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: [opsAlertEmail]
+        contactGroups: [opsActionGroup.id]
+      }
+    }
   }
 }
 

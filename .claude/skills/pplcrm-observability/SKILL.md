@@ -57,9 +57,14 @@ group with no SMS receiver. Provisioned:
   guest (`#EXT#`) identity. An empty `opsAlertSmsNumber` creates no SMS receiver at all — the
   `smsAlertReceiverConfiguredOut` deployment output reports which happened.
   Test via portal → action group → "Test action group".
-- **Metric alerts**: Container App `RestartCount`/`Replicas` (the workflow looks up `containerAppResourceId`; skipped until the
+- **Metric alerts**: Container App `RestartCount` > 2, `Replicas` < 1, and `Replicas` minimum > 1
+  over an hour (a revision stuck on ImagePullBackOff beside the serving one — usually the
+  `ghcrio-pplcrm` registry token expired; it must be a **classic** GitHub token with
+  `read:packages`) (the workflow looks up `containerAppResourceId`; skipped until the
   hand-created app exists), Postgres `cpu_percent` > 90, `storage_percent` > 80,
   `active_connections` > `pgConnectionAlertThreshold` (40; B1ms max ≈ 50).
+- **Cost budget** `pplcrm-budget-<regionCode>`: monthly `monthlyBudgetAmount` (CAD 40), notifies at
+  80%/100% actual and 100% forecast. Notify-only; nothing caps pay-as-you-go spend.
 
 Changing a threshold = edit `monitoring.bicep`/`canadacentral-monitoring.bicepparam` and **merge
 to main** — CI deploys it; there is no portal-only config to drift. (Incremental mode never deletes

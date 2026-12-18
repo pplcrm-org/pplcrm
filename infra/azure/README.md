@@ -36,9 +36,16 @@ _WIP — the `pplcrm-api` Container App is appended when the checklist reaches �
 - **Action group `pplcrm-ops-ag`**: Azure mobile-app push + email to `opsAlertEmail`, plus an SMS
   receiver when `opsAlertSmsNumber` is supplied (the `smsAlertReceiverConfiguredOut` output says
   whether one was created)
-- **Metric alerts**: Container App restarts / zero replicas (the workflow looks up
-  `containerAppResourceId`; skipped until the app exists), Postgres cpu/storage/connection
-  saturation
+- **Metric alerts**: Container App restarts / zero replicas / more than one replica for an hour
+  (the workflow looks up `containerAppResourceId`; skipped until the app exists), Postgres
+  cpu/storage/connection saturation. The extra-replica alert exists because a revision that cannot
+  pull its image (expired GHCR token in the app's `ghcrio-pplcrm` registry secret — it must be a
+  **classic** token with `read:packages`) leaves a second replica beside the serving one, and both
+  bill at the active rate; that ran unnoticed 2026-10-30 → 2026-11-24
+- **Cost budget `pplcrm-budget-<regionCode>`**: monthly, `monthlyBudgetAmount` (default CAD 40),
+  notifying the action group + `opsAlertEmail` at 80% / 100% actual and 100% forecast. It only
+  notifies — nothing caps spending on pay-as-you-go. The CI service principal needs permission to
+  create `Microsoft.Consumption/budgets` (Contributor on the RG covers it)
 
 **Not here: the external availability probes.** Until 2026-09-16 this template also provisioned
 App Insights web tests for `api.pplcrm.com/healthz` and `/healthz/worker`. They bill per
