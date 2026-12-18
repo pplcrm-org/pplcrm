@@ -80,9 +80,12 @@ describe('formatZonedDateTime', () => {
   });
 
   it('names other Canadian zones by their abbreviation', () => {
-    expect(at('2027-01-15T17:30:00.000Z', 'America/Halifax')).toBe('Fri, Jan 15, 2027, 1:30 PM AST');
-    expect(at('2027-01-15T17:30:00.000Z', 'America/St_Johns')).toBe('Fri, Jan 15, 2027, 2:00 PM NST');
-    expect(at('2027-01-15T17:30:00.000Z', 'America/Edmonton')).toBe('Fri, Jan 15, 2027, 10:30 AM MST');
+    // A past date on purpose. The rules for a future date come from the runtime's time zone data,
+    // and a newer data release can change them: with the 2027 date this test used first, the CI
+    // runner's newer data had Alberta on daylight time all year and printed "11:30 AM MDT".
+    expect(at('2025-01-15T17:30:00.000Z', 'America/Halifax')).toBe('Wed, Jan 15, 2025, 1:30 PM AST');
+    expect(at('2025-01-15T17:30:00.000Z', 'America/St_Johns')).toBe('Wed, Jan 15, 2025, 2:00 PM NST');
+    expect(at('2025-01-15T17:30:00.000Z', 'America/Edmonton')).toBe('Wed, Jan 15, 2025, 10:30 AM MST');
   });
 
   it('falls back to the default zone, America/Toronto, when the zone is missing or not a real zone', () => {
