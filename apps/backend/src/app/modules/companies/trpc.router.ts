@@ -18,7 +18,8 @@ export const CompaniesRouter = router({
     .input(z.string().trim().min(1).max(200))
     .query(({ input, ctx }) => companies.getOneBySlug(input, ctx.auth)),
 
-  // §7 "Enrich" / "Re-check Google" — queues a Google Places lookup job.
+  // §7 "Enrich" / "Re-check Google" — queues a Google Places lookup job. This and lookupEnrichment
+  // cost money per call, so both are plan-gated and count against a daily limit per workspace.
   enrich: authProcedure
     .input(z.object({ id: idSchema, force: z.boolean().optional() }))
     .mutation(({ input, ctx }) => companies.queueEnrichment(input.id, ctx.auth, input.force ?? false)),
@@ -27,7 +28,7 @@ export const CompaniesRouter = router({
   // Powers the New Company form's auto-fill on name blur.
   lookupEnrichment: authProcedure
     .input(z.object({ name: z.string().trim().min(1).max(200) }))
-    .mutation(({ input }) => companies.lookupEnrichment(input.name)),
+    .mutation(({ input, ctx }) => companies.lookupEnrichment(input.name, ctx.auth)),
 
   // Background duplicate-name check for the add/edit form's advisory hint.
   nameExists: authProcedure

@@ -12,6 +12,7 @@ import {
   emailCapForQuantity,
   getPlanDef,
   maxQuantity,
+  planAllowsCompanyLookup,
   planAllowsFeature,
   DEMO_MODE_EFFECTIVE_PLAN,
   planDisplayName,
@@ -388,5 +389,16 @@ describe('startingPriceUsd', () => {
       else if (usd === 0) expect(label).toBe('$0');
       else expect(label).toBe(`From $${usd}`);
     }
+  });
+});
+
+describe('planAllowsCompanyLookup', () => {
+  it('includes paid Google company lookups from Movement up, and fails closed on unknown plans', () => {
+    expect(planAllowsCompanyLookup('free')).toBe(false);
+    expect(planAllowsCompanyLookup('grassroots')).toBe(false);
+    expect(planAllowsCompanyLookup('movement')).toBe(true);
+    expect(planAllowsCompanyLookup('enterprise')).toBe(true);
+    expect(planAllowsCompanyLookup(null)).toBe(false);
+    expect(planAllowsCompanyLookup('mystery-tier')).toBe(false);
   });
 });

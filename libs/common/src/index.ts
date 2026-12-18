@@ -808,6 +808,8 @@ export {
   effectivePlanKeyForFeature,
   GEOCODING_MIN_PLAN,
   planAllowsGeocoding,
+  COMPANY_LOOKUP_MIN_PLAN,
+  planAllowsCompanyLookup,
   importRowLimitFor,
   DATA_RESIDENCY_MIN_PLAN,
   planAllowsDataResidency,

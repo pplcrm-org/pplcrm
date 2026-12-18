@@ -51,9 +51,12 @@ export class CompaniesService extends AbstractAPIService<'companies', any> {
     return this.api.companies.enrich.mutate({ id, force });
   }
 
-  /** Add-time preview: fetch Google Places fields for a name without persisting. */
+  /**
+   * Add-time preview: fetch Google Places fields for a name without persisting. The form calls this
+   * by itself when the name field loses focus, so a refusal (plan or daily limit) shows no message.
+   */
   public lookupEnrichment(name: string): Promise<RouterOutputs['companies']['lookupEnrichment']> {
-    return this.api.companies.lookupEnrichment.mutate({ name });
+    return this.api.companies.lookupEnrichment.mutate({ name }, { context: { skipErrorHandler: true } });
   }
 
   /** Advisory duplicate-name check for the add/edit form (case-insensitive, tenant-scoped). */

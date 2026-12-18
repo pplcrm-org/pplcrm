@@ -217,6 +217,10 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         text: 'For companies that already exist, press **Enrich** on the company page to run the same lookup in the background. Once a company has been enriched the button reads **Re-check Google** so you can refresh it later.',
       },
       {
+        kind: 'p',
+        text: 'Google lookups need the **Movement** plan. On other plans, fill in the company details yourself. Each workspace also has a daily limit on lookups. When it is reached, lookups resume the next day, and you can still add and edit companies as usual.',
+      },
+      {
         kind: 'callout',
         tone: 'tip',
         title: 'Deleting a company keeps the people',

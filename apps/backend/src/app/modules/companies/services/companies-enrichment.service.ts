@@ -1,8 +1,32 @@
 import type { Kysely, Transaction, Updateable } from 'kysely';
 import { sql } from 'kysely';
+import { COMPANY_LOOKUP_MIN_PLAN, PLANS_BY_KEY, effectivePlanKey, planAllowsCompanyLookup } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
+import { ForbiddenError, TooManyRequestsError } from '../../../errors/app-errors';
+import { consumeRateLimit, peekRateLimit } from '../../../lib/durable-rate-limiter';
 import { logger } from '../../../logger';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Company lookups one tenant may make per UTC day, from every source together: the New Company
+ * form, the Enrich button, opening a company page, the daily sweep and job retries. One lookup is
+ * up to two billable Google requests.
+ */
+export const COMPANY_LOOKUPS_PER_TENANT_PER_DAY = 200;
+/**
+ * The part of that limit the daily sweep may queue for one tenant. Kept below the whole so a large
+ * company import working through the sweep does not use up the lookups people ask for by hand.
+ */
+export const SWEEP_LOOKUPS_PER_TENANT_PER_DAY = 100;
+
+const PLAN_REFUSAL = `Google company lookup requires the ${PLANS_BY_KEY[COMPANY_LOOKUP_MIN_PLAN].name} plan or higher. Upgrade on the Billing page to unlock it.`;
+const LIMIT_REFUSAL = `This workspace has used its ${COMPANY_LOOKUPS_PER_TENANT_PER_DAY} Google company lookups for today. Please try again tomorrow.`;
+
+/** Durable-limiter key counting one tenant's lookups. */
+function lookupLimitKey(tenantId: string): string {
+  return `companyLookup:day:${tenantId}`;
+}
 
 /**
  * Per-run ceiling on enrichment jobs queued by the daily cron, across all tenants. Each job is a
@@ -157,9 +181,61 @@ export class CompaniesEnrichmentService {
   }
 
   /**
+   * True when a lookup would reach Google and be billed. The plan gate and the daily limit apply
+   * only then, as with geocoding: mock lookups are free, and without a key no request is made.
+   */
+  public static makesPaidRequests(): boolean {
+    return !CompaniesEnrichmentService.isMockMode() && !!env.googleMapsApiKey;
+  }
+
+  /** Whether this tenant's plan includes paid lookups (a demo workspace gates as Movement). */
+  public static async planAllowsLookup(db: Kysely<Models> | Transaction<Models>, tenantId: string): Promise<boolean> {
+    if (!CompaniesEnrichmentService.makesPaidRequests()) return true;
+    const tenant = await db
+      .selectFrom('tenants')
+      .select(['subscription_plan', 'demo_mode_at'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    return planAllowsCompanyLookup(effectivePlanKey(tenant?.subscription_plan, tenant?.demo_mode_at));
+  }
+
+  /** Whether the tenant still has lookups left today. Reads the count without using one. */
+  public static async hasLookupsLeft(tenantId: string): Promise<boolean> {
+    if (!CompaniesEnrichmentService.makesPaidRequests()) return true;
+    return (await peekRateLimit(lookupLimitKey(tenantId), DAY_MS)) < COMPANY_LOOKUPS_PER_TENANT_PER_DAY;
+  }
+
+  /**
+   * Use one of the tenant's lookups for today; false when none are left. Call immediately before a
+   * lookup and nowhere else, so the count is of lookups made rather than jobs queued.
+   */
+  private static async takeLookup(tenantId: string): Promise<boolean> {
+    if (!CompaniesEnrichmentService.makesPaidRequests()) return true;
+    const { allowed } = await consumeRateLimit(lookupLimitKey(tenantId), COMPANY_LOOKUPS_PER_TENANT_PER_DAY, DAY_MS);
+    return allowed;
+  }
+
+  /** Throws FORBIDDEN (plan) or TOO_MANY_REQUESTS (daily limit) when a lookup may not be queued. */
+  public static async assertLookupAllowed(db: Kysely<Models> | Transaction<Models>, tenantId: string): Promise<void> {
+    if (!(await CompaniesEnrichmentService.planAllowsLookup(db, tenantId))) throw new ForbiddenError(PLAN_REFUSAL);
+    if (!(await CompaniesEnrichmentService.hasLookupsLeft(tenantId))) throw new TooManyRequestsError(LIMIT_REFUSAL);
+  }
+
+  /** The New Company form's lookup: plan gate and daily limit, then {@link lookupByName}. */
+  public static async lookupForTenant(
+    db: Kysely<Models> | Transaction<Models>,
+    tenantId: string,
+    name: string,
+  ): Promise<CompanyLookupResult> {
+    if (!(await CompaniesEnrichmentService.planAllowsLookup(db, tenantId))) throw new ForbiddenError(PLAN_REFUSAL);
+    if (!(await CompaniesEnrichmentService.takeLookup(tenantId))) throw new TooManyRequestsError(LIMIT_REFUSAL);
+    return CompaniesEnrichmentService.lookupByName(name);
+  }
+
+  /**
    * True when this company already has an enrichment job waiting or running.
    *
-   * Both queueing paths use this. The daily sweep has always had it (a backlog used to
+   * Every queueing path uses this. The daily sweep has always had it (a backlog used to
    * re-duplicate the entire queue every day); the company-detail page load did not, so every
    * view before the first job completed queued another job for the same company.
    */
@@ -264,7 +340,8 @@ export class CompaniesEnrichmentService {
   }
 
   /**
-   * Pure Google Places lookup by company name — no DB reads or writes. Used by the interactive
+   * Pure Google Places lookup by company name — no DB reads or writes, and no plan or limit check:
+   * request handlers must go through {@link lookupForTenant}. Used by the interactive
    * add-time preview, where no company row exists yet and there is nothing to record: every
    * unsuccessful outcome flattens to all-null fields, so the form simply fills in nothing.
    *
@@ -299,6 +376,18 @@ export class CompaniesEnrichmentService {
     const currentEnrichment = parseEnrichment(company.enrichment);
     if (!force && enrichmentIsSettled(currentEnrichment)) {
       logger.info(`Company ${companyId} already has a Google Places answer on file. Skipping.`);
+      return;
+    }
+
+    // Checked here as well as when the job was queued: the plan can change and the limit can be
+    // reached in between. Nothing is written, so an un-enriched company is queued again by a later
+    // daily sweep. A re-check of an already enriched company has to be asked for again.
+    if (!(await CompaniesEnrichmentService.planAllowsLookup(this.db, tenantId))) {
+      logger.info({ companyId, tenantId }, 'Company enrichment skipped: plan does not include Google lookups');
+      return;
+    }
+    if (!(await CompaniesEnrichmentService.takeLookup(tenantId))) {
+      logger.warn({ companyId, tenantId }, 'Company enrichment skipped: daily Google lookup limit reached');
       return;
     }
 
@@ -387,6 +476,8 @@ export class CompaniesEnrichmentService {
    * at once. It used to select every matching row with no limit and write them in one giant insert,
    * and it did not skip companies that already had a pending job — so a backlog re-duplicated the
    * whole queue every single day. Now: a per-run ceiling, batched inserts, and a NOT EXISTS guard.
+   * Only tenants whose plan includes lookups are queued, each up to its own share, and companies
+   * are taken in turn across tenants so one large import cannot fill the whole run.
    * Whatever is left over is simply picked up by tomorrow's run.
    */
   public async queueUnenrichedCompanies(tenantId?: string): Promise<number> {
@@ -396,9 +487,17 @@ export class CompaniesEnrichmentService {
       return 0;
     }
 
-    let query = this.db
+    const eligibleTenantIds = await this.tenantsAllowedLookups(tenantId);
+    if (eligibleTenantIds.length === 0) return 0;
+
+    const candidates = this.db
       .selectFrom('companies')
-      .select(['id', 'tenant_id'])
+      .select([
+        'id',
+        'tenant_id',
+        sql<number>`row_number() over (partition by tenant_id order by id)`.as('tenant_rank'),
+      ])
+      .where('tenant_id', 'in', eligibleTenantIds)
       .where((eb) => eb.or([eb('enrichment', 'is', null), sql<boolean>`enrichment->>'google_enriched' is null`]))
       // Mirrors enrichmentIsSettled(): a company Google refused to look up is parked until a user
       // presses "Re-check Google", instead of being re-queued every day for the same rejection.
@@ -411,15 +510,17 @@ export class CompaniesEnrichmentService {
             and bj.payload->>'type' = 'enrich_company_google'
             and bj.payload->>'company_id' = ${eb.ref('companies.id')}::text
         )`,
-      )
-      .orderBy('id', 'asc')
-      .limit(ENRICHMENT_QUEUE_BATCH);
+      );
 
-    if (tenantId) {
-      query = query.where('tenant_id', '=', tenantId);
-    }
-
-    const unenriched = await query.execute();
+    const unenriched = await this.db
+      .selectFrom(candidates.as('candidate'))
+      .select(['candidate.id', 'candidate.tenant_id'])
+      .where('candidate.tenant_id', 'in', eligibleTenantIds)
+      .where('candidate.tenant_rank', '<=', SWEEP_LOOKUPS_PER_TENANT_PER_DAY)
+      .orderBy('candidate.tenant_rank', 'asc')
+      .orderBy('candidate.id', 'asc')
+      .limit(ENRICHMENT_QUEUE_BATCH)
+      .execute();
     if (unenriched.length === 0) return 0;
 
     const values = unenriched.map((c) => ({
@@ -450,5 +551,16 @@ export class CompaniesEnrichmentService {
     }
 
     return unenriched.length;
+  }
+
+  /** The tenants (or the one given) whose plan includes paid lookups. */
+  private async tenantsAllowedLookups(tenantId?: string): Promise<string[]> {
+    let query = this.db.selectFrom('tenants').select(['id', 'subscription_plan', 'demo_mode_at']);
+    if (tenantId) query = query.where('id', '=', tenantId);
+    const tenants = await query.execute();
+    const gated = CompaniesEnrichmentService.makesPaidRequests();
+    return tenants
+      .filter((t) => !gated || planAllowsCompanyLookup(effectivePlanKey(t.subscription_plan, t.demo_mode_at)))
+      .map((t) => String(t.id));
   }
 }

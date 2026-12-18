@@ -543,7 +543,7 @@ export const DEMO_MODE_EFFECTIVE_PLAN: PlanKey = 'movement';
  * The plan key to use for FEATURE GATING: `DEMO_MODE_EFFECTIVE_PLAN` while the workspace is in
  * demo mode (`tenants.demo_mode_at` set), otherwise the stored plan (unknown/absent fails
  * closed to free). Use it wherever a feature is allowed or refused (`planAllowsFeature`,
- * `planAllowsGeocoding`); never for billing display or usage caps — the import row limit and
+ * `planAllowsGeocoding`, `planAllowsCompanyLookup`); never for billing display or usage caps — the import row limit and
  * the subscriber/send caps deliberately stay on the stored plan.
  */
 export function effectivePlanKey(
@@ -586,6 +586,20 @@ export function effectivePlanKeyForFeature(
  * plain household map pins / ward enrichment. Mock/test geocoding is free and stays ungated.
  */
 export const GEOCODING_MIN_PLAN: PlanKey = 'movement';
+
+/**
+ * Minimum plan for looking companies up on Google Places, which is billed per request. Kept OUT of
+ * `GATED_FEATURES`/`FEATURE_MATRIX` for the same reason as `GEOCODING_MIN_PLAN`: it is a backend
+ * cost control on one action, not a gate on the companies module. Adding, editing and importing
+ * companies stays open to every plan. Stated in the Help Center's Companies article.
+ */
+export const COMPANY_LOOKUP_MIN_PLAN: PlanKey = 'movement';
+
+/** Whether a plan value may incur paid Google Places company lookups. See `COMPANY_LOOKUP_MIN_PLAN`. */
+export function planAllowsCompanyLookup(planName: string | null | undefined): boolean {
+  const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
+  return PLAN_RANK[plan.key] >= PLAN_RANK[COMPANY_LOOKUP_MIN_PLAN];
+}
 
 /**
  * CSV import cap (data rows per uploaded file) for a stored — possibly legacy/mixed-case —

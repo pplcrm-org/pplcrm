@@ -85,13 +85,14 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
    * Opening a company's page queues a Google Places lookup when we have no answer on file yet.
    *
    * This runs on every single detail-page load and each lookup costs two billable Google calls
-   * (a text search, then a place-details fetch), so it is guarded three ways:
+   * (a text search, then a place-details fetch), so it is guarded four ways:
    *
    * 1. we already have Google's answer, or Google refused the request — nothing to gain;
    * 2. no API key is configured — the job could only no-op;
-   * 3. a job for this company is already pending or running.
+   * 3. the plan does not include lookups, or the workspace has used today's limit;
+   * 4. a job for this company is already pending or running.
    *
-   * Guard 3 is the one that was missing. Without it, every view between the first one and the
+   * Without guard 4, every view between the first one and the
    * first job completing queued another job for the same company. The daily sweep in
    * CompaniesEnrichmentService has always had this check, for the same reason.
    *
@@ -104,6 +105,8 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     if (!CompaniesEnrichmentService.isConfigured()) return;
 
     try {
+      if (!(await CompaniesEnrichmentService.planAllowsLookup(this.getRepo().db, tenantId))) return;
+      if (!(await CompaniesEnrichmentService.hasLookupsLeft(tenantId))) return;
       if (await CompaniesEnrichmentService.hasPendingEnrichmentJob(this.getRepo().db, tenantId, companyId)) return;
       await this.getRepo()
         .db.insertInto('background_jobs')
@@ -130,7 +133,9 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
    * Queue a Google Places enrichment lookup for one company (§7 "Enrich" /
    * "Re-check Google" button). Transactional-outbox: verify the company is in
    * the tenant, then insert the background job. `force` re-runs even if the
-   * company was already enriched.
+   * company was already enriched. Refused when the plan does not include lookups
+   * or today's limit is used up. When a job for the company is already waiting or
+   * running, that job is the answer and no second one is inserted.
    */
   public async queueEnrichment(id: string, auth: IAuthKeyPayload, force = false): Promise<{ queued: boolean }> {
     const company = await this.getRepo()
@@ -144,8 +149,14 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Company not found' });
     }
 
-    await this.getRepo()
-      .db.insertInto('background_jobs')
+    const db = this.getRepo().db;
+    await CompaniesEnrichmentService.assertLookupAllowed(db, auth.tenant_id);
+    if (await CompaniesEnrichmentService.hasPendingEnrichmentJob(db, auth.tenant_id, String(id))) {
+      return { queued: true };
+    }
+
+    await db
+      .insertInto('background_jobs')
       .values({
         tenant_id: auth.tenant_id,
         queue: 'default',
@@ -169,8 +180,8 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
    * return the fields without persisting anything (no company row exists yet).
    * Powers the "auto-fill on name blur" behavior in the New Company form.
    */
-  public lookupEnrichment(name: string): Promise<CompanyLookupResult> {
-    return CompaniesEnrichmentService.lookupByName(name);
+  public lookupEnrichment(name: string, auth: IAuthKeyPayload): Promise<CompanyLookupResult> {
+    return CompaniesEnrichmentService.lookupForTenant(this.getRepo().db, auth.tenant_id, name);
   }
 
   /**
