@@ -25,7 +25,12 @@ const controller = new CompanionAccessController();
 
 // Per-IP fixed-window rate limit (same shape as deliveries-public.route.ts).
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 60;
+/**
+ * Everyone at a launch on one venue's wifi shares an address, and each phone waiting for approval
+ * asks for its status 3 times a minute. This fits about 100 phones. Sending and guessing codes have
+ * their own, tighter limits in the controller.
+ */
+const RATE_MAX = 300;
 /** Delegates to the shared limiter so these counters are swept instead of growing forever. */
 function rateLimited(ip: string): boolean {
   return isRateLimited(`companion-public:${ip}`, RATE_MAX, RATE_WINDOW_MS);

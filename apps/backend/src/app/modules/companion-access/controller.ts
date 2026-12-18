@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import * as QRCode from 'qrcode';
 
+import { joinClaimCovers, mintJoinClaim } from './join-claim';
 import { assertJoinDestinationAllowed } from './join-destination-limit';
 import { hashVerificationCode, verificationCodeMatches } from './verification-code-hash';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
@@ -75,8 +76,12 @@ const JOIN_CLAIM_TTL_MS = 30 * 60 * 1000;
  * impossible — the Volunteer access page is always there.
  */
 const APPROVAL_TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
-/** Per-IP burst limit on the join form — a scanned poster is not a signup firehose. */
-const JOIN_START_LIMIT = 5;
+/**
+ * Per-IP burst limit on the join form. Everyone at a launch on one venue's wifi shares an address,
+ * so this has to fit a room of people. What one poster can cost is bounded by the per-contact
+ * limit (`join-destination-limit.ts`) and the per-code ceiling below, not by this number.
+ */
+const JOIN_START_LIMIT = 30;
 const JOIN_START_WINDOW_MS = 15 * 60 * 1000;
 /** Per-code daily ceiling. Bounds what one leaked poster can cost in SMS and person rows. */
 const JOIN_START_PER_CODE_PER_DAY = 200;
@@ -93,6 +98,13 @@ const DEFAULT_JOIN_CODE_MAX_USES = 500;
  * endpoint into an oracle for which codes exist and who is already in the database.
  */
 const JOIN_REFUSAL = 'That code is not accepting new volunteers. Check with your organizer.';
+
+/**
+ * The one answer when a resend on the join path asks for anything but the contact that was typed.
+ * Never says whether the person has the other contact, because the caller is anonymous.
+ */
+const JOIN_RESEND_REFUSAL =
+  'We can only resend the code to the contact you joined with. Scan the join code again to use a different one.';
 
 /**
  * How long the organizer's phone link lives.
@@ -235,7 +247,12 @@ export class CompanionAccessController {
     return { state: 'need_verification', ...base, contacts: this.contactsOf(person) };
   }
 
-  /** POST /api/companion/verify/start — send a one-time code to a contact on file. */
+  /**
+   * POST /api/companion/verify/start — send a one-time code to a contact on file.
+   *
+   * A staff-sent link may use any contact on file. On the join path the caller is anonymous, so
+   * the code goes only to the contact they typed (see `join-claim.ts`).
+   */
   public async verifyStart(
     kind: CompanionVerifyKind,
     token: string,
@@ -261,6 +278,16 @@ export class CompanionAccessController {
       throw new ForbiddenError('This organization is temporarily unavailable. Please contact your organizer.');
     }
 
+    const person = await this.personContacts(link.tenant_id, link.volunteer_person_id);
+    if (!person) throw new NotFoundError('This link is not active.');
+    let destination = channel === 'email' ? person.email : person.sms;
+    if (kind === 'join') {
+      // In the form `joinStart` normalized it to, so the masked reply cannot show a spelling that
+      // only the CRM has. Checked before the per-person daily count, which is about who is on file.
+      destination = channel === 'email' ? (destination?.trim().toLowerCase() ?? null) : destination;
+      if (!joinClaimCovers(token, channel, destination ?? '')) throw new ForbiddenError(JOIN_RESEND_REFUSAL);
+    }
+
     // NOT gated on sending_paused_at, deliberately: a hard-bounce pause halts newsletters
     // but must not strand volunteers already in the field — only a full suspension (abuse
     // review) closes this path. See the spec that pins this behaviour.
@@ -276,10 +303,6 @@ export class CompanionAccessController {
       'Too many verification codes have been sent for this link today. Contact your organizer.',
     );
 
-    const person = await this.personContacts(link.tenant_id, link.volunteer_person_id);
-    if (!person) throw new NotFoundError('This link is not active.');
-
-    const destination = channel === 'email' ? person.email : person.sms;
     if (!destination) throw new BadRequestError('That contact method is not on file for this link.');
     // "Resend" on the join path reaches a destination an anonymous caller typed. The staff-sent
     // links do not, and keep only the limits above.
@@ -563,7 +586,7 @@ export class CompanionAccessController {
     await assertJoinDestinationAllowed(destination);
 
     const verifyCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const claim = generateToken();
+    const claim = mintJoinClaim(channel, destination);
     const orgName = await publicOrgName(joinCode.tenant_id);
 
     await this.volunteersRepo.transaction().execute(async (trx) => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IAuthKeyPayload } from '@common';
 
 import { env } from '../../../env';
+import { ForbiddenError, TooManyRequestsError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { generateTurfToken } from '../canvassing/repositories/turf-assignments.repo';
 import { CompanionAccessController } from './controller';
@@ -18,7 +19,7 @@ const rand = (): string => String(Math.floor(Math.random() * 100000000) + 100000
  * An apostrophe becomes `&#39;`, the HTML character reference for an apostrophe, so the name still
  * reads "O'Brien" when the email is displayed.
  *
- * Each has its own address because the join form allows five requests per address per 15 minutes.
+ * Each has its own address so the join form's per-address limit never counts them together.
  */
 const TYPED_NAMES = [
   { typed: '<img src=x onerror=alert(1)>', escaped: '&lt;img src=x onerror=alert(1)&gt;', ip: '198.51.100.1' },
@@ -471,6 +472,120 @@ describe('CompanionAccessController', () => {
       .where('tenant_id', '=', s.tenantId)
       .executeTakeFirst();
     expect(Number(after?.c)).toBe(Number(before?.c));
+  });
+
+  /**
+   * The person joining is anonymous and typed ONE contact. Sending the code to the other contact on
+   * file told them the person exists, showed that contact masked, and texted somebody who had asked
+   * for nothing.
+   */
+  describe('resending a code on the join path', () => {
+    const failureOf = (p: Promise<unknown>): Promise<unknown> =>
+      p.then(
+        () => null,
+        (e: unknown) => e,
+      );
+
+    /** Give the seeded person contacts of this test's own, so per-contact limits are not shared. */
+    async function setContacts(contacts: { email: string; mobile: string }): Promise<void> {
+      await db
+        .updateTable('persons')
+        .set(contacts)
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', s.personId)
+        .execute();
+    }
+    const newMobile = (): string => `+1613${rand().slice(0, 7)}`;
+    const newEmail = (): string => `resend-${rand()}@example.com`;
+
+    it.each(['email', 'mobile'] as const)(
+      'typed %s: refuses the other channel the same way for a person with both contacts and a stranger',
+      async (typed) => {
+        await givePlaceholderHousehold();
+        const code = await makeJoinCode();
+        const known = { email: newEmail(), mobile: newMobile() };
+        await setContacts(known);
+        const stranger = { email: newEmail(), mobile: newMobile() };
+        const otherChannel = typed === 'email' ? 'sms' : 'email';
+
+        const refusals: unknown[] = [];
+        for (const contacts of [known, stranger]) {
+          const started = await controller.joinStart(
+            { code, first_name: 'Jordan', [typed]: contacts[typed] },
+            `192.0.2.${rand()}`,
+          );
+          const sentBefore = (await outboxTypes(db, s.tenantId)).length;
+          refusals.push(await failureOf(controller.verifyStart('join', started.claim, otherChannel)));
+          expect((await outboxTypes(db, s.tenantId)).length).toBe(sentBefore);
+          // Refusing costs the joiner nothing: the first code still works.
+          const confirm = await controller.verifyConfirm(
+            'join',
+            started.claim,
+            await lastCodeFromOutbox(db, s.tenantId),
+            null,
+          );
+          expect(confirm.status).toBe('pending_approval');
+        }
+        for (const refusal of refusals) expect(refusal).toBeInstanceOf(ForbiddenError);
+        const [forKnown, forStranger] = refusals.map((r) => (r instanceof Error ? r.message : ''));
+        expect(forKnown).toBe(forStranger);
+      },
+    );
+
+    it('resends to the typed contact, and never shows how the CRM spells it', async () => {
+      const code = await makeJoinCode();
+      const typed = newEmail();
+      await setContacts({ email: typed.toUpperCase(), mobile: newMobile() });
+      const started = await controller.joinStart({ code, first_name: 'Jordan', email: typed }, `192.0.2.${rand()}`);
+
+      for (let i = 0; i < 2; i++) {
+        expect(await controller.verifyStart('join', started.claim, 'email')).toEqual({ masked: started.masked });
+      }
+      expect(await outboxTypes(db, s.tenantId)).toEqual(Array(3).fill('send-transactional-email'));
+      const confirm = await controller.verifyConfirm(
+        'join',
+        started.claim,
+        await lastCodeFromOutbox(db, s.tenantId),
+        null,
+      );
+      expect(confirm.status).toBe('pending_approval');
+    });
+
+    it('resends a text however the CRM spells the number', async () => {
+      const code = await makeJoinCode();
+      const local = `613${rand().slice(0, 7)}`;
+      await setContacts({ email: newEmail(), mobile: local });
+      const started = await controller.joinStart({ code, first_name: 'Jordan', mobile: local }, `192.0.2.${rand()}`);
+      expect(await controller.verifyStart('join', started.claim, 'sms')).toEqual({ masked: started.masked });
+    });
+
+    it('refuses when the contact on file is no longer the one that was typed', async () => {
+      const code = await makeJoinCode();
+      const typed = newEmail();
+      await setContacts({ email: typed, mobile: newMobile() });
+      const started = await controller.joinStart({ code, first_name: 'Jordan', email: typed }, `192.0.2.${rand()}`);
+      await setContacts({ email: newEmail(), mobile: newMobile() });
+
+      expect(await failureOf(controller.verifyStart('join', started.claim, 'email'))).toBeInstanceOf(ForbiddenError);
+      expect(await outboxTypes(db, s.tenantId)).toHaveLength(1);
+    });
+
+    it('leaves staff-sent links able to use every contact on file', async () => {
+      await setContacts({ email: newEmail(), mobile: newMobile() });
+      await controller.verifyStart('turf', s.token, 'email');
+      await controller.verifyStart('turf', s.token, 'sms');
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-transactional-email', 'send-sms']);
+    });
+  });
+
+  it('lets thirty people on one address join within the window, and refuses the next (PUB-8)', async () => {
+    await givePlaceholderHousehold();
+    const code = await makeJoinCode();
+    const sharedAddress = `198.51.100.${rand()}`;
+    const join = () =>
+      controller.joinStart({ code, first_name: 'Vol', email: `wifi-${rand()}@example.com` }, sharedAddress);
+    for (let i = 0; i < 30; i++) await join();
+    await expect(join()).rejects.toBeInstanceOf(TooManyRequestsError);
   });
 
   it('answers every unusable code with the same refusal', async () => {

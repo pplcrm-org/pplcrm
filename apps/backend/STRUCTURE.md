@@ -127,6 +127,7 @@ apps/
           hibp.ts
           html-escape.ts
           import-rows.ts
+          like-escape.ts
           local-time.ts
           oauth-state.ts
           outbound-url-guard.ts
@@ -238,6 +239,7 @@ apps/
             routes/
               companion-public.route.ts
             controller.ts
+            join-claim.ts
             join-destination-limit.ts
             trpc.router.ts
             verification-code-hash.ts
