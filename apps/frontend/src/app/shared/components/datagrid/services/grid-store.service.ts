@@ -123,6 +123,7 @@ export class GridStoreService {
   private _persistTick = signal<number>(0);
   private _table: Table<GridRow> | null = null;
   private _getRowId: ((row: GridRow) => string) | null = null;
+  private _filterCheck: ((field: string, filter: unknown) => boolean) | null = null;
 
   constructor() {
     effect(() => {
@@ -239,6 +240,14 @@ export class GridStoreService {
     this._matchScope.set(scope);
   }
 
+  /**
+   * Register which saved column filters may be restored. Any other is dropped on load, so a filter
+   * on a column the page no longer offers, or no longer understands, cannot stay active unseen.
+   */
+  setFilterCheck(check: (field: string, filter: unknown) => boolean) {
+    this._filterCheck = check;
+  }
+
   setPersistKey(key: string) {
     this._persistKey.set(key || '');
   }
@@ -307,7 +316,12 @@ export class GridStoreService {
           })
         : undefined;
       const visibility = dropUnknownKeys(data.visibility);
-      const filters = dropUnknownKeys(data.filters);
+      const knownFilters = dropUnknownKeys(data.filters);
+      const check = this._filterCheck;
+      const filters =
+        knownFilters && check
+          ? Object.fromEntries(Object.entries(knownFilters).filter(([id, filter]) => check(id, filter)))
+          : knownFilters;
       const order = Array.isArray(data.order) ? data.order.filter((id) => keepId(id)) : undefined;
 
       if (sorting) this.sorting.set(sorting);

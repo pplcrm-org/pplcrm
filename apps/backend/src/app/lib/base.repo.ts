@@ -568,7 +568,16 @@ export class BaseRepository<T extends keyof Models> {
     return query;
   }
 
-  protected applyColumnFilter(query: any, column: string, filter: GridColumnFilter | undefined) {
+  /**
+   * `keepBlanks`: "does not contain" and "does not equal" also match rows with no value. SQL leaves
+   * those out, because comparing NULL is neither true nor false.
+   */
+  protected applyColumnFilter(
+    query: any,
+    column: string,
+    filter: GridColumnFilter | undefined,
+    { keepBlanks = false }: { keepBlanks?: boolean } = {},
+  ) {
     if (!filter) {
       return query;
     }
@@ -586,6 +595,10 @@ export class BaseRepository<T extends keyof Models> {
     // is always applied on top — Postgres collapses consecutive %% automatically,
     // so 'dana*' with contains becomes '%dana%%' → effectively '%dana%'.
     const normalized = String(val).replace(/\*/g, '%');
+    const whereNot = (pattern: string) =>
+      keepBlanks
+        ? query.where((eb: any) => eb.or([eb(column, 'not ilike', pattern), eb(column, 'is', null)]))
+        : query.where(column, 'not ilike', pattern);
 
     switch (op) {
       case 'equals':
@@ -595,9 +608,9 @@ export class BaseRepository<T extends keyof Models> {
       case 'endsWith':
         return query.where(column, 'ilike', `%${normalized}`);
       case 'notContains':
-        return query.where(column, 'not ilike', `%${normalized}%`);
+        return whereNot(`%${normalized}%`);
       case 'notEquals':
-        return query.where(column, 'not ilike', normalized);
+        return whereNot(normalized);
       case 'isEmpty':
         return query.where((eb: any) => eb.or([eb(column, 'is', null), eb(column, '=', '')]));
       case 'isNotEmpty':
@@ -612,6 +625,7 @@ export class BaseRepository<T extends keyof Models> {
     query: any,
     sqlExpression: ReturnType<typeof sql>,
     filter: GridColumnFilter | undefined,
+    { keepBlanks = false }: { keepBlanks?: boolean } = {},
   ) {
     if (!filter) {
       return query;
@@ -628,6 +642,12 @@ export class BaseRepository<T extends keyof Models> {
     // Allow users to type * as a wildcard; normalize to SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
     const normalized = String(val).replace(/\*/g, '%');
+    const whereNot = (pattern: string) =>
+      query.where(
+        keepBlanks
+          ? sql<boolean>`(${sqlExpression} NOT ILIKE ${pattern} OR ${sqlExpression} IS NULL)`
+          : sql<boolean>`${sqlExpression} NOT ILIKE ${pattern}`,
+      );
 
     switch (op) {
       case 'equals':
@@ -637,13 +657,15 @@ export class BaseRepository<T extends keyof Models> {
       case 'endsWith':
         return query.where(sql<boolean>`${sqlExpression} ILIKE ${'%' + normalized}`);
       case 'notContains':
-        return query.where(sql<boolean>`${sqlExpression} NOT ILIKE ${'%' + normalized + '%'}`);
+        return whereNot(`%${normalized}%`);
       case 'notEquals':
-        return query.where(sql<boolean>`${sqlExpression} NOT ILIKE ${normalized}`);
+        return whereNot(normalized);
       case 'isEmpty':
-        return query.where(sql<boolean>`${sqlExpression} IS NULL OR ${sqlExpression} = ''`);
+        // Kysely adds no parentheses around raw SQL. Without them the OR would cancel every other
+        // condition, the tenant included.
+        return query.where(sql<boolean>`(${sqlExpression} IS NULL OR ${sqlExpression} = '')`);
       case 'isNotEmpty':
-        return query.where(sql<boolean>`${sqlExpression} IS NOT NULL AND ${sqlExpression} != ''`);
+        return query.where(sql<boolean>`(${sqlExpression} IS NOT NULL AND ${sqlExpression} != '')`);
       case 'contains':
       default:
         return query.where(sql<boolean>`${sqlExpression} ILIKE ${'%' + normalized + '%'}`);
@@ -744,12 +766,12 @@ export class BaseRepository<T extends keyof Models> {
       case 'isEmpty':
       case 'empty':
         return isCast
-          ? sql`${sql.raw(column)} IS NULL OR ${sql.raw(column)} = ''`
+          ? sql`(${sql.raw(column)} IS NULL OR ${sql.raw(column)} = '')` // parentheses: see applyCastColumnFilter
           : eb.or([eb(column, 'is', null), eb(column, '=', '')]);
       case 'isNotEmpty':
       case 'notempty':
         return isCast
-          ? sql`${sql.raw(column)} IS NOT NULL AND ${sql.raw(column)} != ''`
+          ? sql`(${sql.raw(column)} IS NOT NULL AND ${sql.raw(column)} != '')`
           : eb.and([eb(column, 'is not', null), eb(column, '!=', '')]);
       case 'contains':
       default:

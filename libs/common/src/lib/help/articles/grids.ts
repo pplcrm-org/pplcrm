@@ -87,10 +87,18 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
           '**Lists**: show only the members of one [list](/help/lists).',
         ],
       },
+      {
+        kind: 'p',
+        text: 'On [People](/people) you can filter by name, address, email, mobile, company, support level, voting status, electoral area, and the separate address columns. On [Households](/households) you can filter by address (the **Household** column), city and electoral area. A column that is not in the list can be shown and sorted, but not filtered.',
+      },
+      {
+        kind: 'p',
+        text: '**Support level** and **voting status** are picked from a list and belong to the campaign you are working in. **Is not set** finds people with no answer in that campaign. **Is set, but not** finds people with a different answer and leaves out people with none. For the other columns on these two pages, **does not contain** and **does not equal** include records where the column is empty.',
+      },
       { kind: 'h2', id: 'advanced', text: 'Per-column filters' },
       {
         kind: 'p',
-        text: '**Advanced Filters** opens a filter row under the column headers: type a condition per column (a name fragment here, a city there), and the grid narrows to rows matching all of them.',
+        text: '**Advanced Filters** opens a panel with one condition per column (a name fragment here, a city there), and the grid narrows to rows matching all of them. The menu on a column header has a **Filter** choice for that column alone.',
       },
       { kind: 'h2', id: 'builder', text: 'The query builder' },
       {

@@ -16,6 +16,7 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { HOUSEHOLD_FILTER_FIELDS, gridFilterFieldNames } from '@common';
 
 class MockHouseholdsService {
   deleteMany = vi.fn().mockResolvedValue(true);
@@ -245,6 +246,30 @@ describe('HouseholdsGrid', () => {
     const areaCol = component['col'].find((c) => c.field === 'electoral_area');
     expect(areaCol?.headerName).toBe('Ward');
     expect(component['columnsReady']()).toBe(true);
+  });
+
+  it('offers as filters exactly the columns the list query applies', async () => {
+    await settleColumns(fixture);
+    // The grid copies its column definitions once its own first load has started.
+    await vi.waitFor(() => expect(component['grid']()?.['panelFields']()).not.toEqual([]));
+    const grid = component['grid']();
+    if (!grid) throw new Error('the grid was not created');
+    const columns = [...gridFilterFieldNames(HOUSEHOLD_FILTER_FIELDS, 'columns'), 'area_set_2'].sort();
+    const rules = [...gridFilterFieldNames(HOUSEHOLD_FILTER_FIELDS, 'rules'), 'area_set_2'].sort();
+    // Tags and issues have their own pills, so "+ Add filter" does not repeat them.
+    const named = columns.filter((field) => field !== 'tags' && field !== 'issues');
+    expect(
+      grid
+        .addFilterFields()
+        .map((f) => f.field)
+        .sort(),
+    ).toEqual(named);
+    expect(grid['panelFields']().sort()).toEqual(columns);
+    expect(
+      grid['advancedFilterFields']()
+        .map((f) => f.name)
+        .sort(),
+    ).toEqual(rules);
   });
 
   it('should return false (fallback to default) when selected households have no people', async () => {

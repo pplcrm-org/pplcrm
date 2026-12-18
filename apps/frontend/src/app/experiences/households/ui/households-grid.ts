@@ -7,7 +7,7 @@ import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { DataGridUtilsService } from '@frontend/shared/components/datagrid/services/utils.service';
 import { GrainTabs } from '@frontend/shared/components/grain-tabs/grain-tabs';
-import { UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
+import { HOUSEHOLD_FILTER_FIELDS, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
 
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -43,6 +43,7 @@ import { HouseholdsService } from '../services/households-service';
           i18n-description
           [listId]="listId()"
           [colDefs]="col"
+          [filterFields]="filterFields"
           [disableDelete]="false"
           [disableMerge]="false"
           [disableView]="false"
@@ -115,6 +116,7 @@ export class HouseholdsGrid implements OnInit {
   public readonly rowCanSelectFn = (row: any) => !row.is_placeholder;
 
   public inline = input<boolean>(false);
+  protected readonly filterFields = HOUSEHOLD_FILTER_FIELDS;
 
   protected col: ColDef[] = [
     {

@@ -424,6 +424,24 @@ export type { PersonMergeImpactType } from './lib/models';
 export type { GridColumnFilter, GridFilterModel, MapViewportType } from './lib/schemas/core.schema';
 export { MapViewportObj } from './lib/schemas/core.schema';
 
+export type {
+  GridFilterField,
+  GridFilterFields,
+  GridFilterKind,
+  GridFilterMenu,
+  GridFilterOption,
+} from './lib/grid-filter-fields';
+export {
+  AREA_SET_FIELD_PREFIX,
+  GRID_FILTER_OPERATORS,
+  HOUSEHOLD_FILTER_FIELDS,
+  PEOPLE_FILTER_FIELDS,
+  gridFilterField,
+  gridFilterFieldNames,
+  isOfferedGridFilter,
+  isValuelessFilterOperator,
+} from './lib/grid-filter-fields';
+
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';

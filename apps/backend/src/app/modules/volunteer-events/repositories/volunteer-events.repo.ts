@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { RawBuilder, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import { ConflictError } from '../../../errors/app-errors';
@@ -7,6 +7,15 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { QueryParams } from '../../../lib/base.repo';
+
+/**
+ * Whether an event is over or still to end. The Events page's query and the export of every event
+ * both use it, so the file holds the rows the page shows.
+ */
+export const eventArchiveCondition = (past: boolean): RawBuilder<boolean> =>
+  past
+    ? sql<boolean>`volunteer_events.end_time < ${new Date()}`
+    : sql<boolean>`volunteer_events.end_time >= ${new Date()}`;
 
 export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   constructor() {
@@ -40,11 +49,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
 
       // Archive filter based on event time
       const includeArchived = (options as { includeArchived?: boolean }).includeArchived === true;
-      if (includeArchived) {
-        q = q.where('volunteer_events.end_time', '<', new Date());
-      } else {
-        q = q.where('volunteer_events.end_time', '>=', new Date());
-      }
+      q = q.where(eventArchiveCondition(includeArchived));
 
       // Apply basic column filters
       q = this.applyColumnFilter(q, 'volunteer_events.name', filterModel['name'] ?? {});

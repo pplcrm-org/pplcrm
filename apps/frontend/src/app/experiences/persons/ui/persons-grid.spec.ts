@@ -15,6 +15,7 @@ import { AreaColumnsService } from '../../../services/area-columns.service';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PEOPLE_FILTER_FIELDS, gridFilterFieldNames } from '@common';
 
 class MockPersonsService {
   deleteMany = vi.fn().mockResolvedValue(true);
@@ -187,6 +188,30 @@ describe('PersonsGrid', () => {
     // With no map loaded both would be blank in every row, so neither is shown.
     expect(component['col'].find((c) => c.field === 'any_electoral_area')?.hide).toBe(true);
     expect(component['col'].find((c) => c.field === 'electoral_area')?.hide).toBe(true);
+  });
+
+  it('offers as filters exactly the columns the list query applies', async () => {
+    await settleColumns(fixture);
+    // The grid copies its column definitions once its own first load has started.
+    await vi.waitFor(() => expect(component['grid']()?.['panelFields']()).not.toEqual([]));
+    const grid = component['grid']();
+    if (!grid) throw new Error('the grid was not created');
+    const columns = [...gridFilterFieldNames(PEOPLE_FILTER_FIELDS, 'columns'), 'area_set_2'].sort();
+    const rules = [...gridFilterFieldNames(PEOPLE_FILTER_FIELDS, 'rules'), 'area_set_2'].sort();
+    // Tags and issues have their own pills, so "+ Add filter" does not repeat them.
+    const named = columns.filter((field) => field !== 'tags' && field !== 'issues');
+    expect(
+      grid
+        .addFilterFields()
+        .map((f) => f.field)
+        .sort(),
+    ).toEqual(named);
+    expect(grid['panelFields']().sort()).toEqual(columns);
+    expect(
+      grid['advancedFilterFields']()
+        .map((f) => f.name)
+        .sort(),
+    ).toEqual(rules);
   });
 
   it('should stop deletion when first delete confirmation is rejected', async () => {

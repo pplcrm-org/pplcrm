@@ -17,6 +17,13 @@ export interface OpenTaskForSla {
   id: string;
 }
 
+/**
+ * Whether a task belongs to the archive or to the Tasks page. The page's query and the export of
+ * every task both use it, so the file holds the rows the page shows.
+ */
+export const taskArchiveCondition = (archived: boolean): RawBuilder<boolean> =>
+  archived ? sql<boolean>`tasks.status = 'archived'` : sql<boolean>`tasks.status != 'archived'`;
+
 export class TasksRepo extends BaseRepository<'tasks'> {
   constructor() {
     super('tasks');
@@ -188,7 +195,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .leftJoin('teams', 'teams.id', 'tasks.team_id')
       .select('teams.name as team_name')
       .where('tasks.tenant_id', '=', tenant_id)
-      .where('tasks.status', isArchived ? '=' : '!=', 'archived')
+      .where(taskArchiveCondition(isArchived))
       .$if(!!text, (qb) =>
         qb.where(
           sql<boolean>`(

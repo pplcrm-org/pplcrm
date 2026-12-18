@@ -75,6 +75,23 @@ const SORTABLE_HOUSEHOLD_ALIASES: readonly string[] = [
 ];
 
 /**
+ * The Household column's text ("12 Elm St"), as `households-grid.ts` builds it. Never NULL: a
+ * household without a street address gives an empty string.
+ */
+const HOUSEHOLD_ADDRESS_SQL = `concat_ws(' ', nullif(btrim(households.street_num), ''), nullif(btrim(households.street1), ''))`;
+
+/** Grid column → the database column its filter compares. */
+const HOUSEHOLD_TEXT_FILTER_COLUMNS: Readonly<Record<string, string>> = {
+  city: 'households.city',
+  state: 'households.state',
+  street_num: 'households.street_num',
+  street1: 'households.street1',
+  street2: 'households.street2',
+  zip: 'households.zip',
+  home_phone: 'households.home_phone',
+};
+
+/**
  * Resolve a grid sortModel colId to an ORDER BY target, or null for anything unknown. A saved sort
  * from a dropped column (the old `ward`/`district`/`precinct` text columns), a mistyped id or a
  * dotted reference must be SKIPPED, not passed through: an unknown identifier makes Postgres
@@ -417,34 +434,46 @@ export class HouseholdRepo extends BaseRepository<'households'> {
         });
 
       // Apply dynamic, operator-aware column filters
-      q = this.applyColumnFilter(q, 'households.city', filterModel['city'] ?? {});
-      q = this.applyColumnFilter(q, 'households.state', filterModel['state'] ?? {});
-      q = this.applyColumnFilter(q, 'households.street1', filterModel['street1'] ?? {});
-      q = this.applyColumnFilter(q, 'households.street2', filterModel['street2'] ?? {});
-      q = this.applyCastColumnFilter(q, sql`households.street_num::text`, filterModel['street_num'] ?? {});
-      q = this.applyColumnFilter(q, 'households.zip', filterModel['zip'] ?? {});
-      q = this.applyColumnFilter(q, 'households.home_phone', filterModel['home_phone'] ?? {});
+      for (const [field, column] of Object.entries(HOUSEHOLD_TEXT_FILTER_COLUMNS)) {
+        q = this.applyColumnFilter(q, column, filterModel[field], { keepBlanks: true });
+      }
+      q = this.applyCastColumnFilter(q, sql.raw(HOUSEHOLD_ADDRESS_SQL), filterModel['household'], { keepBlanks: true });
       if (includeLateral) {
         // The grid's "+ Add filter" on the two electoral columns lands here. Outer-query
         // references to a lateral alias are valid Postgres, so the operator-aware helper works
         // against `hd_areas` directly. Guarded because without the lateral the aliases don't exist.
-        q = this.applyColumnFilter(q, 'hd_areas.electoral_area', filterModel['electoral_area'] ?? {});
-        q = this.applyColumnFilter(q, 'hd_areas.any_electoral_area', filterModel['any_electoral_area'] ?? {});
+        q = this.applyColumnFilter(q, 'hd_areas.electoral_area', filterModel['electoral_area'], {
+          keepBlanks: true,
+        });
+        q = this.applyColumnFilter(q, 'hd_areas.any_electoral_area', filterModel['any_electoral_area'], {
+          keepBlanks: true,
+        });
         // The same, once per boundary map, so a filter can name one map exactly.
         for (const column of areaSetColumns) {
-          q = this.applyColumnFilter(q, `hd_areas.${column.field}`, filterModel[column.field] ?? {});
+          q = this.applyColumnFilter(q, `hd_areas.${column.field}`, filterModel[column.field], {
+            keepBlanks: true,
+          });
         }
       }
       if (filterModel['tags']?.value && filterModel['issues']?.value) {
-        // Both filters present — use OR grouping to avoid contradictory AND on tags.type
-        const tagVal = `%${String(filterModel['tags'].value).replace(/\*/g, '%')}%`;
-        const issueVal = `%${String(filterModel['issues'].value).replace(/\*/g, '%')}%`;
-        q = q.where((eb) =>
-          eb.or([
-            eb.and([eb('tags.type', '=', 'tag'), eb('tags.name', 'ilike', tagVal)]),
-            eb.and([eb('tags.type', '=', 'issue'), eb('tags.name', 'ilike', issueVal)]),
-          ]),
-        );
+        // One joined row is either a tag or an issue, never both, so two filters need a lookup each.
+        for (const [field, type] of [
+          ['tags', 'tag'],
+          ['issues', 'issue'],
+        ] as const) {
+          q = q.where('households.id', 'in', (eb: ExpressionBuilder<Models, 'households'>) =>
+            this.applyColumnFilter(
+              eb
+                .selectFrom('map_households_tags as named')
+                .innerJoin('tags as name', 'name.id', 'named.tag_id')
+                .select('named.household_id')
+                .where('named.tenant_id', '=', tenantId)
+                .where('name.type', '=', type),
+              'name.name',
+              filterModel[field],
+            ),
+          );
+        }
       } else if (filterModel['tags']?.value) {
         q = q.where('tags.type', '=', 'tag');
         q = this.applyColumnFilter(q, 'tags.name', filterModel['tags']);
@@ -455,6 +484,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
 
       // Apply advanced query builder filters if present
       const columnMapping = {
+        household: { col: HOUSEHOLD_ADDRESS_SQL, isCast: true },
         city: { col: 'households.city' },
         state: { col: 'households.state' },
         street1: { col: 'households.street1' },

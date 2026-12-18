@@ -1,6 +1,7 @@
 import type { AliasedRawBuilder, Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import { AREA_SET_FIELD_PREFIX } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 
 type Db = Kysely<Models> | Transaction<Models>;
@@ -290,15 +291,6 @@ const ELECTORAL_FIELD_KEYS: readonly string[] = ['electoral_area', 'any_electora
 //
 // The column is headed with the map's OWN label ("Wards", "Ottawa wards 2022"), never with a word
 // this code inferred from the area names. What a map means still comes only from `role`.
-
-/**
- * Field-name prefix for a per-map area column: `area_set_<boundary set id>`.
- *
- * The id rather than the label, because the field name is a stable key — the grid persists column
- * order and visibility under it, and a saved sort names it. Renaming a map must not silently reset
- * a person's column layout, and two maps may legitimately share a label.
- */
-export const AREA_SET_FIELD_PREFIX = 'area_set_';
 
 /**
  * Boundary set ids are integers. The id is spliced into a SQL alias through `sql.raw`, which does

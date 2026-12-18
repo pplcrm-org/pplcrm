@@ -32,28 +32,41 @@ export class GridAdvancedFilterService {
     }
   }
 
-  buildModel(): QueryBuilderGroupNode | undefined {
+  /**
+   * `keepBlanks` names the fields whose "does not contain" and "does not equal" must also match
+   * rows with no value. The server's rules leave those rows out, and stored smart lists rely on
+   * that, so such a rule is sent as "does not contain X, or is empty".
+   */
+  buildModel(keepBlanks: (field: string) => boolean = () => false): QueryBuilderGroupNode | undefined {
     if (!this.hasActiveAdvancedFilters()) return undefined;
-    const cleaned = this.cleanFilterTree(this.advFilterRoot());
+    const cleaned = this.cleanFilterTree(this.advFilterRoot(), keepBlanks);
     if (cleaned && cleaned.kind === 'group') {
       return cleaned;
     }
     return undefined;
   }
 
-  private cleanFilterTree(node: QueryBuilderNode): QueryBuilderNode | null {
+  private cleanFilterTree(node: QueryBuilderNode, keepBlanks: (field: string) => boolean): QueryBuilderNode | null {
     if (node.kind === 'rule') {
       if (!node.field) return null;
       if (node.op === 'isEmpty' || node.op === 'isNotEmpty' || node.op === 'empty' || node.op === 'notempty') {
         return { ...node, value: '' };
       }
       if (node.value !== undefined && node.value !== null && String(node.value).trim() !== '') {
+        if ((node.op === 'notContains' || node.op === 'notEquals') && keepBlanks(node.field)) {
+          return {
+            kind: 'group',
+            id: `${node.id}-or-empty`,
+            conjunction: 'OR',
+            rules: [{ ...node }, { ...node, id: `${node.id}-empty`, op: 'isEmpty', value: '' }],
+          };
+        }
         return { ...node };
       }
       return null;
     } else {
       const activeChildren = node.rules
-        .map((child) => this.cleanFilterTree(child))
+        .map((child) => this.cleanFilterTree(child, keepBlanks))
         .filter((child): child is QueryBuilderNode => child !== null);
       if (activeChildren.length === 0) return null;
       return {

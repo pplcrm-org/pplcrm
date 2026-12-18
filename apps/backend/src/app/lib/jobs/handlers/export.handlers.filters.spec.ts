@@ -179,6 +179,15 @@ describe('a filtered background export', () => {
       expect(await run('tasks', { includeArchived: true })).toEqual(['Call donor (archived)']);
     });
 
+    it.each([{}, { includeArchived: false }])(
+      'leaves archived tasks out when nothing is filtered (%o)',
+      async (options) => {
+        const names = await run('tasks', options);
+        expect(names).toHaveLength(9);
+        expect(names).not.toContain('Call donor (archived)');
+      },
+    );
+
     it('is not cut short or emptied by paging and column fields in the request', async () => {
       const names = await run('tasks', { searchStr: 'call', limit: 2, offset: 1, columns: ['name'] });
       expect(names).toHaveLength(7);
@@ -253,6 +262,11 @@ describe('a filtered background export', () => {
       expect(await run('volunteer_events', { filterModel })).toEqual(['Canvass']);
     });
 
+    it('leaves past events out when nothing is filtered', async () => {
+      const names = await run('volunteer_events', {});
+      expect(names).toEqual(['Canvass', 'Phone bank 1', 'Phone bank 2', 'Phone bank 3', 'Phone bank 4']);
+    });
+
     it('holds only past events when the archive is exported', async () => {
       expect(await run('volunteer_events', { includeArchived: true })).toEqual(['Phone bank (over)']);
     });
@@ -317,7 +331,7 @@ describe('a filtered background export', () => {
     ],
     ['tags', { filterModel: { color: { value: 'red' } } }, 'color'],
     ['tags', { filterModel: { name: { op: 'isEmpty', value: '' } } }, 'name'],
-    ['persons', { filterModel: { address: { value: 'Elm' } } }, 'address'],
+    ['persons', { filterModel: { seat_status: { value: 'in' } } }, 'seat_status'],
     ['persons', { filterModel: { area_set_999999999: { value: 'Ward 4' } } }, 'area_set_999999999'],
     ['user_activity', { tags: ['donor'] }, 'tags'],
   ])('fails, and writes no file, when %s cannot apply %o', async (table, options, named) => {

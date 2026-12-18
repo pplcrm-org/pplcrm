@@ -8,6 +8,7 @@ import { GrainTabs } from '@frontend/shared/components/grain-tabs/grain-tabs';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import {
+  PEOPLE_FILTER_FIELDS,
   SUPPORT_LEVEL_LABELS,
   UpdatePersonsObj,
   UpdatePersonsType,
@@ -78,6 +79,7 @@ export class PersonsGrid implements OnInit {
   }
 
   public inline = input<boolean>(false);
+  protected readonly filterFields = PEOPLE_FILTER_FIELDS;
 
   /**
    * Flipped once the campaign context and the workspace's boundary maps have answered, which is

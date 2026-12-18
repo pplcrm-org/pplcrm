@@ -33,10 +33,18 @@ import {
   type Updater,
 } from '@tanstack/table-core';
 import {
+  GRID_FILTER_OPERATORS,
+  type GridFilterField,
+  type GridFilterFields,
+  type GridFilterMenu,
+  type GridFilterOption,
   QueryBuilderGroupNode,
   QueueExportInputType,
   cloneQueryBuilderNode,
   getAllOptionsType,
+  gridFilterField,
+  isOfferedGridFilter,
+  isValuelessFilterOperator,
 } from '../../../../../../../libs/common/src';
 // Virtualizer handled via controller
 // Context available for future slices/controllers (not yet used here)
@@ -356,7 +364,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
 
     for (const [field, value] of Object.entries(this.filterValues())) {
-      const text = this.describeFilterValue(value);
+      const text = this.describeDeclaredFilter(field, value) ?? this.describeFilterValue(value);
       if (!text) continue;
       chips.push({ kind: 'column', key: field, label: `${this.columnLabelFor(field)}: ${text}` });
     }
@@ -417,6 +425,59 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
   }
 
+  /**
+   * The chip text of a filter on a column the page declares in `filterFields`: the menu's own words
+   * for the operator and the value ("does not contain Ottawa"). Null for other grids.
+   */
+  private describeDeclaredFilter(field: string, filter: unknown): string | null {
+    const declared = this.declaredFilter(field, 'columns');
+    if (!declared || !isRecord(filter)) return null;
+    const op = String(filter['op'] ?? 'contains');
+    const value = String(filter['value'] ?? '');
+    const words = GRID_FILTER_OPERATORS[declared.kind].find((offered) => offered.value === op)?.label ?? op;
+    if (isValuelessFilterOperator(op)) return words;
+    return `${words} ${declared.choices?.find((choice) => choice.value === value)?.label ?? value}`;
+  }
+
+  // ── Which columns can be filtered ─────────────────────────────────────────
+  /** How this page filters a column, or null when it does not offer it or declares no columns. */
+  public declaredFilter(field: string, menu: GridFilterMenu): GridFilterField | null {
+    const declared = this.filterFields();
+    return declared ? gridFilterField(declared, field, menu) : null;
+  }
+
+  /** Whether a menu offers this column. A page that declares no columns offers them all. */
+  public offersFilter(field: string, menu: GridFilterMenu): boolean {
+    return this.filterFields() === null || this.declaredFilter(field, menu) !== null;
+  }
+
+  protected readonly filterOperatorsFor = (field: string): readonly GridFilterOption[] =>
+    GRID_FILTER_OPERATORS[this.declaredFilter(field, 'columns')?.kind ?? 'text'];
+
+  /**
+   * The values a column's filter is picked from, or null when the value is typed. With declared
+   * columns these are the stored values of a fixed set, or the names of the tags in use.
+   */
+  protected readonly filterChoicesFor = (field: string): readonly GridFilterOption[] | null => {
+    const declared = this.declaredFilter(field, 'columns');
+    if (declared?.choices) return declared.choices;
+    if (declared?.kind === 'text') return null;
+    return this.panelOptionsFor(field)?.map((option) => ({ value: option, label: option })) ?? null;
+  };
+
+  /** The column header menu's select on a page with declared columns: one value, or any. */
+  public onHeaderFilterChoice(field: string, value: string): void {
+    if (!value) return this.clearHeaderFilter(field);
+    this.filterValues.set({ ...this.filterValues(), [field]: { op: 'equals', value } });
+    void this.loadPage(0);
+    this.store?.requestPersist();
+  }
+
+  /** The rule builder's filter as the server reads it. */
+  public buildAdvancedFilterModel(): QueryBuilderGroupNode | undefined {
+    return this.advFilter.buildModel((field) => this.declaredFilter(field, 'rules')?.kind === 'text');
+  }
+
   /** Human-readable value text for a column-filter chip, from the stored `{op,value}` /
    * array / plain-string shapes. Returns '' when the filter carries nothing to show. */
   private describeFilterValue(value: unknown): string {
@@ -442,22 +503,29 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly addFilterField = signal<string>('');
   public readonly addFilterOp = signal<string>('contains');
   public readonly addFilterValue = signal<string>('');
-  public readonly addFilterOperators: ReadonlyArray<{ value: string; label: string }> = [
-    { value: 'contains', label: 'contains' },
-    { value: 'notContains', label: 'does not contain' },
-    { value: 'equals', label: 'equals' },
-    { value: 'notEquals', label: 'does not equal' },
-    { value: 'startsWith', label: 'starts with' },
-    { value: 'endsWith', label: 'ends with' },
-    { value: 'isEmpty', label: 'is empty' },
-    { value: 'isNotEmpty', label: 'is not empty' },
-  ];
+  public readonly addFilterOperators = computed(() => this.filterOperatorsFor(this.addFilterField()));
+  public readonly addFilterChoices = computed(() => {
+    const field = this.addFilterField();
+    return field ? (this.declaredFilter(field, 'columns')?.choices ?? null) : null;
+  });
 
-  /** Fields offered in the Add-filter pill — every real column except the tag/issue columns
-   * (those have their own dashed pills) and non-data columns. */
+  /** Choose the Add-filter field. The operator and value start again: they may not suit it. */
+  public selectAddFilterField(field: string): void {
+    this.addFilterField.set(field);
+    this.addFilterOp.set(this.filterOperatorsFor(field)[0]?.value ?? 'contains');
+    this.addFilterValue.set('');
+  }
+
+  /** Fields offered in the Add-filter pill — every column the page can filter except the tag/issue
+   * columns (those have their own dashed pills) and non-data columns. */
   public readonly addFilterFields = computed<Array<{ field: string; label: string }>>(() =>
     this.colDefs().flatMap((c) =>
-      c.field && c.field !== 'actions' && c.field !== 'tags' && c.field !== 'issues' && c.tagColumn !== true
+      c.field &&
+      c.field !== 'actions' &&
+      c.field !== 'tags' &&
+      c.field !== 'issues' &&
+      c.tagColumn !== true &&
+      this.offersFilter(c.field, 'columns')
         ? [{ field: c.field, label: c.headerName || c.field }]
         : [],
     ),
@@ -665,7 +733,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly archiveIcon = input<PcIconNameType>('archive-box');
   public readonly archiveTip = input<string>('See archived tasks');
   public readonly labelForFn = (f: string) => this.panelLabelFor(f);
-  public readonly optionsForFn = (f: string) => this.panelOptionsFor(f);
   // Header handlers now called directly by pc-dg-header via injection
   // header resize handled by pcHeaderResize directive
 
@@ -727,6 +794,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public viewRoute = input<string | null>(null);
   public allowFilter = input<boolean>(true);
   public colDefs = input<ColDef[]>([]);
+  /**
+   * The columns this page's list query can filter on. Every filter menu offers only these, and a
+   * saved filter on any other is dropped. Null offers every column, whether or not the query reads it.
+   */
+  public filterFields = input<GridFilterFields | null>(null);
   public disableDelete = input<boolean>(true);
   public disableMerge = input<boolean>(true);
   public disableExport = input<boolean>(false);
@@ -909,37 +981,35 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly hasActiveAdvancedFilters = this.advFilter.hasActiveAdvancedFilters;
 
   protected readonly advancedFilterFields = computed<QueryBuilderField[]>(() => {
-    return this.colDefsWithEdit
+    return this.ruleColDefs()
       .filter((c) => c.field && c.field !== 'actions' && c.field !== SELECTION_COLUMN.field)
       .map((c) => {
         const fieldName = c.field ?? '';
         const isTagCol = fieldName === 'tags' || fieldName === 'issues' || c.tagColumn === true;
-        const operators = [
-          { value: 'contains', label: 'contains' },
-          { value: 'notContains', label: 'does not contain' },
-          { value: 'equals', label: 'equals' },
-          { value: 'notEquals', label: 'does not equal' },
-          { value: 'startsWith', label: 'starts with' },
-          { value: 'endsWith', label: 'ends with' },
-          { value: 'isEmpty', label: 'is empty' },
-          { value: 'isNotEmpty', label: 'is not empty' },
-        ];
+        const declared = this.declaredFilter(fieldName, 'rules');
+        const choices = declared?.choices;
         return {
           name: fieldName,
           label: c.headerName || fieldName,
-          operators,
-          inputType: isTagCol ? ('autocomplete' as const) : ('text' as const),
+          operators: [...GRID_FILTER_OPERATORS[declared?.kind ?? 'text']],
+          inputType: choices ? ('select' as const) : isTagCol ? ('autocomplete' as const) : ('text' as const),
+          ...(choices ? { choices: [...choices] } : {}),
         };
       });
   });
 
+  /** The columns the rule builder offers. */
+  private ruleColDefs(): ColDef[] {
+    return this.colDefsWithEdit.filter((c) => !c.field || this.offersFilter(c.field, 'rules'));
+  }
+
   public openAdvancedFilterBuilder() {
-    this.advFilter.openAdvancedFilterBuilder(() => this.colDefsWithEdit);
+    this.advFilter.openAdvancedFilterBuilder(() => this.ruleColDefs());
   }
   public switchToAdvancedFilter() {
     this.advFilter.switchToAdvancedFilter(
       () => this.showFilterPanel.set(false),
-      () => this.colDefsWithEdit,
+      () => this.ruleColDefs(),
     );
   }
   public applyAdvancedFilter() {
@@ -962,6 +1032,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       // A selection belongs to the rows that match the current search and filters. The store
       // empties it when this text changes; sort and paging are not part of it.
       this.store.setMatchScope(computed(() => this.fetchCtrl.matchScope()));
+      this.store.setFilterCheck((field, filter) => {
+        if (this.filterFields() === null) return true;
+        const declared = this.declaredFilter(field, 'columns');
+        return declared !== null && isOfferedGridFilter(declared, isRecord(filter) ? filter : { value: filter });
+      });
     }
 
     // Navbar crumbs for grid pages come from the route's `data.breadcrumb` via
@@ -2236,14 +2311,14 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   protected onPanelOpChange(field: string, op: string) {
     const next = { ...this.panelFilters() };
-    const prev = next[field] || { op: 'contains', value: '' };
+    const prev = next[field] || { op: this.filterOperatorsFor(field)[0]?.value ?? 'contains', value: '' };
     next[field] = { ...prev, op };
     this.panelFilters.set(next);
   }
 
   protected onPanelValueChange(field: string, value: unknown) {
     const next = { ...this.panelFilters() };
-    const prev = next[field] || { op: 'contains', value: '' };
+    const prev = next[field] || { op: this.filterOperatorsFor(field)[0]?.value ?? 'contains', value: '' };
     next[field] = { ...prev, value };
     this.panelFilters.set(next);
   }
@@ -2338,7 +2413,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Filter panel actions
   protected panelFields(): string[] {
-    return this.colDefsWithEdit.flatMap((c) => (c.field ? [c.field] : []));
+    return this.colDefsWithEdit.flatMap((c) => (c.field && this.offersFilter(c.field, 'columns') ? [c.field] : []));
   }
 
   protected panelLabelFor(field: string): string {
@@ -2811,7 +2886,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       filterModel: this.buildFilterModel(),
       sortState: this.sorting(),
       includeArchived: this.archiveMode(),
-      advancedFilterModel: this.externalAdvancedFilterModel() || this.advFilter.buildModel(),
+      advancedFilterModel: this.externalAdvancedFilterModel() || this.buildAdvancedFilterModel(),
       listId: this.activeListId(),
     });
     await this.gridSvc.queueExport({

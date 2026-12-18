@@ -1,4 +1,4 @@
-import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely, Transaction } from 'kysely';
+import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { Readable } from 'stream';
 import { env } from '../../../../env';
@@ -34,12 +34,15 @@ import { PersonsRepo } from '../../../modules/persons/repositories/persons.repo'
 import { HouseholdRepo } from '../../../modules/households/repositories/households.repo';
 import { CompaniesRepo } from '../../../modules/companies/repositories/companies.repo';
 import { TagsRepo } from '../../../modules/tags/repositories/tags.repo';
-import { TasksRepo } from '../../../modules/tasks/repositories/tasks.repo';
+import { TasksRepo, taskArchiveCondition } from '../../../modules/tasks/repositories/tasks.repo';
 import { ListsRepo } from '../../../modules/lists/repositories/lists.repo';
 import { NewslettersRepo } from '../../../modules/newsletters/repositories/newsletters.repo';
 import { TeamsRepo } from '../../../modules/teams/repositories/teams.repo';
 import { AuthUsersRepo } from '../../../modules/auth/repositories/authusers.repo';
-import { VolunteerEventsRepo } from '../../../modules/volunteer-events/repositories/volunteer-events.repo';
+import {
+  VolunteerEventsRepo,
+  eventArchiveCondition,
+} from '../../../modules/volunteer-events/repositories/volunteer-events.repo';
 import { WebFormsRepo } from '../../../modules/web-forms/repositories/web-forms.repo';
 import { WorkflowsRepo } from '../../../modules/workflows/repositories/workflows.repo';
 
@@ -109,6 +112,16 @@ const FILTERED_PAGE_FETCHERS: Record<
     new WebFormsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   workflows: (tenant_id, options, trx) =>
     new WorkflowsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+};
+
+/**
+ * Tables whose page leaves out archived or past records unless it is asked for them, with the
+ * page's own condition. An export with no filters applies it here; a filtered one gets it from the
+ * page's query.
+ */
+const ARCHIVE_CONDITIONS: Readonly<Record<string, (archived: boolean) => RawBuilder<boolean>>> = {
+  tasks: taskArchiveCondition,
+  volunteer_events: eventArchiveCondition,
 };
 
 /**
@@ -381,6 +394,9 @@ async function buildExportQuery(
 
     query = dynamic.select(selectList).where('tenant_id', '=', tenantId);
 
+    const archiveCondition = ARCHIVE_CONDITIONS[table];
+    if (archiveCondition) query = query.where(archiveCondition(opts.includeArchived === true));
+
     // Campaigns §15 — restrict a campaign-pinned requester to their own campaign's rows, and
     // anyone else to the campaign they asked for.
     if (CAMPAIGN_SCOPED_EXPORT_TABLES.has(table)) {
@@ -445,8 +461,8 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     if (filterProblem) throw new Error(filterProblem);
     const storageKey = `exports/${tenantId}/${exportId}.csv`;
 
-    // Two row sources, one CSV pipeline. Unfiltered exports stream the whole table with a
-    // pg-cursor as before. Filtered exports delegate row selection to the entity's own grid
+    // Two row sources, one CSV pipeline. Unfiltered exports stream the table with a
+    // pg-cursor (less archived tasks and past events). Filtered exports delegate row selection to the entity's own grid
     // query in bounded batches (see rowsMatchingGridFilters) so the file contains exactly the
     // rows the grid was showing. The column list is always non-empty, so csv-stream never falls
     // back to deriving the header from the first row's keys.

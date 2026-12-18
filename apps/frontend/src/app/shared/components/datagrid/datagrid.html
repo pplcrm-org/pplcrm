@@ -96,7 +96,7 @@
       >
         <select
           class="select select-bordered select-xs w-full"
-          (change)="addFilterField.set($any($event.target).value)"
+          (change)="selectAddFilterField($any($event.target).value)"
         >
           <option
             value=""
@@ -111,11 +111,30 @@
           }
         </select>
         <select class="select select-bordered select-xs w-full" (change)="addFilterOp.set($any($event.target).value)">
-          @for (op of addFilterOperators; track op.value) {
+          @for (op of addFilterOperators(); track op.value) {
           <option [value]="op.value" [selected]="op.value === addFilterOp()">{{ op.label }}</option>
           }
         </select>
-        @if (addFilterNeedsValue()) {
+        @if (addFilterNeedsValue()) { @if (addFilterChoices(); as choices) {
+        <select
+          class="select select-bordered select-xs w-full"
+          aria-label="Value"
+          i18n-aria-label="Datagrid|Add-filter value select@@datagrid.pills.addFilter.valueChoice"
+          (change)="addFilterValue.set($any($event.target).value)"
+        >
+          <option
+            value=""
+            disabled
+            [selected]="!addFilterValue()"
+            i18n="Datagrid|Add-filter value select placeholder@@datagrid.pills.addFilter.chooseValue"
+          >
+            Choose value…
+          </option>
+          @for (choice of choices; track choice.value) {
+          <option [value]="choice.value" [selected]="choice.value === addFilterValue()">{{ choice.label }}</option>
+          }
+        </select>
+        } @else {
         <input
           type="text"
           class="input input-bordered input-xs w-full"
@@ -125,7 +144,7 @@
           (input)="addFilterValue.set($any($event.target).value)"
           (keydown.enter)="applyAddFilter(); addFilterDd.removeAttribute('open')"
         />
-        }
+        } }
         <div class="flex justify-end gap-2 pt-1">
           <button
             type="button"
@@ -437,15 +456,37 @@
                   <pc-icon [name]="isColFiltered(h.column.id) ? 'funnel' : 'ellipsis-vertical'"></pc-icon>
                 </label>
                 <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 shadow">
-                  @let col = getColDefById(h.column.id);
+                  @let col = getColDefById(h.column.id); @if (offersFilter(h.column.id, 'columns')) {
                   <li class="dropdown dropdown-right">
                     <label tabindex="0" class="flex w-full items-center justify-between"
                       ><span i18n="Datagrid|Label for column filter option@@datagrid.columns.filterLabel">Filter</span
                       ><span>▸</span></label
                     >
                     <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
-                      @if (col && getFilterOptionsForCol(col)?.length) { @for (opt of getFilterOptionsForCol(col)!;
-                      track opt) {
+                      @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
+                      <li class="px-2 py-1">
+                        <select
+                          class="select select-bordered select-xs w-full"
+                          aria-label="Filter value"
+                          i18n-aria-label="@@datagrid.columns.filterValuePlaceholder"
+                          (change)="onHeaderFilterChoice(h.column.id, $any($event.target).value)"
+                        >
+                          <option
+                            value=""
+                            [selected]="!getFilterValue(h.column.id)"
+                            i18n="Datagrid|No filter on this column@@datagrid.columns.filterAny"
+                          >
+                            Any
+                          </option>
+                          @for (opt of filterChoicesFor(h.column.id); track opt.value) {
+                          <option [value]="opt.value" [selected]="opt.value === getFilterValue(h.column.id)">
+                            {{ opt.label }}
+                          </option>
+                          }
+                        </select>
+                      </li>
+                      } @else if (col && getFilterOptionsForCol(col)?.length) { @for (opt of
+                      getFilterOptionsForCol(col)!; track opt) {
                       <li>
                         <label class="label cursor-pointer justify-start gap-2 px-2 py-1">
                           <input
@@ -486,6 +527,7 @@
                       }
                     </ul>
                   </li>
+                  }
                   <li class="dropdown dropdown-right">
                     <label tabindex="0" class="flex w-full items-center justify-between"
                       ><span i18n="Datagrid|Label for column sort option@@datagrid.columns.sortLabel">Sort</span
@@ -930,7 +972,8 @@
   [panelFields]="panelFields()"
   [panelFilters]="panelFilters()"
   [labelFor]="labelForFn"
-  [optionsFor]="optionsForFn"
+  [optionsFor]="filterChoicesFor"
+  [operatorsFor]="filterOperatorsFor"
   [hasActiveFilters]="hasActiveFilters()"
   (closePanel)="closePanel()"
   (apply)="applyPanelFilters()"

@@ -103,7 +103,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Look for **Export CSV** on supported grids such as People, Households and Tasks. Where available, select specific rows before exporting. Review the columns in your file. A CSV is not a complete workspace backup.',
+        text: 'Look for **Export CSV** on supported grids such as People, Households and Lists. Where available, select specific rows before exporting. With filters on, the file holds only the rows that match them. Review the columns in your file. A CSV is not a complete workspace backup.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {

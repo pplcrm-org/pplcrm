@@ -99,11 +99,11 @@ describe('ExportsController & Recovery', () => {
 
   it('refuses, and queues nothing, when the export cannot apply a filter', async () => {
     const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
-    const options = { filterModel: { address: { op: 'contains', value: 'Elm' } } };
+    const options = { filterModel: { seat_status: { op: 'contains', value: 'Elm' } } };
 
     await expect(controller.queueExport({ entity: 'persons', options }, auth)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
-      message: expect.stringContaining('address'),
+      message: expect.stringContaining('seat_status'),
     });
 
     for (const table of ['data_exports', 'background_jobs']) {

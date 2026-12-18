@@ -58,7 +58,7 @@ export class FetchController {
         filterModel: this.grid.buildFilterModel(),
         sortState: this.store.sorting(),
         includeArchived: this.grid.archiveMode(),
-        advancedFilterModel: this.grid.externalAdvancedFilterModel() || this.grid.advFilter.buildModel(),
+        advancedFilterModel: this.grid.externalAdvancedFilterModel() || this.grid.buildAdvancedFilterModel(),
         listId: this.grid.activeListId(),
       });
       const data = this.grid.archiveMode()
@@ -139,7 +139,7 @@ export class FetchController {
       filterModel: this.grid.buildFilterModel(),
       sortState: this.store.sorting(),
       includeArchived: this.grid.archiveMode(),
-      advancedFilterModel: this.grid.externalAdvancedFilterModel() || this.grid.advFilter.buildModel(),
+      advancedFilterModel: this.grid.externalAdvancedFilterModel() || this.grid.buildAdvancedFilterModel(),
       listId: this.grid.activeListId() ?? undefined,
     });
   }

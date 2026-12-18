@@ -45,27 +45,25 @@
           <select
             class="select select-bordered select-xs w-28"
             (change)="changeOp.emit({ field, op: $any($event.target).value })"
-            [value]="$any(panelFilters())[field]?.op || 'contains'"
           >
-            <option value="contains">contains</option>
-            <option value="notContains">does not contain</option>
-            <option value="equals">equals</option>
-            <option value="notEquals">does not equal</option>
-            <option value="startsWith">starts with</option>
-            <option value="endsWith">ends with</option>
-            <option value="isEmpty">is empty</option>
-            <option value="isNotEmpty">is not empty</option>
+            @for (op of operatorsFor()(field); track op.value) {
+            <option
+              [value]="op.value"
+              [selected]="op.value === (panelFilters()[field]?.op || operatorsFor()(field)[0]?.value)"
+            >
+              {{ op.label }}
+            </option>
+            }
           </select>
           @let filterOp = $any(panelFilters())[field]?.op; @if (filterOp !== 'isEmpty' && filterOp !== 'isNotEmpty') {
           @if (optionsFor()(field)?.length) {
           <select
             class="select select-bordered select-xs flex-1"
             (change)="changeValue.emit({ field, value: $any($event.target).value })"
-            [value]="$any(panelFilters())[field]?.value || ''"
           >
-            <option value="">Any</option>
-            @for (opt of optionsFor()(field)!; track opt) {
-            <option [value]="opt">{{ opt }}</option>
+            <option value="" [selected]="!panelFilters()[field]?.value">Any</option>
+            @for (opt of optionsFor()(field); track opt.value) {
+            <option [value]="opt.value" [selected]="opt.value === panelFilters()[field]?.value">{{ opt.label }}</option>
             }
           </select>
           } @else {
