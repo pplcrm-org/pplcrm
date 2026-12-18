@@ -1299,6 +1299,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       });
   }
 
+  /**
+   * Error contract with the new-password page: a link that can no longer be used throws
+   * PreconditionFailedError, and the page then asks for a new link. A rejected password throws
+   * BadRequestError before the code is used, so the same link still works for another password.
+   */
   public async resetPassword(plaintextPassword: string, code: string) {
     await this.validateNewPassword(plaintextPassword);
     const password = await hashPassword(plaintextPassword);
@@ -1312,7 +1317,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       .executeTakeFirst();
 
     if (!user) {
-      throw new BadRequestError('Invalid or expired password reset link.');
+      throw new PreconditionFailedError('Invalid or expired password reset link.');
     }
 
     // Check if the code is valid. An unverified user is activating an invitation — that link
@@ -1320,10 +1325,10 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     const msec = await this.getCodeAge(code, 'password-reset');
     if (user.verified) {
       if (msec > PASSWORD_RESET_CODE_MAX_AGE_MS) {
-        throw new BadRequestError('The code is expired. Please request a new code');
+        throw new PreconditionFailedError('The code is expired. Please request a new code');
       }
     } else if (msec > INVITE_ACTIVATION_MAX_AGE_MS) {
-      throw new BadRequestError('This invitation has expired. Ask an administrator to send a new one.');
+      throw new PreconditionFailedError('This invitation has expired. Ask an administrator to send a new one.');
     }
 
     await this.getRepo()
@@ -1341,7 +1346,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
         const result = await this.getRepo().updatePassword(password, code, trx);
         if (result.numUpdatedRows === BigInt(0)) {
-          throw new UnauthorizedError();
+          // Another request used the code after the lookup above.
+          throw new PreconditionFailedError('Invalid or expired password reset link.');
         }
 
         await this.mailService.enqueueMail(

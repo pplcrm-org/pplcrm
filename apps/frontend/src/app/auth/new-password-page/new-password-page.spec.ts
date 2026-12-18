@@ -1,10 +1,18 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { TRPCClientError } from '@trpc/client';
 import { NewPasswordPage } from './new-password-page';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { ApiError } from 'apps/frontend/src/app/services/api/api-error';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+/** The shape the page receives: the server's error wrapped by the error link, then by tRPC. */
+function serverError(code: string, message: string): Error {
+  const original = TRPCClientError.from({ error: { message, code: -32000, data: { code } } } as any);
+  return TRPCClientError.from(new ApiError(message, original));
+}
 
 describe('NewPasswordPage', () => {
   let component: NewPasswordPage;
@@ -88,9 +96,11 @@ describe('NewPasswordPage', () => {
     expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('signin');
   });
 
-  it('should set error state if auth service returns an error object', async () => {
+  it('asks for a new link when the server says the link is dead', async () => {
     await component.ngOnInit();
-    mockAuthSvc.resetPassword.mockRejectedValue(new Error('Invalid token'));
+    mockAuthSvc.resetPassword.mockRejectedValue(
+      serverError('PRECONDITION_FAILED', 'Invalid or expired password reset link.'),
+    );
 
     component.password.value.set('validPassword123');
     await component.submit();
@@ -98,5 +108,37 @@ describe('NewPasswordPage', () => {
     expect(component['error']()).toBe(true);
     expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
     expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('keeps the form after a rejected password and accepts a better one with the same code', async () => {
+    const message = 'This password has appeared in a known data breach. Please choose a different password.';
+    mockAuthSvc.resetPassword.mockRejectedValueOnce(serverError('BAD_REQUEST', message));
+    fixture.detectChanges();
+
+    component.password.value.set('breachedPassword1');
+    await component.submit();
+    fixture.detectChanges();
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(message);
+    expect(fixture.nativeElement.querySelector('input[type="password"]')).not.toBeNull();
+
+    component.password.value.set('betterPassword456');
+    await component.submit();
+
+    expect(mockAuthSvc.resetPassword).toHaveBeenLastCalledWith({
+      code: 'mock-reset-code',
+      password: 'betterPassword456',
+    });
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('signin');
+  });
+
+  it('keeps the form when the server cannot be reached', async () => {
+    await component.ngOnInit();
+    mockAuthSvc.resetPassword.mockRejectedValue(new TRPCClientError('Failed to fetch'));
+
+    component.password.value.set('validPassword123');
+    await component.submit();
+
+    expect(component['error']()).toBe(false);
   });
 });

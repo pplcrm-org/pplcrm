@@ -3,7 +3,13 @@ import { AuthController } from './controller';
 import { AuthUsersRepo } from './repositories/authusers.repo';
 import { StorageService } from '../../lib/storage.service';
 import { BaseRepository } from '../../lib/base.repo';
-import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+  PreconditionFailedError,
+  UnauthorizedError,
+} from '../../errors/app-errors';
 import { hashToken } from '../../lib/token-hash';
 
 vi.mock('../../lib/hibp', () => ({
@@ -399,10 +405,11 @@ describe('AuthController', () => {
     expect(plaintextCode).toBeDefined();
     if (!plaintextCode) throw new Error('reset code was not captured');
 
-    // Uses a decoy code so the weak-password rejection (checked before the code
-    // is even looked up) doesn't consume the real one-time reset code below.
-    await expect(controller.resetPassword('password123', 'decoy-code')).rejects.toThrow(BadRequestError);
-    await expect(controller.resetPassword('AnotherStrong1!', 'not-the-real-code')).rejects.toThrow(BadRequestError);
+    // A rejected password must not use up the code: the same code is accepted below.
+    await expect(controller.resetPassword('password123', plaintextCode)).rejects.toThrow(BadRequestError);
+    await expect(controller.resetPassword('AnotherStrong1!', 'not-the-real-code')).rejects.toThrow(
+      PreconditionFailedError,
+    );
 
     // getCodeAge() compares the DB's own now() (cast to a bare `timestamp`, i.e. no
     // time zone) against the timestamptz `password_reset_code_created_at`. On a

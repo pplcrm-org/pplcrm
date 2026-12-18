@@ -9,7 +9,10 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { passwordBreachNumber, passwordInBreach } from 'apps/frontend/src/app/auth/auth-utils';
-import { getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
+
+/** The server's code for a reset link that is invalid, expired or already used. */
+const DEAD_LINK_ERROR_CODE = 'PRECONDITION_FAILED';
 
 @Component({
   selector: 'pc-new-password',
@@ -82,9 +85,10 @@ export class NewPasswordPage implements OnInit {
           this.alertSvc.showSuccess('Password reset successfully. Please sign in again');
           void this.router.navigateByUrl('signin');
         } catch (err) {
-          // Catch backend/network rejections properly
           this.alertSvc.showError(getUserErrorMessage(err, 'Could not reset the password. Please try again.'));
-          this.error.set(true);
+          // Only a dead link needs a new reset email. After any other failure (a password found in
+          // a breach, no connection, too many attempts) the form stays so the user can try again.
+          if (getServerErrorCode(err) === DEAD_LINK_ERROR_CODE) this.error.set(true);
         } finally {
           end();
         }

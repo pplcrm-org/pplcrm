@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
-import { BadRequestError } from '../../errors/app-errors';
+import { PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashToken } from '../../lib/token-hash';
@@ -185,7 +185,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
   async function expectResetRefused(userId: string, submitted: string): Promise<void> {
     const before = await userRow(userId);
     const err = await controller.resetPassword(NEW_PASSWORD, submitted).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(BadRequestError);
+    expect(err).toBeInstanceOf(PreconditionFailedError);
     expect((err as Error).message).toBe(INVALID_RESET_LINK);
     const after = await userRow(userId);
     expect(after.password).toBe(OLD_PASSWORD_HASH);

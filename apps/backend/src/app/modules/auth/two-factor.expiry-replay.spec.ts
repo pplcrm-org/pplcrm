@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { AuthController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { hashToken } from '../../lib/token-hash';
 
 /**
@@ -262,7 +262,7 @@ describe('password-reset code: expiry, replay, session invalidation', () => {
     await seedSession(u.tenantId, u.userId);
 
     const err = await controller.resetPassword(NEW_PASSWORD, RESET_CODE).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(BadRequestError);
+    expect(err).toBeInstanceOf(PreconditionFailedError);
     expect((err as Error).message).toMatch(/expired/i);
 
     const row = await userRow(u.userId);
@@ -290,7 +290,7 @@ describe('password-reset code: expiry, replay, session invalidation', () => {
 
   it('refuses an unknown code and changes nothing', async () => {
     const u = await seedUser({ resetCode: RESET_CODE, resetCodeCreatedAt: new Date(Date.now() - MINUTE_MS) });
-    await expect(controller.resetPassword(NEW_PASSWORD, 'not-the-real-code')).rejects.toThrow(BadRequestError);
+    await expect(controller.resetPassword(NEW_PASSWORD, 'not-the-real-code')).rejects.toThrow(PreconditionFailedError);
     const row = await userRow(u.userId);
     expect(row.password).toBe('old-password-hash');
     expect(row.password_reset_code).toBe(hashToken(RESET_CODE));
