@@ -33,10 +33,18 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     if (!id) throw new Error('No active campaign selected');
     return id;
   }
-  /** Open Inbox conversations assigned to the current user — feeds the sidebar Inbox badge. */
+  /**
+   * Open Inbox conversations assigned to the current user — feeds the sidebar Inbox badge.
+   *
+   * Opts out of the global error message: this is a background badge count that runs on app
+   * load, not something the user asked for, so a failure (including the server's plan refusal on
+   * a workspace without the shared inbox) must not be reported to them. The promise still
+   * rejects, and the caller leaves the badge empty. A dead session still signs the user out —
+   * `skipErrorHandler` suppresses the message, not that.
+   */
   public async countAssignedOpen(): Promise<number> {
     const campaignId = await this.campaignId();
-    return this.api.emails.countAssignedOpen.query({ campaignId });
+    return this.api.emails.countAssignedOpen.query({ campaignId }, { context: { skipErrorHandler: true } });
   }
 
   public addComment(id: string, author_id: string, comment: string) {

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, WritableSignal, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, WritableSignal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -7,6 +7,7 @@ import { effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
 import { Icon } from '@icons/icon';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
@@ -71,16 +72,33 @@ export class Sidebar {
    *  drops the badge in the same beat instead of leaving a stale count until the next reload. */
   protected readonly volunteerAccessPending = this.volunteerAccessSvc.pendingApprovals;
 
-  /** One-shot fetched fallback for the Inbox badge — covers sessions where the Inbox page
-   *  (and thus its folders store) never loads. */
+  /**
+   * Whether the signed-in workspace's plan includes the shared inbox (Grassroots+; demo
+   * workspaces gate as the top tier via `effectivePlanKey`). False until the signed-in user is
+   * known, because an absent plan resolves to Free — the same fail-closed answer the server
+   * gives. The one answer behind both the Inbox entry's plan lock (`applyPlanGates`) and
+   * whether the Inbox badge count is requested at all.
+   */
+  private readonly inboxAllowed = computed(() => {
+    const user = this.auth.getUser();
+    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+  });
+
+  /** Fetched fallback for the Inbox badge — covers sessions where the Inbox page (and thus its
+   *  folders store) never loads. Fetched once each time the plan starts to include the inbox. */
   private readonly inboxAssignedOpenFetched = signal<number | null>(null);
+
+  /** Drops an Inbox count response that was requested before the plan stopped including the
+   *  inbox, or that a newer request has replaced. */
+  private readonly inboxCountGuard = createRequestGuard();
 
   /** Open Inbox conversations assigned to the current user, for the Inbox badge. Prefers the
    *  live "Mine" count from the email folders store — refreshed on every assign/close/delete —
-   *  so reassignments in the Inbox move the badge immediately; falls back to the one-shot
-   *  fetch until the store has counts. */
-  protected readonly inboxAssignedOpen = computed(
-    () => this.emailFoldersStore.assignedOpenCount() ?? this.inboxAssignedOpenFetched(),
+   *  so reassignments in the Inbox move the badge immediately; falls back to the fetched count
+   *  until the store has counts. Always empty on a plan without the inbox: a number on an entry
+   *  the workspace cannot open would be a count left over from before a downgrade. */
+  protected readonly inboxAssignedOpen = computed(() =>
+    this.inboxAllowed() ? (this.emailFoldersStore.assignedOpenCount() ?? this.inboxAssignedOpenFetched()) : null,
   );
 
   // Tracks whether the viewport is >= lg (1024px) — updated via matchMedia, no RxJS
@@ -170,9 +188,7 @@ export class Sidebar {
    * explanation points at Billing.
    */
   private applyPlanGates(items: ISidebarItem[]): ISidebarItem[] {
-    const user = this.auth.getUser();
-    const inboxLocked = !planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
-    if (!inboxLocked) return items;
+    if (this.inboxAllowed()) return items;
     const scope = (item: ISidebarItem): ISidebarItem =>
       item.route === '/inbox' ? { ...item, dimmed: true, planLocked: true } : item;
     return items.map((item) => (item.children ? { ...scope(item), children: item.children.map(scope) } : scope(item)));
@@ -231,20 +247,44 @@ export class Sidebar {
       }
     });
 
+    // The Inbox count is requested only on a plan that includes the shared inbox. The server
+    // refuses every `emails.*` call below Grassroots, reads included, so asking on Free was one
+    // refused request and one error message on every app load (REVIEW10 NET-7). This is an
+    // effect and not a one-shot call so the request waits until the signed-in user is known and
+    // runs when the plan starts to include the inbox (the user arriving, or an upgrade in this
+    // session). `inboxAllowed` is a boolean computed, so a user update that does not change the
+    // answer (avatar, profile) does not request the count again.
+    effect(() => {
+      const allowed = this.inboxAllowed();
+      untracked(() => {
+        if (allowed) {
+          void this.loadInboxAssignedOpen();
+        } else {
+          // Supersede a request still in flight, and drop a count fetched before the lock.
+          this.inboxCountGuard.begin();
+          this.inboxAssignedOpenFetched.set(null);
+        }
+      });
+    });
+
     void this.loadTaskSlaBreaches();
     void this.loadDuplicatesQueueCount();
     void this.loadDeliveriesReadyCount();
     void this.loadVolunteerAccessPending();
-    void this.loadInboxAssignedOpen();
   }
 
-  /** Inbox badge fallback = open conversations assigned to the current user. One fetch per
-   *  session; superseded by the folders store's live count once the Inbox loads. */
+  /** Inbox badge fallback = open conversations assigned to the current user. Superseded by the
+   *  folders store's live count once the Inbox loads. Only called while the plan includes the
+   *  inbox — see the effect in the constructor. */
   private async loadInboxAssignedOpen(): Promise<void> {
+    const isCurrent = this.inboxCountGuard.begin();
     try {
-      this.inboxAssignedOpenFetched.set(await this.emailsSvc.countAssignedOpen());
+      const count = await this.emailsSvc.countAssignedOpen();
+      if (isCurrent()) this.inboxAssignedOpenFetched.set(count);
     } catch {
-      // Badge just stays unset — never show a stale or fabricated count.
+      // The badge goes empty: a failed fetch must not leave an earlier count on show, and the
+      // service call opts out of the global error message (it is a badge, not a user action).
+      if (isCurrent()) this.inboxAssignedOpenFetched.set(null);
     }
   }
 

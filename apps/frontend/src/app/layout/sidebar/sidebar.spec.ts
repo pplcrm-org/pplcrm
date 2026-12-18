@@ -7,9 +7,14 @@ import { SettingsService } from '@experiences/settings/services/settings-service
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../auth/auth-service';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
+import { DuplicatesService } from '@experiences/duplicates/services/duplicates-service';
+import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
+import { VolunteerAccessService } from '@experiences/volunteer-access/services/volunteer-access-service';
+import { EmailsService } from '@experiences/emails/services/emails-service';
+import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { provideRouter } from '@angular/router';
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 
 describe('Sidebar Component', () => {
   let component: Sidebar;
@@ -244,6 +249,223 @@ describe('Sidebar Component', () => {
     it('names the off reason in the dimmed entry tooltip, using the mode wording', () => {
       const cmp = buildWith('office');
       expect((cmp as any).tooltipFor(find(cmp, 'Donations'))).toBe('Donations is turned off for this workspace');
+    });
+  });
+
+  /**
+   * REVIEW10 NET-7. The Inbox badge count comes from `emails.countAssignedOpen`, and the server
+   * refuses every `emails.*` call (reads included) on a plan without the shared inbox. The
+   * sidebar asked for it on every app load regardless of plan, so every Free workspace got one
+   * refused request and one error message per load. The sidebar must not ask at all unless the
+   * plan includes the inbox, must wait for the plan to be known, and must leave the badge empty
+   * (no number, no error message) when the request fails.
+   *
+   * The other half — the request opting out of the global error message — is asserted in
+   * `emails-service.spec.ts`, against the real tRPC error link.
+   */
+  describe('Inbox badge count and the plan gate (REVIEW10 NET-7)', () => {
+    interface TestUser {
+      role: string;
+      tenant_plan?: string;
+      tenant_demo_mode_at?: Date | null;
+      avatar_url?: string;
+    }
+
+    const FREE: TestUser = { role: 'admin', tenant_plan: 'free' };
+    const GRASSROOTS: TestUser = { role: 'admin', tenant_plan: 'grassroots' };
+
+    let user: WritableSignal<TestUser | null>;
+    let storeCount: WritableSignal<number | null>;
+    let countAssignedOpen: ReturnType<typeof vi.fn>;
+    let alerts: { showError: ReturnType<typeof vi.fn>; showInfo: ReturnType<typeof vi.fn> };
+    let inbox: ComponentFixture<Sidebar>;
+
+    /** Builds the sidebar with the real nav items and every badge request mocked, so the only
+     *  requests and messages in play are the ones each test sets up. */
+    function build(initialUser: TestUser | null): void {
+      TestBed.resetTestingModule();
+      setLargeScreen(false);
+      user = signal(initialUser);
+      storeCount = signal(null);
+      alerts = { showError: vi.fn(), showInfo: vi.fn() };
+      TestBed.configureTestingModule({
+        imports: [Sidebar],
+        providers: [
+          { provide: SidebarService, useValue: { ...mockSidebarSvc, getItems: () => signal(SidebarItems) } },
+          { provide: AuthService, useValue: { getUser: () => user(), getUserSignal: () => user } },
+          { provide: TasksService, useValue: mockTasksSvc },
+          { provide: DuplicatesService, useValue: { countQueue: vi.fn().mockResolvedValue(0) } },
+          { provide: DeliveriesRequestsService, useValue: { getReadyCount: vi.fn().mockResolvedValue(0) } },
+          {
+            provide: VolunteerAccessService,
+            useValue: { pendingApprovals: signal(null), refreshPendingCount: vi.fn().mockResolvedValue(undefined) },
+          },
+          { provide: EmailsService, useValue: { countAssignedOpen } },
+          { provide: EmailFoldersStore, useValue: { assignedOpenCount: storeCount } },
+          { provide: SettingsService, useValue: { snapshotSignal: signal({}), upsert: vi.fn() } },
+          { provide: AlertService, useValue: alerts },
+          provideRouter([]),
+        ],
+      });
+      inbox = TestBed.createComponent(Sidebar);
+    }
+
+    /** Runs the pending effects, lets the mocked requests settle, and re-renders. */
+    async function settle(): Promise<void> {
+      inbox.detectChanges();
+      await inbox.whenStable();
+      inbox.detectChanges();
+    }
+
+    function inboxLink(): HTMLAnchorElement {
+      const links = Array.from((inbox.nativeElement as HTMLElement).querySelectorAll('a'));
+      const link = links.find((a) => a.textContent?.includes('Inbox'));
+      if (!link) throw new Error('The Inbox entry was not rendered');
+      return link;
+    }
+
+    /** The number shown on the Inbox entry, or null when the entry carries no badge. */
+    function inboxBadge(): string | null {
+      return inboxLink().querySelector('.badge')?.textContent?.trim() ?? null;
+    }
+
+    /** A request the test settles by hand, to control when the answer arrives. */
+    function deferred(): { promise: Promise<number>; resolve: (value: number) => void } {
+      let resolve: (value: number) => void = () => undefined;
+      const promise = new Promise<number>((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    }
+
+    beforeEach(() => {
+      countAssignedOpen = vi.fn().mockResolvedValue(4);
+    });
+
+    it('does not request the count, and shows no error, on a plan without the inbox', async () => {
+      build(FREE);
+      await settle();
+
+      expect(countAssignedOpen).not.toHaveBeenCalled();
+      expect(alerts.showError).not.toHaveBeenCalled();
+      expect(inboxBadge()).toBeNull();
+      // The entry is still there, dimmed and plan-locked — only the request is gone.
+      expect(inboxLink().getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('requests the count once and shows it on a plan with the inbox', async () => {
+      build(GRASSROOTS);
+      await settle();
+
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBe('4');
+      expect(inboxLink().getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('requests the count in a demo workspace whose stored plan is Free (demo gates as the top tier)', async () => {
+      build({ ...FREE, tenant_demo_mode_at: new Date('2026-08-10T00:00:00Z') });
+      await settle();
+
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBe('4');
+    });
+
+    it('leaves the badge empty and shows no error when the count request fails', async () => {
+      countAssignedOpen.mockRejectedValue(new Error('Shared inbox (mailbox sync) requires the Grassroots plan'));
+      build(GRASSROOTS);
+      await settle();
+
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBeNull();
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('waits for the plan: no request while the user is unknown, exactly one once the plan includes the inbox', async () => {
+      build(null);
+      await settle();
+      expect(countAssignedOpen).not.toHaveBeenCalled();
+      expect(inboxBadge()).toBeNull();
+
+      user.set(GRASSROOTS);
+      await settle();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBe('4');
+
+      // A user update that leaves the plan alone (a new avatar) must not ask again.
+      user.set({ ...GRASSROOTS, avatar_url: 'https://example.com/a.png' });
+      await settle();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes no request when the user becomes known on a plan without the inbox', async () => {
+      build(null);
+      await settle();
+
+      user.set(FREE);
+      await settle();
+
+      expect(countAssignedOpen).not.toHaveBeenCalled();
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('requests the count after an upgrade in the same session', async () => {
+      build(FREE);
+      await settle();
+      expect(countAssignedOpen).not.toHaveBeenCalled();
+
+      user.set(GRASSROOTS);
+      await settle();
+
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+      expect(inboxBadge()).toBe('4');
+    });
+
+    it('empties the badge on a downgrade, and a failed request after re-upgrading does not bring the old count back', async () => {
+      build(GRASSROOTS);
+      await settle();
+      expect(inboxBadge()).toBe('4');
+
+      user.set(FREE);
+      // The Inbox page's own live count, were it still held, must not show either.
+      storeCount.set(7);
+      await settle();
+      expect(inboxBadge()).toBeNull();
+
+      storeCount.set(null);
+      countAssignedOpen.mockRejectedValue(new Error('offline'));
+      user.set(GRASSROOTS);
+      await settle();
+
+      expect(countAssignedOpen).toHaveBeenCalledTimes(2);
+      expect(inboxBadge()).toBeNull();
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('ignores an answer that arrives after the plan stopped including the inbox', async () => {
+      const first = deferred();
+      const second = deferred();
+      countAssignedOpen.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      build(GRASSROOTS);
+      inbox.detectChanges();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(1);
+
+      user.set(FREE);
+      inbox.detectChanges();
+      first.resolve(9);
+      await settle();
+
+      // Back on a plan with the inbox, with the new request still unanswered: the count asked
+      // for before the downgrade must not be on show.
+      user.set(GRASSROOTS);
+      inbox.detectChanges();
+      await Promise.resolve();
+      inbox.detectChanges();
+      expect(countAssignedOpen).toHaveBeenCalledTimes(2);
+      expect(inboxBadge()).toBeNull();
+
+      second.resolve(2);
+      await settle();
+      expect(inboxBadge()).toBe('2');
     });
   });
 });

@@ -1,5 +1,10 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { vi } from 'vitest';
 import { EmailsService } from './emails-service';
+import { CampaignContextService } from '../../../services/campaign-context.service';
+import { ErrorService } from '../../../services/error.service';
+import { TokenService } from '../../../services/api/token-service';
 
 describe('EmailsService', () => {
   let service: EmailsService;
@@ -37,6 +42,7 @@ describe('EmailsService', () => {
         getEmails: { query: vi.fn() },
         getFolders: { query: vi.fn() },
         getFoldersWithCounts: { query: vi.fn() },
+        countAssignedOpen: { query: vi.fn() },
         getById: { query: vi.fn() },
         add: { mutate: vi.fn() },
         update: { mutate: vi.fn() },
@@ -310,5 +316,87 @@ describe('EmailsService', () => {
 
       await expect(service.setFavourite('1', true)).rejects.toThrow('Network Error');
     });
+  });
+
+  // REVIEW10 NET-7: the sidebar Inbox badge count is a background request made on app load. It
+  // must never reach the global error message, whatever the failure.
+  describe('Sidebar Inbox badge count', () => {
+    it('asks for the active campaign and opts out of the global error handler', async () => {
+      mockApi.emails.countAssignedOpen.query.mockResolvedValue(3);
+
+      const result = await service.countAssignedOpen();
+
+      expect(mockApi.emails.countAssignedOpen.query).toHaveBeenCalledWith(
+        { campaignId: 'camp-1' },
+        { context: { skipErrorHandler: true } },
+      );
+      expect(result).toBe(3);
+    });
+  });
+});
+
+/**
+ * REVIEW10 NET-7, through the real tRPC client and its error link, with only `fetch` replaced.
+ * The server refuses `emails.countAssignedOpen` with FORBIDDEN (403) on a plan without the shared
+ * inbox. That refusal must reject the call without the global error handler running — the handler
+ * is what turned it into an error message on every app load. The control is another `emails.*`
+ * read refused the same way: it must still reach the handler, which proves the stubbed response is
+ * one the error link acts on.
+ */
+describe('EmailsService: the plan refusal of the sidebar Inbox count is not reported', () => {
+  const PLAN_REFUSAL =
+    'Shared inbox (mailbox sync) requires the Grassroots plan or higher. Upgrade on the Billing page to unlock it.';
+  const originalFetch = globalThis.fetch;
+  let handle: ReturnType<typeof vi.fn>;
+  let real: EmailsService;
+
+  function forbiddenResponse(path: string): Response {
+    const body = {
+      error: { json: { message: PLAN_REFUSAL, code: -32003, data: { code: 'FORBIDDEN', httpStatus: 403, path } } },
+    };
+    return new Response(JSON.stringify(body), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  beforeEach(() => {
+    handle = vi.fn();
+    // The dev-only tRPC logger link prints every failed call; keep that out of the test output.
+    vi.spyOn(console, 'log').mockImplementation((): void => undefined);
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    globalThis.fetch = vi.fn().mockImplementation((input: unknown) => {
+      const path = String(input).includes('countAssignedOpen') ? 'emails.countAssignedOpen' : 'emails.getFolders';
+      return Promise.resolve(forbiddenResponse(path));
+    }) as any;
+
+    TestBed.configureTestingModule({
+      providers: [
+        EmailsService,
+        { provide: ErrorService, useValue: { handle, redirectToSignIn: vi.fn() } },
+        { provide: TokenService, useValue: { getAuthToken: () => null } },
+        { provide: Router, useValue: { navigate: vi.fn(), url: '/dashboard' } },
+        {
+          provide: CampaignContextService,
+          useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaignId: () => 'camp-1' },
+        },
+      ],
+    });
+    real = TestBed.inject(EmailsService);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('rejects the count call without running the global error handler', async () => {
+    await expect(real.countAssignedOpen()).rejects.toThrow(PLAN_REFUSAL);
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it('control: the same refusal on another inbox read does reach the global error handler', async () => {
+    await expect(real.getFolders()).rejects.toThrow(PLAN_REFUSAL);
+
+    expect(handle).toHaveBeenCalledTimes(1);
   });
 });
