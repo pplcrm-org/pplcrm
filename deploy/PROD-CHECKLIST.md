@@ -236,7 +236,11 @@ unset EDGE_PROXY_SECRET
 `EDGE_PROXY_SECRET_SET_AT` is not read by the app. It makes Azure start a new revision, which is what
 loads the new value when the secret is rotated.
 
-- [ ] Secret set in the Container App, `go-edge` and `pplforms-edge`.
+The first `az` command says the app must be restarted. The second one does that; no separate restart is
+needed.
+
+- [x] Secret set in the Container App, `go-edge` and `pplforms-edge`. Checked in production on
+      2026-12-18: the server logs the visitor's own address through both Workers and ignores forged ones.
 
 ## 6. Register with third-party providers (first launch)
 
