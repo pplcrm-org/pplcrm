@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AREA_SET_FIELD_PREFIX,
   COMPANY_FILTER_FIELDS,
   DONATION_FILTER_FIELDS,
+  HOUSEHOLD_FILTER_FIELDS,
+  PEOPLE_FILTER_FIELDS,
+  gridFilterField,
+  gridFilterFieldNames,
   isOfferedGridFilter,
   parseGridCount,
 } from './grid-filter-fields';
@@ -13,6 +18,40 @@ const offered = (set: GridFilterFields, name: string, op: string, value: unknown
   if (!field) throw new Error(`${name} is not listed`);
   return isOfferedGridFilter(field, { op, value });
 };
+
+describe('gridFilterField', () => {
+  it('offers a field only in the menus that list it', () => {
+    expect(gridFilterField(PEOPLE_FILTER_FIELDS, 'email', 'columns')?.kind).toBe('text');
+    expect(gridFilterField(PEOPLE_FILTER_FIELDS, 'notes', 'rules')?.kind).toBe('text');
+    expect(gridFilterField(PEOPLE_FILTER_FIELDS, 'notes', 'columns')).toBeNull();
+    expect(gridFilterField(COMPANY_FILTER_FIELDS, 'persons_count', 'rules')).toBeNull();
+  });
+
+  it('refuses a name that is not listed, including one every object inherits', () => {
+    expect(gridFilterField(PEOPLE_FILTER_FIELDS, 'password', 'columns')).toBeNull();
+    expect(gridFilterField(PEOPLE_FILTER_FIELDS, 'constructor', 'columns')).toBeNull();
+  });
+
+  it('offers boundary map columns only on pages that have them', () => {
+    const column = `${AREA_SET_FIELD_PREFIX}12`;
+    expect(gridFilterField(HOUSEHOLD_FILTER_FIELDS, column, 'columns')?.kind).toBe('text');
+    expect(gridFilterField(COMPANY_FILTER_FIELDS, column, 'columns')).toBeNull();
+  });
+});
+
+describe('gridFilterFieldNames', () => {
+  it('names the fields of one menu', () => {
+    expect(gridFilterFieldNames(COMPANY_FILTER_FIELDS, 'columns')).toEqual([
+      'name',
+      'persons_count',
+      'website',
+      'description',
+    ]);
+    expect(gridFilterFieldNames(COMPANY_FILTER_FIELDS, 'rules')).toEqual([]);
+    expect(gridFilterFieldNames(PEOPLE_FILTER_FIELDS, 'columns')).not.toContain('notes');
+    expect(gridFilterFieldNames(PEOPLE_FILTER_FIELDS, 'rules')).toContain('notes');
+  });
+});
 
 describe('parseGridCount', () => {
   it.each([
