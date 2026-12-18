@@ -3,6 +3,7 @@ import { sql, type Insertable, type RawBuilder, type Selectable, type Transactio
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { torontoYearRange } from '../donation-time';
 
 /**
  * The calendar year a document COVERS, as SQL.
@@ -279,16 +280,15 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     trx?: Transaction<Models>,
     opts?: { excludeElectionCampaignGifts?: boolean },
   ): Promise<Selectable<Models['donations']>[]> {
-    const startOfYear = new Date(year, 0, 1);
-    const endOfYear = new Date(year, 11, 31, 23, 59, 59, 999);
+    const { start, endExclusive } = torontoYearRange(year);
     return (trx ?? this.db)
       .selectFrom('donations')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
-      .where('created_at', '>=', startOfYear)
-      .where('created_at', '<=', endOfYear)
+      .where('created_at', '>=', start)
+      .where('created_at', '<', endExclusive)
       .where(({ eb, not, exists }) =>
         not(
           exists(
@@ -427,8 +427,7 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     afterPersonId: string | null,
     limit: number,
   ): Promise<{ person_id: string }[]> {
-    const startOfYear = new Date(year, 0, 1);
-    const endOfYear = new Date(year, 11, 31, 23, 59, 59, 999);
+    const { start, endExclusive } = torontoYearRange(year);
     let query = this.db
       .selectFrom('donations')
       .select('person_id')
@@ -436,8 +435,8 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'succeeded')
       .where('person_id', 'is not', null)
-      .where('created_at', '>=', startOfYear)
-      .where('created_at', '<=', endOfYear)
+      .where('created_at', '>=', start)
+      .where('created_at', '<', endExclusive)
       .where(({ eb, not, exists }) =>
         not(
           exists(
@@ -458,16 +457,15 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
 
   /** How many donors gave (succeeded) in a year — the run's donors_total denominator. */
   public async countStatementDonors(tenantId: string, year: number): Promise<number> {
-    const startOfYear = new Date(year, 0, 1);
-    const endOfYear = new Date(year, 11, 31, 23, 59, 59, 999);
+    const { start, endExclusive } = torontoYearRange(year);
     const result = await this.db
       .selectFrom('donations')
       .select(({ fn }) => [fn.count<string | number>(sql`DISTINCT person_id`).as('total')])
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'succeeded')
       .where('person_id', 'is not', null)
-      .where('created_at', '>=', startOfYear)
-      .where('created_at', '<=', endOfYear)
+      .where('created_at', '>=', start)
+      .where('created_at', '<', endExclusive)
       .executeTakeFirst();
     return Number(result?.total ?? 0);
   }
@@ -478,16 +476,15 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     personId: string,
     year: number,
   ): Promise<Selectable<Models['donations']>[]> {
-    const startOfYear = new Date(year, 0, 1);
-    const endOfYear = new Date(year, 11, 31, 23, 59, 59, 999);
+    const { start, endExclusive } = torontoYearRange(year);
     return this.db
       .selectFrom('donations')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
-      .where('created_at', '>=', startOfYear)
-      .where('created_at', '<=', endOfYear)
+      .where('created_at', '>=', start)
+      .where('created_at', '<', endExclusive)
       .orderBy('created_at', 'asc')
       .execute();
   }

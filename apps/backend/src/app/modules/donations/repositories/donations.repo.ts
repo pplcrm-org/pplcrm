@@ -6,6 +6,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
+import { torontoDateRange, torontoYearRange } from '../donation-time';
 
 /**
  * What document covers a gift, derived from donation_receipt_items ⋈ donation_receipts. Year-end
@@ -123,18 +124,20 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   /**
    * Get the cumulative sum of successful donations for a person in a given year.
    * Amounts are represented in cents.
+   *
+   * The year is the calendar year in Toronto (see donation-time.ts), the same zone the receipt
+   * prints the gift date in — not the server's zone, which is UTC in production.
    */
   public async getPersonCumulativeDonations(tenantId: string, personId: string, year: number): Promise<number> {
-    const startOfYear = new Date(year, 0, 1);
-    const endOfYear = new Date(year, 11, 31, 23, 59, 59, 999);
+    const { start, endExclusive } = torontoYearRange(year);
 
     const result = await this.getSelect()
       .select(({ fn }) => [fn.sum<string | number>('amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
-      .where('created_at', '>=', startOfYear)
-      .where('created_at', '<=', endOfYear)
+      .where('created_at', '>=', start)
+      .where('created_at', '<', endExclusive)
       .executeTakeFirst();
 
     return Number(result?.total || 0);
@@ -143,24 +146,28 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   /**
    * Get the cumulative sum of successful donations for a person within an explicit date range.
    * Used when a donation_period has been configured.
+   *
+   * `firstDay` and `lastDay` are calendar dates, "YYYY-MM-DD" — the period's `start_date` and
+   * `end_date` columns. Both days are whole days in Toronto: a gift counts from 00:00 Toronto time
+   * on `firstDay` until just before 00:00 Toronto time on the day after `lastDay`. A null `lastDay`
+   * is an open-ended period.
    */
   public async getPersonCumulativeDonationsForPeriod(
     tenantId: string,
     personId: string,
-    startDate: Date,
-    endDate: Date | null,
+    firstDay: string,
+    lastDay: string | null,
   ): Promise<number> {
+    const { start, endExclusive } = torontoDateRange(firstDay, lastDay);
     let query = this.getSelect()
       .select(({ fn }) => [fn.sum<string | number>('amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
-      .where('created_at', '>=', startDate);
+      .where('created_at', '>=', start);
 
-    if (endDate) {
-      const endOfDay = new Date(endDate);
-      endOfDay.setHours(23, 59, 59, 999);
-      query = query.where('created_at', '<=', endOfDay);
+    if (endExclusive) {
+      query = query.where('created_at', '<', endExclusive);
     }
 
     const result = await query.executeTakeFirst();

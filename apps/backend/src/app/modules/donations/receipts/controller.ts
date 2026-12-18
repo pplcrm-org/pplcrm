@@ -19,6 +19,7 @@ import { publicOrgName } from '../../../lib/public-tenant';
 import { StorageService } from '../../../lib/storage.service';
 import { logger } from '../../../logger';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
+import { torontoYear } from '../donation-time';
 import { DonationsRepo } from '../repositories/donations.repo';
 import { ReceiptsRepo, type ReceiptItemInput, type ReceiptRow } from '../repositories/receipts.repo';
 
@@ -67,11 +68,6 @@ interface ReceiptCampaignFacts {
 const NO_CAMPAIGN: ReceiptCampaignFacts = { isElection: false, electoralDistrict: null };
 
 const SERIAL_PAD = 5;
-
-/** Calendar year in Toronto — the numbering year for official receipts (issue-date year). */
-export function torontoYear(date: Date): number {
-  return Number(torontoDateString(date).slice(0, 4));
-}
 
 /** Postgres unique-violation (SQLSTATE 23505) — same probe as settings/controller.ts. */
 function isUniqueViolation(err: unknown): boolean {

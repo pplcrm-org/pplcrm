@@ -1,9 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The route builds a real MsOAuthService (and therefore a real MSAL client) the first
-// time a request gets past the state check. Test env has no Microsoft credentials, so
-// the MSAL client is replaced with an inert stand-in; this spec is about state handling.
+// The route builds a real MsOAuthService the first time a request gets past the state
+// check, and that service builds a real MSAL client for each call it makes to Microsoft.
+// Test env has no Microsoft credentials, so the MSAL client is replaced with an inert
+// stand-in; this spec is about state handling.
 vi.mock('@azure/msal-node', () => ({
   ConfidentialClientApplication: class {
     public getAuthCodeUrl(): Promise<string> {

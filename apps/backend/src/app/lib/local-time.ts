@@ -57,3 +57,29 @@ export function localHourTodayUtc(now: Date, timeZone: string | null | undefined
 export function localMidnightUtc(now: Date, timeZone: string | null | undefined): Date {
   return localHourTodayUtc(now, timeZone, 0);
 }
+
+/** How far `timeZone`'s wall clock is ahead of UTC at `instant`, in milliseconds (negative when behind). */
+function offsetMsAt(instant: Date, zone: string): number {
+  const wall = wallClockIn(instant, zone);
+  const asIfUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  return asIfUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/**
+ * The UTC instant at which the calendar date `year`-`month`-`day` begins (00:00 on the wall clock)
+ * in `timeZone`. `month` is 1-12. `day` may run past the end of the month and rolls over the way
+ * `Date.UTC` does, so "the day after 31 December" is `(year, 12, 32)`.
+ *
+ * Does not read the process time zone. The offset is looked up twice: once at the wall-clock
+ * reading taken as if it were UTC, then again at the instant that first lookup produces. The second
+ * lookup is what makes the answer right on a day the clocks change, where the first reading can
+ * land on the other side of the change. (A zone that changes its clocks exactly at midnight has no
+ * 00:00 on that date; the result is then the first instant of the date. America/Toronto changes at
+ * 02:00, so this does not arise there.)
+ */
+export function localDateStartUtc(year: number, month: number, day: number, timeZone: string | null | undefined): Date {
+  const zone = safeZone(timeZone);
+  const wallAsUtc = Date.UTC(year, month - 1, day);
+  const firstGuess = wallAsUtc - offsetMsAt(new Date(wallAsUtc), zone);
+  return new Date(wallAsUtc - offsetMsAt(new Date(firstGuess), zone));
+}

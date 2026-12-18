@@ -70,15 +70,25 @@ function dbOnTransaction(
   return { db: wrapper as unknown as Kysely<Models>, transactionCount: () => transactions };
 }
 
-/** Serialized MSAL token cache shape the service reads the refresh token out of. */
-function msalCache(refreshTokenSecret: string | null): string {
+/** The Microsoft account every MSAL response in this spec is for, unless a test says otherwise. */
+const MAILBOX = { homeAccountId: 'uid-mailbox.tid-mailbox', username: 'mailbox@example.com' };
+
+/**
+ * Serialized MSAL token cache shape the service reads the refresh token out of. The service
+ * selects the entry by `home_account_id`, so the entry carries the id of the account it is for.
+ */
+function msalCache(refreshTokenSecret: string | null, homeAccountId: string): string {
   if (refreshTokenSecret === null) return JSON.stringify({ RefreshToken: {} });
-  return JSON.stringify({ RefreshToken: { 'entry-key': { secret: refreshTokenSecret } } });
+  return JSON.stringify({
+    RefreshToken: {
+      'entry-key': { credential_type: 'RefreshToken', home_account_id: homeAccountId, secret: refreshTokenSecret },
+    },
+  });
 }
 
-function stubTokenCache(refreshTokenSecret: string | null): void {
+function stubTokenCache(refreshTokenSecret: string | null, homeAccountId: string = MAILBOX.homeAccountId): void {
   vi.spyOn(ConfidentialClientApplication.prototype, 'getTokenCache').mockReturnValue({
-    serialize: (): string => msalCache(refreshTokenSecret),
+    serialize: (): string => msalCache(refreshTokenSecret, homeAccountId),
   } as unknown as ReturnType<ConfidentialClientApplication['getTokenCache']>);
 }
 
@@ -179,7 +189,7 @@ describe('MsOAuthService (integration)', () => {
       const expiresOn = new Date(Date.now() + 3600_000);
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByCode').mockResolvedValue({
         accessToken: 'ms-access-1',
-        account: { username: 'mailbox@example.com' },
+        account: MAILBOX,
         expiresOn,
       } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByCode']>>);
       stubTokenCache('ms-refresh-1');
@@ -209,7 +219,7 @@ describe('MsOAuthService (integration)', () => {
       expect(transactionCount()).toBe(1);
     });
 
-    it('keeps the previously stored refresh token when the MSAL cache has none', async () => {
+    it('refuses a reconnection and leaves the stored row unchanged when the MSAL cache has no refresh token', async () => {
       await seedTokenRow({
         accessToken: 'old-access',
         campaignId,
@@ -221,7 +231,7 @@ describe('MsOAuthService (integration)', () => {
 
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByCode').mockResolvedValue({
         accessToken: 'ms-access-2',
-        account: { username: 'mailbox@example.com' },
+        account: MAILBOX,
         expiresOn: new Date(Date.now() + 3600_000),
       } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByCode']>>);
       stubTokenCache(null);
@@ -229,16 +239,23 @@ describe('MsOAuthService (integration)', () => {
       const { db } = dbOnTransaction(ctx.trx);
       const service = new MsOAuthService(db, CONFIG);
 
-      await service.handleCallback('auth-code', userId, tenantId, campaignId);
+      // The stored refresh token may belong to a different Microsoft account than the one that
+      // just signed in, so it is not paired with the new account's access token and address.
+      await expect(service.handleCallback('auth-code', userId, tenantId, campaignId)).rejects.toThrow(
+        /Consent required to obtain refresh token/i,
+      );
 
       const row = await readTokenRow(tenantId, campaignId);
+      expect(row?.access_token).toBe(ENC('old-access'));
       expect(row?.refresh_token).toBe(ENC('long-lived-refresh'));
+      expect(row?.ms_email).toBe('existing@example.com');
+      expect(await readSyncJobs(tenantId)).toHaveLength(0);
     });
 
-    it('refuses the connection when neither the response nor the stored row has a refresh token', async () => {
+    it('refuses a first connection when the MSAL cache has no refresh token', async () => {
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByCode').mockResolvedValue({
         accessToken: 'ms-access-4',
-        account: { username: 'mailbox@example.com' },
+        account: MAILBOX,
         expiresOn: new Date(Date.now() + 3600_000),
       } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByCode']>>);
       stubTokenCache(null);
@@ -273,7 +290,7 @@ describe('MsOAuthService (integration)', () => {
     it('rolls the token upsert back when the sync-job enqueue fails', async () => {
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByCode').mockResolvedValue({
         accessToken: 'ms-access-3',
-        account: { username: 'mailbox@example.com' },
+        account: MAILBOX,
         expiresOn: new Date(Date.now() + 3600_000),
       } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByCode']>>);
       stubTokenCache('ms-refresh-3');
@@ -327,6 +344,7 @@ describe('MsOAuthService (integration)', () => {
         .spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByRefreshToken')
         .mockResolvedValue({
           accessToken: 'fresh-access',
+          account: MAILBOX,
           expiresOn: new Date(Date.now() + 3600_000),
         } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByRefreshToken']>>);
       stubTokenCache('rotated-refresh');
@@ -354,6 +372,7 @@ describe('MsOAuthService (integration)', () => {
       });
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByRefreshToken').mockResolvedValue({
         accessToken: 'fresh-access',
+        account: MAILBOX,
         expiresOn: new Date(Date.now() + 3600_000),
       } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByRefreshToken']>>);
       stubTokenCache(null);
@@ -362,6 +381,31 @@ describe('MsOAuthService (integration)', () => {
       await service.getValidToken(tenantId, campaignId);
 
       const row = await readTokenRow(tenantId, campaignId);
+      expect(row?.refresh_token).toBe(ENC('stored-refresh'));
+    });
+
+    it('keeps the stored refresh token when the refresh response names no account', async () => {
+      await seedTokenRow({
+        accessToken: 'stale-access',
+        campaignId,
+        expiresAt: new Date(Date.now() - 1000),
+        refreshToken: 'stored-refresh',
+        tenantId,
+        userId,
+      });
+      // No `account` on the response: the service cannot tell whose entry the cache holds.
+      vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByRefreshToken').mockResolvedValue({
+        accessToken: 'fresh-access',
+        account: null,
+        expiresOn: new Date(Date.now() + 3600_000),
+      } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByRefreshToken']>>);
+      stubTokenCache('refresh-of-unknown-owner');
+
+      const service = new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+      expect(await service.getValidToken(tenantId, campaignId)).toBe('fresh-access');
+
+      const row = await readTokenRow(tenantId, campaignId);
+      expect(row?.access_token).toBe(ENC('fresh-access'));
       expect(row?.refresh_token).toBe(ENC('stored-refresh'));
     });
 

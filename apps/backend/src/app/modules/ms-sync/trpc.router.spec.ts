@@ -1,11 +1,12 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-// `MsOAuthService`'s constructor builds a real `ConfidentialClientApplication`,
-// which validates its clientId/clientSecret eagerly and throws when the test
-// environment has no real Microsoft app credentials configured. The router
-// under test never calls into MSAL directly (every procedure goes through
-// `MsOAuthService`/`MsSyncService`, which we mock below), so stub the
-// constructor out entirely rather than needing real Azure AD credentials.
+// `MsOAuthService` builds a real `ConfidentialClientApplication` for each call
+// it makes to Microsoft; that constructor validates its clientId/clientSecret
+// eagerly and throws when the test environment has no real Microsoft app
+// credentials configured. The router under test never calls into MSAL directly
+// (every procedure goes through `MsOAuthService`/`MsSyncService`, which we mock
+// below), so stub the constructor out entirely rather than needing real Azure
+// AD credentials.
 vi.mock('@azure/msal-node', () => {
   class MockConfidentialClientApplication {
     getAuthCodeUrl = vi.fn();

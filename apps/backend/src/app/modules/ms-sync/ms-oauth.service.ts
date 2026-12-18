@@ -12,16 +12,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Pull the first refresh-token secret out of a serialized MSAL token cache.
- * Returns undefined when the cache has no usable RefreshToken entry, matching
- * the previous `Object.values(...)[0]?.secret` behavior.
+ * Return the refresh-token secret that belongs to ONE account in a serialized MSAL token cache.
+ *
+ * `homeAccountId` is `AuthenticationResult.account.homeAccountId` from the MSAL call that was just
+ * made. MSAL (`@azure/msal-node` Serializer.serializeRefreshTokens) writes each refresh token as
+ * `RefreshToken[<cache key>] = { home_account_id, environment, credential_type, client_id, secret, ... }`
+ * and builds both the account and the refresh-token entry from the same id, so an exact match on
+ * `home_account_id` identifies the entry of the account that signed in.
+ *
+ * Returns undefined when no entry matches. It never falls back to another entry: the cache can hold
+ * refresh tokens of other accounts, and storing one of those gives a tenant another tenant's
+ * mailbox (REVIEW10 MAIL-1).
  */
-function extractRefreshTokenSecret(parsedCache: unknown): string | undefined {
+export function extractRefreshTokenSecret(parsedCache: unknown, homeAccountId: string | undefined): string | undefined {
+  // An empty id is what MSAL produces when the response carried no account information; it
+  // identifies nobody, so it must not match an entry that also has an empty id.
+  if (!homeAccountId) return undefined;
   if (!isRecord(parsedCache)) return undefined;
   const store = parsedCache['RefreshToken'];
   if (!isRecord(store)) return undefined;
-  const first: unknown = Object.values(store)[0];
-  if (isRecord(first) && typeof first['secret'] === 'string') return first['secret'];
+  for (const entry of Object.values(store)) {
+    if (!isRecord(entry) || entry['home_account_id'] !== homeAccountId) continue;
+    const secret = entry['secret'];
+    if (typeof secret === 'string' && secret !== '') return secret;
+  }
   return undefined;
 }
 
@@ -32,30 +46,45 @@ const MS_SCOPES = [
   'offline_access',
 ];
 
-export class MsOAuthService {
-  private readonly msalApp: ConfidentialClientApplication;
-  private readonly db: Kysely<Models>;
-  private readonly redirectUri: string;
+interface MsOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  tenantId: string;
+  redirectUri: string;
+}
 
-  constructor(
-    db: Kysely<Models>,
-    config: { clientId: string; clientSecret: string; tenantId: string; redirectUri: string },
-  ) {
+export class MsOAuthService {
+  private readonly config: MsOAuthConfig;
+  private readonly db: Kysely<Models>;
+
+  constructor(db: Kysely<Models>, config: MsOAuthConfig) {
     this.db = db;
-    this.redirectUri = config.redirectUri;
-    this.msalApp = new ConfidentialClientApplication({
+    this.config = config;
+  }
+
+  /**
+   * Build a new MSAL client for ONE Microsoft call.
+   *
+   * An MSAL client keeps every account it has signed in or refreshed in an in-memory token cache.
+   * This service is held as a long-lived object by several callers and serves every tenant, so a
+   * client stored on the service would collect the accounts of many tenants in one cache
+   * (REVIEW10 MAIL-1). A client that lives for one call holds at most the one account of that
+   * call. Do not store the returned client on `this` or in a module-level variable.
+   */
+  private createMsalClient(): ConfidentialClientApplication {
+    return new ConfidentialClientApplication({
       auth: {
-        clientId: config.clientId,
-        clientSecret: config.clientSecret,
-        authority: `https://login.microsoftonline.com/${config.tenantId}`,
+        clientId: this.config.clientId,
+        clientSecret: this.config.clientSecret,
+        authority: `https://login.microsoftonline.com/${this.config.tenantId}`,
       },
     });
   }
 
   public async getAuthUrl(state: string): Promise<string> {
-    return this.msalApp.getAuthCodeUrl({
+    return this.createMsalClient().getAuthCodeUrl({
       scopes: MS_SCOPES,
-      redirectUri: this.redirectUri,
+      redirectUri: this.config.redirectUri,
       state,
       prompt: 'select_account',
     });
@@ -65,39 +94,26 @@ export class MsOAuthService {
     const request: AuthorizationCodeRequest = {
       code,
       scopes: MS_SCOPES,
-      redirectUri: this.redirectUri,
+      redirectUri: this.config.redirectUri,
     };
 
-    const response = await this.msalApp.acquireTokenByCode(request);
+    const msalApp = this.createMsalClient();
+    const response = await msalApp.acquireTokenByCode(request);
     if (!response?.accessToken || !response.account) {
       throw new Error('Failed to acquire token from Microsoft');
     }
 
     const expiresAt = response.expiresOn ?? new Date(Date.now() + 3600 * 1000);
 
-    // Retrieve the refresh token from the MSAL cache
-    const cache = this.msalApp.getTokenCache().serialize();
-    const parsedCache: unknown = JSON.parse(cache);
-    const refreshToken = extractRefreshTokenSecret(parsedCache);
+    // MSAL does not return the refresh token on the response; it is only in the client's token
+    // cache. Read the entry of the account that just signed in, and no other entry.
+    const parsedCache: unknown = JSON.parse(msalApp.getTokenCache().serialize());
+    const refreshTokenPlain = extractRefreshTokenSecret(parsedCache, response.account.homeAccountId);
 
-    let refreshTokenPlain: string;
-    if (!refreshToken) {
-      // MSAL didn't hand back a RefreshToken cache entry this time (happens on
-      // re-auth) -- try keeping the existing one instead of overwriting it with
-      // an empty string.
-      const existing = await this.db
-        .selectFrom('ms_oauth_tokens')
-        .select('refresh_token')
-        .where('tenant_id', '=', tenantId)
-        .where('campaign_id', '=', campaignId)
-        .executeTakeFirst();
-      // Reuse the stored refresh token; decrypt it to plaintext so it is
-      // re-encrypted uniformly below (avoids double-encryption).
-      refreshTokenPlain = existing?.refresh_token ? decryptSecret(existing.refresh_token) : '';
-    } else {
-      refreshTokenPlain = refreshToken;
-    }
-
+    // No refresh token for this account means the connection is refused. A refresh token already
+    // stored for this campaign is NOT reused here: the user may have signed in with a different
+    // Microsoft account than the stored one, and the row would then pair this account's address
+    // and access token with another account's refresh token. The stored row is left unchanged.
     if (!refreshTokenPlain) {
       throw new Error('Consent required to obtain refresh token. Please disconnect and reconnect.');
     }
@@ -176,7 +192,8 @@ export class MsOAuthService {
     }
 
     // Refresh via MSAL silent flow
-    const response = await this.msalApp.acquireTokenByRefreshToken({
+    const msalApp = this.createMsalClient();
+    const response = await msalApp.acquireTokenByRefreshToken({
       refreshToken: row.refresh_token,
       scopes: MS_SCOPES,
     });
@@ -188,10 +205,12 @@ export class MsOAuthService {
 
     const newExpiry = response.expiresOn ?? new Date(Date.now() + 3600 * 1000);
 
-    // Retrieve fresh refresh token from cache
-    const cache = this.msalApp.getTokenCache().serialize();
-    const parsedCache: unknown = JSON.parse(cache);
-    const newRefreshToken = extractRefreshTokenSecret(parsedCache) ?? row.refresh_token;
+    // Microsoft may issue a replacement refresh token; MSAL puts it in the client's token cache.
+    // Store it only when the cache entry is for the account this refresh was made for. When there
+    // is no such entry, keep the stored token, which Microsoft accepted a moment ago.
+    const parsedCache: unknown = JSON.parse(msalApp.getTokenCache().serialize());
+    const newRefreshToken =
+      extractRefreshTokenSecret(parsedCache, response.account?.homeAccountId) ?? row.refresh_token;
 
     await this.db
       .updateTable('ms_oauth_tokens')

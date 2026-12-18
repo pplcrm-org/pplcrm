@@ -10,7 +10,8 @@ import {
 import { env } from '../../../env';
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
-import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
+import { torontoYear } from './donation-time';
 import { assertStripeConnectReady, getCachedConnectState, getConnectedAccountId } from './stripe-connect';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -498,14 +499,17 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     tenantId: string,
     personId: string,
   ): Promise<{ limitCents: number; cumulative: number; periodName: string | null }> {
-    const activePeriod = await this.periodsRepo.getActivePeriodForToday(tenantId);
+    const now = new Date();
+    const activePeriod = await this.periodsRepo.getActivePeriodForToday(tenantId, now);
 
     if (activePeriod) {
+      // `start_date` / `end_date` are `date` columns: read the calendar date they store, and let the
+      // repo turn those days into Toronto-time bounds.
       const cumulative = await this.getRepo().getPersonCumulativeDonationsForPeriod(
         tenantId,
         personId,
-        new Date(activePeriod.start_date),
-        activePeriod.end_date ? new Date(activePeriod.end_date) : null,
+        dateColumnString(activePeriod.start_date),
+        activePeriod.end_date ? dateColumnString(activePeriod.end_date) : null,
       );
       return {
         limitCents: Number(activePeriod.limit_amount),
@@ -517,7 +521,9 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     // Fallback: calendar year + legacy settings
     const limitVal = await this.getSettingVal(tenantId, 'donations.limit');
     const limitSetting = limitVal !== undefined && limitVal !== null ? Number(limitVal) : 1000;
-    const currentYear = new Date().getFullYear();
+    // The current year in Toronto, not on the server: the server is in UTC, where the new year
+    // starts five hours early, and for those hours this year's gifts would stop counting.
+    const currentYear = torontoYear(now);
     const cumulative = await this.getRepo().getPersonCumulativeDonations(tenantId, personId, currentYear);
     return { limitCents: limitSetting * 100, cumulative, periodName: null };
   }
