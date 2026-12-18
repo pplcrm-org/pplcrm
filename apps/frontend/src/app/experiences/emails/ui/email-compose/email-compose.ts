@@ -1,7 +1,8 @@
 // pc-compose-email.component.ts
 import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { FormField, form, maxLength } from '@angular/forms/signals';
+import { FormField, form, maxLength, validate } from '@angular/forms/signals';
+import { emailSchema } from '@common';
 import { AttachmentIconComponent } from '@icons/attachment-icon'; // your <pc-attachment-icon>
 import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -17,6 +18,37 @@ import { EmailActionsStore } from '../../services/store/email-actions.store';
 const SUBJECT_MAX_LENGTH = 998;
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
+
+/** The characters that separate one address from the next in To, Cc and Bcc. */
+const ADDRESS_SEPARATOR = /[;,]/;
+
+/** The three address fields, in the order their problems are reported. */
+const ADDRESS_FIELDS = [
+  { key: 'to', label: 'To' },
+  { key: 'cc', label: 'Cc' },
+  { key: 'bcc', label: 'Bcc' },
+] as const;
+
+/** Splits an address field into its trimmed, non-empty entries. */
+function splitAddresses(raw: string | null | undefined): string[] {
+  return (raw ?? '')
+    .split(ADDRESS_SEPARATOR)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+/** The entries of an address field that fail the shared email rule (`emailSchema`). */
+function invalidAddresses(raw: string | null | undefined): string[] {
+  return splitAddresses(raw).filter((entry) => !emailSchema.safeParse(entry).success);
+}
+
+/** Signal-forms validator for an address field: an error naming every entry that is not an email address. */
+function addressFieldError(raw: string): { kind: string; message: string } | null {
+  const invalid = invalidAddresses(raw);
+  if (invalid.length === 0) return null;
+  const lead = invalid.length === 1 ? 'Not a valid email address' : 'Not valid email addresses';
+  return { kind: 'invalid-address', message: `${lead}: ${invalid.join(', ')}` };
+}
 
 /** Narrows Quill's untyped history module to the undo/redo surface we call. */
 function isHistoryModule(value: unknown): value is { redo(): void; undo(): void } {
@@ -58,9 +90,14 @@ export class ComposeEmailComponent {
   public readonly payload = signal({ ...EMPTY_COMPOSE });
   public readonly form = form(this.payload, (p) => {
     maxLength(p.subject, SUBJECT_MAX_LENGTH);
+    for (const { key } of ADDRESS_FIELDS) {
+      validate(p[key], (ctx) => addressFieldError(ctx.value()));
+    }
   });
 
   public toolbarId = `compose-toolbar-${Math.random().toString(36).slice(2)}`;
+  /** Id of the line that says why Send is unavailable; the Send button points at it for screen readers. */
+  public sendBlockId = `${this.toolbarId}-send-block`;
   public modules = {
     toolbar: {
       container: `#${this.toolbarId}`,
@@ -76,7 +113,36 @@ export class ComposeEmailComponent {
   public showHeader = signal(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
   public showMore = signal(false);
   public totalSize = computed(() => Math.round(this.attachments().reduce((s, f) => s + f.size, 0)));
-  public readonly validTo = computed(() => this.payload().to.trim().length > 0);
+
+  /**
+   * Why the email cannot be sent yet, in the user's words; null when it can.
+   * Every entry in To, Cc and Bcc must be an email address, and To needs at least one.
+   */
+  public readonly sendBlock = computed<SendBlock | null>(() => {
+    const value = this.payload();
+    const invalid = ADDRESS_FIELDS.flatMap(({ key, label }) =>
+      invalidAddresses(value[key]).map((address) => ({ address, label })),
+    );
+    const [first, ...others] = invalid;
+    if (first && others.length === 0) {
+      return {
+        kind: 'invalid-address',
+        message: `“${first.address}” in ${first.label} is not a valid email address. Correct it to send.`,
+      };
+    }
+    if (first) {
+      const listed = invalid.map(({ address, label }) => `“${address}” in ${label}`).join(', ');
+      return {
+        kind: 'invalid-address',
+        message: `These are not valid email addresses: ${listed}. Correct them to send.`,
+      };
+    }
+    if (splitAddresses(value.to).length === 0) {
+      return { kind: 'no-recipient', message: 'Add at least one email address in To to send.' };
+    }
+    return null;
+  });
+  public readonly canSend = computed(() => this.sendBlock() === null);
 
   constructor() {
     // Replaces the @Input() set draftId setter
@@ -186,7 +252,7 @@ export class ComposeEmailComponent {
   }
 
   public async onSend(): Promise<void> {
-    if (!this.validTo() || this.sending()) return;
+    if (!this.canSend() || this.sending()) return;
     const v = this.payload();
     const input: ComposePayload = {
       to: this.parseEmails(v.to),
@@ -272,10 +338,7 @@ export class ComposeEmailComponent {
   }
 
   private parseEmails(raw: string | null | undefined): string[] {
-    return (raw || '')
-      .split(/[;,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    return splitAddresses(raw);
   }
 
   private triggerAttach(): void {
@@ -298,6 +361,12 @@ export type ComposePayload = {
   html: string; // keep HTML for simplicity; switch to Delta if you prefer
   subject: string;
   to: string[];
+};
+
+/** The reason Send is unavailable: no recipient yet, or an entry that is not an email address. */
+export type SendBlock = {
+  kind: 'invalid-address' | 'no-recipient';
+  message: string;
 };
 
 export type DraftPayload = {

@@ -1,4 +1,9 @@
-<form class="flex flex-col gap-3 h-full overflow-y-auto pr-3" (submit)="$event.preventDefault(); onSend()">
+<!--
+  Deliberately a <div>, not a <form>. A browser submits a form when Enter is pressed in any
+  single-line input inside it, which sent the email from To, Cc, Bcc and Subject. With no form
+  there is nothing to submit: the only way to send is to press the Send button.
+-->
+<div class="flex flex-col gap-3 h-full overflow-y-auto pr-3">
   <!-- Header -->
   <div class="flex justify-between">
     <div class="text-base"></div>
@@ -12,11 +17,30 @@
       <button type="button" class="btn btn-ghost btn-md" title="Save draft" (click)="saveDraft()">
         <pc-icon name="save" class="mr-1"></pc-icon>
       </button>
-      <button type="submit" class="btn btn-primary btn-md" [disabled]="sending() || !validTo()">
-        <pc-icon name="paper-airplane" class="mr-1"></pc-icon>Send
-      </button>
+      <span class="tooltip-left" [class.tooltip]="sendBlock() !== null" [attr.data-tip]="sendBlock()?.message ?? null">
+        <button
+          type="button"
+          class="btn btn-primary btn-md"
+          [disabled]="sending() || !canSend()"
+          [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
+          (click)="onSend()"
+        >
+          <pc-icon name="paper-airplane" class="mr-1"></pc-icon>Send
+        </button>
+      </span>
     </div>
   </div>
+
+  <!-- Why Send is unavailable. Always on screen, so it is readable on touch and with the fields collapsed. -->
+  @if (sendBlock(); as block) {
+  <p
+    class="text-[11px] text-right"
+    [id]="sendBlockId"
+    [class]="block.kind === 'invalid-address' ? 'text-error' : 'text-base-content/70'"
+  >
+    {{ block.message }}
+  </p>
+  }
 
   <!-- Collapsible Recipients/Subject -->
   <div class="border border-neutral rounded-md">
@@ -37,9 +61,24 @@
     @if (showHeader()) {
     <div class="p-3 space-y-2">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-        <input class="input-pplcrm w-full" placeholder="To (comma or semicolon separated)" [formField]="form.to" />
-        <input class="input-pplcrm w-full" placeholder="Cc" [formField]="form.cc" />
-        <input class="input-pplcrm w-full" placeholder="Bcc" [formField]="form.bcc" />
+        <input
+          class="input-pplcrm w-full"
+          placeholder="To (comma or semicolon separated)"
+          [attr.aria-invalid]="form.to().invalid() ? 'true' : null"
+          [formField]="form.to"
+        />
+        <input
+          class="input-pplcrm w-full"
+          placeholder="Cc"
+          [attr.aria-invalid]="form.cc().invalid() ? 'true' : null"
+          [formField]="form.cc"
+        />
+        <input
+          class="input-pplcrm w-full"
+          placeholder="Bcc"
+          [attr.aria-invalid]="form.bcc().invalid() ? 'true' : null"
+          [formField]="form.bcc"
+        />
       </div>
 
       <input class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
@@ -148,4 +187,4 @@
     }
   </ul>
   }
-</form>
+</div>
