@@ -8,6 +8,7 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 
 import fastify from 'fastify';
 
+import { toFastifyTrustProxy } from './app/lib/trust-proxy';
 import { trpcRouter } from './app/modules/trpc';
 import jsendPlugin from './app/plugins/jsend-error-handler.plugin';
 import { helmetOptions } from './app/plugins/security-headers';
@@ -36,8 +37,9 @@ export class FastifyServer {
       },
       // Derive req.ip from X-Forwarded-For only for the proxy hops we actually trust
       // (configurable via TRUST_PROXY). Security decisions must use req.ip, never the
-      // raw header, which any client can spoof.
-      trustProxy: env.trustProxy,
+      // raw header, which any client can spoof. Fastify itself no longer honours a hop count, so
+      // it must go through toFastifyTrustProxy: passing the number directly trusts no proxy.
+      trustProxy: toFastifyTrustProxy(env.trustProxy),
       routerOptions: {
         ignoreTrailingSlash: true,
         // find-my-way's default is 100 chars, silently 404ing any longer path param. The

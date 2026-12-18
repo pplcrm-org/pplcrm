@@ -152,6 +152,7 @@ apps/
           tenant-members.ts
           token-hash.ts
           tombstone-user.ts
+          trust-proxy.ts
           upload-content-types.ts
           user-activity.repo.ts
           validate-api-key.ts
