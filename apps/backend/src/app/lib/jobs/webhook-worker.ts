@@ -17,6 +17,7 @@ import {
   readInvoicePaymentIntent,
 } from './stripe-invoice-shape';
 import { logger } from '../../logger';
+import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
 
 // A 'processing' webhook event whose lock is older than this is treated as abandoned (its worker
 // crashed between claim and completion — OOM, SIGKILL, container replacement mid-deploy). Without a
@@ -125,7 +126,13 @@ export class WebhookEventWorker {
   private async setupListener() {
     if (!this.isRunning) return;
     try {
-      this.pgClient = new Client(env.db);
+      // N-6: TCP keep-alive, so a LISTEN connection the network dropped without closing is detected
+      // and the 'error'/'end' listeners below reconnect it.
+      this.pgClient = new Client({
+        ...env.db,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: DB_KEEPALIVE_INITIAL_DELAY_MS,
+      });
       await this.pgClient.connect();
 
       this.pgClient.on('notification', (msg) => {

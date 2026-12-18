@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import type { BackgroundJobs } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
 import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
 import { CRON_JOBS, isCronJobType, jobTimeoutMs } from './cron-registry';
 import { claimNextPendingJob } from './job-claim';
@@ -721,7 +722,13 @@ export class BackgroundJobWorker {
   private async setupListener() {
     if (!this.isRunning) return;
     try {
-      this.pgClient = new Client(env.db);
+      // N-6: TCP keep-alive, so a LISTEN connection the network dropped without closing is detected
+      // and the 'error'/'end' listeners below reconnect it.
+      this.pgClient = new Client({
+        ...env.db,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: DB_KEEPALIVE_INITIAL_DELAY_MS,
+      });
       await this.pgClient.connect();
 
       this.pgClient.on('notification', (msg) => {

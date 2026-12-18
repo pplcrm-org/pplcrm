@@ -32,6 +32,7 @@ import type {
 import type { GridColumnFilter } from '../../../../../libs/common/src';
 import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
+import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
 import { Pool } from 'pg';
 import { env } from '../../env';
 import { currentTenantId, pinnedCampaignId } from './tenant-context';
@@ -73,18 +74,26 @@ const CAMPAIGN_SCOPED_TABLES = new Set<string>([
   'delivery_routes',
 ]);
 
+// P-4 (schema review 2026-07-06, §5): make the pool explicit instead of pg's
+// silent defaults (max 10, no timeouts). Without a connection timeout, a burst
+// of traffic plus a batch of jobs queues on the pool forever; without an
+// application_name, pool traffic is invisible in pg_stat_activity.
+const pool = new Pool({
+  ...env.db,
+  max: env.dbPoolMax,
+  connectionTimeoutMillis: 5_000, // fail fast rather than queue forever
+  idleTimeoutMillis: 30_000,
+  application_name: 'pplcrm-api',
+  // DB-3: TCP keep-alive, so a connection the network dropped without closing is detected.
+  keepAlive: true,
+  keepAliveInitialDelayMillis: DB_KEEPALIVE_INITIAL_DELAY_MS,
+});
+// DB-3: without these listeners a connection closed by the server (restart, failover) is an
+// 'error' event nobody handles, which stops the process.
+logPoolConnectionErrors(pool);
+
 const dialect = new PostgresDialect({
-  // P-4 (schema review 2026-07-06, §5): make the pool explicit instead of pg's
-  // silent defaults (max 10, no timeouts). Without a connection timeout, a burst
-  // of traffic plus a batch of jobs queues on the pool forever; without an
-  // application_name, pool traffic is invisible in pg_stat_activity.
-  pool: new Pool({
-    ...env.db,
-    max: env.dbPoolMax,
-    connectionTimeoutMillis: 5_000, // fail fast rather than queue forever
-    idleTimeoutMillis: 30_000,
-    application_name: 'pplcrm-api',
-  }),
+  pool,
   cursor: Cursor,
   // S-1: stamp the current async-context tenant onto every reserved connection
   // so Postgres RLS policies scope the query. Runs on *every* checkout (standalone

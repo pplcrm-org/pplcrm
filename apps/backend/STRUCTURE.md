@@ -117,6 +117,7 @@ apps/
           crud-router.ts
           csv-stream.ts
           csv.ts
+          db-pool-errors.ts
           download-headers.ts
           durable-rate-limiter.ts
           engagement-stats.ts
