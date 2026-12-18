@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import * as QRCode from 'qrcode';
 
+import { assertJoinDestinationAllowed } from './join-destination-limit';
 import { hashVerificationCode, verificationCodeMatches } from './verification-code-hash';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
 
@@ -39,6 +40,7 @@ import { html } from '../../lib/html-escape';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { SmsService } from '../../lib/sms/sms.service';
 import { maskEmail, maskPhone, normalizeE164 } from '../../lib/sms/phone';
+import { smsSafeName } from '../../lib/sms/sms-safe-name';
 import { generateToken, hashToken } from '../../lib/token-hash';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { turfAssignmentExpiry } from '../../lib/volunteer-link-policy';
@@ -78,6 +80,12 @@ const JOIN_START_LIMIT = 5;
 const JOIN_START_WINDOW_MS = 15 * 60 * 1000;
 /** Per-code daily ceiling. Bounds what one leaked poster can cost in SMS and person rows. */
 const JOIN_START_PER_CODE_PER_DAY = 200;
+/**
+ * Maximum uses given to a new join code when the caller does not say. Bounds the lifetime cost of
+ * a leaked poster, where the daily ceiling only bounds one day. An explicit `null` still means
+ * unlimited, and codes that already exist keep whatever they have.
+ */
+const DEFAULT_JOIN_CODE_MAX_USES = 500;
 
 /**
  * One message for every reason a scan can fail: unknown code, revoked, expired, used up,
@@ -273,6 +281,9 @@ export class CompanionAccessController {
 
     const destination = channel === 'email' ? person.email : person.sms;
     if (!destination) throw new BadRequestError('That contact method is not on file for this link.');
+    // "Resend" on the join path reaches a destination an anonymous caller typed. The staff-sent
+    // links do not, and keep only the limits above.
+    if (kind === 'join') await assertJoinDestinationAllowed(destination);
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const orgName = await publicOrgName(link.tenant_id);
@@ -505,6 +516,8 @@ export class CompanionAccessController {
    *
    * - Per-IP burst limit and a durable per-code daily ceiling bound what one leaked
    *   poster can cost in SMS and rolodex rows.
+   * - A durable per-destination limit, shared by every workspace and code, bounds how many
+   *   codes one phone number or email address can be sent.
    * - `max_uses` is enforced by the UPDATE's own WHERE clause, so two simultaneous
    *   scans of the last slot cannot both win.
    * - A suspended organization cannot burn outbound cost here, mirroring `verifyStart`.
@@ -545,6 +558,9 @@ export class CompanionAccessController {
     const destination = email ?? sms;
     if (!destination) throw new BadRequestError('Enter an email or a mobile number we can text.');
     const channel: CompanionVerifyChannel = email ? 'email' : 'sms';
+    // Before anything is looked up or written, so a refusal cannot depend on who is on file and
+    // does not use up one of the code's slots.
+    await assertJoinDestinationAllowed(destination);
 
     const verifyCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const claim = generateToken();
@@ -625,11 +641,12 @@ export class CompanionAccessController {
    *
    * Session-first: the code alone grants nothing. 401/403 reach the client so the
    * gate can re-verify, same as the data endpoints. `use_count` is not bumped — it
-   * counts sign-ups through the poster, and this volunteer already came through.
+   * counts sign-ups through the poster, and this volunteer already came through. For the
+   * same reason a code with no slots left still works here.
    */
   public async attachJoinCode(codeValue: string, sessionToken: string | null): Promise<CompanionJoinAttachResult> {
     const joinCode = await this.joinCodesRepo.resolveByCode(codeValue);
-    if (!joinCode || !this.joinCodeUsable(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
+    if (!joinCode || !this.joinCodeLive(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
 
     const resolved = await this.sessionVolunteer(sessionToken);
     if (!resolved || resolved.tenant_id !== joinCode.tenant_id) {
@@ -779,7 +796,7 @@ export class CompanionAccessController {
       turf_id: turfId,
       label: input.label ?? null,
       expires_at: toDateOrNull(input.expires_at),
-      max_uses: input.max_uses ?? null,
+      max_uses: input.max_uses === undefined ? DEFAULT_JOIN_CODE_MAX_USES : input.max_uses,
       user_id: auth.user_id,
     });
     await this.activityRepo.log({
@@ -1197,10 +1214,13 @@ export class CompanionAccessController {
    * skips straight to their real state rather than being asked to introduce themselves
    * again. The tenant check matters: a session from a DIFFERENT organization must not
    * short-circuit this code's flow.
+   *
+   * The slot check comes after the session check: a volunteer waiting for approval on this
+   * page polls here, and must not be shown a dead link because someone else took the last slot.
    */
   private async accessForJoin(code: string, sessionToken: string | null): Promise<CompanionAccessPayload> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
-    if (!joinCode || !this.joinCodeUsable(joinCode)) return { state: 'dead' };
+    if (!joinCode || !this.joinCodeLive(joinCode)) return { state: 'dead' };
 
     const shared = {
       organizationName: await publicOrgName(joinCode.tenant_id),
@@ -1218,6 +1238,7 @@ export class CompanionAccessController {
       };
     }
 
+    if (!this.joinCodeUsable(joinCode)) return { state: 'dead' };
     return { ...shared, state: 'need_identity' };
   }
 
@@ -1463,10 +1484,15 @@ export class CompanionAccessController {
     });
   }
 
-  /** A code is usable while it is active, unexpired, and has slots left. */
-  private joinCodeUsable(code: ResolvedJoinCode): boolean {
+  /** Active and unexpired. Enough for someone who already signed up and takes no new slot. */
+  private joinCodeLive(code: ResolvedJoinCode): boolean {
     if (code.status !== 'active') return false;
-    if (code.expires_at && code.expires_at < new Date()) return false;
+    return !code.expires_at || code.expires_at >= new Date();
+  }
+
+  /** A code accepts new sign-ups while it is live and has slots left. */
+  private joinCodeUsable(code: ResolvedJoinCode): boolean {
+    if (!this.joinCodeLive(code)) return false;
     if (code.max_uses != null && code.use_count >= code.max_uses) return false;
     return true;
   }
@@ -1624,7 +1650,7 @@ export class CompanionAccessController {
     await this.smsService.enqueueSms(
       {
         to,
-        body: `${input.orgName}: ${input.volunteerName} wants to help. Approve: ${env.companionUrl}/a/${input.token}`,
+        body: `${input.orgName}: ${smsSafeName(input.volunteerName)} wants to help. Approve: ${env.companionUrl}/a/${input.token}`,
         tenant_id: input.tenant_id,
       },
       trx,

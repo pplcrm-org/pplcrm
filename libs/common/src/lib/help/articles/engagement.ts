@@ -569,6 +569,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'A turf can have its own QR too — **Show join QR** in a turf’s ⋯ menu. Everyone who scans that one lands on that turf, which is how you get a group walking together off one poster. The campaign-wide code on Volunteer access drops people on the turf picker instead. Either way nobody sees a single door until you approve them: **Rotate code** mints a replacement and kills the old one instantly, so anything already printed stops working.',
       },
+      {
+        kind: 'p',
+        text: 'A new join code accepts up to 500 sign-ups, and the panel shows that limit under the code. Once it is used up, new people are turned away, and volunteers who already signed up keep their access. **Rotate code** gives you a fresh one with the same limit. Codes created before this limit existed keep the setting they had. To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join codes. Someone who reaches that limit can try again later or sign up with their other contact.',
+      },
       { kind: 'h2', id: 'approve-by-text', text: 'Approve from your phone' },
       {
         kind: 'p',

@@ -100,6 +100,7 @@ apps/
             route-constants.ts
           sms/
             phone.ts
+            sms-safe-name.ts
             sms.service.ts
           test-utils/
             db-test-isolation.ts
@@ -237,6 +238,7 @@ apps/
             routes/
               companion-public.route.ts
             controller.ts
+            join-destination-limit.ts
             trpc.router.ts
             verification-code-hash.ts
           dashboard/
