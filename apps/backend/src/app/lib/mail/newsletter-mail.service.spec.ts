@@ -248,6 +248,36 @@ describe('NewsletterEmailService', () => {
       await assertion;
       expect(fetchMock).toHaveBeenCalledTimes(3);
     });
+
+    // The send job mails a failed batch again on a resume only when deliveryUnknown is false.
+    it.each([
+      ['SendGrid answered every attempt with an error', [failureResponse(503)], false],
+      [
+        'no connection could be opened',
+        [new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) })],
+        false,
+      ],
+      ['every attempt timed out', [new DOMException('timed out', 'TimeoutError')], true],
+      [
+        'one attempt lost its connection before SendGrid answered the next ones with an error',
+        [new Error('socket hang up'), failureResponse(503)],
+        true,
+      ],
+    ])('reports whether the batch may have been accepted: %s', async (_case, outcomes, deliveryUnknown) => {
+      vi.useFakeTimers();
+      let call = 0;
+      fetchMock.mockImplementation((): any => {
+        const outcome = outcomes[Math.min(call++, outcomes.length - 1)];
+        return outcome instanceof Error || outcome instanceof DOMException
+          ? Promise.reject(outcome)
+          : Promise.resolve(outcome);
+      });
+
+      const send = service.sendNewsletter({ ...baseOptions, sendgridApiKey: 'SG.test' });
+      const assertion = expect(send).rejects.toMatchObject({ deliveryUnknown });
+      await vi.runAllTimersAsync();
+      await assertion;
+    });
   });
 
   /**

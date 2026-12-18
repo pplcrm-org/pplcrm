@@ -21,6 +21,38 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_REQUEST_TIMEOUT = 408;
 const HTTP_SERVER_ERROR_MIN = 500;
 
+// Connection errors raised before any request data could be sent, so nothing can have been accepted.
+const NEVER_CONNECTED_CODES = [
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'UND_ERR_CONNECT_TIMEOUT',
+];
+
+/**
+ * The batch was not sent. `deliveryUnknown` is true when SendGrid may have accepted it anyway: a
+ * request timed out or lost its connection before the answer arrived. It is false when every
+ * request was answered with an error or never reached SendGrid.
+ */
+export class NewsletterSendError extends InternalError {
+  constructor(
+    message: string,
+    public readonly deliveryUnknown: boolean,
+    opts?: { cause?: unknown },
+  ) {
+    super(message, undefined, opts);
+  }
+}
+
+/** True when a failed `fetch` never opened a connection (undici puts the system error in `cause`). */
+function neverConnected(error: unknown): boolean {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  if (typeof cause !== 'object' || cause === null || !('code' in cause)) return false;
+  return NEVER_CONNECTED_CODES.some((code) => code === cause.code);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -212,7 +244,12 @@ export class NewsletterEmailService {
         await this.postChunkWithRetry(headers, JSON.stringify(body));
         deliveredCount += chunk.length;
       } catch (error) {
-        throw new InternalError('Failed to send newsletter via SendGrid', undefined, { cause: error });
+        const chunkError = error instanceof NewsletterSendError ? error : null;
+        // An earlier chunk of this call may already be out, which makes the call as a whole partial.
+        const deliveryUnknown = chunkError === null || chunkError.deliveryUnknown || deliveredCount > 0;
+        throw new NewsletterSendError('Failed to send newsletter via SendGrid', deliveryUnknown, {
+          cause: chunkError ? chunkError.cause : error,
+        });
       }
     }
 
@@ -233,6 +270,7 @@ export class NewsletterEmailService {
    * silently skipped.
    */
   private async postChunkWithRetry(headers: Record<string, string>, body: string): Promise<void> {
+    let deliveryUnknown = false;
     for (let attempt = 1; ; attempt++) {
       let response: Response;
       try {
@@ -243,7 +281,10 @@ export class NewsletterEmailService {
           signal: AbortSignal.timeout(SENDGRID_REQUEST_TIMEOUT_MS),
         });
       } catch (networkError) {
-        if (attempt >= SENDGRID_MAX_ATTEMPTS) throw networkError;
+        if (!neverConnected(networkError)) deliveryUnknown = true;
+        if (attempt >= SENDGRID_MAX_ATTEMPTS) {
+          throw new NewsletterSendError('SendGrid could not be reached', deliveryUnknown, { cause: networkError });
+        }
         logger.warn(
           { attempt, err: networkError },
           'SendGrid request failed before a response (network/timeout) — retrying chunk in place',
@@ -256,7 +297,9 @@ export class NewsletterEmailService {
 
       const errorText = await response.text();
       const httpError = new Error(`SendGrid API responded with status ${response.status}: ${errorText}`);
-      if (!isRetryableStatus(response.status) || attempt >= SENDGRID_MAX_ATTEMPTS) throw httpError;
+      if (!isRetryableStatus(response.status) || attempt >= SENDGRID_MAX_ATTEMPTS) {
+        throw new NewsletterSendError('SendGrid refused the request', deliveryUnknown, { cause: httpError });
+      }
 
       const retryAfterMs = response.status === HTTP_TOO_MANY_REQUESTS ? retryAfterDelayMs(response) : null;
       logger.warn(

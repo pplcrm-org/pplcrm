@@ -562,6 +562,9 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     if (newsletter['status'] === 'sent' || newsletter['status'] === 'queuing' || newsletter['status'] === 'sending') {
       throw new BadRequestError('Newsletter has already been sent or is currently sending');
     }
+    if (newsletter['status'] === 'archived') {
+      throw new BadRequestError('This newsletter is archived, so it cannot be sent');
+    }
 
     const db = this.getRepo().db;
     const baseQuery = await this.buildRecipientQuery(tenant_id, newsletter);
@@ -622,7 +625,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }
 
     // Claim the newsletter and enqueue its send job atomically. The status flip is a CONDITIONAL
-    // update (only a newsletter not already sent/queuing/sending can be claimed) so two concurrent
+    // update (only a newsletter not already sent/queuing/sending or archived can be claimed) so two concurrent
     // callers — two browser tabs, or a manual "Send now" racing the scheduled-newsletter cron — can
     // never both pass: exactly one row is updated, and the loser gets a ConflictError instead of a
     // second job that would email the whole audience twice. Doing the flip and the job insert in one
@@ -635,12 +638,15 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
           status: 'queuing',
           total_recipients: totalRecipients,
           delivered_count: resumeDelivered,
+          // The row is the record of what was delivered, so it must agree with where this send starts.
+          send_offset: resumeOffset,
+          send_cursor: resumeCursor,
           updatedby_id: userId,
           updated_at: new Date(),
         })
         .where('tenant_id', '=', tenant_id)
         .where('id', '=', id)
-        .where('status', 'not in', ['sent', 'queuing', 'sending'])
+        .where('status', 'not in', ['sent', 'queuing', 'sending', 'archived'])
         .returningAll()
         .executeTakeFirst();
 
@@ -669,8 +675,8 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     });
 
     if (!claimed) {
-      // Another request claimed it between our status read and the conditional update.
-      throw new ConflictError('Newsletter has already been sent or is currently sending');
+      // Another request claimed or archived it between our status read and the conditional update.
+      throw new ConflictError('Newsletter has already been sent, is currently sending or is archived');
     }
 
     return claimed;

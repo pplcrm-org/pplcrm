@@ -69,6 +69,7 @@ apps/
             job-claim.ts
             job-handlers.ts
             job-payloads.ts
+            newsletter-send-state.ts
             reschedule.ts
             stripe-event-order.ts
             stripe-event-owner.ts

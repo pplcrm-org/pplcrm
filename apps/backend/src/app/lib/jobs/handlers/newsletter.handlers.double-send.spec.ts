@@ -198,24 +198,22 @@ describe('handleSendNewsletter — two jobs for the same send', () => {
     const { mailsPerAddress } = fakeMail();
     const jobId = await insertJobRow();
 
-    await handleSendNewsletter(payload(), db, jobId);
+    await handleSendNewsletter(payload(), db, { jobId, workerId: null });
 
     expect([...mailsPerAddress.entries()].sort()).toEqual(EMAILS.map((e) => [e, 1]));
   });
 
-  // KNOWN DEFECT JOB-1 (REVIEW9.md / REVIEW10.md) — two jobs holding the same resume point for one send both walk the same audience.
-  // This test asserts the correct behaviour and is expected to fail until the defect is fixed.
-  // When it starts "failing" because the code now passes, change it.fails to it.
+  // JOB-1: two unfinished job rows for one send, each with an intact claim of its own. The worker no
+  // longer creates such a pair, but rows left behind by the code that did must not mail twice.
   //
-  // The overlap is made deterministic, not timed: the second job (the released row coming back after
-  // the continuation job was inserted) is run inside the first job's first mail call, i.e. while the
-  // first job is still mid-send and the newsletter is still 'sending'.
-  it.fails('JOB-1: two overlapping jobs for the same newsletter deliver at most one mail per recipient', async () => {
+  // The overlap is made deterministic, not timed: the second job is run inside the first job's first
+  // mail call, i.e. while the first job is still mid-send and the newsletter is still 'sending'.
+  it('JOB-1: two overlapping jobs for the same newsletter deliver at most one mail per recipient', async () => {
     const jobA = await insertJobRow();
     const jobB = await insertJobRow();
-    const { mailsPerAddress } = fakeMail(() => handleSendNewsletter(payload(), db, jobB));
+    const { mailsPerAddress } = fakeMail(() => handleSendNewsletter(payload(), db, { jobId: jobB, workerId: null }));
 
-    await handleSendNewsletter(payload(), db, jobA);
+    await handleSendNewsletter(payload(), db, { jobId: jobA, workerId: null });
 
     const duplicated = [...mailsPerAddress.entries()].filter(([, count]) => count > 1);
     expect(duplicated).toEqual([]);

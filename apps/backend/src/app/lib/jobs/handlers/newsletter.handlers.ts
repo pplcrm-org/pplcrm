@@ -5,7 +5,7 @@ import { env } from '../../../../env';
 import { logger } from '../../../logger';
 import { ConflictError, InternalError } from '../../../errors/app-errors';
 import type { NewsletterAttachment, NewsletterRecipient } from '../../mail/newsletter-mail.service';
-import { NewsletterEmailService } from '../../mail/newsletter-mail.service';
+import { NewsletterEmailService, NewsletterSendError } from '../../mail/newsletter-mail.service';
 import {
   extractMergeTokens,
   htmlToPlainText,
@@ -21,6 +21,17 @@ import {
 import { UserActivityRepo } from '../../user-activity.repo';
 import { CRON_JOBS } from '../cron-registry';
 import type { JobPayloadOf } from '../job-payloads';
+import type { JobClaim, NewsletterSendProgress } from '../newsletter-send-state';
+import {
+  claimNewsletterBatch,
+  deferRemainderOfSend,
+  isSendInProgress,
+  markClaimFailed,
+  markNewsletterSent,
+  pauseNewsletterSend,
+  recordDeliveredPosition,
+  skipUnconfirmedBatches,
+} from '../newsletter-send-state';
 import { DAY_MS, scheduleNextRun } from '../reschedule';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
 import { isSendableFromAddress, loadFromAddressPolicy } from '../../mail/from-address-policy';
@@ -50,65 +61,6 @@ const RATE_CAP_DEFER_MS = 15 * 60 * 1000;
 const MAX_BATCHES_PER_EXECUTION = 10;
 // The yield is not a backoff: the continuation is runnable the moment a slot frees up.
 const YIELD_DEFER_MS = 0;
-const CONTINUATION_MAX_ATTEMPTS = 3;
-
-/** Durable progress of an in-flight newsletter send (the resume point + best-effort counters). */
-type NewsletterSendProgress = {
-  tenantId: string;
-  newsletterId: string;
-  userId: string;
-  offset: number;
-  cursor: string | null;
-  deliveredCount: number;
-};
-
-/** The `send-newsletter` job payload, shared by the per-batch claim write and continuation jobs. */
-function sendNewsletterPayload(progress: NewsletterSendProgress): string {
-  return JSON.stringify({
-    type: 'send-newsletter',
-    newsletterId: progress.newsletterId,
-    tenantId: progress.tenantId,
-    userId: progress.userId,
-    offset: progress.offset,
-    deliveredCount: progress.deliveredCount,
-    cursor: progress.cursor,
-  });
-}
-
-/**
- * Ends this job execution early and hands the remainder of the send to a continuation job:
- * saves the resume point on the newsletter row, then enqueues the follow-up at `delayMs`.
- * Two callers, same mechanism, different delay — the per-tenant rate cap (defer until the rolling
- * window frees up) and the pool-fairness yield (resume immediately, just in a fresh slot).
- */
-async function deferRemainderOfSend(
-  db: Kysely<Models>,
-  progress: NewsletterSendProgress,
-  delayMs: number,
-): Promise<void> {
-  await db
-    .updateTable('newsletters')
-    .set({
-      send_offset: progress.offset,
-      send_cursor: progress.cursor,
-      delivered_count: progress.deliveredCount,
-      updated_at: new Date(),
-    })
-    .where('tenant_id', '=', progress.tenantId)
-    .where('id', '=', progress.newsletterId)
-    .execute();
-  await db
-    .insertInto('background_jobs')
-    .values({
-      tenant_id: progress.tenantId,
-      queue: 'default',
-      status: 'pending',
-      payload: sendNewsletterPayload(progress),
-      run_at: new Date(Date.now() + delayMs),
-      max_attempts: CONTINUATION_MAX_ATTEMPTS,
-    })
-    .execute();
-}
 
 /** The columns the send loop selects from the recipient query. */
 type RecipientRow = Pick<
@@ -119,7 +71,7 @@ type RecipientRow = Pick<
 export async function handleSendNewsletter(
   payload: JobPayloadOf<'send-newsletter'>,
   db: Kysely<Models>,
-  jobId?: string,
+  claim?: JobClaim,
 ): Promise<void> {
   const newsletterMailSvc = new NewsletterEmailService();
   const { tenantId, newsletterId, userId } = payload;
@@ -140,9 +92,9 @@ export async function handleSendNewsletter(
   // Defense in depth: only a newsletter the kickoff actually claimed should be sent by this job.
   // The atomic claim in sendNewsletter already guarantees one job per send, but if a duplicate job
   // ever appears (a stale requeue, a hand-inserted row), refuse to send one that is already 'sent'
-  // or was reverted to draft/archived — never re-blast an audience off a stray job.
-  const SENDABLE_STATUSES = ['queuing', 'sending', 'paused'];
-  if (!SENDABLE_STATUSES.includes(String(newsletter.status))) {
+  // or was reverted to draft/archived — never re-blast an audience off a stray job. 'paused' is
+  // refused too: resuming goes through sendNewsletter, which sets 'queuing' before it adds a job.
+  if (!isSendInProgress(newsletter.status)) {
     logger.warn(
       { tenantId, newsletterId, status: newsletter.status },
       'Skipping send job for a newsletter that is not in a sendable state',
@@ -167,6 +119,21 @@ export async function handleSendNewsletter(
   // shift the window and skip or double-send a boundary recipient. `offset` is kept only as a
   // progress counter (and the loop's upper bound), never as the pagination key.
   let cursor: string | null = payload.cursor ?? null;
+  // True while the batches before `cursor` that the newsletter row does not count as delivered are
+  // known to have failed (see newsletter-send-state.ts).
+  let claimFailed = payload.claimFailed === true;
+  const progress = (): NewsletterSendProgress => ({
+    tenantId,
+    newsletterId,
+    userId,
+    offset,
+    cursor,
+    deliveredCount,
+    claimFailed,
+  });
+
+  // An earlier attempt may have died between claiming a batch and recording its outcome.
+  await skipUnconfirmedBatches(db, progress());
 
   const [countResult] = await executeWithStatementTimeout<{ count: string }>(
     db,
@@ -197,9 +164,10 @@ export async function handleSendNewsletter(
       );
       await db
         .updateTable('newsletters')
-        .set({ status: 'draft', send_offset: null, updated_at: new Date() })
+        .set({ status: 'draft', send_offset: null, send_cursor: null, updated_at: new Date() })
         .where('tenant_id', '=', tenantId)
         .where('id', '=', newsletterId)
+        .where('status', 'in', ['queuing', 'sending'])
         .execute();
       return;
     }
@@ -213,6 +181,8 @@ export async function handleSendNewsletter(
       })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', newsletterId)
+      // Paused or archived since it was read above: leave that status; the first batch claim stops.
+      .where('status', 'in', ['queuing', 'sending'])
       .execute();
   }
 
@@ -315,25 +285,14 @@ export async function handleSendNewsletter(
     // Re-check the tenant's blocked state every batch so an abuse tripwire (fired by the
     // SendGrid webhook while this send is in flight) or a payment hold (subscription going
     // past_due mid-send) stops the send mid-stream, not just the next one. The resume point
-    // is stored on the newsletter for a supervised restart.
+    // is already on the newsletter row for a supervised restart.
     const tenantNow = await loadSendingTenant(db, tenantId);
     if (tenantNow.suspended_at || tenantNow.sending_paused_at || hasPaymentHold(tenantNow)) {
       logger.warn(
         { tenantId, newsletterId, offset, deliveredCount },
         'Tenant sending is blocked — pausing newsletter mid-send',
       );
-      await db
-        .updateTable('newsletters')
-        .set({
-          status: 'paused',
-          send_offset: offset,
-          send_cursor: cursor,
-          delivered_count: deliveredCount,
-          updated_at: new Date(),
-        })
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', newsletterId)
-        .execute();
+      await pauseNewsletterSend(db, { tenantId, newsletterId });
       return;
     }
 
@@ -346,11 +305,7 @@ export async function handleSendNewsletter(
         { tenantId, newsletterId, offset, deliveredCount },
         'Per-tenant send cap reached — deferring remainder of newsletter send',
       );
-      await deferRemainderOfSend(
-        db,
-        { tenantId, newsletterId, userId, offset, cursor, deliveredCount },
-        RATE_CAP_DEFER_MS,
-      );
+      await deferRemainderOfSend(db, claim, progress(), RATE_CAP_DEFER_MS);
       return;
     }
 
@@ -429,25 +384,12 @@ export async function handleSendNewsletter(
     const nextOffset = offset + chunkRows.length;
     // deliveredCount is only knowable after the send, so the claim persists the pre-send value and
     // stays best-effort: a retry resumes past this batch but may undercount what it delivered.
-    // (No jobId — a direct/handler-level invocation — means there is no payload to claim into and
+    // The claim also re-checks, in one transaction, that this worker still owns the job and that the
+    // newsletter was not paused or archived meanwhile; if either changed, nothing more is sent.
+    // (No claim — a direct/handler-level invocation — means there is no payload to claim into and
     // therefore no durability here; the worker always passes one.)
-    if (jobId) {
-      await db
-        .updateTable('background_jobs')
-        .set({
-          payload: sendNewsletterPayload({
-            tenantId,
-            newsletterId,
-            userId,
-            offset: nextOffset,
-            cursor: nextCursor,
-            deliveredCount,
-          }),
-          updated_at: new Date(),
-        })
-        .where('id', '=', jobId)
-        .execute();
-    }
+    const nextPosition = { offset: nextOffset, cursor: nextCursor };
+    if (!(await claimNewsletterBatch(db, claim, progress(), nextPosition))) return;
 
     let batchDelivered: number;
     try {
@@ -466,6 +408,13 @@ export async function handleSendNewsletter(
         attachments,
       });
     } catch (sendError) {
+      // Known not delivered: say so on the job row, so that if the job is given up the newsletter's
+      // resume position stays before this batch. Any other error leaves the outcome unknown.
+      if (claim && sendError instanceof NewsletterSendError && !sendError.deliveryUnknown) {
+        await markClaimFailed(db, claim, { ...progress(), ...nextPosition }).catch((err: unknown) =>
+          logger.error({ err, tenantId, newsletterId }, 'Could not record the failed newsletter batch on its job'),
+        );
+      }
       // The resume point (nextCursor) is already durable above, so a job-level retry resumes
       // PAST this batch: these recipients are skipped, never retried (at-most-once, see the
       // claim comment). The mail service has already retried transient HTTP failures in place,
@@ -484,6 +433,10 @@ export async function handleSendNewsletter(
     deliveredCount += batchDelivered;
     offset = nextOffset;
     cursor = nextCursor;
+    claimFailed = false;
+
+    // Before anything else that can fail: from here a resume must start after this batch.
+    await recordDeliveredPosition(db, progress());
 
     // Meter the batch — this row is what the warm-up and hourly caps SUM over. It stays AFTER the
     // send, which is the flip side of the at-most-once ordering: a batch whose send crashes goes
@@ -501,11 +454,7 @@ export async function handleSendNewsletter(
         { tenantId, newsletterId, offset, deliveredCount, batchesThisRun },
         'Batch budget for this execution reached — yielding the worker slot and continuing the send',
       );
-      await deferRemainderOfSend(
-        db,
-        { tenantId, newsletterId, userId, offset, cursor, deliveredCount },
-        YIELD_DEFER_MS,
-      );
+      await deferRemainderOfSend(db, claim, progress(), YIELD_DEFER_MS);
       return;
     }
 
@@ -515,24 +464,7 @@ export async function handleSendNewsletter(
     }
   }
 
-  // Update newsletter status to 'sent'. `delivered_count` is a best-effort figure, not an audited
-  // one: it sums the batches this send (and its continuations) observed SendGrid accept, so a batch
-  // lost to the at-most-once claim (crash between claim and send) is missing from it — and the real
-  // delivery numbers come from the SendGrid event webhook aggregates anyway.
-  await db
-    .updateTable('newsletters')
-    .set({
-      status: 'sent',
-      delivered_count: deliveredCount,
-      send_offset: null,
-      send_cursor: null,
-      send_date: new Date(),
-      updatedby_id: userId,
-      updated_at: new Date(),
-    })
-    .where('tenant_id', '=', tenantId)
-    .where('id', '=', newsletterId)
-    .execute();
+  if (!(await markNewsletterSent(db, claim, progress()))) return;
 
   // Log user activity
   const userActivity = new UserActivityRepo();
@@ -830,12 +762,19 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
           continue;
         }
         const reason = err instanceof Error ? err.message : String(err);
-        await db
+        const reverted = await db
           .updateTable('newsletters')
           .set({ status: 'draft', send_date: null, updated_at: new Date() })
           .where('tenant_id', '=', tenantId)
           .where('id', '=', newsletterId)
-          .execute();
+          .where('status', '=', 'scheduled')
+          .executeTakeFirst();
+        if (Number(reverted.numUpdatedRows) === 0) {
+          // It was sent, archived, deleted or unscheduled after the query above read it. Writing
+          // 'draft' would stop a send in progress or bring back an archived newsletter.
+          logger.info({ tenantId, newsletterId, reason }, '[scheduled-newsletter] No longer scheduled; skipping');
+          continue;
+        }
         logger.warn({ tenantId, newsletterId, reason }, '[scheduled-newsletter] Could not fire — back to draft');
 
         const message = `"${row.name}" was not sent at its scheduled time: ${reason} It's back in your drafts.`;

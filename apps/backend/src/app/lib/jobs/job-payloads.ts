@@ -341,6 +341,9 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     deliveredCount: z.number().nullish(),
     // Keyset cursor (last email sent). Present on resume/continuation jobs; absent on a fresh send.
     cursor: z.string().nullish(),
+    // Set when the batch just before `cursor` is known not to have been delivered; absent means its
+    // outcome is unknown or it was delivered. See newsletter-send-state.ts.
+    claimFailed: z.boolean().nullish(),
   }),
   z.object({ type: z.literal('prune_newsletter_events') }),
   z.object({ type: z.literal('process_scheduled_newsletters') }),

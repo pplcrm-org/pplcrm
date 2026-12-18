@@ -68,8 +68,16 @@ const typeProbeSchema = z.looseObject({ type: z.unknown().optional() });
 /**
  * Background job dispatcher. Parses the raw queue payload against the typed
  * job schemas and routes it to the matching domain handler in `./handlers/`.
+ *
+ * `workerId` is the `locked_by` value of this claim. A handler that must stop once the job row has
+ * been handed to another worker needs it, because the row's id and status do not change then.
  */
-export async function executeJob(payload: unknown, db: Kysely<Models>, jobId?: string): Promise<void> {
+export async function executeJob(
+  payload: unknown,
+  db: Kysely<Models>,
+  jobId?: string,
+  workerId?: string,
+): Promise<void> {
   const typed = jobPayloadSchema.safeParse(payload);
 
   if (!typed.success) {
@@ -212,7 +220,7 @@ export async function executeJob(payload: unknown, db: Kysely<Models>, jobId?: s
       await handleSendBugReportEmail(job, db);
       break;
     case 'send-newsletter':
-      await handleSendNewsletter(job, db, jobId);
+      await handleSendNewsletter(job, db, jobId ? { jobId, workerId: workerId ?? null } : undefined);
       break;
     case 'prune_newsletter_events':
       await handlePruneNewsletterEvents(db);

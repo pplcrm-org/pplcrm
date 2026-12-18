@@ -10,6 +10,7 @@ import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
 import { CRON_JOBS, isCronJobType, jobTimeoutMs } from './cron-registry';
 import { claimNextPendingJob } from './job-claim';
 import { executeJob } from './job-handlers';
+import { pauseNewsletterAfterFailedJob } from './newsletter-send-state';
 import { scheduleNextRun, seedCronJob } from './reschedule';
 import { errorMessageOf } from '../statement-timeout';
 
@@ -247,7 +248,7 @@ export class BackgroundJobWorker {
 
     try {
       await Promise.race([
-        executeJob(payload, this.db, job.id),
+        executeJob(payload, this.db, job.id, workerId),
         new Promise<never>((_resolve, reject) => {
           timeoutHandle = setTimeout(
             () => reject(new JobExecutionTimeoutError(payloadType ?? 'unknown', timeoutMs)),
@@ -446,23 +447,17 @@ export class BackgroundJobWorker {
           }
         }
 
-        if (payload.type === 'send-newsletter' && payload.newsletterId && payload.tenantId) {
-          // The send job is dead-lettered, but the newsletter is still flagged queuing/sending —
-          // which blocks both re-sending and editing, stranding it forever. Move it to 'paused' so
-          // the owner can resume from the resume UI; the persisted send_offset/send_cursor make the
-          // resume continue from where it stopped rather than re-emailing everyone.
+        // Only when this worker gave the job up: if the row now belongs to another worker, that
+        // worker is sending the newsletter and pausing it would stop a healthy send.
+        if (deadLettered && payload.type === 'send-newsletter') {
           try {
-            await this.db
-              .updateTable('newsletters')
-              .set({ status: 'paused', updated_at: new Date() })
-              .where('tenant_id', '=', String(payload.tenantId))
-              .where('id', '=', String(payload.newsletterId))
-              .where('status', 'in', ['queuing', 'sending'])
-              .execute();
-            logger.warn(
-              { tenantId: payload.tenantId, newsletterId: payload.newsletterId },
-              'Newsletter send permanently failed — moved to paused for supervised resume',
-            );
+            // Re-read: the send moves the claimed position in the stored payload while it runs.
+            const failedJob = await this.db
+              .selectFrom('background_jobs')
+              .select('payload')
+              .where('id', '=', job.id)
+              .executeTakeFirst();
+            await pauseNewsletterAfterFailedJob(this.db, failedJob?.payload);
           } catch (nlErr) {
             logger.error({ err: nlErr }, 'Failed to reset newsletter status after permanent send failure');
           }
@@ -521,6 +516,7 @@ export class BackgroundJobWorker {
           sql<string | null>`payload->>'type'`.as('type'),
           sql<string | null>`payload->>'import_id'`.as('import_id'),
           sql<string | null>`payload->>'tenant_id'`.as('tenant_id'),
+          'payload',
         ])
         .execute();
 
@@ -546,6 +542,17 @@ export class BackgroundJobWorker {
             .execute();
         } catch (importErr) {
           logger.error({ err: importErr }, 'Failed to mark a dead-lettered import as failed');
+        }
+      }
+
+      // Same for a newsletter whose worker process died: without this it stayed 'sending' with no
+      // job behind it, and could be neither resumed nor edited.
+      for (const row of deadLettered) {
+        if (row.type !== 'send-newsletter') continue;
+        try {
+          await pauseNewsletterAfterFailedJob(this.db, row.payload);
+        } catch (nlErr) {
+          logger.error({ err: nlErr }, 'Failed to pause the newsletter of a dead-lettered send job');
         }
       }
 
