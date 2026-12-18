@@ -133,6 +133,10 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'For very large results the selection stops at 50,000 rows, and the bar says so plainly: “The first 50,000 of N matching rows are selected.” Bulk actions then apply to exactly those rows — narrow the filter and repeat to reach the rest. The grid never claims to have selected rows it is not actually holding.',
       },
+      {
+        kind: 'p',
+        text: 'A selection belongs to the search and filters it was made under. Change the search, a tag, issue or list filter, a column filter, an advanced query or the archive view, and the selection is cleared, so a bulk action never touches rows you can no longer see. Sorting, changing page and refreshing keep it.',
+      },
       { kind: 'h2', id: 'actions', text: 'What you can do with a selection' },
       {
         kind: 'list',

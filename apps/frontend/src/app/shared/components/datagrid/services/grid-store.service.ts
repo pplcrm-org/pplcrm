@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, signal, untracked, linkedSignal } from '@angular/core';
+import type { Signal } from '@angular/core';
 import { MAX_PAGE_SIZE } from '../../../../../../../../libs/common/src';
 import type { Table } from '@tanstack/table-core';
 import type { GridHost, GridRow, GridSnapshot } from '../types';
@@ -16,34 +17,52 @@ export class GridStoreService {
   readonly colWidths = signal<Record<string, number>>({});
   readonly filterValues = signal<Record<string, unknown>>({});
   readonly panelFilters = signal<Record<string, { op: string; value: unknown }>>({});
-  readonly selectedIdSet = linkedSignal<Record<string, unknown>, Set<string>>({
-    source: () => this.filterValues(),
+  /**
+   * Every input that decides WHICH rows match (search text, tag, issue, list, column and advanced
+   * filters, archive mode) as one string; sort and paging are not part of it. The grid registers
+   * it in its constructor (`FetchController.matchScope()`). Null when the store is built alone.
+   */
+  private readonly _matchScope = signal<Signal<string> | null>(null);
+  /**
+   * What every selection signal below belongs to. Each one is emptied when this changes, so a
+   * bulk action cannot act on rows that were ticked, or fetched by "select all matching", under
+   * an earlier search or filter and are no longer on screen. The scope is compared as text, so a
+   * sort, a page turn, a page-size change or a reload leaves the selection alone. `filterValues`
+   * is also read directly, as it was before the scope existed: every write to the column filters
+   * empties the selection, the undo manager's restore included.
+   */
+  private readonly selectionScope = (): string => {
+    this.filterValues();
+    return this._matchScope()?.() ?? '';
+  };
+  readonly selectedIdSet = linkedSignal<string, Set<string>>({
+    source: this.selectionScope,
     computation: () => new Set<string>(),
   });
-  readonly allSelected = linkedSignal<Record<string, unknown>, boolean>({
-    source: () => this.filterValues(),
+  readonly allSelected = linkedSignal<string, boolean>({
+    source: this.selectionScope,
     computation: () => false,
   });
-  readonly allSelectedIdSet = linkedSignal<Record<string, unknown>, Set<string>>({
-    source: () => this.filterValues(),
+  readonly allSelectedIdSet = linkedSignal<string, Set<string>>({
+    source: this.selectionScope,
     computation: () => new Set<string>(),
   });
-  readonly allSelectedIds = linkedSignal<Record<string, unknown>, string[]>({
-    source: () => this.filterValues(),
+  readonly allSelectedIds = linkedSignal<string, string[]>({
+    source: this.selectionScope,
     computation: () => [],
   });
-  readonly allSelectedCount = linkedSignal<Record<string, unknown>, number>({
-    source: () => this.filterValues(),
+  readonly allSelectedCount = linkedSignal<string, number>({
+    source: this.selectionScope,
     computation: () => 0,
   });
   /** True matched total behind a "select all matching" answer (may exceed the ids held). */
-  readonly allSelectedMatched = linkedSignal<Record<string, unknown>, number>({
-    source: () => this.filterValues(),
+  readonly allSelectedMatched = linkedSignal<string, number>({
+    source: this.selectionScope,
     computation: () => 0,
   });
   /** True when the held ids are only the first server-capped window of the matching set. */
-  readonly allSelectedCapped = linkedSignal<Record<string, unknown>, boolean>({
-    source: () => this.filterValues(),
+  readonly allSelectedCapped = linkedSignal<string, boolean>({
+    source: this.selectionScope,
     computation: () => false,
   });
   readonly selectionStickyWidth = signal<number>(48);
@@ -56,7 +75,7 @@ export class GridStoreService {
   private _lastSnapshot: GridSnapshot | null = null;
 
   public recordSnapshotBeforeCommit(id: string, field: string, prevValue: unknown, newValue: unknown) {
-    let rowsCopy: GridRow[] = [];
+    let rowsCopy: GridRow[];
     try {
       rowsCopy = JSON.parse(JSON.stringify(this.rows() || [])) as GridRow[];
     } catch {
@@ -207,6 +226,11 @@ export class GridStoreService {
         this._table.setOptions((prev) => ({ ...prev, state: { ...prev.state, rowSelection: map } }));
       } catch {}
     });
+  }
+
+  /** Register the which-rows-match scope the selection belongs to (see `selectionScope`). */
+  setMatchScope(scope: Signal<string>) {
+    this._matchScope.set(scope);
   }
 
   setPersistKey(key: string) {

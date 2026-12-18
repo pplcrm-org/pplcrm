@@ -120,6 +120,16 @@ export class FetchController {
     return result;
   }
 
+  /**
+   * The inputs that decide WHICH rows match, as one string: the options "select all matching"
+   * sends, without the sort. It is derived from those options so that a filter added to the
+   * request is part of the scope with no second list to keep in step. The grid's selection is
+   * emptied when this text changes (`GridStoreService.selectionScope`).
+   */
+  matchScope(): string {
+    return JSON.stringify({ ...this.buildMatchingOptions(), sortModel: undefined });
+  }
+
   /** Same filter/sort set as loadPage — built by the same helper so the two can never drift
    *  again (this method once omitted filterModel, so "select all matching" and record
    *  navigation acted on rows the user had filtered out). Only the page window is omitted. */

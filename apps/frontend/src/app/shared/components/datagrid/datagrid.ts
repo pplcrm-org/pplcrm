@@ -960,6 +960,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   constructor() {
     if (this.store) {
       this.store.grid = this;
+      // A selection belongs to the rows that match the current search and filters. The store
+      // empties it when this text changes; sort and paging are not part of it.
+      this.store.setMatchScope(computed(() => this.fetchCtrl.matchScope()));
     }
 
     // Navbar crumbs for grid pages come from the route's `data.breadcrumb` via
@@ -2478,7 +2481,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected async selectAllMatching() {
     try {
       if (!this.fetchCtrl) return;
+      const scope = this.fetchCtrl.matchScope();
       const { ids, matched, capped } = await this.fetchCtrl.selectAllMatching();
+      // The search or a filter changed while the ids were being fetched. They answer a query
+      // whose rows are no longer on screen, so they are dropped instead of becoming the selection.
+      if (this.fetchCtrl.matchScope() !== scope) return;
       this.allSelectedIds.set(ids);
       this.allSelectedIdSet.set(new Set(ids));
       // The count shown and acted on is the ids actually HELD. When the server capped the
