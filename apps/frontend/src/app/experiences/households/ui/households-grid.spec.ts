@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { CellParams } from '@frontend/shared/components/datagrid/grid-defaults';
 import { HouseholdsGrid } from './households-grid';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import { PartialBulkError } from '../../../services/api/api-error';
 import { HouseholdsService } from '../services/households-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { CompaniesService } from '../../companies/services/companies-service';
@@ -298,6 +299,28 @@ describe('HouseholdsGrid', () => {
     expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['person1', 'person2']);
     expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['4081']);
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted successfully.');
+  });
+
+  it('says how many people were already deleted when deleting them fails partway, and keeps the households', async () => {
+    mockDialogSvc.choose.mockResolvedValue('delete-people');
+    mockPersonsSvc.deleteMany.mockRejectedValueOnce(new PartialBulkError(new Error('Server error.'), 1));
+
+    await component['confirmDelete']([{ id: '4081', persons_count: 2, is_placeholder: false }]);
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      '1 of the 2 people were already deleted. The rest could not be deleted, so no households were deleted.',
+    );
+    expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('does not claim anyone was deleted when the first call fails', async () => {
+    mockDialogSvc.choose.mockResolvedValue('delete-people');
+    mockPersonsSvc.deleteMany.mockRejectedValueOnce(new Error('Server error.'));
+
+    await component['confirmDelete']([{ id: '4081', persons_count: 2, is_placeholder: false }]);
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to delete people. Aborting household deletion.');
+    expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
   });
 
   it('should prevent selection of placeholder households via rowCanSelectFn', () => {

@@ -13,6 +13,7 @@ import { provideDataGridConfig } from '@frontend/shared/components/datagrid/data
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -542,8 +543,13 @@ export class HouseholdsGrid implements OnInit {
         if (personIds.length) {
           try {
             await this.personsSvc.deleteMany(personIds);
-          } catch {
-            this.alertSvc.showError('Failed to delete people. Aborting household deletion.');
+          } catch (err) {
+            // Over MAX_BULK_IDS people go in several calls, so some may already be deleted.
+            this.alertSvc.showError(
+              err instanceof PartialBulkError
+                ? `${err.completed} of the ${peopleCount} people were already deleted. The rest could not be deleted, so no households were deleted.`
+                : 'Failed to delete people. Aborting household deletion.',
+            );
             return true;
           }
         }
