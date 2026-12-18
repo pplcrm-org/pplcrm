@@ -1,17 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the shared platform client: the worker's Connect paths must never hit the network.
-const platform = vi.hoisted(() => ({ isMockMode: false }));
+// `invoicePaymentsList` stands in for the one Stripe read the instalment path makes for a new-layout
+// invoice; every test asserts how many times it was called.
+const platform = vi.hoisted(() => ({ isMockMode: false, invoicePaymentsList: vi.fn() }));
 vi.mock('../stripe-platform-client', () => ({
   get isMockMode() {
     return platform.isMockMode;
   },
-  getStripe: () => ({ applicationFees: { createRefund: vi.fn() } }),
+  getStripe: () => ({
+    applicationFees: { createRefund: vi.fn() },
+    invoicePayments: { list: platform.invoicePaymentsList },
+  }),
 }));
 
 import { BaseRepository } from '../base.repo';
 import { BillingController } from '../../modules/billing/controller';
 import { DonationsController } from '../../modules/donations/controller';
+import {
+  NEW_LAYOUT_API_VERSION,
+  OLD_LAYOUT_API_VERSION,
+  newLayoutInvoice,
+  newLayoutInvoicePayment,
+  newLayoutInvoiceWithPayments,
+  newLayoutRefundedCharge,
+  oldLayoutInvoice,
+  oldLayoutRefundedCharge,
+  stripeEventFixture,
+} from '../test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker } from './webhook-worker';
 
 const db = (BaseRepository as any)._db;
@@ -75,7 +91,7 @@ async function cleanTenant(tenantId: string): Promise<void> {
 
 const insertedEventRowIds: string[] = [];
 
-async function enqueueEvent(tenantId: string, event: Record<string, unknown>): Promise<string> {
+async function enqueueEvent(tenantId: string | null, event: Record<string, unknown>): Promise<string> {
   const row = await db
     .insertInto('webhook_events')
     .values({
@@ -94,6 +110,15 @@ async function enqueueEvent(tenantId: string, event: Record<string, unknown>): P
   return rowId;
 }
 
+const CONNECTED_ACCOUNT = 'acct_inv_1';
+const INSTALMENT_CENTS = 2500;
+
+type InvoiceLayout = 'old' | 'new';
+const BOTH_LAYOUTS: Array<{ layout: InvoiceLayout; apiVersion: string }> = [
+  { layout: 'old', apiVersion: OLD_LAYOUT_API_VERSION },
+  { layout: 'new', apiVersion: NEW_LAYOUT_API_VERSION },
+];
+
 describe('WebhookEventWorker — Connect subscription invoices (donation instalments)', () => {
   const worker = new WebhookEventWorker();
   let tenantId: string;
@@ -101,11 +126,14 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
   let personId: string;
   let subId: string;
   let invoiceId: string;
+  let paymentIntentId: string;
+  let billingSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     vi.restoreAllMocks();
     platform.isMockMode = false;
-    vi.spyOn(BillingController.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
+    platform.invoicePaymentsList.mockReset();
+    billingSpy = vi.spyOn(BillingController.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
     ({ tenantId, userId: adminId } = await seedTenantWithAdmin());
     personId = await seedPerson(tenantId, adminId);
     // recordNewPledge / recordSuccessfulDonation resolve the tenant's office campaign (kind defaults to 'office').
@@ -123,6 +151,7 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     const suffix = Math.random().toString(36).slice(2, 10);
     subId = `sub_inv_${suffix}`;
     invoiceId = `in_inv_${suffix}`;
+    paymentIntentId = `pi_inv_${suffix}`;
   });
 
   afterEach(async () => {
@@ -132,59 +161,116 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     await cleanTenant(tenantId);
   });
 
-  async function createPledge(): Promise<void> {
-    await new DonationsController().recordNewPledge(tenantId, personId, 2500, subId, 'cus_inv_1', 'ON', 'CA', adminId);
+  async function createPledge(): Promise<string> {
+    await new DonationsController().recordNewPledge(
+      tenantId,
+      personId,
+      INSTALMENT_CENTS,
+      subId,
+      'cus_inv_1',
+      'ON',
+      'CA',
+      adminId,
+    );
+    const pledge = await db
+      .selectFrom('donation_pledges')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_subscription_id', '=', subId)
+      .executeTakeFirstOrThrow();
+    return String(pledge.id);
   }
 
-  async function donationsForInvoice(): Promise<Array<{ amount: unknown }>> {
-    return db
+  async function pledgeStatus(): Promise<string> {
+    const pledge = await db
+      .selectFrom('donation_pledges')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_subscription_id', '=', subId)
+      .executeTakeFirstOrThrow();
+    return String(pledge.status);
+  }
+
+  /** Every donation the tenant holds for this invoice, reduced to the fields the instalment path writes. */
+  async function donationsForInvoice(): Promise<Array<Record<string, unknown>>> {
+    const rows: Array<Record<string, unknown>> = await db
       .selectFrom('donations')
-      .select(['amount'])
+      .select(['amount', 'person_id', 'pledge_id', 'stripe_session_id', 'stripe_payment_intent_id', 'status', 'method'])
       .where('tenant_id', '=', tenantId)
       .where('stripe_session_id', '=', invoiceId)
       .execute();
+    return rows.map((row) => ({
+      amount: Number(row['amount']),
+      personId: String(row['person_id']),
+      pledgeId: String(row['pledge_id']),
+      invoiceId: row['stripe_session_id'],
+      paymentIntentId: row['stripe_payment_intent_id'],
+      status: row['status'],
+      method: row['method'],
+    }));
   }
 
-  /** Older Stripe API shape: the subscription id is a top-level field of the invoice. */
-  function oldShapeEvent(): Record<string, unknown> {
+  async function eventRow(eventId: string): Promise<{ status: string; error: string | null }> {
+    const row = await db
+      .selectFrom('webhook_events')
+      .select(['status', 'error'])
+      .where('id', '=', eventId)
+      .executeTakeFirstOrThrow();
+    return { status: String(row.status), error: row.error == null ? null : String(row.error) };
+  }
+
+  /** The Stripe list response for this invoice's single paid payment (new layout only). */
+  function paidInvoicePaymentsList(): Record<string, unknown> {
     return {
-      id: `evt_${invoiceId}`,
-      type: 'invoice.payment_succeeded',
-      account: 'acct_inv_1',
-      data: { object: { id: invoiceId, subscription: subId, amount_paid: 2500, payment_intent: 'pi_inv_1' } },
+      object: 'list',
+      has_more: false,
+      url: '/v1/invoice_payments',
+      data: [
+        newLayoutInvoicePayment({ invoiceId, paymentIntentId, amountPaidCents: INSTALMENT_CENTS, status: 'paid' }),
+      ],
     };
   }
 
-  /** Newer Stripe API shape: the subscription id moved under `parent.subscription_details`. */
-  function newShapeEvent(): Record<string, unknown> {
-    return {
+  /** The same subscription invoice, in the layout the named API version delivers. */
+  function invoiceEvent(layout: InvoiceLayout, type: string, account: string | null = CONNECTED_ACCOUNT) {
+    const input = { invoiceId, subscriptionId: subId, amountPaidCents: INSTALMENT_CENTS };
+    return stripeEventFixture({
       id: `evt_${invoiceId}`,
-      type: 'invoice.payment_succeeded',
-      account: 'acct_inv_1',
-      data: {
-        object: {
-          id: invoiceId,
-          amount_paid: 2500,
-          parent: { type: 'subscription_details', subscription_details: { subscription: subId } },
-        },
-      },
+      type,
+      apiVersion: layout === 'old' ? OLD_LAYOUT_API_VERSION : NEW_LAYOUT_API_VERSION,
+      object: layout === 'old' ? oldLayoutInvoice({ ...input, paymentIntentId }) : newLayoutInvoice(input),
+      ...(account ? { account } : {}),
+    });
+  }
+
+  function expectedDonation(pledgeId: string, expectedPaymentIntentId: string | null): Record<string, unknown> {
+    return {
+      amount: INSTALMENT_CENTS,
+      personId,
+      pledgeId,
+      invoiceId,
+      paymentIntentId: expectedPaymentIntentId,
+      status: 'succeeded',
+      method: 'card',
     };
   }
 
-  it('control: an old-shape invoice for an existing pledge is recorded as exactly one donation', async () => {
-    await createPledge();
-    const eventId = await enqueueEvent(tenantId, oldShapeEvent());
+  it('old layout: a paid instalment invoice is recorded as exactly one donation, without asking Stripe', async () => {
+    const pledgeId = await createPledge();
+    const eventId = await enqueueEvent(tenantId, invoiceEvent('old', 'invoice.payment_succeeded'));
 
     await (worker as any).processNextEvent(eventId);
 
-    expect(await donationsForInvoice()).toHaveLength(1);
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+    expect((await eventRow(eventId)).status).toBe('processed');
+    expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
   });
 
   // KNOWN DEFECT PAY-1 (REVIEW9.md / REVIEW10.md) — an invoice that arrives before its pledge exists is marked processed and never recorded.
   // This test asserts the correct behaviour and is expected to fail until the defect is fixed.
   // When it starts "failing" because the code now passes, change it.fails to it.
   it.fails('PAY-1: an invoice that arrives before its pledge is recorded once the pledge exists', async () => {
-    const eventId = await enqueueEvent(tenantId, oldShapeEvent());
+    const eventId = await enqueueEvent(tenantId, invoiceEvent('old', 'invoice.payment_succeeded'));
     await (worker as any).processNextEvent(eventId); // no pledge yet
     await createPledge();
     // A correct fix reschedules the event (or reconciles later); replay it the way the queue would.
@@ -193,15 +279,199 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     expect(await donationsForInvoice()).toHaveLength(1);
   });
 
-  // KNOWN DEFECT PAY-2 (REVIEW9.md / REVIEW10.md) — an invoice with the subscription id only under parent.subscription_details is ignored.
-  // This test asserts the correct behaviour and is expected to fail until the defect is fixed.
-  // When it starts "failing" because the code now passes, change it.fails to it.
-  it.fails('PAY-2: a new-shape invoice (parent.subscription_details) is recorded against the pledge', async () => {
-    await createPledge();
-    const eventId = await enqueueEvent(tenantId, newShapeEvent());
+  // Regression for PAY-2 (REVIEW9.md / REVIEW10.md): the worker read `invoice.subscription` and
+  // `invoice.payment_intent`, which the new layout does not have, so a paid instalment delivered in
+  // that layout was acknowledged and never recorded.
+  it('PAY-2: a new-layout invoice records the same donation, after one lookup on the connected account', async () => {
+    const pledgeId = await createPledge();
+    platform.invoicePaymentsList.mockResolvedValue(paidInvoicePaymentsList());
+    const eventId = await enqueueEvent(tenantId, invoiceEvent('new', 'invoice.payment_succeeded'));
 
     await (worker as any).processNextEvent(eventId);
 
-    expect(await donationsForInvoice()).toHaveLength(1);
+    // Field for field the row the old layout produces: amount, donor, pledge, invoice id, payment intent.
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+    expect((await eventRow(eventId)).status).toBe('processed');
+    expect(platform.invoicePaymentsList).toHaveBeenCalledTimes(1);
+    expect(platform.invoicePaymentsList).toHaveBeenCalledWith(
+      { invoice: invoiceId, limit: 10 },
+      { stripeAccount: CONNECTED_ACCOUNT },
+    );
+  });
+
+  it('PAY-2: a new-layout invoice that already lists its payments is recorded without asking Stripe', async () => {
+    const pledgeId = await createPledge();
+    const invoice = newLayoutInvoiceWithPayments(
+      { invoiceId, subscriptionId: subId, amountPaidCents: INSTALMENT_CENTS },
+      [newLayoutInvoicePayment({ invoiceId, paymentIntentId, amountPaidCents: INSTALMENT_CENTS, status: 'paid' })],
+    );
+    const eventId = await enqueueEvent(
+      tenantId,
+      stripeEventFixture({
+        id: `evt_${invoiceId}`,
+        type: 'invoice.payment_succeeded',
+        apiVersion: NEW_LAYOUT_API_VERSION,
+        account: CONNECTED_ACCOUNT,
+        object: invoice,
+      }),
+    );
+
+    await (worker as any).processNextEvent(eventId);
+
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+    expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
+  });
+
+  for (const { layout, apiVersion } of BOTH_LAYOUTS) {
+    it(`${layout} layout (${apiVersion}): the same invoice delivered twice is recorded once`, async () => {
+      const pledgeId = await createPledge();
+      platform.invoicePaymentsList.mockResolvedValue(paidInvoicePaymentsList());
+      const firstDelivery = await enqueueEvent(tenantId, invoiceEvent(layout, 'invoice.payment_succeeded'));
+      const secondDelivery = await enqueueEvent(tenantId, invoiceEvent(layout, 'invoice.payment_succeeded'));
+
+      await (worker as any).processNextEvent(firstDelivery);
+      await (worker as any).processNextEvent(secondDelivery);
+
+      expect((await eventRow(secondDelivery)).status).toBe('processed');
+      expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+      // The second delivery stops at the already-recorded check, before any Stripe call.
+      expect(platform.invoicePaymentsList).toHaveBeenCalledTimes(layout === 'new' ? 1 : 0);
+    });
+
+    it(`${layout} layout (${apiVersion}): a failed instalment marks the pledge past due`, async () => {
+      await createPledge();
+      expect(await pledgeStatus()).toBe('active');
+      const eventId = await enqueueEvent(tenantId, invoiceEvent(layout, 'invoice.payment_failed'));
+
+      await (worker as any).processNextEvent(eventId);
+
+      expect(await pledgeStatus()).toBe('past_due');
+      expect((await eventRow(eventId)).status).toBe('processed');
+      expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
+    });
+
+    it(`${layout} layout (${apiVersion}): a platform invoice.payment_failed still reaches the BillingController`, async () => {
+      const eventId = await enqueueEvent(null, invoiceEvent(layout, 'invoice.payment_failed', null));
+
+      await (worker as any).processNextEvent(eventId);
+
+      expect(billingSpy).toHaveBeenCalledTimes(1);
+      expect((await eventRow(eventId)).status).toBe('processed');
+    });
+  }
+
+  it('PAY-2: a failed lookup records nothing and retries; the retry records the donation once', async () => {
+    const pledgeId = await createPledge();
+    platform.invoicePaymentsList.mockRejectedValueOnce(new Error('stripe is unreachable'));
+    const eventId = await enqueueEvent(tenantId, invoiceEvent('new', 'invoice.payment_succeeded'));
+
+    await (worker as any).processNextEvent(eventId);
+
+    expect(await eventRow(eventId)).toEqual({ status: 'pending', error: 'stripe is unreachable' });
+    expect(await donationsForInvoice()).toEqual([]);
+
+    // The worker reschedules with a backoff; bring the row due again the way the clock would.
+    await db
+      .updateTable('webhook_events')
+      .set({ run_at: new Date(Date.now() - 60_000) })
+      .where('id', '=', eventId)
+      .execute();
+    platform.invoicePaymentsList.mockResolvedValue(paidInvoicePaymentsList());
+    await (worker as any).processNextEvent(eventId);
+
+    expect((await eventRow(eventId)).status).toBe('processed');
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+    expect(platform.invoicePaymentsList).toHaveBeenCalledTimes(2);
+  });
+
+  it('PAY-2: in mock mode a new-layout invoice is recorded without a payment intent and without Stripe', async () => {
+    const pledgeId = await createPledge();
+    platform.isMockMode = true;
+    const eventId = await enqueueEvent(tenantId, invoiceEvent('new', 'invoice.payment_succeeded'));
+
+    await (worker as any).processNextEvent(eventId);
+
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, null)]);
+    expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
+  });
+
+  it('PAY-2: a new-layout invoice for a subscription that is not a pledge makes no Stripe call', async () => {
+    // A tenant's own plan invoice (platform account, no `account`) matches no donation pledge.
+    const eventId = await enqueueEvent(null, invoiceEvent('new', 'invoice.payment_succeeded', null));
+
+    await (worker as any).processNextEvent(eventId);
+
+    expect((await eventRow(eventId)).status).toBe('processed');
+    expect(await donationsForInvoice()).toEqual([]);
+    expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
+  });
+
+  it('new layout: a full refund reverses the instalment by the payment intent the lookup stored', async () => {
+    const pledgeId = await createPledge();
+    platform.invoicePaymentsList.mockResolvedValue(paidInvoicePaymentsList());
+    const paidEvent = await enqueueEvent(tenantId, invoiceEvent('new', 'invoice.payment_succeeded'));
+    await (worker as any).processNextEvent(paidEvent);
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, paymentIntentId)]);
+
+    // A new-layout charge has no `invoice` field; the payment intent is the only link to the gift.
+    const refundEvent = await enqueueEvent(
+      tenantId,
+      stripeEventFixture({
+        id: `evt_refund_${invoiceId}`,
+        type: 'charge.refunded',
+        apiVersion: NEW_LAYOUT_API_VERSION,
+        account: CONNECTED_ACCOUNT,
+        object: newLayoutRefundedCharge({ chargeId: 'ch_inv_new', amountCents: INSTALMENT_CENTS, paymentIntentId }),
+      }),
+    );
+    await (worker as any).processNextEvent(refundEvent);
+
+    expect((await eventRow(refundEvent)).status).toBe('processed');
+    expect(await donationsForInvoice()).toEqual([
+      { ...expectedDonation(pledgeId, paymentIntentId), status: 'refunded' },
+    ]);
+  });
+
+  it('old layout: a full refund still reverses an instalment by the invoice id on the charge', async () => {
+    const pledgeId = await createPledge();
+    // An instalment stored without a payment intent can only be found through the invoice id.
+    const paidEvent = await enqueueEvent(
+      tenantId,
+      stripeEventFixture({
+        id: `evt_${invoiceId}`,
+        type: 'invoice.payment_succeeded',
+        apiVersion: OLD_LAYOUT_API_VERSION,
+        account: CONNECTED_ACCOUNT,
+        object: oldLayoutInvoice({
+          invoiceId,
+          subscriptionId: subId,
+          amountPaidCents: INSTALMENT_CENTS,
+          paymentIntentId: null,
+        }),
+      }),
+    );
+    await (worker as any).processNextEvent(paidEvent);
+    expect(await donationsForInvoice()).toEqual([expectedDonation(pledgeId, null)]);
+
+    const refundEvent = await enqueueEvent(
+      tenantId,
+      stripeEventFixture({
+        id: `evt_refund_${invoiceId}`,
+        type: 'charge.refunded',
+        apiVersion: OLD_LAYOUT_API_VERSION,
+        account: CONNECTED_ACCOUNT,
+        object: oldLayoutRefundedCharge({
+          chargeId: 'ch_inv_old',
+          amountCents: INSTALMENT_CENTS,
+          paymentIntentId: null,
+          invoiceId,
+        }),
+      }),
+    );
+    await (worker as any).processNextEvent(refundEvent);
+
+    expect((await eventRow(refundEvent)).status).toBe('processed');
+    expect(await donationsForInvoice()).toEqual([{ ...expectedDonation(pledgeId, null), status: 'refunded' }]);
+    expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
   });
 });

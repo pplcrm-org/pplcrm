@@ -10,6 +10,12 @@ import { updateCachedAccountStatus } from '../../modules/donations/stripe-connec
 import { sql } from 'kysely';
 import { getStripe, isMockMode } from '../stripe-platform-client';
 import { isStaleStripeSubscriptionEvent } from './stripe-event-order';
+import {
+  chargeInvoiceId,
+  fetchInvoicePaymentIntentId,
+  invoiceSubscriptionId,
+  readInvoicePaymentIntent,
+} from './stripe-invoice-shape';
 import { logger } from '../../logger';
 
 // A 'processing' webhook event whose lock is older than this is treated as abandoned (its worker
@@ -374,7 +380,11 @@ export class WebhookEventWorker {
             eventType === 'checkout.session.completed' &&
             stripeObj?.metadata?.personId &&
             stripeObj?.metadata?.isRecurring === 'true';
-          const isInvoicePaid = eventType === 'invoice.payment_succeeded' && stripeObj?.subscription;
+          // The subscription id sits in a different place on an invoice depending on the API version
+          // of the webhook endpoint that delivered it — see stripe-invoice-shape.ts. Null for any
+          // event whose object is not a subscription invoice.
+          const invoiceSubscription = invoiceSubscriptionId(stripeObj);
+          const isInvoicePaid = eventType === 'invoice.payment_succeeded' && invoiceSubscription !== null;
           // `customer.subscription.updated/deleted` and `invoice.payment_failed` are emitted for BOTH a
           // donation pledge (on the connected account) AND a tenant's own billing subscription (on the
           // platform account). Only the connected-account variant belongs to the donation branches below.
@@ -383,7 +393,8 @@ export class WebhookEventWorker {
           // downgrades the tenant (the billing handlers become unreachable via webhook).
           const isSubscriptionUpdated = isConnectEvent && eventType === 'customer.subscription.updated';
           const isSubscriptionDeleted = isConnectEvent && eventType === 'customer.subscription.deleted';
-          const isInvoiceFailed = isConnectEvent && eventType === 'invoice.payment_failed' && stripeObj?.subscription;
+          const isInvoiceFailed =
+            isConnectEvent && eventType === 'invoice.payment_failed' && invoiceSubscription !== null;
           const isChargeRefunded = eventType === 'charge.refunded';
           const isDisputeCreated = eventType === 'charge.dispute.created';
           const isDisputeClosed = eventType === 'charge.dispute.closed';
@@ -470,7 +481,7 @@ export class WebhookEventWorker {
           } else if (isInvoicePaid) {
             // A subscription invoice was paid — record it as a donation installment.
             const donationsController = new DonationsController();
-            const subscriptionId = String(stripeObj.subscription);
+            const subscriptionId = invoiceSubscription;
             const invoiceId = String(stripeObj.id);
             const amountPaidCents = Number(stripeObj.amount_paid || 0);
 
@@ -499,7 +510,19 @@ export class WebhookEventWorker {
 
               if (!alreadyRecorded) {
                 const createdBy = await resolveUserId(String(pledge.tenant_id), null);
-                const invoicePaymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
+                // An old-layout invoice names its payment intent. A new-layout one does not, so ask
+                // Stripe once, on the connected account that owns the invoice. This sits after the
+                // already-recorded check, so a redelivered event makes no Stripe call, and a failed
+                // lookup throws before anything is written so the event retries: a gift stored
+                // without its payment intent could not be matched by a later new-layout refund.
+                // Mock mode has no Stripe to ask, so there it records the gift without one.
+                const paymentIntentRead = readInvoicePaymentIntent(stripeObj);
+                let invoicePaymentIntentId: string | null = null;
+                if (paymentIntentRead.source === 'in-payload') {
+                  invoicePaymentIntentId = paymentIntentRead.paymentIntentId;
+                } else if (isConnectEvent && !isMockMode) {
+                  invoicePaymentIntentId = await fetchInvoicePaymentIntentId(invoiceId, String(payload.account));
+                }
                 await donationsController.recordSuccessfulDonation(
                   String(pledge.tenant_id),
                   String(pledge.person_id),
@@ -575,7 +598,7 @@ export class WebhookEventWorker {
               .execute();
             await this.enqueuePledgeCancelledNotifications(transitioned);
           } else if (isInvoiceFailed) {
-            const subscriptionId = String(stripeObj.subscription);
+            const subscriptionId = invoiceSubscription;
             // NOTE: unscoped by design — same globally-unique stripe_subscription_id key as the
             // status-sync branch above.
             // eslint-disable-next-line local/no-unscoped-db-query
@@ -596,7 +619,9 @@ export class WebhookEventWorker {
               const userId = await resolveUserId(tenantId, null);
               await donationsController.reverseDonation(tenantId, userId, {
                 paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
-                invoiceId: stripeObj.invoice ? String(stripeObj.invoice) : null,
+                // Old-layout charges only; a new-layout charge carries no invoice id and is
+                // matched on its payment intent alone (stripe-invoice-shape.ts).
+                invoiceId: chargeInvoiceId(stripeObj),
                 status: 'refunded',
               });
 
