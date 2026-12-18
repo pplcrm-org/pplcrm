@@ -11,8 +11,6 @@ function baseArgs() {
     tags: [] as string[],
     filterModel: {},
     sortState: [] as Array<{ id: string; desc?: boolean }>,
-    sortCol: null as string | null,
-    sortDir: null as 'asc' | 'desc' | null,
   };
 }
 
@@ -30,26 +28,7 @@ describe('DataGridDataService', () => {
       ]);
     });
 
-    it('prefers a non-empty sortState over the sortCol/sortDir pair', () => {
-      const options = service.buildGetAllOptions({
-        ...baseArgs(),
-        sortState: [{ id: 'name', desc: false }],
-        sortCol: 'city',
-        sortDir: 'desc',
-      });
-
-      expect(options.sortModel).toEqual([{ colId: 'name', sort: 'asc' }]);
-    });
-
-    it('falls back to sortCol/sortDir when sortState is empty', () => {
-      const options = service.buildGetAllOptions({ ...baseArgs(), sortCol: 'city', sortDir: 'desc' });
-
-      expect(options.sortModel).toEqual([{ colId: 'city', sort: 'desc' }]);
-    });
-
-    it('produces an empty sort model when only half the sortCol/sortDir pair is set', () => {
-      expect(service.buildGetAllOptions({ ...baseArgs(), sortCol: 'city' }).sortModel).toEqual([]);
-      expect(service.buildGetAllOptions({ ...baseArgs(), sortDir: 'asc' }).sortModel).toEqual([]);
+    it('produces an empty sort model when nothing is sorted', () => {
       expect(service.buildGetAllOptions(baseArgs()).sortModel).toEqual([]);
     });
   });

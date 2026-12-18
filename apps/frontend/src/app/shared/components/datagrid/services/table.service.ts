@@ -19,8 +19,6 @@ export class DataGridTableService {
     start: number,
     end: number,
     rowSelection: Record<string, boolean>,
-    sortCol: string | null,
-    sortDir: 'asc' | 'desc' | null,
   ) {
     const data = rows.slice(start, end);
     if (!table) return;
@@ -30,18 +28,11 @@ export class DataGridTableService {
       state: {
         ...prev.state,
         rowSelection,
-        sorting: sortCol && sortDir ? [{ id: sortCol, desc: sortDir === 'desc' }] : [],
       },
     }));
   }
 
-  setTableData(
-    table: Table<GridRow> | undefined,
-    rows: GridRow[],
-    rowSelection: Record<string, boolean>,
-    sortCol: string | null,
-    sortDir: 'asc' | 'desc' | null,
-  ) {
+  setTableData(table: Table<GridRow> | undefined, rows: GridRow[], rowSelection: Record<string, boolean>) {
     if (!table) return;
     table.setOptions((prev) => ({
       ...prev,
@@ -49,7 +40,6 @@ export class DataGridTableService {
       state: {
         ...prev.state,
         rowSelection,
-        sorting: sortCol && sortDir ? [{ id: sortCol, desc: sortDir === 'desc' }] : [],
       },
     }));
   }

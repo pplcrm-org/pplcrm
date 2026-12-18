@@ -652,9 +652,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected selectionStickyWidth = this.store?.selectionStickyWidth ?? signal(48);
   protected showFilterPanel = signal(false);
   protected showFilters = signal(false);
-  public sortCol = signal<string | null>(null);
-  public sortDir = signal<'asc' | 'desc' | null>(null);
-  protected sorting = signal<SortingState>([]);
+  /** The one sort signal, owned by the store (see `GridStoreService.sorting`). */
+  protected sorting = this.store?.sorting ?? signal<SortingState>([]);
   protected suppressHeaderDrag = false;
   public totalCountAll = signal(0);
   // viewport handled by controller
@@ -1022,19 +1021,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this._lastPageSize = size;
       void this.loadPage(0);
     });
-    // Keep table data + selection + sorting synced when rows or sort change
+    // Keep table data + selection synced when rows change (the store syncs the sort)
     effect(() => {
-      const rows = this.rows();
-      // touch sort signals so effect re-runs when they change
-      this.sortCol();
-      this.sortDir();
-      this.tableSvc.setTableData(
-        this.tsTable,
-        rows,
-        this.buildRowSelectionForCurrentData(),
-        this.sortCol(),
-        this.sortDir(),
-      );
+      this.tableSvc.setTableData(this.tsTable, this.rows(), this.buildRowSelectionForCurrentData());
     });
 
     // The four effects below react to inputs that change WHICH rows match. Each loads the first
@@ -1217,13 +1206,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
         },
         onStateChange: () => this.syncSignalsFromTable(),
         onSortingChange: (updater: Updater<SortingState>) => {
-          const next = typeof updater === 'function' ? updater(this.tsTable?.getState().sorting ?? []) : updater;
-          this.sorting.set(next);
-          const first = next?.[0];
-          this.sortCol.set(first?.id ?? null);
-          this.sortDir.set(first?.desc ? 'desc' : first ? 'asc' : null);
+          // Every sort action arrives here: header click, shift-click, column menu. Writing the
+          // signal also saves the sort and updates the table and the header arrows.
+          this.sorting.update((current) => (typeof updater === 'function' ? updater(current) : updater));
           void this.loadPage(0);
-          this.store.requestPersist();
         },
         onRowSelectionChange: (updater: Updater<Record<string, boolean>>) => {
           const current = this.tsTable?.getState().rowSelection ?? {};
@@ -1312,10 +1298,17 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public ariaSortHeader(h: Header<GridRow, unknown>): 'ascending' | 'descending' | 'none' {
-    const s = typeof h?.column?.getIsSorted === 'function' ? h.column.getIsSorted() : undefined;
+    const s = this.sortDirectionOf(h);
     if (s === 'asc') return 'ascending';
     if (s === 'desc') return 'descending';
     return 'none';
+  }
+
+  /** How this column is sorted now, read from the sort signal so the header follows every change. */
+  private sortDirectionOf(h: Header<GridRow, unknown>): 'asc' | 'desc' | null {
+    const entry = this.sorting().find((s) => s.id === h.column.id);
+    if (!entry) return null;
+    return entry.desc ? 'desc' : 'asc';
   }
 
   // Auto-size column based on header and currently visible cells
@@ -1420,17 +1413,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public clearSort(h: Header<GridRow, unknown>) {
-    if (typeof h?.column?.clearSorting === 'function') {
-      h.column.clearSorting();
-      return;
-    }
-    // Fallback: remove from sorting state
-    const id = this.getFieldFromHeader(h);
-    if (!id) return;
-    const next = this.sorting().filter((s) => s.id !== id);
-    this.sorting.set(next);
-    this.tsTable?.setOptions((prev) => ({ ...prev, state: { ...prev.state, sorting: next } }));
-    void this.loadPage(0);
+    h.column.clearSorting();
   }
 
   protected closePanel() {
@@ -2614,23 +2597,21 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Header menu actions
   public sortAsc(h: Header<GridRow, unknown>) {
-    const isSorted = typeof h?.column?.getIsSorted === 'function' ? h.column.getIsSorted() : undefined;
-    if (isSorted !== 'asc') {
+    if (this.sortDirectionOf(h) !== 'asc') {
       const fn = h?.column?.toggleSorting;
       if (typeof fn === 'function') fn.call(h.column, false, false);
     }
   }
 
   public sortDesc(h: Header<GridRow, unknown>) {
-    const isSorted = typeof h?.column?.getIsSorted === 'function' ? h.column.getIsSorted() : undefined;
-    if (isSorted !== 'desc') {
+    if (this.sortDirectionOf(h) !== 'desc') {
       const fn = h?.column?.toggleSorting;
       if (typeof fn === 'function') fn.call(h.column, true, false);
     }
   }
 
   public sortIndicatorForHeader(h: Header<GridRow, unknown>): PcIconNameType {
-    const s = typeof h?.column?.getIsSorted === 'function' ? h.column.getIsSorted() : undefined;
+    const s = this.sortDirectionOf(h);
     if (s === 'asc') return 'chevron-up';
     if (s === 'desc') return 'chevron-down';
     return 'none';
@@ -2829,8 +2810,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       issues: this.selectedIssues(),
       filterModel: this.buildFilterModel(),
       sortState: this.sorting(),
-      sortCol: this.sortCol(),
-      sortDir: this.sortDir(),
       includeArchived: this.archiveMode(),
       advancedFilterModel: this.externalAdvancedFilterModel() || this.advFilter.buildModel(),
       listId: this.activeListId(),
@@ -2879,7 +2858,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   private syncSignalsFromTable() {
     const st = this.tsTable?.getState();
-    if (st?.sorting) this.sorting.set(st.sorting);
     if (st?.columnVisibility) this.colVisibility.set(st.columnVisibility);
     // Notify pin-state change so controller effect recomputes offsets
     this.pctrl?.notifyPinStateChanged();
@@ -2919,15 +2897,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // Update table data with current visible window
   public updateTableWindow(start: number, end: number) {
-    this.tableSvc.updateTableWindow(
-      this.tsTable,
-      this.rows(),
-      start,
-      end,
-      this.buildRowSelectionForCurrentData(),
-      this.sortCol(),
-      this.sortDir(),
-    );
+    this.tableSvc.updateTableWindow(this.tsTable, this.rows(), start, end, this.buildRowSelectionForCurrentData());
   }
 
   private view(id?: string) {

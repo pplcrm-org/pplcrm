@@ -1,3 +1,5 @@
+import type { SortingState } from '@tanstack/table-core';
+
 export type SortDir = 'asc' | 'desc' | 'none';
 
 /** Row shape served by the grid APIs: a dynamic record keyed by column field. */
@@ -22,7 +24,7 @@ export interface GridSnapshot {
   rows: GridRow[];
   selectedIdSet: Set<string>;
   filterValues: Record<string, unknown>;
-  sorting: unknown[];
+  sorting: SortingState;
   pageIndex: number;
   pageSize: number;
   editMeta?: {
@@ -40,7 +42,7 @@ export interface GridHost {
     rows: { (): GridRow[]; set: (rows: GridRow[]) => void };
     selectedIdSet: { (): Set<string>; set: (ids: Set<string>) => void };
     filterValues: { (): Record<string, unknown>; set: (v: Record<string, unknown>) => void };
-    sorting: { (): unknown[]; set: (v: unknown[]) => void };
+    sorting: { (): SortingState; set: (v: SortingState) => void };
     pageIndex: { (): number; set: (v: number) => void };
     pageSize: { (): number; set: (v: number) => void };
   };

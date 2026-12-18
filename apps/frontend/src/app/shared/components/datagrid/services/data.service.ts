@@ -24,8 +24,6 @@ export class DataGridDataService {
     issues?: string[];
     filterModel: Record<string, unknown>;
     sortState: Array<{ id: string; desc?: boolean }>;
-    sortCol: string | null;
-    sortDir: 'asc' | 'desc' | null;
     includeArchived?: boolean;
     advancedFilterModel?: NonNullable<getAllOptionsType>['advancedFilterModel'];
     listId?: string | null;
@@ -38,8 +36,6 @@ export class DataGridDataService {
       issues,
       filterModel,
       sortState,
-      sortCol,
-      sortDir,
       includeArchived,
       advancedFilterModel,
       listId,
@@ -54,12 +50,7 @@ export class DataGridDataService {
       includeArchived,
       advancedFilterModel,
       listId: listId ?? undefined,
-      sortModel:
-        sortState && sortState.length
-          ? sortState.map((s) => ({ colId: s.id, sort: s.desc ? 'desc' : 'asc' }))
-          : sortCol && sortDir
-            ? [{ colId: sortCol, sort: sortDir }]
-            : [],
+      sortModel: sortState.map((s) => ({ colId: s.id, sort: s.desc ? 'desc' : 'asc' })),
     } satisfies Partial<getAllOptionsType>;
   }
 }

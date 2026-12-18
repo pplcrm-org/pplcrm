@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, signal, untracked, linkedSignal } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { MAX_PAGE_SIZE } from '../../../../../../../../libs/common/src';
-import type { Table } from '@tanstack/table-core';
+import type { SortingState, Table } from '@tanstack/table-core';
 import type { GridHost, GridRow, GridSnapshot } from '../types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -12,7 +12,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export class GridStoreService {
   public grid?: GridHost;
   readonly rows = signal<GridRow[]>([]);
-  readonly sorting = signal<unknown[]>([]);
+  /**
+   * The grid's sort, and the only place it is held. Header clicks, the column menu, the saved
+   * state and undo all write it; requests, the header arrows and the saved state all read it. The
+   * table is given a copy (the effect below) because it works out what the next click on a header
+   * does. Never take the sort from the table's state: a second owner is how a restored sort came
+   * to override every later click.
+   */
+  readonly sorting = signal<SortingState>([]);
   readonly colVisibility = signal<Record<string, boolean>>({});
   readonly colWidths = signal<Record<string, number>>({});
   readonly filterValues = signal<Record<string, unknown>>({});
@@ -132,7 +139,7 @@ export class GridStoreService {
 
     effect(() => {
       const key = this._persistKey();
-      this.sorting();
+      const sorting = this.sorting();
       this.colVisibility();
       this.filterValues();
       this.selectionStickyWidth();
@@ -143,14 +150,13 @@ export class GridStoreService {
       try {
         const state = this._table?.getState();
         const st = {
-          sorting: state?.sorting as unknown[] | undefined,
           columnVisibility: state?.columnVisibility,
           columnPinning: state?.columnPinning,
           columnSizing: state?.columnSizing,
           columnOrder: state?.columnOrder,
         };
         const data = {
-          sorting: st.sorting || this.sorting(),
+          sorting,
           visibility: st.columnVisibility || this.colVisibility(),
           pinning: st.columnPinning || { left: [], right: [] },
           sizing: st.columnSizing || this.colWidths(),
@@ -186,7 +192,7 @@ export class GridStoreService {
         try {
           this._table.setOptions((prev) => ({
             ...prev,
-            state: { ...prev.state, sorting: s as unknown as typeof prev.state.sorting },
+            state: { ...prev.state, sorting: s },
           }));
         } catch {}
       }
@@ -294,7 +300,11 @@ export class GridStoreService {
         return Object.fromEntries(Object.entries(obj).filter(([id]) => keepId(id)));
       };
       const sorting = Array.isArray(data.sorting)
-        ? data.sorting.filter((entry) => isRecord(entry) && keepId(entry['id']))
+        ? data.sorting.flatMap((entry) => {
+            if (!isRecord(entry)) return [];
+            const id = entry['id'];
+            return typeof id === 'string' && keepId(id) ? [{ id, desc: entry['desc'] === true }] : [];
+          })
         : undefined;
       const visibility = dropUnknownKeys(data.visibility);
       const filters = dropUnknownKeys(data.filters);
@@ -317,7 +327,6 @@ export class GridStoreService {
             ...prev,
             state: {
               ...prev.state,
-              sorting: (sorting as unknown as typeof prev.state.sorting) || prev.state?.sorting,
               columnVisibility: visibility || prev.state?.columnVisibility,
               columnPinning: data.pinning || prev.state?.columnPinning,
               columnSizing: sizing || prev.state?.columnSizing,
