@@ -9,6 +9,7 @@ import {
   ConfirmMockDonationObj,
   ConfirmMockPledgeObj,
   RecordDonationObj,
+  donationAmountCentsSchema,
   stripeConnectCountrySchema,
 } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
 import { planFeatureGate } from '../billing/plan-gate';
@@ -74,7 +75,7 @@ export const DonationsRouter = router({
     .input(
       z.object({
         personId: z.string(),
-        amountCents: z.number(),
+        amountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
           state: z.string().optional(),
@@ -94,7 +95,7 @@ export const DonationsRouter = router({
     .input(
       z.object({
         personId: z.string(),
-        amountCents: z.number(),
+        amountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
           state: z.string().optional(),
@@ -133,7 +134,7 @@ export const DonationsRouter = router({
     .input(
       z.object({
         personId: z.string(),
-        monthlyAmountCents: z.number(),
+        monthlyAmountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
           state: z.string().optional(),

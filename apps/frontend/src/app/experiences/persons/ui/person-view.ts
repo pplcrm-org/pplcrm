@@ -34,6 +34,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Tags } from '@experiences/tags/ui/tags';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { dollarsToCents } from '@frontend/shared/dollars-to-cents';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 @Component({
@@ -476,7 +477,7 @@ export class PersonView {
           const amt = Number(params['amount'] || 0);
           await this.donationsSvc.confirmMockDonation({
             personId: id,
-            amountCents: amt * 100,
+            amountCents: dollarsToCents(amt),
             sessionId: params['session_id'],
             province: params['province'] || '',
             country: params['country'] || '',
@@ -557,8 +558,8 @@ export class PersonView {
   }
 
   protected async submitDonation() {
-    const amt = this.donationAmount();
-    if (amt === null || amt <= 0) {
+    const amountCents = dollarsToCents(this.donationAmount() ?? 0);
+    if (amountCents <= 0) {
       this.alertSvc.showError('Please specify a valid donation amount.');
       return;
     }
@@ -584,7 +585,7 @@ export class PersonView {
     try {
       const eligibility = await this.donationsSvc.checkEligibility({
         personId: this.id(),
-        amountCents: amt * 100,
+        amountCents,
         address,
       });
 
@@ -600,7 +601,7 @@ export class PersonView {
       // Redirect
       const session = await this.donationsSvc.createCheckout({
         personId: this.id(),
-        amountCents: amt * 100,
+        amountCents,
         address,
       });
 

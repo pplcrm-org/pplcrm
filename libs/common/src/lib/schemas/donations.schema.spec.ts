@@ -4,6 +4,7 @@ import {
   ConfirmMockPledgeObj,
   MAX_MOCK_PAYMENT_AMOUNT_CENTS,
   countryDisplayName,
+  donationAmountCentsSchema,
 } from './donations.schema';
 
 describe('countryDisplayName', () => {
@@ -82,5 +83,15 @@ describe('MAX_MOCK_PAYMENT_AMOUNT_CENTS', () => {
   it('fits the 32-bit integer columns the amounts are stored in', () => {
     const POSTGRES_INTEGER_MAX = 2_147_483_647;
     expect(MAX_MOCK_PAYMENT_AMOUNT_CENTS).toBeLessThanOrEqual(POSTGRES_INTEGER_MAX);
+  });
+});
+
+describe('donationAmountCentsSchema', () => {
+  it.each([1, 1999, MAX_MOCK_PAYMENT_AMOUNT_CENTS + 1])('accepts %s', (cents) => {
+    expect(donationAmountCentsSchema.safeParse(cents).success).toBe(true);
+  });
+
+  it.each([0, -1, 19.99, 19.99 * 100, Number.NaN, Infinity, '1999'])('rejects %s', (cents) => {
+    expect(donationAmountCentsSchema.safeParse(cents).success).toBe(false);
   });
 });

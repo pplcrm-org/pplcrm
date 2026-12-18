@@ -54,6 +54,15 @@ export const RecordDonationObj = z.object({
 export type RecordDonationType = z.infer<typeof RecordDonationObj>;
 
 /**
+ * A card gift in cents: whole and above zero. Stripe takes `unit_amount` as whole cents. No
+ * maximum, because whether real gifts get one is an open product decision.
+ */
+export const donationAmountCentsSchema = z
+  .number()
+  .int('Enter the amount in whole cents')
+  .positive('Enter an amount above zero');
+
+/**
  * Largest amount, in cents, the mock-payment confirmations accept. A mock confirmation stands in
  * for a Stripe card charge, and Stripe refuses a charge above eight digits of the smallest
  * currency unit (999,999.99), so nothing larger could have come from a real checkout. It also
@@ -66,11 +75,10 @@ export type RecordDonationType = z.infer<typeof RecordDonationObj>;
 export const MAX_MOCK_PAYMENT_AMOUNT_CENTS = 99_999_999;
 
 /** Whole cents, above zero, at most `MAX_MOCK_PAYMENT_AMOUNT_CENTS`. */
-export const mockPaymentAmountCentsSchema = z
-  .number()
-  .int('Enter the amount in whole cents')
-  .positive('Enter an amount above zero')
-  .max(MAX_MOCK_PAYMENT_AMOUNT_CENTS, 'Enter a smaller amount. This is above the largest card payment allowed');
+export const mockPaymentAmountCentsSchema = donationAmountCentsSchema.max(
+  MAX_MOCK_PAYMENT_AMOUNT_CENTS,
+  'Enter a smaller amount. This is above the largest card payment allowed',
+);
 
 /**
  * Input of `donations.confirmMockDonation`: records a "card" gift with no Stripe charge behind it.

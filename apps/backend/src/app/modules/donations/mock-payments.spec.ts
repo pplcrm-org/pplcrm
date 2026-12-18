@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MAX_MOCK_PAYMENT_AMOUNT_CENTS } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
 import { env } from '../../../env';
@@ -372,5 +372,45 @@ describe('mock-payment confirmations (PAY-12)', () => {
         expect(await writtenRows(seed.tenantId)).toEqual(NOTHING_WRITTEN);
       },
     );
+  });
+
+  /**
+   * CRM-2: the procedures the person page calls took any number, so `19.99 * 100`
+   * (1998.9999999999998) went on to Stripe. The controller methods are replaced, so these check
+   * the input rule only and contact nothing.
+   */
+  describe('the real checkout procedures take whole cents above zero (CRM-2)', () => {
+    const address = { country: 'CA', state: 'ON' };
+    const PROCEDURES = [
+      ['checkEligibility', 'checkEligibility', 'amountCents'],
+      ['createCheckout', 'createCheckoutSession', 'amountCents'],
+      ['createRecurringCheckout', 'createRecurringCheckoutSession', 'monthlyAmountCents'],
+    ] as const;
+
+    const call = (name: (typeof PROCEDURES)[number][0], cents: number): Promise<unknown> => {
+      const common = { personId: seed.personId, address };
+      if (name === 'createRecurringCheckout') {
+        return caller().createRecurringCheckout({ ...common, monthlyAmountCents: cents });
+      }
+      return caller()[name]({ ...common, amountCents: cents });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    describe.each(PROCEDURES)('%s', (name, method, field) => {
+      it.each([0, -500, 19.99, 19.99 * 100])(`refuses ${field} %s with BAD_REQUEST`, async (cents) => {
+        const spy = vi.spyOn(DonationsController.prototype, method).mockResolvedValue({ eligible: true } as any);
+        await expect(call(name, cents)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+        expect(spy).not.toHaveBeenCalled();
+      });
+
+      it.each([1, 1999, MAX_MOCK_PAYMENT_AMOUNT_CENTS + 1])(`accepts ${field} %s`, async (cents) => {
+        const spy = vi.spyOn(DonationsController.prototype, method).mockResolvedValue({ eligible: true } as any);
+        await call(name, cents);
+        expect(spy.mock.calls[0]?.[2]).toBe(cents);
+      });
+    });
   });
 });

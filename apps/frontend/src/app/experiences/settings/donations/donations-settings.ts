@@ -21,6 +21,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DonationReceiptsService } from '../../../services/api/donation-receipts-service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { TokenService } from '../../../services/api/token-service';
+import { dollarsToCents } from '../../../shared/dollars-to-cents';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FilesService } from '../../files/services/files.service';
@@ -478,7 +479,7 @@ export class DonationsSettingsComponent implements OnInit {
         name,
         start_date: start,
         end_date: endDate,
-        limit_amount: limit * 100,
+        limit_amount: dollarsToCents(limit),
       });
       this.alerts.showSuccess(`Donation period "${name}" created`);
       this.newPeriodName.set('');

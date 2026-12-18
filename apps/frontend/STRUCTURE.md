@@ -590,6 +590,7 @@ apps/
           services/
             currency.service.ts
             date-format.service.ts
+          dollars-to-cents.ts
           help-doors.ts
           platform-keys.ts
           public-page-meta.ts

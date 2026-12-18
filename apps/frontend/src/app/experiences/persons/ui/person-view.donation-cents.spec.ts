@@ -62,6 +62,7 @@ describe('PersonView donation amount to cents', () => {
             getById: vi.fn().mockResolvedValue({ id: 'p1', first_name: 'John', last_name: 'Doe', household_id: 'h1' }),
             getTags: vi.fn().mockResolvedValue([]),
             getActivity: vi.fn().mockResolvedValue({ emails: [], newsletters: [] }),
+            getPeopleInHousehold: vi.fn().mockResolvedValue([]),
           },
         },
         {
@@ -134,9 +135,8 @@ describe('PersonView donation amount to cents', () => {
   });
 
   for (const [typed, cents] of FLOAT_TRAP_AMOUNTS) {
-    // KNOWN DEFECT CRM-2 (REVIEW8.md / REVIEW10.md) — person-view.ts sends `amount * 100` without rounding, so amounts like 19.99 become 1998.9999999999998 cents.
-    // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-    it.fails(`sends $${typed} as ${cents} whole cents to the eligibility check and to checkout`, async () => {
+    // CRM-2 (REVIEW8.md / REVIEW10.md): the page used to send `amount * 100` without rounding.
+    it(`sends $${typed} as ${cents} whole cents to the eligibility check and to checkout`, async () => {
       await typeAmountAndSubmit(typed);
 
       expect(donationsSvc.checkEligibility).toHaveBeenCalledTimes(1);
@@ -145,6 +145,26 @@ describe('PersonView donation amount to cents', () => {
       expect(donationsSvc.createCheckout.mock.calls[0][0].amountCents).toBe(cents);
     });
   }
+
+  it('refuses an amount that rounds to no cents, and sends nothing', async () => {
+    await typeAmountAndSubmit('0.004');
+
+    expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith('Please specify a valid donation amount.');
+    expect(donationsSvc.checkEligibility).not.toHaveBeenCalled();
+  });
+
+  it('records the amount in a mock-checkout return link (19.99) as 1999 whole cents', async () => {
+    donationsSvc.confirmMockDonation = vi.fn().mockResolvedValue({ id: 'd1' });
+    const route = TestBed.inject(ActivatedRoute) as any;
+    route.snapshot.queryParams = { mock_donation_success: 'true', session_id: 's1', amount: '19.99' };
+
+    const returned = TestBed.createComponent(PersonView);
+    returned.componentRef.setInput('id', 'p1');
+    returned.detectChanges();
+
+    await vi.waitFor(() => expect(donationsSvc.confirmMockDonation).toHaveBeenCalledTimes(1));
+    expect(donationsSvc.confirmMockDonation.mock.calls[0][0].amountCents).toBe(1999);
+  });
 });
 
 describe('RecordDonationDialog donation amount to cents', () => {
