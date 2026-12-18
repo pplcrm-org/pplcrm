@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnInit, effect, inject, input, output, viewChild } from '@angular/core';
 import { GOOGLE_MAPS_LOADER } from '../map/google-maps-loader';
 import { AddressType } from '../../../../common/src/lib/kysely.models';
-import { parseAddress } from './googlePlacesAddressMapper';
+import { REQUESTED_PLACE_FIELDS, type RequestedPlace, parseAddress } from './googlePlacesAddressMapper';
 
 /**
  * `<pc-address-autocomplete>` — a text input that upgrades into a Google Places
@@ -100,6 +100,8 @@ export class AddressAutocomplete implements OnInit {
 
     const options: google.maps.places.AutocompleteOptions = {
       componentRestrictions: { country: this.regionCodes() },
+      // Without `fields`, Google returns every place field for the picked suggestion.
+      fields: [...REQUESTED_PLACE_FIELDS],
       types: ['geocode'],
     };
 
@@ -107,7 +109,8 @@ export class AddressAutocomplete implements OnInit {
     this.isAutocompleteInitialized = true;
 
     autocomplete.addListener('place_changed', () => {
-      const place = autocomplete.getPlace();
+      // Typed as the requested subset: only the fields named in REQUESTED_PLACE_FIELDS come back.
+      const place: RequestedPlace = autocomplete.getPlace();
       if (place) {
         const address = parseAddress(place);
         // Keep field-of-record consumers in sync with the picked formatted address.

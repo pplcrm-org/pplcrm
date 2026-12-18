@@ -4,7 +4,29 @@ type AddressTypeMapInterface = {
   [key in keyof AddressType]: string[];
 };
 
-export function parseAddress(place: google.maps.places.PlaceResult): AddressType {
+/**
+ * The place fields `<pc-address-autocomplete>` asks Google for when the user picks a suggestion.
+ * The names are `google.maps.places.PlaceResult` property names, which is what the `fields` option
+ * of `google.maps.places.Autocomplete` takes. Left unset, that option means every field.
+ *
+ * The list holds exactly what is read after a selection, so that fewer fields are requested:
+ *
+ * - `address_components` — `parseAddress` maps each component onto apt, street number, street,
+ *   city, state/province, postal code and country.
+ * - `formatted_address` — `parseAddress` copies it to `AddressType.formatted_address`, and the
+ *   control emits it through `textChange` so a field-of-record consumer shows the picked address.
+ * - `geometry` — `parseAddress` reads `geometry.location` for latitude and longitude.
+ * - `types` — `parseAddress` stores `types[0]` as the address type.
+ *
+ * `RequestedPlace` is built from this list, so code that reads any other property of the selected
+ * place does not compile. To read a new property, add its field here first.
+ */
+export const REQUESTED_PLACE_FIELDS = ['address_components', 'formatted_address', 'geometry', 'types'] as const;
+
+/** The part of a Google place result that is requested, and therefore the only part that may be read. */
+export type RequestedPlace = Pick<google.maps.places.PlaceResult, (typeof REQUESTED_PLACE_FIELDS)[number]>;
+
+export function parseAddress(place: RequestedPlace): AddressType {
   const address: AddressType = {};
 
   if (!place.address_components || place.address_components.length === 0) {
