@@ -93,7 +93,12 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     return Number(res?.[0]?.['total'] ?? 0);
   }
 
-  private buildTasksQueryBuilder(tenant_id: string, isArchived: boolean, options?: QueryParams<'tasks'>) {
+  private buildTasksQueryBuilder(
+    tenant_id: string,
+    isArchived: boolean,
+    options?: QueryParams<'tasks'>,
+    trx?: Transaction<Models>,
+  ) {
     const text = this.normalizeSearch(options?.searchStr);
     const filterModel = (options?.filterModel ?? {}) as GridFilterModel;
     // Extract priority/assigned_to sort to apply custom ordering
@@ -177,7 +182,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
           q.where('tasks.team_id', '=', filterModel['team_id']?.value as string),
         );
 
-    return applyGridFilters(this.getSelectWithColumns(rest))
+    return applyGridFilters(this.getSelectWithColumns(rest, trx))
       .$if(joinAssign, (qb) => qb.leftJoin('authusers as au_assign', 'au_assign.id', 'tasks.assigned_to'))
       .$if(joinCreator, (qb) => qb.leftJoin('authusers as au_created', 'au_created.id', 'tasks.createdby_id'))
       .leftJoin('teams', 'teams.id', 'tasks.team_id')
@@ -214,8 +219,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     return this.buildTasksQueryBuilder(tenant_id, true, options).execute();
   }
 
-  public async getAllArchivedWithCount(tenant_id: string, options?: QueryParams<'tasks'>) {
-    const rows = (await this.buildTasksQueryBuilder(tenant_id, true, options)
+  public async getAllArchivedWithCount(tenant_id: string, options?: QueryParams<'tasks'>, trx?: Transaction<Models>) {
+    const rows = (await this.buildTasksQueryBuilder(tenant_id, true, options, trx)
       .select(() => [sql<number>`count(*) over()`.as('total')])
       .execute()) as Array<Record<string, unknown> & { total: number }>;
     const count = Number(rows[0]?.total ?? 0);
@@ -226,8 +231,12 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     return this.buildTasksQueryBuilder(tenant_id, false, options).execute();
   }
 
-  public async getAllExcludingArchivedWithCount(tenant_id: string, options?: QueryParams<'tasks'>) {
-    const rows = (await this.buildTasksQueryBuilder(tenant_id, false, options)
+  public async getAllExcludingArchivedWithCount(
+    tenant_id: string,
+    options?: QueryParams<'tasks'>,
+    trx?: Transaction<Models>,
+  ) {
+    const rows = (await this.buildTasksQueryBuilder(tenant_id, false, options, trx)
       .select(() => [sql<number>`count(*) over()`.as('total')])
       .execute()) as Array<Record<string, unknown> & { total: number }>;
     const count = Number(rows[0]?.total ?? 0);

@@ -3,6 +3,7 @@ import {
   AddListType,
   ExportCsvInputType,
   ExportCsvResponseType,
+  QueueExportInputType,
   UpdateListType,
   getAllOptionsType,
 } from '../../../../../../../libs/common/src';
@@ -96,6 +97,11 @@ export class ListsService extends AbstractAPIService<'lists', UpdateListType> {
   /** Newsletters / forms / turfs that reference this list. */
   public getConsumers(id: string) {
     return this.api.lists.getConsumers.query(id);
+  }
+
+  /** Same scope as the page: only the active campaign's lists. */
+  public override queueExport(input: QueueExportInputType) {
+    return super.queueExport({ ...input, options: this.withContext(input.options) });
   }
 
   public exportCsv(input: ExportCsvInputType): Promise<ExportCsvResponseType> {

@@ -62,6 +62,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   public async getAllWithCount(
     tenant_id: string,
     options?: QueryParams<'newsletters'>,
+    trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
     const opts: QueryParams<'newsletters'> = options ?? {};
     const searchStr = this.normalizeSearch(opts.searchStr);
@@ -75,9 +76,12 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
         ? clampPageLimit(opts.limit)
         : resolvePageWindow({ startRow, endRow: opts.endRow }).limit;
 
+    const campaignId = this.campaignScope(opts);
+
     const applyFilters = <QB extends ReturnType<typeof this.getSelect>>(qb: QB) =>
       qb
         .where('newsletters.tenant_id', '=', tenant_id)
+        .$if(!!campaignId, (q) => q.where('newsletters.campaign_id', '=', campaignId))
         .$if(!!searchStr, (q) => q.where(sql<boolean>`LOWER(newsletters.name) LIKE ${searchStr}`))
         .$if(!!filterModel['name']?.value, (q) =>
           q.where('newsletters.name', 'ilike', `%${filterModel['name']?.value}%`),
@@ -137,12 +141,12 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           q.where('newsletters.summary', 'ilike', `%${filterModel['summary']?.value}%`),
         );
 
-    const countResult = await applyFilters(this.getSelect())
+    const countResult = await applyFilters(this.getSelect(trx))
       .select(({ fn }) => [fn.countAll<number>().as('total')])
       .executeTakeFirst();
     const count = Number(countResult?.total ?? 0);
 
-    let query = applyFilters(this.getSelect()).select([
+    let query = applyFilters(this.getSelect(trx)).select([
       'newsletters.id',
       'newsletters.name',
       'newsletters.status',

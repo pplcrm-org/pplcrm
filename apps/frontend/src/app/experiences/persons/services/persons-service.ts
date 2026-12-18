@@ -5,6 +5,7 @@ import {
   ExportCsvResponseType,
   PERSONINHOUSEHOLDTYPE,
   PersonMergeImpactType,
+  QueueExportInputType,
   UpdatePersonsType,
   getAllOptionsType,
 } from '../../../../../../../libs/common/src';
@@ -192,6 +193,12 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
 
   public async update(id: string, data: UpdatePersonsType, options?: any) {
     return this.api.persons.update.mutate({ id: id, data }, options);
+  }
+
+  public override queueExport(input: QueueExportInputType) {
+    // Same campaign stamp as getAllWithAddress, so campaign-dependent filters pick the rows the grid shows.
+    const campaignId = this.campaignContext.activeCampaignId();
+    return super.queueExport(campaignId ? { ...input, options: { ...input.options, campaignId } } : input);
   }
 
   public exportCsv(input: ExportCsvInputType): Promise<ExportCsvResponseType> {

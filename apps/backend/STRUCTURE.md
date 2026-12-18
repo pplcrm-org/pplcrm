@@ -330,6 +330,7 @@ apps/
             routes/
               exports-download.route.ts
             controller.ts
+            export-filters.ts
             export-tables.ts
             trpc.router.ts
           files/

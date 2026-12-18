@@ -43,6 +43,18 @@ describe('PersonsService', () => {
     (service as any).endpointName = 'persons';
   });
 
+  it('queues an export in the active campaign, like the grid reads', async () => {
+    mockApi.exports = { queue: { mutate: vi.fn().mockResolvedValue({ id: '1' }) } };
+    (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+
+    await service.queueExport({ entity: 'persons', options: { tags: ['donor'] } });
+
+    expect(mockApi.exports.queue.mutate).toHaveBeenCalledWith({
+      entity: 'persons',
+      options: { tags: ['donor'], campaignId: 'camp-1' },
+    });
+  });
+
   describe('delete', () => {
     it('sends force and skip-alert options when both are requested', async () => {
       mockApi.persons.delete.mutate.mockResolvedValue({ id: '1' });

@@ -315,18 +315,21 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     // whether the person's household is inside that territory. See resolveSeatContext.
     const seat = await resolveSeatContext(trx ?? this.db, tenantId, options.campaignId ?? null);
     const seatSetId = seat.setId;
-    // One column per boundary map the workspace holds, so a workspace with both a riding map and a
-    // ward map gets a ward column of its own instead of both names crammed into `any_electoral_area`.
-    // A full scan reads membership and never these columns, so it skips the read and the aggregates.
-    const areaSetColumns =
-      input.fullScan != null ? [] : await listAreaSetColumns(trx ?? this.db, tenantId, options.campaignId ?? null);
-    const areaSetFields = new Set(areaSetColumns.map((column) => column.field));
     const searchStr = this.normalizeSearch(options.searchStr);
     const tags = input.tags?.map((t) => t.trim().toLowerCase()).filter(Boolean);
     const issues = (input.issues || options.issues)?.map((i) => i.trim().toLowerCase()).filter(Boolean);
     const filterModel = (options.filterModel ?? {}) as Record<string, { op?: string; value?: unknown } | undefined>;
     const advModel =
       options.advancedFilterModel || (options.filterModel?.['tags_expression'] as typeof options.advancedFilterModel);
+    // One column per boundary map the workspace holds, so a workspace with both a riding map and a
+    // ward map gets a ward column of its own instead of both names crammed into `any_electoral_area`.
+    // A full scan never returns these columns, so it reads the maps only when a filter or rule may
+    // name one: without its map that filter would be dropped and the scan would match everyone.
+    const areaSetColumns =
+      input.fullScan != null && !referencesElectoralAreas(filterModel, advModel)
+        ? []
+        : await listAreaSetColumns(trx ?? this.db, tenantId, options.campaignId ?? null);
+    const areaSetFields = new Set(areaSetColumns.map((column) => column.field));
     // A backend full scan reads fixed-size batches walked by primary key; everything else — which
     // is every request that arrived over tRPC — is clamped to one page as before.
     const isFullScan = input.fullScan != null;

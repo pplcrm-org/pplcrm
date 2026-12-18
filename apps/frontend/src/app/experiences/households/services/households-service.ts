@@ -2,6 +2,7 @@ import { Service, inject } from '@angular/core';
 import {
   ExportCsvInputType,
   ExportCsvResponseType,
+  QueueExportInputType,
   UpdateHouseholdsType,
   getAllOptionsType,
 } from '../../../../../../../libs/common/src';
@@ -128,6 +129,12 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     const campaignId = this.campaignContext.activeCampaignId();
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
     return this.api.households.getMatchingIds.query(scoped, { signal: this.ac.signal });
+  }
+
+  public override queueExport(input: QueueExportInputType) {
+    // Same campaign stamp as getAllWithPeopleCount, so campaign-dependent filters pick the rows the grid shows.
+    const campaignId = this.campaignContext.activeCampaignId();
+    return super.queueExport(campaignId ? { ...input, options: { ...input.options, campaignId } } : input);
   }
 
   public exportCsv(input: ExportCsvInputType): Promise<ExportCsvResponseType> {

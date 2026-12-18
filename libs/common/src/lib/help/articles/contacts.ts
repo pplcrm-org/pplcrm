@@ -228,7 +228,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Companies get the full grid toolkit (filters, tags, CSV import and export, and inline editing) plus their own view in the [Duplicates](/duplicates) finder.',
+        text: 'The Companies page has a search box that looks in the name, website and description, CSV import and inline editing. Companies also have their own view in the [Duplicates](/duplicates) finder.',
       },
     ],
   },

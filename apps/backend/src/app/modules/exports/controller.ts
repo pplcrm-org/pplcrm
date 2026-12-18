@@ -4,6 +4,7 @@ import type { LogInstantExportInputType, QueueExportInputType } from '../../../.
 import { ExportsRepo } from './repositories/exports.repo';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
+import { exportFilterProblem } from './export-filters';
 import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_ENTITIES } from './export-tables';
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
@@ -90,6 +91,11 @@ export class ExportsController {
       });
     }
 
+    // Refuse here as well as in the job: the Exports page shows a failed job without its reason.
+    const table = EXPORT_ENTITY_TABLE[entityKey] ?? entityKey;
+    const filterProblem = await exportFilterProblem(this.repo.db, auth.tenant_id, table, input.options ?? {});
+    if (filterProblem) throw new TRPCError({ code: 'BAD_REQUEST', message: filterProblem });
+
     // SECURITY (H6): each export streams a full table to blob storage and then sends an
     // email, and nothing capped how many could be queued. Looping this mutation gave
     // unbounded queue depth, unbounded storage (export blobs are not counted against the
@@ -124,7 +130,7 @@ export class ExportsController {
           tenant_id: auth.tenant_id,
           user_id: auth.user_id,
           entity: entityKey,
-          table: EXPORT_ENTITY_TABLE[entityKey] ?? entityKey,
+          table,
           options: input.options ?? {},
           columns,
           file_name: fileName,

@@ -169,6 +169,17 @@ describe('ListsService', () => {
       );
     });
 
+    it('exports only the lists of the active campaign', async () => {
+      mockApi.exports = { queue: { mutate: vi.fn().mockResolvedValue({ id: '1' }) } };
+
+      await service.queueExport({ entity: 'lists', options: { searchStr: 'donors' } });
+
+      expect(mockApi.exports.queue.mutate).toHaveBeenCalledWith({
+        entity: 'lists',
+        options: { searchStr: 'donors', campaignId: 'camp-1' },
+      });
+    });
+
     it('stamps new lists with the active campaign id', async () => {
       mockApi.lists.add.mutate.mockResolvedValue({ id: '1' });
 

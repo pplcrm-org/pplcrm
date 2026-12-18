@@ -97,6 +97,20 @@ describe('ExportsController & Recovery', () => {
     expect(jobAfterDelete).toBeUndefined();
   });
 
+  it('refuses, and queues nothing, when the export cannot apply a filter', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
+    const options = { filterModel: { address: { op: 'contains', value: 'Elm' } } };
+
+    await expect(controller.queueExport({ entity: 'persons', options }, auth)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: expect.stringContaining('address'),
+    });
+
+    for (const table of ['data_exports', 'background_jobs']) {
+      expect(await db.selectFrom(table).select('id').where('tenant_id', '=', tenantId).execute()).toEqual([]);
+    }
+  });
+
   describe('who may export the workspace user list', () => {
     // Entity `users` reads `authusers` — every colleague's address, role, verification and
     // deactivation state. Every other route to that roster (invite, list users, change a role) is

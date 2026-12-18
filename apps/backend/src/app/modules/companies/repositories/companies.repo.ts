@@ -1,6 +1,8 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { GridFilterModel } from '../../../../../../../libs/common/src';
+import type { AnyQB, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 
 export class CompaniesRepo extends BaseRepository<'companies'> {
@@ -48,17 +50,35 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
    * Grid feed for the Companies list. Adds a per-company employee count (`persons_count`)
    * on top of the base column projection so the grid's "People" column can render
    * "N people". `persons.company_id` is the employer link (§7). The subquery is exposed
-   * as a real SELECT alias so the grid can also sort by it. Count/pagination behaviour is
-   * otherwise identical to the base implementation.
+   * as a real SELECT alias so the grid can also sort by it. The search covers the text columns the
+   * grid shows, and the rows and the count share one WHERE clause: "select all matching" followed
+   * by Delete acts on exactly these rows.
    */
   public override async getAllWithCounts(
-    input: { tenant_id: TypeTenantId<'companies'>; options?: any },
+    input: { tenant_id: TypeTenantId<'companies'>; options?: QueryParams<'companies'> },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
     const tenant_id = input.tenant_id;
-    const [rows, count] = await Promise.all([
-      this.getSelectWithColumns(input.options, trx)
-        .where('tenant_id', '=', tenant_id)
+    const text = this.normalizeSearch(input.options?.searchStr);
+    const filterModel = (input.options?.filterModel ?? {}) as GridFilterModel;
+    const applyFilters = <QB extends AnyQB>(qb: QB) => {
+      let q = qb.where('companies.tenant_id', '=', tenant_id).$if(!!text, (builder) =>
+        builder.where(
+          sql<boolean>`(
+            LOWER(companies.name) LIKE ${text} OR
+            LOWER(companies.website) LIKE ${text} OR
+            LOWER(companies.description) LIKE ${text}
+          )`,
+        ),
+      );
+      for (const column of ['name', 'website', 'description']) {
+        q = this.applyColumnFilter(q, `companies.${column}`, filterModel[column]);
+      }
+      return q;
+    };
+
+    const [rows, counted] = await Promise.all([
+      applyFilters(this.getSelectWithColumns(input.options, trx))
         .select((eb) => [
           eb
             .selectFrom('persons')
@@ -67,10 +87,15 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
             .select(({ fn }) => fn.count<number>('persons.id').as('persons_count'))
             .as('persons_count'),
         ])
+        // Many companies have the same number of people. Without a last, unique sort key a page
+        // boundary among them could repeat or skip a company.
+        .orderBy('companies.id')
         .execute(),
-      this.count(tenant_id, trx),
+      applyFilters(this.getSelect(trx))
+        .select(({ fn }) => [fn.countAll<number>().as('total')])
+        .executeTakeFirst(),
     ]);
-    return { rows: rows as Record<string, unknown>[], count };
+    return { rows: rows as Record<string, unknown>[], count: Number(counted?.total ?? 0) };
   }
 
   public async getDuplicateCount(tenant_id: string): Promise<number> {

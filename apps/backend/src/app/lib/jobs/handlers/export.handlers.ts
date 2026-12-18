@@ -27,6 +27,7 @@ import {
   resolveExportColumns,
   type ElectoralExportColumn,
 } from '../../../modules/exports/export-tables';
+import { exportFilterProblem } from '../../../modules/exports/export-filters';
 import { isPrivilegedRole } from '../../../../../../../libs/common/src';
 import { FULL_SCAN_BATCH_SIZE } from '../../paging';
 import { PersonsRepo } from '../../../modules/persons/repositories/persons.repo';
@@ -73,11 +74,14 @@ function hasGridFilters(opts: ExportJobOptions): boolean {
 }
 
 /**
- * One page of matching rows from each simple entity's grid query — the same `getAllWithCounts`
- * its tRPC `getAll` calls, so a filtered export can never disagree with the grid about which rows
- * match. The `as never` on options mirrors the deliveries controller: these repos each declare
- * their own `QueryParams<...>` union for the options bag, and the validated payload options are a
- * plain superset of every one of them.
+ * One page of matching rows from each simple entity's list query, so a filtered export can never
+ * disagree with the list about which rows match. Most override `getAllWithCounts` with their
+ * filters. Tasks, newsletters and volunteer events keep them in a method of their own, and their
+ * `getAllWithCounts` is the base one, which filters nothing.
+ *
+ * The `as never` on options mirrors the deliveries controller: these repos each declare their own
+ * `QueryParams<...>` union for the options bag, and the validated payload options are a plain
+ * superset of every one of them.
  */
 const FILTERED_PAGE_FETCHERS: Record<
   string,
@@ -90,15 +94,17 @@ const FILTERED_PAGE_FETCHERS: Record<
   companies: (tenant_id, options, trx) =>
     new CompaniesRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   tags: (tenant_id, options, trx) => new TagsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
-  tasks: (tenant_id, options, trx) => new TasksRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  tasks: (tenant_id, options, trx) =>
+    options['includeArchived'] === true
+      ? new TasksRepo().getAllArchivedWithCount(tenant_id, options as never, trx)
+      : new TasksRepo().getAllExcludingArchivedWithCount(tenant_id, options as never, trx),
   lists: (tenant_id, options, trx) => new ListsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
-  newsletters: (tenant_id, options, trx) =>
-    new NewslettersRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  newsletters: (tenant_id, options, trx) => new NewslettersRepo().getAllWithCount(tenant_id, options as never, trx),
   teams: (tenant_id, options, trx) => new TeamsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   authusers: (tenant_id, options, trx) =>
     new AuthUsersRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   volunteer_events: (tenant_id, options, trx) =>
-    new VolunteerEventsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+    new VolunteerEventsRepo().getAllEventsWithCount({ tenant_id, options: options as never }, trx),
   web_forms: (tenant_id, options, trx) =>
     new WebFormsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
   workflows: (tenant_id, options, trx) =>
@@ -110,10 +116,9 @@ const FILTERED_PAGE_FETCHERS: Record<
  *
  * `persons` and `households` walk by primary key through the repositories' backend-only
  * `fullScan` argument — the same mechanism smart-list membership uses — so batches can neither
- * repeat nor skip rows regardless of the saved sort. The other tables page their
- * `getAllWithCounts` by offset windows; their row counts sit far below one batch in practice,
- * and a multi-window scan tolerates the small order-tie risk at window boundaries rather than
- * adding keyset support to ten repositories.
+ * repeat nor skip rows regardless of the saved sort. The other tables page their list query by
+ * offset windows, ordered by the saved sort and then by id, so rows with equal sort values keep
+ * their place from one window to the next.
  */
 async function* matchingIdBatches(
   db: Kysely<Models>,
@@ -148,8 +153,15 @@ async function* matchingIdBatches(
 
   const fetchPage = FILTERED_PAGE_FETCHERS[table];
   if (!fetchPage) throw new Error(`No grid query for filtered export of: ${table}`);
-  // Issues live in the tags table discriminated by `type`; the tags repo reads it from options.
-  const baseOptions: Record<string, unknown> = entity === 'issues' ? { ...opts, type: 'issue' } : { ...opts };
+  // Only the filters and the sort come from the request. Its own paging would override the windows
+  // below, and its column list could leave out the id this function reads.
+  const { limit: _limit, offset: _offset, columns: _columns, orderBy: _orderBy, groupBy: _groupBy, ...filters } = opts;
+  const baseOptions: Record<string, unknown> = {
+    ...filters,
+    sortModel: [...(opts.sortModel ?? []).filter((term) => term?.colId), { colId: 'id', sort: 'asc' }],
+    // Issues live in the tags table discriminated by `type`; the tags repo reads it from options.
+    ...(entity === 'issues' ? { type: 'issue' } : {}),
+  };
   for (let startRow = 0; ; startRow += FULL_SCAN_BATCH_SIZE) {
     const window = { startRow, endRow: startRow + FULL_SCAN_BATCH_SIZE };
     const page = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
@@ -369,11 +381,12 @@ async function buildExportQuery(
 
     query = dynamic.select(selectList).where('tenant_id', '=', tenantId);
 
-    // Campaigns §15 — restrict a campaign-pinned requester to their own campaign's rows.
+    // Campaigns §15 — restrict a campaign-pinned requester to their own campaign's rows, and
+    // anyone else to the campaign they asked for.
     if (CAMPAIGN_SCOPED_EXPORT_TABLES.has(table)) {
-      const campaignPin = await resolveExportCampaignPin(db, tenantId, payload.user_id);
-      if (campaignPin) {
-        query = query.where('campaign_id', '=', campaignPin);
+      const campaignId = (await resolveExportCampaignPin(db, tenantId, payload.user_id)) ?? opts.campaignId;
+      if (campaignId) {
+        query = query.where('campaign_id', '=', campaignId);
       }
     }
 
@@ -428,6 +441,8 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
 
     // Fetch all rows for the entity
     const opts = payload.options;
+    const filterProblem = await exportFilterProblem(db, tenantId, table, opts);
+    if (filterProblem) throw new Error(filterProblem);
     const storageKey = `exports/${tenantId}/${exportId}.csv`;
 
     // Two row sources, one CSV pipeline. Unfiltered exports stream the whole table with a
