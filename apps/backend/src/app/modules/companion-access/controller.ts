@@ -1318,9 +1318,9 @@ export class CompanionAccessController {
     volunteerId: string,
     trx: Transaction<Models>,
   ): Promise<void> {
-    const person = await this.personContacts(link.tenant_id, String(link.volunteer_person_id));
+    const person = await this.personContacts(link.tenant_id, String(link.volunteer_person_id), trx);
     const volunteerName = person?.first_name ?? 'A volunteer';
-    const admins = await this.volunteersRepo.db
+    const admins = await trx
       .selectFrom('authusers')
       .select(['id', 'email', 'first_name'])
       .where('tenant_id', '=', link.tenant_id)
@@ -1330,7 +1330,7 @@ export class CompanionAccessController {
       .execute();
     const approvePath = '/volunteer-access';
     const approveUrl = `${env.appUrl}${approvePath}`;
-    const orgName = await publicOrgName(link.tenant_id);
+    const orgName = await publicOrgName(link.tenant_id, trx);
     const expiresAt = new Date(Date.now() + APPROVAL_TOKEN_TTL_MS);
 
     for (const admin of admins) {
@@ -1428,8 +1428,12 @@ export class CompanionAccessController {
     return row?.first_name ?? undefined;
   }
 
-  private async personContacts(tenant_id: string, person_id: string): Promise<PersonContacts | null> {
-    const row = await this.volunteersRepo.db
+  private async personContacts(
+    tenant_id: string,
+    person_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<PersonContacts | null> {
+    const row = await (trx ?? this.volunteersRepo.db)
       .selectFrom('persons')
       .select(['first_name', 'email', 'mobile'])
       .where('tenant_id', '=', tenant_id)
@@ -1659,7 +1663,7 @@ export class CompanionAccessController {
     input: { tenant_id: string; admin_id: string; volunteerName: string; orgName: string; token: string },
     trx: Transaction<Models>,
   ): Promise<void> {
-    const profile = await this.volunteersRepo.db
+    const profile = await trx
       .selectFrom('profiles')
       .select(['mobile', 'preferences'])
       .where('tenant_id', '=', input.tenant_id)

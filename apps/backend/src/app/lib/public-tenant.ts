@@ -1,5 +1,7 @@
 import { RESERVED_SUBDOMAINS } from '@common';
+import type { Kysely } from 'kysely';
 
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
 import { env } from '../../env';
 
@@ -63,10 +65,11 @@ export async function resolveTenantById(tenantId: string): Promise<PublicTenant 
  * Org display name for public pages and outbound volunteer email/SMS (same source as the
  * /f/:slug page header). Falls back to the tenant's signup name when the Workspace
  * organization.name setting was never filled in — never the generic "Our organization"
- * unless both are somehow blank.
+ * unless both are somehow blank. Inside a transaction, pass it as `db`: otherwise these reads
+ * wait for a second connection while the transaction holds one.
  */
-export async function publicOrgName(tenantId: string): Promise<string> {
-  const row = await BaseRepository.dbInstance
+export async function publicOrgName(tenantId: string, db: Kysely<Models> = BaseRepository.dbInstance): Promise<string> {
+  const row = await db
     .selectFrom('settings')
     .select('value')
     .where('tenant_id', '=', tenantId)
@@ -74,11 +77,7 @@ export async function publicOrgName(tenantId: string): Promise<string> {
     .executeTakeFirst();
   const value = row?.value;
   if (typeof value === 'string' && value.trim()) return value.trim();
-  const tenant = await BaseRepository.dbInstance
-    .selectFrom('tenants')
-    .select('name')
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
+  const tenant = await db.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirst();
   const name = tenant?.name;
   return typeof name === 'string' && name.trim() ? name.trim() : 'Our organization';
 }
