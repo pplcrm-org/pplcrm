@@ -1,4 +1,4 @@
-import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely } from 'kysely';
+import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { Readable } from 'stream';
 import { env } from '../../../../env';
@@ -8,6 +8,13 @@ import type { AnyQB } from '../../base.repo';
 import { ExportsRepo } from '../../../modules/exports/repositories/exports.repo';
 import { CsvTransformStream } from '../../csv-stream';
 import { notificationEnabled } from '../../profile-preferences';
+import {
+  LONG_STATEMENT_TIMEOUT_MS,
+  WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS,
+  errorMessageOf,
+  executeWithStatementTimeout,
+  withStatementTimeout,
+} from '../../statement-timeout';
 import { StorageService } from '../../storage.service';
 import { sendMailOrDrop } from '../../mail/send-or-drop';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
@@ -74,19 +81,28 @@ function hasGridFilters(opts: ExportJobOptions): boolean {
  */
 const FILTERED_PAGE_FETCHERS: Record<
   string,
-  (tenantId: string, options: Record<string, unknown>) => Promise<{ rows: Record<string, unknown>[] }>
+  (
+    tenantId: string,
+    options: Record<string, unknown>,
+    trx: Transaction<Models>,
+  ) => Promise<{ rows: Record<string, unknown>[] }>
 > = {
-  companies: (tenant_id, options) => new CompaniesRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  tags: (tenant_id, options) => new TagsRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  tasks: (tenant_id, options) => new TasksRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  lists: (tenant_id, options) => new ListsRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  newsletters: (tenant_id, options) => new NewslettersRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  teams: (tenant_id, options) => new TeamsRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  authusers: (tenant_id, options) => new AuthUsersRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  volunteer_events: (tenant_id, options) =>
-    new VolunteerEventsRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  web_forms: (tenant_id, options) => new WebFormsRepo().getAllWithCounts({ tenant_id, options: options as never }),
-  workflows: (tenant_id, options) => new WorkflowsRepo().getAllWithCounts({ tenant_id, options: options as never }),
+  companies: (tenant_id, options, trx) =>
+    new CompaniesRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  tags: (tenant_id, options, trx) => new TagsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  tasks: (tenant_id, options, trx) => new TasksRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  lists: (tenant_id, options, trx) => new ListsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  newsletters: (tenant_id, options, trx) =>
+    new NewslettersRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  teams: (tenant_id, options, trx) => new TeamsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  authusers: (tenant_id, options, trx) =>
+    new AuthUsersRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  volunteer_events: (tenant_id, options, trx) =>
+    new VolunteerEventsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  web_forms: (tenant_id, options, trx) =>
+    new WebFormsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
+  workflows: (tenant_id, options, trx) =>
+    new WorkflowsRepo().getAllWithCounts({ tenant_id, options: options as never }, trx),
 };
 
 /**
@@ -100,6 +116,7 @@ const FILTERED_PAGE_FETCHERS: Record<
  * adding keyset support to ten repositories.
  */
 async function* matchingIdBatches(
+  db: Kysely<Models>,
   table: string,
   entity: string | null | undefined,
   tenantId: string,
@@ -109,20 +126,13 @@ async function* matchingIdBatches(
     const { tags, ...queryParams } = opts;
     let afterId: string | null = null;
     for (;;) {
-      const batch =
+      const fullScan = { afterId };
+      const options = queryParams as never;
+      const batch = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
         table === 'persons'
-          ? await personsRepo.getAllWithAddress({
-              tenant_id: tenantId,
-              options: queryParams as never,
-              tags,
-              fullScan: { afterId },
-            })
-          : await householdsRepo.getAllWithPeopleCount({
-              tenant_id: tenantId,
-              options: queryParams as never,
-              tags,
-              fullScan: { afterId },
-            });
+          ? personsRepo.getAllWithAddress({ tenant_id: tenantId, options, tags, fullScan }, trx)
+          : householdsRepo.getAllWithPeopleCount({ tenant_id: tenantId, options, tags, fullScan }, trx),
+      );
       // `ids` is annotated to break a type-inference cycle: the narrowed type of `afterId` at the
       // repo call would otherwise depend on lastId → ids → batch → afterId (TS7022).
       const ids: string[] = batch.rows.map((row) => String(row['id'] ?? '')).filter((id) => id.length > 0);
@@ -141,7 +151,10 @@ async function* matchingIdBatches(
   // Issues live in the tags table discriminated by `type`; the tags repo reads it from options.
   const baseOptions: Record<string, unknown> = entity === 'issues' ? { ...opts, type: 'issue' } : { ...opts };
   for (let startRow = 0; ; startRow += FULL_SCAN_BATCH_SIZE) {
-    const page = await fetchPage(tenantId, { ...baseOptions, startRow, endRow: startRow + FULL_SCAN_BATCH_SIZE });
+    const window = { startRow, endRow: startRow + FULL_SCAN_BATCH_SIZE };
+    const page = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+      fetchPage(tenantId, { ...baseOptions, ...window }, trx),
+    );
     const ids = page.rows.map((row) => String(row['id'] ?? '')).filter((id) => id.length > 0);
     if (ids.length > 0) yield ids;
     if (page.rows.length < FULL_SCAN_BATCH_SIZE) return;
@@ -156,14 +169,19 @@ async function* matchingIdBatches(
  * saved grid sort — correct rows over cosmetic order.
  */
 async function* rowsMatchingGridFilters(
+  db: Kysely<Models>,
   columnQuery: AnyQB,
   table: string,
   entity: string | null | undefined,
   tenantId: string,
   opts: ExportJobOptions,
 ): AsyncGenerator<Record<string, unknown>> {
-  for await (const ids of matchingIdBatches(table, entity, tenantId, opts)) {
-    const rows: Record<string, unknown>[] = await columnQuery.where('id', 'in', ids).execute();
+  for await (const ids of matchingIdBatches(db, table, entity, tenantId, opts)) {
+    const rows = await executeWithStatementTimeout<Record<string, unknown>>(
+      db,
+      LONG_STATEMENT_TIMEOUT_MS,
+      columnQuery.where('id', 'in', ids),
+    );
     const byId = new Map(rows.map((row) => [String(row['id']), row]));
     for (const id of ids) {
       const row = byId.get(id);
@@ -245,6 +263,146 @@ async function resolveElectoralExportColumns(
   );
 }
 
+/**
+ * The export's column query, run on `db`: allow-listed columns, tenant and campaign scope, sort.
+ * Appends one entry to `csvColumns` per boundary map for a households export.
+ */
+async function buildExportQuery(
+  db: Kysely<Models>,
+  payload: JobPayloadOf<'export_csv'>,
+  table: string,
+  csvColumns: string[],
+): Promise<AnyQB> {
+  const tenantId = payload.tenant_id;
+  const opts = payload.options;
+  // The export query is assembled dynamically across heterogeneous tables and joins,
+  // which Kysely cannot express statically — the builder is intentionally untyped here.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let query: any;
+
+  if (table === 'user_activity') {
+    query = db
+      .selectFrom('user_activity')
+      .innerJoin('authusers', 'authusers.id', 'user_activity.user_id')
+      .select([
+        'user_activity.id',
+        'user_activity.created_at',
+        sql`TRIM(CONCAT(authusers.first_name, ' ', COALESCE(authusers.last_name, '')))::text`.as('user'),
+        'authusers.email',
+        'user_activity.activity',
+        'user_activity.entity',
+        'user_activity.entity_id',
+        'user_activity.quantity',
+        'user_activity.metadata',
+      ])
+      .where('user_activity.tenant_id', '=', tenantId);
+
+    if (opts.userId) {
+      query = query.where('user_activity.user_id', '=', opts.userId);
+    }
+    if (opts.entity) {
+      query = query.where('user_activity.entity', 'in', getEntityFilterValues(opts.entity));
+    }
+    if (opts.activity) {
+      query = query.where('user_activity.activity', '=', opts.activity);
+    }
+    if (opts.searchStr) {
+      const search = `%${opts.searchStr.trim().toLowerCase()}%`;
+      query = query.where((eb: ExpressionBuilder<Models, 'user_activity' | 'authusers'>) =>
+        eb.or([
+          eb('authusers.first_name', 'ilike', search),
+          eb('authusers.last_name', 'ilike', search),
+          eb('user_activity.entity', 'ilike', search),
+          eb('user_activity.activity', 'ilike', search),
+        ]),
+      );
+    }
+  } else {
+    // The table and its column list are both resolved at runtime, so Kysely cannot type the
+    // selection — hence AnyQB, the workspace's alias for a deliberately untyped query builder.
+    // `csvColumns` is not free-form: it comes from EXPORT_TABLE_COLUMNS, which the export-tables
+    // spec checks against information_schema on every run.
+    let dynamic: AnyQB = db.selectFrom(table as keyof Models);
+    // The columns to select. Starts as the allow-listed table columns; a households export then
+    // appends one aggregate per boundary map.
+    const selectList: Array<string | AliasedRawBuilder<string | null, string>> = [...csvColumns];
+
+    // A households CSV used to carry `district`, `precinct` and `ward` as plain columns of the
+    // table, and lost them when electoral geography moved into `household_districts`. Restore
+    // them here as one column per boundary map the workspace holds — see `electoralExportColumns`
+    // in modules/exports/export-tables.ts for why one column per map rather than one column
+    // listing every area.
+    //
+    // This costs nothing and calls nothing: the areas are rows already on file, written either by
+    // point-in-polygon matching (pure processor work) or straight out of an imported file. No
+    // geocoding, no external service, no per-address billing is involved in exporting them.
+    if (table === ELECTORAL_AREA_EXPORT_TABLE) {
+      const areaColumns = await resolveElectoralExportColumns(db, tenantId, csvColumns);
+      if (areaColumns.length > 0) {
+        // A lateral aggregate, not a join: a household sits in several boundaries at once, so a
+        // plain join would emit one CSV row per boundary per household. Aggregating with no
+        // GROUP BY yields exactly one row per household, including households that match no
+        // boundary at all (their cells are simply empty). The subquery is correlated on both
+        // household_id and tenant_id, so it stays tenant-scoped.
+        dynamic = dynamic.leftJoinLateral(
+          (eb: ExpressionBuilder<Models, 'households'>) =>
+            eb
+              .selectFrom('household_districts as hd')
+              .whereRef('hd.household_id', '=', 'households.id')
+              .whereRef('hd.tenant_id', '=', 'households.tenant_id')
+              .select(
+                areaColumns.map((column) =>
+                  sql<string | null>`max(hd.name) filter (where hd.set_id = ${column.setId})`.as(column.alias),
+                ),
+              )
+              .as('hd_areas'),
+          (join: JoinBuilder<Models, 'households'>) => join.onTrue(),
+        );
+        for (const column of areaColumns) {
+          // Referenced through the safe alias and renamed to the map's label only at the outer
+          // level, so a label with spaces or punctuation never has to be a SQL identifier twice.
+          selectList.push(sql<string | null>`hd_areas.${sql.raw(column.alias)}`.as(column.header));
+          csvColumns.push(column.header);
+        }
+      }
+    }
+
+    query = dynamic.select(selectList).where('tenant_id', '=', tenantId);
+
+    // Campaigns §15 — restrict a campaign-pinned requester to their own campaign's rows.
+    if (CAMPAIGN_SCOPED_EXPORT_TABLES.has(table)) {
+      const campaignPin = await resolveExportCampaignPin(db, tenantId, payload.user_id);
+      if (campaignPin) {
+        query = query.where('campaign_id', '=', campaignPin);
+      }
+    }
+
+    // Issues are tags with type='issue'
+    if (payload.entity === 'issues') {
+      query = query.where('type', '=', 'issue');
+    }
+
+    // No searchStr handling here: search — like every other grid filter — is applied by
+    // routing row selection through the entity's own grid query below (hasGridFilters). The
+    // old best-effort ilike over 2-3 hard-coded columns both missed columns the real search
+    // covers and was the ONLY filter this job applied, so a tag/column/list-filtered export
+    // silently contained the whole table.
+  }
+
+  // Apply sort
+  if (opts.sortModel?.length) {
+    for (const s of opts.sortModel) {
+      if (s?.colId) {
+        query = query.orderBy(s.colId, s.sort === 'desc' ? 'desc' : 'asc');
+      }
+    }
+  } else {
+    const sortCol = table === 'user_activity' ? 'user_activity.created_at' : 'created_at';
+    query = query.orderBy(sortCol, 'desc');
+  }
+  return query;
+}
+
 export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: Kysely<Models>): Promise<void> {
   const exportsRepo = new ExportsRepo();
   const exportId = payload.export_id;
@@ -270,132 +428,6 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
 
     // Fetch all rows for the entity
     const opts = payload.options;
-    // The export query is assembled dynamically across heterogeneous tables and joins,
-    // which Kysely cannot express statically — the builder is intentionally untyped here.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let query: any;
-
-    if (table === 'user_activity') {
-      query = db
-        .selectFrom('user_activity')
-        .innerJoin('authusers', 'authusers.id', 'user_activity.user_id')
-        .select([
-          'user_activity.id',
-          'user_activity.created_at',
-          sql`TRIM(CONCAT(authusers.first_name, ' ', COALESCE(authusers.last_name, '')))::text`.as('user'),
-          'authusers.email',
-          'user_activity.activity',
-          'user_activity.entity',
-          'user_activity.entity_id',
-          'user_activity.quantity',
-          'user_activity.metadata',
-        ])
-        .where('user_activity.tenant_id', '=', tenantId);
-
-      if (opts.userId) {
-        query = query.where('user_activity.user_id', '=', opts.userId);
-      }
-      if (opts.entity) {
-        query = query.where('user_activity.entity', 'in', getEntityFilterValues(opts.entity));
-      }
-      if (opts.activity) {
-        query = query.where('user_activity.activity', '=', opts.activity);
-      }
-      if (opts.searchStr) {
-        const search = `%${opts.searchStr.trim().toLowerCase()}%`;
-        query = query.where((eb: ExpressionBuilder<Models, 'user_activity' | 'authusers'>) =>
-          eb.or([
-            eb('authusers.first_name', 'ilike', search),
-            eb('authusers.last_name', 'ilike', search),
-            eb('user_activity.entity', 'ilike', search),
-            eb('user_activity.activity', 'ilike', search),
-          ]),
-        );
-      }
-    } else {
-      // The table and its column list are both resolved at runtime, so Kysely cannot type the
-      // selection — hence AnyQB, the workspace's alias for a deliberately untyped query builder.
-      // `csvColumns` is not free-form: it comes from EXPORT_TABLE_COLUMNS, which the export-tables
-      // spec checks against information_schema on every run.
-      let dynamic: AnyQB = db.selectFrom(table as keyof Models);
-      // The columns to select. Starts as the allow-listed table columns; a households export then
-      // appends one aggregate per boundary map.
-      const selectList: Array<string | AliasedRawBuilder<string | null, string>> = [...csvColumns];
-
-      // A households CSV used to carry `district`, `precinct` and `ward` as plain columns of the
-      // table, and lost them when electoral geography moved into `household_districts`. Restore
-      // them here as one column per boundary map the workspace holds — see `electoralExportColumns`
-      // in modules/exports/export-tables.ts for why one column per map rather than one column
-      // listing every area.
-      //
-      // This costs nothing and calls nothing: the areas are rows already on file, written either by
-      // point-in-polygon matching (pure processor work) or straight out of an imported file. No
-      // geocoding, no external service, no per-address billing is involved in exporting them.
-      if (table === ELECTORAL_AREA_EXPORT_TABLE) {
-        const areaColumns = await resolveElectoralExportColumns(db, tenantId, csvColumns);
-        if (areaColumns.length > 0) {
-          // A lateral aggregate, not a join: a household sits in several boundaries at once, so a
-          // plain join would emit one CSV row per boundary per household. Aggregating with no
-          // GROUP BY yields exactly one row per household, including households that match no
-          // boundary at all (their cells are simply empty). The subquery is correlated on both
-          // household_id and tenant_id, so it stays tenant-scoped.
-          dynamic = dynamic.leftJoinLateral(
-            (eb: ExpressionBuilder<Models, 'households'>) =>
-              eb
-                .selectFrom('household_districts as hd')
-                .whereRef('hd.household_id', '=', 'households.id')
-                .whereRef('hd.tenant_id', '=', 'households.tenant_id')
-                .select(
-                  areaColumns.map((column) =>
-                    sql<string | null>`max(hd.name) filter (where hd.set_id = ${column.setId})`.as(column.alias),
-                  ),
-                )
-                .as('hd_areas'),
-            (join: JoinBuilder<Models, 'households'>) => join.onTrue(),
-          );
-          for (const column of areaColumns) {
-            // Referenced through the safe alias and renamed to the map's label only at the outer
-            // level, so a label with spaces or punctuation never has to be a SQL identifier twice.
-            selectList.push(sql<string | null>`hd_areas.${sql.raw(column.alias)}`.as(column.header));
-            csvColumns.push(column.header);
-          }
-        }
-      }
-
-      query = dynamic.select(selectList).where('tenant_id', '=', tenantId);
-
-      // Campaigns §15 — restrict a campaign-pinned requester to their own campaign's rows.
-      if (CAMPAIGN_SCOPED_EXPORT_TABLES.has(table)) {
-        const campaignPin = await resolveExportCampaignPin(db, tenantId, payload.user_id);
-        if (campaignPin) {
-          query = query.where('campaign_id', '=', campaignPin);
-        }
-      }
-
-      // Issues are tags with type='issue'
-      if (payload.entity === 'issues') {
-        query = query.where('type', '=', 'issue');
-      }
-
-      // No searchStr handling here: search — like every other grid filter — is applied by
-      // routing row selection through the entity's own grid query below (hasGridFilters). The
-      // old best-effort ilike over 2-3 hard-coded columns both missed columns the real search
-      // covers and was the ONLY filter this job applied, so a tag/column/list-filtered export
-      // silently contained the whole table.
-    }
-
-    // Apply sort
-    if (opts.sortModel?.length) {
-      for (const s of opts.sortModel) {
-        if (s?.colId) {
-          query = query.orderBy(s.colId, s.sort === 'desc' ? 'desc' : 'asc');
-        }
-      }
-    } else {
-      const sortCol = table === 'user_activity' ? 'user_activity.created_at' : 'created_at';
-      query = query.orderBy(sortCol, 'desc');
-    }
-
     const storageKey = `exports/${tenantId}/${exportId}.csv`;
 
     // Two row sources, one CSV pipeline. Unfiltered exports stream the whole table with a
@@ -404,19 +436,32 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     // rows the grid was showing. The column list is always non-empty, so csv-stream never falls
     // back to deriving the header from the first row's keys.
     const useGridFilters = table !== 'user_activity' && hasGridFilters(opts);
-    if (useGridFilters && !csvColumns.includes('id')) {
-      // The filtered path matches column rows back to their id batch; select the id even when
-      // the CSV omits it (CsvTransformStream writes only the header's columns).
-      query = query.select('id');
-    }
-    const rowSource = useGridFilters
-      ? Readable.from(rowsMatchingGridFilters(query, table, payload.entity, tenantId, opts))
-      : Readable.from(query.stream());
-    const csvStream = new CsvTransformStream(csvColumns);
-
-    await storageService.uploadStream(storageKey, rowSource.pipe(csvStream), 'text/csv');
-
-    const count = csvStream.rowCount;
+    const writeCsv = async (source: Kysely<Models>): Promise<number> => {
+      let query = await buildExportQuery(source, payload, table, csvColumns);
+      if (useGridFilters && !csvColumns.includes('id')) {
+        // The filtered path matches column rows back to their id batch; select the id even when
+        // the CSV omits it (CsvTransformStream writes only the header's columns).
+        query = query.select('id');
+      }
+      const rowSource = useGridFilters
+        ? Readable.from(rowsMatchingGridFilters(source, query, table, payload.entity, tenantId, opts))
+        : Readable.from(query.stream());
+      const csvStream = new CsvTransformStream(csvColumns);
+      // pipe() passes on rows but not errors. Unhandled, a failed query stops the whole process.
+      rowSource.on('error', (err) => csvStream.destroy(err));
+      try {
+        await storageService.uploadStream(storageKey, rowSource.pipe(csvStream), 'text/csv');
+      } finally {
+        // After a failed upload the query is still open and would keep its connection.
+        rowSource.destroy();
+      }
+      return csvStream.rowCount;
+    };
+    // The unfiltered query stays open until its last row is uploaded, and Postgres counts all of
+    // that time, so it needs the longest limit. Filtered batches are separate short queries.
+    const count = useGridFilters
+      ? await writeCsv(db)
+      : await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, writeCsv);
 
     // If no rows were processed, clean up by deleting the empty file if created
     if (count === 0) {
@@ -512,7 +557,7 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     }
   } catch (err) {
     logger.error({ err }, `Export job ${exportId} failed`);
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessageOf(err);
     await exportsRepo.updateStatus(exportId, tenantId, 'failed', {
       error: message.substring(0, 500),
     });

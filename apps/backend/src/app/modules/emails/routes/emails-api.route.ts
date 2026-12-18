@@ -11,6 +11,7 @@ import { authenticateRest } from '../../../lib/rest-auth';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../billing/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
+import { errorMessageOf } from '../../../lib/statement-timeout';
 import { attachmentDisposition } from '../../../lib/download-headers';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
 import { StorageService } from '../../../lib/storage.service';
@@ -591,7 +592,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       );
     } catch (err) {
       fastify.log.error(err, 'Failed to save outbound email to database');
-      return reply.jsendError(err instanceof Error && err.message ? err.message : 'Failed to save email', 500);
+      return reply.jsendError(err instanceof Error && err.message ? errorMessageOf(err) : 'Failed to save email', 500);
     }
 
     // Determine send method prioritizing matching address
@@ -723,7 +724,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             .where('id', '=', String(emailRow.id))
             .execute();
           return reply.jsendError(
-            err instanceof Error && err.message ? err.message : 'Failed to send email via Microsoft Graph',
+            err instanceof Error && err.message ? errorMessageOf(err) : 'Failed to send email via Microsoft Graph',
             400,
           );
         }
@@ -823,7 +824,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             isDeadlineAbort(err)
               ? TIMED_OUT_SEND_MESSAGE
               : err instanceof Error && err.message
-                ? err.message
+                ? errorMessageOf(err)
                 : 'Failed to send email via Google. Saved to Drafts.',
             400,
           );
@@ -833,7 +834,10 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       fastify.log.error(err, `Unexpected error in send task for email ${emailRow.id}`);
       // Clean up local email
       await db.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', '=', String(emailRow.id)).execute();
-      return reply.jsendError(err instanceof Error && err.message ? err.message : 'Unexpected error in send task', 500);
+      return reply.jsendError(
+        err instanceof Error && err.message ? errorMessageOf(err) : 'Unexpected error in send task',
+        500,
+      );
     }
   });
 

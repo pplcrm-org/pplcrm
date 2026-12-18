@@ -41,6 +41,7 @@ import { BOUNDARY_FEATURE_EDIT_SETTLE_MS, enqueueBoundaryMatch } from '../../lib
 import { asCoordinate, countContainingFeatures, loadBoundarySets } from '../../lib/gis/boundary-match';
 import { invalidateBoundarySetCache } from '../../lib/gis/boundary-store';
 import { logger } from '../../logger';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
 import { BoundaryFeaturesRepo } from './repositories/boundary-features.repo';
 import { BoundarySetsRepo } from './repositories/boundary-sets.repo';
@@ -554,7 +555,9 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     // `boundary_features` and `household_districts` both cascade from `boundary_sets`, so one
     // statement removes the layer, its polygons, and every household's membership in it. The other
     // layers' answers are untouched, so no re-match is queued: deleting a map triggers nothing.
-    await this.getRepo().delete({ tenant_id: auth.tenant_id, id: String(set.id) });
+    await withStatementTimeout(this.getRepo().db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+      this.getRepo().delete({ tenant_id: auth.tenant_id, id: String(set.id) }, trx),
+    );
 
     invalidateBoundarySetCache(String(set.id));
     return true;

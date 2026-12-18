@@ -39,6 +39,7 @@ import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controlle
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { SettingsController } from '../settings/controller';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
+import { errorMessageOf } from '../../lib/statement-timeout';
 import { logger } from '../../logger';
 
 // The full-scan export loop below stops fetching once it has passed this many rows so an
@@ -1173,7 +1174,7 @@ export class HouseholdsController extends BaseController<'households', Household
           // carrying on would let the losing run overwrite the winner's counters. Stop the run.
           if (offsetConflict) throw err;
           results.errors += entries.length;
-          const message = err instanceof Error && err.message ? err.message : String(err);
+          const message = errorMessageOf(err);
           errorMessages.push(message);
           logger.error({ err, message, importId: import_id }, 'Household import chunk failed');
           // Name the rows that were lost, so History can list them instead of showing an

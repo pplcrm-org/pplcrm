@@ -5,6 +5,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import { env } from '../../../../env';
 import { ForbiddenError, TooManyRequestsError } from '../../../errors/app-errors';
 import { consumeRateLimit, peekRateLimit } from '../../../lib/durable-rate-limiter';
+import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../../lib/statement-timeout';
 import { logger } from '../../../logger';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -512,15 +513,15 @@ export class CompaniesEnrichmentService {
         )`,
       );
 
-    const unenriched = await this.db
+    const unenrichedQuery = this.db
       .selectFrom(candidates.as('candidate'))
       .select(['candidate.id', 'candidate.tenant_id'])
       .where('candidate.tenant_id', 'in', eligibleTenantIds)
       .where('candidate.tenant_rank', '<=', SWEEP_LOOKUPS_PER_TENANT_PER_DAY)
       .orderBy('candidate.tenant_rank', 'asc')
       .orderBy('candidate.id', 'asc')
-      .limit(ENRICHMENT_QUEUE_BATCH)
-      .execute();
+      .limit(ENRICHMENT_QUEUE_BATCH);
+    const unenriched = await executeWithStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, unenrichedQuery);
     if (unenriched.length === 0) return 0;
 
     const values = unenriched.map((c) => ({

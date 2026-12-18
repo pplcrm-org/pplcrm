@@ -12,6 +12,7 @@ import type { IAuthKeyPayload, WorkflowExitCondition, WorkflowMessageClass, Work
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
+import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../statement-timeout';
 import { SLA_SETTING_KEYS, type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../sla-policy';
 import {
   AUTOMATION_PHONE_UNVERIFIED_MESSAGE,
@@ -349,7 +350,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
       const dedupeCutoff = new Date(now.getTime() - 2 * days * DAY_MS);
 
       try {
-        const candidates = await db
+        const candidatesQuery = db
           .selectFrom('persons')
           .select(['persons.id'])
           .where('persons.tenant_id', '=', tenantId)
@@ -408,8 +409,8 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
               ),
             ),
           )
-          .limit(MAX_LAPSED_ENROLLMENTS_PER_RUN)
-          .execute();
+          .limit(MAX_LAPSED_ENROLLMENTS_PER_RUN);
+        const candidates = await executeWithStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, candidatesQuery);
 
         for (const candidate of candidates) {
           // The trigger path evaluates the workflow's "ONLY ENROLL IF" conditions; passing the

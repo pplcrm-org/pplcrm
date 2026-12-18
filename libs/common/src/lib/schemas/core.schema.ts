@@ -33,7 +33,32 @@ export function cloneQueryBuilderNode(node: QueryBuilderNode): QueryBuilderNode 
   }
 }
 
-export const queryBuilderNodeSchema: z.ZodType<QueryBuilderNode> = z.lazy(() =>
+/**
+ * Most rules one advanced filter may hold, counting every nested group. Each rule adds a condition
+ * to the SQL, so an unlimited filter is an unlimited query. The rule builder adds one rule per
+ * click and has no limit of its own; real filters have a handful.
+ */
+export const MAX_FILTER_RULES = 500;
+
+/** Longest search text one list request may carry. Names, emails and addresses are far shorter. */
+export const MAX_SEARCH_LENGTH = 500;
+
+const TOO_MANY_RULES = `A filter may have at most ${MAX_FILTER_RULES} rules.`;
+
+/** Whether a filter (validated or not) stays within MAX_FILTER_RULES. Groups count as well. */
+function withinRuleLimit(filter: unknown): boolean {
+  const pending: unknown[] = [filter];
+  for (let seen = 0; pending.length > 0;) {
+    const node = pending.pop();
+    if (typeof node !== 'object' || node === null || !('rules' in node) || !Array.isArray(node.rules)) continue;
+    seen += node.rules.length;
+    if (seen > MAX_FILTER_RULES) return false;
+    for (const child of node.rules) pending.push(child);
+  }
+  return true;
+}
+
+const anyQueryBuilderNodeSchema: z.ZodType<QueryBuilderNode> = z.lazy(() =>
   z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('rule'),
@@ -46,20 +71,26 @@ export const queryBuilderNodeSchema: z.ZodType<QueryBuilderNode> = z.lazy(() =>
       kind: z.literal('group'),
       id: z.string(),
       conjunction: z.enum(['AND', 'OR']),
-      rules: z.array(queryBuilderNodeSchema),
+      rules: z.array(anyQueryBuilderNodeSchema),
     }),
   ]),
 );
 
+export const queryBuilderNodeSchema: z.ZodType<QueryBuilderNode> = anyQueryBuilderNodeSchema.refine(withinRuleLimit, {
+  message: TOO_MANY_RULES,
+});
+
 export const oldAdvancedFilterModelSchema = z.object({
   conjunction: z.enum(['AND', 'OR']),
-  rules: z.array(
-    z.object({
-      field: z.string(),
-      op: z.string(),
-      value: z.unknown(),
-    }),
-  ),
+  rules: z
+    .array(
+      z.object({
+        field: z.string(),
+        op: z.string(),
+        value: z.unknown(),
+      }),
+    )
+    .max(MAX_FILTER_RULES, TOO_MANY_RULES),
 });
 
 /**
@@ -136,11 +167,15 @@ export function refinePageSpan(value: { startRow?: number; endRow?: number }, ct
 
 export const getAllOptions = z
   .object({
-    searchStr: z.string().optional(),
+    searchStr: z.string().max(MAX_SEARCH_LENGTH, `Search for at most ${MAX_SEARCH_LENGTH} characters.`).optional(),
     startRow: rowOffsetSchema.optional(),
     endRow: rowOffsetSchema.optional(),
     sortModel: z.array(sortModelItem).optional(),
-    filterModel: z.record(z.string(), z.unknown()).optional(),
+    filterModel: z
+      .record(z.string(), z.unknown())
+      // Lists and grids also send the rule builder's filter here, under this key.
+      .refine((model) => withinRuleLimit(model['tags_expression']), { message: TOO_MANY_RULES })
+      .optional(),
     includeArchived: z.boolean().optional(),
     columns: z.array(z.string()).optional(),
     limit: rowCountSchema.optional(),

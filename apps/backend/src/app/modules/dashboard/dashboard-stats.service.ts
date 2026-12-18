@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../libs/common/src';
 import { DashboardStatsSnapshotObj } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 
 /**
  * Computes and stores the dashboard's retrospective statistics — the snapshot half of the
@@ -176,7 +177,14 @@ export async function computeDashboardSnapshot(
   db: Kysely<Models>,
   tenantId: string,
 ): Promise<DashboardStatsSnapshotType> {
-  const [closedRows, responseRows] = [await readClosedStats(db, tenantId), await readResponseStats(db, tenantId)];
+  const [closedRows, responseRows] = await withStatementTimeout(
+    db,
+    LONG_STATEMENT_TIMEOUT_MS,
+    async (trx): Promise<[ClosedStatsRow[], ResponseStatsRow[]]> => [
+      await readClosedStats(trx, tenantId),
+      await readResponseStats(trx, tenantId),
+    ],
+  );
 
   const windows = {} as Record<WindowKey, DashboardWindowStatsType>;
   for (const key of WINDOW_KEYS) {

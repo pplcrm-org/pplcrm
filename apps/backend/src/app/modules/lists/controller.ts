@@ -10,6 +10,7 @@ import { TRPCError } from '@trpc/server';
 import { BaseController } from '../../lib/base.controller';
 import type { QueryParams } from '../../lib/base.repo';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
+import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout, withStatementTimeout } from '../../lib/statement-timeout';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { HouseholdsController } from '../households/controller';
 import { HouseholdRepo } from '../households/repositories/households.repo';
@@ -145,7 +146,11 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     let afterId: string | null = null;
 
     for (;;) {
-      const batch = await this.personsRepo.getAllWithAddress({ tenant_id, options, tags, fullScan: { afterId } });
+      // One short transaction per batch, only to carry the longer time limit.
+      const fullScan = { afterId };
+      const batch = await withStatementTimeout(this.personsRepo.db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        this.personsRepo.getAllWithAddress({ tenant_id, options, tags, fullScan }, trx),
+      );
       for (const row of batch.rows) ids.push(String(row['id']));
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return ids;
       const lastId = ids[ids.length - 1] ?? '';
@@ -165,12 +170,10 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     let afterId: string | null = null;
 
     for (;;) {
-      const batch = await this.householdsRepo.getAllWithPeopleCount({
-        tenant_id,
-        options,
-        tags,
-        fullScan: { afterId },
-      });
+      const fullScan = { afterId };
+      const batch = await withStatementTimeout(this.householdsRepo.db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        this.householdsRepo.getAllWithPeopleCount({ tenant_id, options, tags, fullScan }, trx),
+      );
       for (const row of batch.rows) ids.push(String(row['id']));
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return ids;
       const lastId = ids[ids.length - 1] ?? '';
@@ -447,6 +450,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
         // people. The chunked insert keeps each statement under the cap; the
         // transaction makes any failure leave the previous membership intact.
         await this.mapListsPersonsRepo.transaction().execute(async (trx) => {
+          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
           await trx
             .deleteFrom('map_lists_persons')
             .where('tenant_id', '=', tenant_id)
@@ -471,6 +475,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
         }));
 
         await this.mapListsHouseholdsRepo.transaction().execute(async (trx) => {
+          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
           await trx
             .deleteFrom('map_lists_households')
             .where('tenant_id', '=', tenant_id)

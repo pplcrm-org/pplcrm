@@ -27,6 +27,7 @@ import { createUploadImport } from '../../imports/upload-intake';
 import { ListsRepo } from '../../lists/repositories/lists.repo';
 import { NotificationsRepo } from '../../notifications/repositories/notifications.repo';
 import { UserActivityRepo } from '../../../lib/user-activity.repo';
+import { errorMessageOf } from '../../../lib/statement-timeout';
 import { StorageService } from '../../../lib/storage.service';
 import { WorkflowsController } from '../../workflows/controller';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
@@ -1590,7 +1591,7 @@ export class PersonsService {
           if (offsetConflict) throw err;
           // If the chunk transaction fails, count all valid rows in the chunk as errors
           results.errors += validEntries.length;
-          const message = err instanceof Error ? err.message : String(err);
+          const message = errorMessageOf(err);
           errorMessages.push(message);
           logger.error({ err, message }, 'Import chunk failed');
           // Name the rows that were lost. Without this the History page shows an error count

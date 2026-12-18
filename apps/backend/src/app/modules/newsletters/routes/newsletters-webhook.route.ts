@@ -1,6 +1,7 @@
 import { createPublicKey, createVerify } from 'crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { BaseRepository } from '../../../lib/base.repo';
+import { errorMessageOf } from '../../../lib/statement-timeout';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
 import { env } from '../../../../env';
@@ -363,7 +364,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
       return reply.code(200).send({ success: true, processedCount: processedNewsletters.size });
     } catch (err) {
       req.log.error(err, 'SendGrid webhook processing error');
-      return reply.code(500).send({ error: err instanceof Error ? err.message : String(err) });
+      return reply.code(500).send({ error: errorMessageOf(err) });
     }
   });
 

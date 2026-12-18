@@ -11,6 +11,7 @@ import { CRON_JOBS, isCronJobType, jobTimeoutMs } from './cron-registry';
 import { claimNextPendingJob } from './job-claim';
 import { executeJob } from './job-handlers';
 import { scheduleNextRun, seedCronJob } from './reschedule';
+import { errorMessageOf } from '../statement-timeout';
 
 // Backoff before polling again once the queue drained empty.
 const IDLE_POLL_MS = 30000;
@@ -280,7 +281,7 @@ export class BackgroundJobWorker {
         );
       }
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
+      const errorMsg = errorMessageOf(err);
       logger.error({ err, jobId: job.id }, 'Failed to process background job');
       // Job failures never surface through a request path, so capture them here explicitly
       // (no-op when SENTRY_DSN is unset).

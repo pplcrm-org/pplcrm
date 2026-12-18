@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintStreet } from '../../address-normalize';
@@ -8,6 +8,7 @@ import { ActivityController } from '../../../modules/activity/controller';
 import { ListsController } from '../../../modules/lists/controller';
 import { DuplicateMaintenanceService } from '../../../modules/persons/services/duplicate-maintenance.service';
 import { purgeUnreferencedFiles } from '../../file-references';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../statement-timeout';
 import { StorageService } from '../../storage.service';
 import { CRON_JOBS } from '../cron-registry';
 import type { JobPayloadOf } from '../job-payloads';
@@ -134,10 +135,14 @@ const COMPANION_OPS_RETENTION_DAYS = 60;
 // Chunk size for the keyset-paginated address-fingerprint recompute below.
 const ADDRESS_FINGERPRINT_PAGE_SIZE = 1000;
 
-async function deleteInBatches(runOnce: () => Promise<bigint>): Promise<bigint> {
+async function deleteInBatches(
+  db: Kysely<Models>,
+  runOnce: (trx: Transaction<Models>) => Promise<bigint>,
+): Promise<bigint> {
   let total = 0n;
   for (;;) {
-    const deleted = await runOnce();
+    // Each batch commits on its own, so a later failure keeps what was already pruned.
+    const deleted = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, runOnce);
     total += deleted;
     if (deleted < BigInt(RETENTION_BATCH)) break;
   }
@@ -299,7 +304,8 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
     // NOTE: intentionally cross-tenant — scheduled platform maintenance with no caller, the same as
     // the other sweeps in this job. It returns only row ids and the tenant each belongs to, and
     // every follow-up query below is scoped by the tenant_id it returned.
-    const candidates = await sql<{ id: string; tenant_id: string }>`
+    const candidates = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+      sql<{ id: string; tenant_id: string }>`
       SELECT e.id, e.tenant_id
         FROM emails e
        WHERE e.detached_at IS NOT NULL
@@ -312,7 +318,8 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
                 WHERE c.email_id = e.id AND c.tenant_id = e.tenant_id)
        ORDER BY e.id
        LIMIT ${RETENTION_BATCH}
-    `.execute(db);
+    `.execute(trx),
+    );
 
     if (candidates.rows.length === 0) break;
 
@@ -344,11 +351,9 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
         .execute();
       const bodyKeys = bodies.map((r) => String(r.storage_key)).filter((k) => k !== 'null');
 
-      const res = await db
-        .deleteFrom('emails')
-        .where('tenant_id', '=', tenantId)
-        .where('id', 'in', emailIds)
-        .executeTakeFirst();
+      const res = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', 'in', emailIds).executeTakeFirst(),
+      );
       rowsDeleted += Number(res.numDeletedRows ?? 0n);
 
       await purgeUnreferencedFiles(db, storageService, tenantId, fileIds);
@@ -372,7 +377,7 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
   // Completed background jobs older than the retention window — this is the sole owner of
   // routine background_jobs pruning (the scheduled-deletions handler used to also prune
   // completed jobs on its own overlapping schedule; that's been removed in favor of this job).
-  const prunedCompletedJobs = await deleteInBatches(async () => {
+  const prunedCompletedJobs = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM background_jobs
       WHERE ctid IN (
@@ -380,13 +385,13 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
         WHERE status = 'completed'
           AND updated_at < now() - make_interval(days => ${COMPLETED_JOBS_RETENTION_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Failed jobs are the only dead-letter record of what went wrong, so they get a much longer
   // window than completed jobs. The currently-'processing' retention job itself is never matched.
-  const prunedFailedJobs = await deleteInBatches(async () => {
+  const prunedFailedJobs = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM background_jobs
       WHERE ctid IN (
@@ -394,14 +399,14 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
         WHERE status = 'failed'
           AND updated_at < now() - make_interval(days => ${FAILED_JOBS_RETENTION_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Processed Stripe/webhook events past their retention window, plus failed ones — failed rows
   // may have a NULL processed_at (they never reached 'processed'), so fall back to updated_at,
   // which trg_webhook_events_updated_at bumps on every status change.
-  const prunedWebhooks = await deleteInBatches(async () => {
+  const prunedWebhooks = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM webhook_events
       WHERE ctid IN (
@@ -411,13 +416,13 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
            OR (status = 'failed'
                 AND updated_at < now() - make_interval(days => ${WEBHOOK_EVENTS_RETENTION_DAYS}))
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Long-expired sessions (revocation/sign-out handles the live ones; this sweeps
   // the rows that just linger). NULL expires_at means non-expiring — left alone.
-  const prunedSessions = await deleteInBatches(async () => {
+  const prunedSessions = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM sessions
       WHERE ctid IN (
@@ -425,14 +430,14 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
         WHERE expires_at IS NOT NULL
           AND expires_at < now() - make_interval(days => ${EXPIRED_SESSION_GRACE_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Dead giving-portal links (donor self-service pages): a link stays queryable for 90 days past
   // its expiry or revocation purely so the staff panel can still say "last used", then goes. Live
   // links are never touched — their own expires_at is the retention that matters.
-  const prunedDonorPortalLinks = await deleteInBatches(async () => {
+  const prunedDonorPortalLinks = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM donor_portal_links
       WHERE ctid IN (
@@ -441,20 +446,20 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
            OR (revoked_at IS NOT NULL
                 AND revoked_at < now() - make_interval(days => ${DONOR_PORTAL_LINK_GRACE_DAYS}))
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Dashboard snapshot history past the trend window. The newest row per tenant is always inside
   // the window by construction (the nightly sweep rewrites it), so this only ever removes history.
-  const prunedDashboardSnapshots = await deleteInBatches(async () => {
+  const prunedDashboardSnapshots = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM dashboard_stats_snapshots
       WHERE ctid IN (
         SELECT ctid FROM dashboard_stats_snapshots
         WHERE snapshot_date < now() - make_interval(days => ${DASHBOARD_SNAPSHOT_RETENTION_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
@@ -462,7 +467,7 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
   // the drip stepper's send/exit conditions may yet read (see WORKFLOW_RUN_RETENTION_DAYS). The
   // NOT EXISTS also passes rows with a NULL enrollment_id: they belong to no sequence, so no
   // stepper will ever read them again.
-  const prunedWorkflowRuns = await deleteInBatches(async () => {
+  const prunedWorkflowRuns = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM workflow_runs
       WHERE ctid IN (
@@ -472,31 +477,31 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
             SELECT 1 FROM workflow_enrollments e
             WHERE e.id = r.enrollment_id AND e.status = 'active')
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Bell notifications past the window — the bell shows the newest 20, so these are unreachable.
-  const prunedNotifications = await deleteInBatches(async () => {
+  const prunedNotifications = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM notifications
       WHERE ctid IN (
         SELECT ctid FROM notifications
         WHERE created_at < now() - make_interval(days => ${NOTIFICATION_RETENTION_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
   // Companion idempotency ledger rows old enough that no session could still replay them.
-  const prunedCompanionOps = await deleteInBatches(async () => {
+  const prunedCompanionOps = await deleteInBatches(db, async (trx) => {
     const res = await sql`
       DELETE FROM companion_ops
       WHERE ctid IN (
         SELECT ctid FROM companion_ops
         WHERE created_at < now() - make_interval(days => ${COMPANION_OPS_RETENTION_DAYS})
         LIMIT ${RETENTION_BATCH})
-    `.execute(db);
+    `.execute(trx);
     return res.numAffectedRows ?? 0n;
   });
 
@@ -557,15 +562,12 @@ export async function handleRecomputeAllDuplicates(db: Kysely<Models>): Promise<
   if (lastRunTime) {
     tenantsToRecompute = new Set<string>();
     for (const table of ['persons', 'households', 'companies'] as const) {
-      // NOTE: unscoped by design — this cron probe returns only the DISTINCT tenant_ids with a
-      // row changed since the last sweep (no business data), to decide which tenants to recompute.
-      // eslint-disable-next-line local/no-unscoped-db-query
-      const changedTenants = await db
-        .selectFrom(table)
-        .select('tenant_id')
-        .where('updated_at', '>', lastRunTime)
-        .groupBy('tenant_id')
-        .execute();
+      const changedTenants = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        // NOTE: unscoped by design — this cron probe returns only the DISTINCT tenant_ids with a
+        // row changed since the last sweep (no business data), to decide which tenants to recompute.
+        // eslint-disable-next-line local/no-unscoped-db-query
+        trx.selectFrom(table).select('tenant_id').where('updated_at', '>', lastRunTime).groupBy('tenant_id').execute(),
+      );
       for (const row of changedTenants) {
         tenantsToRecompute.add(String(row.tenant_id));
       }
@@ -707,7 +709,7 @@ async function recomputeTenantAddressFingerprints(tenantId: string, db: Kysely<M
   }
 
   // Only rebuild the duplicates table when this pass actually changed a fingerprint. The rebuild
-  // starts with a full per-tenant DELETE, so an unconditional call here rewrote every tenant's
+  // includes a full per-tenant DELETE, so an unconditional call here rewrote every tenant's
   // whole potential_duplicates table nightly even when nothing changed — pure dead-tuple churn.
   // The sibling recompute_all_duplicates cron has its own updated_at change gate and still covers
   // person/company edits; this tail call exists only so household-address changes take effect in

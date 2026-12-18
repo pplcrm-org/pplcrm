@@ -21,6 +21,7 @@ import { enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
 import { loadBoundarySets } from '../../lib/gis/boundary-store';
 import { logger } from '../../logger';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
+import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { DeliveriesController } from '../deliveries/controller';
 import { WorkflowsController } from '../workflows/controller';
@@ -619,6 +620,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
+        await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
         let supportCopied = 0;
         let subscriptionsCopied = 0;
 

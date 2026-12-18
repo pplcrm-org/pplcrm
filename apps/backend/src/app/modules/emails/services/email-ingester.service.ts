@@ -2,6 +2,7 @@ import type { Kysely, Updateable } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { escapeLike } from '../../../lib/like-escape';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
 import { StorageService } from '../../../lib/storage.service';
 import {
   EAGER_ATTACHMENT_MAX_BYTES,
@@ -96,7 +97,7 @@ export class EmailIngesterService {
       const fileIds = await this.getAttachmentFileIds(tenantId, emailIds);
       const bodyKeys = await this.getBodyStorageKeys(tenantId, emailIds);
 
-      await this.db.transaction().execute(async (trx) => {
+      await withStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
         // Delete from dependent tables sequentially to prevent foreign key constraint issues
         for (const table of [
           'email_comments',
@@ -174,7 +175,7 @@ export class EmailIngesterService {
       const fileIds = await this.getAttachmentFileIds(tenantId, emailIds);
       const bodyKeys = await this.getBodyStorageKeys(tenantId, emailIds);
 
-      await this.db.transaction().execute(async (trx) => {
+      await withStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
         for (const table of [
           'email_comments',
           'email_bodies',
@@ -199,7 +200,9 @@ export class EmailIngesterService {
     // because the tenant is no longer due, leave the drafts alone too: a partial purge should
     // leave the rest of the mailbox intact, not finish off the one part that has no due-check.
     if (!stoppedEarly) {
-      await this.db.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute();
+      await withStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute(),
+      );
     }
 
     return { deletedEmails, stoppedEarly };

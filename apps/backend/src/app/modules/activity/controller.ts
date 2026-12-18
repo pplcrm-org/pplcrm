@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { BaseController } from '../../lib/base.controller';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import type {
   ExportCsvInputType,
@@ -60,11 +61,13 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     const thresholdDate = new Date(Date.now() - ActivityController.ACTIVITY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 
     for (const tenant of tenants) {
-      await this.getRepo()
-        .db.deleteFrom('user_activity')
-        .where('tenant_id', '=', tenant.id)
-        .where('created_at', '<', thresholdDate)
-        .execute();
+      await withStatementTimeout(this.getRepo().db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx
+          .deleteFrom('user_activity')
+          .where('tenant_id', '=', tenant.id)
+          .where('created_at', '<', thresholdDate)
+          .execute(),
+      );
     }
   }
 

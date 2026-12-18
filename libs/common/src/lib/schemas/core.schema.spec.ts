@@ -7,8 +7,10 @@ import {
   emailSchema,
   getAllOptions,
   idSchema,
+  MAX_FILTER_RULES,
   MAX_PAGE_SIZE,
   MAX_ROW_OFFSET,
+  MAX_SEARCH_LENGTH,
   nameSchema,
   notesSchema,
   nullableEmailSchema,
@@ -144,6 +146,32 @@ describe('getAllOptions', () => {
     });
 
     expect(parsed?.campaignId).toBe('7');
+  });
+
+  it('caps the search text', () => {
+    expect(getAllOptions.safeParse({ searchStr: 'a'.repeat(MAX_SEARCH_LENGTH) }).success).toBe(true);
+    expect(getAllOptions.safeParse({ searchStr: 'a'.repeat(MAX_SEARCH_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it('caps the number of filter rules, counted over all nested groups, wherever the filter is sent', () => {
+    const rule = { kind: 'rule', id: 'r', field: 'name', op: 'contains', value: 'a' };
+    const group = (rules: unknown[]) => ({ kind: 'group', id: 'g', conjunction: 'AND', rules });
+    const rules = (count: number): unknown[] => Array.from({ length: count }, () => rule);
+    // Two groups plus their rules: exactly the limit, then one over.
+    const atLimit = group([group(rules(MAX_FILTER_RULES / 2 - 1)), group(rules(MAX_FILTER_RULES / 2 - 1))]);
+    const overLimit = group([group(rules(MAX_FILTER_RULES / 2)), group(rules(MAX_FILTER_RULES / 2 - 1))]);
+
+    expect(queryBuilderNodeSchema.safeParse(atLimit).success).toBe(true);
+    expect(queryBuilderNodeSchema.safeParse(overLimit).success).toBe(false);
+    for (const [filter, accepted] of [
+      [atLimit, true],
+      [overLimit, false],
+    ] as const) {
+      expect(getAllOptions.safeParse({ advancedFilterModel: filter }).success).toBe(accepted);
+      expect(getAllOptions.safeParse({ filterModel: { tags_expression: filter } }).success).toBe(accepted);
+    }
+    const oldShape = { conjunction: 'AND', rules: rules(MAX_FILTER_RULES + 1) };
+    expect(getAllOptions.safeParse({ advancedFilterModel: oldShape }).success).toBe(false);
   });
 
   it('rejects malformed sort entries', () => {

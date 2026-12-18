@@ -2,6 +2,7 @@ import type { AddTagType, IAuthKeyPayload, UpdateTagType } from '../../../../../
 
 import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
+import { errorMessageOf } from '../../lib/statement-timeout';
 import { TagsRepo, type TagAdminRow } from './repositories/tags.repo';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 
@@ -94,7 +95,7 @@ export class TagsController extends BaseController<'tags', TagsRepo> {
         user_id: auth.user_id,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Merge failed.';
+      const message = err instanceof Error ? errorMessageOf(err) : 'Merge failed.';
       if (message === 'Source or target tag not found.') {
         throw new NotFoundError(message, undefined, { cause: err });
       }

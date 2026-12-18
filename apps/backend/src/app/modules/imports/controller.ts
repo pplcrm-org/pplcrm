@@ -4,6 +4,7 @@ import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { signUploadHandle } from '../../lib/signed-download';
+import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
 import { assertUploadAllowed } from '../../lib/upload-content-types';
 import { logger } from '../../logger';
@@ -211,6 +212,8 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
+        await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
+
         // Every id in this transaction is derivable from `file_id`, so dependent tables are
         // cleared with `IN (SELECT id … WHERE file_id = …)` semi-joins and the rows themselves
         // deleted by the file_id predicate — no id array ever leaves the database. The previous

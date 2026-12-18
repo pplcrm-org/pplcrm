@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BaseRepository } from '../../lib/base.repo';
 import { ActivityController } from './controller';
 import { ExportsRepo } from '../exports/repositories/exports.repo';
 
@@ -67,26 +68,63 @@ describe('ActivityController', () => {
   });
 
   it('should delete activities older than the flat 90-day retention window for every tenant', async () => {
-    const mockTenants = [{ id: '1' }, { id: '2' }];
+    const db = (BaseRepository as any)._db;
+    const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const tenantIds = [rand(), rand()];
+    try {
+      for (const tenant_id of tenantIds) {
+        const user_id = rand();
+        await db.insertInto('tenants').values({ id: tenant_id, name: 'Retention' }).execute();
+        await db
+          .insertInto('authusers')
+          .values({
+            id: user_id,
+            tenant_id,
+            email: `t-${user_id}@example.com`,
+            password: 'x',
+            first_name: 'T',
+            last_name: 'U',
+            verified: true,
+            createdby_id: user_id,
+            updatedby_id: user_id,
+          })
+          .execute();
+        for (const [activity, ageDays] of [
+          ['create', 91],
+          ['update', 89],
+        ] as const) {
+          await db
+            .insertInto('user_activity')
+            .values({
+              tenant_id,
+              user_id,
+              activity,
+              entity: 'persons',
+              createdby_id: user_id,
+              updatedby_id: user_id,
+              created_at: new Date(Date.now() - ageDays * DAY_MS),
+            })
+            .execute();
+        }
+      }
 
-    const selectMock = {
-      select: vi.fn().mockReturnThis(),
-      execute: vi.fn().mockResolvedValue(mockTenants),
-    };
+      await controller.deleteOldActivities();
 
-    const deleteMock = {
-      where: vi.fn().mockReturnThis(),
-      execute: vi.fn().mockResolvedValue(undefined),
-    };
-
-    const dbSpySelect = vi.spyOn((controller as any).repo.db, 'selectFrom').mockReturnValue(selectMock as any);
-    const dbSpyDelete = vi.spyOn((controller as any).repo.db, 'deleteFrom').mockReturnValue(deleteMock as any);
-
-    await controller.deleteOldActivities();
-
-    expect(dbSpySelect).toHaveBeenCalledWith('tenants');
-    expect(dbSpyDelete).toHaveBeenCalledWith('user_activity');
-    expect(deleteMock.where).toHaveBeenCalledTimes(4); // 2 where conditions (tenant_id, created_at) * 2 tenants
+      for (const tenant_id of tenantIds) {
+        const left = await db
+          .selectFrom('user_activity')
+          .select('activity')
+          .where('tenant_id', '=', tenant_id)
+          .execute();
+        expect(left).toEqual([{ activity: 'update' }]);
+      }
+    } finally {
+      for (const table of ['user_activity', 'authusers'] as const) {
+        await db.deleteFrom(table).where('tenant_id', 'in', tenantIds).execute();
+      }
+      await db.deleteFrom('tenants').where('id', 'in', tenantIds).execute();
+    }
   });
 
   it('should queue activity export as a background job and return processing status', async () => {

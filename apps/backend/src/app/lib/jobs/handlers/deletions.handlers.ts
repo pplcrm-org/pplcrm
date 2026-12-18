@@ -3,6 +3,7 @@ import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
+import { WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../statement-timeout';
 import { StorageService } from '../../storage.service';
 import { tombstoneAuthUser } from '../../tombstone-user';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
@@ -285,7 +286,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
       }
 
       logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
-      await db.transaction().execute((trx) => wipeTenant(trx, tenantId));
+      await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, (trx) => wipeTenant(trx, tenantId));
       logger.info(`Tenant ${tenantId} fully hard-deleted.`);
 
       for (const key of receiptBlobKeys) {

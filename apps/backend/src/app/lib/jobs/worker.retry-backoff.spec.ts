@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../statement-timeout';
 import { claimNextPendingJob } from './job-claim';
 import { executeJob } from './job-handlers';
 import { BackgroundJobWorker } from './worker';
@@ -125,6 +126,22 @@ describe('worker retry backoff (handler throws, attempts left)', () => {
     expect(String(row.error)).toBe(mocks.handlerErrorMessage);
     // Not immediately runnable again: the retry is pushed into the future.
     expect(new Date(row.run_at).getTime()).toBeGreaterThan(before);
+  });
+
+  it('retries a job whose query was cancelled by the statement time limit like any other failure', async () => {
+    const cancelled = Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+    vi.mocked(executeJob).mockRejectedValueOnce(cancelled);
+    const id = await insertPendingJob(`${queuePrefix}-cancelled`, 'test-retry-backoff', 3);
+
+    const before = Date.now();
+    expect(await asInternals(worker).processNextJob()).toBe(true);
+    const row = await readJob(id);
+
+    expect(String(row.status)).toBe('pending');
+    expect(Number(row.attempts)).toBe(1);
+    expect(delaySecondsOf(row, before)).toBeGreaterThan(25);
+    expect(delaySecondsOf(row, before)).toBeLessThan(60);
+    expect(row.error).toBe(STATEMENT_TIMEOUT_MESSAGE);
   });
 
   it('grows the retry delay with each attempt for an ordinary job (30s per attempt)', async () => {

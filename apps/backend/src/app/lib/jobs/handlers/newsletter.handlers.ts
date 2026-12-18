@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, Kysely } from 'kysely';
+import type { ExpressionBuilder, Kysely, Selectable } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
@@ -12,6 +12,12 @@ import {
   renderNewsletterHtml,
   resolveMergeSubstitutions,
 } from '../../mail/newsletter-render';
+import {
+  LONG_STATEMENT_TIMEOUT_MS,
+  executeWithStatementTimeout,
+  extendStatementTimeout,
+  withStatementTimeout,
+} from '../../statement-timeout';
 import { UserActivityRepo } from '../../user-activity.repo';
 import { CRON_JOBS } from '../cron-registry';
 import type { JobPayloadOf } from '../job-payloads';
@@ -104,6 +110,12 @@ async function deferRemainderOfSend(
     .execute();
 }
 
+/** The columns the send loop selects from the recipient query. */
+type RecipientRow = Pick<
+  Selectable<Models['persons']>,
+  'email' | 'first_name' | 'home_phone' | 'id' | 'last_name' | 'mobile'
+>;
+
 export async function handleSendNewsletter(
   payload: JobPayloadOf<'send-newsletter'>,
   db: Kysely<Models>,
@@ -156,9 +168,13 @@ export async function handleSendNewsletter(
   // progress counter (and the loop's upper bound), never as the pagination key.
   let cursor: string | null = payload.cursor ?? null;
 
-  const countResult = await baseQuery
-    .select(({ fn }: ExpressionBuilder<Models, 'persons'>) => fn.count(sql`DISTINCT persons.email`).as('count'))
-    .executeTakeFirst();
+  const [countResult] = await executeWithStatementTimeout<{ count: string }>(
+    db,
+    LONG_STATEMENT_TIMEOUT_MS,
+    baseQuery.select(({ fn }: ExpressionBuilder<Models, 'persons'>) =>
+      fn.count(sql`DISTINCT persons.email`).as('count'),
+    ),
+  );
   const totalRecipients = Number(countResult?.count || 0);
 
   if (offset === 0) {
@@ -358,7 +374,7 @@ export async function handleSendNewsletter(
     if (cursor !== null) {
       chunkQuery = chunkQuery.where('persons.email', '>', cursor);
     }
-    const chunkRows = await chunkQuery.execute();
+    const chunkRows = await executeWithStatementTimeout<RecipientRow>(db, LONG_STATEMENT_TIMEOUT_MS, chunkQuery);
 
     const seen = new Set<string>();
     const recipients: NewsletterRecipient[] = [];
@@ -566,11 +582,13 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
       const tenantId = String(tenant.id);
 
       // Send-log rows only feed the rolling-window send caps (24h max) — prune with the events.
-      await db
-        .deleteFrom('newsletter_send_log')
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '<', new Date(Date.now() - SEND_LOG_RETENTION_DAYS * DAY_MS))
-        .execute();
+      await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx
+          .deleteFrom('newsletter_send_log')
+          .where('tenant_id', '=', tenantId)
+          .where('created_at', '<', new Date(Date.now() - SEND_LOG_RETENTION_DAYS * DAY_MS))
+          .execute(),
+      );
 
       // Fetch events older than the retention window that are engagement events.
       const expiringEvents: {
@@ -578,12 +596,14 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
         email: string;
         event_type: string;
         timestamp: Date;
-      }[] = await db
-        .selectFrom('newsletter_events')
-        .select(['newsletter_id', 'email', 'event_type', 'timestamp'])
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '<', cutoff)
-        .execute();
+      }[] = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx
+          .selectFrom('newsletter_events')
+          .select(['newsletter_id', 'email', 'event_type', 'timestamp'])
+          .where('tenant_id', '=', tenantId)
+          .where('created_at', '<', cutoff)
+          .execute(),
+      );
 
       // Group by (newsletter_id, email) to produce one upsert per recipient.
       const grouped = new Map<
@@ -655,6 +675,7 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
       // Upsert aggregated rows, then delete the raw events.
       if (grouped.size > 0) {
         await db.transaction().execute(async (trx) => {
+          await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
           for (const row of grouped.values()) {
             await trx
               .insertInto('person_newsletter_engagements')
@@ -700,11 +721,13 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
         });
       } else {
         // No engagement events to aggregate — still prune non-engagement events.
-        await db
-          .deleteFrom('newsletter_events')
-          .where('tenant_id', '=', tenantId)
-          .where('created_at', '<', cutoff)
-          .execute();
+        await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+          trx
+            .deleteFrom('newsletter_events')
+            .where('tenant_id', '=', tenantId)
+            .where('created_at', '<', cutoff)
+            .execute(),
+        );
       }
     } catch (err) {
       logger.error({ err }, `[prune_newsletter_events] Failed for tenant ${tenant.id}`);
