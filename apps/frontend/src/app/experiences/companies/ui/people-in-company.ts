@@ -1,7 +1,18 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { RouterModule } from '@angular/router';
+import type { Selectable } from 'kysely';
 import { PersonsService } from '../../persons/services/persons-service';
-import { Persons } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Persons } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/**
+ * The person columns this list asks the server for. The server returns exactly the columns it is
+ * asked for, so `PersonRow` is derived from this list: a field the template or the class reads has
+ * to be named here, or the component does not compile. `id` is what each row's link is built from.
+ */
+const PERSON_COLUMNS = ['id', 'first_name', 'last_name', 'email'] as const satisfies ReadonlyArray<keyof Persons>;
+
+type PersonRow = Pick<Selectable<Persons>, (typeof PERSON_COLUMNS)[number]>;
+type PersonListItem = PersonRow & { full_name: string };
 
 @Component({
   selector: 'pc-people-in-company',
@@ -46,7 +57,7 @@ import { Persons } from '../../../../../../../libs/common/src/lib/kysely.models'
 export class PeopleInCompany {
   private personsSvc = inject(PersonsService);
 
-  protected peopleInCompany = signal<Array<Persons & { full_name: string }>>([]);
+  protected peopleInCompany = signal<PersonListItem[]>([]);
   protected isLoading = signal(false);
   protected hasMore = signal(false);
 
@@ -77,7 +88,7 @@ export class PeopleInCompany {
     });
   }
 
-  protected initials(person: Persons & { full_name: string }): string {
+  protected initials(person: PersonListItem): string {
     const first = person.first_name?.trim()?.[0] ?? '';
     const last = person.last_name?.trim()?.[0] ?? '';
     return (first + last).toUpperCase() || (person.full_name?.trim()?.[0]?.toUpperCase() ?? '?');
@@ -111,11 +122,13 @@ export class PeopleInCompany {
     this.isLoading.set(true);
 
     try {
+      // The cast is needed because tRPC infers `{}[]` for a query with a caller-chosen column list.
+      // It is tied to the request: PersonRow is built from the same PERSON_COLUMNS sent here.
       const people = (await this.personsSvc.getByCompanyId(id, {
         limit: this.pageSize,
         offset,
-        columns: ['first_name', 'last_name', 'email'],
-      })) as Persons[];
+        columns: [...PERSON_COLUMNS],
+      })) as PersonRow[];
 
       if (requestId !== this.requestSequence) {
         return;

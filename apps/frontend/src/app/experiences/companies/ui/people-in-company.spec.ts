@@ -47,17 +47,52 @@ describe('PeopleInCompany links', () => {
     expect(fixture.nativeElement.querySelectorAll('a')).toHaveLength(1);
   });
 
-  // KNOWN DEFECT CRM-1 (REVIEW8.md / REVIEW10.md) — the request omits the 'id' column, so every row link becomes /people/undefined.
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('requests the id column so each person can be linked', () => {
+  // Regression for CRM-1 (REVIEW8.md / REVIEW10.md): the request left out the 'id' column and the
+  // server returns only the requested columns, so every row link pointed at no person.
+  it('requests the id column so each person can be linked', () => {
     const columns: string[] = personsSvc.getByCompanyId.mock.calls[0][1].columns;
     expect(columns).toContain('id');
   });
 
-  // KNOWN DEFECT CRM-1 (REVIEW8.md / REVIEW10.md) — the request omits the 'id' column, so every row link becomes /people/undefined.
-  // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-  it.fails('links the person row to /people/<id>', () => {
+  it('links the person row to /people/<id>', () => {
     const anchor: HTMLAnchorElement = fixture.nativeElement.querySelector('a');
     expect(anchor.getAttribute('href')).toBe('/people/p1');
+  });
+
+  it('requests every column the row displays, and the same columns on the next page', async () => {
+    const first: string[] = personsSvc.getByCompanyId.mock.calls[0][1].columns;
+    expect([...first].sort()).toEqual(['email', 'first_name', 'id', 'last_name']);
+
+    // A full first page turns on "Show more"; the second request must ask for the id too.
+    const fullPage = Array.from({ length: 25 }, (_, i) => ({
+      id: `p${i + 1}`,
+      first_name: 'Person',
+      last_name: String(i + 1),
+      email: null,
+    }));
+    personsSvc.getByCompanyId.mockReset();
+    personsSvc.getByCompanyId
+      .mockResolvedValueOnce(fullPage)
+      .mockResolvedValueOnce([{ id: 'p26', first_name: 'Grace', last_name: 'Hopper', email: null }]);
+    fixture.componentRef.setInput('companyId', 'c2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const more: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    more.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(personsSvc.getByCompanyId).toHaveBeenCalledTimes(2);
+    expect(personsSvc.getByCompanyId.mock.calls[1][0]).toBe('c2');
+    expect(personsSvc.getByCompanyId.mock.calls[1][1]).toMatchObject({ offset: 25 });
+    expect(personsSvc.getByCompanyId.mock.calls[1][1].columns).toContain('id');
+    const hrefs = Array.from(fixture.nativeElement.querySelectorAll('a') as NodeListOf<HTMLAnchorElement>).map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toHaveLength(26);
+    expect(hrefs[0]).toBe('/people/p1');
+    expect(hrefs[25]).toBe('/people/p26');
   });
 });
