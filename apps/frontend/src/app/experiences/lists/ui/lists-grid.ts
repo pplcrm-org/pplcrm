@@ -65,9 +65,8 @@ function escapeHtml(value: string): string {
 
       <!-- Footer explainer (verbatim §8): narrates what each list type does. -->
       <p class="text-xs leading-relaxed text-base-content/60">
-        Smart lists refresh themselves. Membership updates automatically as people and households change. Static lists
-        run their rules once at creation and save a fixed snapshot; membership only changes when you edit it by hand.
-        Opening a list shows its members, the newsletters sent to it, and its history.
+        Smart lists update automatically as people and households change. Static lists keep the original matches until
+        you add or remove members. Open a list to see its members, newsletters and history.
       </p>
     </div>
   `,

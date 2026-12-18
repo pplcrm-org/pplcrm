@@ -188,7 +188,7 @@ export class NewslettersPage {
    */
   protected workspaceSendBlocker(): string | null {
     if (this.isDemo()) {
-      return 'Sending is locked during the demo. Remove the demo data to unlock it';
+      return 'Remove the demo data before sending newsletters.';
     }
     if (!this.orgAddressSet()) {
       return 'Set your organization’s mailing address under Settings → Organization — it appears in the footer of every newsletter';
@@ -212,10 +212,10 @@ export class NewslettersPage {
     const end = this.loading.begin();
     try {
       await this.svc.send(row.id);
-      this.alerts.showSuccess(`"${name}" is sending again`);
+      this.alerts.showSuccess(`"${name}" is queued to resume.`);
       await this.reload();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not resume the newsletter'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t resume sending this newsletter.'));
     } finally {
       end();
     }
@@ -236,7 +236,7 @@ export class NewslettersPage {
     const end = this.loading.begin();
     try {
       await this.svc.send(row.id);
-      this.alerts.showSuccess(`"${name}" is on its way`);
+      this.alerts.showSuccess(`"${name}" is queued to send.`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not send the newsletter'));

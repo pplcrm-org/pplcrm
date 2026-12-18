@@ -822,7 +822,7 @@ export class DonationsSettingsComponent implements OnInit {
       ];
 
       await this.settingsSvc.upsert(entries);
-      this.alerts.showSuccess('Donations configuration saved successfully');
+      this.alerts.showSuccess('Donation settings saved.');
     } catch (err) {
       this.alerts.showError(
         err instanceof Error && err.message ? err.message : 'Failed to save donations configuration',

@@ -113,7 +113,7 @@ export class EmailActionsStore {
     try {
       await this.svc.delete(key);
     } catch (e) {
-      this.alerts.showError(getUserErrorMessage(e, 'Could not delete the email. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t delete this email.'));
       throw e;
     }
     this.state.removeEmail(key);

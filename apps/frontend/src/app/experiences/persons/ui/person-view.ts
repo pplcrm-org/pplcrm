@@ -461,7 +461,7 @@ export class PersonView {
       if (params['checkout_success'] === 'true' && params['session_id']) {
         try {
           await this.donationsSvc.confirmDonation(params['session_id']);
-          this.alertSvc.showSuccess('Donation processed successfully! Thank you for your support.');
+          this.alertSvc.showSuccess('Donation recorded.');
           // Reload donation stats/history after confirmation
           const stats = await this.donationsSvc.getStats(id);
           this.donationStats.set(stats);
@@ -470,7 +470,7 @@ export class PersonView {
           void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
         } catch (err) {
           console.error('Failed to confirm stripe checkout session:', err);
-          this.alertSvc.showError('Finalizing payment verification...');
+          this.alertSvc.showError('The payment may have gone through. Check Stripe before trying again.');
         }
       } else if (params['mock_donation_success'] === 'true' && params['session_id']) {
         try {
@@ -482,7 +482,7 @@ export class PersonView {
             province: params['province'] || '',
             country: params['country'] || '',
           });
-          this.alertSvc.showSuccess('[MOCK] Donation recorded successfully!');
+          this.alertSvc.showSuccess('Test donation recorded.');
           const stats = await this.donationsSvc.getStats(id);
           this.donationStats.set(stats);
           const history = await this.donationsSvc.getHistory(id);

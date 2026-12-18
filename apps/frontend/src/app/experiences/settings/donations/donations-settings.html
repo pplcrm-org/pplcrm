@@ -243,7 +243,7 @@
         </div>
         } @empty { @if (periodsLoadFailed()) {
         <div class="text-xs text-error italic py-2 text-center space-y-1">
-          <div>Couldn't load donation periods — this list may be incomplete, not actually empty.</div>
+          <div>We couldn’t load donation periods.</div>
           <button type="button" class="btn btn-xs btn-outline" (click)="retryLoadPeriods()">Try again</button>
         </div>
         } @else {

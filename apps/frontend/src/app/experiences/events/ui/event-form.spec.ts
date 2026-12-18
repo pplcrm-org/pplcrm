@@ -167,7 +167,7 @@ describe('EventFormComponent', () => {
       expect.objectContaining({ name: 'Town Hall', slug: 'town-hall' }),
     );
     expect(mockEventsFrontendSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/pages', 'new-event-id']);
   });
 
@@ -186,7 +186,7 @@ describe('EventFormComponent', () => {
       'e-1',
       expect.objectContaining({ name: 'Town Hall Updated' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event updated successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event updated.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/pages', 'e-1']);
   });
 

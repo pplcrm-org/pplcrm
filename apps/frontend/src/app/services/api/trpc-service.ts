@@ -63,7 +63,7 @@ export class TRPCService<_T> {
 }
 
 function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
-  const GENERIC_INPUT_MSG = 'Please check your input and try again';
+  const GENERIC_INPUT_MSG = 'Check the information you entered and try again.';
 
   return () =>
     ({ next, op }) =>

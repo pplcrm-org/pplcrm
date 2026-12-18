@@ -86,7 +86,7 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'w2',
         type: 'heading',
-        content: 'WELCOME TO OUR COMMUNITY!',
+        content: 'Welcome',
         styles: { textAlign: 'center', fontSize: '28px', color: '#1f2937', paddingTop: '10', paddingBottom: '10' },
       },
       {
@@ -101,40 +101,8 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
         id: 'w4',
         type: 'text',
         content:
-          "Hello [User Name]!\n\nYou've successfully joined a vibrant network of professionals, innovators, and creators! This email marks the beginning of your exciting journey with us.\n\nExplore exclusive content, connect with experts, access resources, and discover a world of opportunities designed to accelerate your growth.\n\nWe are here to support you every step of the way. Let's make an impact together!",
+          'Hi {FirstName|there},\n\nThanks for joining our mailing list. What would you like to hear about? Reply to this email and let us know.',
         styles: { textAlign: 'left', fontSize: '16px', color: '#4b5563', paddingTop: '15', paddingBottom: '15' },
-      },
-      {
-        id: 'w5',
-        type: 'button',
-        content: 'GET STARTED NOW',
-        linkUrl: 'https://example.com/start',
-        styles: {
-          textAlign: 'center',
-          backgroundColor: '#2563eb',
-          color: '#ffffff',
-          borderRadius: '6',
-          fontSize: '16px',
-          paddingTop: '15',
-          paddingBottom: '15',
-        },
-      },
-      {
-        id: 'w6',
-        type: 'divider',
-        styles: { borderColor: '#e5e7eb', borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
-      },
-      {
-        id: 'w7',
-        type: 'social',
-        socialIconStyle: 'circular-solid',
-        socials: [
-          { platform: 'facebook', url: 'https://facebook.com' },
-          { platform: 'twitter', url: 'https://twitter.com' },
-          { platform: 'linkedin', url: 'https://linkedin.com' },
-          { platform: 'instagram', url: 'https://instagram.com' },
-        ],
-        styles: { textAlign: 'center', paddingTop: '10', paddingBottom: '10' },
       },
     ];
   } else if (preset === 'product') {
@@ -147,7 +115,7 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'p2',
         type: 'heading',
-        content: 'Introducing Visual Newsletters!',
+        content: 'You’re invited',
         styles: { textAlign: 'center', fontSize: '32px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
       },
       {
@@ -162,23 +130,8 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
         id: 'p4',
         type: 'text',
         content:
-          'The easiest way to create and send stunning emails for your business.\n\n✨ Create engaging content with ease\n📊 Built-in analytics dashboard\n👥 Collaborative team features\n✅ One-click publishing & sending',
+          'Hi {FirstName|there},\n\nWe’d love to see you at our next event. If you’d like to join us, reply and let us know how many people are coming.',
         styles: { textAlign: 'left', fontSize: '16px', color: '#374151', paddingTop: '10', paddingBottom: '15' },
-      },
-      {
-        id: 'p5',
-        type: 'button',
-        content: 'Try Visual Builder',
-        linkUrl: 'https://example.com/dashboard/newsletters',
-        styles: {
-          textAlign: 'center',
-          backgroundColor: '#10b981',
-          color: '#ffffff',
-          borderRadius: '6',
-          fontSize: '16px',
-          paddingTop: '15',
-          paddingBottom: '15',
-        },
       },
     ];
   } else if (preset === 'newsletter') {
@@ -186,7 +139,7 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'n1',
         type: 'heading',
-        content: 'WEEKLY DIGEST',
+        content: 'Weekly update',
         styles: { textAlign: 'center', fontSize: '28px', color: '#111827', paddingTop: '15', paddingBottom: '5' },
       },
       {
@@ -197,14 +150,13 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'n3-h1',
         type: 'heading',
-        content: 'Article 1 Headline: Weekly News',
+        content: 'This week',
         styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
       },
       {
         id: 'n3-t1',
         type: 'text',
-        content:
-          'Here is what is happening around the platform this week. List Sync has been updated to support faster exports for all user accounts.',
+        content: 'Share one thing your team did this week and who it helped.',
         styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
       },
       {
@@ -215,14 +167,13 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'n3-h2',
         type: 'heading',
-        content: 'Article 2: Key Insights & Trends',
+        content: 'Coming up',
         styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
       },
       {
         id: 'n3-t2',
         type: 'text',
-        content:
-          'Household reassignment logic fixes are now live and performing seamlessly under high concurrent load tests.',
+        content: 'Add the date, time and location of your next event.',
         styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
       },
       {
@@ -233,14 +184,13 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
       {
         id: 'n3-h3',
         type: 'heading',
-        content: 'Article 3: Tech Innovation Focus',
+        content: 'How to help',
         styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
       },
       {
         id: 'n3-t3',
         type: 'text',
-        content:
-          'Security and role access controls have been strengthened across all internal modules and database tables.',
+        content: 'Describe one task a volunteer can take on and how to sign up.',
         styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
       },
       {
@@ -248,24 +198,13 @@ export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' |
         type: 'divider',
         styles: { borderColor: '#e5e7eb', borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
       },
-      {
-        id: 'n3-soc',
-        type: 'social',
-        socialIconStyle: 'circular-solid',
-        socials: [
-          { platform: 'facebook', url: 'https://facebook.com' },
-          { platform: 'twitter', url: 'https://twitter.com' },
-          { platform: 'linkedin', url: 'https://linkedin.com' },
-        ],
-        styles: { textAlign: 'center', paddingTop: '10', paddingBottom: '10' },
-      },
     ];
   } else {
     return [
       {
         id: 'e1',
         type: 'heading',
-        content: 'Start Designing Your Newsletter',
+        content: 'Newsletter title',
         styles: { textAlign: 'center', fontSize: '24px', color: '#1f2937', paddingTop: '20', paddingBottom: '20' },
       },
     ];

@@ -11,11 +11,10 @@
     </div>
     <div class="space-y-2">
       <h2 class="text-xl font-bold tracking-tight text-neutral-100">Email verified</h2>
-      <p class="text-sm text-neutral-300">Your email address has been verified successfully.</p>
       <p class="text-xs text-neutral-400">You can now sign in to your account.</p>
     </div>
     <div class="pt-2">
-      <a class="btn btn-primary w-full" routerLink="/signin">Sign In</a>
+      <a class="btn btn-primary w-full" routerLink="/signin">Sign in</a>
     </div>
   </div>
   } @case ('error') {
@@ -28,7 +27,7 @@
       <p class="text-sm text-neutral-300">{{ errorMessage() || 'The verification link expired or is invalid.' }}</p>
     </div>
     <div class="pt-2">
-      <a class="btn btn-primary w-full" routerLink="/signin">Return to Sign In</a>
+      <a class="btn btn-primary w-full" routerLink="/signin">Return to sign in</a>
     </div>
   </div>
   } } }

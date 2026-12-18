@@ -311,7 +311,7 @@ describe('HouseholdsGrid', () => {
     expect(mockPersonsSvc.removeHousehold).toHaveBeenCalledWith('person1');
     expect(mockPersonsSvc.removeHousehold).toHaveBeenCalledWith('person2');
     expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['4081']);
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted successfully.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted.');
   });
 
   it('should delete people and delete households when user chooses delete-people', async () => {
@@ -323,7 +323,7 @@ describe('HouseholdsGrid', () => {
     expect(result).toBe(true);
     expect(mockPersonsSvc.deleteMany).toHaveBeenCalledWith(['person1', 'person2']);
     expect(mockHouseholdsSvc.deleteMany).toHaveBeenCalledWith(['4081']);
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted successfully.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Households deleted.');
   });
 
   it('says how many people were already deleted when deleting them fails partway, and keeps the households', async () => {

@@ -35,17 +35,11 @@ import { DemoService } from './services/demo.service';
           </div>
 
           <p class="text-sm text-base-content/80">
-            You’re exploring pplCRM with realistic sample data: people and households across Ottawa, companies, tags,
-            issues, tasks, lists, volunteer events, an inbox, three demo teammates, and a sent newsletter with a full
-            report. Everything here is safe to open, edit, and delete.
+            Explore sample contacts and newsletter reports. During the demo, you can’t send emails, invite teammates,
+            connect a mailbox or Stripe, or change your billing plan.
           </p>
           <p class="text-sm text-base-content/60">
-            While the demo data is in place, every feature is open regardless of plan — try forms, donations,
-            automations, canvassing, deliveries, and the rest before deciding what to pay for. What stays locked is
-            anything outbound: sending email, inviting teammates, mailbox and Stripe connections. Billing is closed too,
-            because there is nothing to buy while everything is already unlocked. When you’re ready, remove the demo
-            data — that leaves a clean workspace — and then choose your plan. Your starter forms, the built-in tags and
-            issues, your All Subscribers and All Volunteers lists, and anything you created yourself will be kept.
+            Remove the demo data to choose a plan. You’ll keep the records you created.
           </p>
 
           <div class="card-actions items-center gap-3">
@@ -59,7 +53,7 @@ import { DemoService } from './services/demo.service';
               @if (loading()) {
                 <span class="loading loading-spinner loading-xs"></span>
               }
-              Just remove the demo data
+              Remove demo data
             </button>
           </div>
         </div>
@@ -101,7 +95,7 @@ export class DemoModeCard {
     try {
       await this.demoSvc.exitDemo();
       await this.auth.getCurrentUser();
-      this.alerts.showSuccess('Demo data removed. Your workspace is ready for real contacts — Billing is open now.');
+      this.alerts.showSuccess('Demo data removed. Choose a plan in Billing.');
       this.exited.emit();
     } catch (err) {
       // The backend's refusal is user-facing copy — show it.

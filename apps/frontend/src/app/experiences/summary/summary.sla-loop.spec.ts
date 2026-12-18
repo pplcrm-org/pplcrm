@@ -135,7 +135,7 @@ describe('Summary SLA drill-down request count', () => {
   /** The always-visible "N tasks" control in the briefing sentence; it opens the drill-down on the tasks tab. */
   const TASKS_CONTROL = '0 tasks';
   /** The emails tab inside the open drill-down. */
-  const EMAILS_TAB = 'Email Breaches (0)';
+  const EMAILS_TAB = 'Conversations (0)';
 
   describe('tasks tab', () => {
     it('control: a drill-down that returns rows requests the first page once', async () => {
@@ -157,7 +157,7 @@ describe('Summary SLA drill-down request count', () => {
       await settle();
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
-      expect(pageText()).toContain('No Task SLA Breaches');
+      expect(pageText()).toContain('No overdue tasks to show.');
       expect(alertSvc.showError).not.toHaveBeenCalled();
     });
 
@@ -169,7 +169,7 @@ describe('Summary SLA drill-down request count', () => {
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledTimes(1);
-      expect(alertSvc.showError).toHaveBeenCalledWith('Failed to load breached tasks');
+      expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load overdue tasks.');
     });
 
     it('requests the first page again when the tab is re-opened after a failed request', async () => {
@@ -183,7 +183,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
 
       await click(TASKS_CONTROL); // closes
-      expect(pageText()).not.toContain('Task Breaches (0)');
+      expect(pageText()).not.toContain('Tasks (0)');
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
 
       await click(TASKS_CONTROL); // re-opens: the explicit retry
@@ -248,7 +248,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(1);
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledWith(1, PAGE_SIZE);
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
-      expect(pageText()).toContain('No Email SLA Breaches');
+      expect(pageText()).toContain('No overdue conversations to show.');
       expect(alertSvc.showError).not.toHaveBeenCalled();
     });
 
@@ -266,7 +266,7 @@ describe('Summary SLA drill-down request count', () => {
 
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledTimes(1);
-      expect(alertSvc.showError).toHaveBeenCalledWith('Failed to load breached emails');
+      expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load overdue conversations.');
     });
 
     it('"Load More" requests the next page and appends its rows', async () => {

@@ -178,7 +178,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   }
 
   public listPledges() {
-    return this.api.donations.listPledges.query();
+    return this.api.donations.listPledges.query(undefined, { context: { skipErrorHandler: true } });
   }
 
   public getPersonPledges(personId: string) {

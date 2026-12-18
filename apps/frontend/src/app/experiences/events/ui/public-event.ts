@@ -248,7 +248,15 @@ const COUNTRY_OPTIONS = [
             <h1 class="mb-2 text-xl font-semibold text-base-content">
               {{ kind === 'volunteer' ? 'You’re signed up!' : 'You’re registered!' }}
             </h1>
-            <p class="text-sm text-base-content/60">A confirmation email with the event details is on its way.</p>
+            @if (event(); as details) {
+              <p class="text-sm font-medium">{{ details.name }}</p>
+              <p class="text-sm text-base-content/60">
+                {{ details.start_time | date: 'EEEE, MMMM d, y' }} · {{ details.start_time | date: 'shortTime' }}
+              </p>
+              @if (details.location_address) {
+                <p class="text-sm text-base-content/60">{{ details.location_address }}</p>
+              }
+            }
           </div>
         }
         @default {
@@ -358,12 +366,14 @@ export class PublicEventComponent implements OnInit {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        this.submitError.set(data?.error || 'Something went wrong. Please try again.');
+        this.submitError.set(
+          data?.error || 'We couldn’t confirm your registration. Check with the organizer before registering again.',
+        );
         return;
       }
       this.state.set('thanks');
     } catch {
-      this.submitError.set('Couldn’t reach the server. Check your connection and try again.');
+      this.submitError.set('We lost the connection. Check with the organizer before registering again.');
     } finally {
       this.submitting.set(false);
     }

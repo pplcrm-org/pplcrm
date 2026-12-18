@@ -173,7 +173,7 @@ describe('TourService', () => {
     await service.next();
 
     expect(service.body()).toBe(TOUR_STOPS[1]?.viewerBody);
-    expect(service.body()).not.toContain('double-clicking');
+    expect(service.body()).not.toMatch(/double-click/i);
   });
 
   it('uses the default copy for an admin', async () => {

@@ -466,7 +466,7 @@ describe('ImportsPage', () => {
       await component['deleteExportJob'](baseExportJob as never);
 
       expect(mockExportsSvc.delete).toHaveBeenCalledWith(baseExportJob.id);
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Export deleted successfully.');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Export deleted.');
     });
 
     it('should show an error alert when deleting an export job fails', async () => {

@@ -33,8 +33,7 @@
           <p class="pc-eyebrow">Step {{ stepNumber() }} of {{ stepCount }}</p>
           <h2 class="mt-1 text-base font-bold tracking-tight">Choose a plan</h2>
           <p class="mt-1.5 max-w-prose text-xs text-base-content/60">
-            The demo opened every feature regardless of plan, so this is the first real choice: what your own workspace
-            runs on. Free is a real plan, not a trial — it does not expire.
+            Choose a plan for your workspace. The Free plan doesn’t expire.
           </p>
         </div>
 
@@ -42,8 +41,7 @@
         <div class="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5">
           <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
           <p class="text-xs leading-relaxed text-base-content/80">
-            Remove the demo data first. Nothing is for sale while it is in place — the demo already includes every
-            feature, and a plan chosen now would be priced on sample people.
+            Remove the demo data first so sample contacts don’t count toward your plan.
           </p>
         </div>
         } @else if (done()['plan']) {
@@ -190,7 +188,7 @@
         <div class="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5">
           <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
           <p class="text-xs leading-relaxed text-base-content/80">
-            Choose a plan first — verification is locked until then. Free counts and takes one click.
+            Choose a plan before verifying your number. You can use Free.
           </p>
         </div>
         } @else {
@@ -281,11 +279,11 @@
                 >Verify a domain</a
               >
               <a routerLink="/workspace/communications" [queryParams]="setupParam" class="btn btn-ghost btn-sm"
-                >Set your from address</a
+                >Set your From address</a
               >
             </div>
             <p class="mt-2 text-[10.5px] text-base-content/50">
-              A verified domain isn't the finish line — this step stays open until a from address is actually set.
+              After you verify your domain, choose the From address people will see.
             </p>
           </div>
 
@@ -322,16 +320,14 @@
           <p class="pc-eyebrow">Step {{ stepNumber() }} of {{ stepCount }}</p>
           <h2 class="mt-1 text-base font-bold tracking-tight">Remove the demo data</h2>
           <p class="mt-1.5 max-w-prose text-xs text-base-content/60">
-            This comes first: it is the point of no return, and the point where the workspace becomes yours. Everything
-            you created while exploring is kept. Once the sample records are gone you can choose a plan — billing stays
-            closed until then, because the demo already includes every feature.
+            Removing the sample records is permanent. You’ll keep the records you created. Next, you can choose a plan.
           </p>
         </div>
 
         @if (done()['demo']) {
         <div class="flex items-start gap-2.5 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5">
           <pc-icon name="check-circle" [size]="5" class="mt-0.5 shrink-0 text-success"></pc-icon>
-          <p class="text-xs text-base-content/80">The demo data is gone. This workspace holds only your data.</p>
+          <p class="text-xs text-base-content/80">Demo data removed.</p>
         </div>
         } @else {
         <div class="max-w-2xl space-y-3">

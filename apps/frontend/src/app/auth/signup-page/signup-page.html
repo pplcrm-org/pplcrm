@@ -21,9 +21,7 @@
     @if (step() === 1) {
     <div class="flex flex-col gap-1">
       <span class="text-neutral-100 font-semibold">Your account</span>
-      <span class="label-text-alt text-neutral-100 opacity-70"
-        >This is the login you will use, and it makes you the first administrator of the workspace.</span
-      >
+      <span class="label-text-alt text-neutral-100 opacity-70">You’ll be the first admin of this workspace.</span>
     </div>
 
     <label class="input w-full validator">
@@ -44,16 +42,16 @@
       <pc-icon [size]="4" name="briefcase" />
       <input
         type="text"
-        placeholder="Organization name (or self)"
+        placeholder="Organization name (or Self)"
         [formField]="form.organization"
         class="grow w-full"
         autocomplete="organization"
       />
     </label>
+    <span class="label-text-alt text-neutral-300">Joining an existing workspace? Ask an admin for an invitation.</span>
     @if (organization.dirty() && organization.invalid()) {
     <span class="label-text-alt text-error -my-2 pb-2"
-      >Organization name is required. If you are solo then you can simply write "Self". If you are trying to join an
-      existing organization then please ask them to send you an invitation.</span
+      >Enter your organization’s name, or “Self” if you work alone.</span
     >
     }
 

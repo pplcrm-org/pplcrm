@@ -56,7 +56,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   }
 
   public delete(id: string) {
-    return this.api.emails.delete.mutate(id);
+    return this.api.emails.delete.mutate(id, { context: { skipErrorHandler: true } });
   }
 
   public deleteComment(email_id: string, comment_id: string) {

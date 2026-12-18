@@ -311,8 +311,8 @@ export class EmailList {
     this.closeContextMenu();
     try {
       await this.store.deleteEmail(email.id);
-    } catch (_e) {
-      this.alertSvc.showError('Failed to delete email');
+    } catch {
+      // EmailActionsStore shows the reason for the failure.
     }
   }
 

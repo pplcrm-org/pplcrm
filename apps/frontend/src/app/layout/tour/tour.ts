@@ -38,9 +38,7 @@ import { TourService } from './tour.service';
         <p class="mt-1.5 text-xs leading-relaxed text-base-content/70">{{ tour.body() }}</p>
 
         @if (stop.planChip) {
-          <p class="mt-1.5 text-[10.5px] text-base-content/50">
-            Included on the {{ stop.planChip }} plan and above. You can explore it fully while in demo mode.
-          </p>
+          <p class="mt-1.5 text-[10.5px] text-base-content/50">Included on {{ stop.planChip }} and higher plans.</p>
         }
 
         <div class="mt-3.5 flex items-center justify-between gap-3 border-t border-base-200 pt-3">

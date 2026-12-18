@@ -175,7 +175,7 @@ describe('ShiftFormComponent', () => {
       expect.objectContaining({ name: 'Weekend Canvass', slug: 'weekend-canvass' }),
     );
     expect(mockShiftsSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event created.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts', 'new-event-id']);
   });
 
@@ -194,7 +194,7 @@ describe('ShiftFormComponent', () => {
       'v-1',
       expect.objectContaining({ name: 'Weekend Canvass Updated' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event updated successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Event updated.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/shifts', 'v-1']);
   });
 

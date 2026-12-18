@@ -265,8 +265,8 @@ describe('NewsletterDetailComponent', () => {
       await show({ ...paused, send_offset: 380 });
 
       const text = (fixture.nativeElement as HTMLElement).textContent;
-      expect(text).toContain('Paused means sending stopped before everyone was mailed');
-      expect(text).toContain('about 120 people left');
+      expect(text).toContain('Sending is paused.');
+      expect(text).toContain('About 120 people are left');
       expect(component['sentSentence']()).toContain('Sending stopped partway');
     });
 
@@ -281,8 +281,8 @@ describe('NewsletterDetailComponent', () => {
       await vi.waitFor(() => expect(mockNewslettersSvc.getById.mock.calls.length).toBe(loadsBefore + 1));
 
       expect(mockNewslettersSvc.send).toHaveBeenCalledExactlyOnceWith('7');
-      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('about 120 people left');
-      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('"Spring Update" is sending again');
+      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('About 120 people are left');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('"Spring Update" is queued to resume.');
     });
 
     it('shows the reason the server gives when the workspace may not send', async () => {
@@ -300,7 +300,7 @@ describe('NewsletterDetailComponent', () => {
 
       await component['resumeSending']();
 
-      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('Nobody appears to be left to mail');
+      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('No recipients appear to be left');
       expect(mockNewslettersSvc.send).toHaveBeenCalledWith('7');
     });
   });

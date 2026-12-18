@@ -110,13 +110,11 @@ export class AddIssueDialog {
           await this.tagSvc.add({ ...formObj, type: 'issue' });
           await this.tagOptionsSvc.invalidate('issue');
           this.tagSvc.triggerRefresh();
-          this.alertSvc.showSuccess('Issue added successfully.');
+          this.alertSvc.showSuccess('Issue created.');
           this.saved.emit();
           this.close();
         } catch (err) {
-          this.alertSvc.showError(
-            err instanceof Error && err.message ? err.message : "We've hit an unknown error. Please try again.",
-          );
+          this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'We couldn’t add this issue.');
         } finally {
           end();
         }

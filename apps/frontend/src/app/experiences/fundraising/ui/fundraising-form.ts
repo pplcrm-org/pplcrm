@@ -299,7 +299,7 @@ export class FundraisingFormComponent implements OnInit {
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
-      this.alertSvc.showError('Please check your inputs.');
+      this.alertSvc.showError('Check the highlighted fields before saving.');
       return false;
     }
 
@@ -327,7 +327,7 @@ export class FundraisingFormComponent implements OnInit {
             };
             const result = (await this.formsSvc.add(payload)) as { id: string };
             this.savedSelections.set(this.currentSelections());
-            this.alertSvc.showSuccess('Donation page created successfully!');
+            this.alertSvc.showSuccess('Donation page created.');
             saved = true;
             if (typeof done === 'function') done();
             else void this.router.navigate(['/donation-pages', result.id]);
@@ -346,7 +346,7 @@ export class FundraisingFormComponent implements OnInit {
             };
             await this.formsSvc.update(id, payload);
             this.savedSelections.set(this.currentSelections());
-            this.alertSvc.showSuccess('Donation page updated successfully!');
+            this.alertSvc.showSuccess('Donation page updated.');
             saved = true;
             if (typeof done === 'function') {
               done();

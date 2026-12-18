@@ -296,7 +296,9 @@ export class AssignTurfDialog implements OnInit {
         }
       }
       if (failed.length > 0) {
-        this.alerts.showError(`Could not add ${failed.join(', ')}. Everyone else was added.`);
+        const added = people.length - failed.length;
+        const summary = people.length > 1 ? `Added ${added} of ${people.length} volunteers. ` : '';
+        this.alerts.showError(`${summary}We couldn’t add ${failed.join(', ')}. Check the roster before trying again.`);
       }
       this.staged.set([]);
       this.query.set('');

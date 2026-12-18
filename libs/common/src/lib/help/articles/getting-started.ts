@@ -198,12 +198,11 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose Set up my workspace',
             detail:
-              'This opens [Go live](/go-live), which walks through everything in the order it has to happen: removing the demo data, choosing a plan, your organization details, verifying a mobile number, and sending setup. The card also has a plain "Just remove the demo data" button if that is all you want.',
+              'Open [Go live](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard.',
           },
           {
             title: 'Remove the demo data',
-            detail:
-              'This comes first and needs nothing beforehand. The wizard lists the exact counts of what will be deleted and what is kept. This cannot be undone.',
+            detail: 'Review which records will be deleted and which you’ll keep. You can’t undo this step.',
           },
           {
             title: 'Choose a plan',

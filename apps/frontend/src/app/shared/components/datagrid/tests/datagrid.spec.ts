@@ -5,7 +5,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataGrid } from '../datagrid';
 import { AbstractAPIService } from '../../../../services/api/abstract-api.service';
-import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from '../datagrid.tokens';
+import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, deleteConfirmTitleFor } from '../datagrid.tokens';
 import { TagOptionsService } from '../services/tag-options.service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import type { ColumnDef } from '../grid-defaults';
@@ -24,6 +24,20 @@ class MockGridSvc {
   // Entity services may describe what a specific merge costs; the grid only asks and shows it.
   mergeWarning = vi.fn().mockResolvedValue(null);
 }
+
+describe('deleteConfirmTitleFor', () => {
+  const messages = { ...DEFAULT_DATA_GRID_CONFIG.messages, entityNoun: 'person', entityNounPlural: 'people' };
+
+  it('uses the selected count and the grid’s singular and plural nouns', () => {
+    expect(deleteConfirmTitleFor(messages, 1)).toBe('Delete 1 person?');
+    expect(deleteConfirmTitleFor(messages, 3)).toBe('Delete 3 people?');
+  });
+
+  it('preserves custom titles and avoids guessing when there is no count', () => {
+    expect(deleteConfirmTitleFor({ ...messages, deleteConfirmTitle: 'Remove members?' }, 2)).toBe('Remove members?');
+    expect(deleteConfirmTitleFor(messages, 0)).toBe(messages.deleteConfirmTitle);
+  });
+});
 
 describe('DataGrid', () => {
   let fixture: ComponentFixture<DataGrid<'persons', unknown>>;

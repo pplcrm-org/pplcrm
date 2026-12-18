@@ -68,7 +68,7 @@ export class NewPasswordPage implements OnInit {
     this.form().markAsTouched();
 
     if (!this.form().valid) {
-      this.alertSvc.showError('Please check the password.');
+      this.alertSvc.showError('Enter a password with at least 8 characters.');
       return;
     }
 
@@ -82,7 +82,7 @@ export class NewPasswordPage implements OnInit {
             password: passwordVal,
           });
 
-          this.alertSvc.showSuccess('Password reset successfully. Please sign in again');
+          this.alertSvc.showSuccess('Password reset. Sign in with your new password.');
           void this.router.navigateByUrl('signin');
         } catch (err) {
           this.alertSvc.showError(getUserErrorMessage(err, 'Could not reset the password. Please try again.'));
@@ -95,7 +95,7 @@ export class NewPasswordPage implements OnInit {
         return null;
       },
       onInvalid: () => {
-        this.alertSvc.showError('Please check the password.');
+        this.alertSvc.showError('Enter a password with at least 8 characters.');
       },
     });
   }

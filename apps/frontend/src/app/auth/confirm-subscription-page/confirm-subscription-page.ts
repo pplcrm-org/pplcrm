@@ -30,7 +30,7 @@ export class ConfirmSubscriptionPage implements OnInit {
 
     if (!token) {
       this.status.set('error');
-      this.errorMessage.set('Invalid or missing confirmation token.');
+      this.errorMessage.set('This link is incomplete. Open the full link in your confirmation email.');
       return;
     }
 
@@ -48,7 +48,9 @@ export class ConfirmSubscriptionPage implements OnInit {
     } catch (err) {
       this.status.set('error');
       this.errorMessage.set(
-        err instanceof Error && err.message ? err.message : 'An unexpected error occurred during confirmation.',
+        err instanceof Error && err.message
+          ? err.message
+          : 'We couldn’t confirm your subscription. Open the link again in a few minutes.',
       );
     } finally {
       end();

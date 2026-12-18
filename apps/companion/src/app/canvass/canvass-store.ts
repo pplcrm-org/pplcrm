@@ -150,7 +150,7 @@ const LEGACY_QUEUE_KEY_PREFIX = 'pc-canvass-queue:';
 const BLOCKED_KEY = 'pc-canvass-blocked';
 /** What a result says when the person it was recorded against can never be identified. */
 const UNRESOLVABLE_REASON =
-  'The person this was recorded against was saved, but this phone lost track of their record. Refresh the turf and record it again.';
+  'The person was saved, but we couldn’t match this result to them. Refresh the turf and record the result again.';
 /**
  * What a held result says when the server refused its whole turf and gave no usable reason of
  * its own (a 404 from something in front of the API, say).

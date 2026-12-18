@@ -84,7 +84,7 @@ describe('ListView refresh polling', () => {
     status = 'idle';
 
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(alerts.showSuccess).toHaveBeenCalledWith('List refreshed successfully');
+    expect(alerts.showSuccess).toHaveBeenCalledWith('List refreshed.');
     getById.mockClear();
 
     await vi.advanceTimersByTimeAsync(60_000);

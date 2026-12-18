@@ -53,7 +53,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     // Handle OAuth redirect result (google_connected or google_error query params)
     const params = this.route.snapshot.queryParamMap;
     if (params.has('google_connected')) {
-      this.alertSvc.showSuccess('Google Suite account connected successfully!');
+      this.alertSvc.showSuccess('Google account connected.');
     } else if (params.has('google_error')) {
       this.connectError.set(params.get('google_error'));
     }

@@ -48,7 +48,9 @@ export class VerifyEmailPage implements OnInit {
     } catch (err) {
       this.status.set('error');
       this.errorMessage.set(
-        err instanceof Error && err.message ? err.message : 'An unexpected error occurred during verification.',
+        err instanceof Error && err.message
+          ? err.message
+          : 'We couldn’t verify your email. Open the link again in a few minutes.',
       );
     } finally {
       end();

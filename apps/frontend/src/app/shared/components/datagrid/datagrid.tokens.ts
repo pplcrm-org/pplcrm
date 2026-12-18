@@ -57,14 +57,13 @@ export function provideDataGridConfig(
 
 export const DATA_GRID_CONFIG = new InjectionToken<DataGridConfig>('DATA_GRID_CONFIG');
 
-/**
- * Counted delete-confirm copy: "3 people will be deleted permanently. You cannot undo this."
- * Falls back to the configured `deleteConfirmMessage` when the count is unknown.
- */
-export function deleteConfirmMessageFor(messages: DataGridConfig['messages'], count: number): string {
-  if (!count) return messages.deleteConfirmMessage;
+/** Use the grid’s own labels when it overrides the default confirmation. */
+export function deleteConfirmTitleFor(messages: DataGridConfig['messages'], count: number): string {
+  if (!count || messages.deleteConfirmTitle !== DEFAULT_DATA_GRID_CONFIG.messages.deleteConfirmTitle) {
+    return messages.deleteConfirmTitle;
+  }
   const noun = count === 1 ? (messages.entityNoun ?? 'row') : (messages.entityNounPlural ?? 'rows');
-  return `${count} ${noun} will be deleted permanently. You cannot undo this.`;
+  return `Delete ${count} ${noun}?`;
 }
 
 /**
@@ -81,32 +80,31 @@ export const DEFAULT_DATA_GRID_CONFIG: DataGridConfig = {
   pageSize: 25,
   filterToolPanelId: 'filters-new',
   messages: {
-    noDeletePermission: 'You do not have the permission to delete rows from this table.',
+    noDeletePermission: 'You don’t have permission to delete these records.',
     editBlocked: 'This cell cannot be edited or deleted.',
     editFailed: 'Could not edit the row. Please try again later.',
-    loadFailed: 'Could not load the data. Please try again later.',
+    loadFailed: 'We couldn’t load these records. Refresh the page to try again.',
 
-    deleteConfirmTitle: 'Are you sure?',
-    deleteConfirmMessage: 'The selected rows will be deleted permanently. You cannot undo this.',
+    deleteConfirmTitle: 'Delete selected records?',
+    deleteConfirmMessage: 'This permanently deletes the selected records. You can’t undo this.',
     deleteConfirmIcon: 'trash',
     deleteConfirmVariant: 'danger',
     deleteConfirmText: 'Delete',
     deleteCancelText: 'Cancel',
     deleteNoneSelected: 'Please select at least one row to delete.',
-    deleteSystemValues: 'Some rows cannot be deleted because these are system values.',
-    deleteFailed: 'Could not delete. Please try again later.',
-    deleteSuccess: 'Selected rows were successfully deleted.',
+    deleteSystemValues: 'Deselect the built-in records before deleting the others.',
+    deleteFailed: 'We couldn’t delete the selected records.',
+    deleteSuccess: 'Selected records deleted.',
 
-    exportTitle: 'Choose export scope',
-    exportMessage:
-      'Select whether to export only the displayed rows or all matching rows. Only the columns visible in the grid are included.',
+    exportTitle: 'Which rows do you want to export?',
+    exportMessage: 'Only visible columns are included.',
     exportIcon: 'arrow-down-tray',
-    exportConfirmText: 'All rows',
+    exportConfirmText: 'All matching rows',
     exportCancelText: 'Displayed rows',
     exportFailed: 'Export failed. Please try again.',
     exportInProgress: 'Preparing your export. Keep this tab open until the download starts.',
     exportReady: 'Export ready. Your download should begin momentarily.',
-    exportNavigateWarning: 'Exporting all rows can take a while. Please avoid navigating away until it completes.',
+    exportNavigateWarning: 'Keep this tab open until the download starts.',
     exportFileName: 'grid-export.csv',
     exportEntity: '',
   },

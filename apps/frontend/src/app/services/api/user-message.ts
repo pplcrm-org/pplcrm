@@ -4,19 +4,10 @@ import { TRPCClientError } from '@trpc/client';
 import { ApiError } from './api-error';
 
 /** Shown when a request never got a response from the backend and the browser IS online. */
-export const SERVER_UNREACHABLE_MESSAGE =
-  "We can't reach the server right now. Check your internet connection and try again in a moment.";
+export const SERVER_UNREACHABLE_MESSAGE = 'We can’t reach pplCRM. Check your connection and try again.';
 
-/**
- * Shown for the same class of failure when the browser reports it is offline.
- *
- * The two are worth separating (§3, fail specifically): "check your internet connection" is a
- * guess, while "you're offline" is a fact the browser already told us, and it tells the user the
- * problem is on their end and their work is still on screen. Nothing else in the CRM consulted
- * `navigator.onLine` at all.
- */
-export const OFFLINE_MESSAGE =
-  "You're offline, so that didn't save. Your changes are still here — reconnect and retry.";
+/** Used for both reads and writes. An offline browser cannot confirm the outcome of a save. */
+export const OFFLINE_MESSAGE = 'You’re offline. Reconnect to continue.';
 
 /** `navigator` is absent under SSR/tests; assume online so we never invent an offline message. */
 export function isBrowserOffline(): boolean {

@@ -134,8 +134,8 @@ describe('NewsletterAddComponent', () => {
     component['selectTemplate']('product');
 
     expect(component['selectedTemplate']()).toEqual({ kind: 'preset', id: 'product' });
-    expect(component['regularPayload']().htmlContent).toContain('Introducing Visual Newsletters!');
-    expect(component['regularPayload']().plainTextContent).toContain('Introducing Visual Newsletters!');
+    expect(component['regularPayload']().htmlContent).toContain('You’re invited');
+    expect(component['regularPayload']().plainTextContent).toContain('You’re invited');
   });
 
   it('exposes sentence-case template names for the review step', () => {

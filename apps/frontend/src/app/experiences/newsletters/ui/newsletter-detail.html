@@ -588,8 +588,8 @@
     @if (email(); as em) {
     <div class="flex flex-col gap-4">
       <p class="text-sm text-base-content/80">
-        Sends the same newsletter once more, only to the roughly {{ formatNumber(nonOpenerEstimate()) }} people who
-        received it but did not open or click it. Anyone who engages before it goes out is dropped automatically.
+        About {{ formatNumber(nonOpenerEstimate()) }} recipients have no recorded opens or clicks. We’ll send them the
+        newsletter again, skipping anyone who opens it or clicks a link before then.
       </p>
       <div class="flex flex-col gap-1.5">
         <label class="text-sm font-semibold text-base-content/80" for="resend-subject">New subject line</label>

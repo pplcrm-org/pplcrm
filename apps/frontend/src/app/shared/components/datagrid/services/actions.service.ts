@@ -3,7 +3,7 @@ import type { ConfirmDialogService } from '@frontend/services/shared-dialog.serv
 import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { loadingGate } from '@uxcommon/loading-gate';
 
-import { DataGridConfig, deleteConfirmMessageFor, deleteSuccessMessageFor } from '../datagrid.tokens';
+import { DataGridConfig, deleteConfirmTitleFor, deleteSuccessMessageFor } from '../datagrid.tokens';
 import type { GridRow } from '../types';
 
 @Injectable({ providedIn: 'root' })
@@ -14,8 +14,8 @@ export class DataGridActionsService {
     const selectedCount = ctx.getSelectedRows()?.length ?? 0;
 
     const ok = await ctx.dialogs.confirm({
-      title: messages.deleteConfirmTitle,
-      message: deleteConfirmMessageFor(messages, selectedCount),
+      title: deleteConfirmTitleFor(messages, selectedCount),
+      message: messages.deleteConfirmMessage,
       variant: messages.deleteConfirmVariant,
       icon: messages.deleteConfirmIcon,
       confirmText: messages.deleteConfirmText,
@@ -90,7 +90,11 @@ export class DataGridActionsService {
         parts.push(`Only ${displayedCount} of ${totalCount} rows are currently displayed.`);
       }
       parts.push(messages.exportMessage);
-      parts.push(messages.exportNavigateWarning);
+      parts.push(
+        deps.queueFullExport
+          ? 'If you export all matches, you can download the file from Exports when it’s ready.'
+          : messages.exportNavigateWarning,
+      );
       // choose(), not confirm(): confirm() collapses its cancel button and a dismissal (Esc /
       // the X) into the same `false`, so closing the dialog still downloaded the displayed
       // rows. choose() returns null on dismissal — dismissing now downloads nothing.
@@ -113,7 +117,7 @@ export class DataGridActionsService {
       if (deps.queueFullExport) {
         try {
           await deps.queueFullExport();
-          deps.alertSvc.showSuccess('Export queued! Visit the Exports page to download when ready.');
+          deps.alertSvc.showSuccess('Export queued. Download the file from Exports when it’s ready.');
         } catch {
           deps.alertSvc.showError(messages.exportFailed);
         }

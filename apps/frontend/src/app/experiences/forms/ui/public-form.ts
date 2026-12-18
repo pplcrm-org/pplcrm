@@ -266,7 +266,9 @@ export class PublicFormComponent implements OnInit {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        this.submitError.set(data?.error || 'Something went wrong. Please try again.');
+        this.submitError.set(
+          data?.error || 'We couldn’t confirm your response. Check with the organizer before submitting it again.',
+        );
         return;
       }
       // Assigning `window.location.href` is a raw navigation Angular's sanitizer never inspects,
@@ -280,7 +282,7 @@ export class PublicFormComponent implements OnInit {
       }
       this.state.set('thanks');
     } catch {
-      this.submitError.set('Couldn’t reach the server. Check your connection and try again.');
+      this.submitError.set('We lost the connection. Check with the organizer before submitting again.');
     } finally {
       this.submitting.set(false);
     }

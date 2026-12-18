@@ -16,7 +16,7 @@
       [title]="isNew() ? 'New volunteer event' : detail()?.name || 'Volunteer event'"
       [eyebrow]="isNew() ? 'New' : 'Editing'"
       [crumbs]="crumbs()"
-      [subtitle]="isNew() ? 'Schedule a new volunteer opportunity.' : 'Manage volunteer settings and log attendance roster.'"
+      [subtitle]="isNew() ? 'Schedule a new volunteer opportunity.' : 'Update the event details and record attendance.'"
       [form]="form"
       [isLoading]="saving()"
       [disabled]="slugChecking() || slugUnique() === false"
@@ -49,10 +49,10 @@
     <form (submit)="save($event)" class="grid grid-cols-1 md:grid-cols-3 gap-6" novalidate>
       <!-- Left 2 cols: Main details -->
       <div class="md:col-span-2 space-y-6">
-        <pc-card title="Event Details">
+        <pc-card title="Event details">
           <pc-input
             id="event-name"
-            label="Event Name *"
+            label="Event name *"
             [formField]="form.name"
             placeholder="E.g., Weekend Door Knocking Campaign"
           ></pc-input>
@@ -60,7 +60,7 @@
           <div>
             <pc-input
               id="event-slug"
-              label="URL Slug *"
+              label="Event page address *"
               [formField]="form.slug"
               placeholder="e.g. weekend-knocking"
               [hasError]="slugUnique() === false"
@@ -70,12 +70,12 @@
             </pc-input>
             @if (slugChecking()) {
             <p class="text-xs text-base-content/50 mt-0.5 flex items-center gap-1 pl-1">
-              <span class="loading loading-spinner loading-xs"></span> Checking slug availability...
+              <span class="loading loading-spinner loading-xs"></span> Checking availability…
             </p>
             } @else if (slugUnique() === true) {
-            <p class="text-xs text-success mt-0.5 pl-1">✓ This slug is available!</p>
+            <p class="text-xs text-success mt-0.5 pl-1">This address is available.</p>
             } @else if (slugUnique() === false) {
-            <p class="text-xs text-error mt-0.5 pl-1">✗ This slug is already in use. Please choose a different one.</p>
+            <p class="text-xs text-error mt-0.5 pl-1">That address is in use. Try adding the date.</p>
             }
           </div>
 
@@ -89,7 +89,7 @@
 
           <pc-input
             id="event-location"
-            label="Location Address"
+            label="Location address"
             [formField]="form.location_address"
             placeholder="E.g., Central Park Pavilion, or street coordinates"
           ></pc-input>

@@ -219,7 +219,7 @@ describe('SignInPage', () => {
 
     await component.verify2FA();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Verification code must be exactly 6 digits.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter the 6-digit code.');
     expect(mockAuthSvc.verify2FA).not.toHaveBeenCalled();
   });
 
@@ -378,7 +378,7 @@ describe('SignInPage', () => {
       await component.setupPasskey();
 
       expect(mockAuthSvc.registerPasskey).toHaveBeenCalled();
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Passkey set up successfully!');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Passkey added.');
     });
 
     it('skipping the prompt dismisses it and releases navigation into the app', async () => {

@@ -650,7 +650,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         // unexpected internal failure whose detail must not leak to the public (SECURITY-REVIEW 5.2).
         // Gate on the error's TYPE, not just its status: a framework error with a sub-500
         // statusCode is not client copy.
-        const fallback = 'An unexpected error occurred during submission.';
+        const fallback = 'We couldn’t confirm your response. Check with the organizer before submitting it again.';
         const message = statusCode < 500 ? publicClientMessageOf(err, fallback) : fallback;
 
         if (isJsonExpected) {

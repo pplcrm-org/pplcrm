@@ -23,20 +23,16 @@ import { ForbiddenError } from '../../errors/app-errors';
  * guards are the contract. Plain `settings.upsert` is deliberately unguarded — its
  * server-managed keys are protected individually.
  */
-export const DEMO_MODE_BLOCKED_MESSAGE =
-  'This is part of the demo. Remove the demo data to unlock configuration and sending — the demo already includes every feature, so there is nothing to buy first.';
+export const DEMO_MODE_BLOCKED_MESSAGE = 'Remove the demo data before using this feature.';
 
-export const DEMO_MODE_INVITES_BLOCKED_MESSAGE =
-  'Inviting teammates is locked during the demo. Remove the demo data first, then invite your team.';
+export const DEMO_MODE_INVITES_BLOCKED_MESSAGE = 'Remove the demo data before inviting teammates.';
 
-export const DEMO_MODE_BILLING_BLOCKED_MESSAGE =
-  'Billing is closed while the demo data is in place: demo mode already unlocks every feature, so there is nothing to choose between yet. Remove the demo data first, then pick your plan.';
+export const DEMO_MODE_BILLING_BLOCKED_MESSAGE = 'Remove the demo data to choose a plan in Billing.';
 
-export const PLAN_REQUIRED_MESSAGE =
-  'Choose a plan on the Billing page before verifying a sender. Free counts and takes one click.';
+export const PLAN_REQUIRED_MESSAGE = 'Choose a plan in Billing before starting verification. The Free plan works too.';
 
 export const PLAN_REQUIRED_IN_DEMO_MESSAGE =
-  'Remove the demo data first, then choose a plan on the Billing page — verifying a sender needs a settled plan.';
+  'Remove the demo data, then choose a plan in Billing to start verification. You can choose Free.';
 
 export async function isDemoMode(db: Kysely<Models> | Transaction<Models>, tenant_id: string): Promise<boolean> {
   const tenant = await db.selectFrom('tenants').select('demo_mode_at').where('id', '=', tenant_id).executeTakeFirst();

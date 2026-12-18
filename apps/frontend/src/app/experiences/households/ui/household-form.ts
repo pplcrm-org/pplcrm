@@ -296,7 +296,7 @@ export class HouseholdForm implements OnInit {
       const end = this._loading.begin();
       try {
         const result = await this.householdsSvc.add(data);
-        this.alertSvc.showSuccess('Household added successfully.');
+        this.alertSvc.showSuccess('Household added.');
         this.householdsSvc.triggerRefresh();
         // Mark the form pristine so the deactivate guard doesn't prompt
         // "Leave without saving?" on the post-save navigation.
@@ -432,7 +432,7 @@ export class HouseholdForm implements OnInit {
     const end = this._loading.begin();
     try {
       await this.householdsSvc.update(id, data);
-      this.alertSvc.showSuccess('Household updated successfully.');
+      this.alertSvc.showSuccess('Household updated.');
       this.form().reset();
       this.householdsSvc.triggerRefresh();
       done?.();

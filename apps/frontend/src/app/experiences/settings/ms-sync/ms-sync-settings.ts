@@ -53,7 +53,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
     // Handle OAuth redirect result (ms_connected or ms_error query params)
     const params = this.route.snapshot.queryParamMap;
     if (params.has('ms_connected')) {
-      this.alertSvc.showSuccess('Office 365 account connected successfully!');
+      this.alertSvc.showSuccess('Microsoft account connected.');
     } else if (params.has('ms_error')) {
       this.connectError.set(params.get('ms_error'));
     }

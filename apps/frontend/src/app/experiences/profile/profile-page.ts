@@ -212,7 +212,7 @@ export class ProfilePage implements OnInit {
     this.error.set(null);
     try {
       await this.userService.updateUserProfile(user.id, payload);
-      this.alerts.showSuccess('Profile updated successfully');
+      this.alerts.showSuccess('Profile updated.');
       await this.load();
       this.form().reset();
       return true;
@@ -372,7 +372,7 @@ export class ProfilePage implements OnInit {
 
       const data = await this.auth.uploadAvatar(webpFile);
       this.avatarUrl.set(this.userService.resolveAvatarUrl(data.avatar_url));
-      this.alerts.showSuccess('Profile picture updated successfully');
+      this.alerts.showSuccess('Profile picture updated.');
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to crop/upload avatar');
     } finally {

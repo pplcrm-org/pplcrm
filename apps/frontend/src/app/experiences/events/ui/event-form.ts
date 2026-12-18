@@ -353,13 +353,13 @@ export class EventFormComponent implements OnInit {
       if (this.isNew()) {
         const res = await this.eventsFrontendSvc.add(data as AddEventType);
         this.eventsFrontendSvc.triggerRefresh();
-        this.alerts.showSuccess('Event created successfully');
+        this.alerts.showSuccess('Event created.');
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
       } else {
         await this.eventsFrontendSvc.update(this.id()!, data as UpdateEventType);
         this.eventsFrontendSvc.triggerRefresh();
-        this.alerts.showSuccess('Event updated successfully');
+        this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.form().reset();
         if (typeof done === 'function') {

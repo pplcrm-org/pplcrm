@@ -364,10 +364,10 @@ export class Summary implements OnInit {
       this.applyStats(stats);
 
       if (announce) {
-        this.alertSvc.showSuccess('Stats reloaded. All figures current as of now');
+        this.alertSvc.showSuccess('Dashboard updated.');
       }
     } catch {
-      this.alertSvc.showError('Failed to load dashboard metrics');
+      this.alertSvc.showError('We couldn’t load the dashboard. Choose Reload stats to try again.');
     } finally {
       end();
       const elapsed = Date.now() - start;
@@ -645,7 +645,7 @@ export class Summary implements OnInit {
       // The first page is still missing: let the next opening of the tab request it again.
       // Nothing re-requests it automatically. A failed later page keeps its "Load More" button.
       if (this.emailPage() === 1) this.firstPageRequested.emails = false;
-      this.alertSvc.showError('Failed to load breached emails');
+      this.alertSvc.showError('We couldn’t load overdue conversations.');
     } finally {
       this.isLoadingEmails.set(false);
     }
@@ -666,7 +666,7 @@ export class Summary implements OnInit {
     } catch {
       // Same rule as the emails list: only the next opening of the tab retries a failed first page.
       if (this.taskPage() === 1) this.firstPageRequested.tasks = false;
-      this.alertSvc.showError('Failed to load breached tasks');
+      this.alertSvc.showError('We couldn’t load overdue tasks.');
     } finally {
       this.isLoadingTasks.set(false);
     }

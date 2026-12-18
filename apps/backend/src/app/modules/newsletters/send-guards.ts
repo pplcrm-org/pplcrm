@@ -52,11 +52,11 @@ export const HARD_BOUNCE_PAUSE_RATE = 0.05;
 export const SPAM_COMPLAINT_SUSPEND_RATE = 0.01;
 
 export const SENDING_SUSPENDED_MESSAGE =
-  'This account is suspended pending a review of recent sending activity. Please contact support.';
+  'This account is suspended. Contact support to review recent sending activity.';
 export const SENDING_PAUSED_MESSAGE =
-  'Sending is paused: a recent newsletter had an unusually high bounce rate, which usually means the list contains addresses that never opted in. Please contact support to review and resume sending.';
+  'Sending is paused because too many emails bounced. Contact support to review the addresses and resume sending.';
 export const SENDING_PAYMENT_HOLD_MESSAGE =
-  'Sending is on hold because your last subscription payment did not go through. Update your payment method on the Billing page (Workspace → Billing) to resume — everything else keeps working, and nothing is lost.';
+  'Your last subscription payment did not go through. To resume sending, update your payment method in Workspace → Billing.';
 
 /** Stripe subscription statuses that put newsletter sending on hold: the tenant is on a paid
  * plan whose latest invoice failed (`past_due`, then `unpaid` once retries are exhausted).
@@ -64,15 +64,14 @@ export const SENDING_PAYMENT_HOLD_MESSAGE =
  * declined card would not actually stop the blast the invoice was for. */
 const PAYMENT_HOLD_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 export const DOMAIN_UNVERIFIED_MESSAGE =
-  'Before sending, choose a From address (Settings → Communications): either verify a domain you own (Settings → Domains), or send from your pplCRM address with replies going to you. Mailbox providers reject bulk mail from an address we cannot prove you control, which is why a personal Gmail or Outlook address will not work.';
-export const REPLY_TO_REQUIRED_MESSAGE =
-  'Before sending from your pplCRM address, set a Reply-to address (Settings → Communications) so replies reach you rather than us.';
+  'A workspace admin needs to choose a From address in Workspace → Communications. Use your pplCRM address or verify your own domain under Domain verification.';
+export const REPLY_TO_REQUIRED_MESSAGE = 'Set a Reply-to address in Workspace → Communications so replies reach you.';
 export const PHONE_UNVERIFIED_MESSAGE =
-  'Verify a mobile phone number (Settings → Communications) before your first newsletter send. It is a one-time check that protects the sending reputation every pplCRM workspace shares.';
+  'Verify a mobile number in Workspace → Communications before sending your first newsletter.';
 export const AUTOMATION_PHONE_UNVERIFIED_MESSAGE =
-  'Verify a mobile phone number (Settings → Communications) before automation emails can send. This email was not sent.';
+  'This email wasn’t sent. Verify a mobile number in Workspace → Communications to send automated emails.';
 export const ORG_ADDRESS_MISSING_MESSAGE =
-  'Before sending, an administrator must set your organization’s mailing address (Settings → Organization). Anti-spam laws (like CAN-SPAM and CASL) require it in every newsletter footer.';
+  'A workspace admin needs to add your mailing address in Workspace → Organization. It appears in every newsletter footer.';
 
 /** Rolling window the automation tripwires aggregate over. Automation emails are one-recipient
  * sends spread over time (no per-send population like a newsletter), so the "send" a tripwire

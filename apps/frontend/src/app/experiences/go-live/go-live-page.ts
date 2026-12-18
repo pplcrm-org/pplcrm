@@ -284,7 +284,7 @@ export class GoLivePage implements OnInit {
       await this.demo.exitDemo();
       await this.auth.getCurrentUser();
       await this.goLive.refreshContacts();
-      this.alerts.showSuccess('Demo data removed. This workspace is yours now — choose a plan next.');
+      this.alerts.showSuccess('Demo data removed. Choose a plan to continue.');
       await this.next();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not remove the demo data. Please try again.'));

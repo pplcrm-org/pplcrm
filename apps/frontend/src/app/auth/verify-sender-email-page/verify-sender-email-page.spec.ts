@@ -55,7 +55,7 @@ describe('VerifySenderEmailPage', () => {
     await runInit();
 
     expect(component['status']()).toBe('error');
-    expect(component['errorMessage']()).toBe('Invalid or missing verification token.');
+    expect(component['errorMessage']()).toBe('This link is incomplete. Open the full link in your verification email.');
     expect(mockSettingsSvc.verifySenderEmail).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe('VerifySenderEmailPage', () => {
     await runInit();
 
     expect(component['status']()).toBe('error');
-    expect(component['errorMessage']()).toBe('Verification failed. The token may be invalid.');
+    expect(component['errorMessage']()).toBe('This verification link no longer works.');
   });
 
   it('should handle TRPCClientError correctly', async () => {

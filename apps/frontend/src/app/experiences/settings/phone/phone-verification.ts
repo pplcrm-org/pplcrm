@@ -116,7 +116,7 @@ export class PhoneVerification implements OnInit {
   protected readonly blurb = computed<string>(() =>
     this.status()?.required === false
       ? 'Verifying a mobile number is not required on your plan, but it helps protect your sending reputation.'
-      : 'Verify a mobile number once before your first newsletter send. It keeps spammers off the shared sending pool your newsletters depend on.',
+      : 'Verify a mobile number before sending your first newsletter. You only need to do this once.',
   );
 
   public ngOnInit(): void {
@@ -154,7 +154,7 @@ export class PhoneVerification implements OnInit {
     this.busy.set(true);
     try {
       const result = await this.settingsSvc.confirmPhoneVerification(code);
-      this.alerts.showSuccess(`Phone ${result.phone} is verified — you're clear to send newsletters.`);
+      this.alerts.showSuccess(`${result.phone} verified.`);
       this.codeSentTo.set(null);
       this.phone.set('');
       this.code.set('');

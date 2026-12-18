@@ -62,7 +62,7 @@ export class PasskeySettingsComponent implements OnInit {
     try {
       const result = await this.authService.registerPasskey();
       if (result.verified) {
-        this.alerts.showSuccess('Passkey registered successfully.');
+        this.alerts.showSuccess('Passkey added.');
         await this.loadPasskeys();
       }
     } catch (err) {

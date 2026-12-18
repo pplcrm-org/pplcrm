@@ -367,13 +367,13 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     if (params['mock_checkout_success'] && isPurchasablePlan(params['plan'])) {
       await this.handleMockActivation(params['plan'], params['interval'] === 'year' ? 'year' : 'month');
     } else if (params['checkout_success']) {
-      await this.syncFromStripe('Subscription activated successfully! Thank you for your purchase.');
+      await this.syncFromStripe('Checkout complete. Check your current plan below.');
       this.clearQueryParams();
     } else if (params['portal_return']) {
       await this.syncFromStripe(null);
       this.clearQueryParams();
     } else if (params['mock_portal_success']) {
-      this.alerts.showSuccess('Simulated Customer Portal: Retrieved successfully.');
+      this.alerts.showSuccess('Test billing portal opened.');
       this.clearQueryParams();
     }
   }
@@ -442,7 +442,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
           ? `$${this.formatCount(annualPriceForQuantity(plan.key, bracket))}/year`
           : `$${priceForQuantity(plan.key, bracket)}/month`;
       lines.push(
-        `Your ${this.formatCount(subscribers)} emailable subscribers put you in ${plan.name}’s ${amount} bracket — that is the amount Stripe bills, regardless of the subscriber slider.`,
+        `With ${this.formatCount(subscribers)} emailable subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
       );
     }
 
@@ -473,12 +473,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       );
     } else {
       lines.push(
-        `The upgrade applies immediately and unlocks ${plan.name}’s features right away. Stripe charges the prorated difference for the rest of the current billing period now.`,
+        `Your ${plan.name} plan starts now. Stripe will charge the difference for the rest of this billing period today.`,
       );
     }
 
     if (this.details()?.cancelAtPeriodEnd) {
-      lines.push('This also removes the scheduled cancellation — the subscription keeps renewing.');
+      lines.push('This also cancels your request to end the subscription. Your plan will renew automatically.');
     }
 
     return this.dialogs.confirm({

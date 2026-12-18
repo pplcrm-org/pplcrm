@@ -127,7 +127,7 @@ describe('PeopleDuplicatesComponent', () => {
       expect.objectContaining({ title: 'Confirm Merge', variant: 'warning' }),
     );
     expect(mockPersonsSvc.mergePersons).toHaveBeenCalledWith('p1', 'p2');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Successfully merged into "John Doe"');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Merged into "John Doe"');
     expect(component.groups()).toEqual([]);
     expect(component.totalGroups()).toBe(0);
   });

@@ -177,7 +177,7 @@ describe('TaskView', () => {
 
     expect(mockTasks.update).toHaveBeenCalledWith('t1', { name: 'Updated Task Name' });
     expect(mockTasks.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task updated successfully');
+    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task updated.');
   });
 
   it('should reorder subtasks optimistically and persist the new order', async () => {
@@ -232,7 +232,7 @@ describe('TaskView', () => {
     expect(mockDialogs.confirm).toHaveBeenCalled();
     expect(mockTasks.delete).toHaveBeenCalledWith('t1');
     expect(mockTasks.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task deleted successfully');
+    expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task deleted.');
     expect(navigateSpy).toHaveBeenCalledWith(['/tasks']);
   });
 });

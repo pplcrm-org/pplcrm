@@ -66,7 +66,7 @@ export class PledgesGridComponent implements OnInit {
     this.cancelling.set(String(pledge.id));
     try {
       await this.donationsSvc.cancelPledge(String(pledge.id));
-      this.alertSvc.showSuccess('Pledge cancelled successfully.');
+      this.alertSvc.showSuccess('Pledge cancelled.');
       await this.load();
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to cancel pledge.');
@@ -131,7 +131,8 @@ export class PledgesGridComponent implements OnInit {
       this.loadFailed.set(false);
     } catch {
       this.loadFailed.set(true);
-      this.alertSvc.showError('Failed to load pledges. Please try again.');
+      if (this.pledges().length > 0)
+        this.alertSvc.showError('We couldn’t refresh monthly pledges. The list may be out of date.');
     } finally {
       end();
     }

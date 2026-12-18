@@ -31,7 +31,7 @@ export class VerifySenderEmailPage implements OnInit {
 
     if (!token) {
       this.status.set('error');
-      this.errorMessage.set('Invalid or missing verification token.');
+      this.errorMessage.set('This link is incomplete. Open the full link in your verification email.');
       return;
     }
 
@@ -45,12 +45,14 @@ export class VerifySenderEmailPage implements OnInit {
         this.verifiedEmail.set(result.email || '');
       } else {
         this.status.set('error');
-        this.errorMessage.set('Verification failed. The token may be invalid.');
+        this.errorMessage.set('This verification link no longer works.');
       }
     } catch (err) {
       this.status.set('error');
       this.errorMessage.set(
-        err instanceof Error && err.message ? err.message : 'An unexpected error occurred during verification.',
+        err instanceof Error && err.message
+          ? err.message
+          : 'We couldn’t verify your email. Open the link again in a few minutes.',
       );
     } finally {
       end();

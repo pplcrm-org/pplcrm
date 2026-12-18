@@ -156,7 +156,7 @@ describe('FundraisingFormComponent', () => {
     await component['save']();
 
     expect(mockFormsSvc.add).not.toHaveBeenCalled();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please check your inputs.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Check the highlighted fields before saving.');
   });
 
   it('should create a new donation page and navigate to it on success', async () => {
@@ -183,7 +183,7 @@ describe('FundraisingFormComponent', () => {
     expect(mockFormsSvc.add).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Spring Fundraiser', form_type: 'donation' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page created successfully!');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page created.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'new-page-id']);
   });
 
@@ -208,7 +208,7 @@ describe('FundraisingFormComponent', () => {
       'page-123',
       expect.objectContaining({ name: 'Annual Gala Updated' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page updated successfully!');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page updated.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'page-123']);
   });
 

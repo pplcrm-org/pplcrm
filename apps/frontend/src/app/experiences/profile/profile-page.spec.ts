@@ -154,7 +154,7 @@ describe('ProfilePage', () => {
       'u1',
       expect.objectContaining({ first_name: 'Janet', email: 'jane@example.com' }),
     );
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile updated successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile updated.');
     expect(component['saving']()).toBe(false);
   });
 
@@ -278,7 +278,7 @@ describe('ProfilePage', () => {
 
     expect(mockAuthSvc.uploadAvatar).toHaveBeenCalled();
     expect(component['avatarUrl']()).toBe('https://cdn.test/avatars/u1.webp');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile picture updated successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile picture updated.');
     expect(component['uploadingAvatar']()).toBe(false);
   });
 

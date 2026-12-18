@@ -167,7 +167,7 @@ export class EmailHeader {
       await this.store.deleteEmail(this.email().id);
     } catch (e) {
       console.error('Failed to delete email', e);
-      this.alertSvc.showError('Failed to delete email');
+      // EmailActionsStore shows the reason for the failure.
     }
   }
 

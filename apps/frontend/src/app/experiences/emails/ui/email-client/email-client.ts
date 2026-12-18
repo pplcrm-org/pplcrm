@@ -170,7 +170,7 @@ export class EmailClient {
         }
       } catch (e) {
         console.error('Failed to save draft', e);
-        this.alertSvc.showError('Failed to save your draft. Please check your connection or copy your work.');
+        this.alertSvc.showError('We couldn’t save your draft. Copy your message before closing this window.');
         // Abort the function here.
         // Do not close the composer or navigate to the new email.
         return;

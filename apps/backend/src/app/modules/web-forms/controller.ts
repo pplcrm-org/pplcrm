@@ -1033,7 +1033,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       !payload['tenant_id'] ||
       !payload['person_id']
     ) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid confirmation token.' });
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'This confirmation link is invalid. Open the full link in your email.',
+      });
     }
 
     // Double opt-in confirmed: every pending subscription for this person
@@ -1266,7 +1269,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       thanks_title: 'Thank you!',
       thanks_body: 'Your response has been recorded. Thanks for reaching out.',
       confirm_subject: `Thanks for your ${payload.type}`,
-      confirm_body: 'Hi [First name],\n\nThanks for your submission. We’ve received it and will be in touch soon.',
+      confirm_body: 'Hi [First name],\n\nThanks for filling out the form. We’ve received your response.',
       send_confirmation: true,
       send_alert: false,
       notify_team_on: false,

@@ -51,14 +51,14 @@ describe('ResetPasswordPage', () => {
 
   it('should block submit and show error if email is empty', async () => {
     await component.submit();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please check the email address and try again.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a valid email address.');
     expect(mockAuthSvc.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
 
   it('should block submit and show error if email is invalid format', async () => {
     component.email.value.set('invalid');
     await component.submit();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please check the email address and try again.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a valid email address.');
     expect(mockAuthSvc.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
 

@@ -295,8 +295,8 @@ describe('VisualNewsletterEditorComponent', () => {
     it('should propagate compiled html/text when loadTemplate is called with propagation enabled', () => {
       component['loadTemplate']('empty', true);
 
-      expect(component.htmlContent()).toContain('Start Designing Your Newsletter');
-      expect(component.plainTextContent()).toContain('Start Designing Your Newsletter');
+      expect(component.htmlContent()).toContain('Newsletter title');
+      expect(component.plainTextContent()).toContain('Newsletter title');
     });
 
     it('should toggle from visual to code mode and back, re-propagating on return to visual', () => {

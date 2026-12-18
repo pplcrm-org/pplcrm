@@ -46,7 +46,7 @@ describe('GettingStartedCard', () => {
   /** Every item is a real blocker, so each one says what it costs to leave undone. */
   it('says why each item matters', () => {
     expect(text()).toContain('Required by law in every newsletter footer');
-    expect(text()).toContain('Newsletters stay locked until this is done');
+    expect(text()).toContain('Choose the From address for your newsletters');
   });
 
   it('marks a deliberately deferred item as saved for later', () => {

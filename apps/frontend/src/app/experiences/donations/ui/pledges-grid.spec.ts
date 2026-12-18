@@ -75,13 +75,16 @@ describe('PledgesGridComponent', () => {
     expect(component['totalMonthlyCommitted']()).toBe(20);
   });
 
-  it('should show an error alert when loading pledges fails', async () => {
+  it('shows a retry panel without a duplicate toast when the first load fails', async () => {
     mockDonationsSvc.listPledges.mockRejectedValue(new Error('boom'));
 
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to load pledges. Please try again.');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('We couldn’t load monthly pledges.');
+    expect(fixture.nativeElement.textContent).toContain('Try again');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
   });
 
   it('should cancel a pledge after confirmation and reload the list', async () => {
@@ -95,7 +98,7 @@ describe('PledgesGridComponent', () => {
       expect.objectContaining({ title: 'Cancel pledge for Jane Doe?' }),
     );
     expect(mockDonationsSvc.cancelPledge).toHaveBeenCalledWith('1');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Pledge cancelled successfully.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Pledge cancelled.');
     expect(component['cancelling']()).toBeNull();
   });
 

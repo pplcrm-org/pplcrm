@@ -308,10 +308,9 @@
               <p class="text-xs leading-relaxed text-base-content/80">
                 @if (isDemo()) {
                 <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-                first, then choose a plan — verifying a sender email or your phone number needs a settled plan. } @else
-                { Choose a plan on the
+                first, then choose a plan to verify your email or phone number. } @else { Choose a plan on the
                 <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-                page to verify a sender email or your phone number. Free counts and takes one click. }
+                page to verify your email or phone number. You can use Free. }
               </p>
             </div>
             }
@@ -451,12 +450,9 @@
         <div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
           <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
           <p class="text-xs leading-relaxed text-base-content/80">
-            @if (custom.id === 'billing') { Billing is closed while the demo data is in place. Demo mode already unlocks
-            every feature, so there is nothing to buy yet, and your subscriber count is still a count of sample people.
-            } @else if (custom.id === 'email-sync') { Email sync isn't available in demo mode. } @else { Donation
-            settings aren't available in demo mode. }
             <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-            to unlock @if (custom.id === 'billing') { your plan choice } @else { it }.
+            @if (custom.id === 'billing') { to choose a plan. } @else if (custom.id === 'email-sync') { before
+            connecting a mailbox. } @else { before setting up donations. }
           </p>
         </div>
         } @else if (isPlanLocked(custom.id)) {
@@ -467,10 +463,9 @@
           <p class="text-xs leading-relaxed text-base-content/80">
             @if (isDemo()) {
             <a routerLink="/go-live" class="link text-primary">Remove the demo data</a>
-            first, then choose a plan — a sending domain can only be verified once a plan is settled. } @else { Choose a
-            plan on the
+            first, then choose a plan to verify your domain. } @else { Choose a plan on the
             <button type="button" class="link text-primary" (click)="selectSection('billing')">Billing</button>
-            page to verify a sending domain. Free counts and takes one click. }
+            page to verify your domain. You can use Free. }
           </p>
         </div>
         } @else if (isTierLocked(custom.id)) {

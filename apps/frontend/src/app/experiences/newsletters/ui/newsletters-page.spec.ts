@@ -210,8 +210,10 @@ describe('NewslettersPage', () => {
     expect(svc.send).not.toHaveBeenCalled();
     const dialog = dialogs.confirm.mock.calls[0]?.[0];
     expect(dialog.confirmText).toBe('Resume sending');
-    expect(dialog.message).toContain('about 1,200 people left');
-    expect(dialog.message).toContain('already mailed are not mailed again');
+    expect(dialog.message).toContain('About 1,200 people are left');
+    expect(dialog.message).toContain('skip anyone we’ve already emailed');
+    expect(dialog.message).toContain('anyone whose delivery we couldn’t confirm');
+    expect(dialog.message).toContain('You can’t undo this send.');
 
     dialogs.confirm.mockResolvedValue(true);
     resumeButton()?.click();
@@ -262,7 +264,7 @@ describe('NewslettersPage', () => {
 
     // Demo mode outranks every other blocker — sending is locked server-side too.
     auth.user.set({ tenant_demo_mode_at: new Date() });
-    expect(component['sendBlocker'](draftRow())).toContain('locked during the demo');
+    expect(component['sendBlocker'](draftRow())).toContain('Remove the demo data');
   });
 
   it('does not block sending on a bare workspace with no click-verified sender addresses', async () => {

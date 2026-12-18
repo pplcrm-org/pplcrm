@@ -75,7 +75,7 @@ describe('CompanyDuplicatesComponent', () => {
     await component.mergeGroup(0);
 
     expect(mockCompaniesSvc.mergeCompanies).toHaveBeenCalledWith('c1', 'c2');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Successfully merged into "Acme Corp"');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Merged into "Acme Corp"');
     expect(component.groups()).toEqual([]);
     expect(component.totalGroups()).toBe(0);
   });

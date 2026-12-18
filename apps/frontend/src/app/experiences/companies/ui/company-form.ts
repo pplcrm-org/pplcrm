@@ -271,7 +271,7 @@ export class CompanyForm implements OnInit {
         await this.companiesSvc.add(raw);
       }
       this.companiesSvc.triggerRefresh();
-      this.alertSvc.showSuccess(editing ? 'Company updated successfully' : 'Company added successfully');
+      this.alertSvc.showSuccess(editing ? 'Company updated.' : 'Company added.');
       // Mark the form pristine so the deactivate guard doesn't prompt
       // "Leave without saving?" on the post-save navigation.
       this.form().reset();

@@ -26,16 +26,17 @@ export function aboutPeople(count: number): string {
   return `about ${numberFormatter.format(count)} ${count === 1 ? 'person' : 'people'}`;
 }
 
+export function remainingAudienceSentence(count: number): string {
+  return count > 0
+    ? `About ${numberFormatter.format(count)} ${count === 1 ? 'person is' : 'people are'} left.`
+    : 'No recipients appear to be left.';
+}
+
 /** The confirmation shown before a paused newsletter is resumed, on the list and on its own page. */
 export function resumeSendingDialog(name: string, peopleLeft: number): BaseDialogOptions {
-  const whatHappens =
-    peopleLeft > 0
-      ? `Sending starts again right away. There ${peopleLeft === 1 ? 'is' : 'are'} ${aboutPeople(peopleLeft)} left to mail. ` +
-        'People who were already mailed are not mailed again. ' +
-        'Anyone whose delivery could not be confirmed is skipped too, so that nobody gets it twice. ' +
-        'Sending cannot be undone.'
-      : 'Nobody appears to be left to mail. Resuming finishes the send and marks the newsletter as sent. ' +
-        'People who were already mailed are not mailed again.';
+  const estimate = remainingAudienceSentence(peopleLeft);
+  const finish = peopleLeft === 0 ? ' We’ll check the audience again and finish the send.' : '';
+  const whatHappens = `${estimate}${finish} We’ll skip anyone we’ve already emailed and anyone whose delivery we couldn’t confirm. You can’t undo this send.`;
   return {
     title: `Resume sending "${name}"?`,
     message: whatHappens,

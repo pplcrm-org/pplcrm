@@ -228,7 +228,7 @@ export class TaskView {
         const v = patch.team_id;
         this.teamId.set(v == null || v === '' ? '' : String(v));
       }
-      this.alertSvc.showSuccess('Task updated successfully');
+      this.alertSvc.showSuccess('Task updated.');
       this.refreshActivities();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
@@ -410,8 +410,8 @@ export class TaskView {
 
   protected async deleteTask() {
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Task',
-      message: 'Are you sure you want to delete this task? This action cannot be undone.',
+      title: this.task()?.name ? `Delete “${this.task()?.name}”?` : 'Delete this task?',
+      message: 'You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -422,13 +422,13 @@ export class TaskView {
         const deleted = await this.tasks.delete(this.id());
         if (deleted) {
           this.tasks.triggerRefresh();
-          this.alertSvc.showSuccess('Task deleted successfully');
+          this.alertSvc.showSuccess('Task deleted.');
           void this.router.navigate(['/tasks']);
         } else {
-          this.alertSvc.showError('Failed to delete task.');
+          this.alertSvc.showError('We couldn’t delete this task.');
         }
       } catch (err) {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not delete the task. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete this task.'));
       } finally {
         end();
       }

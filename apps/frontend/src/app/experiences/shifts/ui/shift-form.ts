@@ -483,13 +483,13 @@ export class ShiftFormComponent implements OnInit {
       if (this.isNew()) {
         const res = await this.volunteerEventsSvc.add(data as AddVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
-        this.alerts.showSuccess('Event created successfully');
+        this.alerts.showSuccess('Event created.');
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/shifts', res.id]);
       } else {
         await this.volunteerEventsSvc.update(this.id()!, data as UpdateVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
-        this.alerts.showSuccess('Event updated successfully');
+        this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
         this.form().reset();
         if (typeof done === 'function') {

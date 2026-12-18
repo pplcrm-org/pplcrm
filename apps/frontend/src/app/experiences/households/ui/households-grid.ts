@@ -560,7 +560,7 @@ export class HouseholdsGrid implements OnInit {
       // Now delete the households themselves
       try {
         await this.householdsService.deleteMany(householdIds);
-        this.alertSvc.showSuccess('Households deleted successfully.');
+        this.alertSvc.showSuccess('Households deleted.');
       } catch {
         this.alertSvc.showError('Failed to delete one or more households.');
       }

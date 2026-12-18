@@ -109,13 +109,11 @@ export class AddTagDialog {
           await this.tagSvc.add(formObj);
           await this.tagOptionsSvc.invalidate('tag');
           this.tagSvc.triggerRefresh();
-          this.alertSvc.showSuccess('Tag added successfully.');
+          this.alertSvc.showSuccess('Tag created.');
           this.saved.emit();
           this.close();
         } catch (err) {
-          this.alertSvc.showError(
-            err instanceof Error && err.message ? err.message : "We've hit an unknown error. Please try again.",
-          );
+          this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'We couldn’t add this tag.');
         } finally {
           end();
         }

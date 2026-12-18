@@ -57,30 +57,28 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     id: 'welcome-series',
     icon: 'add-newsletter',
     title: 'Welcome new supporters',
-    description: 'Three emails over two weeks: who we are, how to get involved, then a soft ask.',
+    description: 'Welcome new subscribers, suggest ways to help and ask for a donation.',
     name: 'Welcome series',
     trigger_type: 'new_subscriber',
     trigger_event_id: null,
     // Someone who already chipped in should not get the soft ask at the end.
     exit_conditions: ['donated'],
     steps: [
-      emailStep('Welcome aboard, {{first_name}}!', [
+      emailStep('Thanks for signing up', [
         'Hi {{first_name}},',
-        'Thanks for joining us. We are a community of neighbors who believe local action changes things, and you just made that community stronger.',
-        'Over the next couple of weeks we will share what we are working on and a few easy ways to take part. No pressure; read at your own pace.',
-        'Glad to have you with us.',
+        'Thanks for joining our mailing list. In a few days, we’ll send you some ways to get involved.',
       ]),
       waitStep(3),
-      emailStep('Three ways to get involved this week', [
+      emailStep('How to get involved', [
         'Hi {{first_name}},',
-        'Ready to do more than read? Here are three easy starting points: come to our next event and meet the team, share our signup page with two friends, or tell us which issues matter most to you by replying to this email.',
-        'Whatever fits your life; every bit genuinely helps.',
+        'If there’s an issue you’d like us to work on, reply and tell us about it.',
+        'You can also come to our next event or share our signup page with a friend.',
       ]),
       waitStep(7),
-      emailStep('Can you chip in, {{first_name}}?', [
+      emailStep('Would you consider a donation?', [
         'Hi {{first_name}},',
-        'Everything we do is powered by people like you. If you are able, a small contribution goes further than you might think: printing, signs, coffee for volunteers.',
-        'If now is not the right time, no worries at all. Showing up and spreading the word matter just as much.',
+        'Would you consider making a small donation to support our work?',
+        'Thanks for being part of it.',
       ]),
     ],
   },
@@ -93,11 +91,9 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     trigger_type: 'donation_recorded',
     trigger_event_id: null,
     steps: [
-      emailStep('Thank you for your gift, {{first_name}}', [
+      emailStep('Thank you for your gift', [
         'Hi {{first_name}},',
-        'Thank you so much for your contribution. Gifts like yours are what keep this work going, and we do not take a single one for granted.',
-        'You will see exactly what your support makes possible in our updates. If you ever have questions about where the money goes, just reply to this email.',
-        'With real gratitude,',
+        'Thank you for your donation. If you have questions about how we use donations, reply to this email.',
       ]),
       {
         kind: 'create_task',
@@ -120,16 +116,15 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     trigger_type: 'volunteer_shift_status',
     trigger_event_id: 'attended',
     steps: [
-      emailStep('Thanks for showing up, {{first_name}}!', [
+      emailStep('Thanks for volunteering', [
         'Hi {{first_name}},',
-        'Thank you for volunteering with us today. Work like this only happens because people give their actual time, and you did.',
-        'Rest up; we will be in touch soon with what is next.',
+        'Thanks for helping out at your shift. Was there anything you wish you’d known before you started?',
+        'Reply and let us know. Your feedback will help us prepare the next group of volunteers.',
       ]),
       waitStep(2),
-      emailStep('Your next shift is waiting', [
+      emailStep('Interested in another shift?', [
         'Hi {{first_name}},',
-        'Still riding the momentum? We have more shifts coming up and a spot with your name on it.',
-        'Reply to this email or check the volunteer page to grab a time that works for you.',
+        'Check the volunteer page for upcoming shifts, or reply and let us know when you’re available.',
       ]),
     ],
   },
@@ -138,31 +133,30 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     icon: 'file-calendar',
     title: 'Re-engage quiet supporters',
     description:
-      'When someone has not opened anything in 90 days: a check-in, then a catch-up only if the check-in also went unopened. The sequence ends the moment they engage.',
+      'Check in after 90 days without a recorded open. Follow up five days later unless they open or click an email.',
     name: 'Re-engage lapsed supporters',
     trigger_type: 'supporter_lapsed',
     trigger_event_id: '90',
     // The goal is re-engagement, so any open or click ends the sequence early.
     exit_conditions: ['opened_any_email', 'clicked_any_email'],
     steps: [
-      emailStep('We miss you, {{first_name}}', [
+      emailStep('Still interested in our updates?', [
         'Hi {{first_name}},',
-        'It has been a while since we have seen you open one of our updates, and we wanted to check in. No guilt; inboxes are a lot.',
-        'If you would rather hear from us less often, just reply and say so. If you want to stay in the loop, you do not need to do anything at all.',
+        'If you’d like to keep getting these emails, there’s nothing you need to do. You can unsubscribe using the link below.',
       ]),
       waitStep(5),
       emailStep(
-        'Here is what you have missed',
+        'What would you like to hear about?',
         [
           'Hi {{first_name}},',
-          'A quick catch-up on what has been happening: new volunteers, new wins, and a few things we could use your help with.',
-          'If any of it speaks to you, reply and tell us. We would love to have you back in the mix.',
+          'Which updates would you find most useful?',
+          'Reply with a topic you’d like us to cover in a future email.',
         ],
         'previous_not_opened',
       ),
       {
         kind: 'notify_team',
-        config: { notify_message: 'A lapsed supporter finished the re-engagement sequence. Worth a personal touch?' },
+        config: { notify_message: 'This supporter finished the email sequence. Consider following up personally.' },
         delay_days: 0,
         delay_unit: 'days',
         subject: null,

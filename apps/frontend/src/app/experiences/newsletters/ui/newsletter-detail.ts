@@ -15,7 +15,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
-import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
+import { peopleLeftToMail, remainingAudienceSentence, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -148,11 +148,8 @@ export class NewsletterDetailComponent {
     const email = this.email();
     if (!email || email.status !== 'paused') return null;
     const left = peopleLeftToMail(email);
-    return left > 0
-      ? `Paused means sending stopped before everyone was mailed. There ${left === 1 ? 'is' : 'are'} ${aboutPeople(left)} left, ` +
-          'and nothing more goes out until you select Resume sending.'
-      : 'Paused means sending stopped before it finished. Nobody appears to be left to mail. ' +
-          'Select Resume sending to finish it.';
+    const action = left > 0 ? 'continue' : 'check the audience again and finish the send';
+    return `Sending is paused. ${remainingAudienceSentence(left)} Choose Resume sending to ${action}.`;
   });
 
   protected readonly eyebrow = computed(() => (this.isUnsent() ? 'Newsletter details' : 'Newsletter report'));
@@ -499,7 +496,7 @@ export class NewsletterDetailComponent {
     if (!confirmed) return;
     try {
       await this.service.send(this.id());
-      this.alertSvc.showSuccess(`"${name}" is on its way`);
+      this.alertSvc.showSuccess(`"${name}" is queued to send.`);
       await this.load(this.id());
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the newsletter'));
@@ -516,10 +513,10 @@ export class NewsletterDetailComponent {
     this.isResuming.set(true);
     try {
       await this.service.send(this.id());
-      this.alertSvc.showSuccess(`"${name}" is sending again`);
+      this.alertSvc.showSuccess(`"${name}" is queued to resume.`);
       await this.load(this.id());
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not resume the newsletter'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t resume sending this newsletter.'));
     } finally {
       this.isResuming.set(false);
     }
@@ -574,7 +571,7 @@ export class NewsletterDetailComponent {
     try {
       const result = await this.service.resendToNonOpeners(this.id(), subject);
       this.resendOpen.set(false);
-      this.alertSvc.showSuccess('Resend on its way to everyone who did not open the original');
+      this.alertSvc.showSuccess('Resend queued for recipients with no recorded opens or clicks.');
       await this.router.navigate(['/newsletters', result.id]);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not start the resend'));

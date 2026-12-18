@@ -21,7 +21,7 @@ import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-
 import {
   DATA_GRID_CONFIG,
   DEFAULT_DATA_GRID_CONFIG,
-  deleteConfirmMessageFor,
+  deleteConfirmTitleFor,
   deleteSuccessMessageFor,
   provideDataGridConfig,
 } from '@frontend/shared/components/datagrid/datagrid.tokens';
@@ -529,8 +529,8 @@ export class PersonsGrid implements OnInit {
 
     // Show standard delete confirmation
     const ok = await this.dialogs.confirm({
-      title: this.config.messages.deleteConfirmTitle,
-      message: deleteConfirmMessageFor(this.config.messages, selected.length),
+      title: deleteConfirmTitleFor(this.config.messages, selected.length),
+      message: this.config.messages.deleteConfirmMessage,
       variant: this.config.messages.deleteConfirmVariant,
       icon: this.config.messages.deleteConfirmIcon,
       confirmText: this.config.messages.deleteConfirmText,

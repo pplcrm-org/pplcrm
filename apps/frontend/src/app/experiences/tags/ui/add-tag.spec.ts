@@ -74,7 +74,7 @@ describe('AddTagDialog', () => {
       color: '#ff0000',
     });
     expect(mockTagsSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Tag added successfully.');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Tag created.');
     expect(savedSpy).toHaveBeenCalled();
     expect(closeSpy).toHaveBeenCalled();
   });

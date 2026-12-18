@@ -147,7 +147,9 @@ describe('DonationsService', () => {
 
     const result = await service.listPledges();
 
-    expect(mockApi.donations.listPledges.query).toHaveBeenCalledWith();
+    expect(mockApi.donations.listPledges.query).toHaveBeenCalledWith(undefined, {
+      context: { skipErrorHandler: true },
+    });
     expect(result).toEqual(rows);
   });
 

@@ -33,7 +33,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Open [Newsletters](/newsletters) and click New newsletter',
             detail:
-              'Start from a template or a blank canvas. Every template card shows a live preview of the design, so you can see what you are picking before you pick it.',
+              'Preview the templates and choose one, or start with a blank canvas. Replace any writing prompts with your own text before sending.',
           },
           {
             title: 'Design in the visual editor',
@@ -90,7 +90,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Select **Resume sending** on the list row or on the newsletter’s page. The confirmation says about how many people are left. People who were already mailed are not mailed again. If the connection to the email provider was lost at the moment a group was being sent, we cannot tell whether those people received it, so they are skipped rather than risk mailing them twice. If your workspace cannot send yet, resuming tells you why; fix that first, then resume.',
+        text: 'Choose **Resume sending** from the list or the newsletter report. The confirmation estimates how many people are left. To avoid sending duplicates, pplCRM skips anyone already emailed and anyone whose delivery it couldn’t confirm. If sending is still blocked, follow the instructions in the message before resuming.',
       },
       { kind: 'h2', id: 'resend', text: 'Resend to non-openers' },
       {

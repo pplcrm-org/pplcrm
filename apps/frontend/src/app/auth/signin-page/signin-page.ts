@@ -297,10 +297,10 @@ export class SignInPage implements OnInit, OnDestroy {
         const hasRequired = f.errors().some((e) => e.kind === 'required');
         const hasPattern = f.errors().some((e) => e.kind === 'pattern');
         const msg = hasRequired
-          ? 'Verification code is required.'
+          ? 'Enter your verification code.'
           : hasPattern
-            ? 'Verification code must be exactly 6 digits.'
-            : 'Please enter a valid verification code.';
+            ? 'Enter the 6-digit code.'
+            : 'Check the code and enter it again.';
         this.alertSvc.showError(msg);
       },
     });
@@ -311,7 +311,7 @@ export class SignInPage implements OnInit, OnDestroy {
     try {
       const result = await this.authService.registerPasskey();
       if (result.verified) {
-        this.alertSvc.showSuccess('Passkey set up successfully!');
+        this.alertSvc.showSuccess('Passkey added.');
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
@@ -345,7 +345,7 @@ export class SignInPage implements OnInit, OnDestroy {
     this.resending.set(true);
     try {
       await this.authService.resendVerificationEmail(emailVal);
-      this.alertSvc.showSuccess('Verification email sent successfully!');
+      this.alertSvc.showSuccess('Verification email sent.');
       this.startResendCooldown(60);
     } catch (err) {
       const tRPCData = getTRPCData(err);

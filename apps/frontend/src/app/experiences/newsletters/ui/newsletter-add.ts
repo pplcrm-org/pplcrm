@@ -50,34 +50,34 @@ const TEMPLATE_OPTIONS: ReadonlyArray<{
   {
     id: 'welcome',
     name: 'Welcome email',
-    description: 'Warm greeting, hero image & social links.',
+    description: 'A short welcome with a personal greeting.',
     icon: 'envelope',
   },
   {
     id: 'product',
     name: 'Announcement',
-    description: 'Hero, list of updates & CTA button.',
+    description: 'Invite people to an event and ask them to RSVP.',
     icon: 'megaphone',
   },
   {
     id: 'newsletter',
     name: 'Weekly digest',
-    description: 'Heading divider & digest content.',
+    description: 'Prompts for news, upcoming events and volunteer opportunities.',
     icon: 'queue-list',
   },
   {
     id: 'empty',
     name: 'Empty canvas',
-    description: 'Start from scratch with a single heading block.',
+    description: 'Start with a heading and add your own content.',
     icon: 'document',
   },
 ];
 
 const STEP_LABELS = ['Template', 'Content', 'Audience & details', 'Review & send'] as const;
 const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
-const DEMO_SEND_TOOLTIP = 'Sending is locked during the demo. Remove the demo data to unlock it';
-const SUBJECT_COACH = "Add a subject line. It's the one field every recipient sees.";
-const FROM_NAME_COACH = 'Add a from name so recipients know who the email is from.';
+const DEMO_SEND_TOOLTIP = 'Remove the demo data before sending newsletters.';
+const SUBJECT_COACH = 'Add a subject line.';
+const FROM_NAME_COACH = 'Enter the sender name people will see in their inbox.';
 const FROM_ADDRESS_COACH = 'Choose a verified sender address.';
 const SCHEDULE_COACH = 'Pick a send date and time, or switch to "Send now".';
 // Sending identity is workspace config, not personal — the `communications` section is only

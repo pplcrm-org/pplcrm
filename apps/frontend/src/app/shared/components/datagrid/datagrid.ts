@@ -1622,7 +1622,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
         throw new Error('No merge service method available');
       }
 
-      this.alertSvc.showSuccess(`Successfully merged into "${targetName}"`);
+      this.alertSvc.showSuccess(`Merged into "${targetName}"`);
       this.clearAllSelection();
       await this.refresh();
     } catch (err) {

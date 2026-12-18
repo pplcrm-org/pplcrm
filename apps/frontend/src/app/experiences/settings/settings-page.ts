@@ -540,7 +540,7 @@ export class SettingsPage implements OnInit {
         this.applySnapshot(snapshot ?? this.settingsSvc.snapshot(), true, section);
       }
 
-      this.alerts.showSuccess('Settings updated successfully');
+      this.alerts.showSuccess('Settings updated.');
     } catch (err) {
       const message =
         err instanceof Error && err.message

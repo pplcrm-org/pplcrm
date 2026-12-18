@@ -78,7 +78,7 @@ describe('NewPasswordPage', () => {
 
   it('should block submit and show error if password is empty or invalid', async () => {
     await component.submit();
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please check the password.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a password with at least 8 characters.');
     expect(mockAuthSvc.resetPassword).not.toHaveBeenCalled();
   });
 
@@ -92,7 +92,7 @@ describe('NewPasswordPage', () => {
       code: 'mock-reset-code',
       password: 'validPassword123',
     });
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Password reset successfully. Please sign in again');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Password reset. Sign in with your new password.');
     expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('signin');
   });
 

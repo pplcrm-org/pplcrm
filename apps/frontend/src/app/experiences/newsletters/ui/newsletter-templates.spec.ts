@@ -14,18 +14,18 @@ describe('newsletter-templates', () => {
   describe('getTemplateBlocks', () => {
     it('should return the welcome template blocks in order', () => {
       const blocks = getTemplateBlocks('welcome');
-      expect(blocks.map((b) => b.type)).toEqual(['spacer', 'heading', 'image', 'text', 'button', 'divider', 'social']);
+      expect(blocks.map((b) => b.type)).toEqual(['spacer', 'heading', 'image', 'text']);
     });
 
     it('should return the product template blocks', () => {
       const blocks = getTemplateBlocks('product');
-      expect(blocks[1]?.content).toBe('Introducing Visual Newsletters!');
+      expect(blocks[1]?.content).toBe('You’re invited');
     });
 
     it('should return the newsletter digest template blocks', () => {
       const blocks = getTemplateBlocks('newsletter');
-      expect(blocks[0]?.content).toBe('WEEKLY DIGEST');
-      expect(blocks.some((b) => b.type === 'social')).toBe(true);
+      expect(blocks[0]?.content).toBe('Weekly update');
+      expect(blocks.filter((b) => b.type === 'text')).toHaveLength(3);
     });
 
     it('should return a single starter heading block for the empty preset', () => {
@@ -167,11 +167,19 @@ describe('newsletter-templates', () => {
   });
 
   describe('compileTemplateHtml / compileTemplatePlainText', () => {
+    it.each(['welcome', 'product', 'newsletter'] as const)('keeps dummy links out of the %s preset', (preset) => {
+      for (const part of [compileTemplateHtml(preset), compileTemplatePlainText(preset)]) {
+        expect(part).not.toMatch(/example\.com|https:\/\/(facebook|twitter|linkedin|instagram)\.com/);
+      }
+    });
     it('should compile the welcome preset consistently through both helpers', () => {
       const html = compileTemplateHtml('welcome');
       const text = compileTemplatePlainText('welcome');
-      expect(html).toContain('WELCOME TO OUR COMMUNITY!');
-      expect(text).toContain('WELCOME TO OUR COMMUNITY!');
+      for (const part of [html, text]) {
+        expect(part).toContain('Welcome');
+        expect(part).toContain('Hi {FirstName|there},');
+        expect(part).not.toContain('[User Name]');
+      }
     });
   });
 });

@@ -57,7 +57,7 @@ export class ResetPasswordPage {
         try {
           await this.authService.sendPasswordResetEmail({ email: emailVal });
           this.alertSvc.showSuccess(
-            "Password reset email sent. Please check your email in a minute or two (don't forget to check the spam folder).",
+            'If you have an account with this email address, you’ll get a reset link. Check your spam folder too.',
           );
           this.emailSent.set(true);
           void this.router.navigateByUrl('signin');
@@ -69,7 +69,7 @@ export class ResetPasswordPage {
         return null;
       },
       onInvalid: () => {
-        this.alertSvc.showError('Please check the email address and try again.');
+        this.alertSvc.showError('Enter a valid email address.');
       },
     });
   }

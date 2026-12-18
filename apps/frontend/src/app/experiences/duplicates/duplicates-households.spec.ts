@@ -108,7 +108,7 @@ describe('HouseholdDuplicatesComponent', () => {
     await component.mergeGroup(0);
 
     expect(mockHouseholdsSvc.mergeHouseholds).toHaveBeenCalledWith('h1', 'h2');
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Successfully merged into "10 Pine St in Seattle, WA"');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Merged into "10 Pine St in Seattle, WA"');
     expect(component.groups()).toEqual([]);
   });
 });

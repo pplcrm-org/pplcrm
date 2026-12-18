@@ -158,7 +158,7 @@ describe('HouseholdForm', () => {
         lat: null,
         lng: null,
       });
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household added successfully.');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household added.');
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
     });
   });
@@ -273,7 +273,7 @@ describe('HouseholdForm', () => {
         lat: 37.422,
         lng: -122.084,
       });
-      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household updated successfully.');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household updated.');
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
     });
 

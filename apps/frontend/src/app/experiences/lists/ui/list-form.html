@@ -8,8 +8,8 @@
         <div>
           <h1 class="text-xl font-bold">Edit {{ payload().name || 'List' }}</h1>
           <p class="text-sm text-base-content/60 mt-0.5">
-            @if (isSystem()) { This is a built-in list. Its name and rules are fixed — you can edit the description. }
-            @else { Modify the name and description of this list. }
+            @if (isSystem()) { You can edit the description of this built-in list. Its name and rules are fixed. } @else
+            { Modify the name and description of this list. }
           </p>
         </div>
       </div>
@@ -27,7 +27,7 @@
 
     <section class="grid gap-6 rounded border border-base-300 bg-base-100 p-6 shadow-sm">
       <div class="space-y-2">
-        <label class="text-sm font-medium text-base-content/80" for="list-name">List Name</label>
+        <label class="text-sm font-medium text-base-content/80" for="list-name">List name</label>
         <!-- Built-in lists (§8) are found by name; renaming one would break that
              recognition, so the field explains itself instead of erroring on save. -->
         <input
@@ -39,7 +39,7 @@
           [class.bg-base-200]="isSystem()"
           [class.cursor-not-allowed]="isSystem()"
           [class.opacity-70]="isSystem()"
-          placeholder="List Name"
+          placeholder="List name"
         />
         @if (isSystem()) {
         <p class="text-xs text-base-content/60">Built-in lists keep their name.</p>
@@ -173,7 +173,7 @@
           <span class="font-semibold">Smart list</span>
         </div>
         <div class="text-sm text-base-content/70">
-          Refreshes itself. Membership updates automatically as people and households change.
+          This list updates automatically to include the people or households that match your rules.
         </div>
       </button>
       <button
@@ -188,7 +188,7 @@
           <span class="font-semibold">Static list</span>
         </div>
         <div class="text-sm text-base-content/70">
-          Runs its rules once and saves a fixed snapshot; membership only changes when you edit it by hand.
+          Start with today’s matches. After that, you add or remove members yourself.
         </div>
       </button>
     </div>

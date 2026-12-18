@@ -183,7 +183,7 @@ describe('CompanyForm', () => {
       notes: '',
     });
     expect(mockCompaniesSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Company added successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Company added.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/companies']);
   });
 
@@ -234,7 +234,7 @@ describe('CompanyForm', () => {
 
     expect(mockCompaniesSvc.update).toHaveBeenCalledWith('c-1', expect.objectContaining({ name: 'Acme Corp Updated' }));
     expect(mockCompaniesSvc.triggerRefresh).toHaveBeenCalled();
-    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Company updated successfully');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Company updated.');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/companies', 'c-1']);
   });
 

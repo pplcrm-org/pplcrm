@@ -436,7 +436,7 @@ export class ImportsPage {
 
     try {
       await this.exports.delete(job.id);
-      this.alerts.showSuccess('Export deleted successfully.');
+      this.alerts.showSuccess('Export deleted.');
       await this.loadExports();
     } catch {
       this.alerts.showError('Failed to delete export. Please try again.');

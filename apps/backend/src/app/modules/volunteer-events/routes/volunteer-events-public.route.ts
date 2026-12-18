@@ -108,7 +108,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
         // Client errors carry user-actionable copy; 5xx detail must not leak to the public.
         // Gate on the error's TYPE, not just its status: a framework error with a sub-500
         // statusCode is not client copy.
-        const fallback = 'An unexpected error occurred during signup.';
+        const fallback = 'We couldn’t confirm your signup. Check with the organizer before signing up again.';
         const message = status < 500 ? publicClientMessageOf(err, fallback) : fallback;
         return reply.status(status).send({ error: message });
       }

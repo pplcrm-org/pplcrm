@@ -2,7 +2,7 @@
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Monthly pledges"
-    description="Recurring monthly donation subscriptions from your supporters."
+    description="Track monthly gifts from your supporters."
     helpArticle="donations"
     [open]="true"
   ></pc-grid-header>
@@ -34,11 +34,7 @@
 
   <!-- Pledges table. A failed load is not an empty list — say which one this is. -->
   @if (loadFailed() && pledges().length === 0) {
-  <pc-empty-state
-    icon="exclamation-triangle"
-    title="Pledges could not be loaded"
-    hint="This is not the same as having no pledges — nothing was read. Check your connection and try again."
-  >
+  <pc-empty-state icon="exclamation-triangle" title="We couldn’t load monthly pledges.">
     <button type="button" class="btn btn-sm btn-primary" (click)="retry()">Try again</button>
   </pc-empty-state>
   } @else if (_loading.loaded() && pledges().length === 0) {

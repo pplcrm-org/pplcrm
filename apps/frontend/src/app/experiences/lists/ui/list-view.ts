@@ -118,7 +118,7 @@ export class ListView implements OnDestroy {
         if (list.status === 'failed') {
           this.alerts.showError('List refresh failed in background');
         } else {
-          this.alerts.showSuccess('List refreshed successfully');
+          this.alerts.showSuccess('List refreshed.');
         }
         await this.loadListDetails();
       }

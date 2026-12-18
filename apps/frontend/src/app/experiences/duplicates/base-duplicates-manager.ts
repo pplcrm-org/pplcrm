@@ -182,7 +182,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
     try {
       await this.mergeInService(targetId, sourceId);
-      this.alertSvc.showSuccess(`Successfully merged into "${primaryName}"`);
+      this.alertSvc.showSuccess(`Merged into "${primaryName}"`);
 
       // The merged-away record leaves every group it appears in, including the one just merged.
       // A cluster of three or more still has a pair left to review, so a group disappears only
