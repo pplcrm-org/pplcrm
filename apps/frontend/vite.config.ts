@@ -3,6 +3,19 @@ import { defineConfig } from 'vite';
 import angular from '@analogjs/vite-plugin-angular';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
+/**
+ * The time zone every frontend spec runs in, on every machine.
+ *
+ * Set here, in the main vitest process, because the specs run in worker threads and a worker
+ * thread cannot change the time zone: assigning `process.env.TZ` inside a spec file changes that
+ * thread's copy of the environment and nothing else. A spec that needs a zone west of UTC
+ * (task-view.due-date-timezone.spec.ts) passed on a developer machine already in Toronto time
+ * and failed on the CI runner, which is in UTC — that one file stopped every deploy.
+ * Only under vitest: `nx serve` and `nx build` load this file too and keep the machine's zone.
+ */
+const TEST_TIME_ZONE = 'America/Toronto';
+if (process.env['VITEST']) process.env['TZ'] = TEST_TIME_ZONE;
+
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/frontend',
