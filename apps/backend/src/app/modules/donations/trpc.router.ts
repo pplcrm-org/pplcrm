@@ -6,6 +6,8 @@ import {
 } from '../../../trpc';
 import { getAllOptions } from '../../../../../../libs/common/src';
 import {
+  ConfirmMockDonationObj,
+  ConfirmMockPledgeObj,
   RecordDonationObj,
   stripeConnectCountrySchema,
 } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
@@ -110,16 +112,9 @@ export const DonationsRouter = router({
     .input(z.object({ sessionId: z.string() }))
     .mutation(({ ctx, input }) => controller.confirmDonation(ctx.auth.tenant_id, ctx.auth.user_id, input.sessionId)),
 
+  /** Local Mock Mode only — the controller refuses it wherever mock payments are not opted into. */
   confirmMockDonation: authProcedure
-    .input(
-      z.object({
-        personId: z.string(),
-        amountCents: z.number(),
-        sessionId: z.string(),
-        province: z.string(),
-        country: z.string(),
-      }),
-    )
+    .input(ConfirmMockDonationObj)
     .mutation(({ ctx, input }) =>
       controller.confirmMockDonation(
         ctx.auth.tenant_id,
@@ -149,16 +144,9 @@ export const DonationsRouter = router({
       controller.createRecurringCheckoutSession(ctx.auth, input.personId, input.monthlyAmountCents, input.address),
     ),
 
+  /** Local Mock Mode only — the controller refuses it wherever mock payments are not opted into. */
   confirmMockPledge: authProcedure
-    .input(
-      z.object({
-        personId: z.string(),
-        monthlyAmountCents: z.number(),
-        mockSubId: z.string(),
-        province: z.string(),
-        country: z.string(),
-      }),
-    )
+    .input(ConfirmMockPledgeObj)
     .mutation(({ ctx, input }) =>
       controller.confirmMockPledge(
         ctx.auth.tenant_id,

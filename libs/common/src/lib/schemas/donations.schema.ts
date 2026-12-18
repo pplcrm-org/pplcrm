@@ -54,6 +54,51 @@ export const RecordDonationObj = z.object({
 export type RecordDonationType = z.infer<typeof RecordDonationObj>;
 
 /**
+ * Largest amount, in cents, the mock-payment confirmations accept. A mock confirmation stands in
+ * for a Stripe card charge, and Stripe refuses a charge above eight digits of the smallest
+ * currency unit (999,999.99), so nothing larger could have come from a real checkout. It also
+ * keeps the value inside the `integer` columns `donations.amount` and
+ * `donation_pledges.monthly_amount`.
+ *
+ * This bounds the mock paths only. Whether hand-recorded gifts (`RecordDonationObj`) get a
+ * ceiling is an open product decision and is deliberately not settled here.
+ */
+export const MAX_MOCK_PAYMENT_AMOUNT_CENTS = 99_999_999;
+
+/** Whole cents, above zero, at most `MAX_MOCK_PAYMENT_AMOUNT_CENTS`. */
+export const mockPaymentAmountCentsSchema = z
+  .number()
+  .int('Enter the amount in whole cents')
+  .positive('Enter an amount above zero')
+  .max(MAX_MOCK_PAYMENT_AMOUNT_CENTS, 'Enter a smaller amount. This is above the largest card payment allowed');
+
+/**
+ * Input of `donations.confirmMockDonation`: records a "card" gift with no Stripe charge behind it.
+ * Local Mock Mode only; the controller refuses it everywhere else.
+ */
+export const ConfirmMockDonationObj = z.object({
+  personId: z.string(),
+  amountCents: mockPaymentAmountCentsSchema,
+  sessionId: z.string(),
+  province: z.string(),
+  country: z.string(),
+});
+export type ConfirmMockDonationType = z.infer<typeof ConfirmMockDonationObj>;
+
+/**
+ * Input of `donations.confirmMockPledge`: records an active monthly pledge with no Stripe
+ * subscription behind it. Local Mock Mode only; the controller refuses it everywhere else.
+ */
+export const ConfirmMockPledgeObj = z.object({
+  personId: z.string(),
+  monthlyAmountCents: mockPaymentAmountCentsSchema,
+  mockSubId: z.string(),
+  province: z.string(),
+  country: z.string(),
+});
+export type ConfirmMockPledgeType = z.infer<typeof ConfirmMockPledgeObj>;
+
+/**
  * Countries a campaign can pick when connecting Stripe for donations (Stripe Connect hosted
  * onboarding). A curated subset of Stripe-supported countries — extend freely; onboarding handles
  * country-specific requirements. Shared so the settings UI select and the backend z.enum agree.

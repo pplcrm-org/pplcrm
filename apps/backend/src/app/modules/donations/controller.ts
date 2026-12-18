@@ -8,8 +8,8 @@ import {
   type DonationAddressType,
 } from '@common';
 import { env } from '../../../env';
-import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
-import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
+import { BadRequestError, ForbiddenError, PreconditionFailedError } from '../../errors/app-errors';
+import { assertMockModeAllowed, getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
 import { torontoYear } from './donation-time';
 import { assertStripeConnectReady, getCachedConnectState, getConnectedAccountId } from './stripe-connect';
@@ -21,6 +21,7 @@ import { DonationPeriodsRepo } from './repositories/periods.repo';
 import { DonationPledgesRepo } from './repositories/pledges.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { mockPaymentAmountCentsSchema } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
 import { WorkflowsController } from '../workflows/controller';
 import type { Selectable, Transaction, Updateable } from 'kysely';
 import { logger } from '../../logger';
@@ -36,6 +37,33 @@ const DONATION_STATUS = {
   disputed: 'disputed',
 } as const;
 type ReversedStatus = typeof DONATION_STATUS.refunded | typeof DONATION_STATUS.disputed;
+
+const MOCK_PAYMENT_REFUSED_MESSAGE = 'Mock payments are only available in local Mock Mode.';
+const MOCK_PAYMENT_AMOUNT_MESSAGE = 'Enter the amount in whole cents, above zero and within the card payment limit.';
+
+/**
+ * Gate for the mock-payment confirmations (`confirmMockDonation` / `confirmMockPledge`), which
+ * write a "card" gift or an active pledge with no Stripe charge behind it.
+ *
+ * SECURITY: both are reachable by any signed-in editor through tRPC, and `confirmMockDonation`
+ * also from the public `/api/forms/success` page. They are refused unless local Mock Mode was
+ * explicitly opted into — the same rule `assertMockModeAllowed` applies to the billing mock
+ * helpers (no Stripe key resolved AND ALLOW_MOCK_PAYMENTS, which env.ts forbids in production).
+ * FORBIDDEN, not UNAUTHORIZED: the caller is signed in, so the client must not sign them out.
+ *
+ * The amount is re-checked here because the public page passes it straight from the query string,
+ * bypassing the tRPC input schema.
+ */
+function assertMockPaymentAllowed(amountCents: number): void {
+  try {
+    assertMockModeAllowed();
+  } catch {
+    throw new ForbiddenError(MOCK_PAYMENT_REFUSED_MESSAGE);
+  }
+  if (!mockPaymentAmountCentsSchema.safeParse(amountCents).success) {
+    throw new BadRequestError(MOCK_PAYMENT_AMOUNT_MESSAGE);
+  }
+}
 
 /**
  * Stripe billing address → donation address snapshot. Returns null when Stripe collected nothing
@@ -857,6 +885,9 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     province: string,
     country: string,
   ) {
+    // First, before any read or write: outside local Mock Mode this path must do nothing at all.
+    assertMockPaymentAllowed(amountCents);
+
     const existing = await this.getRepo()
       .db.selectFrom('donations')
       .selectAll()
@@ -892,6 +923,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     province: string,
     country: string,
   ) {
+    assertMockPaymentAllowed(monthlyAmountCents);
+
     return this.recordNewPledge(tenantId, personId, monthlyAmountCents, mockSubId, null, province, country, userId);
   }
 
