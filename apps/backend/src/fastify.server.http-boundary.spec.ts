@@ -1,12 +1,14 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // The production value. The hoisted mock runs before the server module reads `env`.
 vi.mock('./env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./env')>();
-  return { ...actual, env: { ...actual.env, trustProxy: 1 } };
+  return { ...actual, env: { ...actual.env, trustProxy: 1, edgeProxySecret: 'spec-edge-secret-0123456789abcdef' } };
 });
 
+import goEdge from '../../../infra/go-edge/src/index';
+import pplformsEdge from '../../../infra/pplforms-edge/src/index';
 import { FastifyServer } from './fastify.server';
 
 /**
@@ -17,6 +19,8 @@ import { FastifyServer } from './fastify.server';
 
 const INGRESS = '10.9.9.9';
 const CLIENT = '203.0.113.7';
+const EDGE_SECRET = 'spec-edge-secret-0123456789abcdef';
+const CLOUDFLARE = '198.51.100.9';
 const MIB = 1024 * 1024;
 const UPLOAD_LIMIT_BYTES = 50 * MIB;
 const MAX_PARAM_LENGTH = 1024;
@@ -38,6 +42,7 @@ describe('assembled server: request boundary', () => {
     if (!isFastifyInstance(inner)) throw new Error('FastifyServer no longer holds a Fastify instance in `server`');
     app = inner;
     app.get('/spec/who', (req, reply) => reply.send({ ip: req.ip, hostname: req.hostname, protocol: req.protocol }));
+    app.get('/api/spec/who', (req, reply) => reply.send({ ip: req.ip, headers: Object.keys(req.headers) }));
     app.post('/spec/upload', async (req, reply) => {
       const part = await req.file();
       const buffer = await part?.toBuffer();
@@ -79,6 +84,93 @@ describe('assembled server: request boundary', () => {
         'x-forwarded-proto': 'https',
       });
       expect(res.json()).toMatchObject({ hostname: 'org.forms.example.com', protocol: 'https' });
+    });
+  });
+
+  describe('visitor address sent by the Cloudflare Workers', () => {
+    const who = async (headers: Record<string, string>): Promise<{ ip: string; headers: string[] }> =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/spec/who',
+          remoteAddress: INGRESS,
+          headers: { 'x-forwarded-for': CLOUDFLARE, ...headers },
+        })
+      ).json();
+
+    it('uses the address when the secret matches, and passes neither header on', async () => {
+      const seen = await who({ 'x-pplcrm-edge-secret': EDGE_SECRET, 'x-pplcrm-visitor-ip': CLIENT });
+      expect(seen.ip).toBe(CLIENT);
+      expect(seen.headers.filter((name) => name.startsWith('x-pplcrm-'))).toEqual([]);
+    });
+
+    it.each([
+      ['no secret', { 'x-pplcrm-visitor-ip': CLIENT }],
+      ['a wrong secret', { 'x-pplcrm-edge-secret': `${EDGE_SECRET}x`, 'x-pplcrm-visitor-ip': CLIENT }],
+      ['an empty secret', { 'x-pplcrm-edge-secret': '', 'x-pplcrm-visitor-ip': CLIENT }],
+      ['a value that is no address', { 'x-pplcrm-edge-secret': EDGE_SECRET, 'x-pplcrm-visitor-ip': 'x' }],
+      ['two addresses', { 'x-pplcrm-edge-secret': EDGE_SECRET, 'x-pplcrm-visitor-ip': `${CLIENT}, ${CLIENT}` }],
+    ])('ignores the address with %s, and passes neither header on', async (_case, headers) => {
+      const seen = await who(headers);
+      expect(seen.ip).toBe(CLOUDFLARE);
+      expect(seen.headers.filter((name) => name.startsWith('x-pplcrm-'))).toEqual([]);
+    });
+
+    it.each([
+      ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:db8:1:2::'],
+      ['2001:db8:1:2::9', '2001:db8:1:2::'],
+      ['2001:0DB8:0001:0002::1', '2001:db8:1:2::'],
+      ['2001:db8::1', '2001:db8::'],
+      ['2001:db8:1:3::9', '2001:db8:1:3::'],
+    ])('reduces the IPv6 address %s to its network %s', async (address, network) => {
+      expect((await who({ 'x-pplcrm-edge-secret': EDGE_SECRET, 'x-pplcrm-visitor-ip': address })).ip).toBe(network);
+    });
+
+    describe.each([
+      ['go-edge', goEdge, 'https://go.example.com/api/spec/who'],
+      ['pplforms-edge', pplformsEdge, 'https://org.forms.example.com/api/spec/who'],
+    ])('%s', (_name, worker, url) => {
+      const realFetch = globalThis.fetch;
+      afterEach(() => vi.unstubAllGlobals());
+
+      /** Run the real Worker against this server. `sent` holds the headers it sent. */
+      const through = async (
+        secret: string | undefined,
+        extra: Record<string, string> = {},
+      ): Promise<{ ip: string; sent: Headers }> => {
+        let sent = new Headers();
+        vi.stubGlobal('fetch', (target: string, init: RequestInit) => {
+          sent = new Headers(init.headers);
+          // The address Cloudflare itself calls from, as the ingress records it.
+          const headers = new Headers(sent);
+          headers.set('x-forwarded-for', CLOUDFLARE);
+          return realFetch(target, { ...init, headers });
+        });
+        const request = new Request(url, { headers: { 'cf-connecting-ip': CLIENT, ...extra } });
+        const res = await worker.fetch(request, {
+          ASSETS: { fetch: () => Promise.reject(new Error('not a static asset')) },
+          BACKEND_ORIGIN: origin,
+          EDGE_PROXY_SECRET: secret,
+        });
+        const body: { ip: string } = await res.json();
+        return { ip: body.ip, sent };
+      };
+
+      it('makes req.ip the visitor address', async () => {
+        // A stored secret may carry a line break from the command that set it.
+        expect((await through(`${EDGE_SECRET}\n`)).ip).toBe(CLIENT);
+      });
+
+      it('without a secret sends no address, and removes what the visitor sent', async () => {
+        const forged = { 'x-pplcrm-edge-secret': EDGE_SECRET, 'x-pplcrm-visitor-ip': '192.0.2.1' };
+        const { ip, sent } = await through(undefined, forged);
+        expect(ip).toBe(CLOUDFLARE);
+        expect([...sent.keys()].filter((name) => name.startsWith('x-pplcrm-'))).toEqual([]);
+      });
+
+      it('replaces an address the visitor sent', async () => {
+        expect((await through(EDGE_SECRET, { 'x-pplcrm-visitor-ip': '192.0.2.1' })).ip).toBe(CLIENT);
+      });
     });
   });
 

@@ -34,6 +34,14 @@ string is forwarded untouched.
    this Worker that value is always the one the subdomain dictates, so Host-based resolution is the
    fallback for requests that reach the API hostname directly rather than through the Worker.
 
+## Visitor address secret
+
+The backend limits requests per visitor address, and without help it sees a Cloudflare address for
+every visitor. The Worker therefore sends the visitor's address with a secret that only it and the
+backend hold. The secret is the same for `go-edge`, `pplforms-edge` and the backend, and is stored in
+each as `EDGE_PROXY_SECRET`. Commands: `deploy/PROD-CHECKLIST.md`, "Visitor address behind the
+Workers". A deploy keeps the stored secret. Without it everything works, but visitors share limits.
+
 ## Deploy
 
 From this directory:

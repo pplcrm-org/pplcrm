@@ -8,6 +8,7 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 
 import fastify from 'fastify';
 
+import { applyEdgeVisitorAddress } from './app/lib/edge-visitor';
 import { toFastifyTrustProxy } from './app/lib/trust-proxy';
 import { trpcRouter } from './app/modules/trpc';
 import jsendPlugin from './app/plugins/jsend-error-handler.plugin';
@@ -40,6 +41,12 @@ export class FastifyServer {
       // raw header, which any client can spoof. Fastify itself no longer honours a hop count, so
       // it must go through toFastifyTrustProxy: passing the number directly trusts no proxy.
       trustProxy: toFastifyTrustProxy(env.trustProxy),
+      // Runs before Fastify reads the request, so req.ip and the request log both get the visitor's
+      // address for requests that came through our Workers. The URL itself is not changed.
+      rewriteUrl: (req) => {
+        applyEdgeVisitorAddress(req.headers, env.edgeProxySecret);
+        return req.url ?? '/';
+      },
       routerOptions: {
         ignoreTrailingSlash: true,
         // find-my-way's default is 100 chars, silently 404ing any longer path param. The

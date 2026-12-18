@@ -215,6 +215,29 @@ GitHub Actions (for the CI pipeline in `.github/workflows/deploy.yml`):
   - [ ] `wrangler pages deploy dist/apps/website --project-name=<CF_PAGES_PROJECT>`.
   - [ ] Deploy the forms Worker: from `infra/pplforms-edge`, `wrangler deploy` (serves `*.pplforms.com`; see its README).
 
+### Visitor address behind the Workers (one secret, stored in three places)
+
+`go.pplcrm.com` and `*.pplforms.com` reach the backend through Cloudflare Workers. Until this secret is
+set, the backend sees a Cloudflare address for those visitors, and unrelated visitors share the
+per-address request limits. Run once from the repository root, after `az login` and
+`npx wrangler login`. The same commands rotate the secret; between the first and the last command,
+visitors share limits again and nothing else changes.
+
+```bash
+EDGE_PROXY_SECRET="$(openssl rand -hex 32)"
+az containerapp secret set -n pplcrm-api -g pplcrm-cad-prod --secrets "edge-proxy-secret=$EDGE_PROXY_SECRET" --output none
+az containerapp update -n pplcrm-api -g pplcrm-cad-prod --output none \
+  --set-env-vars EDGE_PROXY_SECRET=secretref:edge-proxy-secret "EDGE_PROXY_SECRET_SET_AT=$(date +%s)"
+printf %s "$EDGE_PROXY_SECRET" | (cd infra/go-edge && npx wrangler@4 secret put EDGE_PROXY_SECRET)
+printf %s "$EDGE_PROXY_SECRET" | (cd infra/pplforms-edge && npx wrangler@4 secret put EDGE_PROXY_SECRET)
+unset EDGE_PROXY_SECRET
+```
+
+`EDGE_PROXY_SECRET_SET_AT` is not read by the app. It makes Azure start a new revision, which is what
+loads the new value when the secret is rotated.
+
+- [ ] Secret set in the Container App, `go-edge` and `pplforms-edge`.
+
 ## 6. Register with third-party providers (first launch)
 
 All webhook/redirect URLs are on **`api.pplcrm.com`**:

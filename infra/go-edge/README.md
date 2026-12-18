@@ -20,6 +20,14 @@ from the opaque token in the path.
 2. **Confirm Universal SSL covers `go.pplcrm.com`.** SSL/TLS → Edge Certificates; set the zone's
    SSL/TLS mode to **Full (strict)** (the backend's `api.pplcrm.com` managed cert satisfies it).
 
+## Visitor address secret
+
+The backend limits requests per visitor address, and without help it sees a Cloudflare address for
+every visitor. The Worker therefore sends the visitor's address with a secret that only it and the
+backend hold. The secret is the same for `go-edge`, `pplforms-edge` and the backend, and is stored in
+each as `EDGE_PROXY_SECRET`. Commands: `deploy/PROD-CHECKLIST.md`, "Visitor address behind the
+Workers". A deploy keeps the stored secret. Without it everything works, but visitors share limits.
+
 ## Deploy
 
 From this directory:

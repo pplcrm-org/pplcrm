@@ -27,6 +27,27 @@ interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   /** Backend origin bound on the Container App, e.g. `https://api.pplcrm.com`. */
   BACKEND_ORIGIN: string;
+  /**
+   * Worker secret shared with the backend (its `EDGE_PROXY_SECRET`). Proves that the visitor address
+   * below was written here. Unset = the address is not sent and the backend sees a Cloudflare one.
+   */
+  EDGE_PROXY_SECRET?: string;
+}
+
+/**
+ * Tell the backend which address the visitor came from. `cf-connecting-ip` is set by Cloudflare on
+ * the way in, so a visitor cannot choose it. The two headers are removed first in every case: what
+ * the visitor sent under these names must never reach the backend. Names are read by
+ * apps/backend/src/app/lib/edge-visitor.ts.
+ */
+function setVisitorAddress(headers: Headers, env: Env): void {
+  headers.delete('x-pplcrm-edge-secret');
+  headers.delete('x-pplcrm-visitor-ip');
+  const secret = env.EDGE_PROXY_SECRET?.trim();
+  const address = headers.get('cf-connecting-ip');
+  if (!secret || !address) return;
+  headers.set('x-pplcrm-edge-secret', secret);
+  headers.set('x-pplcrm-visitor-ip', address);
 }
 
 /** The org for `<org>.pplforms.com`, or null for the apex / an unexpected host shape. */
@@ -77,7 +98,7 @@ function backendTarget(url: URL, env: Env): string | null {
     : `${env.BACKEND_ORIGIN}${url.pathname}${search}`;
 }
 
-async function proxyToBackend(request: Request, target: string): Promise<Response> {
+async function proxyToBackend(request: Request, target: string, env: Env): Promise<Response> {
   const originalHost = new URL(request.url).host;
   const headers = new Headers(request.headers);
   // Drop the inbound Host (`<org>.pplforms.com`) so fetch sets it from the target — the Container
@@ -85,6 +106,7 @@ async function proxyToBackend(request: Request, target: string): Promise<Respons
   headers.delete('host');
   headers.set('x-forwarded-host', originalHost); // original public host, for backend logging
   headers.set('x-forwarded-proto', 'https');
+  setVisitorAddress(headers, env);
 
   const init: RequestInit = {
     method: request.method,
@@ -153,7 +175,7 @@ export default {
 
     // The await matters: without it the rejected promise escapes the try.
     try {
-      return await proxyToBackend(request, target);
+      return await proxyToBackend(request, target, env);
     } catch {
       // fetch only *throws* on network-level failure (backend down, DNS, timeout) — backend 5xx
       // responses pass through above untouched.

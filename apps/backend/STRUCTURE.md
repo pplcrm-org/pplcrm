@@ -124,6 +124,7 @@ apps/
           db-pool-errors.ts
           download-headers.ts
           durable-rate-limiter.ts
+          edge-visitor.ts
           engagement-stats.ts
           fastify.types.ts
           file-references.ts

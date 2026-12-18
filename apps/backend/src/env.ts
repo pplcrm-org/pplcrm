@@ -132,6 +132,10 @@ export const envSchema = z.object({
   //   '<n>'             — trust n proxy hops closest to the server (e.g. '1' behind a single LB).
   //   '<ip,cidr,…>'     — trust these proxy addresses/subnets.
   TRUST_PROXY: z.string().optional().default('false'),
+  // Shared with the two Cloudflare Workers in infra/ (their secret of the same name). Lets them tell
+  // us the visitor's address; see lib/edge-visitor.ts. Unset = no such address is believed, and
+  // visitors behind the Workers share per-address limits. 32 = MIN_SECRET_LENGTH below.
+  EDGE_PROXY_SECRET: z.string().trim().min(32).optional(),
   // How many background jobs the worker may process concurrently. One slow job (a large sync or
   // import) must not block latency-sensitive mail behind it, so we run a small bounded pool of
   // claimers (each uses `SELECT … FOR UPDATE SKIP LOCKED`, so concurrent claiming is safe). Keep
@@ -305,6 +309,7 @@ export const env = {
   companionUrl: parsedEnv.COMPANION_URL,
   publicBaseDomain: parsedEnv.PUBLIC_BASE_DOMAIN,
   trustProxy: parseTrustProxy(parsedEnv.TRUST_PROXY),
+  edgeProxySecret: parsedEnv.EDGE_PROXY_SECRET,
   workerConcurrency: parsedEnv.WORKER_CONCURRENCY,
   geocodeDailyBudget: parsedEnv.GEOCODE_DAILY_BUDGET,
   dbPoolMax: parsedEnv.DB_POOL_MAX,

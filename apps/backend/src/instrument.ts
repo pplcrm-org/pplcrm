@@ -30,6 +30,8 @@ Sentry.init({
           'x-real-ip',
           'cf-connecting-ip',
           'true-client-ip',
+          'x-pplcrm-edge-secret',
+          'x-pplcrm-visitor-ip',
           'forwarded',
           'via',
         ],
@@ -53,6 +55,8 @@ Sentry.init({
         delete event.request.headers['cookie'];
         delete event.request.headers['authorization'];
         delete event.request.headers['x-companion-session'];
+        delete event.request.headers['x-pplcrm-edge-secret'];
+        delete event.request.headers['x-pplcrm-visitor-ip'];
       }
     }
     if (event.user) {
