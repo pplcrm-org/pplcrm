@@ -2,178 +2,109 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { TRPCClientError } from '@trpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailsService } from '../experiences/emails/services/emails-service';
-import { EmailFoldersStore } from '../experiences/emails/services/store/email-folders.store';
-import { EmailStateStore } from '../experiences/emails/services/store/email-state.store';
-import { SettingsService } from '../experiences/settings/services/settings-service';
+import type { SessionEndReason } from '../routing/session-end';
+import { leaveForSignIn } from '../routing/session-end';
 import { TokenService } from '../services/api/token-service';
-import { AreaColumnsService } from '../services/area-columns.service';
-import { CampaignContextService } from '../services/campaign-context.service';
-import { ErrorService, discardSignedInUser } from '../services/error.service';
+import { ErrorService } from '../services/error.service';
 import { AuthService } from './auth-service';
 
 vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: vi.fn(), startRegistration: vi.fn() }));
-vi.mock('../services/api/trpc-refreshlink', () => ({
-  silentRefresh: vi.fn(() => Promise.resolve(null)),
-  refreshLink:
-    () =>
-    () =>
-    ({ op, next }: any) =>
-      next(op),
+vi.mock('../routing/session-end', () => ({
+  leaveForSignIn: vi.fn(),
+  replaceDocument: vi.fn(),
+  takeSessionEndReason: vi.fn(() => null),
 }));
 
-// KNOWN DEFECT ARCH-1 (REVIEW8.md / REVIEW10.md section 2.2): after sign-out and sign-in as another
-// account in the same tab, per-session state from the previous account survives. AuthService only
-// resets its own user signal and the area-columns memo. The three paths below all end a session:
-//   signOut()           user-initiated, server answered
-//   discardSession()    caller already knows the session is gone
-//   discardSignedInUser() the hook the 401 handlers call
-type Path = 'signOut' | 'discardSession' | 'discardSignedInUser';
-const PATHS: Path[] = ['signOut', 'discardSession', 'discardSignedInUser'];
-
-const OLD_EMAIL = {
-  id: 'e-old',
-  folder_id: 'inbox',
-  subject: 'Previous account secret',
-  is_favourite: false,
-  updated_at: '2026-07-16T00:00:00.000Z',
-};
-const OLD_CAMPAIGNS = [{ id: 'c-old', name: 'Old Campaign', status: 'active' }];
-
-describe('AuthService session reset (ARCH-1)', () => {
+// ARCH-1 (REVIEW10.md): the inbox, settings and campaign services keep what they loaded for the life
+// of the document, so every way a session ends must replace the document rather than navigate inside
+// it. session-end.spec.ts covers the page load itself.
+describe('every way a session ends leaves the document (ARCH-1)', () => {
+  const navigate = vi.fn();
+  const choose = vi.fn();
+  const signOutMutate = vi.fn();
+  const router = { navigate, navigateByUrl: navigate, url: '/people/jane-doe' };
   let auth: AuthService;
-  let emailState: EmailStateStore;
-  let folders: EmailFoldersStore;
-  let settings: SettingsService;
-  let campaigns: CampaignContextService;
-  let areaColumns: AreaColumnsService;
-  let invalidateSpy: ReturnType<typeof vi.spyOn>;
-  let signOutMutate: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
-    signOutMutate = vi.fn().mockResolvedValue(undefined);
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    router.url = '/people/jane-doe';
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
     TestBed.configureTestingModule({
       providers: [
-        AuthService,
-        { provide: AlertService, useValue: { showWarn: vi.fn(), showError: vi.fn() } },
-        { provide: ConfirmDialogService, useValue: { choose: vi.fn() } },
-        { provide: ErrorService, useValue: { handle: vi.fn() } },
-        { provide: Router, useValue: { navigate: vi.fn(), url: '/' } },
-        {
-          provide: TokenService,
-          useValue: {
-            getAuthToken: vi.fn(),
-            clearAll: vi.fn(),
-            markSignOutPending: vi.fn(),
-            clearSignOutPending: vi.fn(),
-            isSignOutPending: vi.fn(() => false),
-          },
-        },
-        {
-          provide: EmailsService,
-          useValue: { getFolders: vi.fn().mockResolvedValue([{ id: 'inbox', name: 'Old Inbox' }]) },
-        },
+        { provide: AlertService, useValue: { showError: vi.fn(), muteErrorsFor: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { choose } },
+        { provide: Router, useValue: router },
       ],
     });
-
     auth = TestBed.inject(AuthService);
-    (auth as any).api = { auth: { signOut: { mutate: signOutMutate } } };
-    emailState = TestBed.inject(EmailStateStore);
-    folders = TestBed.inject(EmailFoldersStore);
-    settings = TestBed.inject(SettingsService);
-    campaigns = TestBed.inject(CampaignContextService);
-    areaColumns = TestBed.inject(AreaColumnsService);
-    invalidateSpy = vi.spyOn(areaColumns, 'invalidate');
-
-    (auth as any).user.set({ id: 'u-old', email: 'old@example.com' });
-    emailState.setEmailsForFolder('inbox', [OLD_EMAIL] as any, false);
-    emailState.activeFolderId.set('inbox');
-    await folders.loadAllFolders();
-    (settings as any).api = {
-      settings: { getSnapshot: { query: vi.fn().mockResolvedValue({ 'org.name': 'Old Co' }) } },
-    };
-    await settings.load(true);
-    (campaigns as any).api = {
-      campaigns: {
-        getContext: { query: vi.fn().mockResolvedValue({ campaigns: OLD_CAMPAIGNS, active_campaign_id: 'c-old' }) },
-      },
-    };
-    await campaigns.refresh();
+    const currentUser = { query: vi.fn().mockResolvedValue({ id: 'u-old', email: 'old@example.com' }) };
+    Object.assign(auth, { api: { auth: { signOut: { mutate: signOutMutate }, currentUser } } });
+    await auth.getCurrentUser();
+    TestBed.inject(TokenService).setAuthToken('old-token');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
-  async function endSession(path: Path): Promise<void> {
-    if (path === 'signOut') {
-      await expect(auth.signOut()).resolves.toEqual({ status: 'signed-out' });
-      expect(signOutMutate).toHaveBeenCalledTimes(1);
-    } else if (path === 'discardSession') {
-      auth.discardSession();
-    } else {
-      discardSignedInUser();
-    }
+  function expectLeft(reason: SessionEndReason): void {
+    expect(leaveForSignIn).toHaveBeenCalledExactlyOnceWith(reason);
+    // A router navigation would keep the document, and an unsaved-changes guard could refuse it.
+    expect(navigate).not.toHaveBeenCalled();
+    expect(auth.getUser()).toBeNull();
+    expect(TestBed.inject(TokenService).getAuthToken()).toBeNull();
   }
 
-  it('control: the fixtures hold the old account data before the session ends', () => {
-    expect(auth.getUser()?.id).toBe('u-old');
-    expect(emailState.emailsById()['e-old']).toBeDefined();
-    expect(folders.allFolders().length).toBe(1);
-    expect(settings.getValue('org.name')).toBe('Old Co');
-    expect(campaigns.campaigns().length).toBe(1);
-    expect(campaigns.activeCampaignId()).toBe('c-old');
+  it('sign-out: only after the server has answered', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    signOutMutate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    const result = auth.signOut();
+    await vi.waitFor(() => expect(signOutMutate).toHaveBeenCalledTimes(1));
+    expect(leaveForSignIn).not.toHaveBeenCalled();
+
+    answer({ success: true });
+    await expect(result).resolves.toEqual({ status: 'signed-out' });
+    expectLeft('signed-out');
   });
 
-  describe.each(PATHS)('control via %s: what is reset today', (path) => {
-    it('clears the user signal and the area-columns memo', async () => {
-      await endSession(path);
+  it('sign-out on this device only, when the server cannot be reached', async () => {
+    signOutMutate.mockRejectedValue(new TRPCClientError('Failed to fetch'));
+    choose.mockResolvedValue('this-device');
 
-      expect(auth.getUser()).toBeNull();
-      expect(invalidateSpy).toHaveBeenCalled();
-    });
+    await auth.signOut();
+
+    expectLeft('signed-out-on-device');
+    expect(TestBed.inject(TokenService).isSignOutPending()).toBe(true);
   });
 
-  describe.each(PATHS)('after %s', (path) => {
-    // KNOWN DEFECT ARCH-1 (REVIEW8.md / REVIEW10.md) — inbox/email store survives sign-out. Asserts the
-    // correct behaviour; expected to fail until fixed. When this starts failing because the code now
-    // passes, change it.fails to it.
-    it.fails('resets the email state store (emails, folder lists, selected folder)', async () => {
-      await endSession(path);
+  it('discardSession(), used when the account is deleted under the user', () => {
+    auth.discardSession();
 
-      expect(emailState.emailsById()).toEqual({});
-      expect(emailState.emailIdsByFolderId()).toEqual({});
-      expect(emailState.activeFolderId()).toBeNull();
-    });
-
-    // KNOWN DEFECT ARCH-1 (REVIEW8.md / REVIEW10.md) — email folder list survives sign-out. Asserts the
-    // correct behaviour; expected to fail until fixed. When this starts failing because the code now
-    // passes, change it.fails to it.
-    it.fails('resets the email folders store', async () => {
-      await endSession(path);
-
-      expect(folders.allFolders()).toEqual([]);
-    });
-
-    // KNOWN DEFECT ARCH-1 (REVIEW8.md / REVIEW10.md) — tenant settings survive sign-out. Asserts the
-    // correct behaviour; expected to fail until fixed. When this starts failing because the code now
-    // passes, change it.fails to it.
-    it.fails('resets the settings snapshot', async () => {
-      await endSession(path);
-
-      expect(settings.snapshotSignal()).toEqual({});
-    });
-
-    // KNOWN DEFECT ARCH-1 (REVIEW8.md / REVIEW10.md) — campaign list and selected campaign survive
-    // sign-out. Asserts the correct behaviour; expected to fail until fixed. When this starts failing
-    // because the code now passes, change it.fails to it.
-    it.fails('resets the campaign list, the selected campaign and the loaded flag', async () => {
-      await endSession(path);
-
-      expect(campaigns.campaigns()).toEqual([]);
-      expect(campaigns.activeCampaignId()).toBeNull();
-      expect(campaigns.loaded()).toBe(false);
-    });
+    expectLeft('signed-out');
   });
+
+  it('a 401 on a page that needs a session', () => {
+    TestBed.inject(ErrorService).redirectToSignIn();
+
+    expectLeft('expired');
+  });
+
+  it.each(['/f/survey', '/e/rally', '/v/shift', '/confirm-subscription', '/signup', '/new-password', '/signin'])(
+    'a 401 on the public page %s stays there',
+    (url) => {
+      router.url = url;
+
+      TestBed.inject(ErrorService).redirectToSignIn();
+
+      expect(leaveForSignIn).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -488,6 +488,7 @@ apps/
         routing/
           public-routes.ts
           route-reuse-strategy.ts
+          session-end.ts
           stale-bundle.ts
         services/
           api/
@@ -508,6 +509,7 @@ apps/
             trpc-types.ts
             user-message.ts
             volunteer-service.ts
+          account-scoped-storage.ts
           area-columns.service.ts
           breadcrumb-defaults.service.ts
           bug-report-dialog.service.ts

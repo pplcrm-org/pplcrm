@@ -8,6 +8,7 @@ import { SERVER_UNREACHABLE_MESSAGE, getUserErrorMessage, isServerUnreachable } 
 
 import { TokenService } from './api/token-service';
 import { isCurrentRoutePublic } from '../routing/public-routes';
+import { leaveForSignIn } from '../routing/session-end';
 import { STALE_BUNDLE_MESSAGE, isStaleBundleError } from '../routing/stale-bundle';
 
 /**
@@ -135,8 +136,7 @@ export class ErrorService {
     // Mute the misleading "Failed to load …" toasts the other in-flight queries are about to raise;
     // the sign-in page tells the user what actually happened. Info/success toasts still show.
     this.alerts.muteErrorsFor(SIGNOUT_QUIET_MS);
-    const returnUrl = this.router.url;
-    void this.router.navigate(['/signin'], { queryParams: { returnUrl } });
+    leaveForSignIn('expired');
     return true;
   }
 

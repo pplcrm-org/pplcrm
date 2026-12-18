@@ -8,7 +8,10 @@ import { ApiError } from './api/api-error';
 import { TokenService } from './api/token-service';
 import { SERVER_UNREACHABLE_MESSAGE } from './api/user-message';
 import { STALE_BUNDLE_MESSAGE } from '../routing/stale-bundle';
+import { leaveForSignIn } from '../routing/session-end';
 import { ErrorService, registerSessionDiscard } from './error.service';
+
+vi.mock('../routing/session-end', () => ({ leaveForSignIn: vi.fn() }));
 
 const FALLBACK = 'Something went wrong, please try again';
 
@@ -27,10 +30,11 @@ function badRequestClientError(message = 'Name is required'): TRPCClientError<an
 describe('ErrorService', () => {
   let service: ErrorService;
   let mockAlerts: { showError: ReturnType<typeof vi.fn>; muteErrorsFor: ReturnType<typeof vi.fn> };
-  let mockRouter: { url: string; navigate: ReturnType<typeof vi.fn> };
+  let mockRouter: { url: string };
   let mockTokenSvc: { clearAll: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    vi.mocked(leaveForSignIn).mockClear();
     // The 3s redirect de-dupe compares against lastRedirect = 0, so the mocked
     // clock must start beyond 3000ms or the very first redirect is suppressed.
     vi.useFakeTimers();
@@ -38,7 +42,7 @@ describe('ErrorService', () => {
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);
 
     mockAlerts = { showError: vi.fn(), muteErrorsFor: vi.fn() };
-    mockRouter = { url: '/persons/42', navigate: vi.fn() };
+    mockRouter = { url: '/persons/42' };
     mockTokenSvc = { clearAll: vi.fn() };
 
     TestBed.configureTestingModule({
@@ -63,15 +67,15 @@ describe('ErrorService', () => {
       service.handle(new JSendServerError('Upstream unavailable', undefined, 502));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Upstream unavailable');
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
 
-    it('signs the user out on a 401: clears tokens, redirects with returnUrl, no toast', () => {
+    it('signs the user out on a 401: clears tokens, leaves for /signin, no toast', () => {
       service.handle(new JSendServerError('Unauthorized', undefined, 401));
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/persons/42' } });
+      expect(leaveForSignIn).toHaveBeenCalledWith('expired');
       expect(mockAlerts.showError).not.toHaveBeenCalled();
       // Mute the misleading "Failed to load …" toasts the other failing queries would raise.
       expect(mockAlerts.muteErrorsFor).toHaveBeenCalledTimes(1);
@@ -83,7 +87,7 @@ describe('ErrorService', () => {
       service.handle(unauthorizedClientError());
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/persons/42' } });
+      expect(leaveForSignIn).toHaveBeenCalledWith('expired');
       expect(mockAlerts.showError).not.toHaveBeenCalled();
     });
 
@@ -91,7 +95,7 @@ describe('ErrorService', () => {
       service.handle(badRequestClientError('Name is required'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Name is required');
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
 
@@ -99,7 +103,7 @@ describe('ErrorService', () => {
       service.handle(new TRPCClientError('Failed to fetch'));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(SERVER_UNREACHABLE_MESSAGE);
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
   });
@@ -109,7 +113,7 @@ describe('ErrorService', () => {
       service.handle(new ApiError('Failed to load persons', unauthorizedClientError()));
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/persons/42' } });
+      expect(leaveForSignIn).toHaveBeenCalledWith('expired');
       expect(mockAlerts.showError).not.toHaveBeenCalled();
     });
 
@@ -117,7 +121,7 @@ describe('ErrorService', () => {
       service.handle(new ApiError('Could not save your changes', badRequestClientError('inner detail')));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith('Could not save your changes');
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
     });
 
     it('shows the message of a plain ApiError with no original error', () => {
@@ -130,7 +134,7 @@ describe('ErrorService', () => {
       service.handle(new ApiError('Failed to load persons', new TRPCClientError('Failed to fetch')));
 
       expect(mockAlerts.showError).toHaveBeenCalledWith(SERVER_UNREACHABLE_MESSAGE);
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
   });
@@ -161,7 +165,7 @@ describe('ErrorService', () => {
       vi.advanceTimersByTime(1000);
       service.handle(new JSendServerError('Unauthorized', undefined, 401));
 
-      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+      expect(leaveForSignIn).toHaveBeenCalledTimes(1);
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
       expect(mockAlerts.showError).not.toHaveBeenCalled();
     });
@@ -171,7 +175,7 @@ describe('ErrorService', () => {
       vi.advanceTimersByTime(3001);
       service.handle(new JSendServerError('Unauthorized', undefined, 401));
 
-      expect(mockRouter.navigate).toHaveBeenCalledTimes(2);
+      expect(leaveForSignIn).toHaveBeenCalledTimes(2);
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(2);
     });
   });
@@ -213,7 +217,7 @@ describe('ErrorService', () => {
       mockRouter.url = '/signin';
       service.handle(new JSendServerError('Unauthorized', undefined, 401));
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
       expect(mockAlerts.showError).toHaveBeenCalledWith('Unauthorized');
     });
@@ -222,7 +226,7 @@ describe('ErrorService', () => {
       mockRouter.url = '/f/abc?x=1';
       service.handle(unauthorizedClientError());
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
       expect(mockAlerts.showError).toHaveBeenCalledWith('UNAUTHORIZED');
     });
@@ -231,7 +235,7 @@ describe('ErrorService', () => {
       mockRouter.url = '/resetpassword';
       service.redirectToSignIn();
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
 
@@ -239,7 +243,7 @@ describe('ErrorService', () => {
       service.redirectToSignIn();
 
       expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/persons/42' } });
+      expect(leaveForSignIn).toHaveBeenCalledWith('expired');
     });
   });
 });

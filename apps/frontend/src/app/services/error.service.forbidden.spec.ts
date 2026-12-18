@@ -5,7 +5,10 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { JSendServerError } from '../../../../../libs/common/src';
 import { TokenService } from './api/token-service';
+import { leaveForSignIn } from '../routing/session-end';
 import { ErrorService, registerSessionDiscard } from './error.service';
+
+vi.mock('../routing/session-end', () => ({ leaveForSignIn: vi.fn() }));
 
 // Project rule: 401/UNAUTHORIZED means "not signed in" and signs the user out; 403/FORBIDDEN means
 // "not allowed" and must never sign them out.
@@ -17,17 +20,18 @@ function trpcError(code: string, httpStatus: number, message: string): TRPCClien
 describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
   let service: ErrorService;
   let mockAlerts: { showError: ReturnType<typeof vi.fn>; muteErrorsFor: ReturnType<typeof vi.fn> };
-  let mockRouter: { url: string; navigate: ReturnType<typeof vi.fn> };
+  let mockRouter: { url: string };
   let mockTokenSvc: { clearAll: ReturnType<typeof vi.fn> };
   let discardHook: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.mocked(leaveForSignIn).mockClear();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);
 
     mockAlerts = { showError: vi.fn(), muteErrorsFor: vi.fn() };
-    mockRouter = { url: '/persons/42', navigate: vi.fn() };
+    mockRouter = { url: '/persons/42' };
     mockTokenSvc = { clearAll: vi.fn() };
     discardHook = vi.fn();
     registerSessionDiscard(discardHook);
@@ -54,7 +58,7 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
 
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     expect(discardHook).not.toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
     expect(mockAlerts.muteErrorsFor).not.toHaveBeenCalled();
     expect(mockAlerts.showError).toHaveBeenCalledWith('You do not have permission to do that');
   });
@@ -64,7 +68,7 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
 
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     expect(discardHook).not.toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
     expect(mockAlerts.showError).toHaveBeenCalledWith('Forbidden by role');
   });
 
@@ -81,7 +85,7 @@ describe('ErrorService: FORBIDDEN versus UNAUTHORIZED', () => {
 
     expect(mockTokenSvc.clearAll).toHaveBeenCalledTimes(1);
     expect(discardHook).toHaveBeenCalledTimes(1);
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/persons/42' } });
+    expect(leaveForSignIn).toHaveBeenCalledWith('expired');
     expect(mockAlerts.showError).not.toHaveBeenCalled();
   });
 });

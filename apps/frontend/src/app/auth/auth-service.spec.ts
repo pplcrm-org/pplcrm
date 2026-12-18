@@ -3,13 +3,19 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TRPCError } from '@trpc/server';
 import { TRPCClientError } from '@trpc/client';
-import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth-service';
 import { AreaColumnsService } from '../services/area-columns.service';
 import { TokenService } from '../services/api/token-service';
 import { ErrorService, discardSignedInUser } from '../services/error.service';
+import { leaveForSignIn, replaceDocument, takeSessionEndReason } from '../routing/session-end';
+
+vi.mock('../routing/session-end', () => ({
+  leaveForSignIn: vi.fn(),
+  replaceDocument: vi.fn(),
+  takeSessionEndReason: vi.fn(() => null),
+}));
 
 vi.mock('@simplewebauthn/browser', () => ({
   startAuthentication: vi.fn(),
@@ -62,7 +68,6 @@ describe('AuthService', () => {
   };
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
   let mockDialog: { choose: ReturnType<typeof vi.fn> };
-  let mockAlerts: { showWarn: ReturnType<typeof vi.fn>; showError: ReturnType<typeof vi.fn> };
   let mockAreaColumns: { invalidate: ReturnType<typeof vi.fn> };
   /** Backing store for the mocked TokenService pending-sign-out flag. */
   let signOutPending: boolean;
@@ -109,7 +114,6 @@ describe('AuthService', () => {
     };
     mockRouter = { navigate: vi.fn() };
     mockDialog = { choose: vi.fn() };
-    mockAlerts = { showWarn: vi.fn(), showError: vi.fn() };
     mockAreaColumns = { invalidate: vi.fn() };
 
     // Create a bare instance without invoking Angular inject()s
@@ -118,13 +122,13 @@ describe('AuthService', () => {
     (service as any).tokenService = mockTokenService;
     (service as any).router = mockRouter;
     (service as any).dialog = mockDialog;
-    (service as any).alerts = mockAlerts;
     (service as any).areaColumns = mockAreaColumns;
     (service as any).user = signal(null);
     (service as any).signOutInFlight = null;
 
     vi.clearAllMocks();
     vi.mocked(silentRefresh).mockResolvedValue(null);
+    vi.mocked(takeSessionEndReason).mockReturnValue(null);
   });
 
   describe('getCurrentUser / getUser / getUserSignal', () => {
@@ -232,7 +236,7 @@ describe('AuthService', () => {
       expect(service.getUser()).toBeNull();
       expect(mockTokenService.clearAll).toHaveBeenCalled();
       expect(mockTokenService.clearSignOutPending).toHaveBeenCalled();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
       expect(mockDialog.choose).not.toHaveBeenCalled();
       // The boundary-map columns memo is keyed by campaign, not tenant, so a sign-out has to
       // drop it or the next sign-in in this tab can read the outgoing tenant's map labels.
@@ -259,7 +263,7 @@ describe('AuthService', () => {
       const result = await service.signOut();
 
       expect(result).toEqual({ status: 'still-signed-in' });
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(mockTokenService.clearAll).not.toHaveBeenCalled();
       expect(service.getUser()).toEqual(mockUser);
     });
@@ -295,7 +299,7 @@ describe('AuthService', () => {
       expect(mockApi.auth.signOut.mutate).toHaveBeenCalledTimes(2);
       expect(mockDialog.choose).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ status: 'signed-out' });
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
     });
 
     it('keeps offering the choice while retries keep failing', async () => {
@@ -319,8 +323,8 @@ describe('AuthService', () => {
       expect(result).toEqual({ status: 'signed-out-locally' });
       expect(service.getUser()).toBeNull();
       expect(mockTokenService.clearAll).toHaveBeenCalled();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
-      expect(mockAlerts.showWarn).toHaveBeenCalled();
+      // The sign-in page gives the warning: a toast raised here would go with the page.
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out-on-device');
       // Only the server can clear the refresh cookie, so the marker has to survive to stop the
       // next cold load resuming the session.
       expect(mockTokenService.isSignOutPending()).toBe(true);
@@ -333,7 +337,7 @@ describe('AuthService', () => {
 
       expect(result).toEqual({ status: 'signed-out' });
       expect(mockDialog.choose).not.toHaveBeenCalled();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
     });
 
     it('counts an already-dead session (UNAUTHORIZED) as signed out', async () => {
@@ -342,7 +346,7 @@ describe('AuthService', () => {
       const result = await service.signOut();
 
       expect(result).toEqual({ status: 'signed-out' });
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
     });
 
     it('skips the request entirely when the browser says it is offline', async () => {
@@ -396,7 +400,6 @@ describe('AuthService', () => {
       TestBed.configureTestingModule({
         providers: [
           AuthService,
-          { provide: AlertService, useValue: { showWarn: vi.fn(), showError: vi.fn() } },
           { provide: ConfirmDialogService, useValue: { choose: vi.fn() } },
           { provide: ErrorService, useValue: {} },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -428,9 +431,61 @@ describe('AuthService', () => {
 
       expect(service.getUser()).toBeNull();
       expect(mockTokenService.clearAll).toHaveBeenCalled();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin']);
+      expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
       expect(mockApi.auth.signOut.mutate).not.toHaveBeenCalled();
       expect(mockAreaColumns.invalidate).toHaveBeenCalled();
+    });
+  });
+
+  describe('starting clean after a session ended (ARCH-1)', () => {
+    it('init() shows sign-in instead of resuming, so a 401 that keeps coming cannot reload forever', async () => {
+      vi.mocked(takeSessionEndReason).mockReturnValue('expired');
+
+      await expect(service.init()).resolves.toBeNull();
+
+      expect(silentRefresh).not.toHaveBeenCalled();
+      expect(mockApi.auth.currentUser.query).not.toHaveBeenCalled();
+      expect(service.takeSessionEndReason()).toBe('expired');
+      expect(service.takeSessionEndReason()).toBeNull();
+    });
+
+    it('a second sign-in in a document that already held a session starts a new document', async () => {
+      mockApi.auth.signIn.mutate.mockResolvedValue({ auth_token: 'a1' });
+      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+      await service.signIn({ email: 'a@b.com', password: 'pw' });
+      expect(replaceDocument).not.toHaveBeenCalled();
+
+      // The session ends without a page load, as it does when a token dies on a public page.
+      (service as any).user.set(null);
+      mockApi.auth.signIn.mutate.mockResolvedValue({ auth_token: 'b1' });
+      void service.signIn({ email: 'b@b.com', password: 'pw' });
+
+      await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalledWith('/dashboard'));
+      expect(mockTokenService.set).toHaveBeenLastCalledWith({ auth_token: 'b1' });
+      expect(mockApi.auth.currentUser.query).toHaveBeenCalledTimes(1);
+      expect(service.getUser()).toBeNull();
+    });
+
+    it('sign-in waits for the start-up retry of an unfinished sign-out', async () => {
+      mockTokenService.markSignOutPending();
+      let finishRefresh: (token: string | null) => void = () => undefined;
+      vi.mocked(silentRefresh).mockReturnValue(new Promise((resolve) => (finishRefresh = resolve)));
+      mockApi.auth.signOut.mutate.mockResolvedValue({ success: true });
+      mockApi.auth.signIn.mutate.mockResolvedValue({ auth_token: 'b1' });
+      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+
+      await service.init();
+      const signingIn = service.signIn({ email: 'b@b.com', password: 'pw' });
+      await Promise.resolve();
+      expect(mockApi.auth.signIn.mutate).not.toHaveBeenCalled();
+
+      finishRefresh('old-account-token');
+      await signingIn;
+
+      expect(service.getUser()).toEqual(mockUser);
+      expect(mockTokenService.clearAll.mock.invocationCallOrder[0]).toBeLessThan(
+        mockApi.auth.signIn.mutate.mock.invocationCallOrder[0],
+      );
     });
   });
 

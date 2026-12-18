@@ -113,11 +113,8 @@ export class SignInPage implements OnInit, OnDestroy {
         this.emailForm.email().value.set(emailVal);
         this.step.set('password');
       }
-    } else if (params.get('returnUrl')) {
-      // A returnUrl is only ever set when an expired/revoked session bounced the user here
-      // (the auth guard redirects without one), so explain the involuntary sign-out.
-      this.alertSvc.showInfo('Your session has expired. Please sign in again.');
     }
+    this.explainSessionEnd();
   }
 
   public ngOnDestroy() {
@@ -362,6 +359,19 @@ export class SignInPage implements OnInit, OnDestroy {
       }
     } finally {
       this.resending.set(false);
+    }
+  }
+
+  private explainSessionEnd(): void {
+    switch (this.authService.takeSessionEndReason()) {
+      case 'expired':
+        this.alertSvc.showInfo('Your session has expired. Please sign in again.');
+        break;
+      case 'signed-out-on-device':
+        this.alertSvc.showWarn(
+          'Signed out on this device. The session stays open on the server until you are back online.',
+        );
+        break;
     }
   }
 

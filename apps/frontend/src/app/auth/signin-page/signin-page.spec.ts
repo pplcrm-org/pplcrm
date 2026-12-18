@@ -22,6 +22,7 @@ describe('SignInPage', () => {
   beforeEach(async () => {
     mockAuthSvc = {
       getUserSignal: vi.fn().mockReturnValue(signal(null)),
+      takeSessionEndReason: vi.fn().mockReturnValue(null),
       checkEmail: vi.fn().mockResolvedValue({ hasPasskeys: false }),
       signIn: vi.fn().mockResolvedValue({ requires2FA: false, user: null }),
       signInWithPasskey: vi.fn().mockResolvedValue({ cancelled: true }),
@@ -38,6 +39,8 @@ describe('SignInPage', () => {
     mockAlertSvc = {
       showError: vi.fn(),
       showSuccess: vi.fn(),
+      showInfo: vi.fn(),
+      showWarn: vi.fn(),
       alertList: vi.fn().mockReturnValue([]),
     };
 
@@ -67,6 +70,30 @@ describe('SignInPage', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it.each([
+    ['expired', 'showInfo', 'Your session has expired. Please sign in again.'],
+    [
+      'signed-out-on-device',
+      'showWarn',
+      'Signed out on this device. The session stays open on the server until you are back online.',
+    ],
+  ])('explains why the last session ended: %s', (reason, method, text) => {
+    mockAuthSvc.takeSessionEndReason.mockReturnValue(reason);
+
+    component.ngOnInit();
+
+    expect(mockAlertSvc[method]).toHaveBeenCalledWith(text);
+  });
+
+  it('says nothing after an ordinary sign-out', () => {
+    mockAuthSvc.takeSessionEndReason.mockReturnValue('signed-out');
+
+    component.ngOnInit();
+
+    expect(mockAlertSvc.showInfo).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showWarn).not.toHaveBeenCalled();
   });
 
   it('should redirect to summary if user is already logged in and verified', () => {

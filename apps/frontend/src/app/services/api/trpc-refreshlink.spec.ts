@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { refreshLink, silentRefresh } from './trpc-refreshlink';
+import { leaveForSignIn } from '../../routing/session-end';
 import { registerSessionDiscard } from '../error.service';
 import { TRPCClientError } from '@trpc/client';
 import type { Operation } from '@trpc/client';
 import type { Observer } from '@trpc/server/observable';
+
+vi.mock('../../routing/session-end', () => ({ leaveForSignIn: vi.fn() }));
 
 const expiredToken = 'header.' + btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })) + '.signature';
 const validToken = 'header.' + btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 120 })) + '.signature';
@@ -27,10 +30,7 @@ describe('trpc-refreshlink', () => {
       clearAll: vi.fn(),
     };
 
-    mockRouter = {
-      navigate: vi.fn(),
-      url: '/current-url',
-    };
+    mockRouter = { url: '/current-url' };
 
     globalThis.fetch = vi.fn().mockImplementation(async (_url, _init) => {
       fetchCount++;
@@ -125,7 +125,7 @@ describe('trpc-refreshlink', () => {
     expect(result).toBe('result');
     expect(attempts).toBe(2); // original call + one retry
     expect(fetchCount).toBe(1); // exactly one refresh round-trip
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should clear tokens and redirect to /signin when the retry refresh fails', async () => {
@@ -156,7 +156,7 @@ describe('trpc-refreshlink', () => {
 
     expect(mockNext).toHaveBeenCalledTimes(1); // no retry when the refresh fails
     expect(mockTokenSvc.clearAll).toHaveBeenCalled();
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/current-url' } });
+    expect(leaveForSignIn).toHaveBeenCalledWith('expired');
   });
 
   it('should forward a guest request untouched without probing the refresh endpoint', async () => {
@@ -169,7 +169,7 @@ describe('trpc-refreshlink', () => {
     expect(result).toBe('result');
     expect(fetchCount).toBe(0);
     expect(mockNext).toHaveBeenCalledTimes(1);
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should treat a token inside the 30s expiry leeway as expired and refresh pre-flight', async () => {
@@ -204,7 +204,7 @@ describe('trpc-refreshlink', () => {
 
     expect(mockNext).not.toHaveBeenCalled(); // the original call never went out
     expect(mockTokenSvc.clearAll).toHaveBeenCalled();
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/signin'], { queryParams: { returnUrl: '/current-url' } });
+    expect(leaveForSignIn).toHaveBeenCalledWith('expired');
   });
 
   it('should wrap a non-TRPC refresh failure into a TRPCClientError for the observer', async () => {
@@ -217,7 +217,7 @@ describe('trpc-refreshlink', () => {
     await expect(runLink(link, makeOp('persons.getAll'), successNext())).rejects.toBeInstanceOf(TRPCClientError);
     // A storage hiccup is not proof the session is gone — no sign-out.
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should keep tokens and stay put when the pre-flight refresh dies on the network (backend down)', async () => {
@@ -231,7 +231,7 @@ describe('trpc-refreshlink', () => {
     expect(mockNext).not.toHaveBeenCalled(); // the original call never went out
     // The backend said nothing about the session — the user must NOT be signed out.
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should keep tokens when the post-UNAUTHORIZED retry refresh dies on the network', async () => {
@@ -244,7 +244,7 @@ describe('trpc-refreshlink', () => {
     await expect(runLink(link, makeOp('persons.getAll'), mockNext)).rejects.toBeInstanceOf(TRPCClientError);
 
     expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should clear tokens but NOT redirect when the refresh fails on a public route', async () => {
@@ -256,7 +256,7 @@ describe('trpc-refreshlink', () => {
     await expect(runLink(link, makeOp('persons.getAll'), successNext())).rejects.toBeInstanceOf(TRPCClientError);
 
     expect(mockTokenSvc.clearAll).toHaveBeenCalled();
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should never transparently retry a failed sign-in (rate-limit safety)', async () => {
@@ -283,7 +283,7 @@ describe('trpc-refreshlink', () => {
 
     expect(mockNext).toHaveBeenCalledTimes(1);
     expect(fetchCount).toBe(0);
-    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('should parse a base64url-encoded unpadded JWT payload (-/_ alphabet)', async () => {
@@ -310,6 +310,46 @@ describe('trpc-refreshlink', () => {
     expect(result).toBe('result');
     expect(fetchCount).toBe(1);
     expect(mockTokenSvc.setAuthToken).toHaveBeenCalledWith(validToken);
+  });
+
+  describe('when another tab signed in as somebody else (ARCH-1)', () => {
+    const exp = Math.floor(Date.now() / 1000);
+    const tokenFor = (user_id: string, secondsLeft: number): string =>
+      'header.' + btoa(JSON.stringify({ exp: exp + secondsLeft, user_id, tenant_id: `t-${user_id}` })) + '.signature';
+    const renewReturns = (auth_token: string): void => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ result: { data: { json: { auth_token } } } }),
+      }) as typeof fetch;
+    };
+
+    it('refuses the other account token, never sends the call, and leaves for /signin', async () => {
+      currentAuthToken = tokenFor('a', -60);
+      renewReturns(tokenFor('b', 3600));
+      const link = refreshLink(mockTokenSvc, mockRouter)({} as any);
+      const next = successNext();
+
+      await expect(runLink(link, makeOp('persons.update'), next)).rejects.toBeInstanceOf(TRPCClientError);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(mockTokenSvc.setAuthToken).not.toHaveBeenCalled();
+      expect(mockTokenSvc.clearAll).toHaveBeenCalled();
+      expect(leaveForSignIn).toHaveBeenCalledWith('expired');
+    });
+
+    it('control: a renewed token for the same account is used as before', async () => {
+      const renewed = tokenFor('a', 3600);
+      currentAuthToken = tokenFor('a', -60);
+      renewReturns(renewed);
+      const link = refreshLink(mockTokenSvc, mockRouter)({} as any);
+
+      await expect(runLink(link, makeOp('persons.update'), successNext())).resolves.toBe('result');
+
+      expect(mockTokenSvc.setAuthToken).toHaveBeenCalledWith(renewed);
+      expect(leaveForSignIn).not.toHaveBeenCalled();
+    });
   });
 
   describe('session discard on refresh failure (REVIEW5 T1-4)', () => {
@@ -353,7 +393,7 @@ describe('trpc-refreshlink', () => {
 
       await expect(runLink(link, makeOp('persons.getAll'), successNext())).rejects.toBeInstanceOf(TRPCClientError);
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(leaveForSignIn).not.toHaveBeenCalled();
       expect(discardSpy).toHaveBeenCalledTimes(1);
     });
 

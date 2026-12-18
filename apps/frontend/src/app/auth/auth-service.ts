@@ -6,11 +6,13 @@ import { silentRefresh } from '../services/api/trpc-refreshlink';
 import { TRPCError } from '@trpc/server';
 import { TRPCClientError } from '@trpc/client';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { ApiError } from '../services/api/api-error';
+import { claimStorageForUser } from '../services/account-scoped-storage';
 import { registerSessionDiscard } from '../services/error.service';
 import { isBrowserOffline, isServerUnreachable } from '../services/api/user-message';
+import { leaveForSignIn, replaceDocument, takeSessionEndReason } from '../routing/session-end';
+import type { SessionEndReason } from '../routing/session-end';
 
 /**
  * How long to wait for the sign-out request before calling it a transport failure. The browser's
@@ -34,16 +36,23 @@ export type SignOutResult =
 
 @Service()
 export class AuthService extends TRPCService<'authusers'> {
-  private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly areaColumns = inject(AreaColumnsService);
   private user = signal<IAuthUser | null>(null);
   private signOutInFlight: Promise<SignOutResult> | null = null;
+  /** The start-up retry of a sign-out an earlier visit could not finish, while it is running. */
+  private pendingSignOut: Promise<void> | null = null;
+  /**
+   * True once any user has been loaded in this document. Stays true after the session ends, because
+   * the services that loaded data for that user still hold it.
+   */
+  private documentHeldSession = false;
+  private sessionEndReason: SessionEndReason | null = null;
 
   constructor() {
     super();
     // The two places that react to a 401 (ErrorService and the tRPC refresh link) clear the tokens
-    // and navigate to /signin, but neither can reach this signal — they sit below this service in
+    // and leave for /signin, but neither can reach this signal — they sit below this service in
     // the dependency graph. Hand them a way to null it, or the login guard reads a user who is no
     // longer signed in and bounces them straight back into the app.
     //
@@ -70,7 +79,11 @@ export class AuthService extends TRPCService<'authusers'> {
         )(undefined, { context: { skipErrorHandler: true } })
       : this.api.auth.currentUser.query();
     const user = (await request.catch(() => null)) as IAuthUser;
-    if (user) this.user.set(user);
+    if (user) {
+      claimStorageForUser(user.id);
+      this.documentHeldSession = true;
+      this.user.set(user);
+    }
     return user;
   }
 
@@ -83,19 +96,33 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   public async init(): Promise<IAuthUser | null> {
+    this.sessionEndReason = takeSessionEndReason();
+
     // A sign-out this browser started never reached the server, so the refresh cookie is still
     // here. Minting an access token from it would silently put the user back in the application
     // they believed they had left. Finish the sign-out instead, in the background so a device
     // that is still offline does not hold up start-up.
     if (this.tokenService.isSignOutPending()) {
-      void this.completePendingSignOut();
+      this.pendingSignOut = this.completePendingSignOut();
       return null;
     }
+
+    // This document exists because the previous one ended its session. Show the sign-in page and
+    // do not try the refresh cookie: if it still worked while some request kept answering 401,
+    // resuming here would load the app, end the session again and reload without end.
+    if (this.sessionEndReason) return null;
 
     // Cold load: the in-memory access token is gone. Re-mint one from the HttpOnly refresh cookie
     // before asking who the user is, so a page reload doesn't look like a sign-out (SECURITY-REVIEW 2.1).
     await silentRefresh(this.tokenService);
     return this.getCurrentUser({ silent: true });
+  }
+
+  /** Why the previous page load ended, for the sign-in page to explain. Answers once. */
+  public takeSessionEndReason(): SessionEndReason | null {
+    const reason = this.sessionEndReason;
+    this.sessionEndReason = null;
+    return reason;
   }
 
   public async uploadAvatar(file: File): Promise<{ avatar_url: string }> {
@@ -164,6 +191,7 @@ export class AuthService extends TRPCService<'authusers'> {
   public async signIn(
     input: signInInputType & { rememberMe?: boolean },
   ): Promise<{ requires2FA: boolean; email?: string; user?: IAuthUser | null }> {
+    await this.pendingSignOut;
     const response = await (this.api.auth.signIn.mutate as unknown as (input: any, opts: any) => Promise<any>)(input, {
       context: { skipErrorHandler: true },
     });
@@ -215,18 +243,19 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   /**
-   * Drop this browser's session state without asking the server to do anything.
+   * Drop this browser's session state without asking the server to do anything, and load the
+   * sign-in page as a new document so no data loaded for this account stays in memory.
    *
    * For callers that already know the session is gone (the server said so), never for a
    * user-initiated sign-out — it makes no claim about the server and revokes nothing.
    */
-  public discardSession(): void {
+  public discardSession(reason: SessionEndReason = 'signed-out'): void {
     this.user.set(null);
     this.tokenService.clearAll();
     // Same tenant-leak risk as the 401 path above: a sign-in right after this must not see the
     // outgoing tenant's cached boundary-map columns.
     this.areaColumns.invalidate();
-    void this.router.navigate(['/signin']);
+    leaveForSignIn(reason);
   }
 
   private async runSignOut(): Promise<SignOutResult> {
@@ -304,8 +333,7 @@ export class AuthService extends TRPCService<'authusers'> {
     // exactly what we cannot reach. The pending marker set in `requestSignOut` is deliberately
     // left in place, so this browser will not resume the session and the next start retries the
     // revoke.
-    this.discardSession();
-    this.alerts.showWarn('Signed out on this device. The session stays open on the server until you are back online.');
+    this.discardSession('signed-out-on-device');
     return { status: 'signed-out-locally' };
   }
 
@@ -315,6 +343,9 @@ export class AuthService extends TRPCService<'authusers'> {
    * The in-memory access token is gone on a cold load, so the session has to be re-opened long
    * enough to revoke it. The pending marker is cleared only when the server answers; leaving it
    * set costs nothing, because signing in clears it and there is nothing else it blocks.
+   *
+   * Sign-in waits for this to finish. Run side by side, the revoke could close the session the next
+   * person had just opened, or leave them holding the previous account's access token.
    */
   private async completePendingSignOut(): Promise<void> {
     try {
@@ -345,6 +376,7 @@ export class AuthService extends TRPCService<'authusers'> {
    * the caller sends the user to the waitlist screen instead of the dashboard.
    */
   public async signUp(input: signUpInputType): Promise<{ user: IAuthUser | null; approvalPending: boolean }> {
+    await this.pendingSignOut;
     const result = await this.api.auth.signUp.mutate(input);
     if ((result as { approval_pending?: boolean }).approval_pending) {
       return { user: null, approvalPending: true };
@@ -375,6 +407,7 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   public async signInWithPasskey(rememberMe?: boolean): Promise<{ user: IAuthUser | null; cancelled: boolean }> {
+    await this.pendingSignOut;
     const { options, nonce } = (await this.api.auth.passkeyAuthenticationOptions.query()) as any;
     let response: any;
     try {
@@ -441,6 +474,13 @@ export class AuthService extends TRPCService<'authusers'> {
     // Only the access token comes back in the body now; the refresh token is set as an HttpOnly
     // cookie by the server (SECURITY-REVIEW 2.1).
     this.tokenService.set(token);
+    if (this.documentHeldSession) {
+      // An earlier session ended without a page load (it ended on a public page, for example), so
+      // its data is still in memory. Start the new session in a new document, which resumes from
+      // the refresh cookie just set. Nothing may run on in this one, so this never resolves.
+      replaceDocument('/dashboard');
+      return new Promise<never>(() => undefined);
+    }
     return this.getCurrentUser();
   }
 }

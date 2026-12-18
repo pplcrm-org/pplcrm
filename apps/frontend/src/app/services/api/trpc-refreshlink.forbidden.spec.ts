@@ -2,8 +2,11 @@ import { TRPCClientError } from '@trpc/client';
 import type { Operation } from '@trpc/client';
 import type { Observer } from '@trpc/server/observable';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { leaveForSignIn } from '../../routing/session-end';
 import { registerSessionDiscard } from '../error.service';
 import { refreshLink } from './trpc-refreshlink';
+
+vi.mock('../../routing/session-end', () => ({ leaveForSignIn: vi.fn() }));
 
 // A FORBIDDEN answer means "signed in but not allowed". It must not be mistaken for a dead session:
 // no token renewal, no retry, no sign-out. The UNAUTHORIZED path is the control.
@@ -27,7 +30,7 @@ describe('trpc-refreshlink: FORBIDDEN versus UNAUTHORIZED', () => {
       setAuthToken: vi.fn(),
       clearAll: vi.fn(),
     };
-    router = { navigate: vi.fn(), url: '/persons/1' };
+    router = { url: '/persons/1' };
     globalThis.fetch = vi.fn().mockImplementation(async () => {
       renewCalls++;
       return {
@@ -57,7 +60,7 @@ describe('trpc-refreshlink: FORBIDDEN versus UNAUTHORIZED', () => {
     expect(tokenSvc.setAuthToken).not.toHaveBeenCalled();
     expect(tokenSvc.clearAll).not.toHaveBeenCalled();
     expect(discardSpy).not.toHaveBeenCalled();
-    expect(router.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('control: an UNAUTHORIZED error renews the token once and retries the call once', async () => {

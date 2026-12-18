@@ -51,13 +51,13 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'signing-out', text: 'Signing out' },
       {
         kind: 'p',
-        text: 'Sign out from the avatar menu in the top-right corner. Closing a session is something only the server can do, so the app waits for the server to confirm before it takes you to the sign-in page. If your connection drops at that moment you are told the sign-out did not go through and offered a retry, rather than being shown a sign-in page while your session is quietly still open.',
+        text: 'Sign out from the avatar menu in the top-right corner. Closing a session is something only the server can do, so the app waits for the server to confirm before it takes you to the sign-in page. If your connection drops at that moment you are told the sign-out did not go through and offered a retry, rather than being shown a sign-in page while your session is quietly still open. Save your work first: signing out closes the page straight away, and edits you have not saved are lost.',
       },
       {
         kind: 'callout',
         tone: 'warning',
         title: 'If sign-out cannot reach the server',
-        text: 'Choose **Try again** once you are back online. If you have to leave the computer straight away, choose **Sign out on this device**: the app locks you out here immediately and finishes signing you out from the server as soon as this device reconnects. On a shared or public computer, change your password afterwards so the session is closed right away.',
+        text: 'Choose **Try again** once you are back online. If you have to leave the computer straight away, choose **Sign out on this device**: the app locks you out here immediately and finishes signing you out from the server as soon as this device reconnects. With no connection at all, your browser shows its own offline page until then. On a shared or public computer, change your password afterwards so the session is closed right away.',
       },
       { kind: 'h2', id: 'impact', text: 'Your activity and impact' },
       {

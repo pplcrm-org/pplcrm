@@ -5,11 +5,13 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TokenService } from '../../services/api/token-service';
+import { leaveForSignIn } from '../../routing/session-end';
 import { ErrorService } from '../../services/error.service';
 import { AuthService } from '../auth-service';
 import { CancelDeletionPage } from './cancel-deletion-page';
 
 vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: vi.fn(), startRegistration: vi.fn() }));
+vi.mock('../../routing/session-end', () => ({ leaveForSignIn: vi.fn() }));
 vi.mock('../../services/api/trpc-refreshlink', () => ({
   silentRefresh: vi.fn(() => Promise.resolve(null)),
   refreshLink:
@@ -37,6 +39,7 @@ describe('CancelDeletionPage session poll', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
+    vi.mocked(leaveForSignIn).mockClear();
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);
     currentUserQuery = vi.fn().mockResolvedValue(USER);
     router = { navigate: vi.fn(), url: '/cancel-deletion' };
@@ -86,6 +89,7 @@ describe('CancelDeletionPage session poll', () => {
     expect(auth.getUser()).not.toBeNull();
     expect(tokenSvc.clearAll).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   it('stops polling when the page is destroyed', async () => {
@@ -110,7 +114,7 @@ describe('CancelDeletionPage session poll', () => {
 
     expect(auth.getUser()).toBeNull();
     expect(tokenSvc.clearAll).toHaveBeenCalled();
-    expect(router.navigate).toHaveBeenCalledWith(['/signin']);
+    expect(leaveForSignIn).toHaveBeenCalledWith('signed-out');
   });
 
   it('cancelling the deletion refreshes the user and navigates to the dashboard', async () => {
@@ -135,7 +139,7 @@ describe('CancelDeletionPage session poll', () => {
 
     expect(tokenSvc.clearAll).not.toHaveBeenCalled();
     expect(auth.getUser()).not.toBeNull();
-    expect(router.navigate).not.toHaveBeenCalledWith(['/signin']);
+    expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
   // KNOWN DEFECT ADM-4 (REVIEW8.md / REVIEW10.md) — the poll never backs off or stops (720 requests in an

@@ -7,11 +7,14 @@ import superjson from 'superjson';
 import type { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
 import { environment } from '../../../environments/environment';
 import { isCurrentRoutePublic } from '../../routing/public-routes';
+import { leaveForSignIn } from '../../routing/session-end';
 import { discardSignedInUser } from '../error.service';
 import type { TokenService } from './token-service';
 
 interface JwtPayload {
   exp?: number;
+  tenant_id?: string;
+  user_id?: string;
 
   [key: string]: unknown;
 }
@@ -44,13 +47,21 @@ let activeRefreshPromise: Promise<string> | null = null;
  * read from JS/storage — the browser attaches the cookie because the refresh client sends
  * credentials. Concurrent callers share one in-flight request. Rejects if the cookie is missing or
  * the session is gone.
+ *
+ * The cookie is shared by every tab, so after another tab signs in as somebody else it mints a
+ * token for that account. This page still shows the previous account, so the token is refused and
+ * reported the way a dead session is: for the account on screen, that is what happened.
  */
 function performRefresh(tokenSvc: TokenService): Promise<string> {
   if (activeRefreshPromise) return activeRefreshPromise;
 
+  const currentAccount = accountOf(tokenSvc.getAuthToken());
+
   activeRefreshPromise = (async () => {
     try {
       const payload = await trpcRetryClient.auth.renewAuthToken.mutate();
+      const renewedAccount = accountOf(payload.auth_token);
+      if (currentAccount && renewedAccount && currentAccount !== renewedAccount) throw accountChangedError();
       tokenSvc.setAuthToken(payload.auth_token);
       return payload.auth_token;
     } finally {
@@ -103,7 +114,7 @@ function handleRefreshFailure(
     // Don't evict a guest from a legitimately public page (reset link, public form, etc.) just
     // because a stale token's refresh failed — surface the error instead.
     if (!isCurrentRoutePublic(router.url)) {
-      void router.navigate(['/signin'], { queryParams: { returnUrl: router.url } });
+      leaveForSignIn('expired');
     }
   }
   observer.error(err instanceof TRPCClientError ? err : new TRPCClientError(String(err)));
@@ -128,6 +139,19 @@ function isTokenExpired(token: string | null | undefined, leewaySeconds = 30): b
 
   const now = Math.floor(Date.now() / 1000);
   return payload.exp < now + leewaySeconds;
+}
+
+/** The user and workspace a token was issued for, or null when it does not say. */
+function accountOf(token: string | null | undefined): string | null {
+  const payload = token ? parseJwt(token) : null;
+  return payload?.user_id && payload.tenant_id ? `${payload.tenant_id}:${payload.user_id}` : null;
+}
+
+function accountChangedError(): TRPCClientError<TRPCRouter> {
+  const message = 'Another account signed in from this browser.';
+  return TRPCClientError.from<TRPCRouter>({
+    error: { message, code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: 401 } },
+  });
 }
 
 function parseJwt(token: string): JwtPayload | null {
