@@ -15,6 +15,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -112,6 +113,7 @@ export class NewsletterDetailComponent {
   protected readonly isUploadingAttachment = signal(false);
   protected readonly isCreatingList = signal(false);
   protected readonly isDuplicating = signal(false);
+  protected readonly isResuming = signal(false);
   protected readonly emailExpanded = signal(false);
 
   // Resend to non-openers: dialog state + the approximate audience it will reach.
@@ -141,6 +143,18 @@ export class NewsletterDetailComponent {
     return status === 'draft' || status === 'scheduled';
   });
 
+  /** What "Paused" means for this newsletter, in plain words; null for every other status. */
+  protected readonly pausedExplanation = computed(() => {
+    const email = this.email();
+    if (!email || email.status !== 'paused') return null;
+    const left = peopleLeftToMail(email);
+    return left > 0
+      ? `Paused means sending stopped before everyone was mailed. There ${left === 1 ? 'is' : 'are'} ${aboutPeople(left)} left, ` +
+          'and nothing more goes out until you select Resume sending.'
+      : 'Paused means sending stopped before it finished. Nobody appears to be left to mail. ' +
+          'Select Resume sending to finish it.';
+  });
+
   protected readonly eyebrow = computed(() => (this.isUnsent() ? 'Newsletter details' : 'Newsletter report'));
 
   /** Entity noun while loading; the record's real name (or explicit "Untitled") once loaded. */
@@ -164,6 +178,8 @@ export class NewsletterDetailComponent {
     if (email.status === 'scheduled' && email.send_date) {
       return `Scheduled for ${this.formatDateTime(email.send_date)}${fromPart}`;
     }
+    if (email.status === 'paused') return `Sending stopped partway${fromPart}`;
+    if (this.statusLabel(email.status) === STATUS_LABEL['sending']) return `Sending now${fromPart}`;
     return `Not sent yet${fromPart}`;
   });
 
@@ -487,6 +503,25 @@ export class NewsletterDetailComponent {
       await this.load(this.id());
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the newsletter'));
+    }
+  }
+
+  /** Continue a paused newsletter with the people it has not reached. */
+  protected async resumeSending(): Promise<void> {
+    const email = this.email();
+    if (!email || email.status !== 'paused' || this.isResuming()) return;
+    const name = email.name || 'this newsletter';
+    const confirmed = await this.dialogs.confirm(resumeSendingDialog(name, peopleLeftToMail(email)));
+    if (!confirmed) return;
+    this.isResuming.set(true);
+    try {
+      await this.service.send(this.id());
+      this.alertSvc.showSuccess(`"${name}" is sending again`);
+      await this.load(this.id());
+    } catch (err: unknown) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not resume the newsletter'));
+    } finally {
+      this.isResuming.set(false);
     }
   }
 

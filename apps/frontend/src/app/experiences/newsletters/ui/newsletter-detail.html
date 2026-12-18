@@ -17,6 +17,17 @@
     @if (email(); as em) { @if (em.status === 'scheduled') {
     <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="cancelSchedule()">Cancel schedule</button>
     <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="sendNow()">Send now</button>
+    } @if (em.status === 'paused') {
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="isResuming()"
+      (click)="resumeSending()"
+    >
+      @if (isResuming()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Resume sending
+    </button>
     } @if (canResend()) {
     <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="openResendDialog()">
       Resend to non-openers
@@ -61,6 +72,12 @@
 
   @if (email(); as em) {
   <div class="w-full">
+    @if (pausedExplanation(); as explanation) {
+    <div class="mb-6 flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-sm">
+      <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+      <p class="text-base-content/80">{{ explanation }}</p>
+    </div>
+    }
     <!-- Stat tiles -->
     <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
       @for (tile of tiles(); track tile.label) {

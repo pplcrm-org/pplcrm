@@ -119,6 +119,9 @@
       </td>
       <td>
         <pc-status-badge [type]="statusTone(row.status)">{{ statusLabel(row.status) }}</pc-status-badge>
+        @if (row.status === 'paused') {
+        <p class="mt-1 text-xs tabular-nums text-base-content/60">{{ pausedSentence(row) }}</p>
+        }
       </td>
       <td class="tabular-nums text-base-content/70">
         @if (row.total_recipients > 0) { {{ formatNumber(row.total_recipients) }} recipients } @else {
@@ -166,6 +169,24 @@
           <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="cancelSchedule(row)">
             Cancel schedule
           </button>
+        </div>
+        } @else if (row.status === 'paused') {
+        <div class="flex items-center justify-end gap-1">
+          <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
+          <span
+            class="tooltip-left"
+            [class.tooltip]="workspaceSendBlocker() !== null"
+            [attr.data-tip]="workspaceSendBlocker()"
+          >
+            <button
+              type="button"
+              class="btn btn-primary btn-xs whitespace-nowrap"
+              [disabled]="workspaceSendBlocker() !== null"
+              (click)="resumeSending(row)"
+            >
+              Resume sending
+            </button>
+          </span>
         </div>
         } @else {
         <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>

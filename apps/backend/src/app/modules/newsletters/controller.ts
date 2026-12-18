@@ -569,18 +569,8 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     const db = this.getRepo().db;
     const baseQuery = await this.buildRecipientQuery(tenant_id, newsletter);
 
-    // Get total count of unique recipients using a distinct count query
-    const countResult = await baseQuery
-      .select(({ fn }: any) => fn.count(sql`DISTINCT persons.email`).as('count'))
-      .executeTakeFirst();
-    const totalRecipients = Number(countResult?.count || 0);
-
-    if (totalRecipients === 0) {
-      throw new BadRequestError('No recipients found for the selected lists or tags');
-    }
-
-    // A 'paused' newsletter (tripwire fired mid-send) resumes from where it stopped once the
-    // tenant is unblocked, instead of double-sending the recipients before the pause point.
+    // A 'paused' newsletter (tripwire fired mid-send, or every attempt at a batch was refused)
+    // resumes from where it stopped, instead of double-sending the recipients before that point.
     const resumeOffset = newsletter['status'] === 'paused' ? Number(newsletter['send_offset'] ?? 0) : 0;
     const resumeDelivered = resumeOffset > 0 ? Number(newsletter['delivered_count'] ?? 0) : 0;
     // Keyset resume point (last email sent). Paired with the offset above; the worker pages with
@@ -590,8 +580,23 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
         ? newsletter['send_cursor']
         : null;
 
+    // Count the unique recipients this send will mail: on a resume, only those after the resume
+    // point. Counted rather than computed as "total minus offset", because the audience may have
+    // changed since the newsletter was paused.
+    const toMailQuery = resumeCursor === null ? baseQuery : baseQuery.where('persons.email', '>', resumeCursor);
+    const countResult = await toMailQuery
+      .select(({ fn }: any) => fn.count(sql`DISTINCT persons.email`).as('count'))
+      .executeTakeFirst();
+    const recipientsToMail = Number(countResult?.count || 0);
+
+    // A resume with nobody left is allowed: the job finds no one to mail and marks it sent.
+    if (recipientsToMail === 0 && resumeCursor === null) {
+      throw new BadRequestError('No recipients found for the selected lists or tags');
+    }
+    const totalRecipients = resumeCursor === null ? recipientsToMail : resumeOffset + recipientsToMail;
+
     // Anti-abuse gate: identity prerequisites, tripwire pauses, free-tier warm-up cap.
-    await assertTenantMaySendNewsletter(db, tenant_id, totalRecipients - resumeOffset);
+    await assertTenantMaySendNewsletter(db, tenant_id, recipientsToMail);
 
     // Content gate: the deliverability score must clear the blocked band. A check the composer
     // already ran on this exact content is reused from the cache — no recompute, no AI spend.

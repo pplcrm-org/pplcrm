@@ -199,6 +199,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
       createdby_id: record.createdby_id != null ? String(record.createdby_id) : record.createdby_id,
       updatedby_id: record.updatedby_id != null ? String(record.updatedby_id) : record.updatedby_id,
       total_recipients: asNumber(record.total_recipients) ?? 0,
+      send_offset: asNumber(record.send_offset) ?? 0,
       delivered_count: asNumber(record.delivered_count) ?? 0,
       bounce_count: asNumber(record.bounce_count) ?? 0,
       open_rate: asNumber(record.open_rate) ?? 0,

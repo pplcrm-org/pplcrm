@@ -144,8 +144,9 @@ describe('buildNewsletterAttachments', () => {
 
 /**
  * The send job persists its resume cursor BEFORE calling SendGrid (at-most-once), so when the
- * mail service still fails after its in-place retries, the job retry resumes PAST the batch and
- * those recipients are skipped. These tests pin the failure-visibility contract: the error the
+ * mail service still fails after its in-place retries and the outcome is unknown, the job retry
+ * resumes PAST the batch and those recipients are skipped. (A batch known to have been refused is
+ * sent again: see newsletter.handlers.send-state.spec.ts.) These tests pin the failure-visibility contract: the error the
  * handler throws (recorded on the job row by the worker) must name the newsletter, the skipped
  * recipient count, and the exact email range (cursor exclusive → nextCursor inclusive).
  */

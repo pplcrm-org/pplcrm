@@ -15,6 +15,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
+import { aboutPeople, peopleLeftToMail, resumeSendingDialog } from '../services/newsletter-resume';
 import { NewslettersService } from '../services/newsletters-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
@@ -28,6 +29,7 @@ interface NewsletterRow {
   name: string;
   open_rate: number;
   send_date: Date | null;
+  send_offset: number;
   status: string;
   total_recipients: number;
   unique_clicks: number;
@@ -67,8 +69,8 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
 
 /**
  * Newsletters list page: stat tiles summarising all-time engagement, then a bespoke
- * pc-table of campaigns. Drafts get a "Send…" action behind the danger confirm; everything
- * else links to its report (the newsletter detail page).
+ * pc-table of campaigns. Drafts get a "Send…" action and paused newsletters a "Resume sending"
+ * action, both behind the danger confirm; everything else links to its report (the newsletter detail page).
  */
 @Component({
   selector: 'pc-newsletters-page',
@@ -173,15 +175,50 @@ export class NewslettersPage {
    * sendDraft() surfaces as a toast.
    */
   protected sendBlocker(row: NewsletterRow): string | null {
+    const workspaceBlocker = this.workspaceSendBlocker();
+    if (workspaceBlocker !== null) return workspaceBlocker;
+    if (!row.has_audience) return 'This draft has no audience yet. Pick lists or tags in the newsletter wizard';
+    if (!row.has_content) return 'This draft has no subject or content yet. Finish it in the newsletter wizard';
+    return null;
+  }
+
+  /**
+   * The unmet condition that stops every send from this workspace, or null. It is the only check a
+   * paused newsletter needs here; the server checks the rest and its reason is shown as a toast.
+   */
+  protected workspaceSendBlocker(): string | null {
     if (this.isDemo()) {
       return 'Sending is locked during the demo. Remove the demo data to unlock it';
     }
     if (!this.orgAddressSet()) {
       return 'Set your organization’s mailing address under Settings → Organization — it appears in the footer of every newsletter';
     }
-    if (!row.has_audience) return 'This draft has no audience yet. Pick lists or tags in the newsletter wizard';
-    if (!row.has_content) return 'This draft has no subject or content yet. Finish it in the newsletter wizard';
     return null;
+  }
+
+  /** What "Paused" means, shown under the status: the send stopped, and how many people are left. */
+  protected pausedSentence(row: NewsletterRow): string {
+    const left = peopleLeftToMail(row);
+    return left > 0 ? `Stopped partway, ${aboutPeople(left)} left` : 'Stopped before finishing';
+  }
+
+  /** Continue a paused newsletter with the people it has not reached. */
+  protected async resumeSending(row: NewsletterRow): Promise<void> {
+    if (row.status !== 'paused' || this.workspaceSendBlocker() !== null) return;
+    const name = row.name || 'this newsletter';
+    const confirmed = await this.dialogs.confirm(resumeSendingDialog(name, peopleLeftToMail(row)));
+    if (!confirmed) return;
+
+    const end = this.loading.begin();
+    try {
+      await this.svc.send(row.id);
+      this.alerts.showSuccess(`"${name}" is sending again`);
+      await this.reload();
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not resume the newsletter'));
+    } finally {
+      end();
+    }
   }
 
   protected async sendDraft(row: NewsletterRow): Promise<void> {
@@ -272,6 +309,7 @@ export class NewslettersPage {
       name: typeof record['name'] === 'string' ? record['name'] : '',
       status: typeof record['status'] === 'string' ? record['status'] : 'draft',
       total_recipients: asNumber(record['total_recipients']),
+      send_offset: asNumber(record['send_offset']),
       delivered_count: asNumber(record['delivered_count']),
       bounce_count: asNumber(record['bounce_count']),
       open_rate: asNumber(record['open_rate']),

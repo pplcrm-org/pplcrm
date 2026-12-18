@@ -25,12 +25,12 @@ import type { JobClaim, NewsletterSendProgress } from '../newsletter-send-state'
 import {
   claimNewsletterBatch,
   deferRemainderOfSend,
+  findSendStart,
   isSendInProgress,
   markClaimFailed,
   markNewsletterSent,
   pauseNewsletterSend,
   recordDeliveredPosition,
-  skipUnconfirmedBatches,
 } from '../newsletter-send-state';
 import { DAY_MS, scheduleNextRun } from '../reschedule';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
@@ -111,17 +111,21 @@ export async function handleSendNewsletter(
   const controller = new NewslettersController();
   const baseQuery = await controller.buildRecipientQuery(tenantId, newsletter);
 
-  // 3. Count total recipients
-  let offset = payload.offset ?? 0;
+  // 3. Find where to start, then count total recipients. A retry after a refused batch starts from
+  // the newsletter's delivered position; any other start is the position in the payload.
+  const start = await findSendStart(
+    db,
+    { tenantId, newsletterId },
+    { offset: payload.offset ?? 0, cursor: payload.cursor ?? null, claimFailed: payload.claimFailed === true },
+    { offset: Number(newsletter.send_offset ?? 0), cursor: newsletter.send_cursor ?? null },
+  );
+  let offset = start.offset;
   let deliveredCount = payload.deliveredCount ?? 0;
   // Keyset cursor: the last email address sent. Recipients are walked in ascending email order with
   // `WHERE email > cursor` instead of OFFSET, so unsubscribes/new sign-ups landing mid-send can't
   // shift the window and skip or double-send a boundary recipient. `offset` is kept only as a
   // progress counter (and the loop's upper bound), never as the pagination key.
-  let cursor: string | null = payload.cursor ?? null;
-  // True while the batches before `cursor` that the newsletter row does not count as delivered are
-  // known to have failed (see newsletter-send-state.ts).
-  let claimFailed = payload.claimFailed === true;
+  let cursor: string | null = start.cursor;
   const progress = (): NewsletterSendProgress => ({
     tenantId,
     newsletterId,
@@ -129,11 +133,7 @@ export async function handleSendNewsletter(
     offset,
     cursor,
     deliveredCount,
-    claimFailed,
   });
-
-  // An earlier attempt may have died between claiming a batch and recording its outcome.
-  await skipUnconfirmedBatches(db, progress());
 
   const [countResult] = await executeWithStatementTimeout<{ count: string }>(
     db,
@@ -373,8 +373,9 @@ export async function handleSendNewsletter(
     // SendGrid is called. Do not "fix" this back to send-then-persist.
     //
     // Transient HTTP failures (timeout, connection reset, 429/408/5xx) are retried in place
-    // inside NewsletterEmailService, so the skip only happens after those retries are exhausted
-    // (or on a crash) — and the catch around the send below records exactly what was skipped.
+    // inside NewsletterEmailService. After those retries the catch around the send below separates
+    // two cases: a batch known not to be delivered is sent again by the job's retry, and a batch
+    // with an unknown outcome is skipped, as it is after a crash.
     //
     // The resume point is the max email of the batch about to go out: `recipients` is non-empty
     // here (length === 0 breaks above) and walked in ascending email order, so its final element
@@ -383,7 +384,8 @@ export async function handleSendNewsletter(
     const nextCursor = recipients[recipients.length - 1]!.email;
     const nextOffset = offset + chunkRows.length;
     // deliveredCount is only knowable after the send, so the claim persists the pre-send value and
-    // stays best-effort: a retry resumes past this batch but may undercount what it delivered.
+    // stays best-effort: a retry after a crash resumes past this batch but may undercount what it
+    // delivered.
     // The claim also re-checks, in one transaction, that this worker still owns the job and that the
     // newsletter was not paused or archived meanwhile; if either changed, nothing more is sent.
     // (No claim — a direct/handler-level invocation — means there is no payload to claim into and
@@ -408,22 +410,26 @@ export async function handleSendNewsletter(
         attachments,
       });
     } catch (sendError) {
-      // Known not delivered: say so on the job row, so that if the job is given up the newsletter's
-      // resume position stays before this batch. Any other error leaves the outcome unknown.
+      // Known not delivered: say so on the job row, so that the job's retry, or a resume if the job is
+      // given up, sends to this batch again. Any other error leaves the outcome unknown, and so does
+      // a failure to record it: the claim above then makes the retry skip these recipients.
+      let sentAgainOnRetry = false;
       if (claim && sendError instanceof NewsletterSendError && !sendError.deliveryUnknown) {
-        await markClaimFailed(db, claim, { ...progress(), ...nextPosition }).catch((err: unknown) =>
-          logger.error({ err, tenantId, newsletterId }, 'Could not record the failed newsletter batch on its job'),
-        );
+        try {
+          sentAgainOnRetry = await markClaimFailed(db, claim, { ...progress(), ...nextPosition });
+        } catch (err: unknown) {
+          logger.error({ err, tenantId, newsletterId }, 'Could not record the failed newsletter batch on its job');
+        }
       }
-      // The resume point (nextCursor) is already durable above, so a job-level retry resumes
-      // PAST this batch: these recipients are skipped, never retried (at-most-once, see the
-      // claim comment). The mail service has already retried transient HTTP failures in place,
-      // so reaching here means the batch is genuinely lost — put exactly what was skipped into
-      // the error message (the worker records it on the job row) instead of failing opaquely.
+      // Put exactly who is affected, and what happens to them, into the error message: the worker
+      // records it on the job row.
       const rangeStart = cursor === null ? 'start of audience' : `after ${cursor} (exclusive)`;
+      const consequence = sentAgainOnRetry
+        ? 'not mailed, and sent to again on job retry or resume'
+        : 'skipped on job retry because it is not certain that they were not mailed';
       throw new InternalError(
         `Newsletter ${newsletterId}: batch send failed after in-place retries — ` +
-          `${recipients.length} recipients skipped on job retry ` +
+          `${recipients.length} recipients ${consequence} ` +
           `(email range: ${rangeStart} up to ${nextCursor} inclusive)`,
         undefined,
         { cause: sendError },
@@ -433,7 +439,6 @@ export async function handleSendNewsletter(
     deliveredCount += batchDelivered;
     offset = nextOffset;
     cursor = nextCursor;
-    claimFailed = false;
 
     // Before anything else that can fail: from here a resume must start after this batch.
     await recordDeliveredPosition(db, progress());

@@ -276,6 +276,7 @@ apps/
               lists-grid.ts
           newsletters/
             services/
+              newsletter-resume.ts
               newsletters-service.ts
             ui/
               newsletter-add.html

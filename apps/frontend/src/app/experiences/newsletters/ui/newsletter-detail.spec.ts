@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NewsletterDetailComponent } from './newsletter-detail';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 
 const mockEmail = {
   id: '1',
@@ -103,6 +105,8 @@ describe('NewsletterDetailComponent', () => {
   let fixture: ComponentFixture<NewsletterDetailComponent>;
   let mockNewslettersSvc: any;
   let mockFilesSvc: any;
+  let mockDialogs: any;
+  let mockAlerts: any;
 
   beforeEach(async () => {
     mockNewslettersSvc = {
@@ -110,7 +114,10 @@ describe('NewsletterDetailComponent', () => {
       getReport: vi.fn().mockResolvedValue(mockReport),
       createClickersList: vi.fn(),
       add: vi.fn(),
+      send: vi.fn().mockResolvedValue({}),
     };
+    mockDialogs = { confirm: vi.fn().mockResolvedValue(true) };
+    mockAlerts = { showSuccess: vi.fn(), showError: vi.fn() };
     mockFilesSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
       uploadFileDirectly: vi.fn(),
@@ -123,6 +130,8 @@ describe('NewsletterDetailComponent', () => {
         provideRouter([]),
         { provide: NewslettersService, useValue: mockNewslettersSvc },
         { provide: FilesService, useValue: mockFilesSvc },
+        { provide: ConfirmDialogService, useValue: mockDialogs },
+        { provide: AlertService, useValue: mockAlerts },
       ],
     }).compileComponents();
 
@@ -228,6 +237,72 @@ describe('NewsletterDetailComponent', () => {
   it('should group all unsubscribes under "No reason given"', () => {
     const reasons = component['unsubscribeReasons']();
     expect(reasons).toEqual([{ label: 'No reason given', count: 2, width: 100 }]);
+  });
+
+  describe('a paused newsletter', () => {
+    // delivered_count (300) deliberately differs from send_offset: only the offset says who is left.
+    const paused = { ...mockEmail, status: 'paused', send_date: null, total_recipients: 500, delivered_count: 300 };
+
+    const resumeButton = (): HTMLButtonElement | undefined =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Resume sending',
+      );
+
+    const show = async (email: object): Promise<void> => {
+      mockNewslettersSvc.getById.mockResolvedValue(email);
+      fixture.componentRef.setInput('id', '7');
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(component['email']()).toEqual(email));
+      fixture.detectChanges();
+    };
+
+    it('offers no Resume sending button for any other status', () => {
+      expect(resumeButton()).toBeUndefined();
+      expect(component['pausedExplanation']()).toBeNull();
+    });
+
+    it('says what Paused means and how many people are left', async () => {
+      await show({ ...paused, send_offset: 380 });
+
+      const text = (fixture.nativeElement as HTMLElement).textContent;
+      expect(text).toContain('Paused means sending stopped before everyone was mailed');
+      expect(text).toContain('about 120 people left');
+      expect(component['sentSentence']()).toContain('Sending stopped partway');
+    });
+
+    it('resumes only after confirmation, then reloads the page', async () => {
+      await show({ ...paused, send_offset: 380 });
+      mockDialogs.confirm.mockResolvedValueOnce(false);
+      await component['resumeSending']();
+      expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+
+      const loadsBefore = mockNewslettersSvc.getById.mock.calls.length;
+      resumeButton()?.click();
+      await vi.waitFor(() => expect(mockNewslettersSvc.getById.mock.calls.length).toBe(loadsBefore + 1));
+
+      expect(mockNewslettersSvc.send).toHaveBeenCalledExactlyOnceWith('7');
+      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('about 120 people left');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('"Spring Update" is sending again');
+    });
+
+    it('shows the reason the server gives when the workspace may not send', async () => {
+      await show({ ...paused, send_offset: 380 });
+      mockNewslettersSvc.send.mockRejectedValue(new Error('This account is suspended pending a review.'));
+
+      await component['resumeSending']();
+
+      expect(mockAlerts.showError).toHaveBeenCalledWith('This account is suspended pending a review.');
+      expect(component['isResuming']()).toBe(false);
+    });
+
+    it('says that resuming only finishes the send when nobody is left', async () => {
+      await show({ ...paused, send_offset: 500 });
+
+      await component['resumeSending']();
+
+      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('Nobody appears to be left to mail');
+      expect(mockNewslettersSvc.send).toHaveBeenCalledWith('7');
+    });
   });
 
   it('should narrate audience changes since the send', () => {

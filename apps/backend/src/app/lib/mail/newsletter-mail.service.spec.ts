@@ -252,6 +252,11 @@ describe('NewsletterEmailService', () => {
     // The send job mails a failed batch again on a resume only when deliveryUnknown is false.
     it.each([
       ['SendGrid answered every attempt with an error', [failureResponse(503)], false],
+      ['SendGrid limited the rate of every attempt', [failureResponse(429)], false],
+      ['every answer was a request timeout', [failureResponse(408)], true],
+      ['every answer was a bad gateway', [failureResponse(502)], true],
+      ['every answer was a gateway timeout', [failureResponse(504)], true],
+      ['one gateway timeout, then clear refusals', [failureResponse(504), failureResponse(503)], true],
       [
         'no connection could be opened',
         [new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) })],

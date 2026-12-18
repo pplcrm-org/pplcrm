@@ -4,7 +4,7 @@ import { BadRequestError, ConflictError } from '../../../errors/app-errors';
 import { NewslettersController } from '../../../modules/newsletters/controller';
 import { NewsletterPreflightService } from '../../../modules/newsletters/preflight.service';
 import { BaseRepository } from '../../base.repo';
-import { NewsletterEmailService } from '../../mail/newsletter-mail.service';
+import { NewsletterEmailService, NewsletterSendError } from '../../mail/newsletter-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../test-utils/exclusive-db-lock';
 import { BackgroundJobWorker } from '../worker';
 import { handleProcessScheduledNewsletters } from './newsletter.handlers';
@@ -217,6 +217,25 @@ describe('newsletter send: ownership, resume position and status', () => {
     );
   }
 
+  /**
+   * On the given call (1-based) SendGrid accepts the batch, but its answer is lost, so the job cannot
+   * know whether these people were mailed. Every other call goes to the real mail service.
+   */
+  function loseAnswerOnCall(lostCall: number): void {
+    const realSend = NewsletterEmailService.prototype.sendNewsletter;
+    let calls = 0;
+    vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockImplementation(async function (
+      this: NewsletterEmailService,
+      options,
+    ) {
+      calls += 1;
+      const isLost = calls === lostCall;
+      const delivered = await realSend.call(this, options);
+      if (isLost) throw new NewsletterSendError('connection lost while waiting for the answer', true);
+      return delivered;
+    });
+  }
+
   async function insertSendJob(overrides: Record<string, unknown> = {}, payload: object = {}): Promise<string> {
     const row = await db
       .insertInto('background_jobs')
@@ -371,13 +390,13 @@ describe('newsletter send: ownership, resume position and status', () => {
 
     it('resumes with exactly the people who received nothing when SendGrid refused their batches', async () => {
       await insertSendJob({ max_attempts: 2 });
-      // Attempt 1 delivers 1-2 and has 3-4 refused; attempt 2 has 5-6 refused and gives up.
+      // Attempt 1 delivers 1-2 and has 3-4 refused; attempt 2 has 3-4 refused again and gives up.
       fakeSendGrid(['accept', 'reject', 'reject']);
 
       await runNextJob();
       await runNextJob();
       expect(accepted).toEqual(people(1, 2));
-      expect(rejected).toEqual(people(3, 4, 5, 6));
+      expect(rejected).toEqual(people(3, 4, 3, 4));
       expect(await readNewsletter()).toMatchObject({ status: 'paused', send_cursor: person(2) });
 
       accepted = [];
@@ -463,6 +482,190 @@ describe('newsletter send: ownership, resume position and status', () => {
       expect((await readJobs())[0].status).toBe('failed');
       expect(await readNewsletter()).toMatchObject({ status: 'paused', send_cursor: person(4) });
     });
+  });
+
+  describe('automatic retry of a batch', () => {
+    const ALL = people(1, 2, 3, 4, 5, 6, 7, 8);
+
+    it('mails everyone once when the only batch is refused once', async () => {
+      mocks.allowance.mockResolvedValue(ALL.length);
+      await insertSendJob();
+      fakeSendGrid(['reject']);
+
+      await runNextJob();
+      expect(accepted).toEqual([]);
+      expect(await readNewsletter()).toMatchObject({ status: 'sending', send_cursor: null });
+
+      await runNextJob();
+      expect(accepted).toEqual(ALL);
+      const row = await readNewsletter();
+      expect(row.status).toBe('sent');
+      expect(Number(row.delivered_count)).toBe(ALL.length);
+    });
+
+    it('mails everyone once when a later batch is refused once', async () => {
+      await insertSendJob();
+      fakeSendGrid(['accept', 'reject']);
+
+      await runNextJob();
+      expect((await readJobs())[0].error).toContain('2 recipients not mailed, and sent to again on job retry');
+      await runNextJob();
+
+      expect(rejected).toEqual(people(3, 4));
+      expect(accepted).toEqual(ALL);
+      const row = await readNewsletter();
+      expect(row.status).toBe('sent');
+      expect(Number(row.delivered_count)).toBe(ALL.length);
+    });
+
+    it('ends paused, before the refused batch, when every attempt is refused', async () => {
+      await insertSendJob({ max_attempts: 3 });
+      fakeSendGrid(['accept', 'reject', 'reject', 'reject']);
+
+      await runNextJob();
+      await runNextJob();
+      await runNextJob();
+
+      expect(accepted).toEqual(people(1, 2));
+      expect(rejected).toEqual(people(3, 4, 3, 4, 3, 4));
+      expect((await readJobs()).map((j) => j.status)).toEqual(['failed']);
+      const row = await readNewsletter();
+      expect(row).toMatchObject({ status: 'paused', send_cursor: person(2) });
+      expect(Number(row.send_offset)).toBe(2);
+    });
+
+    it('does not mail a batch again when its outcome is unknown', async () => {
+      await insertSendJob();
+      fakeSendGrid();
+      loseAnswerOnCall(2);
+
+      await runNextJob();
+      expect((await readJobs())[0].error).toContain('2 recipients skipped on job retry');
+      await runNextJob();
+
+      expect(accepted).toEqual(ALL);
+      expect((await readNewsletter()).status).toBe('sent');
+    });
+
+    it('skips the unknown batch and retries the refused one when one follows the other', async () => {
+      await insertSendJob();
+      // Request 2 (3-4) is accepted but its answer is lost; request 3 (5-6) is refused.
+      fakeSendGrid(['accept', 'accept', 'reject']);
+      loseAnswerOnCall(2);
+
+      await runNextJob();
+      await runNextJob();
+      expect(rejected).toEqual(people(5, 6));
+      expect(await readNewsletter()).toMatchObject({ status: 'sending', send_cursor: person(4) });
+
+      await runNextJob();
+      expect(accepted).toEqual(ALL);
+      expect((await readNewsletter()).status).toBe('sent');
+    });
+
+    it('stops retrying a refused batch once the outcome of its retry is unknown', async () => {
+      await insertSendJob();
+      // 3-4 are refused first; on the retry they are accepted but the answer is lost.
+      fakeSendGrid(['accept', 'reject']);
+      loseAnswerOnCall(3);
+
+      await runNextJob();
+      await runNextJob();
+      await runNextJob();
+
+      expect(accepted).toEqual(ALL);
+      expect((await readNewsletter()).status).toBe('sent');
+    });
+
+    it('skips a refused batch when the refusal could not be recorded on the job', async () => {
+      const jobId = await insertSendJob();
+      // The job is released before the refusal arrives, as if the process had died right there.
+      fakeSendGrid(['accept', 'reject'], (n) =>
+        n === 2 ? releaseJob(jobId).then(() => undefined) : Promise.resolve(),
+      );
+
+      await runNextJob();
+      await runNextJob();
+
+      expect(accepted).toEqual(people(1, 2, 5, 6, 7, 8));
+    });
+
+    it('hands the refused batch to the continuation job when the retry meets the send cap', async () => {
+      await insertSendJob();
+      fakeSendGrid(['accept', 'reject']);
+      await runNextJob();
+
+      mocks.allowance.mockResolvedValueOnce(0);
+      await runNextJob();
+      const jobs = await readJobs();
+      expect(jobs.map((j) => j.status)).toEqual(['completed', 'pending']);
+      expect(jobs[1].payload).toMatchObject({ offset: 2, cursor: person(2), deliveredCount: 2 });
+      expect(jobs[1].payload).not.toHaveProperty('claimFailed');
+
+      await runNextJob();
+      expect(accepted).toEqual(ALL);
+    });
+
+    it('does not retry a refused batch that another unfinished job has claimed', async () => {
+      await setNewsletter({ status: 'sending', send_offset: 2, send_cursor: person(2), delivered_count: 2 });
+      const claimed = { offset: 4, cursor: person(4), deliveredCount: 2 };
+      await insertSendJob({}, { ...claimed, claimFailed: true });
+      await insertSendJob({ status: 'processing', locked_at: new Date(), locked_by: 'another-worker' }, claimed);
+      fakeSendGrid();
+
+      await runNextJob();
+
+      expect(accepted).toEqual([]);
+    });
+  });
+
+  describe('resuming with nobody left to mail', () => {
+    beforeEach(async () => {
+      await setNewsletter({ status: 'paused', send_offset: 8, send_cursor: person(8), delivered_count: 8 });
+      fakeSendGrid();
+    });
+
+    it('marks the newsletter sent without mailing anyone', async () => {
+      await controller.sendNewsletter(tenantId, newsletterId, userId);
+      await runNextJob();
+
+      expect(accepted).toEqual([]);
+      const row = await readNewsletter();
+      expect(row.status).toBe('sent');
+      expect(Number(row.total_recipients)).toBe(8);
+    });
+
+    it('does the same when the whole audience has left its lists since the pause', async () => {
+      await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
+
+      await controller.sendNewsletter(tenantId, newsletterId, userId);
+      await runNextJob();
+
+      expect(accepted).toEqual([]);
+      expect((await readNewsletter()).status).toBe('sent');
+    });
+  });
+
+  it('gives the newsletters list the resume position, so it can say how many people are left', async () => {
+    await setNewsletter({ status: 'paused', send_offset: 2, send_cursor: person(2), total_recipients: 8 });
+
+    const { rows } = await controller.getAllWithCounts(tenantId);
+
+    expect(rows).toEqual([expect.objectContaining({ id: newsletterId, total_recipients: 8, send_offset: 2 })]);
+  });
+
+  it('counts the people left from the resume position, not from the audience size', async () => {
+    // 1 and 2 were mailed and then left the audience, so it now has 6 people and all 6 are unmailed.
+    await setNewsletter({ status: 'paused', send_offset: 2, send_cursor: person(2), delivered_count: 2 });
+    await db
+      .deleteFrom('campaign_subscriptions')
+      .where('tenant_id', '=', tenantId)
+      .where('email', 'in', people(1, 2))
+      .execute();
+
+    const claimed = await controller.sendNewsletter(tenantId, newsletterId, userId);
+
+    expect(Number(claimed.total_recipients) - Number(claimed.send_offset)).toBe(6);
   });
 
   describe('N-7: the newsletter status is respected', () => {

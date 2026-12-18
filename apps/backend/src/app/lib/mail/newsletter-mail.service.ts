@@ -20,6 +20,9 @@ const MS_PER_SECOND = 1_000;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_REQUEST_TIMEOUT = 408;
 const HTTP_SERVER_ERROR_MIN = 500;
+// Answers that report a timeout or a lost connection (408, 502, 504) rather than a decision: the
+// request may have been accepted before that happened.
+const UNCERTAIN_STATUSES: readonly number[] = [HTTP_REQUEST_TIMEOUT, 502, 504];
 
 // Connection errors raised before any request data could be sent, so nothing can have been accepted.
 const NEVER_CONNECTED_CODES = [
@@ -33,8 +36,8 @@ const NEVER_CONNECTED_CODES = [
 
 /**
  * The batch was not sent. `deliveryUnknown` is true when SendGrid may have accepted it anyway: a
- * request timed out or lost its connection before the answer arrived. It is false when every
- * request was answered with an error or never reached SendGrid.
+ * request timed out or lost its connection before the answer arrived, or the answer itself reports
+ * that (408, 502, 504). It is false when every request was clearly refused or never reached SendGrid.
  */
 export class NewsletterSendError extends InternalError {
   constructor(
@@ -259,15 +262,16 @@ export class NewsletterEmailService {
   /**
    * POSTs one chunk to SendGrid, retrying transient failures (network error/timeout/abort, 429,
    * 408, 5xx) in place — up to SENDGRID_MAX_ATTEMPTS total — so a routine blip doesn't fail the
-   * whole job and turn into a silently skipped batch under the caller's at-most-once cursor.
+   * whole job. (After that, the caller's job retry sends a batch again only when it is known not
+   * to have been delivered; a batch with an unknown outcome is skipped.)
    * Non-retryable 4xx (bad request, auth) throw immediately. A 429's Retry-After header is
    * honored (capped at RETRY_AFTER_CAP_MS) instead of the backoff.
    *
    * Deliberate, bounded exception to at-most-once: retrying after a timeout or connection reset —
    * where we never saw the response — can deliver this ONE chunk twice if SendGrid had already
    * accepted the request. Considered and accepted (2026-07-31): a rare duplicated chunk beats the
-   * alternative, where the job-level retry resumes past the batch and every recipient in it is
-   * silently skipped.
+   * alternative, where the job-level retry resumes past a batch with an unknown outcome and every
+   * recipient in it is skipped.
    */
   private async postChunkWithRetry(headers: Record<string, string>, body: string): Promise<void> {
     let deliveryUnknown = false;
@@ -295,6 +299,7 @@ export class NewsletterEmailService {
 
       if (response.ok) return;
 
+      if (UNCERTAIN_STATUSES.includes(response.status)) deliveryUnknown = true;
       const errorText = await response.text();
       const httpError = new Error(`SendGrid API responded with status ${response.status}: ${errorText}`);
       if (!isRetryableStatus(response.status) || attempt >= SENDGRID_MAX_ATTEMPTS) {

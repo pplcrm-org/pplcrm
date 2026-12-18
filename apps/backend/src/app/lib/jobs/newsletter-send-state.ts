@@ -15,11 +15,12 @@ import { logger } from '../../logger';
  *  - The NEWSLETTER ROW (`send_offset` / `send_cursor`) holds the position DELIVERED: it is moved
  *    past a batch only after SendGrid accepted it. A resume by the user starts from here.
  *
- * When the payload is ahead of the row, the batches in between were claimed and not confirmed.
- * `claimFailed` on the payload says they are known not to have been delivered, so the row stays
- * where it is and a resume mails them. Without it the outcome is unknown (a crash, a timeout), and
- * the row is moved forward to the claimed position: those people are skipped rather than risk
- * mailing them twice (product decision of 2026-07-24).
+ * When the payload is ahead of the row, the batch in between was claimed and not confirmed.
+ * `claimFailed` on the payload says it is known not to have been delivered: the row stays where it
+ * is, and both the job's automatic retry and a resume by the user start from the row and mail those
+ * people. Without it the outcome is unknown (a crash, a timeout), and the row is moved forward to
+ * the claimed position: those people are skipped rather than risk mailing them twice (product
+ * decision of 2026-07-24).
  */
 
 /** Statuses of a newsletter whose send is in progress. Any other status means: do not send. */
@@ -41,9 +42,9 @@ export type NewsletterSendProgress = {
   offset: number;
   cursor: string | null;
   deliveredCount: number;
-  /** The batches between the newsletter row's position and this one are known NOT delivered. */
-  claimFailed: boolean;
 };
+
+type SendPosition = Pick<NewsletterSendProgress, 'cursor' | 'offset'>;
 
 type NewsletterRef = Pick<NewsletterSendProgress, 'newsletterId' | 'tenantId'>;
 
@@ -63,7 +64,8 @@ export function isSendInProgress(status: unknown): boolean {
   return SENDING_STATUSES.some((s) => s === status);
 }
 
-function sendNewsletterPayload(progress: NewsletterSendProgress): string {
+/** `claimFailed`: the batch between the newsletter row's position and this one is known NOT delivered. */
+function sendNewsletterPayload(progress: NewsletterSendProgress, claimFailed = false): string {
   return JSON.stringify({
     type: 'send-newsletter',
     newsletterId: progress.newsletterId,
@@ -72,7 +74,7 @@ function sendNewsletterPayload(progress: NewsletterSendProgress): string {
     offset: progress.offset,
     deliveredCount: progress.deliveredCount,
     cursor: progress.cursor,
-    ...(progress.claimFailed ? { claimFailed: true } : {}),
+    ...(claimFailed ? { claimFailed: true } : {}),
   });
 }
 
@@ -164,32 +166,53 @@ export function claimNewsletterBatch(
   db: Kysely<Models>,
   claim: JobClaim | undefined,
   current: NewsletterSendProgress,
-  next: Pick<NewsletterSendProgress, 'cursor' | 'offset'>,
+  next: SendPosition,
 ): Promise<boolean> {
   return whileSendAllowed(db, claim, current, async (trx) => {
     if (!claim) return;
     await trx
       .updateTable('background_jobs')
-      // The outcome of this batch is unknown until it is recorded, so `claimFailed` is cleared.
-      .set({ payload: sendNewsletterPayload({ ...current, ...next, claimFailed: false }), updated_at: new Date() })
+      // The outcome of this batch is unknown until it is recorded, so this also clears `claimFailed`.
+      .set({ payload: sendNewsletterPayload({ ...current, ...next }), updated_at: new Date() })
       .where('id', '=', claim.jobId)
       .execute();
   });
 }
 
-/** Records on the job row that its last claimed batch is known not to have been delivered. */
+/**
+ * Records on the job row that its last claimed batch is known not to have been delivered. Returns
+ * false when this worker no longer holds the job; the batch then counts as unknown and is skipped.
+ */
 export async function markClaimFailed(
   db: Kysely<Models>,
   claim: JobClaim,
   claimed: NewsletterSendProgress,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const marked = await db
     .updateTable('background_jobs')
-    .set({ payload: sendNewsletterPayload({ ...claimed, claimFailed: true }), updated_at: new Date() })
+    .set({ payload: sendNewsletterPayload(claimed, true), updated_at: new Date() })
     .where('id', '=', claim.jobId)
     .where('status', '=', 'processing')
     .where('locked_by', 'is not distinct from', claim.workerId)
-    .execute();
+    .executeTakeFirst();
+  return Number(marked.numUpdatedRows) > 0;
+}
+
+/**
+ * Where a job execution starts sending. Normally that is the position in its payload, which also
+ * settles a batch an earlier attempt claimed without recording the outcome (it is skipped). When
+ * the payload says its last batch is known not to have been delivered, it is the delivered position
+ * from the newsletter row, so the people in that batch are sent to again.
+ */
+export async function findSendStart(
+  db: Kysely<Models>,
+  ref: NewsletterRef,
+  claimed: SendPosition & { claimFailed: boolean },
+  delivered: SendPosition,
+): Promise<SendPosition> {
+  if (claimed.claimFailed) return delivered;
+  await skipUnconfirmedBatches(db, { ...ref, ...claimed });
+  return { offset: claimed.offset, cursor: claimed.cursor };
 }
 
 /**
@@ -217,11 +240,11 @@ export async function recordDeliveredPosition(db: Kysely<Models>, progress: News
  * Treats batches claimed earlier with an unknown outcome as delivered, so no later resume mails
  * them again. Does nothing when the payload is not ahead or the batches are known undelivered.
  */
-export async function skipUnconfirmedBatches(
+async function skipUnconfirmedBatches(
   db: Kysely<Models>,
-  position: NewsletterRef & Partial<Pick<NewsletterSendProgress, 'claimFailed' | 'cursor' | 'offset'>>,
+  position: NewsletterRef & SendPosition & { claimFailed: boolean },
 ): Promise<void> {
-  const { tenantId, newsletterId, offset = 0, cursor = null, claimFailed = false } = position;
+  const { tenantId, newsletterId, offset, cursor, claimFailed } = position;
   if (claimFailed || cursor === null) return;
   const moved = await db
     .updateTable('newsletters')

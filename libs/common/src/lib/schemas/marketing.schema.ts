@@ -18,6 +18,8 @@ export const MarketingEmailObj = z.object({
   target_lists: z.string().nullable().optional(),
   segments: z.string().nullable().optional(),
   total_recipients: z.number().int().nonnegative(),
+  /** How many of total_recipients an unfinished send has passed; null once it is finished. */
+  send_offset: z.number().int().nonnegative().nullable().optional(),
   delivered_count: z.number().int().nonnegative(),
   bounce_count: z.number().int().nonnegative(),
   open_rate: z.number(),

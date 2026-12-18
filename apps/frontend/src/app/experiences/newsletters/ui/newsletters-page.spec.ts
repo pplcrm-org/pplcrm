@@ -184,6 +184,63 @@ describe('NewslettersPage', () => {
     expect(alerts.showSuccess).toHaveBeenCalled();
   });
 
+  const pausedRow = (overrides: Record<string, unknown> = {}) =>
+    sentRow({
+      id: '4',
+      status: 'paused',
+      total_recipients: 2000,
+      send_offset: 800,
+      delivered_count: 750,
+      ...overrides,
+    });
+
+  const resumeButton = (): HTMLButtonElement | undefined =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Resume sending',
+    );
+
+  it('resumes a paused newsletter from its row, after a dialog that says how many people are left', async () => {
+    svc.getAll.mockResolvedValue({ rows: [pausedRow(), sentRow()], count: 2 });
+    await create();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Stopped partway, about 1,200 people left');
+
+    dialogs.confirm.mockResolvedValue(false);
+    resumeButton()?.click();
+    await fixture.whenStable();
+    expect(svc.send).not.toHaveBeenCalled();
+    const dialog = dialogs.confirm.mock.calls[0]?.[0];
+    expect(dialog.confirmText).toBe('Resume sending');
+    expect(dialog.message).toContain('about 1,200 people left');
+    expect(dialog.message).toContain('already mailed are not mailed again');
+
+    dialogs.confirm.mockResolvedValue(true);
+    resumeButton()?.click();
+    await vi.waitFor(() => expect(svc.getAll).toHaveBeenCalledTimes(2));
+    expect(svc.send).toHaveBeenCalledWith('4');
+    expect(alerts.showSuccess).toHaveBeenCalled();
+  });
+
+  it('shows the reason the server gives when a resume is refused', async () => {
+    svc.getAll.mockResolvedValue({ rows: [pausedRow()], count: 1 });
+    await create();
+    svc.send.mockRejectedValue(new Error('Sending is on hold because your last payment did not go through.'));
+
+    resumeButton()?.click();
+
+    await vi.waitFor(() =>
+      expect(alerts.showError).toHaveBeenCalledWith('Sending is on hold because your last payment did not go through.'),
+    );
+  });
+
+  it('disables Resume sending, with the reason, while the workspace cannot send', async () => {
+    svc.getAll.mockResolvedValue({ rows: [pausedRow()], count: 1 });
+    settings.snapshotSignal.set({});
+    await create();
+
+    expect(resumeButton()?.disabled).toBe(true);
+    expect(resumeButton()?.parentElement?.getAttribute('data-tip')).toContain('mailing address');
+  });
+
   it('surfaces a send failure as an error toast', async () => {
     await create();
 

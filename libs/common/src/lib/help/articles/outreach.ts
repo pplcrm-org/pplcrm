@@ -13,6 +13,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       'email blast',
       'send',
       'schedule',
+      'paused',
+      'resume sending',
       'resend',
       'template',
       'saved templates',
@@ -80,6 +82,15 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         tone: 'tip',
         title: 'Newsletter or automation?',
         text: 'Newsletters are calendar-driven: you pick the time, and everyone in the audience gets the same issue. To email each supporter when *they* do something (join, donate, volunteer), use an [Automation](/help/automations) instead.',
+      },
+      { kind: 'h2', id: 'paused', text: 'If a newsletter is paused' },
+      {
+        kind: 'p',
+        text: '**Paused** means sending stopped before it finished. This happens when the email provider keeps refusing part of the send after several automatic tries, when the send is interrupted repeatedly, or when your workspace is blocked from sending partway through, for example by a [sending pause](/help/sending-protections) or a failed subscription payment. The [Newsletters](/newsletters) list and the newsletter’s own page show about how many people are left. Nothing more goes out until you resume it.',
+      },
+      {
+        kind: 'p',
+        text: 'Select **Resume sending** on the list row or on the newsletter’s page. The confirmation says about how many people are left. People who were already mailed are not mailed again. If the connection to the email provider was lost at the moment a group was being sent, we cannot tell whether those people received it, so they are skipped rather than risk mailing them twice. If your workspace cannot send yet, resuming tells you why; fix that first, then resume.',
       },
       { kind: 'h2', id: 'resend', text: 'Resend to non-openers' },
       {
@@ -190,7 +201,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'If a send’s **hard-bounce rate passes 5%**, sending is paused automatically — a bounce rate that high almost always means the list contains addresses that never opted in. Even a send already in progress stops.',
+          'If a send’s **hard-bounce rate passes 5%**, sending is paused automatically — a bounce rate that high almost always means the list contains addresses that never opted in. Even a send already in progress stops; once sending is allowed again, [resume it](/help/newsletters) from where it stopped.',
           'If a send’s **spam-complaint rate passes 1%**, the account is suspended pending a human review.',
           'If a **contact import** comes back with an unusually high rate of **undeliverable addresses** (dead domains or disposable-email services), sending is paused pending review — the same purchased/scraped-list signal, caught before you ever hit send. Every people import checks each address’s domain and quietly suppresses the bad ones; see [Import from CSV](/help/import).',
         ],
