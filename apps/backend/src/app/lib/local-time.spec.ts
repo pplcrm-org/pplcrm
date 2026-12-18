@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { localDateStartUtc } from './local-time';
+import { formatZonedDate, formatZonedDateTime, formatZonedDateTimeRange, localDateStartUtc } from './local-time';
 
 // Pure Intl arithmetic with the zone passed in: the results do not depend on the process time zone.
 
@@ -44,5 +44,87 @@ describe('localDateStartUtc', () => {
   it('falls back to the default zone, America/Toronto, when the zone is missing or not a real zone', () => {
     expect(startIso(2026, 1, 1, null)).toBe('2026-01-01T05:00:00.000Z');
     expect(startIso(2026, 1, 1, 'Not/AZone')).toBe('2026-01-01T05:00:00.000Z');
+  });
+});
+
+// The three formatters below print a time for a reader outside the app (an email). Every instant
+// is given in UTC and every expected string is written out in full, so a result that came from the
+// machine's own zone or locale instead of the zone passed in cannot pass.
+describe('formatZonedDateTime', () => {
+  const at = (iso: string, zone: string | null): string => formatZonedDateTime(new Date(iso), zone);
+
+  it('prints winter time in Toronto as EST', () => {
+    expect(at('2027-01-15T17:30:00.000Z', 'America/Toronto')).toBe('Fri, Jan 15, 2027, 12:30 PM EST');
+  });
+
+  it('prints summer time in Toronto as EDT', () => {
+    expect(at('2027-07-15T17:30:00.000Z', 'America/Toronto')).toBe('Thu, Jul 15, 2027, 1:30 PM EDT');
+  });
+
+  it('prints the local calendar date when it differs from the UTC date', () => {
+    // Midnight UTC on 10 March is the evening of 9 March in Toronto.
+    expect(at('2027-03-10T00:00:00.000Z', 'America/Toronto')).toBe('Tue, Mar 9, 2027, 7:00 PM EST');
+    // And the other way round in a zone ahead of UTC.
+    expect(at('2027-03-09T23:30:00.000Z', 'Europe/Paris')).toBe('Wed, Mar 10, 2027, 12:30 AM GMT+1');
+  });
+
+  it('changes the zone name on the day the clocks change', () => {
+    // Toronto moves forward at 02:00 on 14 March 2027: 06:59 UTC is 1:59 AM EST, 07:00 UTC is 3:00 AM EDT.
+    expect(at('2027-03-14T06:59:00.000Z', 'America/Toronto')).toBe('Sun, Mar 14, 2027, 1:59 AM EST');
+    expect(at('2027-03-14T07:00:00.000Z', 'America/Toronto')).toBe('Sun, Mar 14, 2027, 3:00 AM EDT');
+  });
+
+  it('writes midnight and noon the way a 12-hour clock does', () => {
+    expect(at('2027-01-15T05:00:00.000Z', 'America/Toronto')).toBe('Fri, Jan 15, 2027, 12:00 AM EST');
+    expect(at('2027-01-15T17:00:00.000Z', 'America/Toronto')).toBe('Fri, Jan 15, 2027, 12:00 PM EST');
+  });
+
+  it('names other Canadian zones by their abbreviation', () => {
+    expect(at('2027-01-15T17:30:00.000Z', 'America/Halifax')).toBe('Fri, Jan 15, 2027, 1:30 PM AST');
+    expect(at('2027-01-15T17:30:00.000Z', 'America/St_Johns')).toBe('Fri, Jan 15, 2027, 2:00 PM NST');
+    expect(at('2027-01-15T17:30:00.000Z', 'America/Edmonton')).toBe('Fri, Jan 15, 2027, 10:30 AM MST');
+  });
+
+  it('falls back to the default zone, America/Toronto, when the zone is missing or not a real zone', () => {
+    expect(at('2027-01-15T17:30:00.000Z', null)).toBe('Fri, Jan 15, 2027, 12:30 PM EST');
+    expect(at('2027-01-15T17:30:00.000Z', 'Not/AZone')).toBe('Fri, Jan 15, 2027, 12:30 PM EST');
+  });
+});
+
+describe('formatZonedDateTimeRange', () => {
+  const range = (startIso: string, endIso: string, zone: string): string =>
+    formatZonedDateTimeRange(new Date(startIso), new Date(endIso), zone);
+
+  it('writes the date and the zone once when both ends are on the same local day', () => {
+    expect(range('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z', 'America/Toronto')).toBe(
+      'Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST',
+    );
+  });
+
+  it('counts "the same day" on the local calendar, not the UTC one', () => {
+    // 23:00 UTC on the 15th to 01:30 UTC on the 16th: two UTC dates, one Toronto evening.
+    expect(range('2027-07-15T23:00:00.000Z', '2027-07-16T01:30:00.000Z', 'America/Toronto')).toBe(
+      'Thu, Jul 15, 2027, 7:00 PM to 9:30 PM EDT',
+    );
+  });
+
+  it('writes both dates when the end is on a later local day', () => {
+    expect(range('2027-01-16T03:00:00.000Z', '2027-01-16T06:00:00.000Z', 'America/Toronto')).toBe(
+      'Fri, Jan 15, 2027, 10:00 PM EST to Sat, Jan 16, 2027, 1:00 AM EST',
+    );
+  });
+
+  it('writes both zone names when the clocks change between the two ends', () => {
+    expect(range('2027-03-14T06:00:00.000Z', '2027-03-14T08:00:00.000Z', 'America/Toronto')).toBe(
+      'Sun, Mar 14, 2027, 1:00 AM EST to Sun, Mar 14, 2027, 4:00 AM EDT',
+    );
+  });
+});
+
+describe('formatZonedDate', () => {
+  it('prints the calendar date in the zone given, with no time and no zone name', () => {
+    const midnightUtc = new Date('2027-01-15T00:00:00.000Z');
+    expect(formatZonedDate(midnightUtc, 'UTC')).toBe('Fri, Jan 15, 2027');
+    expect(formatZonedDate(midnightUtc, 'America/Toronto')).toBe('Thu, Jan 14, 2027');
   });
 });

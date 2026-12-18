@@ -4,6 +4,7 @@ import { env } from '../../../../env';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
 import { html, joinHtml, trustedHtml } from '../../html-escape';
+import { formatZonedDate, formatZonedDateTimeRange, loadTenantTimeZone } from '../../local-time';
 import { NotificationsRepo } from '../../../modules/notifications/repositories/notifications.repo';
 import { notificationEnabled } from '../../profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../mail/transactional-mail.service';
@@ -25,6 +26,32 @@ const CHECK_DUE_TASKS_PAGE_SIZE = 500;
 const MAIL_JOB_MAX_ATTEMPTS = 5;
 /** The most restricted audience, so a message that forgot to classify itself is gated, not relayed. */
 const DEFAULT_MAIL_AUDIENCE = 'contact';
+
+/**
+ * A task's due date is a calendar date, not a moment. The date picker saves "2027-01-15", which is
+ * stored as midnight UTC on that date (the importer stores noon UTC), so the date is read back in
+ * UTC: that is the day the person picked. Reading it in the workspace's zone would print the day
+ * before for every workspace west of UTC.
+ */
+const TASK_DUE_DATE_ZONE = 'UTC';
+
+/**
+ * When an event runs, as printed in an email: the start and end on the workspace's own wall clock
+ * with the zone named, for example "Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST".
+ *
+ * The server's clock is UTC and an email has no browser to convert a time, so a time printed
+ * without a zone was read by the recipient as their own local time: 4 or 5 hours wrong in
+ * Toronto, and on the wrong day for an evening event. The zone is the workspace's
+ * `organization.timezone` setting, because an event has no zone of its own.
+ */
+async function eventTimeText(
+  db: Kysely<Models>,
+  tenantId: string,
+  event: { start_time: Date; end_time: Date },
+): Promise<string> {
+  const zone = await loadTenantTimeZone(db, tenantId);
+  return formatZonedDateTimeRange(new Date(event.start_time), new Date(event.end_time), zone);
+}
 
 /**
  * Send one message, dropping it if the anti-abuse gate refuses it.
@@ -144,8 +171,7 @@ export async function handleSendFormNotifications(
     return;
   }
 
-  const startFormatted = new Date(event.start_time).toLocaleString();
-  const endFormatted = new Date(event.end_time).toLocaleString();
+  const when = await eventTimeText(db, payload.tenantId, event);
 
   // Both messages are queued as independent jobs so neither can suppress or duplicate the
   // other — see fanOutMessages.
@@ -166,12 +192,12 @@ export async function handleSendFormNotifications(
     messages.push({
       to: payload.email,
       subject: `You're signed up to volunteer: ${event.name}`,
-      text: `Hi ${payload.firstName || 'there'},\n\nThank you for signing up to volunteer for "${event.name}"!\n\nDetails:\nDate & time: ${startFormatted} - ${endFormatted}\nLocation: ${event.location_address || 'TBD'}\n\nEvent coordinator:\n${coordinatorDetails || 'N/A'}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${payload.firstName || 'there'},\n\nThank you for signing up to volunteer for "${event.name}"!\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}\n\nEvent coordinator:\n${coordinatorDetails || 'N/A'}\n\nWe look forward to seeing you there!`,
       html: html`<h2>You're signed up to volunteer</h2>
         <p>Hi ${payload.firstName || 'there'},</p>
         <p>Thank you for signing up to volunteer for <strong>"${event.name}"</strong>!</p>
         <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${startFormatted} - ${endFormatted}</p>
+          <p><strong>Date &amp; time:</strong> ${when}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
           <p>
             <strong>Event coordinator:</strong><br />${
@@ -276,8 +302,7 @@ export async function handleSendShiftReminder(
     return;
   }
 
-  const startFormatted = new Date(event.start_time).toLocaleString();
-  const endFormatted = new Date(event.end_time).toLocaleString();
+  const when = await eventTimeText(db, shift.tenant_id, event);
 
   const mapsUrl = event.location_address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
@@ -286,13 +311,13 @@ export async function handleSendShiftReminder(
   const mapsLinkText = mapsUrl ? `\nDirections & Maps: View on Google Maps (${mapsUrl})` : '';
 
   const subject = `Volunteer shift reminder: ${event.name}`;
-  const text = `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you have an upcoming volunteer shift for "${event.name}".\n\nDetails:\nDate & time: ${startFormatted} - ${endFormatted}\nLocation: ${event.location_address || 'TBD'}${mapsLinkText}\n\nThank you for volunteering, and we look forward to seeing you there!`;
+  const text = `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you have an upcoming volunteer shift for "${event.name}".\n\nDetails:\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsLinkText}\n\nThank you for volunteering, and we look forward to seeing you there!`;
 
   const body = html`<h2>Volunteer shift reminder</h2>
     <p>Hi ${person.first_name || 'there'},</p>
     <p>This is a reminder that you have an upcoming volunteer shift for <strong>"${event.name}"</strong>.</p>
     <div class="panel">
-      <p><strong>Date &amp; time:</strong> ${startFormatted} - ${endFormatted}</p>
+      <p><strong>Date &amp; time:</strong> ${when}</p>
       <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
       ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
     </div>
@@ -433,8 +458,7 @@ export async function handleSendEventRegistrationConfirmation(
     return;
   }
 
-  const startFormatted = new Date(event.start_time).toLocaleString();
-  const endFormatted = new Date(event.end_time).toLocaleString();
+  const when = await eventTimeText(db, registration.tenant_id, event);
   const coordLine = [
     event.contact_email ? `Email: ${event.contact_email}` : '',
     event.contact_phone ? `Phone: ${event.contact_phone}` : '',
@@ -453,12 +477,12 @@ export async function handleSendEventRegistrationConfirmation(
     {
       to: person.email,
       subject: `Registration confirmed: ${event.name}`,
-      text: `Hi ${person.first_name || 'there'},\n\nYou're registered for "${event.name}"!\n\nDate & time: ${startFormatted} - ${endFormatted}\nLocation: ${event.location_address || 'TBD'}${coordLine ? `\n\nContact:\n${coordLine}` : ''}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${person.first_name || 'there'},\n\nYou're registered for "${event.name}"!\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${coordLine ? `\n\nContact:\n${coordLine}` : ''}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Registration confirmed</h2>
         <p>Hi ${person.first_name || 'there'},</p>
         <p>You're registered for <strong>"${event.name}"</strong>!</p>
         <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${startFormatted} - ${endFormatted}</p>
+          <p><strong>Date &amp; time:</strong> ${when}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
           ${String(coordHtml) ? html`<p><strong>Contact:</strong><br />${coordHtml}</p>` : ''}
         </div>
@@ -520,8 +544,7 @@ export async function handleSendEventReminder(
     return;
   }
 
-  const startFormatted = new Date(event.start_time).toLocaleString();
-  const endFormatted = new Date(event.end_time).toLocaleString();
+  const when = await eventTimeText(db, registration.tenant_id, event);
   const mapsUrl = event.location_address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location_address)}`
     : null;
@@ -530,12 +553,12 @@ export async function handleSendEventReminder(
     {
       to: person.email,
       subject: `Reminder: ${event.name} is tomorrow`,
-      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}" tomorrow.\n\nDate & time: ${startFormatted} - ${endFormatted}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
+      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}" tomorrow.\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Event reminder</h2>
         <p>Hi ${person.first_name || 'there'},</p>
         <p>This is a reminder that you're registered for <strong>"${event.name}"</strong> tomorrow.</p>
         <div class="panel">
-          <p><strong>Date &amp; time:</strong> ${startFormatted} - ${endFormatted}</p>
+          <p><strong>Date &amp; time:</strong> ${when}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>
           ${mapsUrl ? html`<p><a href="${mapsUrl}" target="_blank">Open in Google Maps</a></p>` : ''}
         </div>
@@ -699,7 +722,7 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
         let htmlContent = `<h2>Tasks due today</h2><p>Hi ${firstName || 'there'},</p><p>Here are your active tasks needing attention today:</p><div class="panel"><ul>`;
 
         for (const t of tasks) {
-          const dueDateStr = t.due_at ? new Date(t.due_at).toLocaleDateString() : 'No due date';
+          const dueDateStr = t.due_at ? formatZonedDate(new Date(t.due_at), TASK_DUE_DATE_ZONE) : 'No due date';
           textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${env.appUrl}/tasks/${t.task_id}\n\n`;
           htmlContent += `<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${env.appUrl}/tasks/${t.task_id}">View task</a></li>`;
         }

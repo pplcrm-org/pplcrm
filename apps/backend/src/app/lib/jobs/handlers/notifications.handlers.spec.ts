@@ -1,9 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { TransactionalEmailService, type SendMailOptions } from '../../mail/transactional-mail.service';
 import { TransactionalSendBlockedError } from '../../mail/transactional-send-guard';
 import { useTestTransaction } from '../../test-utils/db-test-isolation';
-import { handleSendTransactionalEmail, handleSendWebformNotifications } from './notifications.handlers';
+import { NotificationsRepo } from '../../../modules/notifications/repositories/notifications.repo';
+import {
+  checkDueTasks,
+  handleSendEventRegistrationConfirmation,
+  handleSendEventReminder,
+  handleSendFormNotifications,
+  handleSendShiftReminder,
+  handleSendTransactionalEmail,
+  handleSendWebformNotifications,
+} from './notifications.handlers';
 
 const rand = () => String(Math.floor(Math.random() * 100000000) + 1000000);
 
@@ -253,5 +262,334 @@ describe('handleSendTransactionalEmail', () => {
     vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockRejectedValue(new Error('Postmark 503'));
 
     await expect(handleSendTransactionalEmail(message)).rejects.toThrow('Postmark 503');
+  });
+});
+
+/**
+ * GEO-5 (REVIEW9.md / REVIEW10.md): the four event emails printed the start and end with
+ * `toLocaleString()` on a server whose clock is UTC, and named no zone. A 7 pm Toronto event read
+ * "12:00:00 AM" on the next day.
+ *
+ * Every instant below is given in UTC and every expected string is written out in full, with the
+ * zone name, so none of these assertions can pass by reading the machine's own time zone.
+ */
+describe('event times printed in emails', () => {
+  const ctx = useTestTransaction();
+  let tenantId: string;
+  let ownerId: string;
+  let campaignId: string;
+  let personId: string;
+  let sendMail: MockInstance<TransactionalEmailService['sendMail']>;
+
+  interface Rendered {
+    subject: string;
+    text: string;
+    html: string;
+  }
+
+  /** The one message a handler passed to the mail service. */
+  const sentMail = (): Rendered => {
+    expect(sendMail.mock.calls).toHaveLength(1);
+    const options = sendMail.mock.calls[0]?.[0];
+    return { subject: options?.subject ?? '', text: options?.text ?? '', html: String(options?.html ?? '') };
+  };
+
+  const addVolunteerEvent = async (start: string, end: string): Promise<string> => {
+    const row = await ctx.trx
+      .insertInto('volunteer_events')
+      .values({
+        tenant_id: tenantId,
+        name: 'Phone bank',
+        slug: `phone-bank-${rand()}`,
+        start_time: new Date(start),
+        end_time: new Date(end),
+        location_address: '100 Queen St W, Toronto',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(row.id);
+  };
+
+  const addEventRegistration = async (start: string, end: string): Promise<string> => {
+    const event = await ctx.trx
+      .insertInto('events')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Town hall',
+        slug: `town-hall-${rand()}`,
+        start_time: new Date(start),
+        end_time: new Date(end),
+        location_address: '100 Queen St W, Toronto',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const registration = await ctx.trx
+      .insertInto('event_registrations')
+      .values({
+        tenant_id: tenantId,
+        event_id: event.id,
+        person_id: personId,
+        status: 'registered',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(registration.id);
+  };
+
+  /** Save the workspace's zone the way the settings page does: a JSON string in a jsonb column. */
+  const setWorkspaceTimeZone = async (zone: string): Promise<void> => {
+    await ctx.trx
+      .insertInto('settings')
+      .values({ tenant_id: tenantId, key: 'organization.timezone', value: JSON.stringify(zone) })
+      .execute();
+  };
+
+  const renderEventReminder = async (start: string, end: string): Promise<Rendered> => {
+    const registrationId = await addEventRegistration(start, end);
+    await handleSendEventReminder({ type: 'send-event-reminder', registrationId, tenantId }, ctx.trx);
+    return sentMail();
+  };
+
+  /** Each email that prints an event's time, rendered for an event running from `start` to `end`. */
+  const emails: Array<{ email: string; render: (start: string, end: string) => Promise<Rendered> }> = [
+    {
+      email: 'volunteer signup confirmation',
+      render: async (start, end) => {
+        const eventId = await addVolunteerEvent(start, end);
+        await handleSendFormNotifications(
+          { type: 'send-form-notifications', eventId, tenantId, email: 'pat@example.com', firstName: 'Pat' },
+          ctx.trx,
+        );
+        // This one is queued as its own job rather than sent inline.
+        const rows = await ctx.trx
+          .selectFrom('background_jobs')
+          .select(['payload'])
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        const queued = rows
+          .map((row) => (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload))
+          .filter((p) => p.type === 'send-transactional-email' && p.audience === 'contact');
+        expect(queued).toHaveLength(1);
+        return { subject: queued[0].subject, text: queued[0].text, html: queued[0].html };
+      },
+    },
+    {
+      email: 'volunteer shift reminder',
+      render: async (start, end) => {
+        const eventId = await addVolunteerEvent(start, end);
+        const shift = await ctx.trx
+          .insertInto('volunteer_shifts')
+          .values({
+            tenant_id: tenantId,
+            event_id: eventId,
+            person_id: personId,
+            status: 'signed_up',
+            createdby_id: ownerId,
+            updatedby_id: ownerId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await handleSendShiftReminder({ type: 'send-shift-reminder', shiftId: String(shift.id), tenantId }, ctx.trx);
+        return sentMail();
+      },
+    },
+    {
+      email: 'event registration confirmation',
+      render: async (start, end) => {
+        const registrationId = await addEventRegistration(start, end);
+        await handleSendEventRegistrationConfirmation(
+          { type: 'send-event-registration-confirmation', registrationId, tenantId },
+          ctx.trx,
+        );
+        return sentMail();
+      },
+    },
+    { email: 'event reminder', render: renderEventReminder },
+  ];
+
+  beforeEach(async () => {
+    tenantId = rand();
+    ownerId = rand();
+    campaignId = rand();
+
+    await ctx.trx.insertInto('tenants').values({ id: tenantId, name: 'Event Tenant' }).execute();
+    await ctx.trx
+      .insertInto('authusers')
+      .values({
+        id: ownerId,
+        tenant_id: tenantId,
+        email: `owner-${ownerId}@example.com`,
+        password: 'password',
+        first_name: 'Ownie',
+        last_name: 'Owner',
+        role: 'owner',
+        verified: true,
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .execute();
+    await ctx.trx
+      .insertInto('campaigns')
+      .values({
+        id: campaignId,
+        tenant_id: tenantId,
+        admin_id: ownerId,
+        name: 'Office',
+        kind: 'office',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .execute();
+    const household = await ctx.trx
+      .insertInto('households')
+      .values({ tenant_id: tenantId, campaign_id: campaignId, createdby_id: ownerId, updatedby_id: ownerId })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const person = await ctx.trx
+      .insertInto('persons')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        household_id: household.id,
+        first_name: 'Pat',
+        last_name: 'Public',
+        email: 'pat@example.com',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    personId = String(person.id);
+
+    sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // No zone is saved for these workspaces, so the product's default zone, America/Toronto, applies.
+  describe.each([
+    {
+      season: 'in winter, at midnight UTC, which is the evening before in Toronto',
+      start: '2027-03-10T00:00:00.000Z',
+      end: '2027-03-10T02:00:00.000Z',
+      expected: 'Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST',
+    },
+    {
+      season: 'in summer, late on the UTC day, ending after midnight UTC',
+      start: '2027-07-15T23:00:00.000Z',
+      end: '2027-07-16T01:30:00.000Z',
+      expected: 'Thu, Jul 15, 2027, 7:00 PM to 9:30 PM EDT',
+    },
+    {
+      season: 'in winter, ending after midnight Toronto time',
+      start: '2027-01-16T03:00:00.000Z',
+      end: '2027-01-16T06:00:00.000Z',
+      expected: 'Fri, Jan 15, 2027, 10:00 PM EST to Sat, Jan 16, 2027, 1:00 AM EST',
+    },
+  ])('for an event $season', ({ start, end, expected }) => {
+    it.each(emails)('the $email prints Toronto time and names the zone', async ({ render }) => {
+      const mail = await render(start, end);
+
+      expect(mail.text).toContain(`Date & time: ${expected}\n`);
+      expect(mail.html).toContain(`<strong>Date &amp; time:</strong> ${expected}</p>`);
+    });
+  });
+
+  it.each(emails)("the $email uses the workspace's own zone when one is saved", async ({ render }) => {
+    await setWorkspaceTimeZone('America/Halifax');
+
+    const mail = await render('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+
+    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST\n');
+    expect(mail.html).toContain('<strong>Date &amp; time:</strong> Tue, Mar 9, 2027, 8:00 PM to 10:00 PM AST</p>');
+  });
+
+  it("does not read another workspace's zone", async () => {
+    const otherTenantId = rand();
+    await ctx.trx.insertInto('tenants').values({ id: otherTenantId, name: 'Other Tenant' }).execute();
+    await ctx.trx
+      .insertInto('settings')
+      .values({ tenant_id: otherTenantId, key: 'organization.timezone', value: JSON.stringify('America/Halifax') })
+      .execute();
+
+    const mail = await renderEventReminder('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+
+    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
+  });
+
+  it('falls back to Toronto time when the saved zone is not a real zone', async () => {
+    await setWorkspaceTimeZone('Mars/Olympus_Mons');
+
+    const mail = await renderEventReminder('2027-03-10T00:00:00.000Z', '2027-03-10T02:00:00.000Z');
+
+    expect(mail.text).toContain('Date & time: Tue, Mar 9, 2027, 7:00 PM to 9:00 PM EST\n');
+  });
+
+  /**
+   * N-21 (REVIEW10.md): the daily "tasks due" email printed each due date with
+   * `toLocaleDateString()`, so both the day and the day/month order came from the server's own
+   * zone and locale ("3/10/2026").
+   *
+   * A due date is a calendar date. The date picker saves "2026-03-10" and it is stored as midnight
+   * UTC on that date, so the email must print 10 March whatever zone the workspace or the server
+   * is in. Printing it in Toronto time would say 9 March.
+   */
+  describe('the tasks-due email', () => {
+    const dueTaskMail = async (dueAt: Date): Promise<Rendered> => {
+      await ctx.trx
+        .insertInto('tasks')
+        .values({
+          tenant_id: tenantId,
+          name: 'Call the venue',
+          status: 'todo',
+          assigned_to: ownerId,
+          due_at: dueAt,
+          createdby_id: ownerId,
+          updatedby_id: ownerId,
+        })
+        .execute();
+      // The bell half writes through its own connection, which cannot see this test's uncommitted
+      // user; it is not what this test is about.
+      vi.spyOn(NotificationsRepo.prototype, 'pushNotification').mockResolvedValue(undefined as never);
+
+      await checkDueTasks(ctx.trx);
+
+      // The scan covers every workspace in the shared test database, so pick out this one's mail.
+      const mine = sendMail.mock.calls
+        .map((call) => call[0])
+        .filter((options) => options.to === `owner-${ownerId}@example.com`);
+      expect(mine).toHaveLength(1);
+      return { subject: mine[0]?.subject ?? '', text: mine[0]?.text ?? '', html: String(mine[0]?.html ?? '') };
+    };
+
+    it('prints the day that was picked for a date-only due date, which is stored as midnight UTC', async () => {
+      const mail = await dueTaskMail(new Date('2026-03-10'));
+
+      expect(mail.text).toContain('- Call the venue (due: Tue, Mar 10, 2026)\n');
+      expect(mail.html).toContain('<strong>Call the venue</strong> (due: Tue, Mar 10, 2026):');
+    });
+
+    it('prints the same day for an imported due date, which is stored as noon UTC', async () => {
+      const mail = await dueTaskMail(new Date('2026-07-15T12:00:00.000Z'));
+
+      expect(mail.text).toContain('- Call the venue (due: Wed, Jul 15, 2026)\n');
+    });
+
+    it("does not move the day when the workspace's zone is west of UTC", async () => {
+      await setWorkspaceTimeZone('America/Vancouver');
+
+      const mail = await dueTaskMail(new Date('2026-03-10'));
+
+      expect(mail.text).toContain('- Call the venue (due: Tue, Mar 10, 2026)\n');
+    });
   });
 });
