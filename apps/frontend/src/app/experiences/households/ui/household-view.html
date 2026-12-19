@@ -96,11 +96,16 @@
           </div>
           }
         </div>
-        <!-- Geocoding status — binding chip (Located / Locating… / Address problem), never hidden -->
+        <!-- Geocoding status — binding chip (Located / Locating… / Waiting: daily limit / Address problem), never hidden -->
         <div class="mt-3 flex items-center justify-between text-xs">
           <span class="text-base-content/60">Geocoding status</span>
-          <pc-geocode-chip [status]="h.geocoding_status"></pc-geocode-chip>
+          <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
         </div>
+        @if (waitingForDailyLimit()) {
+        <p class="mt-2 text-xs text-base-content/60">
+          Today's address lookups are used up. This address is looked up automatically on a later day.
+        </p>
+        }
       </pc-card>
 
       <!-- Details card -->

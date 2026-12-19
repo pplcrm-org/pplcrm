@@ -102,13 +102,11 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Your workspace is created',
-            detail:
-              'Your organization, owner account and sample records are already set up.',
+            detail: 'Your organization, owner account and sample records are already set up.',
           },
           {
             title: 'Verify your email',
-            detail:
-              'Use the link in your verification email to confirm your address while you wait for approval.',
+            detail: 'Use the link in your verification email to confirm your address while you wait for approval.',
           },
           {
             title: 'We review the signup',

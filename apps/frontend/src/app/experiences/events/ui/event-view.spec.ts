@@ -109,6 +109,21 @@ describe('EventViewComponent', () => {
     expect(component['registrations']()).toHaveLength(1);
   });
 
+  it('shows the old status again when the server refuses the new one', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    mockEventsSvc.updateRegistration.mockRejectedValue(new Error('This event is at full capacity.'));
+    const select = document.createElement('select');
+    select.innerHTML = '<option value="registered"></option><option value="cancelled"></option>';
+    select.value = 'registered';
+
+    component['onStatusChange']({ id: 'r1', status: 'cancelled' }, { target: select } as unknown as Event);
+    await fixture.whenStable();
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('This event is at full capacity.');
+    await vi.waitFor(() => expect(select.value).toBe('cancelled'));
+  });
+
   it('should compute active and attended registration counts', async () => {
     await fixture.whenStable();
     fixture.detectChanges();

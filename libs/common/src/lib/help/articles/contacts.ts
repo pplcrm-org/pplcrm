@@ -17,10 +17,12 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           { title: 'Click the + button in the toolbar', detail: 'The new-person form opens.' },
           {
             title: 'Fill in what you know',
-            detail:
-              'If there’s a problem with an entry, a message appears below the field as you type.',
+            detail: 'If there’s a problem with an entry, a message appears below the field as you type.',
           },
-          { title: 'Save', detail: 'The new profile opens. You can now add tags, assign a household or create a follow-up task.' },
+          {
+            title: 'Save',
+            detail: 'The new profile opens. You can now add tags, assign a household or create a follow-up task.',
+          },
         ],
       },
       {
@@ -138,8 +140,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Open [Households](/households)',
-            detail:
-              'In [People](/people), select the **Households** tab. Each row lists a household and its members.',
+            detail: 'In [People](/people), select the **Households** tab. Each row lists a household and its members.',
           },
           { title: 'Click the + button', detail: 'Name the household and give it an address.' },
           { title: 'Add members', detail: 'Assign people from their profiles, or from the household page itself.' },
@@ -162,7 +163,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The household page shows a map card. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Address problem** (the address could not be found; open Edit and fix it), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Alongside it in the same row of cards sit the household’s details, a **Yard sign** card showing this home’s sign request in the campaign you are working in, and the door notes. Set it right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
+        text: 'The household page shows a map card. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Alongside it in the same row of cards sit the household’s details, a **Yard sign** card showing this home’s sign request in the campaign you are working in, and the door notes. Set it right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
       },
       { kind: 'h2', id: 'dedupe', text: 'Keep households clean' },
       {

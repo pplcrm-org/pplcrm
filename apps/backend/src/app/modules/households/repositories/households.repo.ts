@@ -205,7 +205,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     }
 
     // Enqueue geocoding for the newly-pending households, grouped by tenant so the plan gate and
-    // per-tenant daily budget apply per workspace (see lib/gis/geocode-queue.ts).
+    // the workspace's daily limit apply (see lib/gis/geocode-queue.ts).
     for (const [tenantId, ids] of pendingByTenant) {
       await enqueueGeocodeJobs(db, tenantId, ids);
     }

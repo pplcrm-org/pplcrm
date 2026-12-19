@@ -4,6 +4,7 @@
  * send a "Welcome to the <plan> plan" email and clear the limit-alert dedup flags. Only a real plan
  * change may do either.
  */
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../env', async (importOriginal) => {
@@ -110,6 +111,7 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
     await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
     await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
     await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
@@ -173,5 +175,32 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
     // The event replayed now sees the new plan as "previous": no second email.
     await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
     expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('an upgrade to Movement queues the addresses marked "Not geocoded", once', async () => {
+    await db
+      .insertInto('households')
+      .values({
+        tenant_id: tenantId,
+        street1: 'Main St',
+        geocoding_status: 'skipped',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    const lookups = (): Promise<unknown[]> =>
+      db
+        .selectFrom('background_jobs')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where(sql`payload->>'type'`, '=', 'geocode_household')
+        .execute();
+
+    await controller.processWebhookEvent(updatedEvent('price_test_grassroots', 5));
+    expect(await lookups()).toHaveLength(0);
+
+    await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
+    await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
+    expect(await lookups()).toHaveLength(1);
   });
 });

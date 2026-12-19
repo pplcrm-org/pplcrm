@@ -1412,7 +1412,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         .where('person_id', '=', input.source_id)
         .execute();
 
-      // volunteer_shifts — no DB unique, but one signup per person+event is the app invariant
+      // volunteer_shifts — unique (tenant_id, event_id, person_id)
       const targetShifts = await trx
         .selectFrom('volunteer_shifts')
         .select('event_id')

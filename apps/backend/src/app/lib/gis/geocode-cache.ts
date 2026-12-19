@@ -13,9 +13,9 @@ type Db = Kysely<Models> | Transaction<Models>;
  * THE ATTACK THIS STOPS. Import five thousand addresses. Delete every household. Import the same
  * file again. Repeat. Without a cache, each pass pays Google for five thousand geocoding requests
  * covering the same five thousand distinct addresses, and the loop can run indefinitely. The
- * existing per-tenant daily budget in `geocode-queue.ts` does not stop this — it only slows it
- * down, spreading the same spend over more days — and every request after the first is pure waste,
- * because the answer was already bought.
+ * daily limits in `geocode-limits.ts` do not stop this — they only slow it down, spreading the same
+ * spend over more days — and every request after the first is pure waste, because the answer was
+ * already bought.
  *
  * WHY THE CACHE MUST SURVIVE HOUSEHOLD DELETION. Surviving deletion IS the defence. There is
  * deliberately no foreign key from `geocode_cache` to `households` and no cascade: deleting the
@@ -127,11 +127,11 @@ export async function geocodeAddressCached(
   addressFp: string | null,
   addressStr: string,
 ): Promise<GeocodeResult | null> {
-  if (isMockOrTestGeocode()) return geocodeAddress(addressStr);
+  if (isMockOrTestGeocode()) return geocodeAddress(addressStr, tenantId);
 
   // No fingerprint means the address normalised to nothing, so there is no stable key to remember
   // it under. Fall through to a live lookup rather than inventing a key that could collide.
-  if (!addressFp) return geocodeAddress(addressStr);
+  if (!addressFp) return geocodeAddress(addressStr, tenantId);
 
   const cached = await lookupGeocodeCache(db, tenantId, addressFp);
   if (cached) {
@@ -139,7 +139,7 @@ export async function geocodeAddressCached(
     return cached.result;
   }
 
-  const result = await geocodeAddress(addressStr);
+  const result = await geocodeAddress(addressStr, tenantId);
 
   try {
     await rememberGeocode(db, tenantId, addressFp, result);

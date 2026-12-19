@@ -6,6 +6,7 @@ import { STALE_PING_MS, formatCrewDistance, formatWalkDistance } from '@common';
 import { PcMap } from '@uxcommon/components/map/map';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService } from '../services/canvassing-service';
 
 import type { CanvassLive, LiveCanvasser, LiveTurf, LiveWrappedShift, TurfDoor } from '../services/canvassing-service';
@@ -40,10 +41,6 @@ function agoLabel(iso: string | null, asOf: string): string {
   if (min < 60) return `${min} min ago`;
   const h = Math.floor(min / 60);
   return `${h} h ${min % 60} min ago`;
-}
-
-function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 /** One run of equal tape values, widths in % — the client draws runs, never ticks. */
@@ -88,6 +85,7 @@ function tapeRuns(tape: boolean[]): TapeRun[] {
 })
 export class CanvassLiveTab {
   private readonly service = inject(CanvassingService);
+  private readonly dates = inject(DateFormatService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -266,7 +264,7 @@ export class CanvassLiveTab {
   }
 
   protected timeOf(iso: string | null): string {
-    return iso ? timeLabel(iso) : '';
+    return this.dates.format(iso, 'h:mm a');
   }
 
   protected distanceOf(meters: number): string {

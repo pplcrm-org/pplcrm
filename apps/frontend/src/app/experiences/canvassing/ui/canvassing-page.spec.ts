@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { DeliveriesRequestsService } from '../../deliveries/services/deliveries-requests-service';
 import { CanvassingService, type Coverage, type FieldReport } from '../services/canvassing-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingPage } from './canvassing-page';
 
 /** The whole coverage picture, as the request that names no rectangle answers it. */
@@ -303,5 +304,17 @@ describe('CanvassingPage', () => {
       await openReport();
       expect(caption()).toContain('9,000 doors are in this view — too many to draw one by one');
     });
+  });
+
+  it('labels each day with the date the server sent', async () => {
+    await openReport();
+    const labels = (fixture.nativeElement as HTMLElement).querySelectorAll('.text-\\[10px\\]');
+    expect([...labels].map((el) => el.textContent?.trim())).toContain('8/1');
+  });
+
+  it('shows when a turf was last knocked on the clock of the workspace', () => {
+    // 1:30 AM UTC on 11 June is 9:30 PM the evening before in Toronto, the zone used when none is set.
+    const dates = TestBed.inject(DateFormatService);
+    expect(dates.format('2025-06-11T01:30:00Z', 'MMM d, h:mm a')).toBe('Jun 10, 9:30 PM');
   });
 });

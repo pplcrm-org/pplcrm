@@ -24,7 +24,7 @@ import {
   TURF_TRAVEL_MODES,
 } from '../../../../../../../libs/common/src';
 import { ListsService } from '../../lists/services/lists-service';
-import { CanvassingService, type CutPreview } from '../services/canvassing-service';
+import { CanvassingService, type CutPreview, type CutResult } from '../services/canvassing-service';
 
 interface UniverseOption {
   id: string;
@@ -79,7 +79,8 @@ export class CutTurfsDialog implements OnInit {
   private readonly listsSvc = inject(ListsService);
   private readonly alerts = inject(AlertService);
 
-  public readonly done = output<number>();
+  /** What was cut, or null when the dialog was closed without cutting. */
+  public readonly done = output<CutResult | null>();
 
   /**
    * Pre-chosen mode card: the wizard opens on step 2 with this mode already picked.
@@ -330,7 +331,7 @@ export class CutTurfsDialog implements OnInit {
         travel: this.travel(),
         ...(this.mode() === 'delivery' ? { delivery_purpose: this.deliveryPurpose() } : {}),
       });
-      this.done.emit(res.created);
+      this.done.emit(res);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to cut turfs.');
     } finally {
@@ -339,6 +340,6 @@ export class CutTurfsDialog implements OnInit {
   }
 
   protected cancel(): void {
-    this.done.emit(0);
+    this.done.emit(null);
   }
 }

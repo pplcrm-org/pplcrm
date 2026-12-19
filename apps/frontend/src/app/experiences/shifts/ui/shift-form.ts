@@ -373,7 +373,10 @@ export class ShiftFormComponent implements OnInit {
   protected onShiftStatusChange(shift: any, event: Event): void {
     const select = event.target as HTMLSelectElement | null;
     if (!select) return;
-    void this.updateShiftStatus(shift, select.value);
+    void this.updateShiftStatus(shift, select.value).then((saved) => {
+      // Refused, for example because the event is full: show the status the volunteer still has.
+      if (!saved) select.value = shift.status;
+    });
   }
 
   protected onShiftHoursInput(shift: any, event: Event): void {
@@ -593,7 +596,8 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
-  protected async updateShiftStatus(shift: any, status: any) {
+  /** True when the change was saved. */
+  protected async updateShiftStatus(shift: any, status: any): Promise<boolean> {
     try {
       await this.volunteerSvc.updateShift(shift.id, {
         status,
@@ -604,8 +608,10 @@ export class ShiftFormComponent implements OnInit {
       this.alerts.showSuccess('Shift status updated');
       this.markShiftClean(shift);
       await this.loadRoster();
+      return true;
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to update shift');
+      return false;
     }
   }
 }

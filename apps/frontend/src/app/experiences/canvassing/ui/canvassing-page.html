@@ -206,7 +206,7 @@
               }
             </td>
             <td class="whitespace-nowrap text-xs text-base-content/60">
-              {{ t.last_activity_at ? (t.last_activity_at | date: 'MMM d, h:mm a') : '—' }}
+              {{ t.last_activity_at ? (t.last_activity_at | pcDate: 'MMM d, h:mm a') : '—' }}
             </td>
             <td class="text-right">
               <pc-row-actions [label]="'Actions for ' + t.name">
@@ -467,7 +467,7 @@
             <div class="w-full rounded-t bg-base-300" [style.height.%]="barPct(d.no_answer, maxPerDay())"></div>
             <div class="w-full rounded-t bg-primary" [style.height.%]="barPct(d.conversations, maxPerDay())"></div>
           </div>
-          <div class="text-[10px] text-base-content/50">{{ d.day | date: 'M/d' }}</div>
+          <div class="text-[10px] text-base-content/50">{{ dayLabel(d.day) }}</div>
         </div>
         }
       </div>

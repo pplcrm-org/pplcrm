@@ -207,7 +207,10 @@
     @if (p.doors > 0) {
     <p>
       ~{{ p.doors.toLocaleString() }} doors →
-      <span class="font-medium">{{ p.turfCount }} turfs of ~{{ p.avgDoorsPerTurf }} doors each</span>
+      <span class="font-medium"
+        >{{ p.turfCount }} {{ p.turfCount === 1 ? 'turf' : 'turfs' }} of ~{{ p.avgDoorsPerTurf }} doors{{ p.turfCount
+        === 1 ? '' : ' each' }}</span
+      >
     </p>
     <!-- The boundary promise comes from THIS preview's own `bounded` flag, resolved by the server
          for this cut — never from "does the workspace hold any map", which proves nothing about
@@ -222,9 +225,20 @@
     @if (p.unplaced > 0) {
     <p class="mt-1 text-warning">
       {{ p.unplaced }} household{{ p.unplaced === 1 ? ' has' : 's have' }} no map position yet, so they cannot be put in
-      a turf. They join one automatically once their address is located.
+      a turf. Once their address is located, refresh a nearby turf or cut again to include them.
     </p>
-    } } @else if (mode() === 'delivery') {
+    } @if (p.already_in_turf > 0) {
+    <p class="mt-1 text-base-content/60">
+      {{ p.already_in_turf.toLocaleString() }} more door{{ p.already_in_turf === 1 ? ' is' : 's are' }} left out,
+      because {{ p.already_in_turf === 1 ? 'it is' : 'they are' }} already in a turf for this campaign and outing type.
+    </p>
+    } } @else if (p.already_in_turf > 0) {
+    <p class="text-base-content/60">
+      @if (p.already_in_turf === 1) { The only located door here is } @else { All {{ p.already_in_turf.toLocaleString()
+      }} located doors here are } already in a turf for this campaign and outing type, so there is nothing new to cut.
+      To cut them again, retire the turfs they are in first.
+    </p>
+    } @else if (mode() === 'delivery') {
     <p class="text-base-content/60">
       No approved requests with a located address are waiting, so there is nothing to cut. Approve some requests first —
       doors already out with another outing don't count.
@@ -248,7 +262,7 @@
     >
       @if (saving()) {
       <span class="loading loading-spinner loading-sm"></span>
-      } Cut {{ preview()?.turfCount ?? 0 }} turfs
+      } Cut {{ preview()?.turfCount ?? 0 }} {{ preview()?.turfCount === 1 ? 'turf' : 'turfs' }}
     </button>
   </div>
   }

@@ -290,6 +290,21 @@ describe('ShiftFormComponent', () => {
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Shift details saved');
     });
 
+    it('shows the old status again when the server refuses the new one', async () => {
+      mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
+      mockVolunteerSvc.updateShift.mockRejectedValue(new Error('This event is already at full capacity.'));
+      await createComponent('v-1');
+      await fixture.whenStable();
+      const select = document.createElement('select');
+      select.innerHTML = '<option value="signed_up"></option><option value="cancelled"></option>';
+
+      component['onShiftStatusChange']({ id: 's1', status: 'cancelled' }, { target: select } as unknown as Event);
+      await fixture.whenStable();
+
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('This event is already at full capacity.');
+      await vi.waitFor(() => expect(select.value).toBe('cancelled'));
+    });
+
     it('should save a typed zero hours as 0, not null', async () => {
       mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
       mockVolunteerSvc.updateShift.mockResolvedValue(true);

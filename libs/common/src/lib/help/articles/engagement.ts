@@ -122,7 +122,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
             title: 'Open [Forms](/forms), click **New form**, then **Create a fundraising form**',
             detail: 'Build the giving page: your appeal, your branding.',
           },
-          { title: 'Share the link', detail: 'Copy the page link into an email or social post, or use it to create a QR code.' },
+          {
+            title: 'Share the link',
+            detail: 'Copy the page link into an email or social post, or use it to create a QR code.',
+          },
           {
             title: 'Watch gifts arrive',
             detail: 'Donations made through the page appear on the donor’s record.',
@@ -286,6 +289,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
               'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page.',
           },
           {
+            title: 'Set a capacity if seats are limited',
+            detail:
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept.',
+          },
+          {
             title: 'Review turnout',
             detail: 'Registrations and attendance appear on the event, and on each person’s **Events** tab.',
           },
@@ -299,7 +307,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'shifts', text: 'Volunteer shifts' },
       {
         kind: 'p',
-        text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy.',
+        text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
       },
       {
         kind: 'callout',
@@ -511,7 +519,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Confirm',
             detail:
-              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Review the route for physical obstacles before assigning it.',
+              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Doors already in a turf for the same campaign and the same kind of outing are left out, and the preview says how many. To cut those doors again, retire the turf they are in first. Review the route for physical obstacles before assigning it.',
           },
         ],
       },
@@ -536,7 +544,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests, removes withdrawn requests and keeps completed stops.',
+          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests near the outing’s stops, removes withdrawn requests and keeps completed stops.',
           'Declining a request removes that stop from the volunteer’s list. Retiring the outing returns outstanding requests to the pool.',
           'On the phone, tap **Navigate**, **Delivered** or **Couldn’t deliver**. Staff can see the reason for a missed delivery. One tap records both items at a combined sign and flyer stop. Drivers can record results offline.',
         ],
@@ -597,7 +605,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
         kind: 'p',
-        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. Review the counts before and after the refresh. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded.',
+        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded. A message then shows how many doors were added, removed and left out.',
+      },
+      {
+        kind: 'p',
+        text: 'A refresh adds the nearest doors first and stops at one and a half times the number of doors the turf was cut for. A turf labelled unbounded takes doors no farther away than the ones it already has, or within 500 metres on foot and 5 kilometres by car if that’s farther. To put the doors left out into new turfs, cut turfs from the same list again.',
       },
       {
         kind: 'callout',
@@ -797,7 +809,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. The report uses synced visits. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
+        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',
@@ -881,7 +893,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls them in and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
+        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
       },
       {
         kind: 'p',

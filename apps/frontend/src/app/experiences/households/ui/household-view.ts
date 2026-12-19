@@ -13,7 +13,12 @@ import { PeopleInHousehold } from '../../persons/ui/people-in-household';
 import { UserService } from '../../../services/user.service';
 import type { Selectable } from 'kysely';
 import { HouseholdsService } from '../services/households-service';
-import { electoralAreaSuffix, readPrimaryElectoralArea, seatStatusLabelFor } from '../services/household-areas';
+import {
+  electoralAreaSuffix,
+  readPrimaryElectoralArea,
+  seatStatusLabelFor,
+  isWaitingForDailyLimit,
+} from '../services/household-areas';
 import { Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -69,6 +74,7 @@ export class HouseholdView {
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard();
   protected readonly household = signal<Selectable<Households> | null>(null);
+  protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
   protected readonly users = signal<IAuthUser[]>([]);
   private usersById = new Map<string, IAuthUser>();
 

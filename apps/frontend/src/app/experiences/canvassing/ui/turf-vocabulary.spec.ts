@@ -5,6 +5,9 @@ import {
   TURF_WALKED_LEGEND,
   TURF_WALKED_OVER_HALF_PCT,
   TURF_WALKED_VARIANT,
+  cutResultMessage,
+  poolRefreshResultMessage,
+  refreshResultMessage,
   turfWalkedBucket,
   turfWalkedPct,
 } from './turf-vocabulary';
@@ -65,5 +68,31 @@ describe('the shading legend', () => {
   it('gives each step its own colour, so two steps cannot be confused for one', () => {
     const colours = Object.values(TURF_WALKED_VARIANT);
     expect(new Set(colours).size).toBe(colours.length);
+  });
+});
+
+describe('what a cut and a refresh say afterwards', () => {
+  it('mentions the doors a cut left out, only when there are any', () => {
+    expect(cutResultMessage({ created: 1, already_in_turf: 0 })).toBe('Cut 1 turf.');
+    expect(cutResultMessage({ created: 3, already_in_turf: 1240 })).toBe(
+      'Cut 3 turfs. 1,240 doors were left out because they are already in a turf.',
+    );
+    expect(cutResultMessage({ created: 3, already_in_turf: 1 })).toContain('1 door was left out because it is');
+  });
+
+  it('does not call a turf a match for its list while matching doors are in no turf', () => {
+    const nothing = { added: 0, removed: 0, boundary_map_missing: false };
+    expect(refreshResultMessage('Ward 4', { ...nothing, left_out: 0 })).toContain('already matches');
+    for (const message of [
+      refreshResultMessage('Ward 4', { ...nothing, left_out: 30 }),
+      poolRefreshResultMessage({ ...nothing, left_out: 30 }),
+    ]) {
+      expect(message).not.toContain('already matches');
+      expect(message).toContain('30 more matching doors are in no turf');
+      expect(message).toContain('Cut turfs again to cover them.');
+    }
+    expect(refreshResultMessage('Ward 4', { ...nothing, added: 2, left_out: 1 })).toMatch(
+      /2 doors added\..*1 more matching door is in no turf/,
+    );
   });
 });

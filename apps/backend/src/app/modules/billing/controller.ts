@@ -15,6 +15,7 @@ import {
 } from '@common';
 import { env } from '../../../env';
 import { BadRequestError, ForbiddenError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
+import { queueSkippedHouseholds } from '../../lib/gis/geocode-queue';
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
@@ -788,6 +789,7 @@ export class BillingController {
     }
 
     await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+    await this.queueSkippedLookups(tenant.id);
     return { synced: true, plan: planName };
   }
 
@@ -1393,6 +1395,15 @@ export class BillingController {
     return { success: true };
   }
 
+  /** Never throws: a failure here must not undo or hide the plan change it follows. */
+  private async queueSkippedLookups(tenantId: string): Promise<void> {
+    try {
+      await queueSkippedHouseholds(tenantsRepo.db, tenantId);
+    } catch (err) {
+      logger.error({ err }, `Failed to queue address lookups after a plan change for tenant ${tenantId}`);
+    }
+  }
+
   /**
    * Runs the side effects of a subscription landing on `planName`: keep the inbox-purge schedule
    * in step, then (only when `notify` is true) reset the `billing.limit_alerts_sent` dedup flags
@@ -1429,6 +1440,8 @@ export class BillingController {
     } catch (err) {
       logger.error({ err }, `Failed to sync inbox purge schedule for tenant ${tenantId}`);
     }
+    // Same for addresses saved on a plan without geocoding: an upgrade to Movement looks them up.
+    await this.queueSkippedLookups(tenantId);
 
     if (!notify) return;
 

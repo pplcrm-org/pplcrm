@@ -3,19 +3,32 @@ import { sql } from 'kysely';
 
 import { effectivePlanKey, planAllowsGeocoding } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../env';
+import { logger } from '../../logger';
+import { OUTSIDE_SERVICE_MAX_ATTEMPTS } from '../jobs/job-errors';
+import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-timeout';
 import { isMockOrTestGeocode } from './geocode-address';
+import type { GeocodeLimitScope } from './geocode-errors';
+import type { GeocodeDailyLimits } from './geocode-limits';
+import { geocodeDailyLimits, isGeocodeLimitReached, nextGeocodeDayStart } from './geocode-limits';
 
 type Db = Kysely<Models> | Transaction<Models>;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_SECONDS = 24 * 60 * 60;
 
-/** Local midnight — the anchor for day-N run_at buckets when a big import is spread across days. */
-function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
+/**
+ * Seconds between waiting jobs when they are given a new start time. A little slower than the worker
+ * makes lookups, so jobs run in the order of their start times and other jobs get a turn in between.
+ * 50,000 jobs take about two hours.
+ */
+const SPACING_SECONDS = 0.15;
+
+/** Keeps the start times of one day's jobs inside that day, whatever their number. */
+const LATEST_START_SECONDS = 20 * 60 * 60;
+
+/** Only one worker at a time rearranges waiting jobs. */
+const REARRANGE_LOCK = 'geocode_rearrange';
+
+const IS_GEOCODE_JOB = sql<boolean>`payload->>'type' = 'geocode_household'`;
 
 function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
   return {
@@ -24,15 +37,74 @@ function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
     status: 'pending' as const,
     payload: JSON.stringify({ type: 'geocode_household', household_id: householdId, tenant_id: tenantId }),
     run_at: runAt,
-    max_attempts: 3,
+    max_attempts: OUTSIDE_SERVICE_MAX_ATTEMPTS,
   };
 }
 
+/** Whether a workspace may have paid lookups made for it now. */
+export type GeocodeStanding =
+  | 'allowed'
+  /** Its plan does not include geocoding. */
+  | 'plan'
+  /** It is suspended, paused or scheduled for deletion. */
+  | 'on_hold';
+
+export async function geocodeStanding(db: Db, tenantId: string): Promise<GeocodeStanding> {
+  const tenant = await db
+    .selectFrom('tenants')
+    .select(['subscription_plan', 'demo_mode_at', 'suspended_at', 'paused_at', 'deletion_scheduled_at'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+  if (!planAllowsGeocoding(effectivePlanKey(tenant?.subscription_plan, tenant?.demo_mode_at))) return 'plan';
+  if (tenant?.suspended_at || tenant?.paused_at || tenant?.deletion_scheduled_at) return 'on_hold';
+  return 'allowed';
+}
+
+/** Mark households "Not geocoded": the workspace's plan does not include paid lookups. */
+export async function markGeocodingSkipped(db: Db, tenantId: string, householdIds: string[]): Promise<void> {
+  await db
+    .updateTable('households')
+    .set({ geocoding_status: 'skipped', updated_at: new Date() })
+    .where('tenant_id', '=', tenantId)
+    .where('id', 'in', householdIds)
+    .where('geocoding_status', '=', 'pending')
+    .execute();
+}
+
 /**
- * Enqueue geocoding for a set of households belonging to one tenant, applying the plan gate and the
- * per-tenant daily budget. The single place both the bulk import (`HouseholdRepo.addMany`) and the
- * single-address edit (`households/controller.ts`) enqueue geocoding, so the cost rules live in one
- * spot.
+ * Look up the addresses marked "Not geocoded" once the workspace's plan includes paid lookups.
+ * Returns how many were queued. Safe to call after any plan change: it does nothing on a plan
+ * without geocoding, and a household that is already queued is not queued again.
+ *
+ * The jobs are due now. When a daily limit is used up, the first one refused moves the rest to later
+ * days (`moveGeocodeJobsToLaterDays`).
+ */
+export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<number> {
+  if ((await geocodeStanding(db, tenantId)) === 'plan') return 0;
+  const result = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+    sql`
+      WITH queued AS (
+        UPDATE households SET geocoding_status = 'pending', updated_at = now()
+        WHERE tenant_id = ${tenantId} AND geocoding_status = 'skipped'
+        RETURNING id
+      )
+      INSERT INTO background_jobs (tenant_id, queue, status, payload, run_at, max_attempts)
+      SELECT ${tenantId}::bigint, 'default', 'pending',
+        jsonb_build_object('type', 'geocode_household', 'household_id', id::text, 'tenant_id', ${tenantId}::text),
+        now(), ${OUTSIDE_SERVICE_MAX_ATTEMPTS}
+      FROM queued
+      ORDER BY id
+    `.execute(trx),
+  );
+  const queued = Number(result.numAffectedRows ?? 0n);
+  if (queued > 0) logger.info({ tenantId, queued }, 'Queued address lookups after a plan change');
+  return queued;
+}
+
+/**
+ * Enqueue geocoding for a set of households belonging to one tenant. The single place both the bulk
+ * import (`HouseholdRepo.addMany`) and the single-address edit (`households/controller.ts`) enqueue
+ * geocoding, so the cost rules live in one spot.
  *
  * Rules:
  *  - **Mock/test/no key** (`isMockOrTestGeocode`): geocoding is free (deterministic dev coords), so
@@ -41,63 +113,151 @@ function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
  *    exempt — the sample workspace is a handful of households and needs its pins). Lower tiers are
  *    never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
  *    and no job is enqueued.
- *  - **Allowed tenants**: run_at is spread across days at `GEOCODE_DAILY_BUDGET` per tenant per day,
- *    continuing after the tenant's existing pending geocode backlog — so a 200k-household import is
- *    metered out over days instead of geocoding the whole list (and its Google bill) in one night.
+ *  - **Allowed tenants**: the jobs may run now, or from the next day when a daily limit is already
+ *    used up. The limits themselves are enforced when a request is made (`geocode-limits.ts`).
  */
 export async function enqueueGeocodeJobs(
   db: Db,
   tenantId: string,
   householdIds: string[],
-  dailyBudget: number = env.geocodeDailyBudget,
+  limits: GeocodeDailyLimits = geocodeDailyLimits(),
 ): Promise<void> {
   const ids = householdIds.map(String).filter(Boolean);
   if (ids.length === 0) return;
 
-  if (isMockOrTestGeocode()) {
-    const now = new Date();
-    await db
-      .insertInto('background_jobs')
-      .values(ids.map((id) => geocodeJobRow(tenantId, id, now)))
-      .execute();
-    return;
+  const now = new Date();
+  let startAt = (_index: number): Date => now;
+
+  if (!isMockOrTestGeocode()) {
+    if ((await geocodeStanding(db, tenantId)) === 'plan') {
+      await markGeocodingSkipped(db, tenantId, ids);
+      return;
+    }
+    if (await isGeocodeLimitReached(db, tenantId, limits, now)) {
+      const waiting = await db
+        .selectFrom('background_jobs')
+        .select((eb) => eb.fn.countAll().as('cnt'))
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending')
+        .where(IS_GEOCODE_JOB)
+        .executeTakeFirst();
+      // Behind the workspace's own waiting jobs, so a workspace with few of them comes up early.
+      const ahead = Number(waiting?.cnt ?? 0);
+      const nextDay = nextGeocodeDayStart(now).getTime();
+      startAt = (index) => new Date(nextDay + Math.min((ahead + index) * SPACING_SECONDS, LATEST_START_SECONDS) * 1000);
+    }
   }
 
-  const tenant = await db
-    .selectFrom('tenants')
-    .select(['subscription_plan', 'demo_mode_at'])
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
+  await db
+    .insertInto('background_jobs')
+    .values(ids.map((id, index) => geocodeJobRow(tenantId, id, startAt(index))))
+    .execute();
+}
 
-  const allowed = planAllowsGeocoding(effectivePlanKey(tenant?.subscription_plan, tenant?.demo_mode_at));
-  if (!allowed) {
-    await db
-      .updateTable('households')
-      .set({ geocoding_status: 'skipped', updated_at: new Date() })
-      .where('tenant_id', '=', tenantId)
-      .where('id', 'in', ids)
-      .execute();
-    return;
-  }
+/** Run `work` unless another worker is rearranging jobs right now, in which case it covers this call. */
+async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<bigint | undefined>): Promise<void> {
+  const moved = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
+    const lock = await sql<{ locked: boolean }>`
+      SELECT pg_try_advisory_xact_lock(hashtext(${REARRANGE_LOCK})) AS locked
+    `.execute(trx);
+    return lock.rows[0]?.locked ? await work(trx) : undefined;
+  });
+  if (moved) logger.info({ moved: moved.toString() }, 'Moved waiting address lookups to a later time');
+}
 
-  // How many geocode jobs are already queued for this tenant — new work stacks after them so a
-  // second import continues filling future days rather than doubling up on the same day's budget.
-  const backlogRow = await db
-    .selectFrom('background_jobs')
-    .select((eb) => eb.fn.countAll().as('cnt'))
+/**
+ * A daily limit is used up: move the lookups that would still run today to later days.
+ *
+ * Without this each of them would be claimed, refused and put back one by one. The waiting jobs are
+ * put in turn order: the oldest job of every workspace, then the second oldest of every workspace,
+ * and so on. Days are filled from that order within both limits. So a workspace with a few addresses
+ * is served at the start of the next day however many addresses another workspace has waiting.
+ *
+ * When only one workspace's limit is used up, what other workspaces have due today stays where it is.
+ * Workspaces on hold get no place in the order; `handleGeocodeHousehold` postpones their jobs.
+ */
+export async function moveGeocodeJobsToLaterDays(
+  db: Db,
+  tenantId: string,
+  scope: GeocodeLimitScope,
+  nextDay: Date,
+  limits: GeocodeDailyLimits = geocodeDailyLimits(),
+): Promise<void> {
+  await rearrange(db, async (trx) => {
+    let due = trx
+      .selectFrom('background_jobs')
+      .select('id')
+      .where('status', '=', 'pending')
+      .where(IS_GEOCODE_JOB)
+      .where('run_at', '<', nextDay);
+    if (scope === 'workspace') due = due.where('tenant_id', '=', tenantId);
+    if (!(await due.limit(1).executeTakeFirst())) return undefined;
+
+    const movable = scope === 'workspace' ? sql`(j.tenant_id = ${tenantId} OR j.run_at >= ${nextDay})` : sql`true`;
+    const result = await sql`
+      WITH waiting AS (
+        SELECT j.id, j.run_at, row_number() OVER (PARTITION BY j.tenant_id ORDER BY j.id) AS tenant_turn
+        FROM background_jobs j
+        JOIN tenants t ON t.id = j.tenant_id
+        WHERE j.status = 'pending' AND j.payload->>'type' = 'geocode_household'
+          AND t.suspended_at IS NULL AND t.paused_at IS NULL AND t.deletion_scheduled_at IS NULL
+          AND ${movable}
+      ), in_turn AS (
+        SELECT id, run_at, tenant_turn, row_number() OVER (ORDER BY tenant_turn, id) AS turn FROM waiting
+      ), dated AS (
+        SELECT id, run_at, turn,
+          greatest((tenant_turn - 1) / ${limits.workspace}::bigint, (turn - 1) / ${limits.allWorkspaces}::bigint) AS day
+        FROM in_turn
+      ), planned AS (
+        SELECT id, run_at,
+          ${nextDay}::timestamptz + make_interval(secs => (day * ${DAY_SECONDS}::bigint)::double precision) AS day_start,
+          least((row_number() OVER (PARTITION BY day ORDER BY turn) - 1) * ${SPACING_SECONDS}::double precision,
+            ${LATEST_START_SECONDS}::double precision) AS seconds
+        FROM dated
+      )
+      UPDATE background_jobs b
+      SET run_at = p.day_start + make_interval(secs => p.seconds)
+      FROM planned p
+      WHERE b.id = p.id AND b.status = 'pending'
+        -- Jobs that already wait for the right day keep their time, so most rows are not rewritten.
+        AND (p.run_at < p.day_start OR p.run_at >= p.day_start + make_interval(secs => ${DAY_SECONDS}::double precision))
+    `.execute(trx);
+    return result.numAffectedRows;
+  });
+}
+
+/**
+ * Requests to Google are stopped until `until`: move every lookup due before then to after it, in the
+ * same turn order as {@link moveGeocodeJobsToLaterDays}.
+ */
+export async function moveGeocodeJobsPast(db: Db, until: Date): Promise<void> {
+  await rearrange(db, async (trx) => {
+    const result = await sql`
+      WITH waiting AS (
+        SELECT id, row_number() OVER (PARTITION BY tenant_id ORDER BY id) AS tenant_turn
+        FROM background_jobs
+        WHERE status = 'pending' AND payload->>'type' = 'geocode_household' AND run_at < ${until}
+      ), in_turn AS (
+        SELECT id, row_number() OVER (ORDER BY tenant_turn, id) AS turn FROM waiting
+      )
+      UPDATE background_jobs b
+      SET run_at = ${until}::timestamptz + make_interval(secs =>
+        least((i.turn - 1) * ${SPACING_SECONDS}::double precision, ${LATEST_START_SECONDS}::double precision))
+      FROM in_turn i
+      WHERE b.id = i.id AND b.status = 'pending'
+    `.execute(trx);
+    return result.numAffectedRows;
+  });
+}
+
+/** Postpone everything one workspace has waiting before `until`, while it is on hold. */
+export async function postponeWorkspaceGeocodeJobs(db: Db, tenantId: string, until: Date): Promise<void> {
+  await db
+    .updateTable('background_jobs')
+    .set({ run_at: until })
     .where('tenant_id', '=', tenantId)
     .where('status', '=', 'pending')
-    .where(sql<string>`payload->>'type'`, '=', 'geocode_household')
-    .executeTakeFirst();
-  const backlog = Number(backlogRow?.cnt ?? 0);
-
-  const budget = dailyBudget;
-  const dayStart = startOfToday().getTime();
-  const now = new Date();
-  const rows = ids.map((id, i) => {
-    const dayOffset = Math.floor((backlog + i) / budget);
-    const runAt = dayOffset === 0 ? now : new Date(dayStart + dayOffset * DAY_MS);
-    return geocodeJobRow(tenantId, id, runAt);
-  });
-  await db.insertInto('background_jobs').values(rows).execute();
+    .where(IS_GEOCODE_JOB)
+    .where('run_at', '<', until)
+    .execute();
 }

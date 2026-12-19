@@ -2,6 +2,15 @@ import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintStreet } from '../../address-normalize';
+import { isMockOrTestGeocode } from '../../gis/geocode-address';
+import { GeocodeLimitReachedError, GeocodePausedError, GeocodeTemporaryError } from '../../gis/geocode-errors';
+import {
+  geocodeStanding,
+  markGeocodingSkipped,
+  moveGeocodeJobsPast,
+  moveGeocodeJobsToLaterDays,
+  postponeWorkspaceGeocodeJobs,
+} from '../../gis/geocode-queue';
 import { geocodeAndMapHousehold } from '../../gis/geocoding';
 import { logger } from '../../../logger';
 import { ActivityController } from '../../../modules/activity/controller';
@@ -11,8 +20,9 @@ import { purgeUnreferencedFiles } from '../../file-references';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../statement-timeout';
 import { StorageService } from '../../storage.service';
 import { CRON_JOBS } from '../cron-registry';
+import { JobPostponedError, OutsideServiceError } from '../job-errors';
 import type { JobPayloadOf } from '../job-payloads';
-import { scheduleNextRun } from '../reschedule';
+import { DAY_MS, scheduleNextRun } from '../reschedule';
 
 export async function handleRefreshList(payload: JobPayloadOf<'refresh_list'>): Promise<void> {
   const listsController = new ListsController();
@@ -132,6 +142,7 @@ const NOTIFICATION_RETENTION_DAYS = 90;
  * this number, raise this with it. Internal, no published claim.
  */
 const COMPANION_OPS_RETENTION_DAYS = 60;
+const RATE_LIMIT_RETENTION_DAYS = 2;
 // Chunk size for the keyset-paginated address-fingerprint recompute below.
 const ADDRESS_FINGERPRINT_PAGE_SIZE = 1000;
 
@@ -505,6 +516,19 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
     return res.numAffectedRows ?? 0n;
   });
 
+  // Counts of finished periods. The longest period counted is a day, so after two days no reader is
+  // left. The limiter also removes them as it runs, but only while something calls it.
+  const prunedRateLimits = await deleteInBatches(db, async (trx) => {
+    const res = await sql`
+      DELETE FROM rate_limits
+      WHERE ctid IN (
+        SELECT ctid FROM rate_limits
+        WHERE window_start < now() - make_interval(days => ${RATE_LIMIT_RETENTION_DAYS})
+        LIMIT ${RETENTION_BATCH})
+    `.execute(trx);
+    return res.numAffectedRows ?? 0n;
+  });
+
   // Expired export files. Deleting the row alone would leave the CSV in blob storage forever, so
   // this one sweeps the blob too — see pruneExpiredExports.
   const prunedExports = await pruneExpiredExports(db);
@@ -528,6 +552,7 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
       prunedNotifications: prunedNotifications.toString(),
       prunedCompanionOps: prunedCompanionOps.toString(),
       prunedDonorPortalLinks: prunedDonorPortalLinks.toString(),
+      prunedRateLimits: prunedRateLimits.toString(),
       prunedExports: prunedExports.rows,
       exportBlobDeleteFailures: prunedExports.blobFailures,
       prunedImportSourceFiles: prunedImportSources.rows,
@@ -620,7 +645,36 @@ export async function handleGeocodeHousehold(
   payload: JobPayloadOf<'geocode_household'>,
   db: Kysely<Models>,
 ): Promise<void> {
-  await geocodeAndMapHousehold(payload.household_id, payload.tenant_id, db);
+  const { household_id: householdId, tenant_id: tenantId } = payload;
+
+  // The workspace may have changed plan or been closed since the job was queued, possibly days ago.
+  if (!isMockOrTestGeocode()) {
+    const standing = await geocodeStanding(db, tenantId);
+    if (standing === 'plan') {
+      await markGeocodingSkipped(db, tenantId, [householdId]);
+      return;
+    }
+    if (standing === 'on_hold') {
+      const until = new Date(Date.now() + DAY_MS);
+      await postponeWorkspaceGeocodeJobs(db, tenantId, until);
+      throw new JobPostponedError('The workspace is suspended, paused or scheduled for deletion', until);
+    }
+  }
+
+  try {
+    await geocodeAndMapHousehold(householdId, tenantId, db);
+  } catch (err) {
+    if (err instanceof GeocodeLimitReachedError) {
+      await moveGeocodeJobsToLaterDays(db, tenantId, err.scope, err.nextDay);
+      throw new JobPostponedError(err.message, err.nextDay);
+    }
+    if (err instanceof GeocodePausedError) {
+      await moveGeocodeJobsPast(db, err.until);
+      throw new JobPostponedError(err.message, err.until);
+    }
+    if (err instanceof GeocodeTemporaryError) throw new OutsideServiceError(err.message);
+    throw err;
+  }
 }
 
 /** One page of households, keyset-paginated by id, carrying only the columns the fingerprint

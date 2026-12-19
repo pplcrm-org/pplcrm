@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -27,6 +26,8 @@ import {
   type KnockResponse,
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type TurfDetail, type TurfDoor, type TurfLive } from '../services/canvassing-service';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import {
@@ -113,7 +114,7 @@ const MAX_PIN_LABEL = 99;
 @Component({
   selector: 'pc-turf-detail-page',
   imports: [
-    DatePipe,
+    PcDatePipe,
     Icon,
     PcMap,
     RouterLink,
@@ -134,6 +135,7 @@ export class TurfDetailPage {
   private readonly joinCodes = inject(JoinCodesService);
   private readonly alerts = inject(AlertService);
   private readonly breadcrumbs = inject(BreadcrumbsService);
+  private readonly dates = inject(DateFormatService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   private readonly orgMode = inject(OrgModeService);
@@ -327,7 +329,7 @@ export class TurfDetailPage {
   }
 
   protected liveTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return this.dates.format(iso, 'h:mm a');
   }
 
   protected liveDistance(meters: number): string {

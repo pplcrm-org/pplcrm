@@ -9,7 +9,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -39,12 +38,14 @@ import { DeliveriesRequestsService } from '../../deliveries/services/deliveries-
 import {
   CanvassingService,
   type Coverage,
+  type CutResult,
   type FieldReport,
   type FieldSummary,
   type InFieldToday,
   type TurfListItem,
 } from '../services/canvassing-service';
 import { AuthService } from '../../../auth/auth-service';
+import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import { CanvassLiveTab } from './live-tab';
 import { CompanionSettingsDialog } from './companion-settings-dialog';
@@ -57,6 +58,7 @@ import {
   TURF_STATUS_TONE,
   TURF_WALKED_LEGEND,
   TURF_WALKED_VARIANT,
+  cutResultMessage,
   turfUniverseLine,
   turfWalkedBucket,
   turfWalkedPct,
@@ -148,7 +150,7 @@ const RANGES: { key: ReportRange; label: string }[] = [
 @Component({
   selector: 'pc-canvassing-page',
   imports: [
-    DatePipe,
+    PcDatePipe,
     EmptyState,
     GridHeaderComponent,
     Icon,
@@ -631,10 +633,10 @@ export class CanvassingPage implements OnInit {
     this.cutOpen.set(true);
   }
 
-  protected onCutDone(created: number): void {
+  protected onCutDone(result: CutResult | null): void {
     this.cutOpen.set(false);
-    if (created > 0) {
-      this.alerts.showSuccess(`Cut ${created} ${created === 1 ? 'turf' : 'turfs'}.`);
+    if (result) {
+      this.alerts.showSuccess(cutResultMessage(result));
       void this.loadTurfs();
       // A delivery cut claims requests, so the Requests tab's grid and badge are stale.
       this.requestsTab()?.refresh();
@@ -748,6 +750,12 @@ export class CanvassingPage implements OnInit {
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to export report.');
     }
+  }
+
+  /** "2026-08-01" as "8/1". Read from the text, so the browser's zone cannot move it to another day. */
+  protected dayLabel(day: string): string {
+    const [, month, date] = day.split('-').map(Number);
+    return `${month}/${date}`;
   }
 
   protected hourLabel(h: number): string {

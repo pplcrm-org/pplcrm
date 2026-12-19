@@ -11,6 +11,7 @@ import { debounce } from '../../../../../../../libs/common/src';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { companionUrl, volunteerLinkDeliverySentence, type VolunteerLinkSent } from '../../../shared/public-pages';
 import { PersonsService } from '../../persons/services/persons-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type TurfCanvasser } from '../services/canvassing-service';
 
 interface PersonOption {
@@ -213,6 +214,7 @@ export class AssignTurfDialog implements OnInit {
 
   private readonly alerts = inject(AlertService);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly dates = inject(DateFormatService);
   private readonly personsSvc = inject(PersonsService);
   private readonly rosterGate = createLoadingGate();
   private readonly searchGate = createLoadingGate();
@@ -258,7 +260,7 @@ export class AssignTurfDialog implements OnInit {
 
   protected addedLabel(c: TurfCanvasser): string {
     if (!c.assigned_at) return 'recently';
-    return new Date(c.assigned_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return this.dates.format(c.assigned_at, 'MMM d');
   }
 
   protected addLabel(): string {

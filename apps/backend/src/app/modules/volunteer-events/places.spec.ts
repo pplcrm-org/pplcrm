@@ -1,0 +1,209 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { IAuthKeyPayload } from '@common';
+import { BaseRepository } from '../../lib/base.repo';
+import { VolunteerEventsController } from './controller';
+
+type Db = typeof BaseRepository.dbInstance;
+
+const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+// Far ahead, because sign-up closes when an event ends. Fixed, so no result depends on today.
+const START = '2099-06-10T18:00:00.000Z';
+const END = '2099-06-10T20:00:00.000Z';
+/** A day before the start, when the reminder is due. */
+const REMINDER_AT = '2099-06-09T18:00:00.000Z';
+
+describe('Places at a volunteer event', () => {
+  const controller = new VolunteerEventsController();
+  const db: Db = BaseRepository.dbInstance;
+  let tenant_id: string;
+  let auth: IAuthKeyPayload;
+  let by: { createdby_id: string; updatedby_id: string };
+  let household_id: string;
+  let visitor = 0;
+
+  beforeEach(async () => {
+    tenant_id = rand();
+    const user = rand();
+    household_id = rand();
+    const campaign_id = rand();
+    by = { createdby_id: user, updatedby_id: user };
+    auth = { tenant_id, user_id: user, name: 'T U', session_id: 'sess' };
+    await db.insertInto('tenants').values({ id: tenant_id, name: 'Places at a volunteer event' }).execute();
+    await db
+      .insertInto('authusers')
+      .values({
+        id: user,
+        tenant_id,
+        email: `seat-${user}@example.com`,
+        password: 'x',
+        first_name: 'T',
+        last_name: 'U',
+        verified: true,
+        ...by,
+      })
+      .execute();
+    await db
+      .insertInto('campaigns')
+      .values({ id: campaign_id, tenant_id, admin_id: user, name: 'C', ...by })
+      .execute();
+    await db
+      .insertInto('households')
+      .values({ id: household_id, tenant_id, campaign_id, ...by })
+      .execute();
+    await db
+      .updateTable('tenants')
+      .set({ admin_id: user, createdby_id: user, placeholder_household_id: household_id })
+      .where('id', '=', tenant_id)
+      .execute();
+  });
+
+  afterEach(async () => {
+    await db
+      .updateTable('tenants')
+      .set({ admin_id: null, createdby_id: null, placeholder_household_id: null })
+      .where('id', '=', tenant_id)
+      .execute();
+    const tables = [
+      'volunteer_shifts',
+      'volunteer_events',
+      'background_jobs',
+      'user_activity',
+      'map_peoples_tags',
+      'tags',
+      'persons',
+      'households',
+      'campaigns',
+      'authusers',
+    ] as const;
+    for (const table of tables) await db.deleteFrom(table).where('tenant_id', '=', tenant_id).execute();
+    await db.deleteFrom('tenants').where('id', '=', tenant_id).execute();
+  });
+
+  async function addPerson(email = `p-${rand()}@example.com`): Promise<string> {
+    const person = await db
+      .insertInto('persons')
+      .values({ id: rand(), tenant_id, household_id, first_name: 'P', email, ...by })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(person.id);
+  }
+
+  async function jobTypes(): Promise<{ type: string; run_at: string }[]> {
+    const jobs = await db
+      .selectFrom('background_jobs')
+      .select(['payload', 'run_at'])
+      .where('tenant_id', '=', tenant_id)
+      .where('status', '=', 'pending')
+      .orderBy('id')
+      .execute();
+    return jobs.map((j) => ({
+      type: String((j.payload as { type?: unknown }).type),
+      run_at: new Date(j.run_at).toISOString(),
+    }));
+  }
+  const reminders = async (): Promise<string[]> =>
+    (await jobTypes()).filter((j) => j.type === 'send-shift-reminder').map((j) => j.run_at);
+  const outcomes = async (attempts: Promise<unknown>[]): Promise<string[]> =>
+    (await Promise.allSettled(attempts)).map((r) =>
+      r.status === 'fulfilled' ? 'in' : r.reason instanceof Error ? r.reason.message : 'unknown',
+    );
+
+  const FULL = 'This event is already at full capacity.';
+
+  async function addEvent(capacity: number | null): Promise<{ id: string; slug: string }> {
+    const slug = `places-${rand()}`;
+    const event = await controller.addEvent(
+      { name: 'Canvass', slug, start_time: START, end_time: END, capacity },
+      auth,
+    );
+    return { id: String(event.id), slug };
+  }
+  const signup = (slug: string, email: string, notes = '') =>
+    controller.signupVolunteerPublic(tenant_id, slug, { email, notes }, `place-${tenant_id}-${visitor++}`);
+  const add = (event_id: string, person_id: string, extra: { hours_worked?: number } = {}) =>
+    controller.signupVolunteer({ event_id, person_id, ...extra }, auth);
+  const rows = (event_id: string) =>
+    db
+      .selectFrom('volunteer_shifts')
+      .selectAll()
+      .where('tenant_id', '=', tenant_id)
+      .where('event_id', '=', event_id)
+      .execute();
+
+  it('gives the last places to as many people as there are places, whichever way they come in', async () => {
+    const event = await addEvent(3);
+    const staffAdded = await Promise.all([addPerson(), addPerson(), addPerson(), addPerson()]);
+    const results = await outcomes([
+      ...staffAdded.map((person) => add(event.id, person)),
+      ...Array.from({ length: 4 }, () => signup(event.slug, `v-${rand()}@example.com`)),
+    ]);
+    expect(results.filter((r) => r === 'in')).toHaveLength(3);
+    expect(results.filter((r) => r === FULL)).toHaveLength(5);
+    expect(await rows(event.id)).toHaveLength(3);
+  });
+
+  it('signs one person up once when two requests arrive together', async () => {
+    const event = await addEvent(null);
+    const person = await addPerson();
+    const results = await outcomes([add(event.id, person), add(event.id, person)]);
+    expect(results.sort()).toEqual(['This person is already signed up for this event.', 'in']);
+    expect(await rows(event.id)).toHaveLength(1);
+  });
+
+  it('cannot hold two shifts for one person, whatever writes them', async () => {
+    const event = await addEvent(null);
+    const person_id = await addPerson();
+    const insert = () =>
+      db
+        .insertInto('volunteer_shifts')
+        .values({ tenant_id, event_id: event.id, person_id, ...by })
+        .execute();
+    await insert();
+    await expect(insert()).rejects.toThrow('uq_volunteer_shifts_person');
+  });
+
+  it('lets a volunteer who cancelled sign up again, and keeps what was there', async () => {
+    const event = await addEvent(1);
+    const email = `back-${rand()}@example.com`;
+    await signup(event.slug, email, 'Has a car');
+    const [first] = await rows(event.id);
+    if (!first) throw new Error('expected a shift');
+    await controller.updateShift(String(first.id), { status: 'cancelled' }, auth);
+    expect(await reminders()).toEqual([]);
+
+    await signup(event.slug, email, 'Evenings only');
+    const [again, ...rest] = await rows(event.id);
+    expect(rest).toEqual([]);
+    expect(again).toMatchObject({ id: first.id, status: 'signed_up', notes: 'Has a car\n\nEvenings only' });
+    expect(again?.created_at).toEqual(first.created_at);
+    expect(await reminders()).toEqual([REMINDER_AT]);
+    await expect(signup(event.slug, email)).rejects.toThrow('You are already signed up');
+
+    const logged = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', tenant_id)
+      .where('entity', '=', 'volunteer_shifts')
+      .execute();
+    expect(logged.map((l) => l.metadata)).toContainEqual(
+      expect.objectContaining({
+        signed_up_again: true,
+        previous: expect.objectContaining({ status: 'cancelled', notes: 'Has a car' }),
+      }),
+    );
+  });
+
+  it('refuses to bring a cancelled shift back when the event is full, and counts only held places', async () => {
+    const event = await addEvent(1);
+    const shift = await add(event.id, await addPerson());
+    await controller.updateShift(String(shift.id), { status: 'cancelled' }, auth);
+    const other = await add(event.id, await addPerson());
+    await expect(controller.updateShift(String(shift.id), { status: 'signed_up' }, auth)).rejects.toThrow(FULL);
+    // Editing a shift that already holds its place is never refused.
+    await controller.updateShift(String(other.id), { status: 'attended', hours_worked: 2 }, auth);
+
+    const { rows: list } = await controller.getAllEvents(auth);
+    expect(list.map((e) => Number(e['volunteers_count']))).toEqual([1]);
+  });
+});

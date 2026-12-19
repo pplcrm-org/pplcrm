@@ -409,7 +409,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
 
   /** Full field-report aggregation over a window, joined to teams via assignments. */
   public async getFieldReport(
-    input: { tenant_id: string; from: Date; to: Date },
+    input: { tenant_id: string; from: Date; to: Date; time_zone: string },
     trx?: Transaction<Models>,
   ): Promise<FieldReport> {
     const tenant_id = input.tenant_id;
@@ -434,21 +434,26 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       ])
       .executeTakeFirst();
 
+    // The date and hour on the workspace's own clock. Grouped and ordered by the output name below,
+    // because the zone is a bound value and the same expression written twice would carry two
+    // different placeholders, which Postgres does not treat as the same expression.
+    const knockedLocally = sql`(turf_knocks.knocked_at AT TIME ZONE ${input.time_zone})`;
+
     const perDayRows = await base
-      .groupBy(sql`DATE(knocked_at)`)
-      .orderBy(sql`DATE(knocked_at)`)
+      .groupBy(sql.ref('day'))
+      .orderBy(sql.ref('day'))
       .select(() => [
-        sql<string>`DATE(knocked_at)::text`.as('day'),
+        sql<string>`${knockedLocally}::date::text`.as('day'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION})`.as('no_answer'),
       ])
       .execute();
 
     const byHourRows = await base
-      .groupBy(sql`EXTRACT(HOUR FROM knocked_at)`)
-      .orderBy(sql`EXTRACT(HOUR FROM knocked_at)`)
+      .groupBy(sql.ref('hour'))
+      .orderBy(sql.ref('hour'))
       .select(() => [
-        sql<number>`EXTRACT(HOUR FROM knocked_at)::int`.as('hour'),
+        sql<number>`EXTRACT(HOUR FROM ${knockedLocally})::int`.as('hour'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<number>`COUNT(*)`.as('attempts'),
       ])

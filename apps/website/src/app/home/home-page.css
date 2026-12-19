@@ -14,10 +14,10 @@
   --audience-accent: #c8b2ff;
 }
 .audience-bar a {
-  color: color-mix(in srgb, var(--audience-accent) 60%, white);
+  color: #fff;
 }
 .audience-bar a:hover {
-  background: color-mix(in srgb, var(--audience-accent) 14%, transparent);
+  background: #2a5a85;
 }
 .audience-bar a[aria-current='page'],
 .btn-primary[data-audience] {

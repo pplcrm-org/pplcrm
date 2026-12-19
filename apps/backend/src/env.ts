@@ -145,10 +145,10 @@ export const envSchema = z.object({
   // claimers (each uses `SELECT … FOR UPDATE SKIP LOCKED`, so concurrent claiming is safe). Keep
   // this comfortably below the Postgres pool size. Default 4.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
-  // Max real Google Geocoding API calls per tenant per calendar day. A large voter-file import is
-  // spread across days at this rate instead of geocoding the whole list in one night (see
-  // lib/gis/geocode-queue.ts). Caps daily Google spend per tenant; only bites very large imports.
+  // Daily limits on paid Google Geocoding requests, for one workspace and for all workspaces
+  // together. A day is a UTC day. Lookups over a limit run on a later day (lib/gis/geocode-limits.ts).
   GEOCODE_DAILY_BUDGET: z.coerce.number().int().min(1).default(25000),
+  GEOCODE_DAILY_BUDGET_ALL_WORKSPACES: z.coerce.number().int().min(1).default(50000),
   // Max connections in the shared pg pool. The API server, the job worker (up to
   // WORKER_CONCURRENCY concurrent claimers), and the webhook worker draw from this pool;
   // the two LISTEN/NOTIFY listeners each hold a dedicated client OUTSIDE it, so real
@@ -316,6 +316,7 @@ export const env = {
   edgeProxySecret: parsedEnv.EDGE_PROXY_SECRET,
   workerConcurrency: parsedEnv.WORKER_CONCURRENCY,
   geocodeDailyBudget: parsedEnv.GEOCODE_DAILY_BUDGET,
+  geocodeDailyBudgetAllWorkspaces: parsedEnv.GEOCODE_DAILY_BUDGET_ALL_WORKSPACES,
   dbPoolMax: parsedEnv.DB_POOL_MAX,
   allowMockPayments: parsedEnv.ALLOW_MOCK_PAYMENTS,
   allowMockDomainVerification: parsedEnv.ALLOW_MOCK_DOMAIN_VERIFICATION,

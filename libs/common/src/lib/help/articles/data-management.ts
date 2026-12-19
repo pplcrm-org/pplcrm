@@ -293,6 +293,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       'not geocoded',
       'map pin',
       'daily budget',
+      'waiting',
     ],
     related: ['households', 'district-boundaries', 'import', 'importing-districts'],
     blocks: [
@@ -324,22 +325,23 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**You add or edit one household in the app** — looked up right away, normally within a minute. One address, one lookup.',
-          '**When you import a file**, the addresses are saved first and marked as waiting. The first batch of lookups starts as soon as the import finishes. Addresses over the daily limit stay in the queue for the following days.',
+          '**When you import a file**, the addresses are saved first and marked as waiting. The lookups start as soon as the import finishes. Addresses over the daily limit stay in the queue for the following days.',
           '**An address this workspace has looked up before** — free. The answer is remembered, including the answer “there is no such address”, so re-importing the same file, or importing one that overlaps something you loaded last month, costs nothing. It stays remembered even if you delete the household and add it back.',
         ],
       },
       {
         kind: 'p',
-        text: 'There is also a cap on how many **new** addresses one workspace can look up per day. It applies per workspace per day, not per import, so splitting a large file into several small ones does not get around it — and is not meant to. Going over it never fails anything: the remaining rows simply stay marked as waiting — their status chip reads **Locating…** — and carry on the next day. Nothing is dropped and no import is rejected.',
+        text: 'There are two daily limits on lookups: one for each workspace, and one for all workspaces on pplCRM together. They count lookups, not imports, so splitting a large file into several small ones makes no difference. A day runs from midnight to midnight UTC. When either limit is used up, the remaining addresses wait and are looked up automatically on a later day. Every workspace with waiting addresses gets its turn, so one very large import does not hold up everyone else. Nothing is dropped and no import is rejected.',
       },
       { kind: 'h2', id: 'chips', text: 'Household location status' },
       {
         kind: 'list',
         items: [
           '**Located** — coordinates are on file. The map pin is set, boundary areas are matched, and the household can be cut into a turf or routed for a delivery.',
-          '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses will not all be located on the first day.',
-          '**Address problem** — the address was looked up and could not be found. Open **Edit** and correct it; saving a corrected address queues a fresh lookup. The failed answer is remembered too, so leaving a bad address alone does not keep costing you anything.',
-          '**Not geocoded** — geocoding is a **Movement** feature and this workspace is on a lower plan. The address is saved and perfectly usable; it was simply never sent for a lookup. See [Settings and configuration](/help/settings) for what each plan includes.',
+          '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses may not all be located on the first day.',
+          '**Waiting: daily limit** — today’s lookups are used up, so this address is looked up automatically on a later day. The household page shows this. Other lists show **Locating…** for the same address.',
+          '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. Open **Edit**, correct it and save; that queues a fresh lookup. If the address is already right, change any other field, such as the notes, and save. An address that could not be found is remembered too, so leaving it alone does not keep costing you anything.',
+          '**Not geocoded** — geocoding is a **Movement** feature and this workspace is on a lower plan. The address is saved and perfectly usable; it was simply never sent for a lookup. Addresses still waiting when a workspace moves to a lower plan also change to this. When the workspace moves up to Movement, these addresses are looked up automatically, within the daily limits. See [Settings and configuration](/help/settings) for what each plan includes.',
         ],
       },
       {

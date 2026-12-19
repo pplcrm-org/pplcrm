@@ -1,7 +1,8 @@
 import type { RawBuilder, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
-import { ConflictError } from '../../../errors/app-errors';
+import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { appendNote } from '../../../lib/append-note';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
@@ -16,6 +17,17 @@ export const eventArchiveCondition = (past: boolean): RawBuilder<boolean> =>
   past
     ? sql<boolean>`volunteer_events.end_time < ${new Date()}`
     : sql<boolean>`volunteer_events.end_time >= ${new Date()}`;
+
+export type ShiftStatus = 'signed_up' | 'attended' | 'no_show' | 'cancelled';
+
+/** What a shift said before a volunteer who cancelled signed up again. */
+export interface PreviousShift {
+  status: ShiftStatus;
+  hours_worked: number | null;
+  notes: string | null;
+}
+
+const VOLUNTEER_EVENT_FULL_MESSAGE = 'This event is already at full capacity.';
 
 export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   constructor() {
@@ -82,6 +94,8 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
         eb
           .selectFrom('volunteer_shifts')
           .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
+          // A cancelled shift holds no place, so it is not counted here or anywhere else.
+          .where('volunteer_shifts.status', '!=', 'cancelled')
           .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
           .as('volunteers_count'),
       ])
@@ -139,47 +153,109 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .execute();
   }
 
+  /**
+   * Lock a volunteer event's row until `trx` ends, and read what signing up for it depends on. Every
+   * path that can take a place starts here, so two people going for the last one take turns. The lock
+   * also waits for an edit of the event's capacity.
+   */
+  public async lockEvent(trx: Transaction<Models>, input: { tenant_id: string; event_id: string }) {
+    const event = await trx
+      .selectFrom('volunteer_events')
+      .select(['id', 'capacity', 'send_reminder', 'start_time'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.event_id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    if (!event) throw new NotFoundError('Event not found.');
+    return { ...event, id: String(event.id) };
+  }
+
+  /** Refuse when every place is taken. Cancelled shifts hold none. Needs `lockEvent` first. */
+  public async assertPlaceFree(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; event_id: string; capacity: number | null },
+  ): Promise<void> {
+    if (input.capacity === null) return;
+    const row = await trx
+      .selectFrom('volunteer_shifts')
+      .select(({ fn }) => fn.count<number>('id').as('taken'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('status', '!=', 'cancelled')
+      .executeTakeFirst();
+    if (Number(row?.taken ?? 0) >= input.capacity) throw new BadRequestError(VOLUNTEER_EVENT_FULL_MESSAGE);
+  }
+
+  /**
+   * Sign one person up, or sign them up again if they cancelled. Needs `lockEvent` first.
+   *
+   * There is one shift per person and event (`uq_volunteer_shifts_person`), so signing up again brings
+   * the cancelled shift back: earlier notes are kept with the new ones added, the date they first
+   * signed up stays, and `previous` hands the caller what is being replaced so it can be logged.
+   */
   public async signupVolunteer(
     input: {
       tenant_id: string;
       event_id: string;
       person_id: string;
-      status?: 'signed_up' | 'attended' | 'no_show' | 'cancelled';
-      hours_worked?: number | null;
-      notes?: string | null;
+      capacity: number | null;
+      status: ShiftStatus;
+      hours_worked: number | null;
+      notes: string | null;
       user_id: string;
+      /** The refusal for someone who is already signed up, in words for whoever is asking. */
+      alreadySignedUp: () => Error;
     },
-    trx?: Transaction<Models>,
+    trx: Transaction<Models>,
   ) {
-    const db = trx || this.db;
-
-    // Check if shift already exists
-    const existing = await db
+    const existing = await trx
       .selectFrom('volunteer_shifts')
-      .select('id')
+      .select(['id', 'status', 'hours_worked', 'notes'])
       .where('tenant_id', '=', input.tenant_id)
       .where('event_id', '=', input.event_id)
       .where('person_id', '=', input.person_id)
       .executeTakeFirst();
+    // Checked before the places: someone who is already coming should hear that, not "full".
+    if (existing && existing.status !== 'cancelled') throw input.alreadySignedUp();
+    if (input.status !== 'cancelled') await this.assertPlaceFree(trx, input);
 
     if (existing) {
-      // A plain Error is redacted to "Something went wrong, please try again" in production.
-      // ConflictError is a recognised app error, so the real sentence reaches the organizer.
-      throw new ConflictError('This person is already signed up for this event.');
+      const shift = await trx
+        .updateTable('volunteer_shifts')
+        .set({
+          status: input.status,
+          hours_worked: input.hours_worked,
+          notes: appendNote(existing.notes, input.notes),
+          updatedby_id: input.user_id,
+          updated_at: sql`now()`,
+        })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', existing.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const previous: PreviousShift = {
+        status: existing.status,
+        hours_worked: existing.hours_worked == null ? null : Number(existing.hours_worked),
+        notes: existing.notes,
+      };
+      return { shift, previous };
     }
 
-    const row = {
-      tenant_id: input.tenant_id,
-      event_id: input.event_id,
-      person_id: input.person_id,
-      status: input.status ?? 'signed_up',
-      hours_worked: input.hours_worked ?? null,
-      notes: input.notes ?? null,
-      createdby_id: input.user_id,
-      updatedby_id: input.user_id,
-    };
-
-    return db.insertInto('volunteer_shifts').values(row).returningAll().executeTakeFirst();
+    const shift = await trx
+      .insertInto('volunteer_shifts')
+      .values({
+        tenant_id: input.tenant_id,
+        event_id: input.event_id,
+        person_id: input.person_id,
+        status: input.status,
+        hours_worked: input.hours_worked,
+        notes: input.notes,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return { shift, previous: null };
   }
 
   public async updateShift(

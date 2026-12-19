@@ -80,8 +80,11 @@ export class DeliveriesController {
   // live with every other delivery_requests query.
 
   /** Households with an approved, matching-purpose request nothing is carrying yet. */
-  public getPoolHouseholdIds(input: { tenant_id: string; campaign_id: string; purpose: TurfDeliveryPurpose }) {
-    return this.requestsRepo.getPoolHouseholdIds(input);
+  public getPoolHouseholdIds(
+    input: { tenant_id: string; campaign_id: string; purpose: TurfDeliveryPurpose },
+    trx?: Transaction<Models>,
+  ) {
+    return this.requestsRepo.getPoolHouseholdIds(input, trx);
   }
 
   /** Claim the pool requests behind a cut's doors; returns the households actually won. */

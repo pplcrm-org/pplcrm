@@ -17,8 +17,8 @@ import { geocodeAddressCached } from './geocode-cache';
  * Two steps with opposite economics, and keeping them straight is the point of this file:
  *
  *  - Geocoding costs money. It is billed per Google request, so it is plan-gated
- *    (`planAllowsGeocoding`), metered per tenant per day (`geocode-queue.ts`) and memoised by
- *    address (`geocode-cache.ts`). A cached address makes no request.
+ *    (`planAllowsGeocoding`), limited per day (`geocode-limits.ts`) and memoised by address
+ *    (`geocode-cache.ts`). A cached address makes no request.
  *  - Boundary matching costs nothing. It is a point-in-polygon test in this process. It runs inline
  *    the moment coordinates exist, and it re-runs whenever a map changes.
  */
@@ -49,22 +49,17 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
   //    `geocodeAddressCached`, which answers from `geocode_cache` when this tenant has looked the
   //    same address up before — including when the previous answer was "no such address", so a bad
   //    row in a repeatedly re-imported file is paid for once and never again. ZERO_RESULTS ⇒ null ⇒
-  //    mark failed; transient errors re-throw so the worker retries with backoff.
+  //    mark failed. The errors of geocode-errors.ts (a daily limit, an outage) pass through to
+  //    `handleGeocodeHousehold`, which decides when the job runs again.
   //    The cache key is built from exactly the fields in the request, so the units of one building
   //    (which differ only in `apt`, never sent) share one entry and one paid request.
   const addressStr = geocodeRequestString(hh);
   const addressFp = fingerprintGeocodeRequest(hh);
 
-  let geocoded: Awaited<ReturnType<typeof geocodeAddressCached>>;
-  try {
-    geocoded = await geocodeAddressCached(db, tenantId, addressFp, addressStr);
-  } catch (err) {
-    logger.error({ err }, `Geocoding API call failed for household ${householdId}`);
-    throw err;
-  }
+  const geocoded = await geocodeAddressCached(db, tenantId, addressFp, addressStr);
 
   if (!geocoded) {
-    logger.info(`Geocoding job: Address "${addressStr}" returned zero results. Marking as failed.`);
+    logger.info(`Geocoding job: Household ${householdId} has an address Google does not know. Marking as failed.`);
     await markGeocodingFailed(db, tenantId, householdId);
     return;
   }
@@ -111,4 +106,20 @@ async function markGeocodingFailed(db: Kysely<Models>, tenantId: string, househo
   // Deliberately unscoped, unlike a re-match: an unplaceable address invalidates every
   // geometry-derived row, not just the layers the workspace currently requires.
   await applyHouseholdMatches(db, tenantId, householdId, []);
+}
+
+/**
+ * Mark a household failed because its lookup job gave up, so the user sees it and can save the
+ * address again to retry. Only while it is still waiting: the address may have been located or
+ * changed since.
+ */
+export async function markGeocodingGivenUp(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {
+  const waiting = await db
+    .selectFrom('households')
+    .select('id')
+    .where('id', '=', householdId)
+    .where('tenant_id', '=', tenantId)
+    .where('geocoding_status', '=', 'pending')
+    .executeTakeFirst();
+  if (waiting) await markGeocodingFailed(db, tenantId, householdId);
 }

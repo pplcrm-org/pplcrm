@@ -1,6 +1,7 @@
 import { BaseController } from '../../lib/base.controller';
 import { isRateLimited } from '../../lib/rate-limiter';
-import { VolunteerEventsRepo } from './repositories/volunteer-events.repo';
+import { BadRequestError, ConflictError } from '../../errors/app-errors';
+import { VolunteerEventsRepo, type ShiftStatus } from './repositories/volunteer-events.repo';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { AddVolunteerShiftType, UpdateVolunteerShiftType } from '../../../../../../libs/common/src';
 import type { OperationDataType, Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -22,6 +23,18 @@ const SIGNUP_RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 // (SHIFT_STATUS_OPTIONS in apps/frontend/.../workflows/ui/workflow-form.ts). 'signed_up' is
 // deliberately absent — signups fire the separate 'volunteer_signup' trigger.
 const AUTOMATION_SHIFT_STATUSES: readonly string[] = ['attended', 'no_show', 'cancelled'];
+
+/** The reminder goes out this long before the event starts. */
+const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
+
+type LockedEvent = Awaited<ReturnType<VolunteerEventsRepo['lockEvent']>>;
+
+interface ShiftTarget {
+  tenant_id: string;
+  event_id: string;
+  person_id: string;
+  shift_id: string;
+}
 
 export class VolunteerEventsController extends BaseController<'volunteer_events', VolunteerEventsRepo> {
   constructor() {
@@ -216,52 +229,25 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   }
 
   public async signupVolunteer(payload: AddVolunteerShiftType, auth: IAuthKeyPayload) {
-    const result = await this.getRepo().signupVolunteer({
-      tenant_id: auth.tenant_id,
-      event_id: payload.event_id,
-      person_id: payload.person_id,
-      status: payload.status,
-      hours_worked: payload.hours_worked,
-      notes: payload.notes,
-      user_id: auth.user_id,
-    });
+    const result = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const event = await this.getRepo().lockEvent(trx, {
+          tenant_id: auth.tenant_id,
+          event_id: payload.event_id,
+        });
+        return this.takePlace(trx, event, {
+          tenant_id: auth.tenant_id,
+          person_id: payload.person_id,
+          status: payload.status ?? 'signed_up',
+          hours_worked: payload.hours_worked ?? null,
+          notes: payload.notes ?? null,
+          user_id: auth.user_id,
+          alreadySignedUp: () => new ConflictError('This person is already signed up for this event.'),
+        });
+      });
 
-    if (result && result.status === 'signed_up') {
-      try {
-        const event = await this.getRepo()
-          .db.selectFrom('volunteer_events')
-          .select(['start_time', 'send_reminder'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', payload.event_id)
-          .executeTakeFirst();
-
-        if (event && event.send_reminder !== false) {
-          const startMs = new Date(event.start_time).getTime();
-          const nowMs = Date.now();
-          if (startMs > nowMs) {
-            const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            await this.getRepo()
-              .db.insertInto('background_jobs')
-              .values({
-                tenant_id: auth.tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'send-shift-reminder',
-                  shiftId: String(result.id),
-                  eventId: String(payload.event_id),
-                  personId: String(payload.person_id),
-                  tenantId: auth.tenant_id,
-                }),
-                run_at: runAt,
-              })
-              .execute();
-          }
-        }
-      } catch (err) {
-        logger.error({ err }, 'Failed to schedule shift reminder for volunteer');
-      }
-
+    if (result.status === 'signed_up') {
       // Trigger volunteer signup workflows
       try {
         const workflowsController = new WorkflowsController();
@@ -291,9 +277,9 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         user_id: auth.user_id,
         activity: 'assign',
         entity: 'volunteer_shifts',
-        entity_id: result?.id ? String(result.id) : null,
+        entity_id: String(result.id),
         quantity: 1,
-        metadata: { id: result?.id, event_id: payload.event_id, person_id: payload.person_id },
+        metadata: { id: result.id, event_id: payload.event_id, person_id: payload.person_id },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log shift signup activity');
@@ -302,32 +288,149 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     return result;
   }
 
+  /**
+   * Give one person a place at an event that `lockEvent` has locked in this transaction, and queue
+   * their reminder with it. The public form and the staff screen both come through here.
+   */
+  private async takePlace(
+    trx: Transaction<Models>,
+    event: LockedEvent,
+    input: {
+      tenant_id: string;
+      person_id: string;
+      status: ShiftStatus;
+      hours_worked: number | null;
+      notes: string | null;
+      user_id: string;
+      alreadySignedUp: () => Error;
+    },
+  ) {
+    const { shift, previous } = await this.getRepo().signupVolunteer(
+      { ...input, event_id: event.id, capacity: event.capacity },
+      trx,
+    );
+    const target: ShiftTarget = {
+      tenant_id: input.tenant_id,
+      event_id: event.id,
+      person_id: input.person_id,
+      shift_id: String(shift.id),
+    };
+    if (previous) {
+      // Keep what the cancelled shift said; its row now holds the new sign-up.
+      await this.userActivity.log(
+        {
+          tenant_id: input.tenant_id,
+          user_id: input.user_id,
+          activity: 'update',
+          entity: 'volunteer_shifts',
+          entity_id: target.shift_id,
+          quantity: 1,
+          metadata: {
+            id: target.shift_id,
+            event_id: event.id,
+            person_id: input.person_id,
+            signed_up_again: true,
+            changes: { status: { from: previous.status, to: shift.status } },
+            previous,
+          },
+        },
+        trx,
+      );
+      await this.clearShiftReminder(trx, target);
+    }
+    if (shift.status === 'signed_up') await this.queueShiftReminder(trx, event, target);
+    return shift;
+  }
+
+  private async queueShiftReminder(trx: Transaction<Models>, event: LockedEvent, target: ShiftTarget): Promise<void> {
+    const startMs = new Date(event.start_time).getTime();
+    const nowMs = Date.now();
+    if (event.send_reminder === false || startMs <= nowMs) return;
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: target.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'send-shift-reminder',
+          shiftId: target.shift_id,
+          eventId: target.event_id,
+          personId: target.person_id,
+          tenantId: target.tenant_id,
+        }),
+        run_at: new Date(Math.max(nowMs, startMs - REMINDER_LEAD_MS)),
+      })
+      .execute();
+  }
+
+  private async clearShiftReminder(
+    trx: Transaction<Models>,
+    target: Pick<ShiftTarget, 'tenant_id' | 'shift_id'>,
+  ): Promise<void> {
+    await trx
+      .deleteFrom('background_jobs')
+      .where('tenant_id', '=', target.tenant_id)
+      .where('status', '=', 'pending')
+      .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
+      .where(sql`payload->>'shiftId'`, '=', target.shift_id)
+      .execute();
+  }
+
+  /**
+   * Write a shift change. Moving a cancelled shift to any other status takes a place, so it is refused
+   * when the event is full. The reminder is written with it: removed when the volunteer is no longer
+   * due to come, queued again when they are. Returns the status the shift had before.
+   */
+  private async changeShift(id: string, payload: UpdateVolunteerShiftType, auth: IAuthKeyPayload) {
+    const repo = this.getRepo();
+    return repo.transaction().execute(async (trx) => {
+      const read = () =>
+        trx
+          .selectFrom('volunteer_shifts')
+          .select(['event_id', 'person_id', 'status'])
+          .where('tenant_id', '=', auth.tenant_id)
+          .where('id', '=', id)
+          .executeTakeFirst();
+      const found = await read();
+      if (!found) return { result: undefined, statusBefore: undefined };
+      const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
+      // Read again now that nobody else can change who is coming.
+      const before = await read();
+      if (!before) return { result: undefined, statusBefore: undefined };
+
+      if (before.status === 'cancelled' && payload.status && payload.status !== 'cancelled') {
+        await repo.assertPlaceFree(trx, { tenant_id: auth.tenant_id, event_id: event.id, capacity: event.capacity });
+      }
+      const result = await repo.updateShift(
+        { tenant_id: auth.tenant_id, id, row: payload, user_id: auth.user_id },
+        trx,
+      );
+      if (payload.status) {
+        const target: ShiftTarget = {
+          tenant_id: auth.tenant_id,
+          event_id: event.id,
+          person_id: String(before.person_id),
+          shift_id: String(id),
+        };
+        await this.clearShiftReminder(trx, target);
+        if (payload.status === 'signed_up') await this.queueShiftReminder(trx, event, target);
+      }
+      return { result, statusBefore: before.status };
+    });
+  }
+
   public async updateShift(id: string, payload: UpdateVolunteerShiftType, auth: IAuthKeyPayload) {
     const newStatus = payload.status;
 
-    // Read the stored status before writing: the shift form sends the current status on every
-    // save (including hours/notes edits), so the payload carrying a status is not proof the
-    // status changed.
-    const before = newStatus
-      ? await this.getRepo()
-          .db.selectFrom('volunteer_shifts')
-          .select('status')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst()
-      : undefined;
-
-    const result = await this.getRepo().updateShift({
-      tenant_id: auth.tenant_id,
-      id,
-      row: payload,
-      user_id: auth.user_id,
-    });
+    // The shift form sends the current status on every save (including hours/notes edits), so the
+    // payload carrying a status is not proof the status changed.
+    const { result, statusBefore } = await this.changeShift(id, payload, auth);
 
     if (result) {
       // Trigger volunteer shift status workflows, but only on a real change to a status the
       // automation editor's picker offers — so an hours/notes save never re-fires them.
-      if (newStatus && newStatus !== before?.status && AUTOMATION_SHIFT_STATUSES.includes(newStatus)) {
+      if (newStatus && newStatus !== statusBefore && AUTOMATION_SHIFT_STATUSES.includes(newStatus)) {
         try {
           const workflowsController = new WorkflowsController();
           await this.getRepo()
@@ -344,62 +447,6 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         } catch (err) {
           logger.error({ err }, 'Failed to trigger volunteer_shift_status workflows');
         }
-      }
-
-      try {
-        if (payload.status && payload.status !== 'signed_up') {
-          // Cancel/remove pending reminder
-          await this.getRepo()
-            .db.deleteFrom('background_jobs')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('status', '=', 'pending')
-            .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-            .where(sql`payload->>'shiftId'`, '=', String(id))
-            .execute();
-        } else if (payload.status === 'signed_up') {
-          // Remove existing pending reminders first
-          await this.getRepo()
-            .db.deleteFrom('background_jobs')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('status', '=', 'pending')
-            .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-            .where(sql`payload->>'shiftId'`, '=', String(id))
-            .execute();
-
-          // Fetch event to check if we should schedule a new reminder
-          const event = await this.getRepo()
-            .db.selectFrom('volunteer_events')
-            .select(['start_time', 'send_reminder'])
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('id', '=', result.event_id)
-            .executeTakeFirst();
-
-          if (event && event.send_reminder !== false) {
-            const startMs = new Date(event.start_time).getTime();
-            const nowMs = Date.now();
-            if (startMs > nowMs) {
-              const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-              await this.getRepo()
-                .db.insertInto('background_jobs')
-                .values({
-                  tenant_id: auth.tenant_id,
-                  queue: 'default',
-                  status: 'pending',
-                  payload: JSON.stringify({
-                    type: 'send-shift-reminder',
-                    shiftId: String(id),
-                    eventId: String(result.event_id),
-                    personId: String(result.person_id),
-                    tenantId: auth.tenant_id,
-                  }),
-                  run_at: runAt,
-                })
-                .execute();
-            }
-          }
-        }
-      } catch (err) {
-        logger.error({ err }, 'Failed to update shift reminder job status');
       }
     }
 
@@ -657,21 +704,12 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       });
     }
 
-    // 5. Check capacity limit
-    const currentCount = Number(event.volunteers_count || 0);
-    if (event.capacity !== null && currentCount >= event.capacity) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'This event is already at full capacity.',
-      });
-    }
-
     const firstName = payload['first_name'] || payload['firstName'] || null;
     const lastName = payload['last_name'] || payload['lastName'] || null;
     const mobile = payload['mobile'] || payload['phone'] || null;
     const notes = payload['notes'] || payload['message'] || null;
 
-    // 6. Transaction to find/create person, tags, and shift
+    // 5. Transaction to find/create person, tags, and shift
     await this.getRepo()
       .transaction()
       .execute(async (trx: Transaction<Models>) => {
@@ -690,6 +728,9 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         if (!creatorId) {
           throw new Error('Tenant admin_id is not configured.');
         }
+
+        // Before anything is written, so that people going for the last place take turns.
+        const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
 
         const campaignId = await this.getCampaignId(tenantId, trx);
 
@@ -751,21 +792,16 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           }
         }
 
-        // Check if shift already exists
-        const existingShift = await trx
-          .selectFrom('volunteer_shifts')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('event_id', '=', event.id)
-          .where('person_id', '=', personId)
-          .executeTakeFirst();
-
-        if (existingShift) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: 'You are already signed up for this event.',
-          });
-        }
+        // Refuses a second sign-up and a full event; brings back a shift they cancelled.
+        await this.takePlace(trx, lockedEvent, {
+          tenant_id: tenantId,
+          person_id: personId,
+          status: 'signed_up',
+          hours_worked: null,
+          notes,
+          user_id: String(creatorId),
+          alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
+        });
 
         const workflowsController = new WorkflowsController();
 
@@ -845,23 +881,6 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           }
         }
 
-        // Insert Shift
-        const shiftResult = await trx
-          .insertInto('volunteer_shifts')
-          .values({
-            tenant_id: tenantId,
-            event_id: event.id,
-            person_id: personId,
-            status: 'signed_up',
-            notes: notes,
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow();
-
-        const shiftId = shiftResult.id;
-
         // Log user activity
         await trx
           .insertInto('user_activity')
@@ -898,31 +917,6 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
             run_at: new Date(),
           })
           .execute();
-
-        // Queue shift reminder email if enabled
-        if (event.send_reminder !== false) {
-          const startMs = new Date(event.start_time).getTime();
-          const nowMs = Date.now();
-          if (startMs > nowMs) {
-            const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            await trx
-              .insertInto('background_jobs')
-              .values({
-                tenant_id: tenantId,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'send-shift-reminder',
-                  shiftId: String(shiftId),
-                  eventId: String(event.id),
-                  personId: String(personId),
-                  tenantId,
-                }),
-                run_at: runAt,
-              })
-              .execute();
-          }
-        }
 
         // Trigger volunteer signup workflows
         try {

@@ -37,7 +37,6 @@ import {
   COVERAGE_MAX_DOORS,
   CompanionOpResultObj,
   DEFAULT_NOT_RECENT_DAYS,
-  DEFAULT_TIMEZONE,
   KNOCK_TAPE_SLOT_MS,
   RECENT_KNOCK_WINDOW_DAYS,
   SUPPORT_LEVELS,
@@ -47,7 +46,6 @@ import {
   decimatePath,
   isKnockResponse,
   isLocationPrecision,
-  isValidTimeZone,
   knockTape,
   nearestPoint,
   universeListDescription,
@@ -83,9 +81,11 @@ import {
   type CutPreview,
   type DoorPoint,
 } from './lib/cutting-engine';
-import { localMidnightUtc } from '../../lib/local-time';
+import { loadTenantTimeZone, localHourTodayUtc, localMidnightUtc } from '../../lib/local-time';
 import { pinnedCampaignId } from '../../lib/tenant-context';
+import { fieldReportWindow, todayWindow } from './lib/report-window';
 import { ListsRepo } from '../lists/repositories/lists.repo';
+import { selectDoorsForRefresh, type RefreshSelection } from './lib/refresh-bounds';
 import { resolveTurfBoundary, type TurfBoundaryContext } from './lib/turf-boundary';
 import { CanvassShiftsRepo, type ShiftRow } from './repositories/canvass-shifts.repo';
 import { TurfHouseholdsRepo, type CoverageDoorRow } from './repositories/turf-households.repo';
@@ -512,6 +512,24 @@ export interface TurfDetail {
  */
 export interface CutPreviewResult extends CutPreview {
   bounded: boolean;
+  /**
+   * Doors in the chosen universe that the cut will leave out, because a turf of the same campaign
+   * and mode already covers them. `doors` does not include them.
+   */
+  already_in_turf: number;
+}
+
+/** What a refresh did to a turf's doors. */
+export interface TurfRefreshResult {
+  added: number;
+  removed: number;
+  boundary_map_missing: boolean;
+  /**
+   * Doors that match the turf's list (or request pool) and area and are in no turf, but were not
+   * added because the turf would have become too large or too spread out. Cutting the list again
+   * puts them into turfs of their own.
+   */
+  left_out: number;
 }
 
 /**
@@ -524,11 +542,15 @@ export interface CutPreviewResult extends CutPreview {
 const UNBOUNDED_AREA_LABEL = 'Unbounded';
 const MIN_HULL_POINTS = 3;
 
+type TurfCore = NonNullable<Awaited<ReturnType<TurfsRepo['getTurfCore']>>>;
+
 // A turf is "in the field" if a knock landed within this window. Exported because the
 // dashboard's field-operations card counts "knocking now" turfs with the same window —
 // two definitions of "now" would eventually disagree.
 export const IN_FIELD_WINDOW_MS = 6 * 60 * 60 * 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+/** The live board's knock tape begins at 3 PM on the workspace's clock unless someone started earlier. */
+const TAPE_START_HOUR = 15;
 
 /**
  * How long a street claim stands before it stops being believed.
@@ -765,7 +787,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   }
 
   public async getInFieldToday(auth: IAuthKeyPayload): Promise<InFieldToday> {
-    const { from, to } = this.dayWindow(new Date());
+    const timeZone = await loadTenantTimeZone(this.knocks.db, auth.tenant_id);
+    const { from, to } = todayWindow(new Date(), timeZone);
     const summary = await this.knocks.getWindowSummary({ tenant_id: auth.tenant_id, from, to });
     return { doorsKnocked: summary.doors, conversations: summary.conversations, responseMix: summary.responseMix };
   }
@@ -784,7 +807,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const tenant_id = auth.tenant_id;
     await this.shifts.closeStale(tenant_id);
     const now = new Date();
-    const midnight = localMidnightUtc(now, await this.tenantTimeZone(tenant_id));
+    const timeZone = await loadTenantTimeZone(this.knocks.db, tenant_id);
+    const midnight = localMidnightUtc(now, timeZone);
 
     const [open, wrapped, turfRows, progress, events, precisions, lastEnded] = await Promise.all([
       this.shifts.openShifts(tenant_id),
@@ -797,7 +821,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     ]);
 
     const turfNames = new Map(turfRows.map((t) => [t.id, t.name]));
-    const tapeStart = this.tapeWindowStart(now, midnight, [...open, ...wrapped]);
+    const tapeStart = this.tapeWindowStart(now, timeZone, [...open, ...wrapped]);
     const grouped = groupKnockEvents(events);
 
     const canvassers: LiveCanvasser[] = [];
@@ -863,7 +887,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const tenant_id = auth.tenant_id;
     await this.shifts.closeStale(tenant_id);
     const now = new Date();
-    const midnight = localMidnightUtc(now, await this.tenantTimeZone(tenant_id));
+    const timeZone = await loadTenantTimeZone(this.knocks.db, tenant_id);
+    const midnight = localMidnightUtc(now, timeZone);
 
     const [open, wrapped, events, precisions] = await Promise.all([
       this.shifts.openShifts(tenant_id),
@@ -921,7 +946,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const tenant_id = auth.tenant_id;
     await this.shifts.closeStale(tenant_id);
     const now = new Date();
-    const midnight = localMidnightUtc(now, await this.tenantTimeZone(tenant_id));
+    const timeZone = await loadTenantTimeZone(this.knocks.db, tenant_id);
+    const midnight = localMidnightUtc(now, timeZone);
 
     const [open, wrapped, events, precisions, turf] = await Promise.all([
       this.shifts.openShifts(tenant_id),
@@ -935,7 +961,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const grouped = groupKnockEvents(events);
     const openHere = open.filter((s) => s.turf_id === turfId);
     const wrappedHere = wrapped.filter((s) => s.turf_id === turfId);
-    const tapeStart = this.tapeWindowStart(now, midnight, [...openHere, ...wrappedHere]);
+    const tapeStart = this.tapeWindowStart(now, timeZone, [...openHere, ...wrappedHere]);
 
     const nowRows: LiveCanvasser[] = [];
     for (const shift of openHere) {
@@ -1026,9 +1052,9 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    * window), pulled earlier to the first shift of the day so a morning canvass still has a
    * track. Aligned to a slot boundary so every row's buckets line up.
    */
-  private tapeWindowStart(now: Date, midnight: Date, shifts: ShiftRow[]): Date {
-    const threePm = new Date(midnight.getTime() + 15 * 60 * 60 * 1000);
-    let start = threePm;
+  private tapeWindowStart(now: Date, timeZone: string, shifts: ShiftRow[]): Date {
+    const midnight = localMidnightUtc(now, timeZone);
+    let start = localHourTodayUtc(now, timeZone, TAPE_START_HOUR);
     for (const s of shifts) {
       if (s.started_at < start) start = s.started_at;
     }
@@ -1036,19 +1062,6 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     if (start < midnight) start = midnight;
     const offset = Math.floor((start.getTime() - midnight.getTime()) / KNOCK_TAPE_SLOT_MS) * KNOCK_TAPE_SLOT_MS;
     return new Date(midnight.getTime() + offset);
-  }
-
-  /** The workspace's IANA zone (`organization.timezone` setting), defaulted like the SLA code. */
-  private async tenantTimeZone(tenant_id: string): Promise<string> {
-    const row = await this.knocks.db
-      .selectFrom('settings')
-      .select(['value'])
-      .where('tenant_id', '=', tenant_id)
-      .where('key', '=', 'organization.timezone')
-      .executeTakeFirst();
-    // Values are stored JSON-encoded; tolerate a quoted string like the roam policy does.
-    const raw = typeof row?.value === 'string' ? row.value.replace(/^"+|"+$/g, '') : '';
-    return isValidTimeZone(raw) ? raw : DEFAULT_TIMEZONE;
   }
 
   /** Each campaign's live-location precision; anything unset or unrecognized reads 'street'. */
@@ -1069,8 +1082,9 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   }
 
   public async getFieldReport(auth: IAuthKeyPayload, input: FieldReportRangeType): Promise<FieldReport> {
-    const { from, to } = this.rangeToDates(input);
-    return this.knocks.getFieldReport({ tenant_id: auth.tenant_id, from, to });
+    const time_zone = await loadTenantTimeZone(this.knocks.db, auth.tenant_id);
+    const { from, to } = fieldReportWindow(input, new Date(), time_zone);
+    return this.knocks.getFieldReport({ tenant_id: auth.tenant_id, from, to, time_zone });
   }
 
   /**
@@ -1106,7 +1120,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    * "By ward" for a Toronto council race.
    */
   public async getCoverage(auth: IAuthKeyPayload, input: CoverageRequestType): Promise<Coverage> {
-    const { from, to } = this.rangeToDates(input);
+    const timeZone = await loadTenantTimeZone(this.knocks.db, auth.tenant_id);
+    const { from, to } = fieldReportWindow(input, new Date(), timeZone);
     // A rectangle whose east edge is west of its west edge straddles the 180th meridian. Nothing
     // this product covers does, so it is treated as no rectangle rather than as an empty map.
     const view =
@@ -1349,7 +1364,30 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       (input.mode ?? 'canvass') === 'delivery'
         ? await this.resolveDeliveryPoolDoors(auth, input.delivery_purpose ?? 'both', boundary.set_id)
         : await this.resolveUniverseDoors(auth, input.list_id ?? null, boundary.set_id);
-    return { ...previewCutPlan(doors, input.doors_per_turf), bounded: boundary.set_id != null };
+    const covered = await this.coveredDoors(auth, input.mode ?? 'canvass', doors);
+    const free = doors.filter((d) => !covered.has(d.household_id));
+    return {
+      ...previewCutPlan(free, input.doors_per_turf),
+      bounded: boundary.set_id != null,
+      already_in_turf: covered.size,
+    };
+  }
+
+  /** For the preview: the doors a turf already covers, or none when there is no campaign to cut for. */
+  private async coveredDoors(auth: IAuthKeyPayload, mode: TurfMode, doors: readonly DoorPoint[]): Promise<Set<string>> {
+    let campaign_id: string;
+    try {
+      campaign_id = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
+    } catch (err) {
+      if (err instanceof NotFoundError) return new Set();
+      throw err;
+    }
+    return this.turfHouseholds.getCoveredHouseholdIds({
+      tenant_id: auth.tenant_id,
+      campaign_id,
+      mode,
+      household_ids: doors.map((d) => d.household_id),
+    });
   }
 
   /**
@@ -1375,7 +1413,15 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     });
   }
 
-  public async cutTurfs(auth: IAuthKeyPayload, input: CutTurfsType): Promise<{ created: number; unplaced: number }> {
+  /**
+   * Cut the chosen universe into turfs, leaving out every door that a turf of the same campaign and
+   * mode already covers. So cutting the same list twice makes turfs only for the doors that were not
+   * covered the first time, and two people cutting at once share the doors instead of doubling them.
+   */
+  public async cutTurfs(
+    auth: IAuthKeyPayload,
+    input: CutTurfsType,
+  ): Promise<{ created: number; unplaced: number; already_in_turf: number }> {
     // Turfs are cut FOR a campaign (§15): the caller's own when they are limited to one, else the
     // office context.
     const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
@@ -1390,28 +1436,54 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       mode === 'delivery'
         ? await this.resolveDeliveryPoolDoors(auth, deliveryPurpose, boundary.set_id)
         : await this.resolveUniverseDoors(auth, input.list_id ?? null, boundary.set_id);
-    const plan = clusterTurfs(doors, input.doors_per_turf);
-    if (plan.turfs.length === 0) {
-      throw new BadRequestError(
-        mode === 'delivery'
-          ? 'No approved requests with a located address are waiting. Approve some on the requests list first.'
-          : input.list_id != null
-            ? 'No geocoded doors in that list yet. Turfs are cut from located households.'
-            : 'No geocoded households in the workspace yet. Turfs are cut from located households.',
-      );
+    if (!doors.some((d) => d.lat != null && d.lng != null)) {
+      throw new BadRequestError(this.nothingToCutMessage(mode, input.list_id != null));
     }
 
     const repo = this.turfsRepo();
-    // Continue turf numbering from the workspace-wide count, so two campaigns' new turfs do not
-    // share a name even when the caller can see only one campaign's.
-    let n = await repo.count(auth.tenant_id);
-
     const travel = input.travel ?? 'walk';
     // Drive turfs store a driving sequence, so the ordering below needs each door's
     // position. Walk turfs keep the engine's street sweep untouched.
     const geoById = new Map(doors.map((d) => [d.household_id, { lat: d.lat, lng: d.lng }]));
 
-    await repo.transaction().execute(async (trx) => {
+    return repo.transaction().execute(async (trx) => {
+      await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
+      // Read under the lock, so doors (and requests) another cut has just taken are seen as taken.
+      const waiting =
+        mode === 'delivery'
+          ? new Set(
+              await this.deliveries.getPoolHouseholdIds(
+                { tenant_id: auth.tenant_id, campaign_id: campaignId, purpose: deliveryPurpose },
+                trx,
+              ),
+            )
+          : null;
+      const universe = waiting ? doors.filter((d) => waiting.has(d.household_id)) : doors;
+      const covered = await this.turfHouseholds.getCoveredHouseholdIds(
+        {
+          tenant_id: auth.tenant_id,
+          campaign_id: campaignId,
+          mode,
+          household_ids: universe.map((d) => d.household_id),
+        },
+        trx,
+      );
+      const plan = clusterTurfs(
+        universe.filter((d) => !covered.has(d.household_id)),
+        input.doors_per_turf,
+      );
+      if (plan.turfs.length === 0) {
+        throw new BadRequestError(
+          covered.size > 0
+            ? this.allCoveredMessage(mode, covered.size, input.list_id != null)
+            : this.nothingToCutMessage(mode, input.list_id != null),
+        );
+      }
+
+      // Continue turf numbering from the workspace-wide count, so two campaigns' new turfs do not
+      // share a name even when the caller can see only one campaign's. Counted under the lock, so
+      // two cuts at once do not hand out the same numbers either.
+      let n = await repo.count(auth.tenant_id, trx);
       for (const cluster of plan.turfs) {
         n += 1;
         const row = {
@@ -1433,8 +1505,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
           //                area of it. Distinct from having no map, and the refresh matcher
           //                depends on the distinction: doors are re-resolved against THIS map,
           //                so only doors still outside every area of it may join.
-          //   neither      no map applied at all; refresh matches any unassigned door, the same
-          //                one-bucket rule the cutter used.
+          //   neither      no map applied at all; refresh takes unassigned doors near the turf's
+          //                own doors (see selectDoorsForRefresh).
           // (A name with no set also exists in old data: the map was deleted, or the turf
           // predates maps. refreshFromList handles that state explicitly.)
           boundary_set_id: boundary.set_id,
@@ -1469,9 +1541,24 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
           trx,
         );
       }
+      return { created: plan.turfs.length, unplaced: plan.unplaced.length, already_in_turf: covered.size };
     });
+  }
 
-    return { created: plan.turfs.length, unplaced: plan.unplaced.length };
+  private nothingToCutMessage(mode: TurfMode, fromList: boolean): string {
+    if (mode === 'delivery') {
+      return 'No approved requests with a located address are waiting. Approve some on the requests list first.';
+    }
+    return fromList
+      ? 'No geocoded doors in that list yet. Turfs are cut from located households.'
+      : 'No geocoded households in the workspace yet. Turfs are cut from located households.';
+  }
+
+  private allCoveredMessage(mode: TurfMode, count: number, fromList: boolean): string {
+    const doors = count === 1 ? 'The only located door' : `All ${count.toLocaleString('en-CA')} located doors`;
+    const where = mode === 'delivery' ? 'with a waiting request' : fromList ? 'in that list' : 'in the workspace';
+    const verb = count === 1 ? 'is' : 'are';
+    return `${doors} ${where} ${verb} already in a turf for this campaign and outing type, so there is nothing new to cut. Retire a turf to cut its doors again.`;
   }
 
   /**
@@ -1506,11 +1593,12 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    * a placement or quietly re-scope the turf. Refresh stays useful one way: doors that left the
    * list still come off, no doors are added, and the flag lets the client say exactly that
    * instead of claiming the turf already matches the list.
+   *
+   * A refresh keeps an outing current; it does not cut the universe again. How many doors it may add,
+   * and how far away for a turf with no area of its own, is limited by `selectDoorsForRefresh`, and
+   * `left_out` says how many matching doors the limits kept out.
    */
-  public async refreshFromList(
-    auth: IAuthKeyPayload,
-    turfId: string,
-  ): Promise<{ added: number; removed: number; boundary_map_missing: boolean }> {
+  public async refreshFromList(auth: IAuthKeyPayload, turfId: string): Promise<TurfRefreshResult> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
     if (!turf) throw new NotFoundError('Turf not found');
     // A delivery turf's universe is the request pool, never a list. Without this branch a
@@ -1527,23 +1615,62 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const removed = current.filter((h) => !members.has(h));
     // Add new list members that fall in this turf's own area and aren't in ANY turf yet.
     const boundaryMapMissing = turf.boundary_name != null && turf.boundary_set_id == null;
-    const inArea = boundaryMapMissing ? [] : await this.boundaryMembersNotInAnyTurf(auth, turf, members);
-    const added = inArea.filter((h) => !currentSet.has(h));
+    const inArea = boundaryMapMissing
+      ? []
+      : (await this.locatedDoorsInTurfArea(auth, turf, members)).filter((d) => !currentSet.has(d.household_id));
 
-    await this.turfsRepo()
+    const { added, left_out } = await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
+        await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turfId, household_ids: removed },
           trx,
         );
+        const selection = await this.doorsToAdd(trx, auth, turf, inArea);
         await this.turfHouseholds.addDoors(
-          { tenant_id: auth.tenant_id, turf_id: turfId, household_ids: added, user_id: auth.user_id },
+          {
+            tenant_id: auth.tenant_id,
+            turf_id: turfId,
+            household_ids: selection.household_ids,
+            user_id: auth.user_id,
+          },
           trx,
         );
+        return { added: selection.household_ids.length, left_out: selection.leftOut };
       });
 
-    return { added: added.length, removed: removed.length, boundary_map_missing: boundaryMapMissing };
+    return { added, removed: removed.length, boundary_map_missing: boundaryMapMissing, left_out };
+  }
+
+  /**
+   * Which of the matching doors a refresh adds: the ones no turf holds, within the turf's limits.
+   * Runs inside the refresh's transaction, after the lock and after the departing doors are gone.
+   */
+  private async doorsToAdd(
+    trx: Transaction<Models>,
+    auth: IAuthKeyPayload,
+    turf: TurfCore,
+    candidates: readonly DoorPoint[],
+  ): Promise<RefreshSelection> {
+    if (candidates.length === 0) return { household_ids: [], leftOut: 0 };
+    const assigned = await this.turfHouseholds.getAssignedHouseholdIds(
+      { tenant_id: auth.tenant_id, household_ids: candidates.map((d) => d.household_id) },
+      trx,
+    );
+    const staying = await this.turfHouseholds.getDoors({ tenant_id: auth.tenant_id, turf_id: turf.id }, trx);
+    return selectDoorsForRefresh({
+      candidates: candidates.filter((d) => !assigned.has(d.household_id)),
+      turfDoors: staying.flatMap((d) => (d.lat != null && d.lng != null ? [{ lat: d.lat, lng: d.lng }] : [])),
+      remainingCount: staying.length,
+      storedCentre:
+        turf.centroid_lat != null && turf.centroid_lng != null
+          ? { lat: turf.centroid_lat, lng: turf.centroid_lng }
+          : null,
+      targetDoors: turf.target_doors,
+      travel: turf.travel,
+      hasArea: turf.boundary_name != null,
+    });
   }
 
   /**
@@ -1558,10 +1685,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    * request was DELIVERED stay — the pointer is kept on terminal rows, and the companion
    * shows the door as served rather than resurrecting it as work.
    */
-  private async refreshFromPool(
-    auth: IAuthKeyPayload,
-    turf: NonNullable<Awaited<ReturnType<TurfsRepo['getTurfCore']>>>,
-  ): Promise<{ added: number; removed: number; boundary_map_missing: boolean }> {
+  private async refreshFromPool(auth: IAuthKeyPayload, turf: TurfCore): Promise<TurfRefreshResult> {
     if (turf.campaign_id == null) {
       throw new BadRequestError('This delivery turf has no campaign, so there is no request pool to read.');
     }
@@ -1581,22 +1705,17 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     // Same map rule as the list refresh: a turf whose named area's map is gone can lose
     // doors but cannot take new ones — there is no way to tell which addresses belong here.
     const boundaryMapMissing = turf.boundary_name != null && turf.boundary_set_id == null;
-    const candidates = boundaryMapMissing ? [] : await this.boundaryMembersNotInAnyTurf(auth, turf, pool);
-    const joinable = candidates.filter((h) => !currentSet.has(h));
+    const candidates = boundaryMapMissing
+      ? []
+      : (await this.locatedDoorsInTurfArea(auth, turf, pool)).filter((d) => !currentSet.has(d.household_id));
 
     // Positions for the drive ordering below, fetched before the transaction (coordinates
     // don't move): the appended doors' own geo, and the chain start — the last surviving
     // located door in the stored driving sequence, so the new stops continue the route
     // instead of restarting it from the centroid.
-    const geoById = new Map<string, { lat: number | null; lng: number | null }>();
+    const geoById = new Map(candidates.map((d) => [d.household_id, { lat: d.lat, lng: d.lng }]));
     let chainStart: { lat: number; lng: number } | null = null;
-    if (turf.travel === 'drive' && joinable.length > 0) {
-      const geo = await this.turfsRepo().getHouseholdsGeo({
-        tenant_id: auth.tenant_id,
-        household_ids: joinable,
-        boundary_set_id: null,
-      });
-      for (const d of geo) geoById.set(d.household_id, { lat: d.lat, lng: d.lng });
+    if (turf.travel === 'drive' && candidates.length > 0) {
       const doors = await this.turfHouseholds.getDoors({ tenant_id: auth.tenant_id, turf_id: turf.id });
       for (const d of [...doors].reverse()) {
         if (!removedSet.has(d.household_id) && d.lat != null && d.lng != null) {
@@ -1607,13 +1726,18 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     }
 
     let added: string[] = [];
+    let leftOut = 0;
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
+        await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turf.id, household_ids: removed },
           trx,
         );
+        const selection = await this.doorsToAdd(trx, auth, turf, candidates);
+        leftOut = selection.leftOut;
+        const joinable = selection.household_ids;
         if (joinable.length === 0) return;
         const claimed = await this.deliveries.claimRequestsForTurf(trx, {
           tenant_id: auth.tenant_id,
@@ -1631,7 +1755,12 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
         );
       });
 
-    return { added: added.length, removed: removed.length, boundary_map_missing: boundaryMapMissing };
+    return {
+      added: added.length,
+      removed: removed.length,
+      boundary_map_missing: boundaryMapMissing,
+      left_out: leftOut,
+    };
   }
 
   /**
@@ -1878,6 +2007,11 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   public async updateTurf(auth: IAuthKeyPayload, id: string, input: UpdateTurfType): Promise<void> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id });
     if (!turf) throw new NotFoundError('Turf not found');
+
+    // Its doors may have been cut into other turfs since, and its volunteers' links were withdrawn.
+    if (turf.status === 'retired' && input.status != null && input.status !== 'retired') {
+      throw new BadRequestError('A retired turf cannot be put back into use. Cut new turfs for its doors instead.');
+    }
 
     const row = {
       ...(input.name != null ? { name: input.name } : {}),
@@ -3478,7 +3612,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   }
 
   /**
-   * List members that fall in the same area as this turf and are not in any turf yet.
+   * List members that have a position and fall in the same area as this turf. Whether another turf
+   * already holds them, and how many of them this turf may take, is decided by `doorsToAdd`.
    *
    * The comparison is made against the turf's OWN boundary map, not the campaign's current one.
    * A turf cut last month against the outgoing riding map must keep growing along that map's
@@ -3493,17 +3628,17 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    *   genuinely outside every area of it — exactly the doors this turf was cut from. Without the
    *   stored set, these doors would be resolved against nothing, every candidate would read as
    *   null, and this turf would swallow doors that belong inside named areas.
-   * - neither: no map applies, every door resolves to null, and any unassigned household
-   *   matches — the same one-bucket rule the cutter used.
+   * - neither: no map applies, every door resolves to null, and any household matches. The
+   *   distance limit in `selectDoorsForRefresh` is what keeps such a turf to its own streets.
    *
    * (The fourth state, a name with no set, never reaches here: `refreshFromList` skips the
    * add phase for it, because the name can no longer be resolved against anything.)
    */
-  private async boundaryMembersNotInAnyTurf(
+  private async locatedDoorsInTurfArea(
     auth: IAuthKeyPayload,
     turf: { boundary_set_id: string | null; boundary_name: string | null },
     members: Set<string>,
-  ): Promise<string[]> {
+  ): Promise<DoorPoint[]> {
     if (members.size === 0) return [];
     const geo = await this.turfsRepo().getHouseholdsGeo({
       tenant_id: auth.tenant_id,
@@ -3514,30 +3649,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     // with no coordinates reads as boundaryName null and would slip into a no-map or
     // outside-every-area turf, putting a pinless door on a canvasser's walk map. It joins on a
     // later refresh once geocoding places it.
-    const inArea = geo
-      .filter((d) => d.lat != null && d.lng != null)
-      .filter((d) => d.boundaryName === turf.boundary_name)
-      .map((d) => d.household_id);
-    // Exclude households already assigned to any turf.
-    const assigned = await this.householdsInAnyTurf(auth, inArea);
-    return inArea.filter((h) => !assigned.has(h));
-  }
-
-  private async householdsInAnyTurf(auth: IAuthKeyPayload, householdIds: string[]): Promise<Set<string>> {
-    // Chunked: the candidates are a whole list membership, and one IN-list of 100k ids would
-    // exceed the statement's bind-parameter cap. See chunk.ts.
-    const assigned = new Set<string>();
-    for (const ids of chunk(householdIds)) {
-      const rows = await this.turfsRepo()
-        .db.selectFrom('turf_households')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('household_id', 'in', ids)
-        .select('household_id')
-        .distinct()
-        .execute();
-      for (const r of rows) assigned.add(String(r.household_id));
-    }
-    return assigned;
+    return geo.filter((d) => d.lat != null && d.lng != null && d.boundaryName === turf.boundary_name);
   }
 
   private formatAddress(d: {
@@ -3555,44 +3667,6 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const unit = apt ? (/^[\d\s-]+$/.test(apt) ? `Unit ${apt}` : apt) : null;
     const tail = [d.city, d.state, d.zip].filter(Boolean).join(', ');
     return [line, unit, tail].filter(Boolean).join(', ') || 'Address unavailable';
-  }
-
-  private dayWindow(now: Date): { from: Date; to: Date } {
-    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const to = new Date(from.getTime() + MS_PER_DAY);
-    return { from, to };
-  }
-
-  private rangeToDates(input: FieldReportRangeType): { from: Date; to: Date } {
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    switch (input.range) {
-      case 'today':
-        return { from: startOfToday, to: new Date(startOfToday.getTime() + MS_PER_DAY) };
-      case 'yesterday':
-        return { from: new Date(startOfToday.getTime() - MS_PER_DAY), to: startOfToday };
-      case 'week':
-        return {
-          from: new Date(startOfToday.getTime() - 6 * MS_PER_DAY),
-          to: new Date(startOfToday.getTime() + MS_PER_DAY),
-        };
-      case 'month':
-        return {
-          from: new Date(now.getFullYear(), now.getMonth(), 1),
-          to: new Date(startOfToday.getTime() + MS_PER_DAY),
-        };
-      case 'campaign':
-        return { from: new Date(0), to: new Date(startOfToday.getTime() + MS_PER_DAY) };
-      case 'custom': {
-        const from = input.from ? new Date(input.from) : new Date(0);
-        const to = input.to ? new Date(input.to) : new Date(startOfToday.getTime() + MS_PER_DAY);
-        return { from, to };
-      }
-      default: {
-        const _exhaustive: never = input.range;
-        return { from: _exhaustive, to: now };
-      }
-    }
   }
 }
 
