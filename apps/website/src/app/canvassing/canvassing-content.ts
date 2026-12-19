@@ -188,7 +188,7 @@ export const COMPANION_POINTS: readonly Feature[] = [
   {
     icon: 'cloud-arrow-up',
     title: 'Offline canvassing',
-    body: 'Open the turf while connected. The phone can then open it with no signal for up to 24 hours after its last sync, and sends results when it reconnects. Review blocked results and retry them in the app.',
+    body: 'Open the turf while connected. You can reopen it offline for up to 24 hours after the last sync. Visits sync when you reconnect. Review blocked results and retry them in the app.',
   },
   {
     icon: 'clipboard-document-list',

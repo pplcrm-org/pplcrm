@@ -74,7 +74,15 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'send', text: 'Send now or schedule for later' },
       {
         kind: 'p',
-        text: 'Send now, or pick **Schedule for later** with a date and time; a scheduled newsletter goes out within a few minutes of that time. Until then it shows as **Scheduled** on the [Newsletters](/newsletters) list, where **Cancel schedule** moves it back to drafts; opening it also offers **Send now**. If something blocks a scheduled send when its time comes (a failed deliverability check, a sending pause), it returns to drafts and you are notified with the reason. A finished draft can also go out straight from the list. Its **Send…** button asks you to confirm before anything leaves, and stays disabled (with the reason shown on hover) until the draft has an audience, a subject and content, and your organization’s mailing address is set (it appears in the compliance footer). Sending identity — a verified domain, or your workspace’s pplCRM address — is checked at send time; see the sender rules below. While a send is running, a progress indicator appears in the top bar. You can keep working anywhere in the app; sending happens in the background.',
+        text: 'Choose **Send now** or **Schedule for later**. Scheduled newsletters usually go out within a few minutes of the time you choose. You can keep working and check progress in the top bar.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Change a scheduled send**. Find the **Scheduled** newsletter in [Newsletters](/newsletters). Select **Cancel schedule** to return it to drafts, or open it and select **Send now**.',
+          '**Send a draft from the list**. Click **Send…** and confirm. If the button is disabled, hover over it to see what’s missing. Check the audience, subject, content and your organization’s mailing address for the footer.',
+          '**If a scheduled send is blocked**, the newsletter returns to drafts and you’ll get a notification explaining why. Check for a sending pause or failed deliverability check. At send time, pplCRM also checks that you’re using a verified domain or your workspace’s pplCRM address.',
+        ],
       },
       {
         kind: 'callout',
@@ -119,7 +127,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Every newsletter goes out with a compliance footer — your organization’s name and mailing address, your footer disclaimer, an unsubscribe link and a small “powered by pplCRM” line — added automatically at send time. The design editor previews it beneath your blocks; it is not an editable block and cannot be removed. Anti-spam laws require the mailing address, so sending stays disabled until an administrator sets it under **Workspace → Organization**; the disclaimer text lives under **Workspace → Communications**.',
-          'The default from-name and from-address also live there. Each newsletter can send from a different address — the one you choose in the composer is what the real send uses, not just the test — but only an address on a domain your workspace has verified, or your workspace’s own pplCRM address, can be chosen; that protects your deliverability, since bulk mail from an address on a domain we cannot authenticate is filtered or rejected. Clicking the verification link for an address does not, by itself, make it sendable — a personal Gmail or Outlook address you click-verify still gets refused at send time, because its domain is not one you have authenticated. If your workspace has no address that qualifies yet, the composer shows no From picker at all — leave the sender fields as they are and every send goes out from the workspace default address instead.',
+          'Set the default sender name and address here. The **From** address in the composer applies to both tests and the actual newsletter. Choose your workspace’s pplCRM address or an address on a verified domain. Clicking an email verification link alone won’t qualify a personal Gmail or Outlook address. If the **From** menu is missing, leave the fields unchanged to use the workspace default.',
           'With **double opt-in** enabled, people who subscribe through a web form must confirm by email before they receive newsletters.',
         ],
       },
@@ -166,7 +174,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Verify your sending domain',
             detail:
-              'Under **Workspace → Domains**, add the domain you send from. You’ll get a checklist of **4 required DNS records** to add at your domain provider (GoDaddy, Namecheap, Cloudflare, and similar); use the copy buttons so nothing gets mistyped, then select **Check DNS records**. Changes usually appear within minutes but can take up to 48 hours. A fifth record, DMARC, is recommended but optional; it never blocks verification. A domain can be added in only one workspace at a time; to move it, remove it from the other workspace first. One of the four — **branded links** — defaults to `email.yourdomain`; if that name is already in use on your domain, select **use a different name** on that record and pick another (`links` and `go` are common). Once verified, set a **default From address** on that domain under **Workspace → Communications**. Mail authenticated with your own domain lands in inboxes; unauthenticated mail lands in spam.',
+              'Add your sending domain in **Workspace → Domains**. If another workspace uses it, remove it there first. Copy the **4 required DNS records** to your DNS provider. If `email.yourdomain` is taken, select **use a different name** for **branded links** and try `links` or `go`. We recommend adding DMARC, but it’s optional. Select **Check DNS records**. Updates usually take minutes and can take up to 48 hours. Once verified, choose a **default From address** under **Workspace → Communications**.',
           },
           {
             title: 'Verify a mobile number',
@@ -193,15 +201,23 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'content-check', text: 'The content check before every send' },
       {
         kind: 'p',
-        text: 'Every send must also clear the **deliverability check**: a 0–100 score built from content best practices, an optional spam-filter score, and an AI review that catches scam-like patterns and content outside the acceptable-use policy. pplCRM sending is for community, political and nonprofit updates — fundraising appeals, auctions and event promotion included; unrelated commercial product blasts are not. Scores **below 50 block the send** on every plan; 50–79 sends with a warning. The AI review runs on every check — the ones you run while drafting and the automatic check on every send. It reads only the newsletter content itself and is processed by Anthropic (listed with our other service providers in the privacy policy). See [Get your newsletters delivered](/help/deliverability).',
+        text: 'Every newsletter gets a **deliverability score** from 0 to 100. A score **below 50** blocks sending on all plans. From **50 to 79**, you can send with a warning. See [Get your newsletters delivered](/help/deliverability).',
+      },
+      {
+        kind: 'p',
+        text: 'The score reflects content checks, an optional spam filter score and an AI review for suspected scams and policy violations. Anthropic processes the newsletter content alone whenever you run a check and again at send time. See the privacy policy for provider details.',
+      },
+      {
+        kind: 'p',
+        text: 'You can send community, political and non-profit updates, including fundraising appeals, auctions and event promotions. Unrelated commercial advertising isn’t permitted.',
       },
       { kind: 'h2', id: 'pauses', text: 'Automatic pauses' },
       {
         kind: 'list',
         items: [
-          'If a send’s **hard-bounce rate passes 5%**, sending is paused automatically — a bounce rate that high almost always means the list contains addresses that never opted in. Even a send already in progress stops; once sending is allowed again, [resume it](/help/newsletters) from where it stopped.',
+          'If more than **5%** of messages in a send **hard bounce**, sending pauses automatically, including any send in progress. Once the pause is lifted, [resume the newsletter](/help/newsletters) where it stopped.',
           'If a send’s **spam-complaint rate passes 1%**, the account is suspended pending a human review.',
-          'If a **contact import** comes back with an unusually high rate of **undeliverable addresses** (dead domains or disposable-email services), sending is paused pending review — the same purchased/scraped-list signal, caught before you ever hit send. Every people import checks each address’s domain and quietly suppresses the bad ones; see [Import from CSV](/help/import).',
+          'A high proportion of **undeliverable addresses** in a contact import can pause sending pending review. During import, pplCRM checks each domain and suppresses addresses on invalid or disposable domains. See [Import from CSV](/help/import).',
         ],
       },
       {
@@ -239,19 +255,19 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Whether an email lands in the inbox is decided mostly by **your sending reputation and how recipients engage** — opens, clicks, replies, deletes and spam reports — not by magic keywords. The content checks below matter, but the foundation is sending mail people asked for, from a domain that vouches for you.',
+        text: 'Mail providers consider your sending reputation and how recipients respond to previous emails, including opens, clicks, replies, deletions and spam reports. Start with a verified sending domain and a list of people who asked to hear from you.',
       },
-      { kind: 'h2', id: 'foundation', text: 'The foundation: identity and reputation' },
+      { kind: 'h2', id: 'foundation', text: 'Sender verification and reputation' },
       {
         kind: 'list',
         items: [
-          '**Send from your verified domain.** pplCRM requires this before any broadcast — it is what lets Gmail and Outlook trust the mail is really yours.',
+          '**Verify your sending domain.** Authentication helps Gmail and Outlook check that you’re authorized to send from that domain.',
           '**Add a DMARC record.** It is optional for verification but Gmail, Yahoo and Microsoft require it of bulk senders; even a monitor-only policy (`p=none`) counts. Your DNS checklist under **Workspace → Domains** shows the record.',
           '**Keep your identity steady.** Same from-name and address every send, a regular cadence, and no sudden jumps in volume.',
-          '**Watch your reputation where the inboxes do.** Enroll your domain in [Google Postmaster Tools](https://postmaster.google.com) — keep the spam-rate graph under 0.1% and never past 0.3%.',
+          '**Monitor spam reports.** Add your domain to [Google Postmaster Tools](https://postmaster.google.com). Aim for a spam rate below 0.1% and keep it under 0.3%.',
         ],
       },
-      { kind: 'h2', id: 'list-quality', text: 'List quality beats everything' },
+      { kind: 'h2', id: 'list-quality', text: 'Keep your mailing list up to date' },
       {
         kind: 'list',
         items: [
@@ -346,8 +362,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Work it like Gmail',
-        text: 'The inbox answers to Gmail-style keys: `c` compose, `r` reply, `e` mark done, `s` star, `j`/`k` next and previous, `#` delete, and more. The full table is in [Keyboard shortcuts](/help/shortcuts), or press `?` right in the inbox.',
+        title: 'Inbox keyboard shortcuts',
+        text: 'Press `c` to compose, `r` to reply, `e` to mark done, `s` to star or `#` to delete. Use `j` and `k` to move between messages. Press `?` in the inbox or see [Keyboard shortcuts](/help/shortcuts) for the full list.',
       },
       {
         kind: 'callout',
@@ -430,13 +446,22 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'recipes', text: 'Start from a recipe' },
       {
         kind: 'p',
-        text: 'New automation offers four ready-made recipes with starter copy: **Welcome new supporters** (three emails over two weeks, ending early if they donate), **Thank every donor** (a same-day thank-you plus a personal-note task), **Follow up after a shift** (thanks, then the next invitation), and **Re-engage quiet supporters** (a gentle win-back where the second email only goes to people who didn’t open the first, and any engagement ends the sequence). A recipe lands as a draft; review every email, adjust the waits, then activate. Or start from scratch with a bare trigger.',
+        text: 'Select **New automation** and start with a trigger or choose a template. Templates open as drafts. Review the emails and timing before you activate one.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Welcome new supporters** sends three emails over two weeks and stops if the recipient donates.',
+          '**Thank every donor** sends a thank-you the same day and creates a task to write a personal note.',
+          '**Follow up after a shift** thanks volunteers and sends the next invitation.',
+          '**Re-engage quiet supporters** sends a second email only if the recipient didn’t open the first. The sequence stops when they engage.',
+        ],
       },
       { kind: 'h2', id: 'anatomy', text: 'Anatomy of an automation' },
       {
         kind: 'list',
         items: [
-          '**Trigger** is the one event that lets someone in: Form submitted, Person created, Tag added, List joined, Donation recorded, a billing event, a volunteer shift status, an event registration (new contact or existing supporter, optionally limited to one event), a yard sign delivered (the requester enrolls the moment their sign reaches the house), a task breaching its SLA (the person the task is linked to enrolls; tasks that an automation created are not counted, and the same person is enrolled by this trigger at most once a week, so an automation that creates tasks cannot keep re-triggering itself), a new subscriber or unsubscriber, a supporter going quiet (no opens or clicks for a number of days you choose), a campaign date arriving (see below), or plain Manual enrollment. Everything after the trigger is the sequence.',
+          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a subscription change or a campaign date. You can limit registrations to one event. A delivery enrols the person who requested the sign. **Supporter goes quiet** uses the number of days since the last open or click. For a missed task deadline (SLA), the linked person can enter at most once a week. Tasks created by automations don’t count.',
           '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it re-reads the campaign’s end date daily, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day.',
           '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. A contact an automation adds to a static list also fires any **List joined** automations watching that list.',
           '**Email conditions**: from the second email on, a Send email step can be gated on what the person did with the previous email in the sequence, for example **Only if they didn’t open the previous email**. Put a Wait before a conditioned email so people have time to engage; a skipped step shows as a neutral **Skipped** with the reason.',
@@ -451,7 +476,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         title: 'Clicks beat opens',
         text: 'Apple Mail opens many emails automatically for privacy, so "opened" over-counts and "didn’t open" reaches fewer people than truly went quiet. When a click is a realistic ask, prefer click-based conditions and goals; they are the reliable signal.',
       },
-      { kind: 'h2', id: 'first', text: 'A good first automation' },
+      { kind: 'h2', id: 'first', text: 'Example automation' },
       {
         kind: 'steps',
         items: [
@@ -478,11 +503,34 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'consent', text: 'Consent and sending limits' },
       {
         kind: 'p',
-        text: 'Every automation is either **relationship** mail or **marketing** mail, shown as **Email type** in the workflow settings. Relationship mail is a direct response to something the person did themselves — a form they submitted, a shift they signed up for, a gift they gave — so it can reach contacts who never subscribed to your newsletter. Marketing mail is promotional: it only goes to subscribed contacts (everyone else is skipped, with the reason shown on the run), and it cannot send until your organization’s mailing address is set under **Workspace → Organization**, the same anti-spam requirement newsletters have. Most triggers decide the type for you: the person’s own actions are relationship (that includes an event they registered for and a yard sign they asked for), and **Supporter goes quiet** is always marketing — reaching out because someone stopped engaging is re-solicitation, not a reply. For triggers that could be either (Manual enrollment, Tag added, List joined, Person created, New subscriber, Campaign date arrives), the type defaults to marketing and you can switch it to relationship if the sequence truly answers the person’s own action.',
+        text: 'Check **Email type** in the workflow settings. Most triggers set it automatically.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Relationship** emails respond to something a person did, such as submitting a form, registering for an event or shift, requesting a yard sign or making a donation. They can reach someone who never subscribed to your newsletter.',
+          '**Marketing** emails go only to subscribers. Enter your mailing address under **Workspace → Organization** before sending. **Supporter goes quiet** always counts as marketing.',
+        ],
       },
       {
         kind: 'p',
-        text: 'Whatever the type, people who unsubscribed, bounced, or are marked do-not-contact are skipped automatically (the run shows a neutral **Skipped** with the reason, not a failure). There is one deliberate exception: an automation on the **New unsubscriber** trigger may send one — and only one — final email to the person who just unsubscribed, so a goodbye or win-back message can actually reach them. Anyone who hard-bounced, reported spam, or is marked do-not-contact is still never emailed, and a second unsubscribe later does not earn a second message. Every automation email carries an unsubscribe link and counts toward your plan’s monthly email allowance and sending limits; if your workspace’s sending is paused, the step waits and retries instead of losing the email. In Recent runs an email step shows **Queued** from the moment the sequence reaches it until it has actually been handed to our mail provider — usually seconds — and then becomes **Success**, **Skipped** or **Failed**. If someone unsubscribes, or your workspace’s sending is stopped, in that gap, the email is dropped and the run says **Skipped** rather than claiming it was sent.',
+        text: 'Manual enrollment, Tag added, List joined, Person created, New subscriber and Campaign date arrives default to marketing. Switch to relationship only when the emails directly answer the person’s own request or action.',
+      },
+      {
+        kind: 'p',
+        text: 'For both types, pplCRM skips unsubscribed contacts, bounced addresses and anyone marked do-not-contact. Check **Skipped** in the run for the reason.',
+      },
+      {
+        kind: 'p',
+        text: '**New unsubscriber** can send one final email. Unsubscribing again won’t trigger another. This exception never applies to hard bounces, spam reports or contacts marked do-not-contact.',
+      },
+      {
+        kind: 'p',
+        text: 'Every automation email includes an unsubscribe link and counts towards your monthly allowance and sending limits. If sending is paused when the step starts, the step waits and retries.',
+      },
+      {
+        kind: 'p',
+        text: 'In **Recent runs**, the status stays **Queued** until handoff to the mail provider, then changes to **Success**, **Skipped** or **Failed**. If a recipient unsubscribes or sending stops while the email is queued, the message is dropped and marked **Skipped**.',
       },
       { kind: 'h2', id: 'enrolled', text: 'Who’s enrolled' },
       {

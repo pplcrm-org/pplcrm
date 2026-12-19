@@ -11,7 +11,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Tags are free-form labels (**community-leader**, **major-donor**, **lawn-sign**) that describe a record. Issues work the same way but capture policy interests: what a supporter cares about, not what they are. Keeping the two apart keeps both useful. (Volunteer and staff are not tags. They are first-class status fields on the person; set them from the person’s standing card.)',
+        text: 'Use tags such as **major-donor** or **lawn-sign** to describe a record. Use issues for topics a supporter cares about, such as public transit. To mark someone as a volunteer or staff member, use the status fields on their standing card.',
       },
       { kind: 'h2', id: 'apply', text: 'Apply tags' },
       {
@@ -22,10 +22,10 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
           'On import: tag an incoming CSV so you can always find that cohort again; see [Import data from CSV](/help/import).',
         ],
       },
-      { kind: 'h2', id: 'use', text: 'Put them to work' },
+      { kind: 'h2', id: 'use', text: 'Filter contacts and select newsletter recipients' },
       {
         kind: 'p',
-        text: 'Every grid has a tag filter and an issue filter. Check several and they combine with OR (match any), landing as one removable chip. Newsletters target audiences by including and excluding tags, so disciplined tagging pays off directly in [Create and send a newsletter](/help/newsletters).',
+        text: 'Select several tags in a grid to find records with any of those tags. The issue filter works the same way. Each group appears as a single filter you can remove. To include or exclude tags when choosing recipients, see [Create and send a newsletter](/help/newsletters).',
       },
       { kind: 'h2', id: 'manage', text: 'Manage the vocabulary (administrators)' },
       {
@@ -49,7 +49,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'A tag taxonomy that stays useful',
-        text: 'Prefer a handful of well-known tags over dozens of near-synonyms. If donor, Donors, and dnr-2024 all exist, filters and audiences quietly miss people. Merge the stragglers into one instead of deleting and re-tagging.',
+        text: 'If your team uses both “donor” and “Donors”, a filter for one may miss contacts tagged with the other. Merge the tags so everyone can use the same name.',
       },
     ],
   },
@@ -86,15 +86,15 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'A list groups people or households. You can use it to filter a grid, send a newsletter, plan a canvass or follow up on form responses.',
       },
-      { kind: 'h2', id: 'smart', text: 'Smart lists: a rule that refreshes itself' },
+      { kind: 'h2', id: 'smart', text: 'Smart lists update automatically' },
       {
         kind: 'p',
-        text: 'A smart list is defined by rules in the query builder: “everyone tagged lawn-sign in Springfield”. Membership updates itself automatically as people and households change: new matches join, non-matches drop out. Nobody maintains it, and it is never stale. Its count keeps changing on its own.',
+        text: 'For example, create a rule for people in Springfield with the **lawn-sign** tag. When you add the tag to a Springfield resident, they join the list. Remove the tag or change their address to another city and they leave the list.',
       },
-      { kind: 'h2', id: 'static', text: 'Static lists: a snapshot you control' },
+      { kind: 'h2', id: 'static', text: 'Static lists keep the original members' },
       {
         kind: 'p',
-        text: 'A static list runs its rules once, at creation, and saves the result as a fixed snapshot. Today’s matches become the members and stay put. New matching people are not added later; membership changes only when you edit it by hand. Use one for a curated invite list, a board roster, or the attendees of a specific event.',
+        text: 'A static list saves the people or households that match when you create it. After that, you add or remove members yourself. Use a static list to keep a record of who attended an event.',
       },
       { kind: 'h2', id: 'built-in', text: 'The two lists you always have' },
       {
@@ -110,30 +110,40 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
             detail: 'Name the list something your teammates will recognize in a dropdown.',
           },
           {
-            title: 'Pick Smart or Static',
+            title: 'Choose Smart or Static',
             detail:
-              'Ask: should this group maintain itself? If yes, choose Smart; if it should stay frozen, choose Static.',
+              'Choose **Smart** to keep the list in sync with your rules. Choose **Static** to save the current matches.',
           },
           {
             title: 'Choose People or Households',
-            detail: 'A list targets one or the other. Pick what you are grouping.',
+            detail: 'Choose whether each entry represents one person or everyone at an address.',
           },
           {
             title: 'Build the rule',
             detail:
-              'Compose conditions in the query builder: match all or any, with nested groups. For people you can rule on tags and issues, on standing (volunteer status, subscriber status, staff status, support level, voting status, do not contact), on any contact or address field, on the electoral areas a household sits in — so “everyone in precinct 12” is one rule — and on activity history: days since their last donation, dollars given this year, an active recurring pledge, days since their door was last knocked, days since they last opened a newsletter, and days since their last event registration or volunteer shift. “Gave last year but not this year”, “never knocked in this campaign”, “hasn’t opened anything in 180 days” are each one or two rules; the day-count fields compare as numbers (“is at most 90” = within the last 90 days) and “is not set” means it never happened. Donations, knocks and event registrations count within the campaign context the list belongs to; newsletter opens and shifts count workspace-wide. Household lists get the knocked-days field too. The area field is labelled with your campaign’s word for it and is always offered; until your workspace has a [boundary map](/help/district-boundaries) or imported area names, it simply matches nobody. Status fields offer a picker rather than a text box, plus “is set” / “is not set”. The live preview does the math in public: “Matches 1,284 people right now”, with a note reminding you whether that count will keep moving (Smart) or freeze on save (Static).',
+              'Choose whether records must match all or any of the conditions. You can group conditions within other groups. For example, combine a precinct number with a rule for households nobody has visited. Check the preview to see how many records match.',
           },
           {
             title: 'Create it',
             detail:
-              'The button carries the scale it will act on: “Create smart list (1,284 now)” or “Create static list (snapshot 1,284)”.',
+              'Check the count before saving. A smart list keeps updating after you save it. A static list starts with the records in the preview.',
           },
         ],
       },
-      { kind: 'h2', id: 'no-value', text: 'Rules that say “not”, and records with no value' },
+      {
+        kind: 'list',
+        items: [
+          '**Contact details and status**. Filter people by name, address, tags, issues, volunteer or staff status, email subscription, support level, voting status or do-not-contact preference. Choose a status or use **is set** or **is not set**.',
+          '**Electoral area**. Look for your campaign’s local term, such as precinct. Until you add a [boundary map](/help/district-boundaries) or import area names, this field won’t match any records.',
+          '**Campaign activity**. Filter by days since a donation, door knock or event registration, total donations this year or an active recurring pledge. You can also filter households by days since the last knock.',
+          '**Workspace activity**. Days since a newsletter open or volunteer shift include activity across campaigns.',
+          '**Dates**. For days since the last visit, “is at most 90” means within the last 90 days. “Is not set” means there’s no recorded visit.',
+        ],
+      },
+      { kind: 'h2', id: 'no-value', text: 'How filters handle missing values' },
       {
         kind: 'p',
-        text: 'A rule that asks for something different has to decide what to do with people or households that have nothing recorded. The wording in the query builder tells you:',
+        text: 'For example, a person with no recorded support level may be left out of a rule that excludes one level. Check the wording of the operator.',
       },
       {
         kind: 'list',
@@ -151,7 +161,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**List**: the name is a door. Click it to open the list’s own page, which shows its members, the newsletters sent to it, and its history.',
+          '**List**: click a name to see the members, newsletters sent to the list and its history.',
           '**Type**: a Smart or Static chip.',
           '**Of**: People or Households.',
           '**Definition**: the rule written as a plain sentence.',
@@ -163,14 +173,14 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'warning',
-        title: 'Deleting a list names what it will affect',
-        text: 'If a list is in use, the delete confirmation names its consumers (the newsletters, forms, and turfs that reference it), so you never break an audience by surprise. The people and households themselves are never touched; only the list is removed. The two built-in lists have no delete button at all.',
+        title: 'Before you delete a list',
+        text: 'Check the confirmation for newsletters, forms and turfs that use the list. Deleting it leaves the people and households in your workspace. You can’t delete the two built-in lists.',
       },
       {
         kind: 'callout',
         tone: 'tip',
         title: 'Lists are how good newsletters start',
-        text: 'A newsletter audience built on a smart list is accurate on send day by definition. See [Create and send a newsletter](/help/newsletters).',
+        text: 'If you send a newsletter to a smart list, the recipients depend on who matches on the day you send it. See [Create and send a newsletter](/help/newsletters).',
       },
     ],
   },
