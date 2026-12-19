@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { hashToken } from '../../lib/token-hash';
+import { AuthController } from './controller';
 import { AuthRouter } from './trpc.router';
 
 /**
@@ -49,6 +50,16 @@ async function state() {
   const count = async (table: string): Promise<number> =>
     (await db.selectFrom(table).select('id').where('tenant_id', '=', tenantId).execute()).length;
   return { ...tenant, sessions: await count('sessions'), jobs: await count('background_jobs') };
+}
+
+/** Jobs queued so far that make Stripe invoicing match the workspace's state. */
+async function invoiceJobs(): Promise<number> {
+  const rows: { payload: unknown }[] = await db
+    .selectFrom('background_jobs')
+    .select('payload')
+    .where('tenant_id', '=', tenantId)
+    .execute();
+  return rows.filter((row) => JSON.stringify(row.payload).includes('sync_subscription_collection')).length;
 }
 
 beforeAll(async () => {
@@ -104,14 +115,24 @@ describe('who may delete or pause a workspace', () => {
 
   it('lets the owner pause and delete; an admin can still undo either', async () => {
     await as('owner').pauseTenant();
+    expect(await invoiceJobs()).toBe(1);
     expect(await state()).toMatchObject({ paused_at: expect.any(Date), sessions: 0 });
     await signInEveryone();
     await as('admin').resumeTenant();
+    expect(await invoiceJobs()).toBe(2);
 
     await as('owner').scheduleTenantDeletion();
+    expect(await invoiceJobs()).toBe(3);
     expect(await state()).toMatchObject({ paused_at: null, deletion_scheduled_at: expect.any(Date), sessions: 0 });
     await signInEveryone();
     await as('admin').cancelTenantDeletion();
     expect((await state()).deletion_scheduled_at).toBeNull();
+    expect(await invoiceJobs()).toBe(4);
+
+    await as('owner').scheduleTenantDeletion();
+    const cancelToken = new AuthController().makeDeletionCancelToken(tenantId);
+    await as('viewer').cancelTenantDeletionByToken({ tenantId, token: cancelToken });
+    expect((await state()).deletion_scheduled_at).toBeNull();
+    expect(await invoiceJobs()).toBe(6);
   });
 });

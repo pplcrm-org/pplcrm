@@ -1,3 +1,6 @@
+import type { Transaction } from 'kysely';
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { BaseRepository } from '../../lib/base.repo';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { logger } from '../../logger';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
@@ -23,30 +26,73 @@ async function storedSubscriptionId(tenantId: string): Promise<string | null> {
   return row?.stripe_subscription_id ?? null;
 }
 
+/** Tries of the job that stops or restarts invoices. The wait grows by 30 seconds each time, so these
+ * tries cover about 22 minutes of Stripe being unavailable. */
+const COLLECTION_JOB_MAX_ATTEMPTS = 10;
+
+/** Times one job corrects Stripe when the workspace's state changed while Stripe was answering. */
+const MAX_COLLECTION_PASSES = 3;
+
 /**
- * Stop or restart Stripe invoice collection for a workspace that was paused (or reactivated) from
- * Settings → Account. The pause email promises "you will not be billed"; before this existed the
- * subscription kept charging (REVIEW5 T1-1).
+ * Queue the job that makes Stripe invoicing match the workspace's state. Call it inside the
+ * transaction that pauses or reactivates a workspace, or that schedules or cancels its deletion, so
+ * the job exists exactly when the change was saved, and is tried again when Stripe is unavailable.
+ */
+export async function enqueueSubscriptionCollectionSync(trx: Transaction<Models>, tenantId: string): Promise<void> {
+  await trx
+    .insertInto('background_jobs')
+    .values({
+      tenant_id: tenantId,
+      payload: JSON.stringify({ type: 'sync_subscription_collection', tenant_id: tenantId }),
+      status: 'pending',
+      max_attempts: COLLECTION_JOB_MAX_ATTEMPTS,
+    })
+    .execute();
+}
+
+/** Whether invoices must be stopped now, or null when the workspace no longer exists. */
+async function shouldStopInvoices(tenantId: string): Promise<boolean | null> {
+  const tenant = await BaseRepository.dbInstance
+    .selectFrom('tenants')
+    .select(['paused_at', 'deletion_scheduled_at'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+  if (!tenant) return null;
+  return tenant.paused_at != null || tenant.deletion_scheduled_at != null;
+}
+
+/**
+ * Stop Stripe invoices while a workspace is paused or scheduled for deletion, and restart them when
+ * it is neither. The decision comes from the stored state and not from the caller, so reactivating a
+ * workspace whose deletion is still scheduled does not restart invoices, and neither does cancelling
+ * the deletion of a paused one.
  *
  * `behavior: 'void'` keeps the subscription, its price and its bracket quantity intact and voids
  * the invoices Stripe would otherwise raise, so a returning workspace resumes on exactly what it
  * had. Resuming clears the field (Stripe's empty-string unset).
  *
- * No-ops in mock mode and for a tenant with no stored subscription. Callers wrap this in
- * try/catch: a Stripe failure must not stop the in-app pause or resume from taking effect.
+ * No-ops in mock mode and for a tenant with no stored subscription. Throws when Stripe refuses or
+ * cannot be reached, so the job is tried again.
  */
-export async function setSubscriptionCollectionPaused(tenantId: string, paused: boolean): Promise<void> {
+export async function syncSubscriptionCollection(tenantId: string): Promise<void> {
   if (isMockMode) return;
 
   const subscriptionId = await storedSubscriptionId(tenantId);
   if (!subscriptionId) return;
 
-  await getStripe().subscriptions.update(subscriptionId, {
-    pause_collection: paused ? { behavior: 'void' } : '',
-  });
-  logger.info(
-    `[setSubscriptionCollectionPaused] Tenant ${tenantId}: Stripe collection ${paused ? 'paused' : 'resumed'}`,
-  );
+  let stop = await shouldStopInvoices(tenantId);
+  for (let pass = 0; pass < MAX_COLLECTION_PASSES && stop != null; pass++) {
+    await getStripe().subscriptions.update(subscriptionId, {
+      pause_collection: stop ? { behavior: 'void' } : '',
+    });
+    logger.info(`[syncSubscriptionCollection] Tenant ${tenantId}: Stripe collection ${stop ? 'paused' : 'resumed'}`);
+
+    // Two of these jobs can run at once (deletion scheduled, then cancelled straight away). Reading
+    // the state again after the write means the last write always matches what is stored.
+    const latest = await shouldStopInvoices(tenantId);
+    if (latest === stop) return;
+    stop = latest;
+  }
 }
 
 /**

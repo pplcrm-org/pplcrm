@@ -385,6 +385,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     tenant_id: idSchema,
   }),
   z.object({ type: z.literal('check_all_usage_limits') }),
+  // Stops or restarts Stripe invoices to match whether the workspace is paused or being deleted.
+  z.object({ type: z.literal('sync_subscription_collection'), tenant_id: idSchema }),
 
   // ── Imports ──────────────────────────────────────────────────────────────
   /**

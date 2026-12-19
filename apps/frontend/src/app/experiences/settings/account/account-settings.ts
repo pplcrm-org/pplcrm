@@ -116,7 +116,8 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       title: 'Type DELETE to confirm',
       message:
         'This cannot be undone. Your account will be queued for deletion and all users will be signed out immediately. ' +
-        `You will have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel, either here or with the link sent to your email.\n\nType DELETE to proceed.`,
+        `You will have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel, either here or with the link sent to your email. ` +
+        `If you have a paid plan, its invoices are stopped during this time and start again if you cancel the deletion.\n\nType DELETE to proceed.`,
       variant: 'danger',
       inputPlaceholder: 'DELETE',
       confirmText: 'Schedule Deletion',

@@ -78,7 +78,7 @@ import {
   type TourStateType,
 } from '../../../../../../libs/common/src';
 import { getPlanLimits } from '../billing/usage-limits';
-import { setSubscriptionCollectionPaused } from '../billing/subscription-sync';
+import { enqueueSubscriptionCollectionSync } from '../billing/subscription-sync';
 import { isDisposableEmail } from '../../lib/mail/disposable-email-domains';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword, verifyPasswordConstantTime } from '../../lib/password-hash';
@@ -515,7 +515,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       .where('role', '=', 'owner')
       .executeTakeFirst();
 
-    await db.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', auth.tenant_id).execute();
+    await db.transaction().execute(async (trx) => {
+      await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', auth.tenant_id).execute();
+      // Invoices restart, unless the workspace is also paused.
+      await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
+    });
 
     if (ownerEmail?.email) {
       await this.mailService.sendMail({
@@ -569,7 +573,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       .where('role', '=', 'owner')
       .executeTakeFirst();
 
-    await db.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', tenantId).execute();
+    await db.transaction().execute(async (trx) => {
+      await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', tenantId).execute();
+      // Invoices restart, unless the workspace is also paused.
+      await enqueueSubscriptionCollectionSync(trx, tenantId);
+    });
 
     if (ownerEmail?.email) {
       await this.mailService.sendMail({
@@ -1141,16 +1149,10 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
       // Sign out all users immediately so the pause takes effect for active sessions
       await trx.deleteFrom('sessions').where('tenant_id', '=', auth.tenant_id).execute();
-    });
 
-    // Stop Stripe from raising invoices while the workspace is paused — the email below promises
-    // exactly that (T1-1). Best-effort: a Stripe failure is logged, never allowed to undo the pause
-    // the user just asked for. Ops can clear a stuck collection pause from the Stripe dashboard.
-    try {
-      await setSubscriptionCollectionPaused(String(auth.tenant_id), true);
-    } catch (err) {
-      logger.error({ err, tenantId: auth.tenant_id }, 'Failed to pause Stripe collection for a paused workspace');
-    }
+      // Stop Stripe invoices while the workspace is paused: the email below promises that (T1-1).
+      await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
+    });
 
     if (ownerEmail?.email) {
       await this.mailService.sendMail({
@@ -1398,15 +1400,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       .where('role', '=', 'owner')
       .executeTakeFirst();
 
-    await db.updateTable('tenants').set({ paused_at: null }).where('id', '=', auth.tenant_id).execute();
-
-    // Let Stripe invoice again on the same price and quantity the workspace paused on (T1-1).
-    // Best-effort, same as the pause side: a Stripe failure must not block the reactivation.
-    try {
-      await setSubscriptionCollectionPaused(String(auth.tenant_id), false);
-    } catch (err) {
-      logger.error({ err, tenantId: auth.tenant_id }, 'Failed to resume Stripe collection for a reactivated workspace');
-    }
+    await db.transaction().execute(async (trx) => {
+      await trx.updateTable('tenants').set({ paused_at: null }).where('id', '=', auth.tenant_id).execute();
+      // Invoices restart on the same price and quantity, unless deletion is still scheduled (T1-1).
+      await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
+    });
 
     if (ownerEmail?.email) {
       await this.mailService.sendMail({
@@ -1492,13 +1490,16 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       // Invalidate every active session for the tenant so all users are signed out immediately
       await trx.deleteFrom('sessions').where('tenant_id', '=', auth.tenant_id).execute();
 
+      // No invoices during the days in which the deletion can still be cancelled.
+      await enqueueSubscriptionCollectionSync(trx, String(auth.tenant_id));
+
       if (ownerEmail?.email) {
         await this.mailService.enqueueMail(
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
             subject: `Your account is scheduled for deletion in ${WORKSPACE_DELETION_GRACE_DAYS} days`,
-            text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel:\n${cancelUrl}\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
+            text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel:\n${cancelUrl}\n\nIf you have a paid plan, its invoices are stopped during this time. They start again if you cancel the deletion.\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
             html: `<h2>Account scheduled for deletion</h2>
 <p>Hi ${ownerEmail.first_name},</p>
 <p>Your organization account has been scheduled for permanent deletion on <strong>${deletionDateStr}</strong>. All data associated with your account (contacts, emails, campaigns, and everything else) will be permanently and irreversibly removed.</p>
@@ -1506,6 +1507,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 <div class="btn-container">
   <a href="${cancelUrl}" class="btn">Cancel account deletion</a>
 </div>
+<p>If you have a paid plan, its invoices are stopped during this time. They start again if you cancel the deletion.</p>
 <p class="warning">After those ${WORKSPACE_DELETION_GRACE_DAYS} days, all data will be permanently deleted and cannot be recovered.</p>`,
           },
           trx,

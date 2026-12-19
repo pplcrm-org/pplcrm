@@ -23,3 +23,10 @@ export async function handleCheckAllUsageLimits(db: Kysely<Models>): Promise<voi
   await checkAllUsageLimits(db);
   await scheduleNextRun(db, 'check_all_usage_limits', CRON_JOBS.check_all_usage_limits);
 }
+
+export async function handleSyncSubscriptionCollection(
+  payload: JobPayloadOf<'sync_subscription_collection'>,
+): Promise<void> {
+  const { syncSubscriptionCollection } = await import('../../../modules/billing/subscription-sync');
+  await syncSubscriptionCollection(payload.tenant_id);
+}

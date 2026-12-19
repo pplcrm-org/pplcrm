@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
-import { cancelSubscriptionImmediately, setSubscriptionCollectionPaused } from './subscription-sync';
+import { cancelSubscriptionImmediately, syncSubscriptionCollection } from './subscription-sync';
 
 // `vi.mock` factories are hoisted above module-level consts, so the mock fns and the mutable
 // mock-mode flag must go through `vi.hoisted` — mirrors the pattern in controller.spec.ts.
@@ -53,42 +53,48 @@ describe('subscription-sync', () => {
     await db.deleteFrom('tenants').where('id', 'in', [tenantWithSubId, tenantWithoutSubId]).execute();
   });
 
-  describe('setSubscriptionCollectionPaused', () => {
-    it('pauses collection with behavior "void" for a tenant with a stored subscription id', async () => {
-      await setSubscriptionCollectionPaused(tenantWithSubId, true);
+  describe('syncSubscriptionCollection', () => {
+    const STOPPED = { pause_collection: { behavior: 'void' } };
+    const RUNNING = { pause_collection: '' };
+    const later = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const setState = (row: { paused_at?: Date | null; deletion_scheduled_at?: Date | null }) =>
+      db.updateTable('tenants').set(row).where('id', '=', tenantWithSubId).execute();
 
-      expect(getStripeMock).toHaveBeenCalledTimes(1);
-      expect(subscriptionsUpdate).toHaveBeenCalledExactlyOnceWith(stripeSubscriptionId, {
-        pause_collection: { behavior: 'void' },
-      });
+    it.each([
+      ['neither paused nor being deleted', null, null, RUNNING],
+      ['paused', new Date(), null, STOPPED],
+      ['scheduled for deletion', null, later, STOPPED],
+      ['paused and scheduled for deletion', new Date(), later, STOPPED],
+    ])('sets invoices for a workspace that is %s', async (_state, paused_at, deletion_scheduled_at, expected) => {
+      await setState({ paused_at, deletion_scheduled_at });
+      await syncSubscriptionCollection(tenantWithSubId);
+      expect(subscriptionsUpdate).toHaveBeenCalledExactlyOnceWith(stripeSubscriptionId, expected);
     });
 
-    it('clears pause_collection (empty string) when unpausing', async () => {
-      await setSubscriptionCollectionPaused(tenantWithSubId, false);
-
-      expect(subscriptionsUpdate).toHaveBeenCalledExactlyOnceWith(stripeSubscriptionId, {
-        pause_collection: '',
+    it('restarts invoices when the deletion is cancelled while Stripe is answering', async () => {
+      await setState({ deletion_scheduled_at: later });
+      subscriptionsUpdate.mockImplementationOnce(async () => {
+        await setState({ deletion_scheduled_at: null });
+        return {};
       });
+      await syncSubscriptionCollection(tenantWithSubId);
+      expect(subscriptionsUpdate.mock.calls.map((call) => call[1])).toEqual([STOPPED, RUNNING]);
     });
 
-    it('no-ops for a tenant with no stored subscription id — no Stripe call, no throw', async () => {
-      await expect(setSubscriptionCollectionPaused(tenantWithoutSubId, true)).resolves.toBeUndefined();
+    it('does not call Stripe without a stored subscription id', async () => {
+      await syncSubscriptionCollection(tenantWithoutSubId);
       expect(getStripeMock).not.toHaveBeenCalled();
-      expect(subscriptionsUpdate).not.toHaveBeenCalled();
     });
 
-    it('no-ops in mock mode even for a tenant with a stored subscription id', async () => {
+    it('does not call Stripe in mock mode', async () => {
       mockState.isMockMode = true;
-
-      await expect(setSubscriptionCollectionPaused(tenantWithSubId, true)).resolves.toBeUndefined();
+      await syncSubscriptionCollection(tenantWithSubId);
       expect(getStripeMock).not.toHaveBeenCalled();
-      expect(subscriptionsUpdate).not.toHaveBeenCalled();
     });
 
-    it('propagates a Stripe error to the caller (callers are documented to wrap this in try/catch)', async () => {
+    it('throws when Stripe fails, so the job is tried again', async () => {
       subscriptionsUpdate.mockRejectedValueOnce(new Error('Stripe is down'));
-
-      await expect(setSubscriptionCollectionPaused(tenantWithSubId, true)).rejects.toThrow('Stripe is down');
+      await expect(syncSubscriptionCollection(tenantWithSubId)).rejects.toThrow('Stripe is down');
     });
   });
 

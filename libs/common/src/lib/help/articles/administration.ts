@@ -191,7 +191,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
-          '**Account** lets the workspace owner pause the workspace or schedule its deletion. A scheduled deletion can be cancelled for 30 days, then the data is removed. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
+          '**Account** lets the workspace owner pause the workspace or schedule its deletion. A scheduled deletion can be cancelled for 30 days, then the data is removed. If you have a paid plan, its invoices are stopped while deletion is scheduled and start again if it is cancelled. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
@@ -258,7 +258,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'volunteer-access',
     category: 'admin',
     title: 'Volunteer access approvals',
-    summary: 'Volunteers verify their identity with a code. An administrator must approve each new volunteer before they can use the Companion.',
+    summary:
+      'Volunteers verify their identity with a code. An administrator must approve each new volunteer before they can use the Companion.',
     keywords: [
       'volunteer',
       'access',
@@ -545,7 +546,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'district-boundaries',
     category: 'admin',
     title: 'Boundary maps: wards, ridings, districts and precincts',
-    summary: 'Assign households to electoral areas using published maps, imported district names, uploaded files or boundaries you draw.',
+    summary:
+      'Assign households to electoral areas using published maps, imported district names, uploaded files or boundaries you draw.',
     keywords: [
       'boundary',
       'boundaries',

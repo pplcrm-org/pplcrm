@@ -2,7 +2,12 @@ import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { jobPayloadSchema, legacyImportJobSchema } from './job-payloads';
-import { handleCheckAllUsageLimits, handleCheckUsageLimits, handleZapierTrigger } from './handlers/billing.handlers';
+import {
+  handleCheckAllUsageLimits,
+  handleCheckUsageLimits,
+  handleSyncSubscriptionCollection,
+  handleZapierTrigger,
+} from './handlers/billing.handlers';
 import { handleMatchBoundaries, handleSweepUnmatchedBoundaries } from './handlers/boundaries.handlers';
 import { handlePurgeCanvassPings } from './handlers/canvass-live.handlers';
 import { handleRefreshDashboardStats, handleRefreshDashboardStatsTenant } from './handlers/dashboard-stats.handlers';
@@ -257,6 +262,9 @@ export async function executeJob(
       break;
     case 'check_all_usage_limits':
       await handleCheckAllUsageLimits(db);
+      break;
+    case 'sync_subscription_collection':
+      await handleSyncSubscriptionCollection(job);
       break;
     case 'export_csv':
       await handleExportCsv(job, db);
