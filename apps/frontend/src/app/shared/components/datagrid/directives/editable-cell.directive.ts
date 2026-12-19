@@ -84,13 +84,20 @@ export class EditableCellDirective {
 
   protected async onEnter() {
     if (!this.isEditing) return;
+    this.focusHost();
     await this.commit();
   }
 
   protected onEsc() {
     if (!this.isEditing) return;
+    this.focusHost();
     this.isEditing = false;
     this.pcEditable().setEditingCell(null);
+  }
+
+  /** The editor is about to be removed; keep keyboard focus on its cell rather than losing it. */
+  private focusHost() {
+    this.host.nativeElement.focus({ preventScroll: true });
   }
 
   // Commit only when focus leaves the cell subtree

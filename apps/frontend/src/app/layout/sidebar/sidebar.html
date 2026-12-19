@@ -1,4 +1,5 @@
 <ng-template #navLink let-nav>
+  <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off. -->
   <a
     *pcAnimateIf="getVisibilitySignal(nav); enter: 'animate-none'; exit: 'animate-exit-left'"
     class="group/nav flex flex-auto items-center pb-1 pl-2 pr-2 font-normal hover:rounded-lg max-sm:min-h-11 max-sm:pb-0"
@@ -8,7 +9,10 @@
     [class.tooltip-right]="isEffectivelyNarrow() || nav.dimmed"
     [attr.data-tip]="tooltipFor(nav)"
     [attr.aria-disabled]="nav.dimmed ? true : null"
+    [attr.role]="nav.dimmed ? 'link' : null"
+    [attr.tabindex]="nav.dimmed ? 0 : null"
     (click)="onNavClick(nav, $event)"
+    (keydown.enter)="nav.dimmed && onNavClick(nav, $event)"
     [pcTourAnchor]="tourAnchorFor(nav)"
     [routerLink]="nav.dimmed ? null : nav.route"
     [class.!font-semibold]="isNavActive(nav)"
@@ -56,6 +60,8 @@
   <a
     [class.hidden]="isEffectivelyNarrow()"
     class="mx-4 mb-5 mt-2.5 block max-w-44 flex-none cursor-pointer rounded-lg px-2 py-1 max-sm:mx-auto max-sm:mt-6 max-sm:mb-8"
+    routerLink="/dashboard"
+    aria-label="Go to dashboard"
     i18n-aria-label="@@sidebar.logoHomeAriaLabel"
     (click)="this.closeMobile()"
   >
@@ -98,8 +104,8 @@
         [size]="4"
         [checked]="isCollapsed(item.name)"
         (click)="toggleCollapse(item.name)"
-        aria-label="Toggle section"
-        i18n-aria-label="@@sidebar.toggleSection.ariaLabel"
+        [expanded]="!isCollapsed(item.name)"
+        [aria-label]="'Toggle the ' + label(item) + ' section'"
       ></pc-swap>
       }
     </div>

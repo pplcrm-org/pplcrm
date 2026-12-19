@@ -695,13 +695,13 @@
         <li class="menu-title text-[10px] uppercase tracking-wider">Add a step</li>
         @for (sk of stepKinds; track sk.kind) {
         <li>
-          <a class="flex items-start gap-2 py-2" (click)="addStepAt(index, sk.kind)">
+          <button type="button" class="flex items-start gap-2 py-2" (click)="addStepAt(index, sk.kind)">
             <pc-icon [name]="sk.icon" [size]="4" class="text-primary"></pc-icon>
             <span class="flex flex-col">
               <span class="text-xs font-semibold">{{ sk.label }}</span>
               <span class="text-[10px] text-base-content/50">{{ sk.hint }}</span>
             </span>
-          </a>
+          </button>
         </li>
         }
       </ul>

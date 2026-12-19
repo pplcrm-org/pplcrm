@@ -26,28 +26,31 @@
             class="menu dropdown-content z-[1] w-44 select-none rounded-[16px] border border-base-200 bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
           >
             <li>
-              <a
+              <button
+                type="button"
                 (click)="handleReply()"
                 class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
               >
                 <pc-icon name="reply" [size]="4" class="text-base-content/60"></pc-icon> Reply
-              </a>
+              </button>
             </li>
             <li>
-              <a
+              <button
+                type="button"
                 (click)="handleReplyAll()"
                 class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
               >
                 <pc-icon name="reply-all" [size]="4" class="text-base-content/60"></pc-icon> Reply all
-              </a>
+              </button>
             </li>
             <li>
-              <a
+              <button
+                type="button"
                 (click)="handleForward()"
                 class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
               >
                 <pc-icon name="forward" [size]="4" class="text-base-content/60 scale-x-[-1]"></pc-icon> Forward
-              </a>
+              </button>
             </li>
           </ul>
         </div>
@@ -115,73 +118,81 @@
           (click)="closeSheet($event)"
         >
           <li>
-            <a
+            <button
+              type="button"
               (click)="handleCreateTask()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon [size]="4" name="task" class="text-base-content/60"></pc-icon> Create task
-            </a>
+            </button>
           </li>
           <div class="border-t border-base-300 my-1 h-0"></div>
           <li>
-            <a
+            <button
+              type="button"
               (click)="handleReply()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon [size]="4" name="reply" class="text-base-content/60"></pc-icon> Reply
-            </a>
+            </button>
           </li>
           <li>
-            <a
+            <button
+              type="button"
               (click)="handleReplyAll()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon [size]="4" name="reply-all" class="text-base-content/60"></pc-icon> Reply all
-            </a>
+            </button>
           </li>
           <li>
-            <a
+            <button
+              type="button"
               (click)="handleForward()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon [size]="4" name="forward" class="text-base-content/60 scale-x-[-1]"></pc-icon> Forward
-            </a>
+            </button>
           </li>
 
           <div class="border-t border-base-300 my-1 h-0"></div>
 
           @if (!isFolderTrash()) { @if (!isFolderSpam()) {
           <li>
-            <a
+            <button
+              type="button"
               (click)="markAsSpam()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon name="exclamation-triangle" [size]="4" class="text-base-content/60"></pc-icon> Mark as spam
-            </a>
+            </button>
           </li>
           } @else {
           <li>
-            <a
+            <button
+              type="button"
               (click)="moveToInbox()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon name="inbox" [size]="4" class="text-base-content/60"></pc-icon> Not spam
-            </a>
+            </button>
           </li>
           } }
           <li>
-            <a
+            <button
+              type="button"
               (click)="handleMarkAsUnread()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon name="envelope" [size]="4" class="text-base-content/60"></pc-icon> Mark as unread
-            </a>
+            </button>
           </li>
 
           <div class="border-t border-base-300 my-1 h-0"></div>
 
           <li>
-            <a
+            <button
+              type="button"
               (click)="toggleFavourite()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
@@ -192,10 +203,11 @@
                 [class.text-base-content/60]="!isFavourite()"
               ></pc-icon>
               {{ isFavourite() ? 'Unstar' : 'Star' }}
-            </a>
+            </button>
           </li>
           <li>
-            <a
+            <button
+              type="button"
               (click)="toggleClosed()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
@@ -206,15 +218,16 @@
                 [class.text-base-content/60]="!isClosed()"
               ></pc-icon>
               {{ isClosed() ? 'Reopen' : 'Mark as done' }}
-            </a>
+            </button>
           </li>
           <li>
-            <a
+            <button
+              type="button"
               (click)="deleteEmail()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon name="trash" [size]="4" class="text-error"></pc-icon> Delete
-            </a>
+            </button>
           </li>
 
           <div class="border-t border-base-300 my-1 h-0"></div>

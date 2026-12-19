@@ -49,12 +49,14 @@ interface TagView {
         }
         @if (limit() !== undefined && !expanded() && tags().length > limit()!) {
           @let remainingCount = tags().length - limit()!;
-          <span
+          <button
+            type="button"
             class="badge badge-neutral badge-sm cursor-pointer align-middle hover:bg-neutral-focus"
+            [attr.aria-label]="'Show ' + remainingCount + ' more'"
             (click)="expanded.set(true); $event.stopPropagation()"
           >
             +{{ remainingCount }}
-          </span>
+          </button>
         }
       </div>
     } `,

@@ -12,6 +12,8 @@
       [checked]="!foldersCollapsed()"
       (click)="toggleFolders()"
       [size]="4"
+      [aria-label]="foldersCollapsed() ? 'Expand the folder list' : 'Collapse the folder list'"
+      [expanded]="!foldersCollapsed()"
       class="text-accent hover:text-primary invisible lg:visible"
     ></pc-swap>
   </div>
@@ -40,50 +42,68 @@
   <ul class="flex-1 text-xs overflow-y-auto email-scrollbar">
     <!-- Virtual Folders (Filters) -->
     @for (folder of folders(); track folder.id) { @if (folder.is_virtual) {
-    <li
-      class="cursor-pointer flex items-center justify-between px-3 py-1.5 min-h-11 md:min-h-0 hover:bg-primary/5"
-      (click)="selectFolder(folder)"
-      [class.bg-primary/10]="isSelected(folder)"
-      [class.text-primary]="isSelected(folder)"
-      [class.font-semibold]="isSelected(folder)"
-    >
-      <div class="flex items-center gap-2">
-        <pc-icon class="shrink-0" [size]="4" [name]="getIcon(folder)" />
-        <span [class]="labelClass()">{{ folder.name }}</span>
-      </div>
+    <li>
+      <button
+        type="button"
+        class="w-full cursor-pointer flex items-center justify-between px-3 py-1.5 min-h-11 md:min-h-0 text-left hover:bg-primary/5 focus-visible:-outline-offset-2!"
+        (click)="selectFolder(folder)"
+        [class.bg-primary/10]="isSelected(folder)"
+        [class.text-primary]="isSelected(folder)"
+        [class.font-semibold]="isSelected(folder)"
+        [attr.aria-label]="folder.name + ' (' + getEmailCount(folder) + ')'"
+        [attr.aria-current]="isSelected(folder) ? 'true' : null"
+      >
+        <span class="flex items-center gap-2">
+          <pc-icon class="shrink-0" [size]="4" [name]="getIcon(folder)" />
+          <span [class]="labelClass()">{{ folder.name }}</span>
+        </span>
 
-      <span [class]="countClass()"> {{ getEmailCount(folder) }} </span>
+        <span [class]="countClass()"> {{ getEmailCount(folder) }} </span>
+      </button>
     </li>
     } }
 
     <!-- Separator & Collapsible Header -->
     <li [class]="separatorClass()" role="separator"></li>
-    <li [class]="sectionHeaderClass()" (click)="toggleRealFolders()" class="cursor-pointer pr-0">
-      <span>Folders</span>
-      <pc-swap
-        swapOffIcon="chevron-right"
-        swapOnIcon="chevron-down"
-        animation="flip"
-        [checked]="!realFoldersCollapsed()"
-        [size]="3"
+    <li>
+      <button
+        type="button"
+        [class]="sectionHeaderClass()"
+        class="w-full cursor-pointer pr-0 focus-visible:-outline-offset-2!"
+        [attr.aria-expanded]="!realFoldersCollapsed()"
         (click)="toggleRealFolders()"
-      ></pc-swap>
+      >
+        <span>Folders</span>
+        <pc-swap
+          swapOffIcon="chevron-right"
+          swapOnIcon="chevron-down"
+          animation="flip"
+          [checked]="!realFoldersCollapsed()"
+          [size]="3"
+          [decorative]="true"
+        ></pc-swap>
+      </button>
     </li>
 
     <!-- Real Folders -->
     @if (!realFoldersCollapsed()) { @for (folder of folders(); track folder.id) { @if (!folder.is_virtual) {
-    <li
-      class="cursor-pointer flex items-center justify-between px-3 py-1.5 min-h-11 md:min-h-0 hover:bg-primary/5"
-      (click)="selectFolder(folder)"
-      [class.bg-primary/10]="isSelected(folder)"
-      [class.text-primary]="isSelected(folder)"
-    >
-      <div class="flex items-center gap-2">
-        <pc-icon class="shrink-0" [size]="4" [name]="getIcon(folder)" />
-        <span [class]="labelClass()">{{ folder.name }}</span>
-      </div>
+    <li>
+      <button
+        type="button"
+        class="w-full cursor-pointer flex items-center justify-between px-3 py-1.5 min-h-11 md:min-h-0 text-left hover:bg-primary/5 focus-visible:-outline-offset-2!"
+        (click)="selectFolder(folder)"
+        [class.bg-primary/10]="isSelected(folder)"
+        [class.text-primary]="isSelected(folder)"
+        [attr.aria-label]="folder.name + ' (' + getEmailCount(folder) + ')'"
+        [attr.aria-current]="isSelected(folder) ? 'true' : null"
+      >
+        <span class="flex items-center gap-2">
+          <pc-icon class="shrink-0" [size]="4" [name]="getIcon(folder)" />
+          <span [class]="labelClass()">{{ folder.name }}</span>
+        </span>
 
-      <span [class]="countClass()"> {{ getEmailCount(folder) }} </span>
+        <span [class]="countClass()"> {{ getEmailCount(folder) }} </span>
+      </button>
     </li>
     } } }
   </ul>

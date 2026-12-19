@@ -101,8 +101,8 @@ describe('AutoComplete Component', () => {
 
     fixture.detectChanges();
 
-    const listItems = fixture.debugElement.queryAll(By.css('li'));
-    listItems[1].triggerEventHandler('click', null); // banana
+    const matches = fixture.debugElement.queryAll(By.css('li button'));
+    matches[1].nativeElement.click(); // banana
     fixture.detectChanges();
 
     expect(emitSpy).toHaveBeenCalledWith('banana');
@@ -127,5 +127,19 @@ describe('AutoComplete Component', () => {
     expect(component['hideAutoComplete']()).toBe(true);
     const list = fixture.debugElement.query(By.css('ul'));
     expect(list).toBeNull();
+  });
+
+  it('stays open while focus moves from the field into the matches', async () => {
+    component['matches'].set(['test']);
+    component['hideAutoComplete'].set(false);
+    fixture.detectChanges();
+
+    vi.useFakeTimers();
+    const match = fixture.debugElement.query(By.css('li button')).nativeElement as HTMLButtonElement;
+    const input = fixture.debugElement.query(By.css('input')).nativeElement as HTMLInputElement;
+    input.dispatchEvent(new FocusEvent('blur', { relatedTarget: match }));
+    await vi.advanceTimersByTimeAsync(BLUR_HIDE_DELAY_MS);
+
+    expect(component['hideAutoComplete']()).toBe(false);
   });
 });

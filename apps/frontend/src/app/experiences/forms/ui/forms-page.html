@@ -319,11 +319,13 @@
 
   <!-- Stepper -->
   <ol class="flex w-full items-center text-sm">
-    <li class="flex flex-1 cursor-pointer items-center gap-2" (click)="backToTemplates()">
-      <div class="flex h-7 w-7 items-center justify-center rounded-full bg-primary">
-        <span class="font-bold text-base-100">1</span>
-      </div>
-      <span class="font-medium">Template</span>
+    <li class="flex-1">
+      <button type="button" class="flex w-full cursor-pointer items-center gap-2" (click)="backToTemplates()">
+        <span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary">
+          <span class="font-bold text-base-100">1</span>
+        </span>
+        <span class="font-medium">Template</span>
+      </button>
     </li>
     <div
       class="mx-2 h-0.5 flex-1"

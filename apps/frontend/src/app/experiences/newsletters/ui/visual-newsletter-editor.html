@@ -87,6 +87,14 @@
               (click)="selectBlock(block.id, $event)"
             >
               <div *cdkDragPlaceholder class="pc-drop-indicator"></div>
+              <!-- Keyboard way to select a block: the block holds other buttons, so it cannot be one itself. -->
+              <button
+                type="button"
+                class="btn btn-primary btn-xs pointer-events-none absolute left-2 -top-3 z-20 opacity-0 focus-visible:opacity-100"
+                (click)="selectBlock(block.id, $event)"
+              >
+                Edit {{ block.type }} block
+              </button>
               <!-- "+" insertion seam (inserts before this block) -->
               <div class="group/seam absolute -top-2 inset-x-0 h-4 z-20" (click)="$event.stopPropagation()">
                 <div
@@ -95,7 +103,7 @@
                 ></div>
                 <button
                   type="button"
-                  class="btn btn-primary btn-circle btn-xs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover/seam:opacity-100 transition-opacity"
+                  class="btn btn-primary btn-circle btn-xs absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover/seam:opacity-100 focus-visible:opacity-100 transition-opacity"
                   [class.opacity-100]="insertMenuIndex() === idx"
                   (click)="toggleInsertMenu(idx, $event)"
                   title="Insert block here"

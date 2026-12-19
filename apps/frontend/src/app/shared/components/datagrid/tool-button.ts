@@ -31,6 +31,7 @@ import { PcIconNameType } from '@icons/icons.index';
             [class.pc-no-caret]="hideCaret()"
             [class.pc-phone-collapsed]="phoneCollapsed()"
             [class.touch-target]="touch()"
+            [attr.aria-label]="phoneLabel() ?? tip()"
             (click)="onSummaryClick($event)"
           >
             @if (phoneLabel()) {
@@ -59,14 +60,21 @@ import { PcIconNameType } from '@icons/icons.index';
           <ng-content></ng-content>
         </details>
       } @else {
-        <a class="flex items-center justify-center" [class.touch-target]="touch()"
-          ><pc-icon
+        <!-- No handler here: the click bubbles to the li, whose padding is clickable too. -->
+        <button
+          type="button"
+          class="flex items-center justify-center disabled:text-inherit"
+          [class.touch-target]="touch()"
+          [disabled]="!enabled() || spinning()"
+          [attr.aria-label]="tip()"
+        >
+          <pc-icon
             [name]="icon()"
             [size]="4"
             class="group-hover:text-primary"
             [class]="spinning() ? 'animate-spin' : ''"
-          ></pc-icon
-        ></a>
+          ></pc-icon>
+        </button>
       }
     </li>
   `,

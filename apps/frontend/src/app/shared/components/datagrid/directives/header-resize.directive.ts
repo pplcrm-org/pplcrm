@@ -27,6 +27,11 @@ export class HeaderResizeDirective {
     setSuppressHeaderDrag: (v: boolean) => void;
   }>();
 
+  /** The width the user sees and starts dragging from. */
+  private renderedWidth(): number {
+    return this.hostEl.nativeElement.closest('th')?.offsetWidth ?? 0;
+  }
+
   protected onMouseDown(ev: MouseEvent) {
     ev.stopPropagation();
     if (ev.detail > 1) return; // let double-click handler manage autosize
@@ -39,7 +44,7 @@ export class HeaderResizeDirective {
     this.resizing.beginHeaderResize(
       h,
       ev.clientX,
-      cfg.getColWidth,
+      (id) => this.renderedWidth() || cfg.getColWidth(id),
       (col, id, w) => {
         cfg.setWidth(col, id, w);
         this.pinning.updatePinOffsets(
@@ -70,7 +75,7 @@ export class HeaderResizeDirective {
     this.resizing.beginHeaderResizeTouch(
       h,
       x,
-      cfg.getColWidth,
+      (id) => this.renderedWidth() || cfg.getColWidth(id),
       (col, id, w) => {
         cfg.setWidth(col, id, w);
         this.pinning.updatePinOffsets(

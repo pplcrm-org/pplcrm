@@ -439,7 +439,7 @@ export class HouseholdsGrid implements OnInit {
       .map((m) => {
         const id = this.escapeHtml(String(m.id));
         const name = this.escapeHtml(String(m.name));
-        return `<a data-person-id="${id}" class="cursor-pointer hover:text-primary hover:underline underline-offset-[3px]">${name}</a>`;
+        return `<a href="/people/${id}" data-person-id="${id}" class="cursor-pointer hover:text-primary hover:underline underline-offset-[3px]">${name}</a>`;
       });
     if (!links.length) return '';
     // Block root truncates at the cell width; inline links stay on one line (not wrapped).
@@ -452,7 +452,11 @@ export class HouseholdsGrid implements OnInit {
     if (!(target instanceof HTMLElement)) return;
     const anchor = target.closest('[data-person-id]');
     const id = anchor?.getAttribute('data-person-id');
-    if (id) void this.router.navigate(['/people', id]);
+    if (!id) return;
+    // A click asking for a new tab is the browser's to handle.
+    if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.shiftKey)) return;
+    event?.preventDefault();
+    void this.router.navigate(['/people', id]);
   }
 
   private escapeHtml(value: string): string {

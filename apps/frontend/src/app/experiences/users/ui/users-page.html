@@ -129,9 +129,9 @@
             <a [routerLink]="['/users', row.id]"><pc-icon name="eye" [size]="4"></pc-icon> View profile</a>
           </li>
           <li>
-            <a (click)="sendPasswordReset(row)">
+            <button type="button" (click)="sendPasswordReset(row)">
               <pc-icon name="lock-closed" [size]="4"></pc-icon> Send password reset
-            </a>
+            </button>
           </li>
         </pc-row-actions>
       </td>

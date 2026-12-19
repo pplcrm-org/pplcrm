@@ -15,10 +15,14 @@
         class="dropdown-content menu p-1 shadow bg-base-100 rounded-box w-28 text-xs z-30 border border-base-200"
       >
         <li>
-          <a (click)="sortOrder.set('newest')" [class.active]="sortOrder() === 'newest'">Newest First</a>
+          <button type="button" (click)="sortOrder.set('newest')" [class.active]="sortOrder() === 'newest'">
+            Newest First
+          </button>
         </li>
         <li>
-          <a (click)="sortOrder.set('oldest')" [class.active]="sortOrder() === 'oldest'">Oldest First</a>
+          <button type="button" (click)="sortOrder.set('oldest')" [class.active]="sortOrder() === 'oldest'">
+            Oldest First
+          </button>
         </li>
       </ul>
     </div>
@@ -27,54 +31,64 @@
   <ul #scrollContainer (scroll)="onScroll($event)" class="flex-1 overflow-y-auto min-h-0 email-scrollbar bg-base-100">
     @for (email of sortedEmails(); track email.id) {
     <li
-      (click)="selectEmail(email)"
       (contextmenu)="onContextMenu($event, email)"
       [class.bg-primary/10]="isSelected(email.id)"
-      class="border-b border-base-300 cursor-pointer px-4 py-3 hover:bg-primary/5 transition-colors duration-150 ease-in-out"
+      class="border-b border-base-300 hover:bg-primary/5 transition-colors duration-150 ease-in-out"
     >
-      <div
-        class="truncate text-xs flex gap-1 items-center"
-        [class.text-base-content/90]="!email.is_read"
-        [class.text-base-content/60]="email.is_read"
+      <button
+        type="button"
+        class="block w-full cursor-pointer px-4 py-3 text-left focus-visible:-outline-offset-2!"
+        [attr.aria-current]="isSelected(email.id) ? 'true' : null"
+        (click)="selectEmail(email)"
       >
-        @if (!email.is_read) {
-        <span class="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mr-1" title="Unread"></span>
-        } @if (email.from_email || email.to_email) {
-        <span class="truncate flex-1" [class.font-semibold]="!email.is_read">
-          {{ email.sender_first_name || email.sender_last_name ? (email.sender_first_name + ' ' +
-          (email.sender_last_name || '')).trim() : (email.from_name || email.from_email || email.to_email) }}
-        </span>
-        } @else {
-        <span class="truncate flex-1" [class.font-semibold]="!email.is_read">No recipient</span>
-        }
-        <span class="flex-none"
-          >{{ (email.date_sent || email.updated_at) | timeAgo:{ thresholdDays: 7, style: 'short' } }}</span
-        >
-      </div>
-      <div class="truncate flex gap-1 mt-1" [class.font-semibold]="!email.is_read" [class.font-medium]="email.is_read">
-        @if (email?.subject) {
-        <span class="truncate flex-1">{{ email.subject }}</span>
-        } @else {
-        <span class="truncate flex-1 italic text-base-content/40">No Subject</span>
-        } @if (email.has_attachment) {
-        <pc-icon class="flex-none" name="paper-clip" [size]="4"></pc-icon>
-        }
-      </div>
-      <div class="mt-1 flex items-center gap-2">
-        <span class="min-w-0 flex-1 truncate text-xs text-base-content/60">{{ email.preview_text }}</span>
-        @if (rowStatus(email); as st) {
         <span
-          class="shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
-          [class.bg-warning/15]="st.tone === 'warning'"
-          [class.text-warning]="st.tone === 'warning'"
-          [class.bg-info/15]="st.tone === 'info'"
-          [class.text-info]="st.tone === 'info'"
-          [class.bg-base-300]="st.tone === 'neutral'"
-          [class.text-base-content/70]="st.tone === 'neutral'"
-          >{{ st.label }}</span
+          class="truncate text-xs flex gap-1 items-center"
+          [class.text-base-content/90]="!email.is_read"
+          [class.text-base-content/60]="email.is_read"
         >
-        }
-      </div>
+          @if (!email.is_read) {
+          <span class="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mr-1" title="Unread"></span>
+          } @if (email.from_email || email.to_email) {
+          <span class="truncate flex-1" [class.font-semibold]="!email.is_read">
+            {{ email.sender_first_name || email.sender_last_name ? (email.sender_first_name + ' ' +
+            (email.sender_last_name || '')).trim() : (email.from_name || email.from_email || email.to_email) }}
+          </span>
+          } @else {
+          <span class="truncate flex-1" [class.font-semibold]="!email.is_read">No recipient</span>
+          }
+          <span class="flex-none"
+            >{{ (email.date_sent || email.updated_at) | timeAgo:{ thresholdDays: 7, style: 'short' } }}</span
+          >
+        </span>
+        <span
+          class="truncate flex gap-1 mt-1"
+          [class.font-semibold]="!email.is_read"
+          [class.font-medium]="email.is_read"
+        >
+          @if (email?.subject) {
+          <span class="truncate flex-1">{{ email.subject }}</span>
+          } @else {
+          <span class="truncate flex-1 italic text-base-content/40">No Subject</span>
+          } @if (email.has_attachment) {
+          <pc-icon class="flex-none" name="paper-clip" [size]="4"></pc-icon>
+          }
+        </span>
+        <span class="mt-1 flex items-center gap-2">
+          <span class="min-w-0 flex-1 truncate text-xs text-base-content/60">{{ email.preview_text }}</span>
+          @if (rowStatus(email); as st) {
+          <span
+            class="shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
+            [class.bg-warning/15]="st.tone === 'warning'"
+            [class.text-warning]="st.tone === 'warning'"
+            [class.bg-info/15]="st.tone === 'info'"
+            [class.text-info]="st.tone === 'info'"
+            [class.bg-base-300]="st.tone === 'neutral'"
+            [class.text-base-content/70]="st.tone === 'neutral'"
+            >{{ st.label }}</span
+          >
+          }
+        </span>
+      </button>
     </li>
     } @empty {
     <!-- An empty folder only means "no emails" once nothing is fetching; while a

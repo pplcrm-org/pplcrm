@@ -3,7 +3,7 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { CompanionVolunteerStatus } from '../../../../../../../libs/common/src';
+import type { CompanionVolunteerStatus, SortModelType } from '../../../../../../../libs/common/src';
 import { COMPANION_VOLUNTEER_STATUSES } from '../../../../../../../libs/common/src';
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -114,6 +114,18 @@ const PERSON_COMPUTED_FILTER_COLUMNS: Readonly<Record<string, string>> = {
   name: PERSON_NAME_SQL,
   address: PERSON_ADDRESS_SQL,
 };
+
+/** The Name column shows first and last name together, so a sort on it is a sort on both. */
+function expandPersonSort(sortModel: SortModelType[] | undefined): SortModelType[] {
+  return (sortModel ?? []).flatMap((term) =>
+    term.colId === 'name'
+      ? [
+          { colId: 'first_name', sort: term.sort },
+          { colId: 'last_name', sort: term.sort },
+        ]
+      : [term],
+  );
+}
 
 /**
  * Resolve a grid sortModel colId to an ORDER BY target, or null for anything unknown. A saved sort
@@ -613,7 +625,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     // what the GROUP BY dedupes.
     if (input.idsOnly) {
       const sortTerms: { ref: string; dir: 'asc' | 'desc' }[] = [];
-      for (const term of options.sortModel ?? []) {
+      for (const term of expandPersonSort(options.sortModel)) {
         const resolved = resolvePersonSortColumn(term.colId, areaSetFields);
         if (resolved == null) continue;
         const ref = idsOnlySortRef(resolved, areaSetFields);
@@ -754,7 +766,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       // makes the keyset cursor below correct, and a second ORDER BY term ahead of it would let
       // batches repeat and skip rows. Nothing reads the row order of a membership scan.
       .$if(!isFullScan && !!options.sortModel?.length, (qb) =>
-        (options.sortModel ?? []).reduce((acc, sort) => {
+        expandPersonSort(options.sortModel).reduce((acc, sort) => {
           const col = resolvePersonSortColumn(sort.colId, areaSetFields);
           if (col == null) return acc;
           return acc.orderBy(col, sort.sort);

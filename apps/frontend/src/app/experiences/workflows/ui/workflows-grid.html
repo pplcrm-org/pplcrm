@@ -86,7 +86,10 @@
 
       <!-- AUTOMATION: name door + recipe sentence -->
       <div class="min-w-0">
-        <div class="truncate font-medium text-base-content">{{ row.name }}</div>
+        <!-- Opens the row for keyboard users: the click bubbles to the row's own handler. -->
+        <button type="button" class="block max-w-full cursor-pointer truncate text-left font-medium text-base-content">
+          {{ row.name }}
+        </button>
         <div class="truncate text-xs text-base-content/60">{{ recipe(row) }}</div>
       </div>
 

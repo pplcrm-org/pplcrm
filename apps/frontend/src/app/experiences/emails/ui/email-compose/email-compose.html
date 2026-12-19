@@ -45,7 +45,12 @@
   <!-- Collapsible Recipients/Subject -->
   <div class="border border-neutral rounded-md">
     <!-- Header row with toggle -->
-    <div class="flex items-center justify-between cursor-pointer px-3 py-2 bg-base-200" (click)="toggleHeader()">
+    <button
+      type="button"
+      class="flex w-full items-center justify-between cursor-pointer px-3 py-2 bg-base-200"
+      [attr.aria-expanded]="showHeader()"
+      (click)="toggleHeader()"
+    >
       <span class="font-medium">Recipients & Subject</span>
       <pc-swap
         swapOnIcon="expand-content"
@@ -53,9 +58,9 @@
         animation="flip"
         [checked]="showHeader()"
         [size]="4"
-        (click)="toggleHeader()"
+        [decorative]="true"
       ></pc-swap>
-    </div>
+    </button>
 
     <!-- Collapsible body -->
     @if (showHeader()) {
@@ -176,13 +181,15 @@
         <span class="text-xs opacity-60">({{ (f.size / 1024) | number:'1.0-0' }} KB)</span>
       </div>
 
-      <pc-icon
+      <button
+        type="button"
         class="cursor-pointer hover:text-error tooltip tooltip-left"
         data-tip="Remove attachment"
-        name="attach-file-off"
-        [size]="4"
+        [attr.aria-label]="'Remove attachment ' + f.name"
         (click)="removeAttachment(i)"
-      ></pc-icon>
+      >
+        <pc-icon name="attach-file-off" [size]="4"></pc-icon>
+      </button>
     </li>
     }
   </ul>

@@ -3,6 +3,7 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { SortModelType } from '../../../../../../../libs/common/src';
 import type { FullScanBatch } from '../../../lib/paging';
 import { FULL_SCAN_BATCH_SIZE, resolvePageWindow } from '../../../lib/paging';
 import { isBlankAddress, isIncompleteAddress } from '../../../lib/address-normalize';
@@ -90,6 +91,18 @@ const HOUSEHOLD_TEXT_FILTER_COLUMNS: Readonly<Record<string, string>> = {
   zip: 'households.zip',
   home_phone: 'households.home_phone',
 };
+
+/** The Household column shows "12 Elm St". A sort on it goes by street, then by number. */
+function expandHouseholdSort(sortModel: SortModelType[] | undefined): SortModelType[] {
+  return (sortModel ?? []).flatMap((term) =>
+    term.colId === 'household'
+      ? [
+          { colId: 'street1', sort: term.sort },
+          { colId: 'street_num', sort: term.sort },
+        ]
+      : [term],
+  );
+}
 
 /**
  * Resolve a grid sortModel colId to an ORDER BY target, or null for anything unknown. A saved sort
@@ -551,7 +564,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     // columns. The laterals ride along only when a filter or a kept sort term reads them.
     if (input.idsOnly) {
       const sortTerms: { ref: string; dir: 'asc' | 'desc' }[] = [];
-      for (const term of options.sortModel ?? []) {
+      for (const term of expandHouseholdSort(options.sortModel)) {
         const resolved = resolveHouseholdSortColumn(term.colId, areaSetFields);
         if (resolved == null) continue;
         const ref = idsOnlySortRef(resolved, areaSetFields);
@@ -670,7 +683,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       // makes the keyset cursor below correct, and a second ORDER BY term ahead of it would let
       // batches repeat and skip rows. Nothing reads the row order of a membership scan.
       .$if(!isFullScan && !!options.sortModel?.length, (qb) =>
-        (options.sortModel ?? []).reduce((acc, sort) => {
+        expandHouseholdSort(options.sortModel).reduce((acc, sort) => {
           const col = resolveHouseholdSortColumn(sort.colId, areaSetFields);
           if (col == null) return acc;
           return acc.orderBy(col as ReferenceExpression<Models, 'households'>, sort.sort);

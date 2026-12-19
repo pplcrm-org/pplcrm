@@ -4,8 +4,10 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
   OnInit,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -15,6 +17,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
@@ -134,6 +137,7 @@ import { RecordNavigationService } from '@frontend/services/record-navigation.se
     ModalShell,
   ],
   templateUrl: './datagrid.html',
+  host: { '(document:pointerdown)': 'onDocumentPointerDown($event)' },
   styleUrl: './datagrid.css',
   providers: [
     GridStoreService,
@@ -149,6 +153,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly config = inject<DataGridConfig>(DATA_GRID_CONFIG, { optional: true }) ?? DEFAULT_DATA_GRID_CONFIG;
   protected readonly dialogs = inject(ConfirmDialogService);
   private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  private readonly injector = inject(Injector);
   private readonly searchSvc = inject(SearchService);
   /** Host element handed to the grid-presence registry — see SearchService (REVIEW7 D4). */
   private readonly hostRef = inject(ElementRef);
@@ -721,6 +727,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly colWidths = this.store?.colWidths ?? signal({});
 
   // Inline edit state
+  /** The cell that last had focus; it is the grid's one tab stop among cells. See cellTabStop(). */
+  protected readonly focusedCell = signal<{ rowId: string; colId: string } | null>(null);
+  /** The column whose options menu is open. */
+  protected readonly openColumnMenu = signal<string | null>(null);
   protected editingCell = signal<{ id: string; field: string } | null>(null);
   protected editingValue = signal<unknown>('');
   protected tagSearch = signal('');
@@ -2273,10 +2283,77 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     this.kctrl?.handleCellKeydown(ev, {
       getColDefById: (id) => this.getColDefById(id),
-      isEditable: (col) => this.isEditable(col),
-      startEdit: (row, col) => this.startEdit(row, col),
+      activate: (row, col, cell) => this.activateCell(row, col, cell, ev),
       rows: () => this.rows(),
     });
+  }
+
+  /** Enter on a cell: edit it if it can be edited, otherwise do what the mouse does there. */
+  private activateCell(row: GridRow, col: ColDef, cell: HTMLElement, ev: Event) {
+    if (this.isCellEditable(row, col)) {
+      this.startEdit(row, col);
+      // `autofocus` does nothing while the cell itself has focus, so move focus into the editor.
+      afterNextRender(
+        () => cell.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true }),
+        { injector: this.injector },
+      );
+      return;
+    }
+    if (col.doorColumn || typeof col.onCellClicked === 'function') this.handleCellClick(row, col, ev);
+    else this.handleCellDblClick(row, col);
+  }
+
+  protected cellKey(rowId: string, colId: string): string {
+    return `${rowId}:${colId}`;
+  }
+
+  /**
+   * The one cell Tab stops at; arrow keys reach the others. It is the cell last focused, or the
+   * first row's first cell that is not the record link (that link is a tab stop already).
+   */
+  protected cellTabStop(): string | null {
+    const rows = this.visibleTableRows();
+    const last = this.focusedCell();
+    if (last) {
+      const row = rows.find((r) => this.toId(r.original) === last.rowId);
+      if (row?.getVisibleCells().some((c) => c.column.id === last.colId)) return this.cellKey(last.rowId, last.colId);
+    }
+    const first = rows[0];
+    const cell = first?.getVisibleCells().find((c) => {
+      const col = this.getColDefById(c.column.id);
+      return !!col && this.isColVisible(col) && !col.doorColumn;
+    });
+    return first && cell ? this.cellKey(this.toId(first.original), cell.column.id) : null;
+  }
+
+  /** Address every record link on the page starts with, or null when this grid opens no records. */
+  protected recordLinkBase(): string | null {
+    if (this.disableView()) return null;
+    const vr = this.viewRoute();
+    const tree = vr?.startsWith('/')
+      ? this.router.createUrlTree([vr])
+      : this.router.createUrlTree(vr ? [vr] : [], { relativeTo: this.route });
+    return this.location.prepareExternalUrl(this.router.serializeUrl(tree)).replace(/\/$/, '');
+  }
+
+  protected recordHref(base: string | null, id: string): string | null {
+    return base === null || !id ? null : `${base}/${encodeURIComponent(id)}`;
+  }
+
+  /**
+   * A plain click goes on to the cell, which opens the record through view() so the detail page gets
+   * its prev/next context. A click asking for a new tab or window is left to the browser.
+   */
+  protected onDoorLinkClick(ev: MouseEvent) {
+    if (opensElsewhere(ev)) ev.stopPropagation();
+    else ev.preventDefault();
+  }
+
+  protected onOpenDetailClick(id: string, ev: MouseEvent) {
+    ev.stopPropagation();
+    if (opensElsewhere(ev)) return;
+    ev.preventDefault();
+    this.openEdit(id);
   }
 
   protected onCellMouseOver(row: GridRow) {
@@ -2797,6 +2874,31 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.toggleCol(field, checked);
   }
 
+  protected toggleColumnMenu(colId: string) {
+    this.openColumnMenu.update((open) => (open === colId ? null : colId));
+  }
+
+  /** Escape in a column menu: close it and go back to the button that opened it. */
+  protected closeColumnMenu(ev: Event) {
+    if (this.openColumnMenu() === null) return;
+    ev.stopPropagation();
+    if (ev.currentTarget instanceof HTMLElement) ev.currentTarget.querySelector('button')?.focus();
+    this.openColumnMenu.set(null);
+  }
+
+  /** Tabbing out closes the menu. Focus going nowhere is a mouse click, handled by the next method. */
+  protected onColumnMenuFocusOut(ev: FocusEvent) {
+    const next = ev.relatedTarget;
+    if (!(next instanceof Node) || !(ev.currentTarget instanceof HTMLElement)) return;
+    if (!ev.currentTarget.contains(next)) this.openColumnMenu.set(null);
+  }
+
+  protected onDocumentPointerDown(ev: Event) {
+    if (this.openColumnMenu() === null) return;
+    if (ev.target instanceof Element && ev.target.closest('[data-column-menu]')) return;
+    this.openColumnMenu.set(null);
+  }
+
   public toggleHeaderSort(h: Header<GridRow, unknown>, ev?: MouseEvent) {
     const fn = h?.column?.toggleSorting;
     if (typeof fn === 'function') fn.call(h.column, undefined, !!ev?.shiftKey);
@@ -3058,6 +3160,11 @@ type TagDiff = {
   toRemove: string[];
   hasChanges: boolean;
 };
+
+/** True when the browser would open the link in a new tab or window, or download it. */
+function opensElsewhere(ev: MouseEvent): boolean {
+  return ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey;
+}
 
 /** Narrow an unknown value to a property-indexable record. */
 function isRecord(value: unknown): value is Record<string, unknown> {

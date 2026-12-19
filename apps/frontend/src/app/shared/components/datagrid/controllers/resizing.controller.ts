@@ -18,7 +18,8 @@ export class ResizingController {
     const col = h?.column;
     if (!col) return;
     const id = String(col.id || '');
-    const startW = Number((typeof col.getSize === 'function' ? col.getSize() : undefined) || getColWidth(id) || 100);
+    // getColWidth first: the table's own getSize() says 150 for any column nobody has resized yet.
+    const startW = Number(getColWidth(id) || (typeof col.getSize === 'function' ? col.getSize() : undefined) || 100);
     this._colStartX = clientX;
     this._colStartW = startW;
     const move = (e: MouseEvent) => {
@@ -45,7 +46,8 @@ export class ResizingController {
     const col = h?.column;
     if (!col) return;
     const id = String(col.id || '');
-    const startW = Number((typeof col.getSize === 'function' ? col.getSize() : undefined) || getColWidth(id) || 100);
+    // getColWidth first: the table's own getSize() says 150 for any column nobody has resized yet.
+    const startW = Number(getColWidth(id) || (typeof col.getSize === 'function' ? col.getSize() : undefined) || 100);
     this._colStartX = clientX;
     this._colStartW = startW;
     const move = (e: TouchEvent) => {

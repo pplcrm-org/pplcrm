@@ -10,16 +10,14 @@
       [attr.aria-label]="isMobileOpen() ? 'Close navigation menu' : 'Open navigation menu'"
       i18n-aria-label="@@navbar.menu.toggleAriaLabel"
     >
-      <!-- pointer-events-none: pc-swap's label stops click propagation, which would
-           swallow taps before they reach this button's (click) handler -->
+      <!-- decorative: this button does the work, and a button cannot hold another button -->
       <pc-swap
-        class="pointer-events-none"
         swapOnIcon="x-mark"
         swapOffIcon="bars-4"
         [checked]="isMobileOpen()"
         animation="rotate"
         [size]="6"
-        aria-hidden="true"
+        [decorative]="true"
       ></pc-swap>
     </button>
   </div>
@@ -65,11 +63,9 @@
 
     <!-- Search icon (⌘K / Ctrl+K search · ⌘⇧K / Ctrl+Shift+K command palette) -->
     <span class="tooltip tooltip-bottom" [class.hidden]="searchBarVisible()" [attr.data-tip]="searchTooltip">
-      <pc-icon
-        class="hover:text-primary text-base-content/60 cursor-pointer"
-        (click)="showSearchBar()"
-        name="magnifying-glass"
-      ></pc-icon>
+      <button type="button" class="block cursor-pointer" [attr.aria-label]="searchTooltip" (click)="showSearchBar()">
+        <pc-icon class="hover:text-primary text-base-content/60" name="magnifying-glass"></pc-icon>
+      </button>
     </span>
 
     <!-- Fullscreen + pin have no use on a phone (no fullscreen API, sidebar pins
@@ -171,14 +167,15 @@
               </p>
             </div>
             } @else { @for (notif of notifications(); track notif.id) {
-            <div
-              class="flex gap-3 p-4 hover:bg-base-200/30 cursor-pointer transition-colors duration-150 relative group"
+            <button
+              type="button"
+              class="flex w-full gap-3 p-4 text-left focus-visible:-outline-offset-2! hover:bg-base-200/30 cursor-pointer transition-colors duration-150 relative group"
               [class.bg-primary/5]="!notif.read"
               (click)="clickNotification(notif)"
             >
               <!-- Icon Based on Type -->
-              <div class="flex-shrink-0">
-                <div
+              <span class="block flex-shrink-0">
+                <span
                   class="w-8 h-8 rounded-lg flex items-center justify-center"
                   [class.bg-info/10]="notif.type === 'info'"
                   [class.text-info]="notif.type === 'info'"
@@ -194,25 +191,27 @@
                   } @else {
                   <pc-icon name="information-circle"></pc-icon>
                   }
-                </div>
-              </div>
+                </span>
+              </span>
 
               <!-- Message Details -->
-              <div class="flex-1 min-w-0">
-                <div class="flex justify-between items-start gap-1">
-                  <p class="text-xs font-semibold truncate" [class.text-primary]="!notif.read">{{ notif.title }}</p>
+              <span class="block flex-1 min-w-0">
+                <span class="flex justify-between items-start gap-1">
+                  <span class="block text-xs font-semibold truncate" [class.text-primary]="!notif.read"
+                    >{{ notif.title }}</span
+                  >
                   <span class="text-[10px] text-base-content/60 whitespace-nowrap">
                     {{ formatTime(notif.created_at) }}
                   </span>
-                </div>
-                <p class="text-xs text-base-content/70 mt-0.5 line-clamp-2">{{ notif.message }}</p>
-              </div>
+                </span>
+                <span class="text-xs text-base-content/70 mt-0.5 line-clamp-2">{{ notif.message }}</span>
+              </span>
 
               <!-- Unread dot indicator (static — nothing loops but a working spinner, §7) -->
               @if (!notif.read) {
               <span class="absolute right-3 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-primary"></span>
               }
-            </div>
+            </button>
             } } @if (isLoadingMore()) {
             <div class="flex justify-center items-center py-3 border-t border-base-200/10">
               <span class="loading loading-spinner loading-xs text-primary"></span>
@@ -301,10 +300,10 @@
           </a>
         </li>
         <li class="hover:text-primary">
-          <a (click)="openSettings()">
+          <button type="button" (click)="openSettings()">
             <pc-icon name="cog-6-tooth"></pc-icon>
             <ng-container i18n="Navbar|User settings menu item@@navbar.profile.menu.settings">Settings</ng-container>
-          </a>
+          </button>
         </li>
         <li class="base-neutral px-0 mx-0"></li>
         @if (pageHelpArticle(); as article) {
@@ -325,28 +324,28 @@
         </li>
         @if (showTourEntry()) {
         <li class="hover:text-primary">
-          <a (click)="startTour()">
+          <button type="button" (click)="startTour()">
             <pc-icon name="map-pin"></pc-icon>
             <ng-container i18n="Navbar|Restart product tour menu item@@navbar.profile.menu.tour"
               >Take the tour</ng-container
             >
-          </a>
+          </button>
         </li>
         }
         <li class="hover:text-primary">
-          <a (click)="openBugReport()">
+          <button type="button" (click)="openBugReport()">
             <pc-icon name="bug-ant"></pc-icon>
             <ng-container i18n="Navbar|Report a bug menu item@@navbar.profile.menu.reportBug"
               >Report a bug</ng-container
             >
-          </a>
+          </button>
         </li>
         <li class="base-neutral px-0 mx-0"></li>
-        <li class="cursor-pointer hover:text-primary" (click)="signOut()">
-          <a>
+        <li class="hover:text-primary">
+          <button type="button" (click)="signOut()">
             <pc-icon name="arrow-left-start-on-rectangle"></pc-icon>
             <ng-container i18n="Navbar|User sign out menu item@@navbar.profile.menu.signOut">Sign out</ng-container>
-          </a>
+          </button>
         </li>
       </ul>
     </div>

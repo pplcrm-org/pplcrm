@@ -92,16 +92,20 @@
       <td>
         <pc-row-actions [label]="'Actions for ' + row.name">
           <li>
-            <a (click)="rename(row)"><pc-icon name="pencil-square" [size]="4"></pc-icon> Rename tag</a>
+            <button type="button" (click)="rename(row)">
+              <pc-icon name="pencil-square" [size]="4"></pc-icon> Rename tag
+            </button>
           </li>
           <li>
-            <a (click)="merge(row)"><pc-icon name="merge" [size]="4"></pc-icon> Merge into another tag</a>
+            <button type="button" (click)="merge(row)">
+              <pc-icon name="merge" [size]="4"></pc-icon> Merge into another tag
+            </button>
           </li>
           <li><hr class="my-1 border-base-300" /></li>
           <li>
-            <a (click)="delete(row)" class="text-error">
+            <button type="button" (click)="delete(row)" class="text-error">
               <pc-icon name="trash-forever" [size]="4"></pc-icon> Delete tag
-            </a>
+            </button>
           </li>
         </pc-row-actions>
       </td>

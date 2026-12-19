@@ -56,7 +56,10 @@
           <div class="pc-drop-slot" *cdkDragPlaceholder></div>
           <div class="card-body gap-1.5 p-3">
             <div class="flex items-start justify-between gap-2">
-              <span class="text-sm font-medium break-words">{{ t.name }}</span>
+              <!-- Opens the card for keyboard users: the click bubbles to the card's own handler. -->
+              <button type="button" class="min-w-0 cursor-pointer text-left text-sm font-medium break-words">
+                {{ t.name }}
+              </button>
               @if (t.priority) {
               <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)">{{ t.priority }}</span>
               }

@@ -287,12 +287,14 @@
     <span i18n="Datagrid|Message indicating all rows on page are selected@@datagrid.selection.allPageSelected"
       >All {{ displayedCount() }} rows on this page are selected.</span
     >
-    <a
+    <button
+      type="button"
       class="link hover:no-underline"
       (click)="selectAllMatching()"
       i18n="Datagrid|Button to select all matching rows@@datagrid.selection.selectAllMatching"
-      >Select all {{ totalCountAll() }} rows</a
     >
+      Select all {{ totalCountAll() }} rows
+    </button>
   </div>
   } @if (allSelected()) {
   <!-- Capped answers say so: claiming "all N" while holding the first window silently ran bulk
@@ -304,24 +306,28 @@
       >The first {{ allSelectedCount() }} of {{ allSelectedMatched() }} matching rows are selected. Narrow the filter to
       act on the rest.</span
     >
-    <a
+    <button
+      type="button"
       class="link hover:no-underline"
       (click)="clearAllSelection()"
       i18n="Datagrid|Button to clear current selection@@datagrid.selection.clear"
-      >Clear selection</a
     >
+      Clear selection
+    </button>
   </div>
   } @else {
   <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
     <span i18n="Datagrid|Message indicating all matching rows are selected@@datagrid.selection.allSelected"
       >All {{ allSelectedCount() || totalCountAll() }} rows are selected.</span
     >
-    <a
+    <button
+      type="button"
       class="link hover:no-underline"
       (click)="clearAllSelection()"
       i18n="Datagrid|Button to clear current selection@@datagrid.selection.clear"
-      >Clear selection</a
     >
+      Clear selection
+    </button>
   </div>
   } } @if (hasSelectionState()) {
   <!-- Bulk action bar: appears on any selection (§2) -->
@@ -440,31 +446,49 @@
             [style.minWidth.px]="columnMinWidthPx(h.column.id)"
           >
             <div class="flex items-center gap-2" data-header-content>
-              <span class="flex-grow cursor-pointer" data-header-label (click)="toggleHeaderSort(h, $event)">
+              <!-- text-transform: a button does not inherit the header's capitals by itself -->
+              <button
+                type="button"
+                class="flex-grow cursor-pointer text-left [text-transform:inherit]"
+                data-header-label
+                (click)="toggleHeaderSort(h, $event)"
+              >
                 {{ h.column.columnDef.header || h.column.id }}
-              </span>
+              </button>
               <pc-icon [name]="sortIndicatorForHeader(h)" [size]="4"></pc-icon>
               @if (showColumnMenus()) {
-              <div class="dropdown dropdown-end" (click)="$event.stopPropagation()">
-                <label
-                  tabindex="0"
+              <!-- Opens only when chosen. A menu that opens on focus would put all its items in the Tab order. -->
+              <div
+                class="dropdown dropdown-end"
+                data-column-menu
+                [class.dropdown-open]="openColumnMenu() === h.column.id"
+                (click)="$event.stopPropagation()"
+                (keydown.escape)="closeColumnMenu($event)"
+                (focusout)="onColumnMenuFocusOut($event)"
+              >
+                <button
+                  type="button"
                   class="btn btn-xs opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                  [class.!opacity-100]="isColFiltered(h.column.id) || openColumnMenu() === h.column.id"
                   [class.btn-ghost]="!isColFiltered(h.column.id)"
                   [class.btn-primary]="isColFiltered(h.column.id)"
-                  [class.!opacity-100]="isColFiltered(h.column.id)"
                   title="Column options"
                   i18n-title="@@datagrid.columns.optionsTitle"
+                  [attr.aria-label]="columnLabelFor(h.column.id) + ': column options'"
+                  [attr.aria-expanded]="openColumnMenu() === h.column.id"
+                  (click)="toggleColumnMenu(h.column.id)"
                 >
                   <pc-icon [name]="isColFiltered(h.column.id) ? 'funnel' : 'ellipsis-vertical'"></pc-icon>
-                </label>
-                <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 shadow">
+                </button>
+                @if (openColumnMenu() === h.column.id) {
+                <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-60 p-2 shadow">
                   @let col = getColDefById(h.column.id); @if (offersFilter(h.column.id, 'columns')) {
                   <li class="dropdown dropdown-right">
                     <label tabindex="0" class="flex w-full items-center justify-between"
                       ><span i18n="Datagrid|Label for column filter option@@datagrid.columns.filterLabel">Filter</span
                       ><span>▸</span></label
                     >
-                    <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
+                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
                       @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
                       <li class="px-2 py-1">
                         <select
@@ -502,11 +526,13 @@
                       </li>
                       }
                       <li class="px-2 pt-1">
-                        <a
+                        <button
+                          type="button"
                           (click)="clearHeaderFilter(h.column.id)"
                           i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
-                          >Clear</a
                         >
+                          Clear
+                        </button>
                       </li>
                       } @else {
                       <li class="px-2 py-1">
@@ -522,11 +548,13 @@
                         />
                       </li>
                       <li class="px-2 pt-1">
-                        <a
+                        <button
+                          type="button"
                           (click)="clearHeaderFilter(h.column.id)"
                           i18n="Datagrid|Action to clear active filter@@datagrid.columns.clearFilter"
-                          >Clear</a
                         >
+                          Clear
+                        </button>
                       </li>
                       }
                     </ul>
@@ -537,23 +565,33 @@
                       ><span i18n="Datagrid|Label for column sort option@@datagrid.columns.sortLabel">Sort</span
                       ><span>▸</span></label
                     >
-                    <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-48 p-2 shadow">
+                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-48 p-2 shadow">
                       <li>
-                        <a (click)="sortAsc(h)" i18n="Datagrid|Sort ascending action@@datagrid.columns.sortAsc"
-                          >Sort asc</a
+                        <button
+                          type="button"
+                          (click)="sortAsc(h)"
+                          i18n="Datagrid|Sort ascending action@@datagrid.columns.sortAsc"
                         >
+                          Sort asc
+                        </button>
                       </li>
                       <li>
-                        <a (click)="sortDesc(h)" i18n="Datagrid|Sort descending action@@datagrid.columns.sortDesc"
-                          >Sort desc</a
+                        <button
+                          type="button"
+                          (click)="sortDesc(h)"
+                          i18n="Datagrid|Sort descending action@@datagrid.columns.sortDesc"
                         >
+                          Sort desc
+                        </button>
                       </li>
                       <li>
-                        <a
+                        <button
+                          type="button"
                           (click)="clearSort(h)"
                           i18n="Datagrid|Clear column sorting action@@datagrid.columns.clearSort"
-                          >Clear sort</a
                         >
+                          Clear sort
+                        </button>
                       </li>
                     </ul>
                   </li>
@@ -563,12 +601,16 @@
                         >Column</span
                       ><span>▸</span></label
                     >
-                    <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
+                    <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
                       @if (!col?.noHide) {
                       <li>
-                        <a (click)="hideColumn(h)" i18n="Datagrid|Hide current column action@@datagrid.columns.hide"
-                          >Hide</a
+                        <button
+                          type="button"
+                          (click)="hideColumn(h)"
+                          i18n="Datagrid|Hide current column action@@datagrid.columns.hide"
                         >
+                          Hide
+                        </button>
                       </li>
                       }
                       <li class="dropdown dropdown-right">
@@ -577,16 +619,16 @@
                             >Columns</span
                           ><span>▸</span></label
                         >
-                        <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
+                        <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box w-64 p-2 shadow">
                           @for (cid of hiddenColumns(); track cid) {
                           <li>
-                            <a (click)="showColumnById(cid)"
-                              ><ng-container
+                            <button type="button" (click)="showColumnById(cid)">
+                              <ng-container
                                 i18n="Datagrid|Action prefix to show hidden column@@datagrid.columns.showPrefix"
                                 >Show</ng-container
                               >
-                              {{ columnLabelFor(cid) }}</a
-                            >
+                              {{ columnLabelFor(cid) }}
+                            </button>
                           </li>
                           } @if (!hiddenColumns().length) {
                           <li
@@ -601,6 +643,7 @@
                     </ul>
                   </li>
                 </ul>
+                }
               </div>
               }
               <span
@@ -663,7 +706,8 @@
             </pc-empty-state>
           </td>
         </tr>
-        } @for (r of visibleTableRows(); let i = $index; track r.id) {
+        } @let recordLinks = recordLinkBase(); @let tabStop = cellTabStop(); @for (r of visibleTableRows(); let i =
+        $index; track r.id) {
         <tr
           class="group hover:bg-base-300/40"
           [class.cursor-pointer]="rowNavigatesToDetail()"
@@ -688,18 +732,20 @@
                 (change)="onRowCheckboxChange(r, $any($event.target).checked)"
               />
               } @let rowId = toId(r.original); @if (!disableView() && !hasDoorColumn() && rowId) {
-              <span
+              <a
+                data-record-link
+                [attr.href]="recordHref(recordLinks, rowId)"
                 title="Open detail"
                 i18n-title="@@datagrid.rows.openDetailTitle"
                 aria-label="Open detail"
                 i18n-aria-label="@@datagrid.rows.openDetailAriaLabel"
-                (click)="openEdit(rowId); $event.stopPropagation();"
+                (click)="onOpenDetailClick(rowId, $event)"
               >
                 <pc-icon
                   name="arrow-top-right-on-square"
                   class="cursor-pointer pb-1 text-base-content/30 transition-colors hover:text-primary"
                 ></pc-icon>
-              </span>
+              </a>
               }
             </div>
           </td>
@@ -709,7 +755,8 @@
           <td
             [pcEditable]="editableCfg(r.original, col)"
             [class.cell-flash]="col.field && flashedCells().has(toId(r.original) + ':' + col.field)"
-            tabindex="0"
+            [attr.tabindex]="tabStop === cellKey(toId(r.original), cell.column.id) ? 0 : -1"
+            (focus)="focusedCell.set({ rowId: toId(r.original), colId: cell.column.id })"
             (keydown)="onCellKeydown($event)"
             (click)="handleCellClick(r.original, col, $event)"
             (dblclick)="handleCellDblClick(r.original, col)"
@@ -827,7 +874,14 @@
               (input)="editingValue.set($any($event.target).value)"
               autofocus
             />
-            } } @else if (hasCellRenderer(col)) {
+            } } @else if (hasCellRenderer(col) && col.doorColumn) {
+            <a
+              data-record-link
+              [attr.href]="recordHref(recordLinks, toId(r.original))"
+              (click)="onDoorLinkClick($event)"
+              [innerHTML]="callCellRenderer(r.original, col)"
+            ></a>
+            } @else if (hasCellRenderer(col)) {
             <span [innerHTML]="callCellRenderer(r.original, col)"></span>
             } @else { @let rawValue = getCellValue(r.original, col); @let tagList = tagsAsStrings(rawValue); @if
             (isTagColumn(col) && tagList.length) {
@@ -845,18 +899,25 @@
             <span class="text-base-content/30">—</span>
             } @else { {{ formattedVal }} } } @else { @if (col.doorColumn) { @let doorSubtitle =
             callDoorSubtitle(r.original, col);
-            <!-- Name is the door: underlined at rest, primary on hover; opens the record on click -->
+            <!-- Name is the door: underlined at rest, primary on hover; opens the record on click. A real link,
+                 so it takes focus and Enter; the cell's click handler does the opening (onDoorLinkClick). -->
             <div class="flex flex-col gap-0.5">
               @if (rawValue) {
-              <span
-                class="cursor-pointer font-semibold underline decoration-base-content/20 underline-offset-[3px] transition-colors group-hover:text-primary hover:decoration-primary"
-                >{{ rawValue }}</span
+              <a
+                data-record-link
+                [attr.href]="recordHref(recordLinks, toId(r.original))"
+                (click)="onDoorLinkClick($event)"
+                class="w-fit max-w-full cursor-pointer font-semibold underline decoration-base-content/20 underline-offset-[3px] transition-colors group-hover:text-primary hover:decoration-primary"
+                >{{ rawValue }}</a
               >
               } @else {
-              <span
-                class="cursor-pointer text-base-content/55 underline decoration-base-content/20 underline-offset-[3px]"
+              <a
+                data-record-link
+                [attr.href]="recordHref(recordLinks, toId(r.original))"
+                (click)="onDoorLinkClick($event)"
+                class="w-fit max-w-full cursor-pointer text-base-content/55 underline decoration-base-content/20 underline-offset-[3px]"
                 i18n="Datagrid|Fallback label for a record with no name@@datagrid.rows.unnamed"
-                >Unnamed person</span
+                >Unnamed person</a
               >
               } @if (doorSubtitle) {
               <span class="text-xs text-base-content/55">{{ doorSubtitle }}</span>

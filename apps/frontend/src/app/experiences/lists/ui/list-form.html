@@ -77,48 +77,80 @@
     <!-- Stepper -->
     <div class="w-full">
       <ol class="flex items-center w-full text-sm">
-        <li class="flex-1 flex items-center gap-2" [class.cursor-pointer]="isNew()" (click)="isNew() && goto(1)">
-          <div
-            class="w-7 h-7 rounded-full flex items-center justify-center"
-            [class.bg-primary]="step() >= 1"
-            [class.bg-base-300]="step() < 1"
+        <li class="flex-1">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2"
+            [class.cursor-pointer]="isNew()"
+            [disabled]="!isNew()"
+            [attr.aria-current]="step() === 1 ? 'step' : null"
+            (click)="goto(1)"
           >
-            <span class="text-base-100 font-bold">1</span>
-          </div>
-          <span class="font-medium">Type</span>
+            <span
+              class="w-7 h-7 rounded-full flex items-center justify-center"
+              [class.bg-primary]="step() >= 1"
+              [class.bg-base-300]="step() < 1"
+            >
+              <span class="text-base-100 font-bold">1</span>
+            </span>
+            <span class="font-medium">Type</span>
+          </button>
         </li>
         <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 1" [class.bg-base-300]="step() <= 1"></div>
-        <li class="flex-1 flex items-center gap-2" [class.cursor-pointer]="isNew()" (click)="isNew() && goto(2)">
-          <div
-            class="w-7 h-7 rounded-full flex items-center justify-center"
-            [class.bg-primary]="step() >= 2"
-            [class.bg-base-300]="step() < 2"
+        <li class="flex-1">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2"
+            [class.cursor-pointer]="isNew()"
+            [disabled]="!isNew()"
+            [attr.aria-current]="step() === 2 ? 'step' : null"
+            (click)="goto(2)"
           >
-            <span class="text-base-100 font-bold">2</span>
-          </div>
-          <span class="font-medium">Mode</span>
+            <span
+              class="w-7 h-7 rounded-full flex items-center justify-center"
+              [class.bg-primary]="step() >= 2"
+              [class.bg-base-300]="step() < 2"
+            >
+              <span class="text-base-100 font-bold">2</span>
+            </span>
+            <span class="font-medium">Mode</span>
+          </button>
         </li>
         <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 2" [class.bg-base-300]="step() <= 2"></div>
-        <li class="flex-1 flex items-center gap-2 cursor-pointer" (click)="goto(3)">
-          <div
-            class="w-7 h-7 rounded-full flex items-center justify-center"
-            [class.bg-primary]="step() >= 3"
-            [class.bg-base-300]="step() < 3"
+        <li class="flex-1">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 cursor-pointer"
+            [attr.aria-current]="step() === 3 ? 'step' : null"
+            (click)="goto(3)"
           >
-            <span class="text-base-100 font-bold">3</span>
-          </div>
-          <span class="font-medium">Filters</span>
+            <span
+              class="w-7 h-7 rounded-full flex items-center justify-center"
+              [class.bg-primary]="step() >= 3"
+              [class.bg-base-300]="step() < 3"
+            >
+              <span class="text-base-100 font-bold">3</span>
+            </span>
+            <span class="font-medium">Filters</span>
+          </button>
         </li>
         <div class="flex-1 h-0.5 mx-2" [class.bg-primary]="step() > 3" [class.bg-base-300]="step() <= 3"></div>
-        <li class="flex-1 flex items-center gap-2 cursor-pointer" (click)="goto(4)">
-          <div
-            class="w-7 h-7 rounded-full flex items-center justify-center"
-            [class.bg-primary]="step() >= 4"
-            [class.bg-base-300]="step() < 4"
+        <li class="flex-1">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 cursor-pointer"
+            [attr.aria-current]="step() === 4 ? 'step' : null"
+            (click)="goto(4)"
           >
-            <span class="text-base-100 font-bold">4</span>
-          </div>
-          <span class="font-medium">Preview</span>
+            <span
+              class="w-7 h-7 rounded-full flex items-center justify-center"
+              [class.bg-primary]="step() >= 4"
+              [class.bg-base-300]="step() < 4"
+            >
+              <span class="text-base-100 font-bold">4</span>
+            </span>
+            <span class="font-medium">Preview</span>
+          </button>
         </li>
       </ol>
     </div>

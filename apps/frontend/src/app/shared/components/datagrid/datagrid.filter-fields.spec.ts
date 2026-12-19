@@ -69,11 +69,16 @@ describe('DataGrid with declared filter columns', () => {
     expect(grid.addFilterFields().map((f) => f.field)).toEqual(['name', 'support_level']);
     expect(grid['panelFields']()).toEqual(['name', 'support_level', 'tags']);
     expect(grid['advancedFilterFields']().map((f) => f.name)).toEqual(['name', 'support_level', 'notes', 'tags']);
-    // One Filter sub-menu per column header that offers one.
-    const filterMenus = Array.from(host().querySelectorAll('thead li.dropdown-right > label')).filter((label) =>
-      (label.textContent ?? '').includes('Filter'),
-    );
-    expect(filterMenus).toHaveLength(3);
+    // One Filter sub-menu per column header that offers one. One menu is open at a time.
+    const triggers = Array.from(host().querySelectorAll<HTMLElement>('thead [data-column-menu] > button'));
+    expect(triggers.length).toBeGreaterThan(3);
+    const withFilter = triggers.filter((trigger) => {
+      trigger.click();
+      fixture.detectChanges();
+      const labels = Array.from(host().querySelectorAll('thead li.dropdown-right > label'));
+      return labels.some((label) => (label.textContent ?? '').includes('Filter'));
+    });
+    expect(withFilter).toHaveLength(3);
   });
 
   it('starts a new rule on a column the rule builder offers', async () => {
@@ -179,6 +184,8 @@ describe('DataGrid with declared filter columns', () => {
 
     it('matches the exact number typed in the column header menu', async () => {
       const grid = await create(COUNTS);
+      host().querySelector<HTMLElement>('thead th[data-col-id="name"] [data-column-menu] > button')?.click();
+      fixture.detectChanges();
       expect(numberInput('thead input')).not.toBeNull();
       grid.onHeaderFilterInput('name', '12');
       await settle();

@@ -135,6 +135,45 @@ describe('getMatchingIds', () => {
     expect(result.capped).toBe(false);
   });
 
+  it('sorts people by the combined Name column, in the list and in the ids', async () => {
+    const controller = new PersonsController();
+    for (const [sort, expected] of [
+      ['asc', [personAlpha, personBeta, personCarol]],
+      ['desc', [personCarol, personBeta, personAlpha]],
+    ] as const) {
+      const sortModel = [{ colId: 'name', sort }];
+      expect((await controller.getMatchingIds(auth(), { sortModel })).ids).toEqual(expected);
+      const page = await controller.getAllWithAddress(auth(), { sortModel });
+      expect(page.rows.map((r) => String(r.id))).toEqual(expected);
+    }
+  });
+
+  it('sorts households by the combined Household column: street, then number', async () => {
+    const controller = new HouseholdsController();
+    const add = async (street_num: string, street1: string) => {
+      const row = await db
+        .insertInto('households')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          street_num,
+          street1,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const oak = await add('1', 'Oak St');
+    const elm2 = await add('2', 'Elm St');
+    const elm1 = await add('1', 'Elm St');
+
+    const result = await controller.getMatchingIds(auth(), { sortModel: [{ colId: 'household', sort: 'asc' }] });
+
+    expect(result.ids.filter((id) => id !== householdId)).toEqual([elm1, elm2, oak]);
+  });
+
   it('applies the same filters as the full-row grid query', async () => {
     const controller = new PersonsController();
 

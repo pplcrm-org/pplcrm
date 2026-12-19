@@ -144,7 +144,11 @@ describe.each(TIMINGS)('DataGrid sort: header clicks, restore and persistence ($
     await settle();
   };
   const clickMenuItem = async (col: string, text: string) => {
-    const item = Array.from(header(col).querySelectorAll<HTMLElement>('a')).find((a) => a.textContent?.trim() === text);
+    header(col).querySelector<HTMLElement>('[data-column-menu] button')?.click();
+    await settle();
+    const item = Array.from(header(col).querySelectorAll<HTMLElement>('button')).find(
+      (a) => a.textContent?.trim() === text,
+    );
     if (!item) throw new Error(`No "${text}" menu item for ${col}`);
     item.click();
     await settle();

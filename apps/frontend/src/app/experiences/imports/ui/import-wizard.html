@@ -13,9 +13,13 @@
       class="step"
       [class.step-primary]="idx <= currentStepIndex()"
       [class.cursor-pointer]="canReachStep(s)"
+      [attr.aria-current]="idx === currentStepIndex() ? 'step' : null"
       (click)="canReachStep(s) && goToStep(s)"
     >
-      {{ stepLabels[s] }}
+      @if (canReachStep(s)) {
+      <!-- No handler here: the click bubbles to the li, so the numbered circle is clickable too. -->
+      <button type="button" class="cursor-pointer">{{ stepLabels[s] }}</button>
+      } @else { {{ stepLabels[s] }} }
     </li>
     }
   </ul>

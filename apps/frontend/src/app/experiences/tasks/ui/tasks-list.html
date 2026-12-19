@@ -90,18 +90,18 @@
             <pc-icon name="check-circle" [size]="4" class="text-neutral-content/50"></pc-icon>
           </button>
 
-          <div class="min-w-0 flex-1 cursor-pointer" (click)="openTask(t)">
-            <div
-              class="truncate text-xs font-medium"
+          <button type="button" class="min-w-0 flex-1 cursor-pointer text-left" (click)="openTask(t)">
+            <span
+              class="block truncate text-xs font-medium"
               [class.line-through]="t.status === 'done'"
               [class.opacity-50]="t.status === 'done'"
             >
               {{ t.name }}
-            </div>
+            </span>
             @if (reason) {
-            <div class="text-base-content/50 mt-0.5 truncate text-xs">{{ reason }}</div>
+            <span class="text-base-content/50 mt-0.5 block truncate text-xs">{{ reason }}</span>
             }
-          </div>
+          </button>
 
           @if (t.priority) {
           <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)">{{ t.priority }}</span>

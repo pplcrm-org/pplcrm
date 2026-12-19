@@ -215,7 +215,7 @@ describe('DataGrid selection when the search or a filter changes', () => {
   const selectAllMatching = async () => {
     host().querySelector<HTMLInputElement>('thead input[type="checkbox"]')?.click();
     await settle();
-    const link = Array.from(host().querySelectorAll('a')).find((a) => textOf(a).startsWith('Select all'));
+    const link = Array.from(host().querySelectorAll('button')).find((a) => textOf(a).startsWith('Select all'));
     expect(link, 'the "Select all 100 rows" link').toBeDefined();
     link?.click();
     await settle();
@@ -513,7 +513,7 @@ describe('DataGrid selection when the search or a filter changes', () => {
 
       host().querySelector<HTMLInputElement>('thead input[type="checkbox"]')?.click();
       await settle();
-      Array.from(host().querySelectorAll('a'))
+      Array.from(host().querySelectorAll('button'))
         .find((a) => textOf(a).startsWith('Select all'))
         ?.click();
       await settle();

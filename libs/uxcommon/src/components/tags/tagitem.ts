@@ -20,14 +20,16 @@ import { Icon } from '@icons/icon';
     >
       {{ displayName() }}</span
     >
-    <pc-icon
-      name="x-mark"
-      [size]="3"
+    <button
+      type="button"
       class="tag-remove hover:text-error cursor-pointer pr-1 mr-0"
       [style.color]="textColor()"
       [class.hidden]="!canDelete()"
+      [attr.aria-label]="'Remove ' + displayName()"
       (click)="emitClose()"
-    />
+    >
+      <pc-icon name="x-mark" [size]="3" />
+    </button>
   </div> `,
 })
 export class TagItem {

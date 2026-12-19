@@ -8,8 +8,7 @@ export class KeyboardController {
     ev: KeyboardEvent,
     helpers: {
       getColDefById: (id: string) => ColDef | undefined;
-      isEditable: (col: ColDef) => boolean;
-      startEdit: (row: GridRow, col: ColDef) => void;
+      activate: (row: GridRow, col: ColDef, cell: HTMLElement) => void;
       rows: () => GridRow[];
     },
   ) {
@@ -21,6 +20,8 @@ export class KeyboardController {
     if (!colId) return;
     const key = ev.key;
     if (key === 'Enter') {
+      // Enter on a link or button inside the cell belongs to that control.
+      if (ev.target !== td) return;
       ev.preventDefault();
       const rowId = tr.getAttribute('data-row-id') || '';
       if (!rowId) return;
@@ -28,7 +29,7 @@ export class KeyboardController {
       if (!col) return;
       const row = helpers.rows().find((r) => String(r?.['id']) === rowId);
       if (!row) return;
-      if (helpers.isEditable(col)) helpers.startEdit(row, col);
+      helpers.activate(row, col, td);
       return;
     }
     if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'ArrowLeft' && key !== 'ArrowRight') return;
@@ -44,7 +45,7 @@ export class KeyboardController {
         if (!rowEl) break;
         const nextTd = rowEl.querySelector(`td[data-col-id="${colId}"]`) as HTMLElement | null;
         if (nextTd) {
-          nextTd.focus({ preventScroll: false });
+          this.focusCell(nextTd);
           break;
         }
       }
@@ -53,7 +54,13 @@ export class KeyboardController {
       const idx = cells.findIndex((c) => c === td);
       const nextIdx = key === 'ArrowRight' ? idx + 1 : idx - 1;
       const nextTd = cells[nextIdx];
-      if (nextTd) nextTd.focus({ preventScroll: false });
+      if (nextTd) this.focusCell(nextTd);
     }
+  }
+
+  /** A cell holding the record link hands focus to that link, so Enter opens the record. */
+  private focusCell(td: HTMLElement) {
+    const target = td.querySelector<HTMLElement>('a[data-record-link][href]') ?? td;
+    target.focus({ preventScroll: false });
   }
 }

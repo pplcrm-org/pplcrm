@@ -32,6 +32,10 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Click a name in the first column to open the record. Use the arrows to move through the filtered results. The breadcrumb takes you back to the same page and scroll position with your filters intact.',
       },
+      {
+        kind: 'p',
+        text: 'To use the keyboard, press `Tab` to reach a name and `Enter` to open the record. Press `Tab` to reach a column heading and `Enter` to sort by it. The arrow keys move between cells. `Enter` edits a cell or saves the edit, and `Esc` cancels it.',
+      },
       { kind: 'h2', id: 'inline-edit', text: 'Edit without leaving the grid' },
       {
         kind: 'steps',

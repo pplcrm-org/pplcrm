@@ -109,6 +109,27 @@ describe('Navbar Component', () => {
     expect(component).toBeTruthy();
   });
 
+  it('signs out from a real, focusable button, once per press', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Sign out');
+    expect(button).toBeDefined();
+    expect(button?.tabIndex).toBe(0);
+
+    // jsdom has no popover support, and any click inside this menu closes it.
+    const hidePopover = vi.fn();
+    const menu = button?.closest('ul');
+    if (menu) Object.assign(menu, { hidePopover });
+
+    button?.click();
+
+    expect(hidePopover).toHaveBeenCalledTimes(1);
+    expect(mockAuthSvc.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no button inside another button', () => {
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('button button')).toHaveLength(0);
+  });
+
   it('should toggle mobile sidebar', () => {
     component['toggleMobile']();
     expect(mockSidebarSvc.toggleMobile).toHaveBeenCalled();

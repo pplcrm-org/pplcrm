@@ -117,14 +117,19 @@
               (click)="select(c.person_id)"
             >
               <td class="font-medium">
-                <span class="inline-flex items-center gap-2">
+                <!-- Selects the row for keyboard users: the click bubbles to the row's own handler. -->
+                <button
+                  type="button"
+                  class="inline-flex cursor-pointer items-center gap-2 text-left"
+                  [attr.aria-expanded]="c.person_id === selectedId()"
+                >
                   <span
                     class="inline-block h-2 w-2 rounded-full"
                     [class]="isStale(c) ? 'bg-live/40' : 'bg-live'"
                     aria-hidden="true"
                   ></span>
                   {{ c.name }}
-                </span>
+                </button>
               </td>
               <td class="whitespace-nowrap">{{ c.turf_name }}</td>
               <td class="whitespace-nowrap text-base-content/70">{{ lastSeenLabel(c) }}</td>

@@ -181,7 +181,9 @@
       <!-- Phone-only rows: the collapsed toolbar actions -->
       @if (grid.addRoute()) {
       <li class="sm:hidden">
-        <a (click)="onAdd()"><pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon> {{ addLabel() }}</a>
+        <button type="button" (click)="onAdd()">
+          <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon> {{ addLabel() }}
+        </button>
       </li>
       }
       <li
@@ -190,7 +192,9 @@
         [class.text-neutral-400]="!grid.canUndo()"
         [class.pointer-events-none]="!grid.canUndo()"
       >
-        <a (click)="onUndo()"><pc-icon name="arrow-uturn-left" [size]="4"></pc-icon> Undo</a>
+        <button type="button" class="disabled:text-inherit" [disabled]="!grid.canUndo()" (click)="onUndo()">
+          <pc-icon name="arrow-uturn-left" [size]="4"></pc-icon> Undo
+        </button>
       </li>
       <li
         class="sm:hidden"
@@ -198,7 +202,9 @@
         [class.text-neutral-400]="!grid.canRedo()"
         [class.pointer-events-none]="!grid.canRedo()"
       >
-        <a (click)="onRedo()"><pc-icon name="arrow-uturn-right" [size]="4"></pc-icon> Redo</a>
+        <button type="button" class="disabled:text-inherit" [disabled]="!grid.canRedo()" (click)="onRedo()">
+          <pc-icon name="arrow-uturn-right" [size]="4"></pc-icon> Redo
+        </button>
       </li>
       <div class="divider my-0 sm:hidden"></div>
       <li
@@ -207,7 +213,14 @@
         [class.text-neutral-400]="grid.disableRefresh()"
         [class.pointer-events-none]="grid.disableRefresh()"
       >
-        <a (click)="onRefresh()"><pc-icon name="arrow-path" [size]="4"></pc-icon> Refresh</a>
+        <button
+          type="button"
+          class="disabled:text-inherit"
+          [disabled]="grid.disableRefresh() || grid.isRefreshing()"
+          (click)="onRefresh()"
+        >
+          <pc-icon name="arrow-path" [size]="4"></pc-icon> Refresh
+        </button>
       </li>
       @if (grid.addRoute() || !grid.disableMerge()) {
       <div class="divider my-0"></div>
@@ -218,7 +231,12 @@
         [class.text-neutral-400]="!grid.hasSingleSelection()"
         [class.pointer-events-none]="!grid.hasSingleSelection()"
       >
-        <a class="flex items-start gap-2 py-2" (click)="onClone()">
+        <button
+          type="button"
+          class="flex items-start gap-2 py-2 disabled:text-inherit"
+          [disabled]="!grid.hasSingleSelection()"
+          (click)="onClone()"
+        >
           <pc-icon name="document-duplicate" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
           <span class="flex flex-col">
             <span>Clone</span>
@@ -226,7 +244,7 @@
             <span class="text-base-content/50 text-[11px]">Select exactly one row to clone</span>
             }
           </span>
-        </a>
+        </button>
       </li>
       } @if (!grid.disableMerge()) {
       <li
@@ -235,7 +253,12 @@
         [class.text-neutral-400]="grid.getCountRowSelected() !== 2"
         [class.pointer-events-none]="grid.getCountRowSelected() !== 2"
       >
-        <a class="flex items-start gap-2 py-2" (click)="onMergeSelected()">
+        <button
+          type="button"
+          class="flex items-start gap-2 py-2 disabled:text-inherit"
+          [disabled]="grid.getCountRowSelected() !== 2"
+          (click)="onMergeSelected()"
+        >
           <pc-icon name="merge" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
           <span class="flex flex-col">
             <span>Merge</span>
@@ -245,23 +268,27 @@
             >
             }
           </span>
-        </a>
+        </button>
       </li>
       } @if (!grid.disableImport() || !grid.disableExport()) {
       <div class="divider divider-horizontal"></div>
       } @if (!grid.disableImport()) {
       <li>
-        <a (click)="onImportCsv()"><pc-icon name="arrow-up-tray" [size]="4"></pc-icon> Import CSV</a>
+        <button type="button" (click)="onImportCsv()">
+          <pc-icon name="arrow-up-tray" [size]="4"></pc-icon> Import CSV
+        </button>
       </li>
       } @if (!grid.disableExport()) {
       <li>
-        <a (click)="onExportCsv()"><pc-icon name="arrow-down-tray" [size]="4"></pc-icon> Export CSV</a>
+        <button type="button" (click)="onExportCsv()">
+          <pc-icon name="arrow-down-tray" [size]="4"></pc-icon> Export CSV
+        </button>
       </li>
       } @if (grid.showArchiveIcon()) {
       <li>
-        <a (click)="onToggleArchive()">
+        <button type="button" (click)="onToggleArchive()">
           <pc-icon [name]="grid.archiveIcon()" [size]="4"></pc-icon> {{ grid.archiveTip() }}
-        </a>
+        </button>
       </li>
       }
 
@@ -273,17 +300,17 @@
         <!-- stopPropagation: the bubbled click would reach the picker button's
              document-level outside-click handler and instantly close the panel
              we just opened. The details[name] group still closes this menu. -->
-        <a (click)="openFiltersPanel(); $event.stopPropagation()">
+        <button type="button" (click)="openFiltersPanel(); $event.stopPropagation()">
           <pc-icon name="funnel" [size]="4"></pc-icon> Filters…
-        </a>
+        </button>
       </li>
       } @else {
       <div class="divider my-0 sm:hidden"></div>
       } @if (grid.showColumnsButton()) {
       <li class="sm:hidden">
-        <a (click)="openColumnsPanel(); $event.stopPropagation()">
+        <button type="button" (click)="openColumnsPanel(); $event.stopPropagation()">
           <pc-icon name="view-column" [size]="4"></pc-icon> Columns…
-        </a>
+        </button>
       </li>
       } @if (!grid.disableDelete()) {
       <div class="divider my-0 sm:hidden"></div>
@@ -293,7 +320,12 @@
         [class.text-neutral-400]="!grid.hasSelectionState()"
         [class.pointer-events-none]="!grid.hasSelectionState()"
       >
-        <a class="flex items-start gap-2 py-2" (click)="onDeleteSelected()">
+        <button
+          type="button"
+          class="flex items-start gap-2 py-2 disabled:text-inherit"
+          [disabled]="!grid.hasSelectionState()"
+          (click)="onDeleteSelected()"
+        >
           <pc-icon
             name="trash"
             [size]="4"
@@ -306,7 +338,7 @@
             <span class="text-base-content/50 text-[11px]">Select rows to delete first</span>
             }
           </span>
-        </a>
+        </button>
       </li>
       }
     </ul>
@@ -346,23 +378,23 @@
       >
         @if (!grid.disableImport()) {
         <li>
-          <a class="flex items-start gap-3 py-2" (click)="onImportCsv()">
+          <button type="button" class="flex items-start gap-3 py-2" (click)="onImportCsv()">
             <pc-icon name="arrow-up-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
             <span class="flex flex-col">
               <span class="text-base-content font-medium">Import from CSV…</span>
               <span class="text-base-content/60 text-xs">Upload, map columns, review duplicates</span>
             </span>
-          </a>
+          </button>
         </li>
         } @if (!grid.disableExport()) {
         <li>
-          <a class="flex items-start gap-3 py-2" (click)="onExportCsv()">
+          <button type="button" class="flex items-start gap-3 py-2" (click)="onExportCsv()">
             <pc-icon name="arrow-down-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
             <span class="flex flex-col">
               <span class="text-base-content font-medium">{{ exportLabel() }}</span>
               <span class="text-base-content/60 text-xs">Downloads as CSV. Large sets land on the Exports page</span>
             </span>
-          </a>
+          </button>
         </li>
         }
       </ul>

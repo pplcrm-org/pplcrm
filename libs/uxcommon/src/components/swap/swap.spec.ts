@@ -41,7 +41,7 @@ describe('Swap Component', () => {
     const emitted: unknown[] = [];
     component.click.subscribe((value) => emitted.push(value));
 
-    fixture.debugElement.query(By.css('label')).nativeElement.click();
+    fixture.debugElement.query(By.css('button')).nativeElement.click();
 
     expect(emitted).toHaveLength(1);
   });
@@ -50,7 +50,7 @@ describe('Swap Component', () => {
     const hostFixture = TestBed.createComponent(Host);
     hostFixture.detectChanges();
 
-    hostFixture.debugElement.query(By.css('label')).nativeElement.click();
+    hostFixture.debugElement.query(By.css('button')).nativeElement.click();
 
     expect(hostFixture.componentInstance.swapClicks).toBe(1);
     expect(hostFixture.componentInstance.parentClicks).toBe(0);
@@ -60,11 +60,11 @@ describe('Swap Component', () => {
     fixture.componentRef.setInput('checked', false);
     fixture.detectChanges();
 
-    fixture.debugElement.query(By.css('label')).nativeElement.click();
+    fixture.debugElement.query(By.css('button')).nativeElement.click();
     fixture.detectChanges();
 
     expect(component.checked()).toBe(false);
-    expect(fixture.debugElement.query(By.css('label')).classes['swap-active']).toBeFalsy();
+    expect(fixture.debugElement.query(By.css('button')).classes['swap-active']).toBeFalsy();
   });
 
   it('should render correct icons', () => {
@@ -80,31 +80,31 @@ describe('Swap Component', () => {
 
   it('should apply rotate animation class by default', () => {
     fixture.detectChanges();
-    const label = fixture.debugElement.query(By.css('label'));
-    expect(label.classes['swap-rotate']).toBeTruthy();
-    expect(label.classes['swap-flip']).toBeFalsy();
+    const button = fixture.debugElement.query(By.css('button'));
+    expect(button.classes['swap-rotate']).toBeTruthy();
+    expect(button.classes['swap-flip']).toBeFalsy();
   });
 
   it('should apply flip animation class when set', () => {
     fixture.componentRef.setInput('animation', 'flip');
     fixture.detectChanges();
-    const label = fixture.debugElement.query(By.css('label'));
-    expect(label.classes['swap-flip']).toBeTruthy();
-    expect(label.classes['swap-rotate']).toBeFalsy();
+    const button = fixture.debugElement.query(By.css('button'));
+    expect(button.classes['swap-flip']).toBeTruthy();
+    expect(button.classes['swap-rotate']).toBeFalsy();
   });
 
   it('should apply active class when checked is true', () => {
     fixture.componentRef.setInput('checked', true);
     fixture.detectChanges();
-    const label = fixture.debugElement.query(By.css('label'));
-    expect(label.classes['swap-active']).toBeTruthy();
+    const button = fixture.debugElement.query(By.css('button'));
+    expect(button.classes['swap-active']).toBeTruthy();
   });
 
   it('should NOT apply active class when checked is false', () => {
     fixture.componentRef.setInput('checked', false);
     fixture.detectChanges();
-    const label = fixture.debugElement.query(By.css('label'));
-    expect(label.classes['swap-active']).toBeFalsy();
+    const button = fixture.debugElement.query(By.css('button'));
+    expect(button.classes['swap-active']).toBeFalsy();
   });
 
   it('should emit click event and stop propagation', () => {
@@ -117,13 +117,32 @@ describe('Swap Component', () => {
     expect(emitSpy).toHaveBeenCalledOnce();
   });
 
-  it('should trigger emitClick on label click', () => {
+  it('should trigger emitClick on button click', () => {
     fixture.detectChanges();
     const emitSpy = vi.spyOn(component, 'emitClick');
 
-    const label = fixture.debugElement.query(By.css('label'));
-    label.triggerEventHandler('click', new Event('click'));
+    const button = fixture.debugElement.query(By.css('button'));
+    button.triggerEventHandler('click', new Event('click'));
 
     expect(emitSpy).toHaveBeenCalled();
+  });
+
+  it('names the button, not the wrapper, and reports an open or closed section', () => {
+    fixture.componentRef.setInput('aria-label', 'Toggle theme');
+    fixture.componentRef.setInput('expanded', false);
+    fixture.detectChanges();
+
+    const button = fixture.debugElement.query(By.css('button')).nativeElement as HTMLButtonElement;
+    expect(button.getAttribute('aria-label')).toBe('Toggle theme');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect((fixture.nativeElement as HTMLElement).hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('holds no button when decorative, so it can sit inside one', () => {
+    fixture.componentRef.setInput('decorative', true);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('button'))).toBeNull();
+    expect(fixture.debugElement.queryAll(By.css('pc-icon'))).toHaveLength(2);
   });
 });

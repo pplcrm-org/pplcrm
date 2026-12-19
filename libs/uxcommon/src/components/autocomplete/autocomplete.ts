@@ -1,4 +1,4 @@
-import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { debounce } from '../../../../common/src';
 
 @Component({
@@ -17,14 +17,21 @@ import { debounce } from '../../../../common/src';
         (keydown)="onKeyDown($event)"
         (input)="onInput($event)"
         (focus)="showAutoCompleteList()"
-        (blur)="hideAutoCompleteList()"
+        (blur)="onFocusLeft($event)"
       />
     </div>
     @if (matches().length && !hideAutoComplete()) {
       <ul class="w-full rounded-none bordered card shadow-lg text-base-content/60">
         @for (match of matches(); track match) {
-          <li class="tet-xs cursor-pointer hover:bg-gray-200 pl-4" (click)="reset(match)">
-            {{ match.charAt(0).toUpperCase() + match.slice(1) }}
+          <li>
+            <button
+              type="button"
+              class="w-full cursor-pointer pl-4 text-left hover:bg-gray-200 focus-visible:-outline-offset-2!"
+              (click)="pick(match, $event)"
+              (blur)="onFocusLeft($event)"
+            >
+              {{ match.charAt(0).toUpperCase() + match.slice(1) }}
+            </button>
           </li>
         }
       </ul>
@@ -45,6 +52,8 @@ export class AutoComplete {
 
   public placeholder = input('');
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   private readonly debouncedFilter = debounce(async (key: string) => {
     const filterSvc = this.filterSvc();
     if (!filterSvc || !key?.length) {
@@ -58,6 +67,19 @@ export class AutoComplete {
   protected onInput(event: Event) {
     const target = event.target as HTMLInputElement;
     this.debouncedFilter(target.value || '');
+  }
+
+  /** Close the list only when focus leaves the component: Tab goes from the field into the matches. */
+  protected onFocusLeft(event: FocusEvent | null) {
+    const next = event?.relatedTarget;
+    if (next instanceof Node && this.host.nativeElement.contains(next)) return;
+    this.hideAutoCompleteList();
+  }
+
+  protected pick(match: string, event: MouseEvent) {
+    this.reset(match);
+    // `detail` is 0 for a key press. The button is about to disappear, so put focus back in the field.
+    if (event.detail === 0) this.focusInput();
   }
 
   protected hideAutoCompleteList() {
