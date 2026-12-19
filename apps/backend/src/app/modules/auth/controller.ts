@@ -1257,7 +1257,9 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       return tokens;
     } catch (err) {
       if (err instanceof AppError) throw err;
-      throw new UnauthorizedError();
+      // Not UNAUTHORIZED: the client signs the user out on that, and a failed query says nothing
+      // about the session.
+      throw new InternalError(undefined, undefined, { cause: err });
     }
   }
 

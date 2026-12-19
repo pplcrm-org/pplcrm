@@ -6,6 +6,12 @@ describe('TokenService', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    // Sharing between tabs is covered by token-sharing.spec.ts; open no real channel here.
+    vi.stubGlobal('BroadcastChannel', undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('holds the access token in memory, not web storage', () => {

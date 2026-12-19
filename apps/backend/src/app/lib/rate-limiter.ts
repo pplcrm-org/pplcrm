@@ -47,9 +47,23 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): vo
   const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
   hits.push(now);
   store.set(key, hits);
-  if (hits.length > limit) {
-    const firstHit = hits[0] ?? now;
-    const retryAfterSec = Math.ceil((firstHit + windowMs - now) / 1000);
-    throw new TooManyRequestsError(`Too many requests. Retry in ${retryAfterSec} seconds.`, { retryAfterSec });
-  }
+  if (hits.length > limit) throw tooManyRequests(hits[0] ?? now, windowMs, now);
+}
+
+/**
+ * Throw when `key` has no attempts left in the window, without recording anything.
+ *
+ * `checkRateLimit` also counts the attempts it refuses, so a caller that keeps retrying stays
+ * refused. That is wanted for sign-in and codes. Where a refused caller retries by itself (token
+ * renewal), call this first and record only what it lets through, so the limit always ends.
+ */
+export function assertWithinRateLimit(key: string, limit: number, windowMs: number): void {
+  const now = Date.now();
+  const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (hits.length >= limit) throw tooManyRequests(hits[hits.length - limit] ?? now, windowMs, now);
+}
+
+function tooManyRequests(oldestHit: number, windowMs: number, now: number): TooManyRequestsError {
+  const retryAfterSec = Math.ceil((oldestHit + windowMs - now) / 1000);
+  return new TooManyRequestsError(`Too many requests. Retry in ${retryAfterSec} seconds.`, { retryAfterSec });
 }

@@ -92,6 +92,16 @@ describe('CancelDeletionPage session poll', () => {
     expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
+  it('does not ask while the tab is hidden, and asks again within 5 s of it being shown', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(10 * POLL_MS);
+    expect(currentUserQuery).not.toHaveBeenCalled();
+
+    hidden.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(currentUserQuery).toHaveBeenCalledTimes(1);
+  });
+
   it('stops polling when the page is destroyed', async () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(currentUserQuery).toHaveBeenCalledTimes(1);

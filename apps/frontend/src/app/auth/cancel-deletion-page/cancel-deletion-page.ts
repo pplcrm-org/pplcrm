@@ -53,8 +53,11 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
       await this.cancelViaToken();
     } else if (this.auth.getUser()) {
       // Logged-in flow — poll every 5s so if the account is deleted while on this
-      // page the session clears and the user is redirected to sign-in automatically
-      this.sessionPollInterval = setInterval(() => void this.pollSession(), 5000);
+      // page the session clears and the user is redirected to sign-in automatically.
+      // Not while the tab is hidden: the next tick after it is shown does the check.
+      this.sessionPollInterval = setInterval(() => {
+        if (!document.hidden) void this.pollSession();
+      }, 5000);
     }
   }
 

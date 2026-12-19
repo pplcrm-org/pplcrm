@@ -9,15 +9,8 @@ import { environment } from '../../../environments/environment';
 import { isCurrentRoutePublic } from '../../routing/public-routes';
 import { leaveForSignIn } from '../../routing/session-end';
 import { discardSignedInUser } from '../error.service';
+import { accountOf, isNewerForSameAccount, isTokenExpired } from './access-token';
 import type { TokenService } from './token-service';
-
-interface JwtPayload {
-  exp?: number;
-  tenant_id?: string;
-  user_id?: string;
-
-  [key: string]: unknown;
-}
 
 type NextLink = (op: Operation) => ObservableLike;
 
@@ -55,13 +48,22 @@ let activeRefreshPromise: Promise<string> | null = null;
 function performRefresh(tokenSvc: TokenService): Promise<string> {
   if (activeRefreshPromise) return activeRefreshPromise;
 
-  const currentAccount = accountOf(tokenSvc.getAuthToken());
+  const startingToken = tokenSvc.getAuthToken();
+  const currentAccount = accountOf(startingToken);
 
   activeRefreshPromise = (async () => {
     try {
-      const payload = await trpcRetryClient.auth.renewAuthToken.mutate();
+      const payload = await trpcRetryClient.auth.renewAuthToken.mutate().catch((err: unknown) => {
+        // Another tab may have sent a newer token while this renewal was failing.
+        const received = tokenSvc.getAuthToken();
+        if (received && isNewerForSameAccount(received, startingToken)) return { auth_token: received };
+        throw err;
+      });
       const renewedAccount = accountOf(payload.auth_token);
       if (currentAccount && renewedAccount && currentAccount !== renewedAccount) throw accountChangedError();
+      // Or a token newer than the one this renewal returned.
+      const held = tokenSvc.getAuthToken();
+      if (held && isNewerForSameAccount(held, payload.auth_token)) return held;
       tokenSvc.setAuthToken(payload.auth_token);
       return payload.auth_token;
     } finally {
@@ -131,22 +133,6 @@ function isSignInPath(path: string): boolean {
   return path === 'signIn' || path.endsWith('.signIn');
 }
 
-function isTokenExpired(token: string | null | undefined, leewaySeconds = 30): boolean {
-  if (!token) return true;
-
-  const payload = parseJwt(token);
-  if (!payload?.exp) return true;
-
-  const now = Math.floor(Date.now() / 1000);
-  return payload.exp < now + leewaySeconds;
-}
-
-/** The user and workspace a token was issued for, or null when it does not say. */
-function accountOf(token: string | null | undefined): string | null {
-  const payload = token ? parseJwt(token) : null;
-  return payload?.user_id && payload.tenant_id ? `${payload.tenant_id}:${payload.user_id}` : null;
-}
-
 function accountChangedError(): TRPCClientError<TRPCRouter> {
   const message = 'Another account signed in from this browser.';
   return TRPCClientError.from<TRPCRouter>({
@@ -154,17 +140,49 @@ function accountChangedError(): TRPCClientError<TRPCRouter> {
   });
 }
 
-function parseJwt(token: string): JwtPayload | null {
-  try {
-    const [, payload = ''] = token.split('.');
-    // JWT payloads are base64url-encoded and unpadded; atob only accepts
-    // standard base64, so convert the alphabet and restore padding first.
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    return JSON.parse(atob(padded)) as JwtPayload;
-  } catch {
-    return null;
-  }
+/**
+ * Send an authenticated call. If the server rejects the token with UNAUTHORIZED, the session behind
+ * it is usually gone because another tab's renewal rotated it away:
+ * - a different token for the same account is held by now (from another tab, or from a renewal by
+ *   another call): retry with that one;
+ * - otherwise renew once from the shared refresh cookie and retry.
+ * Only when that renewal itself comes back UNAUTHORIZED (real sign-out / revocation) do we clear
+ * tokens and leave for /signin. Retrying is safe: the auth gate rejects before the resolver runs,
+ * so the original call never executed.
+ */
+function sendWithRetry(
+  op: Operation,
+  next: NextLink,
+  observer: Observer<unknown, unknown>,
+  tokenSvc: TokenService,
+  router: Router,
+  renewed = false,
+): void {
+  const usedToken = tokenSvc.getAuthToken();
+  next(op).subscribe({
+    next: (value) => observer.next(value),
+    complete: () => observer.complete(),
+    error: (err) => {
+      if (!isUnauthorizedError(err) || isSignInPath(op.path)) {
+        observer.error(err);
+        return;
+      }
+      const held = tokenSvc.getAuthToken();
+      if (held && held !== usedToken && accountOf(held) === accountOf(usedToken)) {
+        sendWithRetry(op, next, observer, tokenSvc, router, renewed);
+        return;
+      }
+      if (renewed) {
+        observer.error(err);
+        return;
+      }
+      performRefresh(tokenSvc)
+        .then(() => sendWithRetry(op, next, observer, tokenSvc, router, true))
+        // Judge by the refresh's own failure, not the original UNAUTHORIZED: a refresh
+        // that died on the network must not sign the user out.
+        .catch((refreshErr: unknown) => handleRefreshFailure(refreshErr, tokenSvc, router, observer));
+    },
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -185,28 +203,8 @@ export function refreshLink(tokenSvc: TokenService, router: Router): TRPCLink<TR
               return;
             }
 
-            // Authenticated user — forward with (possibly refreshed) token. If the server still
-            // rejects it with UNAUTHORIZED, the session behind our access token is usually gone
-            // because another tab's silent refresh rotated it away. The shared refresh cookie is
-            // still good, so mint a fresh token and retry the call once — invisibly. Only when
-            // that refresh itself comes back UNAUTHORIZED (real sign-out / revocation) do we clear
-            // tokens and redirect to /signin. Retrying is safe: the auth gate rejects before the
-            // resolver runs, so the original call never executed.
-            next(op).subscribe({
-              next: (value) => observer.next(value),
-              complete: () => observer.complete(),
-              error: (err) => {
-                if (!isUnauthorizedError(err) || isSignInPath(op.path)) {
-                  observer.error(err);
-                  return;
-                }
-                performRefresh(tokenSvc)
-                  .then(() => forwardOp(op, next, observer))
-                  // Judge by the refresh's own failure, not the original UNAUTHORIZED: a refresh
-                  // that died on the network must not sign the user out.
-                  .catch((refreshErr: unknown) => handleRefreshFailure(refreshErr, tokenSvc, router, observer));
-              },
-            });
+            // Authenticated user — forward with the (possibly renewed) token.
+            sendWithRetry(op, next, observer, tokenSvc, router);
           } catch (err) {
             handleRefreshFailure(err, tokenSvc, router, observer);
           }

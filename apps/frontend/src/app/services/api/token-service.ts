@@ -1,4 +1,6 @@
-import { Service } from '@angular/core';
+import { type OnDestroy, Service } from '@angular/core';
+
+import { accountOf, isAtLeastAsNewForSameAccount } from './access-token';
 
 /**
  * Holds the short-lived access token IN MEMORY only (SECURITY-REVIEW.md 2.1). The long-lived refresh
@@ -6,16 +8,24 @@ import { Service } from '@angular/core';
  * can't exfiltrate a durable credential. On a cold page load the access token is gone; the app
  * silently re-mints one from the refresh cookie (see trpc-refreshlink `silentRefresh`).
  *
+ * Each renewal retires the session the other tabs' tokens point to, so a new token is sent to the other
+ * tabs of this browser over a BroadcastChannel. It is never written to storage.
+ *
  * `persistence` is the remember-me preference only (which drives the cookie lifetime server-side);
  * it no longer controls token storage because tokens are never persisted client-side.
  */
 @Service()
-export class TokenService {
+export class TokenService implements OnDestroy {
   private persistence = false;
   private authToken: string | null = null;
+  private readonly channel = openChannel((token) => this.receive(token));
 
   constructor() {
     this.persistence = localStorage.getItem(PERSISTENCE_KEY) === '1';
+  }
+
+  public ngOnDestroy(): void {
+    this.channel?.close();
   }
 
   public clearAll(): void {
@@ -68,17 +78,52 @@ export class TokenService {
   public set(token: { auth_token?: string | null }): void {
     this.authToken = token.auth_token ?? null;
     this.clearSignOutPending();
+    this.share();
   }
 
   public setAuthToken(token: string | null): void {
     this.authToken = token;
+    this.share();
   }
 
   public setPersistence(persistence: boolean): void {
     this.persistence = persistence;
     localStorage.setItem(PERSISTENCE_KEY, persistence ? '1' : '0');
   }
+
+  /** Send the token held now to the other tabs. One minted only to finish a sign-out stays here. */
+  private share(): void {
+    if (!accountOf(this.authToken) || this.isSignOutPending()) return;
+    try {
+      this.channel?.postMessage(this.authToken);
+    } catch {
+      // The other tabs renew for themselves.
+    }
+  }
+
+  /**
+   * Take a token from another tab, only if it is not older than the one held and is for the same account.
+   * A signed-out tab holds no token, so it never matches. A token for another account is ignored:
+   * this tab finds out about that sign-in at its own next renewal (see trpc-refreshlink).
+   */
+  private receive(token: unknown): void {
+    if (typeof token !== 'string' || this.isSignOutPending()) return;
+    if (isAtLeastAsNewForSameAccount(token, this.authToken)) this.authToken = token;
+  }
 }
+
+/** Null where the browser has no BroadcastChannel or refuses to open one. */
+function openChannel(onToken: (token: unknown) => void): BroadcastChannel | null {
+  try {
+    const channel = new BroadcastChannel(CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<unknown>) => onToken(event.data);
+    return channel;
+  } catch {
+    return null;
+  }
+}
+
+const CHANNEL_NAME = 'pc-access-token';
 
 const PERSISTENCE_KEY = 'pc-persistence';
 

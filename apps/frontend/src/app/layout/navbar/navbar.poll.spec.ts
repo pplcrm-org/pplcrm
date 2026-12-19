@@ -114,6 +114,28 @@ describe('Navbar unread-count poll', () => {
     expect(getLatest).toHaveBeenCalledTimes(1);
   });
 
+  it('sends nothing while the tab is hidden, then one request at once when it is shown, then every 60 s', async () => {
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(10 * POLL_MS);
+    expect(getUnreadCount).not.toHaveBeenCalled();
+
+    setHidden(false);
+    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(POLL_MS - 1);
+    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getUnreadCount).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not react to the tab being shown once the navbar is destroyed', async () => {
+    fixture.destroy();
+
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    expect(getUnreadCount).not.toHaveBeenCalled();
+  });
+
   it('stops polling when the navbar is destroyed', async () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(getUnreadCount).toHaveBeenCalledTimes(1);
@@ -125,3 +147,9 @@ describe('Navbar unread-count poll', () => {
     expect(getUnreadCount).not.toHaveBeenCalled();
   });
 });
+
+/** Undone by vi.restoreAllMocks(). */
+function setHidden(hidden: boolean): void {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+  document.dispatchEvent(new Event('visibilitychange'));
+}

@@ -15,11 +15,27 @@ import { TourStateObj } from '../../../../../../libs/common/src';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
 import { clearRefreshCookie, getRefreshTokenFromCookie, setRefreshCookie } from './auth-cookie';
-import { checkRateLimit } from '../../lib/rate-limiter';
+import { UnauthorizedError } from '../../errors/app-errors';
+import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
+import { hashToken } from '../../lib/token-hash';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/types';
 
 const MIN15 = 15 * 60 * 1000;
 const HOUR1 = 60 * 60 * 1000;
+
+/**
+ * Renewals allowed with one refresh token per 15 minutes. A token is replaced by its first renewal
+ * and accepted for 60 seconds more, so this is the number of tabs of one browser that can renew at
+ * the same moment.
+ */
+const RENEWALS_PER_TOKEN = 60;
+
+/**
+ * Failed renewals allowed per address per 15 minutes, counted separately for "no refresh token" and
+ * "refresh token not accepted". One signed-out page load is one failure, so an office of 100 people
+ * would need three each within 15 minutes to reach it. Successful renewals are never counted here.
+ */
+const FAILED_RENEWALS_PER_ADDRESS = 300;
 
 function currentUser() {
   return authProcedure.query(({ ctx }) => controller.currentUser(ctx.auth));
@@ -47,11 +63,24 @@ function renewAuthToken() {
   // The refresh token arrives via the HttpOnly cookie, not the body (SECURITY-REVIEW 2.1). Rotate
   // it, hand back only the new access token, and re-set the refreshed cookie.
   return publicProcedure.mutation(async ({ ctx }) => {
-    // Was entirely unthrottled (finding M8). Generous — a legitimate client refreshes a
-    // few times an hour — but not unbounded.
-    checkRateLimit(`${ctx.req?.ip ?? 'unknown'}:renewAuthToken`, 60, MIN15);
+    // Limited by refresh token, not by address: colleagues behind one office address must not use up
+    // each other's renewals (NET-1). Refused attempts are not recorded, so every limit here ends.
     const refreshToken = getRefreshTokenFromCookie(ctx.req);
-    const result = await controller.renewAuthToken(refreshToken);
+    const failureKey = `${ctx.req?.ip ?? 'unknown'}:renewAuthToken:${refreshToken ? 'rejected' : 'missing'}`;
+    assertWithinRateLimit(failureKey, FAILED_RENEWALS_PER_ADDRESS, MIN15);
+    if (refreshToken) {
+      const tokenKey = `renewAuthToken:${hashToken(refreshToken)}`;
+      assertWithinRateLimit(tokenKey, RENEWALS_PER_TOKEN, MIN15);
+      checkRateLimit(tokenKey, RENEWALS_PER_TOKEN, MIN15);
+    }
+
+    let result: Awaited<ReturnType<typeof controller.renewAuthToken>>;
+    try {
+      result = await controller.renewAuthToken(refreshToken);
+    } catch (err) {
+      if (err instanceof UnauthorizedError) isRateLimited(failureKey, FAILED_RENEWALS_PER_ADDRESS, MIN15);
+      throw err;
+    }
     setRefreshCookie(ctx.res, result.refresh_token, result.refresh_expires_at);
     return { auth_token: result.auth_token };
   });

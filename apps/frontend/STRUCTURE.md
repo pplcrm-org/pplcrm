@@ -494,6 +494,7 @@ apps/
         services/
           api/
             abstract-api.service.ts
+            access-token.ts
             api-error.ts
             bug-reports-service.ts
             connections-service.ts

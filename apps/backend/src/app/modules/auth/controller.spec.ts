@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthController } from './controller';
 import { AuthUsersRepo } from './repositories/authusers.repo';
+import { SessionsRepo } from './repositories/sessions.repo';
 import { StorageService } from '../../lib/storage.service';
 import { BaseRepository } from '../../lib/base.repo';
 import {
@@ -510,6 +511,24 @@ describe('AuthController', () => {
     expect(rotatedRow?.status).toBe('rotated');
 
     await expect(controller.renewAuthToken('bogus-refresh-token')).rejects.toThrow(UnauthorizedError);
+
+    await cleanup(db, owner.id, owner.tenant_id);
+  });
+
+  it('does not call a database failure during renewal a sign-out', async () => {
+    const owner = await signUpOwner(controller, db);
+    const tokens = await controller.signIn({ email: owner.email, password: 'StrongPassword123!' });
+    if (!('auth_token' in tokens)) throw new Error('expected tokens');
+
+    // The client signs the user out on UNAUTHORIZED.
+    const rotate = vi
+      .spyOn(SessionsRepo.prototype, 'markRotatedBySessionHash')
+      .mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+    await expect(controller.renewAuthToken(tokens.refresh_token)).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+    });
+    rotate.mockRestore();
+    expect((await controller.renewAuthToken(tokens.refresh_token)).auth_token).toBeTypeOf('string');
 
     await cleanup(db, owner.id, owner.tenant_id);
   });

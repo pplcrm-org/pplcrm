@@ -28,6 +28,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
 
+const NOTIFICATION_POLL_MS = 60_000;
+
 type NotificationItem = {
   id: string;
   title: string;
@@ -44,6 +46,7 @@ type NotificationItem = {
   templateUrl: './navbar.html',
   host: {
     '(window:keydown)': 'handleKeyDown($event)',
+    '(document:visibilitychange)': 'onVisibilityChange()',
   },
 })
 export class Navbar implements OnDestroy {
@@ -184,15 +187,27 @@ export class Navbar implements OnDestroy {
     });
 
     void this.initNotifications();
-    this.pollInterval = setInterval(() => {
-      void this.refreshCount();
-    }, 60000);
+    if (!document.hidden) this.startPolling();
   }
 
   public ngOnDestroy() {
-    if (this.pollInterval) {
-      clearInterval(this.pollInterval);
-    }
+    this.stopPolling();
+  }
+
+  /** Poll only while the tab is visible, and catch up at once when it becomes visible again. */
+  protected onVisibilityChange(): void {
+    this.stopPolling();
+    if (document.hidden) return;
+    void this.refreshCount();
+    this.startPolling();
+  }
+
+  private startPolling(): void {
+    this.pollInterval = setInterval(() => void this.refreshCount(), NOTIFICATION_POLL_MS);
+  }
+
+  private stopPolling(): void {
+    clearInterval(this.pollInterval);
   }
 
   private async initNotifications() {
