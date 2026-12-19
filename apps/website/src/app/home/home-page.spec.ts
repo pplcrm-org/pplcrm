@@ -21,6 +21,9 @@ describe('Home and audience pages', () => {
       expect(host.querySelectorAll('h1')).toHaveLength(1);
       const current = host.querySelector('.audience-bar [aria-current="page"]');
       expect(current?.getAttribute('href') ?? null).toBe(id ? path : null);
+      expect(current?.getAttribute('data-audience') ?? null).toBe(id);
+      const buttons = host.querySelectorAll('main .btn-primary');
+      expect(Array.from(buttons, (button) => button.getAttribute('data-audience'))).toEqual([id, id]);
       expect(host.querySelectorAll('main nav [aria-current]')).toHaveLength(id ? 1 : 0);
       expect(host.querySelectorAll('.network-hero input[aria-label="Pause background animation"]')).toHaveLength(1);
       expect(host.querySelector('.hero-canvas')).toBeNull();
