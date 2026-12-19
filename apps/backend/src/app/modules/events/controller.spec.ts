@@ -373,6 +373,53 @@ describe('EventsController', () => {
   });
 
   describe('rsvpPublic', () => {
+    it.each([
+      ['an address that is not an email', { email: 'x' }],
+      ['an answer longer than 2,000 characters', { email: 'long@example.com', notes: 'n'.repeat(2001) }],
+      ['an answer that is not text', { email: { $ne: '' } }],
+    ])('refuses %s and saves nobody', async (_name, body) => {
+      const event = await controller.addEvent(eventPayload({ is_published: true }), auth);
+      const people = () =>
+        db
+          .selectFrom('persons')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .execute()
+          .then((rows) => rows.length);
+      const before = await people();
+
+      await expect(
+        controller.rsvpPublic(tenantId, event.slug, body, `bad-${rand()}-${Math.random()}`),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      expect(await people()).toBe(before);
+    });
+
+    it('keeps a visitor’s notes on the registration and leaves the person’s own notes alone', async () => {
+      const email = `notes-${rand()}@example.com`;
+      const first = await controller.addEvent(eventPayload({ is_published: true }), auth);
+      await controller.rsvpPublic(tenantId, first.slug, { email, notes: 'First' }, `notes-a-${rand()}`);
+      const second = await controller.addEvent(
+        eventPayload({ is_published: true, slug: `notes-second-${rand()}-${Date.now()}` }),
+        auth,
+      );
+      await controller.rsvpPublic(tenantId, second.slug, { email, notes: 'Second' }, `notes-b-${rand()}`);
+
+      const person = await db
+        .selectFrom('persons')
+        .select(['id', 'notes'])
+        .where('tenant_id', '=', tenantId)
+        .where('email', '=', email)
+        .executeTakeFirstOrThrow();
+      expect(person.notes).toBe('First');
+      const registration = await db
+        .selectFrom('event_registrations')
+        .select('notes')
+        .where('tenant_id', '=', tenantId)
+        .where('event_id', '=', String(second.id))
+        .executeTakeFirstOrThrow();
+      expect(registration.notes).toBe('Second');
+    });
+
     it('registers a new public RSVP for a published event', async () => {
       const event = await controller.addEvent(eventPayload({ is_published: true }), auth);
       const ip = `10.0.0.${rand().slice(-2)}`;

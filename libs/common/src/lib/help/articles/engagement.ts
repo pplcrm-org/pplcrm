@@ -295,7 +295,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           },
           {
             title: 'Review turnout',
-            detail: 'Registrations and attendance appear on the event, and on each person’s **Events** tab.',
+            detail:
+              'Registrations and attendance appear on the event, and on each person’s **Events** tab. What someone wrote in **Notes** when they registered appears under their name in the event’s attendee list. It is not added to the notes of a person you already have.',
           },
           {
             title: 'Follow up automatically',
@@ -382,6 +383,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**, so your segmentation stays effortless. Export the responses to CSV anytime.',
+      },
+      {
+        kind: 'p',
+        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved.',
       },
       {
         kind: 'callout',

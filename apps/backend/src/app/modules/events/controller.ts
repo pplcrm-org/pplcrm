@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { BaseController } from '../../lib/base.controller';
+import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName } from '../../lib/public-tenant';
@@ -723,7 +724,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   public async rsvpPublic(
     tenantId: string,
     slug: string,
-    payload: Record<string, string>,
+    body: unknown,
     clientIp: string,
     opts?: { skipIpRateLimit?: boolean },
   ) {
@@ -737,21 +738,20 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         });
       }
     }
+    const payload = parsePublicSubmission(body);
 
     const event = await this.getEventBySlug(tenantId, slug);
     if (!event) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
     }
+    if (!opts?.skipIpRateLimit) await checkSignupLimit('event-rsvp', tenantId, clientIp);
 
     // Honeypot
     if (payload['_hp'] && payload['_hp'].trim().length > 0) {
       return { success: true };
     }
 
-    const email = payload['email']?.trim();
-    if (!email) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Email address is required.' });
-    }
+    const email = requireSubmissionEmail(payload);
 
     if (new Date(event.end_time) < new Date()) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event has ended and registration is closed.' });
@@ -784,7 +784,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         // Find or create person
         const existing = await trx
           .selectFrom('persons')
-          .select(['id', 'first_name', 'last_name', 'mobile', 'notes'])
+          .select(['id', 'first_name', 'last_name', 'mobile'])
           .where('tenant_id', '=', tenantId)
           .where(sql`lower(email)`, '=', email.toLowerCase())
           .executeTakeFirst();
@@ -797,9 +797,8 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           if (!existing.first_name && firstName) updateRow.first_name = firstName;
           if (!existing.last_name && lastName) updateRow.last_name = lastName;
           if (!existing.mobile && mobile) updateRow.mobile = mobile;
-          if (notes) {
-            updateRow.notes = existing.notes ? `${existing.notes}\n\nEvent RSVP notes: ${notes}` : notes;
-          }
+          // Notes stay on the registration: anyone can type this person's address, so a visitor must
+          // not be able to write in their record.
           if (Object.keys(updateRow).length > 2) {
             await trx
               .updateTable('persons')

@@ -265,6 +265,36 @@ describe('VolunteerEventsController', () => {
   });
 
   describe('signupVolunteerPublic', () => {
+    it('refuses an address that is not an email', async () => {
+      const event = await controller.addEvent(eventPayload(), auth);
+      await expect(
+        controller.signupVolunteerPublic(tenantId, event.slug, { email: 'x' }, `bad-${Math.random()}`),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    });
+
+    it('keeps a visitor’s notes on the shift and leaves the person’s own notes alone', async () => {
+      const email = `notes-${rand()}@example.com`;
+      const first = await controller.addEvent(eventPayload(), auth);
+      await controller.signupVolunteerPublic(tenantId, first.slug, { email, notes: 'First' }, `n-${Math.random()}`);
+      const second = await controller.addEvent(eventPayload({ slug: `notes-second-${Date.now()}` }), auth);
+      await controller.signupVolunteerPublic(tenantId, second.slug, { email, notes: 'Second' }, `n-${Math.random()}`);
+
+      const person = await db
+        .selectFrom('persons')
+        .select('notes')
+        .where('tenant_id', '=', tenantId)
+        .where('email', '=', email)
+        .executeTakeFirstOrThrow();
+      expect(person.notes).toBe('First');
+      const shift = await db
+        .selectFrom('volunteer_shifts')
+        .select('notes')
+        .where('tenant_id', '=', tenantId)
+        .where('event_id', '=', String(second.id))
+        .executeTakeFirstOrThrow();
+      expect(shift.notes).toBe('Second');
+    });
+
     it('signs up a new volunteer, tags them, and queues notification jobs', async () => {
       const event = await controller.addEvent(eventPayload(), auth);
       const ip = `10.1.0.${rand().slice(-2)}`;

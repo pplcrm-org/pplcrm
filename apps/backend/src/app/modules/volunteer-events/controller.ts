@@ -1,4 +1,5 @@
 import { BaseController } from '../../lib/base.controller';
+import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { VolunteerEventsRepo, type ShiftStatus } from './repositories/volunteer-events.repo';
@@ -665,7 +666,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   public async signupVolunteerPublic(
     tenantId: string,
     slug: string,
-    payload: Record<string, string>,
+    body: unknown,
     clientIp: string,
     opts?: { skipIpRateLimit?: boolean },
   ) {
@@ -679,6 +680,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         });
       }
     }
+    const payload = parsePublicSubmission(body);
 
     // 2. Fetch the event — tenant-scoped by slug
     const event = await this.getEventPublic(tenantId, slug);
@@ -689,6 +691,8 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       });
     }
 
+    if (!opts?.skipIpRateLimit) await checkSignupLimit('volunteer-signup', tenantId, clientIp);
+
     // 3. Honeypot check
     if (payload['_hp'] && payload['_hp'].trim().length > 0) {
       logger.warn(`Spam bot detected from IP ${clientIp} for volunteer event ${slug}`);
@@ -696,13 +700,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     }
 
     // 4. Validate email
-    const email = payload['email']?.trim();
-    if (!email) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Email address is required.',
-      });
-    }
+    const email = requireSubmissionEmail(payload);
 
     const firstName = payload['first_name'] || payload['firstName'] || null;
     const lastName = payload['last_name'] || payload['lastName'] || null;
@@ -737,7 +735,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         // Check if email already exists
         const existing = await trx
           .selectFrom('persons')
-          .select(['id', 'first_name', 'last_name', 'mobile', 'notes'])
+          .select(['id', 'first_name', 'last_name', 'mobile'])
           .where('tenant_id', '=', tenantId)
           .where(sql`lower(email)`, '=', email.toLowerCase())
           .executeTakeFirst();
@@ -753,11 +751,8 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           if (!existing.first_name && firstName) updateRow.first_name = firstName;
           if (!existing.last_name && lastName) updateRow.last_name = lastName;
           if (!existing.mobile && mobile) updateRow.mobile = mobile;
-          if (!existing.notes && notes) {
-            updateRow.notes = notes;
-          } else if (existing.notes && notes) {
-            updateRow.notes = `${existing.notes}\n\nVolunteer Signup notes: ${notes}`;
-          }
+          // Notes stay on the shift: anyone can type this person's address, so a visitor must not be
+          // able to write in their record.
 
           if (Object.keys(updateRow).length > 2) {
             await trx

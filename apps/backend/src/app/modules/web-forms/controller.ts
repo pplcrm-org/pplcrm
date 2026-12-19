@@ -8,8 +8,6 @@ import type {
 } from '../../../../../../libs/common/src';
 import {
   FORM_TEMPLATES,
-  FormSubmissionPayloadObj,
-  emailSchema,
   fieldsForTemplate,
   isSafeRedirectUrl,
   isWithinOnlineDonationLimits,
@@ -35,6 +33,7 @@ import { HouseholdRepo } from '../households/repositories/households.repo';
 import { WorkflowsController } from '../workflows/controller';
 import { DonationsController } from '../donations/controller';
 import { logger } from '../../logger';
+import { mayThankSubmitter, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
 import { assertPlanFeature } from '../billing/plan-gate';
@@ -339,14 +338,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     // ahead of every person lookup: an oversized or malformed body is refused identically whether
     // or not its email matches an existing contact.
     const { token: turnstileToken, answers } = splitTurnstileToken(rawBody ?? {});
-    const parsedBody = FormSubmissionPayloadObj.safeParse(answers);
-    if (!parsedBody.success) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: parsedBody.error.issues[0]?.message ?? 'That submission could not be accepted.',
-      });
-    }
-    const submittedValues = parsedBody.data;
+    const submittedValues = parsePublicSubmission(answers);
 
     // 3. Fetch the form — tenant-scoped by slug; the tenant was resolved from the subdomain
     const tenantId = tenant.id;
@@ -405,19 +397,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
     // 9. Validate email. It is the identity key every submission upserts on, so it is checked for
     // shape here rather than stored as whatever arrived.
-    const email = payload['email']?.trim();
-    if (!email) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Email address is required.',
-      });
-    }
-    if (!emailSchema.safeParse(email).success) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Enter a valid email address.',
-      });
-    }
+    const email = requireSubmissionEmail(payload);
 
     // Map payload key aliases helper
     const getPayloadValue = (key: string): string => {
@@ -559,6 +539,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     }
     const mobile = payload['mobile'] || payload['phone'] || null;
     const notes = payload['notes'] || payload['message'] || null;
+
+    // Counted before the transaction, which must not wait for a second database connection. An
+    // integration with the workspace's own key is trusted, as with the limits above.
+    const thankSubmitter = opts?.skipIpRateLimit === true || (await mayThankSubmitter(tenantId, email));
 
     let resolvedPersonId = '';
     let resolvedCreatorId = '1';
@@ -965,6 +949,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
             payload: JSON.stringify({
               type: 'send-webform-notifications',
               formId: String(form.id),
+              thankSubmitter,
               tenantId,
               email,
               firstName,

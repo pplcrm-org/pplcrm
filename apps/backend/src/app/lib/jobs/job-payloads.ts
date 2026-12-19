@@ -259,6 +259,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('send-webform-notifications'),
     formId: idSchema,
+    // False when this address already had its thank-you emails for today. Missing on older rows.
+    thankSubmitter: z.boolean().optional(),
     email: z.string(),
     firstName: z.string().nullish(),
     lastName: z.string().nullish(),

@@ -363,7 +363,7 @@ export async function handleSendWebformNotifications(
   const messages: SendMailOptions[] = [];
 
   // 1. Confirmation Email to the Constituent (if enabled)
-  if (form.send_confirmation !== false) {
+  if (form.send_confirmation !== false && payload.thankSubmitter !== false) {
     messages.push({
       to: payload.email,
       subject: `Thank you for your submission to ${form.name}`,

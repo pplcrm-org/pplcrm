@@ -246,6 +246,9 @@
                         {{ reg.first_name }} {{ reg.last_name }}
                       </a>
                       <div class="text-[10px] text-base-content/50 mt-0.5">{{ reg.email || 'No email' }}</div>
+                      @if (reg.notes) {
+                      <p class="mt-1 max-w-xs whitespace-pre-line break-words text-xs">{{ reg.notes }}</p>
+                      }
                     </td>
                     <td>
                       @if (reg.ticket_type_name) {

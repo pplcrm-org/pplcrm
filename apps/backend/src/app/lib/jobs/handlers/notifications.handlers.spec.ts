@@ -167,6 +167,11 @@ describe('web form submission notifications', () => {
     expect(queued[1]?.to).toBe(`owner-${ownerId}@example.com`);
   });
 
+  it('tells only the staff when this person already had their thank-you emails for today', async () => {
+    await handleSendWebformNotifications({ ...payload(), thankSubmitter: false }, ctx.trx);
+    expect((await queuedMail()).map((m) => m.audience)).toEqual(['staff']);
+  });
+
   it('still delivers the staff alert when the gate blocks the message to the member of the public', async () => {
     await handleSendWebformNotifications(payload(), ctx.trx);
     const queued = await queuedMail();
