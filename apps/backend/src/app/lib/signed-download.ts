@@ -11,6 +11,7 @@ const DOWNLOAD_URL_TTL = '24h';
 // Matches the write-SAS lifetime in StorageService.generateWriteSasUrl — once the
 // SAS is dead the handle is useless anyway.
 const UPLOAD_HANDLE_TTL = '15m';
+const SECONDS_PER_HOUR = 3600;
 
 interface SignedDownloadPayload {
   scope: typeof DOWNLOAD_SCOPE;
@@ -22,6 +23,8 @@ interface SignedEmailAttachmentPayload {
   scope: typeof EMAIL_ATTACHMENT_SCOPE;
   email_id: string;
   tenant_id: string;
+  /** Set on inline-image tokens: the token opens that one image and nothing else. */
+  cid?: string;
 }
 
 interface SignedUploadPayload {
@@ -110,18 +113,33 @@ export function signedEmailAttachmentUrl(emailId: string, attachmentId: string, 
   return `/api/emails/${emailId}/attachments/${attachmentId}?st=${encodeURIComponent(st)}`;
 }
 
-/** As {@link signedEmailAttachmentUrl}, but for an inline (cid) attachment reference. */
+/**
+ * As {@link signedEmailAttachmentUrl}, but for an inline (cid) image. The token names the image, because
+ * it sits inside the message HTML, where the sender's own markup is and from where a person can copy it
+ * into another email: it must not open the message's other attachments.
+ *
+ * Issued as of the start of the hour, so that fetching the same message again gives the same HTML and
+ * the inbox does not reload it under the reader. The link lives between 23 and 24 hours as a result.
+ */
 export function signedEmailInlineUrl(emailId: string, cid: string, tenantId: string): string {
-  const st = signer({ scope: EMAIL_ATTACHMENT_SCOPE, email_id: String(emailId), tenant_id: String(tenantId) });
+  const iat = Math.floor(Date.now() / 1000 / SECONDS_PER_HOUR) * SECONDS_PER_HOUR;
+  const st = signer({
+    scope: EMAIL_ATTACHMENT_SCOPE,
+    email_id: String(emailId),
+    tenant_id: String(tenantId),
+    cid,
+    iat,
+  });
   return `/api/emails/${emailId}/attachments/cid/${encodeURIComponent(cid)}?st=${encodeURIComponent(st)}`;
 }
 
 /**
  * Verify an email-attachment token and confirm it was minted for the email being
  * requested. Throws UnauthorizedError on any mismatch. The specific attachment /
- * cid is then resolved by the route, tenant-scoped, from this token's tenant_id.
+ * cid is then resolved by the route, tenant-scoped, from this token's tenant_id. A token
+ * minted for one inline image is refused everywhere but on that image (`cid`).
  */
-export function verifyEmailAttachmentToken(st: string, emailId: string): SignedEmailAttachmentPayload {
+export function verifyEmailAttachmentToken(st: string, emailId: string, cid?: string): SignedEmailAttachmentPayload {
   let payload: unknown;
   try {
     payload = verifier(st);
@@ -133,7 +151,8 @@ export function verifyEmailAttachmentToken(st: string, emailId: string): SignedE
     !parsed ||
     parsed.scope !== EMAIL_ATTACHMENT_SCOPE ||
     !parsed.tenant_id ||
-    String(parsed.email_id) !== String(emailId)
+    String(parsed.email_id) !== String(emailId) ||
+    (parsed.cid !== undefined && parsed.cid !== cid)
   ) {
     throw new UnauthorizedError('Unauthorized: Invalid download token');
   }

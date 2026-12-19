@@ -5,6 +5,7 @@ import { NotificationsRepo } from '../../modules/notifications/repositories/noti
 import { notificationEnabled } from '../profile-preferences';
 import { sendMailOrDrop } from './send-or-drop';
 import { TransactionalEmailService } from './transactional-mail.service';
+import { html } from '../html-escape';
 
 /** In-app notification links are app-relative paths; comment links arrive absolute. */
 function toRelativeLink(link: string): string {
@@ -94,13 +95,13 @@ export async function processMentions(
               tenant_id: tenantId,
               notificationSettingsLink: true,
               text: `Hi ${user.first_name || 'there'},\n\nYou were mentioned in a comment:\n\n"${commentText}"\n\nView the comment: ${commentLink}`,
-              html: `<h2>You were mentioned</h2>
-<p>Hi ${user.first_name || 'there'},</p>
-<p>You were mentioned in a comment:</p>
-<div class="panel"><p>"${commentText}"</p></div>
-<div class="btn-container">
-  <a href="${commentLink}" class="btn">View comment</a>
-</div>`,
+              html: html`<h2>You were mentioned</h2>
+                <p>Hi ${user.first_name || 'there'},</p>
+                <p>You were mentioned in a comment:</p>
+                <div class="panel"><p>"${commentText}"</p></div>
+                <div class="btn-container">
+                  <a href="${commentLink}" class="btn">View comment</a>
+                </div>`,
             },
             'comment mention',
           );

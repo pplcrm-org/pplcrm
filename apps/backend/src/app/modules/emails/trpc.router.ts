@@ -105,6 +105,10 @@ function getEmailHeader() {
     .query(({ input, ctx }) => emails.getEmailHeader(ctx.auth.tenant_id, input, ctx.auth.user_id, ctx.auth.role));
 }
 
+function getImageSenders() {
+  return authProcedure.query(({ ctx }) => emails.getImageSenders(ctx.auth.tenant_id, ctx.auth.user_id));
+}
+
 function getEmailWithHeaders() {
   return authProcedure.input(idSchema).query(async ({ input, ctx }) => {
     const tenantId = ctx.auth.tenant_id;
@@ -209,6 +213,14 @@ function saveDraft() {
     );
 }
 
+function setAlwaysShowImages() {
+  return authProcedure
+    .input(z.object({ id: idSchema, show: z.boolean() }))
+    .mutation(({ input, ctx }) =>
+      emails.setAlwaysShowImages(ctx.auth.tenant_id, ctx.auth.user_id, ctx.auth.role, input.id, input.show),
+    );
+}
+
 function setFavourite() {
   return authProcedure
     .input(z.object({ id: idSchema, favourite: z.boolean() }))
@@ -248,6 +260,7 @@ export const EmailsRouter = router({
   getDraft: getDraft(),
   getEmailHeader: getEmailHeader(),
   getEmailWithHeaders: getEmailWithHeaders(),
+  getImageSenders: getImageSenders(),
   getActivities: getActivities(),
   addComment: addComment(),
   deleteComment: deleteComment(),
@@ -255,6 +268,7 @@ export const EmailsRouter = router({
   delete: deleteEmail(),
   deleteMany: deleteEmails(),
   assign: assign(),
+  setAlwaysShowImages: setAlwaysShowImages(),
   setFavourite: setFavourite(),
   setStatus: setStatus(),
   setEmailReadStatus: setEmailReadStatus(),

@@ -176,7 +176,7 @@ export function extractMergeTokens(...contents: (string | null | undefined)[]): 
 }
 
 /** Resolves a single merge field for a recipient. Returns null when the field is unknown or empty. */
-function rawFieldValue(field: string, recipient: MergeRecipient): string | null {
+export function mergeFieldValue(field: string, recipient: MergeRecipient): string | null {
   switch (field.toLowerCase()) {
     case 'firstname':
       return recipient.firstName ?? null;
@@ -193,17 +193,38 @@ function rawFieldValue(field: string, recipient: MergeRecipient): string | null 
   }
 }
 
+/** Line breaks in a value become spaces, so it cannot add a line to the subject or the text. */
+export function singleLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ');
+}
+
+/** "{FirstName|there}" -> "{text:FirstName|there}" */
+function textToken(token: string): string {
+  return `{text:${token.slice(1)}`;
+}
+
 /**
- * Builds the SendGrid substitution map for one recipient: token -> resolved, HTML-escaped value.
+ * Renames the merge tokens of a subject or plain-text part. SendGrid fills in one map of values
+ * everywhere in a message, and the HTML needs escaped values that a subject would show literally
+ * ("Tom &amp; Ann"). The renamed tokens get their own, unescaped values in the same map.
+ */
+export function markTextTokens(content: string): string {
+  return content.replace(new RegExp(MERGE_TOKEN_PATTERN, 'g'), (token) => textToken(token));
+}
+
+/**
+ * Builds the SendGrid substitution map for one recipient: token -> resolved, HTML-escaped value, and
+ * the same token as renamed by `markTextTokens` -> the value as plain text.
  * A field with no value uses the token's "|fallback" text (or "" when none). Unknown fields also
  * fall back, so no raw "{Field}" ever ships to a recipient.
  */
 export function resolveMergeSubstitutions(tokens: MergeToken[], recipient: MergeRecipient): Record<string, string> {
   const out: Record<string, string> = {};
   for (const t of tokens) {
-    const value = rawFieldValue(t.field, recipient);
+    const value = mergeFieldValue(t.field, recipient);
     const resolved = value != null && value !== '' ? value : t.fallback;
     out[t.token] = escapeHtml(resolved);
+    out[textToken(t.token)] = singleLine(resolved);
   }
   return out;
 }

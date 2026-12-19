@@ -153,6 +153,7 @@ describe('MsSyncRouter', () => {
       syncedAt: null,
       lastSyncError: null,
       lastSyncErrorAt: null,
+      needsReconnect: false,
     });
 
     const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
@@ -171,6 +172,7 @@ describe('MsSyncRouter', () => {
       syncedAt: null,
       lastSyncError: null,
       lastSyncErrorAt: null,
+      needsReconnect: false,
     });
 
     const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);

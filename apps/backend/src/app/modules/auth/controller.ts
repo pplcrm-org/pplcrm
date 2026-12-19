@@ -67,7 +67,7 @@ import { BaseController } from '../../lib/base.controller';
 import type { QueryParams } from '../../lib/base.repo';
 import { COMMON_PASSWORDS } from '../../lib/common-passwords';
 import { deleteFileRowIfUnreferenced } from '../../lib/file-references';
-import { escapeHtml } from '../../lib/html-escape';
+import { html } from '../../lib/html-escape';
 import { getPwnedCount } from '../../lib/hibp';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
 import {
@@ -418,14 +418,17 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
             tenant_id: auth.tenant_id,
             subject: 'Reset your pplCRM password',
             text: `Hi ${authUser.first_name},\n\nAn administrator has requested a password reset for your pplCRM account.\n\nReset your password using this link:\n${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}\n\nThis link is valid for 15 minutes.`,
-            html: `<h2>Reset your password</h2>
-<p>Hi ${authUser.first_name},</p>
-<p>An administrator has requested a password reset for your pplCRM account. Click the button below to choose a new password:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
-</div>
-<p>${RESET_EFFECT_NOTE}</p>
-<p class="warning">For security, this reset link is single-use and expires in 15 minutes.</p>`,
+            html: html`<h2>Reset your password</h2>
+              <p>Hi ${authUser.first_name},</p>
+              <p>
+                An administrator has requested a password reset for your pplCRM account. Click the button below to
+                choose a new password:
+              </p>
+              <div class="btn-container">
+                <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
+              </div>
+              <p>${RESET_EFFECT_NOTE}</p>
+              <p class="warning">For security, this reset link is single-use and expires in 15 minutes.</p>`,
           },
           trx,
         );
@@ -534,9 +537,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         tenant_id: String(auth.tenant_id),
         subject: 'Your account deletion was canceled',
         text: `Hi ${ownerEmail.first_name},\n\nYour account deletion request has been canceled. Your account and all data remain intact.`,
-        html: `<h2>Account deletion canceled</h2>
-<p>Hi ${ownerEmail.first_name},</p>
-<p>Your account deletion request has been canceled. Your account and all data remain intact. Welcome back!</p>`,
+        html: html`<h2>Account deletion canceled</h2>
+          <p>Hi ${ownerEmail.first_name},</p>
+          <p>
+            Your account deletion request has been canceled. Your account and all data remain intact. Welcome back!
+          </p>`,
       });
     }
 
@@ -591,10 +596,10 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         to: ownerEmail.email,
         subject: 'Your account deletion was canceled',
         text: `Hi ${ownerEmail.first_name},\n\nYour account deletion has been canceled. Your account and all data remain intact. You can sign back in at any time.`,
-        html: `<h2>Account deletion canceled</h2>
-<p>Hi ${ownerEmail.first_name},</p>
-<p>Your account deletion has been canceled. Your account and all data remain intact.</p>
-<p><a href="${env.appUrl}/signin">Sign back in</a> to continue using pplCRM.</p>`,
+        html: html`<h2>Account deletion canceled</h2>
+          <p>Hi ${ownerEmail.first_name},</p>
+          <p>Your account deletion has been canceled. Your account and all data remain intact.</p>
+          <p><a href="${env.appUrl}/signin">Sign back in</a> to continue using pplCRM.</p>`,
       });
     }
 
@@ -1167,10 +1172,13 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         tenant_id: String(auth.tenant_id),
         subject: 'Your account has been paused',
         text: `Hi ${ownerEmail.first_name},\n\nYour account has been paused. Your data is preserved and billing has been paused. You can reactivate your account at any time by logging back in and visiting your account settings.`,
-        html: `<h2>Account paused</h2>
-<p>Hi ${ownerEmail.first_name},</p>
-<p>Your account has been paused as requested. Your data is safely preserved and you will not be billed during this period.</p>
-<p>You can reactivate your account at any time by signing back in and visiting your account settings.</p>`,
+        html: html`<h2>Account paused</h2>
+          <p>Hi ${ownerEmail.first_name},</p>
+          <p>
+            Your account has been paused as requested. Your data is safely preserved and you will not be billed during
+            this period.
+          </p>
+          <p>You can reactivate your account at any time by signing back in and visiting your account settings.</p>`,
       });
     }
 
@@ -1302,12 +1310,15 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
             subject: 'Verify your email address',
             text: `We need to verify your email address so you can use your pplCRM account. Verify it using this link: ${env.appUrl}/verify-email?code=${code}`,
-            html: `<h2>Verify your email address</h2>
-<p>We need to verify your email address so you can use your pplCRM account. Click the button below to verify it:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
-</div>
-<p class="warning">For security, this link expires in 24 hours.</p>`,
+            html: html`<h2>Verify your email address</h2>
+              <p>
+                We need to verify your email address so you can use your pplCRM account. Click the button below to
+                verify it:
+              </p>
+              <div class="btn-container">
+                <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
+              </div>
+              <p class="warning">For security, this link expires in 24 hours.</p>`,
           },
           trx,
         );
@@ -1386,11 +1397,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
             subject: 'Your pplCRM password was changed',
             text: `Hi ${user.first_name},\n\nThis is a confirmation that the password for your pplCRM account was recently changed.${passkeyNote ? ` ${passkeyNote}` : ''} If you did not make this change, please contact support immediately.`,
-            html: `<h2>Password changed</h2>
-<p>Hi ${user.first_name},</p>
-<p>This is a confirmation that the password for your pplCRM account was recently changed.</p>
-${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
-<p class="warning">If you did not make this change, please contact support immediately.</p>`,
+            html: html`<h2>Password changed</h2>
+              <p>Hi ${user.first_name},</p>
+              <p>This is a confirmation that the password for your pplCRM account was recently changed.</p>
+              ${passkeyNote ? html`<p>${passkeyNote}</p>` : ''}
+              <p class="warning">If you did not make this change, please contact support immediately.</p>`,
           },
           trx,
         );
@@ -1434,9 +1445,9 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
         tenant_id: String(auth.tenant_id),
         subject: 'Your account has been reactivated',
         text: `Hi ${ownerEmail.first_name},\n\nYour account has been successfully reactivated. Welcome back!`,
-        html: `<h2>Account reactivated</h2>
-<p>Hi ${ownerEmail.first_name},</p>
-<p>Your account has been reactivated. Everything is back to normal. Welcome back!</p>`,
+        html: html`<h2>Account reactivated</h2>
+          <p>Hi ${ownerEmail.first_name},</p>
+          <p>Your account has been reactivated. Everything is back to normal. Welcome back!</p>`,
       });
     }
 
@@ -1465,11 +1476,22 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
           tenant_id: auth.tenant_id,
           subject: 'Your account is scheduled for deletion',
           text: `Hi ${authUser.first_name},\n\nYour account has been scheduled for deletion on ${deletionDate.toLocaleDateString()}.\n\nIf this was a mistake, you can cancel the deletion at any time before this date by signing back in.`,
-          html: `<h2>Account scheduled for deletion</h2>
-<p>Hi ${authUser.first_name},</p>
-<p>As requested, your pplCRM account has been scheduled for permanent deletion on <strong>${deletionDate.toLocaleDateString()}</strong>.</p>
-<p>Your sign-in and personal details (email, name, credentials) will be permanently removed. Work you contributed to your organization's workspace stays with that workspace, attributed to "Deleted user". If you change your mind, you can cancel this request at any time before the deletion date by simply signing back in.</p>
-<p class="warning">If you did not make this request, please sign in immediately to cancel the deletion and secure your account.</p>`,
+          html: html`<h2>Account scheduled for deletion</h2>
+            <p>Hi ${authUser.first_name},</p>
+            <p>
+              As requested, your pplCRM account has been scheduled for permanent deletion on
+              <strong>${deletionDate.toLocaleDateString()}</strong>.
+            </p>
+            <p>
+              Your sign-in and personal details (email, name, credentials) will be permanently removed. Work you
+              contributed to your organization's workspace stays with that workspace, attributed to "Deleted user". If
+              you change your mind, you can cancel this request at any time before the deletion date by simply signing
+              back in.
+            </p>
+            <p class="warning">
+              If you did not make this request, please sign in immediately to cancel the deletion and secure your
+              account.
+            </p>`,
         },
         trx,
       );
@@ -1524,15 +1546,28 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
             tenant_id: String(auth.tenant_id),
             subject: `Your account is scheduled for deletion in ${WORKSPACE_DELETION_GRACE_DAYS} days`,
             text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel:\n${cancelUrl}\n\nIf you have a paid plan, its invoices are stopped during this time. They start again if you cancel the deletion.\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
-            html: `<h2>Account scheduled for deletion</h2>
-<p>Hi ${ownerEmail.first_name},</p>
-<p>Your organization account has been scheduled for permanent deletion on <strong>${deletionDateStr}</strong>. All data associated with your account (contacts, emails, campaigns, and everything else) will be permanently and irreversibly removed.</p>
-<p><strong>Changed your mind?</strong> You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel this request:</p>
-<div class="btn-container">
-  <a href="${cancelUrl}" class="btn">Cancel account deletion</a>
-</div>
-<p>If you have a paid plan, its invoices are stopped during this time. They start again if you cancel the deletion.</p>
-<p class="warning">After those ${WORKSPACE_DELETION_GRACE_DAYS} days, all data will be permanently deleted and cannot be recovered.</p>`,
+            html: html`<h2>Account scheduled for deletion</h2>
+              <p>Hi ${ownerEmail.first_name},</p>
+              <p>
+                Your organization account has been scheduled for permanent deletion on
+                <strong>${deletionDateStr}</strong>. All data associated with your account (contacts, emails, campaigns,
+                and everything else) will be permanently and irreversibly removed.
+              </p>
+              <p>
+                <strong>Changed your mind?</strong> You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel this
+                request:
+              </p>
+              <div class="btn-container">
+                <a href="${cancelUrl}" class="btn">Cancel account deletion</a>
+              </div>
+              <p>
+                If you have a paid plan, its invoices are stopped during this time. They start again if you cancel the
+                deletion.
+              </p>
+              <p class="warning">
+                After those ${WORKSPACE_DELETION_GRACE_DAYS} days, all data will be permanently deleted and cannot be
+                recovered.
+              </p>`,
           },
           trx,
         );
@@ -1565,14 +1600,17 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
             subject: 'Reset your pplCRM password',
             text: `We received a request to reset the password for your pplCRM account. Reset it using this link: ${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}`,
-            html: `<h2>Reset your password</h2>
-<p>We received a request to reset the password for your pplCRM account. Click the button below to choose a new password:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
-</div>
-<p>${RESET_EFFECT_NOTE}</p>
-<p>If you did not request a password reset, no further action is required.</p>
-<p class="warning">This reset link is single-use and expires in 15 minutes.</p>`,
+            html: html`<h2>Reset your password</h2>
+              <p>
+                We received a request to reset the password for your pplCRM account. Click the button below to choose a
+                new password:
+              </p>
+              <div class="btn-container">
+                <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
+              </div>
+              <p>${RESET_EFFECT_NOTE}</p>
+              <p>If you did not request a password reset, no further action is required.</p>
+              <p class="warning">This reset link is single-use and expires in 15 minutes.</p>`,
           },
           trx,
         );
@@ -1647,12 +1685,12 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
         tenant_id: user.tenant_id ? String(user.tenant_id) : null,
         subject: 'Your pplCRM sign-in code',
         text: `Your sign-in verification code is ${otpCode}. It expires in 5 minutes.`,
-        html: `<h2>Your sign-in code</h2>
-<p>Use the 6-digit code below to finish signing in. It is valid for 5 minutes.</p>
-<div class="otp-container">
-  <span class="otp-code">${otpCode}</span>
-</div>
-<p class="warning">If you did not try to sign in, please secure your account immediately.</p>`,
+        html: html`<h2>Your sign-in code</h2>
+          <p>Use the 6-digit code below to finish signing in. It is valid for 5 minutes.</p>
+          <div class="otp-container">
+            <span class="otp-code">${otpCode}</span>
+          </div>
+          <p class="warning">If you did not try to sign in, please secure your account immediately.</p>`,
       });
 
       return { requires2FA: true, email: user.email };
@@ -1918,7 +1956,10 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
         // Verification is still worth doing while the workspace waits: by the time ops
         // approves, the address is already confirmed and the owner can sign straight in.
         const waitlistNote = approvalPending
-          ? `<p>pplCRM is in beta, so new workspaces are reviewed before they open. Verify your address now and we will email you as soon as yours is ready.</p>`
+          ? html`<p>
+              pplCRM is in beta, so new workspaces are reviewed before they open. Verify your address now and we will
+              email you as soon as yours is ready.
+            </p>`
           : '';
         await this.mailService.enqueueMail(
           {
@@ -1930,13 +1971,16 @@ ${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
                 ? '\n\npplCRM is in beta, so new workspaces are reviewed before they open. We will email you as soon as yours is ready.'
                 : ''
             }`,
-            html: `<h2>Verify your email address</h2>
-<p>Welcome to pplCRM! We need to verify your email address so you can use your pplCRM account. Click the button below to verify it:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/verify-email?code=${verificationCode}" class="btn">Verify email address</a>
-</div>
-${waitlistNote}
-<p class="warning">For security, this link expires in 24 hours.</p>`,
+            html: html`<h2>Verify your email address</h2>
+              <p>
+                Welcome to pplCRM! We need to verify your email address so you can use your pplCRM account. Click the
+                button below to verify it:
+              </p>
+              <div class="btn-container">
+                <a href="${env.appUrl}/verify-email?code=${verificationCode}" class="btn">Verify email address</a>
+              </div>
+              ${waitlistNote}
+              <p class="warning">For security, this link expires in 24 hours.</p>`,
           },
           trx,
         );
@@ -2165,12 +2209,15 @@ ${waitlistNote}
                 tenant_id: auth.tenant_id,
                 subject: 'Verify your new email address',
                 text: `We need to verify your new email address so you can keep using your pplCRM account. Verify it using this link: ${env.appUrl}/verify-email?code=${code}`,
-                html: `<h2>Verify your new email address</h2>
-<p>We need to verify your new email address so you can keep using your pplCRM account. Click the button below to verify it:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
-</div>
-<p class="warning">For security, this link expires in 24 hours.</p>`,
+                html: html`<h2>Verify your new email address</h2>
+                  <p>
+                    We need to verify your new email address so you can keep using your pplCRM account. Click the button
+                    below to verify it:
+                  </p>
+                  <div class="btn-container">
+                    <a href="${env.appUrl}/verify-email?code=${code}" class="btn">Verify email address</a>
+                  </div>
+                  <p class="warning">For security, this link expires in 24 hours.</p>`,
               },
               trx,
             );
@@ -2181,11 +2228,19 @@ ${waitlistNote}
                 tenant_id: auth.tenant_id,
                 subject: 'The email address on your pplCRM account is changing',
                 text: `Hi ${existingUser.first_name},\n\nA request was made to change the email address for your pplCRM account to ${nextEmail}. If you did not make this change, please contact support immediately.`,
-                html: `<h2>Email change requested</h2>
-<p>Hi ${existingUser.first_name},</p>
-<p>A request was made to change the email address for your pplCRM account to <strong>${nextEmail}</strong>.</p>
-<p>We have sent a verification link to the new address. Until it is verified, sign-in under that address is inactive.</p>
-<p class="warning">If you did not make this change, please contact support immediately to secure your account.</p>`,
+                html: html`<h2>Email change requested</h2>
+                  <p>Hi ${existingUser.first_name},</p>
+                  <p>
+                    A request was made to change the email address for your pplCRM account to
+                    <strong>${nextEmail}</strong>.
+                  </p>
+                  <p>
+                    We have sent a verification link to the new address. Until it is verified, sign-in under that
+                    address is inactive.
+                  </p>
+                  <p class="warning">
+                    If you did not make this change, please contact support immediately to secure your account.
+                  </p>`,
               },
               trx,
             );
@@ -2701,9 +2756,6 @@ ${waitlistNote}
     },
   ) {
     const reviewUrl = `${env.apiUrl}/api/tenant-approval/${opts.token}`;
-    const org = escapeHtml(opts.organization);
-    const name = escapeHtml(opts.first_name);
-    const mail = escapeHtml(opts.email);
 
     // Three things ops has to know, and a bare region label states none of them:
     //   1. what was asked for,
@@ -2722,7 +2774,6 @@ ${waitlistNote}
       : pending
         ? `${regionLabel} — NOT AVAILABLE YET, created in ${actualLabel}. Needs the ${minPlanName} plan; this signup starts on Free.`
         : `${regionLabel} — available. Needs the ${minPlanName} plan; this signup starts on Free.`;
-    const region = escapeHtml(regionPlain);
     const subjectSuffix = stated ? ` — asked for ${regionLabel}` : '';
 
     await this.mailService.enqueueMail(
@@ -2731,19 +2782,20 @@ ${waitlistNote}
         audience: 'account',
         subject: `pplCRM beta signup: ${opts.organization}${subjectSuffix}`,
         text: `A new workspace is waiting for beta approval.\n\nOrganization: ${opts.organization}\nName: ${opts.first_name}\nEmail: ${opts.email}\nData region: ${regionPlain}\nTenant: ${opts.tenant_id}\n\nApprove or decline: ${reviewUrl}`,
-        html: `<h2>New beta signup</h2>
-<p>A new workspace signed up and is waiting for approval. Nobody can sign into it until you decide.</p>
-<p>
-  <strong>Organization:</strong> ${org}<br />
-  <strong>Name:</strong> ${name}<br />
-  <strong>Email:</strong> ${mail}<br />
-  <strong>Data region:</strong> ${stated ? `<strong style="color:#b45309">${region}</strong>` : region}<br />
-  <strong>Tenant:</strong> ${escapeHtml(opts.tenant_id)}
-</p>
-<div class="btn-container">
-  <a href="${reviewUrl}" class="btn">Review this signup</a>
-</div>
-<p class="warning">This link works once. Approving emails the owner that their workspace is ready.</p>`,
+        html: html`<h2>New beta signup</h2>
+          <p>A new workspace signed up and is waiting for approval. Nobody can sign into it until you decide.</p>
+          <p>
+            <strong>Organization:</strong> ${opts.organization}<br />
+            <strong>Name:</strong> ${opts.first_name}<br />
+            <strong>Email:</strong> ${opts.email}<br />
+            <strong>Data region:</strong>
+            ${stated ? html`<strong style="color:#b45309">${regionPlain}</strong>` : regionPlain}<br />
+            <strong>Tenant:</strong> ${opts.tenant_id}
+          </p>
+          <div class="btn-container">
+            <a href="${reviewUrl}" class="btn">Review this signup</a>
+          </div>
+          <p class="warning">This link works once. Approving emails the owner that their workspace is ready.</p>`,
       },
       trx,
     );
@@ -2768,16 +2820,16 @@ ${waitlistNote}
         tenant_id: opts.tenantId,
         subject: `You've been invited to join ${inviter} on pplCRM`,
         text: `Hi ${opts.firstName},\n\nYou have been invited to join the campaign team by ${inviter}.\n\nYour temporary password is: ${opts.tempPassword}\n\nActivate your account at: ${env.appUrl}/new-password?code=${opts.code}\n\nThis invitation expires in 7 days.`,
-        html: `<h2>You've been invited</h2>
-<p>Hi ${opts.firstName},</p>
-<p>You have been invited to join the campaign team by <strong>${inviter}</strong>.</p>
-<p>To join the team, activate your account, and set up your password, click the button below:</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/new-password?code=${opts.code}" class="btn">Activate account</a>
-</div>
-<p>Your temporary password is: <code>${opts.tempPassword}</code></p>
-<p>This invitation expires in 7 days.</p>
-<p class="warning">If you did not expect this invitation, you can safely ignore this email.</p>`,
+        html: html`<h2>You've been invited</h2>
+          <p>Hi ${opts.firstName},</p>
+          <p>You have been invited to join the campaign team by <strong>${inviter}</strong>.</p>
+          <p>To join the team, activate your account, and set up your password, click the button below:</p>
+          <div class="btn-container">
+            <a href="${env.appUrl}/new-password?code=${opts.code}" class="btn">Activate account</a>
+          </div>
+          <p>Your temporary password is: <code>${opts.tempPassword}</code></p>
+          <p>This invitation expires in 7 days.</p>
+          <p class="warning">If you did not expect this invitation, you can safely ignore this email.</p>`,
       },
       trx,
     );

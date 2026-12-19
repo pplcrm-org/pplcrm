@@ -27,6 +27,7 @@ import { syncSubscriptionQuantity } from './subscription-sync';
 import { syncInboxPurgeSchedule } from './inbox-purge';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
 import { exceededSubscriberCap } from '../newsletters/send-guards';
+import { html, type TrustedHtml } from '../../lib/html-escape';
 
 /** Stripe price ID configured for each self-serve plan × billing interval (undefined in mock
  * mode / when unset). The annual prices are exactly 10× the monthly unit amounts — see the
@@ -1145,11 +1146,12 @@ export class BillingController {
               ? invoice.total_taxes.reduce((sum, tax) => sum + (tax?.amount || 0), 0)
               : 0;
             const taxLineText = totalTax > 0 ? `\n- Tax: $${(totalTax / 100).toFixed(2)}` : '';
-            const taxLineHtml = totalTax > 0 ? `<li><strong>Tax</strong>: $${(totalTax / 100).toFixed(2)}</li>` : '';
+            const taxLineHtml =
+              totalTax > 0 ? html`<li><strong>Tax</strong>: $${(totalTax / 100).toFixed(2)}</li>` : '';
 
             // Build charges summary
             let summaryOfCharges = '';
-            let summaryOfChargesHtml = '';
+            let summaryOfChargesHtml: TrustedHtml | '' = '';
             if (invoice.lines && Array.isArray(invoice.lines.data)) {
               summaryOfCharges =
                 '\nSummary of Charges:\n' +
@@ -1161,28 +1163,34 @@ export class BillingController {
                   .join('\n') +
                 taxLineText;
 
-              summaryOfChargesHtml =
-                '<div class="panel"><p><strong>Summary of charges:</strong></p><ul>' +
-                invoice.lines.data
-                  .map((line) => {
+              summaryOfChargesHtml = html`<div class="panel">
+                <p><strong>Summary of charges:</strong></p>
+                <ul>
+                  ${invoice.lines.data.map((line) => {
                     const lineAmt = (line.amount || 0) / 100;
-                    return `<li><strong>${line.description || 'Subscription item'}</strong>: $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}</li>`;
-                  })
-                  .join('') +
-                taxLineHtml +
-                '</ul></div>';
+                    return html`<li>
+                      <strong>${line.description || 'Subscription item'}</strong>:
+                      $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}
+                    </li>`;
+                  })}${taxLineHtml}
+                </ul>
+              </div>`;
             }
 
             await mailService.sendMail({
               to: admin.email,
               subject: `Receipt for your pplCRM subscription`,
               text: `Hi ${admin.first_name || 'there'},\n\nThis is a receipt confirming your subscription payment of $${amountPaid.toFixed(2)} was processed.\n\n${summaryOfCharges}\n\nView invoice: ${pdfUrl}`,
-              html: `<h2>Payment received</h2>
-<p>Hi ${admin.first_name || 'there'},</p>
-<p>This is a receipt confirming your subscription payment of <strong>$${amountPaid.toFixed(2)}</strong> was processed.</p>${summaryOfChargesHtml}
-<div class="btn-container">
-  <a href="${pdfUrl}" class="btn">View invoice</a>
-</div>`,
+              html: html`<h2>Payment received</h2>
+                <p>Hi ${admin.first_name || 'there'},</p>
+                <p>
+                  This is a receipt confirming your subscription payment of
+                  <strong>$${amountPaid.toFixed(2)}</strong> was processed.
+                </p>
+                ${summaryOfChargesHtml}
+                <div class="btn-container">
+                  <a href="${pdfUrl}" class="btn">View invoice</a>
+                </div>`,
             });
           }
         }
@@ -1229,13 +1237,16 @@ export class BillingController {
               to: admin.email,
               subject: `Action needed: your pplCRM subscription payment failed`,
               text: `Hi ${admin.first_name || 'there'},\n\nWe were unable to process the subscription payment of $${amountDue.toFixed(2)} for your organization.\n\nPlease update your payment card to prevent suspension of your organization's account.\n\nUpdate billing information here: ${billingPageUrl}`,
-              html: `<h2>Payment failed</h2>
-<p>Hi ${admin.first_name || 'there'},</p>
-<p>We were unable to process the subscription payment of <strong>$${amountDue.toFixed(2)}</strong> for your organization.</p>
-<p>Please update your payment card to prevent suspension of your organization's account.</p>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Update payment method</a>
-</div>`,
+              html: html`<h2>Payment failed</h2>
+                <p>Hi ${admin.first_name || 'there'},</p>
+                <p>
+                  We were unable to process the subscription payment of <strong>$${amountDue.toFixed(2)}</strong> for
+                  your organization.
+                </p>
+                <p>Please update your payment card to prevent suspension of your organization's account.</p>
+                <div class="btn-container">
+                  <a href="${billingPageUrl}" class="btn">Update payment method</a>
+                </div>`,
             });
           }
         }
@@ -1458,20 +1469,20 @@ export class BillingController {
         to: admin.email,
         subject: `${mockPrefix}Welcome to the ${planLabel} plan`,
         text: `Hi ${admin.first_name || 'there'},\n\n${mockPrefix}Your subscription has been updated.\n\nNew plan: ${planLabel}\nPrice: ${planLimits.price}\n\nPlan limits:\n- Email subscribers: ${fmt(planLimits.subscribers)}\n- User seats: ${fmt(planLimits.seats)}\n- Monthly emails: ${fmt(planLimits.emails)} outbound emails\n\nManage your billing here: ${billingPageUrl}`,
-        html: `<h2>Subscription updated</h2>
-<p>Hi ${admin.first_name || 'there'},</p>
-<p>${mockPrefix}Your subscription has been updated. Welcome to the <strong>${planLabel}</strong> plan.</p>
-<div class="panel">
-<p><strong>Price:</strong> ${planLimits.price}</p>
-<ul>
-  <li><strong>Email subscribers:</strong> up to ${fmt(planLimits.subscribers)}</li>
-  <li><strong>User seats:</strong> up to ${fmt(planLimits.seats)}</li>
-  <li><strong>Monthly emails:</strong> up to ${fmt(planLimits.emails)} outbound emails</li>
-</ul>
-</div>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Manage billing</a>
-</div>`,
+        html: html`<h2>Subscription updated</h2>
+          <p>Hi ${admin.first_name || 'there'},</p>
+          <p>${mockPrefix}Your subscription has been updated. Welcome to the <strong>${planLabel}</strong> plan.</p>
+          <div class="panel">
+            <p><strong>Price:</strong> ${planLimits.price}</p>
+            <ul>
+              <li><strong>Email subscribers:</strong> up to ${fmt(planLimits.subscribers)}</li>
+              <li><strong>User seats:</strong> up to ${fmt(planLimits.seats)}</li>
+              <li><strong>Monthly emails:</strong> up to ${fmt(planLimits.emails)} outbound emails</li>
+            </ul>
+          </div>
+          <div class="btn-container">
+            <a href="${billingPageUrl}" class="btn">Manage billing</a>
+          </div>`,
       });
     }
   }
@@ -1549,7 +1560,12 @@ export class BillingController {
       : 'Resubscribe any time on the billing page.';
 
     const changesText = changes.length > 0 ? `What changed:\n${changes.map((c) => `- ${c}`).join('\n')}\n\n` : '';
-    const changesHtml = changes.length > 0 ? `<ul>${changes.map((c) => `<li>${c}</li>`).join('')}</ul>` : '';
+    const changesHtml =
+      changes.length > 0
+        ? html`<ul>
+            ${changes.map((c) => html`<li>${c}</li>`)}
+          </ul>`
+        : '';
 
     await mailService.sendMail({
       to: admin.email,
@@ -1563,15 +1579,22 @@ ${changesText}${keeps}
 ${wayBack}
 
 ${billingPageUrl}`,
-      html: `<h2>Your workspace is now on the Free plan</h2>
-<p>Hi ${admin.first_name || 'there'},</p>
-<p>${mockPrefix}${reason}</p>
-${changes.length > 0 ? `<div class="panel"><p><strong>What changed:</strong></p>${changesHtml}</div>` : ''}
-<p>${keeps}</p>
-<p>${wayBack.replace('&', '&amp;')}</p>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Manage billing</a>
-</div>`,
+      html: html`<h2>Your workspace is now on the Free plan</h2>
+        <p>Hi ${admin.first_name || 'there'},</p>
+        <p>${mockPrefix}${reason}</p>
+        ${
+          changes.length > 0
+            ? html`<div class="panel">
+                <p><strong>What changed:</strong></p>
+                ${changesHtml}
+              </div>`
+            : ''
+        }
+        <p>${keeps}</p>
+        <p>${wayBack}</p>
+        <div class="btn-container">
+          <a href="${billingPageUrl}" class="btn">Manage billing</a>
+        </div>`,
     });
   }
 }

@@ -10,6 +10,7 @@ import { TransactionalEmailService } from '../../mail/transactional-mail.service
 import { cancelSubscriptionImmediately } from '../../../modules/billing/subscription-sync';
 import { CRON_JOBS } from '../cron-registry';
 import { scheduleNextRun } from '../reschedule';
+import { html } from '../../html-escape';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
 
@@ -69,6 +70,7 @@ export const TENANT_SCOPED_TABLES = [
   'email_drafts',
   'email_headers',
   'email_read_states',
+  'email_image_senders',
   'email_recipients',
   'email_suppressions',
   'email_trash',
@@ -318,10 +320,15 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
             to: owner.email,
             subject: 'Your account data has been permanently deleted',
             text: `Hi ${owner.first_name},\n\nAll data associated with your pplCRM account has been permanently and securely deleted as requested. You will not be billed going forward.\n\nThank you for using pplCRM.`,
-            html: `<h2>Account data deleted</h2>
-<p>Hi ${owner.first_name},</p>
-<p>All data associated with your pplCRM account has been permanently and securely deleted as requested. You will not be billed going forward.</p>
-<p>Thank you for using pplCRM. If you ever wish to return, you are always welcome to create a new account.</p>`,
+            html: html`<h2>Account data deleted</h2>
+              <p>Hi ${owner.first_name},</p>
+              <p>
+                All data associated with your pplCRM account has been permanently and securely deleted as requested. You
+                will not be billed going forward.
+              </p>
+              <p>
+                Thank you for using pplCRM. If you ever wish to return, you are always welcome to create a new account.
+              </p>`,
           });
         } catch (err) {
           // The tenant is already gone; a failed confirmation email must not fail the run.

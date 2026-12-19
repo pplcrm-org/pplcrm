@@ -12,6 +12,7 @@ import { TransactionalSendBlockedError } from '../../mail/transactional-send-gua
 import { StorageService } from '../../storage.service';
 import { notificationEnabled } from '../../profile-preferences';
 import type { JobPayloadOf } from '../job-payloads';
+import { html, type TrustedHtml } from '../../html-escape';
 
 /**
  * Donation-document jobs: acknowledge a gift the moment it commits, render + email one document,
@@ -233,7 +234,7 @@ export async function renderAndDeliverReceipt(
   // here, so this one seam covers acknowledgements, tax receipts, and statements). Best-effort:
   // a link that cannot be minted must never block the receipt itself.
   let portalText = '';
-  let portalHtml = '';
+  let portalHtml: TrustedHtml | '' = '';
   if (current.person_id) {
     try {
       const { DonorPortalController } = await import('../../../modules/donor-portal/controller');
@@ -243,7 +244,10 @@ export async function renderAndDeliverReceipt(
         const minted = await new DonorPortalController().mintLink(tenantId, String(current.person_id), null);
         const url = donorPortalUrl(String(tenantRow.slug), minted.token);
         portalText = `\n\nManage your giving — download receipts, update your card, change or cancel a monthly gift, or update your details:\n${url}`;
-        portalHtml = `<p>Manage your giving — download receipts, update your card, change or cancel a monthly gift, or update your details: <a href="${url}">your giving page</a>.</p>`;
+        portalHtml = html`<p>
+          Manage your giving — download receipts, update your card, change or cancel a monthly gift, or update your
+          details: <a href="${url}">your giving page</a>.
+        </p>`;
       }
     } catch (err) {
       logger.warn({ err, tenantId, receiptId }, 'Could not add a giving-portal link to the receipt email');
@@ -254,7 +258,9 @@ export async function renderAndDeliverReceipt(
     to: current.donor_email,
     subject,
     text: `${intro}\n\nThe document is attached as a PDF.${portalText}`,
-    html: `<p>${intro}</p><p>The document is attached as a PDF.</p>${portalHtml}`,
+    html: html`<p>${intro}</p>
+      <p>The document is attached as a PDF.</p>
+      ${portalHtml}`,
     tenant_id: tenantId,
     audience: 'contact',
     attachments: [attachment],
@@ -572,10 +578,12 @@ async function notifyRunComplete(
         notificationSettingsLink: true,
         tenant_id: tenantId,
         text: `Hi ${user.first_name || 'there'},\n\n${summary}\n\nReview and download them under Donations → Receipts: ${env.appUrl}/donations/receipts`,
-        html: `<h2>${job.year} giving statements</h2>
-<p>Hi ${user.first_name || 'there'},</p>
-<p>${summary}</p>
-<div class="btn-container"><a href="${env.appUrl}/donations/receipts" class="btn">Review statements</a></div>`,
+        html: html`<h2>${job.year} giving statements</h2>
+          <p>Hi ${user.first_name || 'there'},</p>
+          <p>${summary}</p>
+          <div class="btn-container">
+            <a href="${env.appUrl}/donations/receipts" class="btn">Review statements</a>
+          </div>`,
       });
     }
   } catch (err) {

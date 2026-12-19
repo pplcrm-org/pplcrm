@@ -9,6 +9,7 @@ import { NewsletterEmailService, NewsletterSendError } from '../../mail/newslett
 import {
   extractMergeTokens,
   htmlToPlainText,
+  markTextTokens,
   renderNewsletterHtml,
   resolveMergeSubstitutions,
 } from '../../mail/newsletter-render';
@@ -46,6 +47,7 @@ import {
   logNewsletterBatch,
   remainingSendAllowance,
 } from '../../../modules/newsletters/send-guards';
+import { html } from '../../html-escape';
 
 const scheduledSendMailService = new TransactionalEmailService();
 
@@ -271,7 +273,7 @@ export async function handleSendNewsletter(
   const finalHtml = renderedHtml + footer.html;
   // Always send a text/plain part — HTML-only email is a spam-filter signal. When the composer
   // didn't provide one, derive it from the rendered HTML.
-  const finalText = (newsletter.plain_text_content || htmlToPlainText(renderedHtml)) + footer.text;
+  const finalText = markTextTokens(newsletter.plain_text_content || htmlToPlainText(renderedHtml)) + footer.text;
 
   const attachments = await buildNewsletterAttachments(db, tenantId, newsletterId);
 
@@ -400,7 +402,7 @@ export async function handleSendNewsletter(
         fromEmail,
         replyTo,
         recipients,
-        subject: newsletter.subject || 'Newsletter',
+        subject: markTextTokens(newsletter.subject || 'Newsletter'),
         html: finalHtml,
         text: finalText,
         sendgridApiKey,
@@ -804,10 +806,10 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
             to: user.email,
             subject: 'Your scheduled newsletter was not sent',
             text: `Hi ${user.first_name || 'there'},\n\n${message}\n\nOpen the newsletter to fix the issue and send it when you're ready.`,
-            html: `<h2>Scheduled newsletter not sent</h2>
-<p>Hi ${user.first_name || 'there'},</p>
-<p>${message}</p>
-<p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
+            html: html`<h2>Scheduled newsletter not sent</h2>
+              <p>Hi ${user.first_name || 'there'},</p>
+              <p>${message}</p>
+              <p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
             tenant_id: tenantId,
           });
         }

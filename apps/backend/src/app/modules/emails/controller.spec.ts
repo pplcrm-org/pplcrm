@@ -149,6 +149,7 @@ describe('EmailsController Integration', () => {
   });
 
   afterEach(async () => {
+    await db.deleteFrom('email_bodies').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_read_states').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_trash').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_headers').where('tenant_id', '=', tenantId).execute();
@@ -242,6 +243,47 @@ describe('EmailsController Integration', () => {
     expect(bell).toHaveLength(1);
     expect(sendSpy).not.toHaveBeenCalled();
     sendSpy.mockRestore();
+  });
+
+  it('remembers an always-show-images sender per user, as the lower-cased From address of the email', async () => {
+    await db.updateTable('emails').set({ from_email: ' Sender@Example.com ' }).where('id', '=', emailId).execute();
+    const otherUserId = await seedAssignee();
+
+    const saved = await controller.setAlwaysShowImages(tenantId, userId, 'owner', emailId, true);
+    expect(saved).toEqual({ sender_email: 'sender@example.com', show: true });
+    // Asking twice is not an error and does not add a second row.
+    await controller.setAlwaysShowImages(tenantId, userId, 'owner', emailId, true);
+
+    expect(await controller.getImageSenders(tenantId, userId)).toEqual(['sender@example.com']);
+    expect(await controller.getImageSenders(tenantId, otherUserId)).toEqual([]);
+    expect(await controller.getImageSenders(rand(), userId)).toEqual([]);
+
+    await controller.setAlwaysShowImages(tenantId, userId, 'owner', emailId, false);
+    expect(await controller.getImageSenders(tenantId, userId)).toEqual([]);
+  });
+
+  it('refuses to remember a sender for an email of another workspace, or one with no sender', async () => {
+    await expect(controller.setAlwaysShowImages(rand(), userId, 'owner', emailId, true)).rejects.toThrow();
+    await db.updateTable('emails').set({ from_email: null }).where('id', '=', emailId).execute();
+    await expect(controller.setAlwaysShowImages(tenantId, userId, 'owner', emailId, true)).rejects.toThrow(
+      BadRequestError,
+    );
+    expect(await controller.getImageSenders(tenantId, userId)).toEqual([]);
+  });
+
+  it('returns inline images with a signed address', async () => {
+    await db
+      .insertInto('email_bodies')
+      .values({
+        tenant_id: tenantId,
+        email_id: emailId,
+        body_html: `<img src="http://localhost:3000/api/emails/${emailId}/attachments/cid/logo">`,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    const body = await controller.getEmailBody(tenantId, emailId, userId, 'owner');
+    expect(body.body_html).toMatch(new RegExp(`/api/emails/${emailId}/attachments/cid/logo\\?st=[^"]+"`));
   });
 
   it('should successfully toggle email read status', async () => {

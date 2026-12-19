@@ -127,6 +127,7 @@ describe('GoogleSyncRouter', () => {
       syncedAt: null,
       lastSyncError: null,
       lastSyncErrorAt: null,
+      needsReconnect: false,
     });
 
     const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
@@ -145,6 +146,7 @@ describe('GoogleSyncRouter', () => {
       syncedAt: null,
       lastSyncError: null,
       lastSyncErrorAt: null,
+      needsReconnect: false,
     });
 
     const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);

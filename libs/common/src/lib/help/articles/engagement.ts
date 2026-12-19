@@ -49,7 +49,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'We recommend refunding the entire gift and asking the donor to make a new, smaller donation. If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
+        text: 'If a donor wants most of a gift back, refund the entire gift and ask them to make a new, smaller donation. For a smaller refund, refund only that part: Stripe keeps its processing fee on the first gift and charges another on a new donation, so a full refund usually costs your organization more. If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
@@ -58,7 +58,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned. If a donor wants part of a gift back, refund the entire gift, then ask them to make a new, smaller donation. Stripe keeps its processing fee on the refunded gift and charges one on the new donation.',
+        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned. Stripe keeps its processing fee on any refund.',
       },
       {
         kind: 'p',

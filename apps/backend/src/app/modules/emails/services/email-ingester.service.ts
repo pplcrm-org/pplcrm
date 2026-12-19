@@ -221,9 +221,11 @@ export class EmailIngesterService {
     // because the tenant is no longer due, leave the drafts alone too: a partial purge should
     // leave the rest of the mailbox intact, not finish off the one part that has no due-check.
     if (!stoppedEarly) {
-      await withStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        trx.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute(),
-      );
+      await withStatementTimeout(this.db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
+        await trx.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute();
+        // Sender addresses taken from the mail that was just purged.
+        await trx.deleteFrom('email_image_senders').where('tenant_id', '=', tenantId).execute();
+      });
     }
 
     return { deletedEmails, stoppedEarly };

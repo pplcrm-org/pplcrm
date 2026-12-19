@@ -161,6 +161,7 @@ apps/
                 email-actions.store.ts
                 email-cache.store.ts
                 email-folders.store.ts
+                email-images.store.ts
                 email-state.store.ts
                 emailstore.ts
               email-sla.ts
@@ -173,6 +174,7 @@ apps/
                 email-assign.ts
               email-body/
                 email-body.ts
+                email-frame-document.ts
               email-client/
                 email-client.html
                 email-client.ts

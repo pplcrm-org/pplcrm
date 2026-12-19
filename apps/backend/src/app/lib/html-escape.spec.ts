@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, it, expect } from 'vitest';
 import { escapeHtml, html, joinHtml, trustedHtml } from './html-escape';
 
@@ -7,6 +10,16 @@ import { escapeHtml, html, joinHtml, trustedHtml } from './html-escape';
  * domain. A display name of `<a href="https://evil/">Click to activate</a>` rendered as a
  * live link inside a legitimate invitation.
  */
+describe('email bodies in the source', () => {
+  it('are never an untagged template literal with values in it', () => {
+    const root = join(__dirname, '..');
+    const offenders = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
+      .filter((file) => /\bhtml:\s*`[^`]*\$\{/.test(readFileSync(join(root, file), 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('escapeHtml', () => {
   it('escapes every character with meaning in HTML', () => {
     expect(escapeHtml(`<script>alert("x")&'`)).toBe('&lt;script&gt;alert(&quot;x&quot;)&amp;&#39;');

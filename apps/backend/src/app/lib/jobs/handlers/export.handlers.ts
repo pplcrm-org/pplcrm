@@ -45,6 +45,7 @@ import {
 } from '../../../modules/volunteer-events/repositories/volunteer-events.repo';
 import { WebFormsRepo } from '../../../modules/web-forms/repositories/web-forms.repo';
 import { WorkflowsRepo } from '../../../modules/workflows/repositories/workflows.repo';
+import { html } from '../../html-escape';
 
 const storageService = new StorageService();
 const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
@@ -562,13 +563,18 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
                 tenant_id: tenantId,
                 notificationSettingsLink: true,
                 text: `Hi ${user.first_name || 'there'},\n\nYour export of ${count} records from the ${displayLabel} table is ready.\n\nFile name: ${payload.file_name || 'export.csv'}\nDownload it from the Exports page: ${env.appUrl}/exports`,
-                html: `<h2>Your export is ready</h2>
-<p>Hi ${user.first_name || 'there'},</p>
-<p>Your export of <strong>${count}</strong> records from the <strong>${displayLabel}</strong> table is ready.</p>
-<div class="panel"><p><strong>File name:</strong> ${payload.file_name || 'export.csv'}</p></div>
-<div class="btn-container">
-  <a href="${env.appUrl}/exports" class="btn">Go to exports</a>
-</div>`,
+                html: html`<h2>Your export is ready</h2>
+                  <p>Hi ${user.first_name || 'there'},</p>
+                  <p>
+                    Your export of <strong>${count}</strong> records from the <strong>${displayLabel}</strong> table is
+                    ready.
+                  </p>
+                  <div class="panel">
+                    <p><strong>File name:</strong> ${payload.file_name || 'export.csv'}</p>
+                  </div>
+                  <div class="btn-container">
+                    <a href="${env.appUrl}/exports" class="btn">Go to exports</a>
+                  </div>`,
               },
               'export ready notice',
             );

@@ -571,6 +571,22 @@ describe('MsSyncService initial window (integration)', () => {
       expect(JSON.parse(result.stored)._retry).toEqual({ inbox: { A: 2, B: 3 } });
     });
 
+    it('renews the access token when Graph refuses it, and passes on that the mailbox must be reconnected', async () => {
+      graphGet.mockRejectedValue(graphError(401));
+      const getValidToken = vi
+        .fn()
+        .mockResolvedValueOnce('revoked')
+        .mockRejectedValueOnce(new Error('must be reconnected'));
+      await expect(
+        new MsSyncService(db, { ...makeOAuthStub(null), getValidToken } as any).syncTenant(
+          tenantId,
+          campaignId,
+          userId,
+        ),
+      ).rejects.toThrow('must be reconnected');
+      expect(getValidToken).toHaveBeenLastCalledWith(tenantId, campaignId, { forceRefresh: true });
+    });
+
     it('records nothing when the database is unavailable, so the same range is read again', async () => {
       respond(() => null, [graphMessage('A', '<a@example.com>'), graphMessage('B', '<b@example.com>')]);
       const ingest = vi

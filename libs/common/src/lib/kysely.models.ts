@@ -81,6 +81,7 @@ export interface Models {
   email_drafts: EmailDrafts;
   email_trash: EmailTrash;
   email_read_states: EmailReadStates;
+  email_image_senders: EmailImageSenders;
   task_comments: TaskComments;
   task_subtasks: TaskSubtasks;
   task_attachments: TaskAttachments;
@@ -1658,6 +1659,14 @@ export interface EmailReadStates {
   user_id: string;
   email_id: string;
   is_read: boolean;
+  created_at: Generated<Timestamp>;
+}
+
+/** One user's decision to always load remote images from one From address (lower-cased). */
+export interface EmailImageSenders {
+  tenant_id: string;
+  user_id: string;
+  sender_email: string;
   created_at: Generated<Timestamp>;
 }
 

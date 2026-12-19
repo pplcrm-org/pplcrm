@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
+import { html } from '../../html-escape';
 import type { MailAttachment } from '../../mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
 import { StorageService } from '../../storage.service';
@@ -165,7 +166,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
           to: env.opsAlertEmail,
           subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length)}`,
           text: body,
-          html: `<pre style="font-family: inherit; white-space: pre-wrap;">${escapeHtml(body)}</pre>`,
+          html: html`<pre style="font-family: inherit; white-space: pre-wrap;">${body}</pre>`,
         });
         // Stamp the fingerprint only on a successful send — on failure the next cycle must
         // re-attempt the alert rather than suppress it as already-sent.
@@ -283,7 +284,7 @@ export async function handleSendBugReportEmail(
     to: env.opsAlertEmail ?? env.postmarkFromEmail,
     subject: `pplCRM bug report BR-${report.id} (tenant ${payload.tenant_id})`,
     text: body,
-    html: `<pre style="font-family: inherit; white-space: pre-wrap;">${escapeHtml(body)}</pre>`,
+    html: html`<pre style="font-family: inherit; white-space: pre-wrap;">${body}</pre>`,
     attachments,
   });
 }
@@ -309,8 +310,4 @@ function summarize(
   if (backlogged) parts.push('queue backlog');
   if (pausedCount > 0) parts.push(`${pausedCount} tenant${pausedCount === 1 ? '' : 's'} paused`);
   return parts.join(', ');
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

@@ -476,7 +476,7 @@ describe('password reset', () => {
     expect(mail).toHaveBeenCalledTimes(1);
     const [message] = mail.mock.calls[0] ?? [];
     for (const body of [message?.text, message?.html])
-      expect(body).toContain('passkeys saved on your account were removed');
+      expect(String(body)).toContain('passkeys saved on your account were removed');
   });
 
   it('does not mention passkeys to somebody who had none', async () => {

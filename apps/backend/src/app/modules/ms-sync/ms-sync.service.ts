@@ -217,6 +217,12 @@ export class MsSyncService {
             pageUrl = initialDeltaUrl(folder.wellKnownName, windowStart);
             continue;
           }
+          if (getStatusCode(err) === 401) {
+            // Access that was removed is refused here before the access token expires. Renewing it now
+            // tells the two cases apart: it throws when the mailbox must be reconnected, and
+            // otherwise the retry of this job uses the new token.
+            await this.oauthSvc.getValidToken(tenantId, campaignId, { forceRefresh: true });
+          }
           throw err;
         }
         pagesFetched++;

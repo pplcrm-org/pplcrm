@@ -95,6 +95,15 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.getEmailWithHeaders.query(id);
   }
 
+  /** The senders whose remote images this user always wants to see. Runs unasked, so a failure is not reported. */
+  public getImageSenders(): Promise<string[]> {
+    return this.api.emails.getImageSenders.query(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  public setAlwaysShowImages(id: string, show: boolean) {
+    return this.api.emails.setAlwaysShowImages.mutate({ id, show }, { context: { skipErrorHandler: true } });
+  }
+
   public getActivities(emailId: string) {
     return this.api.emails.getActivities.query(emailId);
   }

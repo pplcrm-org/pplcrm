@@ -4,7 +4,43 @@
     <span class="loading loading-spinner loading-sm"></span>
     <span class="text-xs">Loading connection status…</span>
   </div>
-  } @else if (status()?.connected) {
+  } @else if (status()?.connected && status()?.needsReconnect) {
+  <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
+  <div class="rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 flex items-start gap-4">
+    <pc-icon name="exclamation-triangle" class="text-warning mt-0.5 shrink-0" [size]="5"></pc-icon>
+    <div class="flex-1 min-w-0">
+      <p class="font-semibold text-warning">Reconnect this mailbox</p>
+      <p class="text-xs text-base-content/70 mt-0.5 truncate">{{ status()?.msEmail }}</p>
+      <p class="text-xs text-base-content/70 mt-1">
+        Microsoft no longer gives pplCRM access to this mailbox, so syncing has stopped. This can happen after a
+        password change or when access is removed. Email already in your inbox here is kept. Reconnecting brings in the
+        last 48 hours of mail and starts syncing again.
+      </p>
+      @if (status()?.syncedAt) {
+      <p class="text-xs text-base-content/50 mt-1">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="flex flex-wrap gap-3">
+    <button id="ms-reconnect-btn" type="button" class="btn btn-primary" [disabled]="isConnecting()" (click)="connect()">
+      @if (isConnecting()) {
+      <span class="loading loading-spinner loading-xs mr-2"></span>
+      } Reconnect
+    </button>
+
+    <button type="button" class="btn btn-ghost text-error hover:bg-error/10" (click)="disconnect()">
+      <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
+      Disconnect
+    </button>
+  </div>
+
+  @if (connectError()) {
+  <p class="text-xs text-error flex items-center gap-1.5">
+    <pc-icon name="exclamation-circle" [size]="4"></pc-icon>
+    {{ connectError() }}
+  </p>
+  } } @else if (status()?.connected) {
   <!-- Connected state -->
   <div class="rounded-xl border border-success/30 bg-success/10 px-5 py-4 flex items-start gap-4">
     <pc-icon name="check-circle" class="text-success mt-0.5 shrink-0" [size]="5"></pc-icon>

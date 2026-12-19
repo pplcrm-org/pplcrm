@@ -29,6 +29,7 @@ import type { ReorderTasksType } from '../../../../../../libs/common/src';
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
+import { html } from '../../lib/html-escape';
 
 /**
  * The formats an imported due-date column may be written in, in plain words — quoted by the
@@ -153,13 +154,15 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               subject: `New task assigned: ${payload.name}`,
               notificationSettingsLink: true,
               text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${payload.name}".\n\nDetails:\n${payload.details || 'None'}\n\nView the task: ${env.appUrl}/tasks/${task.id}`,
-              html: `<h2>New task assigned</h2>
-<p>Hi ${assignee.first_name},</p>
-<p>${auth.name} assigned you the task <strong>"${payload.name}"</strong>.</p>
-<div class="panel"><p><strong>Details:</strong><br>${payload.details || 'None'}</p></div>
-<div class="btn-container">
-  <a href="${env.appUrl}/tasks/${task.id}" class="btn">View task</a>
-</div>`,
+              html: html`<h2>New task assigned</h2>
+                <p>Hi ${assignee.first_name},</p>
+                <p>${auth.name} assigned you the task <strong>"${payload.name}"</strong>.</p>
+                <div class="panel">
+                  <p><strong>Details:</strong><br />${payload.details || 'None'}</p>
+                </div>
+                <div class="btn-container">
+                  <a href="${env.appUrl}/tasks/${task.id}" class="btn">View task</a>
+                </div>`,
             });
           }
         }
@@ -256,13 +259,15 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               subject: `New task assigned: ${updated.name}`,
               notificationSettingsLink: true,
               text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${updated.name}".\n\nDetails:\n${updated.details || 'None'}\n\nView the task: ${env.appUrl}/tasks/${id}`,
-              html: `<h2>New task assigned</h2>
-<p>Hi ${assignee.first_name},</p>
-<p>${auth.name} assigned you the task <strong>"${updated.name}"</strong>.</p>
-<div class="panel"><p><strong>Details:</strong><br>${updated.details || 'None'}</p></div>
-<div class="btn-container">
-  <a href="${env.appUrl}/tasks/${id}" class="btn">View task</a>
-</div>`,
+              html: html`<h2>New task assigned</h2>
+                <p>Hi ${assignee.first_name},</p>
+                <p>${auth.name} assigned you the task <strong>"${updated.name}"</strong>.</p>
+                <div class="panel">
+                  <p><strong>Details:</strong><br />${updated.details || 'None'}</p>
+                </div>
+                <div class="btn-container">
+                  <a href="${env.appUrl}/tasks/${id}" class="btn">View task</a>
+                </div>`,
             });
           }
         }

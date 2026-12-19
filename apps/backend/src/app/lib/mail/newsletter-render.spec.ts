@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractMergeTokens,
   htmlToPlainText,
+  markTextTokens,
   injectPreheader,
   renderNewsletterHtml,
   resolveMergeSubstitutions,
@@ -190,5 +191,19 @@ describe('resolveMergeSubstitutions', () => {
   it('builds Name from only the available part', () => {
     const tokens = extractMergeTokens('{Name}');
     expect(resolveMergeSubstitutions(tokens, { email: 'x@y.com', firstName: 'Solo' })['{Name}']).toBe('Solo');
+  });
+});
+
+describe('markTextTokens', () => {
+  it('gives the subject and text their own unescaped values', () => {
+    const subject = 'Hi {FirstName|there}';
+    const subs = resolveMergeSubstitutions(extractMergeTokens(subject), {
+      email: 'x@y.com',
+      firstName: 'Tom & Ann\r\nX',
+    });
+    const fill = (content: string): string =>
+      Object.entries(subs).reduce((out, [token, value]) => out.replaceAll(token, value), content);
+    expect(fill(markTextTokens(subject))).toBe('Hi Tom & Ann X');
+    expect(fill(subject)).toBe('Hi Tom &amp; Ann\r\nX');
   });
 });

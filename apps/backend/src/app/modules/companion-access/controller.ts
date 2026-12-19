@@ -351,7 +351,10 @@ export class CompanionAccessController {
             to: destination,
             subject: `Your ${orgName} verification code`,
             text: `Your verification code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this message.`,
-            html: `<h2>Verify it's you</h2><p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p><div class="otp-container"><span class="otp-code">${code}</span></div><p class="warning">If you didn't request this code, you can ignore this message.</p>`,
+            html: html`<h2>Verify it's you</h2>
+              <p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p>
+              <div class="otp-container"><span class="otp-code">${code}</span></div>
+              <p class="warning">If you didn't request this code, you can ignore this message.</p>`,
             tenant_id: link.tenant_id,
           },
           trx,
@@ -657,7 +660,10 @@ export class CompanionAccessController {
             to: destination,
             subject: `Your ${orgName} verification code`,
             text: `Your verification code is ${verifyCode}. It expires in 10 minutes. If you didn't request this, ignore this message.`,
-            html: `<h2>Verify it's you</h2><p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p><div class="otp-container"><span class="otp-code">${verifyCode}</span></div><p class="warning">If you didn't request this code, you can ignore this message.</p>`,
+            html: html`<h2>Verify it's you</h2>
+              <p>Enter this code on the volunteer page to continue. It expires in 10 minutes.</p>
+              <div class="otp-container"><span class="otp-code">${verifyCode}</span></div>
+              <p class="warning">If you didn't request this code, you can ignore this message.</p>`,
             tenant_id: joinCode.tenant_id,
           },
           trx,

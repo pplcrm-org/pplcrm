@@ -308,6 +308,9 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       'spam',
       'old emails',
       'history',
+      'images blocked',
+      'show images',
+      'tracking',
     ],
     related: ['dashboard', 'person-profile', 'shortcuts', 'settings'],
     blocks: [
@@ -352,6 +355,29 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         title: 'Where the response target comes from',
         text: 'Administrators set the email SLA in working hours (plus the working days and business hours that count) under **Workspace → SLA Configuration**. See [The dashboard and SLA health](/help/dashboard).',
       },
+      { kind: 'h2', id: 'remote-images', text: 'Remote images are blocked until you ask for them' },
+      {
+        kind: 'p',
+        text: 'Many emails contain images stored on the sender’s server. Loading one can tell the sender that you opened the email. pplCRM blocks these images until you choose to load them. Images attached inside the email still appear. Remote fonts, stylesheets, video and audio never load.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Show images** loads the remote images in the open email. They are blocked again after you reload the page.',
+          '**Always show from** a sender loads remote images in every email from that exact From address, on any device you sign in on. It applies only to you, not to the rest of your team.',
+          '**Stop always showing** appears in emails with remote images from a sender you chose. It blocks that sender’s images again.',
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'A From address can be forged',
+        text: 'pplCRM compares the From address only. If someone forges the address of a sender you always show, the images in the forged email load too.',
+      },
+      {
+        kind: 'p',
+        text: 'The email is shown in a separate frame on a white background, in the dark theme too. It cannot run scripts or change the rest of the page. Links open in a new tab. While the keyboard focus is inside the email, the inbox shortcuts do not work; click outside the email to use them again.',
+      },
       { kind: 'h2', id: 'what-syncs', text: 'What syncs, and what doesn’t' },
       {
         kind: 'p',
@@ -367,7 +393,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Spam is visible but never opened',
-        text: 'Messages your mail provider flagged as spam still sync, so a wrongly-flagged supporter is not invisible to you — you see the sender, subject, body and what was attached. Their images and attachments are never downloaded, because pulling junk-mail payloads onto our servers would mean storing and serving whatever is in them. If a spam message is genuine, move it out of spam in your mail client; it returns here on the next sync with everything available.',
+        text: 'Messages your mail provider flagged as spam still sync, so a wrongly-flagged supporter is not invisible to you — you see the sender, subject, body and what was attached. Their images are never shown and their attachments are never downloaded, because pulling junk-mail payloads onto our servers would mean storing and serving whatever is in them. If a spam message is genuine, move it out of spam in your mail client; it returns here on the next sync with everything available.',
       },
       {
         kind: 'callout',
@@ -380,6 +406,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         tone: 'info',
         title: 'Re-syncing',
         text: '**Re-sync recent mail**, under the mailbox settings, resets the sync position and pulls the last 48 hours again. It is for when a sync failed or looks incomplete. Older mail already in your inbox is untouched.',
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'When a mailbox must be reconnected',
+        text: 'Google or Microsoft can stop giving pplCRM access to a mailbox, for example after a password change or when someone removes the access. Syncing then stops and the mailbox settings show **Reconnect this mailbox**. Mail already in your inbox here is kept. Press **Reconnect** and sign in to the same account. Syncing starts again with the last 48 hours of mail, so messages that arrived earlier while the mailbox was disconnected stay only in your mail client. A short outage at Google or Microsoft does not need this: pplCRM tries again by itself.',
       },
     ],
   },

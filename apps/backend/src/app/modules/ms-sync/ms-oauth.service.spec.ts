@@ -1,4 +1,4 @@
-import { ConfidentialClientApplication } from '@azure/msal-node';
+import { ConfidentialClientApplication, InteractionRequiredAuthError, ServerError } from '@azure/msal-node';
 import type { Kysely, Transaction } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +15,12 @@ vi.mock('../../lib/secret-crypto', () => ({
   encryptSecret: (plaintext: string): string => (plaintext ? `enc-test(${plaintext})` : plaintext),
   decryptSecret: (stored: string): string =>
     stored.startsWith('enc-test(') && stored.endsWith(')') ? stored.slice('enc-test('.length, -1) : stored,
+}));
+
+const captureMessage = vi.hoisted(() => vi.fn());
+vi.mock('@sentry/node', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/node')>()),
+  captureMessage,
 }));
 
 import { MsOAuthService, NEEDS_FULL_SYNC } from './ms-oauth.service';
@@ -182,6 +188,7 @@ describe('MsOAuthService (integration)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    captureMessage.mockReset();
   });
 
   describe('handleCallback', () => {
@@ -412,6 +419,46 @@ describe('MsOAuthService (integration)', () => {
     it('throws when the campaign has no connected mailbox', async () => {
       const service = new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
       await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account connected/i);
+    });
+  });
+
+  describe('a mailbox whose permission is gone', () => {
+    async function refusedWith(error: Error): Promise<MsOAuthService> {
+      await seedTokenRow({
+        accessToken: 'stale-access',
+        campaignId,
+        expiresAt: new Date(Date.now() - 1000),
+        refreshToken: 'stored-refresh',
+        tenantId,
+        userId,
+      });
+      vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByRefreshToken').mockRejectedValue(error);
+      return new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+    }
+
+    it.each([
+      ['interaction_required', new InteractionRequiredAuthError('interaction_required', 'c', 'AADSTS50076')],
+      ['consent_required', new InteractionRequiredAuthError('invalid_grant', 'c', 'AADSTS65001', 'consent_required')],
+      ['invalid_grant', new ServerError('invalid_grant', 'c', 'AADSTS700082', undefined, '700082', 400)],
+    ])('is recorded as needing reconnection and reported once after %s', async (_name, error) => {
+      const service = await refusedWith(error);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(true);
+      expect(captureMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['an expired client secret', new ServerError('invalid_client', 'c', 'AADSTS7000222', undefined, '7000222', 401)],
+      ['a service outage', new ServerError('temporarily_unavailable', 'c', 'AADSTS90033', undefined, '90033', 503)],
+      ['a 5xx answer', new ServerError('invalid_grant', 'c', 'unavailable', undefined, undefined, 500)],
+      ['too many repeated requests', new ServerError('invalid_grant', 'c', 'AADSTS50196', undefined, '50196', 400)],
+      ['a network failure', new Error('network_error')],
+    ])('is not assumed after %s', async (_name, error) => {
+      const service = await refusedWith(error);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow();
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
+      expect(captureMessage).not.toHaveBeenCalled();
     });
   });
 
