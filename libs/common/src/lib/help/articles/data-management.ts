@@ -5,8 +5,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'import',
     category: 'data',
     title: 'Import from CSV',
-    summary:
-      'One guided wizard imports people, companies, households, or tasks from a spreadsheet in four steps. Matched, tagged, and deduplicated.',
+    summary: 'Import people, companies, households or tasks from a CSV file. You can review the data before saving it.',
     keywords: [
       'import',
       'csv',
@@ -24,7 +23,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: '**Import / export** in the DATA section of the sidebar is history for both directions. To start an import, use **Import CSV** at the top of that page, or **Import CSV** in the People, Companies, Households, or Tasks toolbars. Either opens the wizard at [/imports/new](/imports/new): Upload → Map columns → Review → Import. The upload step asks **what you are importing** (people, companies, households, or tasks); coming from a grid preselects its type. Nothing is written to your database until the last step.',
+        text: 'Open **Data → Import / export** to see previous imports and exports. Select **Import CSV** to open the [import wizard](/imports/new). Choose people, companies, households or tasks. If you start from **Import CSV** in a grid toolbar, pplCRM selects the record type for you. Upload your file, match the columns and review the results. Nothing is saved until the final **Import** step.',
       },
       { kind: 'h2', id: 'prepare', text: 'Prepare the file' },
       {
@@ -97,7 +96,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'export',
     category: 'data',
     title: 'Export your data',
-    summary: 'Export supported records as CSV and find completed exports.',
+    summary: 'Download records as a CSV file or find a previous export.',
     keywords: ['export', 'csv', 'download', 'backup', 'report', 'extract', 'spreadsheet'],
     related: ['import', 'bulk-actions', 'filters'],
     blocks: [
@@ -136,14 +135,13 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'duplicates',
     category: 'data',
     title: 'Find and merge duplicates',
-    summary:
-      'Review likely duplicate people, households, and companies side by side, and merge each pair in one confirmed click.',
+    summary: 'Compare two records and decide whether to merge them or keep both.',
     keywords: ['duplicate', 'merge', 'dedupe', 'clean up', 'data quality', 'double entry'],
     related: ['import', 'bulk-actions', 'households', 'companies'],
     blocks: [
       {
         kind: 'p',
-        text: 'Duplicates creep in through imports, forms, and honest retyping. They split a person’s history across two half-records. A nightly sweep hunts them down across people, households, and companies (imports catch most on the way in; this queue is for what slips through), and the [Duplicates](/duplicates) page is where you review what it found.',
+        text: 'pplCRM checks for duplicate people, households and companies every night. Open **Data → [Duplicates](/duplicates)** to review possible matches, including any missed during import.',
       },
       { kind: 'h2', id: 'review', text: 'Review and merge' },
       {
@@ -151,14 +149,14 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           { title: 'Open [Duplicates](/duplicates)', detail: 'Choose people, households, or companies.' },
           {
-            title: 'Read the confidence and the why-flagged reason',
+            title: 'Compare the records',
             detail:
-              'Each pair is labeled High confidence or Possible match, with a sentence naming what matched (same email, same name at the same address, and so on) and a side-by-side comparison of the fields that differ.',
+              'Each pair is marked **High confidence** or **Possible match**. Check why the records matched, such as a shared email address, then compare the fields that differ side by side.',
           },
           {
-            title: 'Merge into one, or Not duplicates',
+            title: 'Decide whether to merge',
             detail:
-              'Merging fills blanks on the record you keep from the one you remove (it never overwrites a value that is already there), and you confirm before anything happens. Genuinely two different people? Choose Not duplicates and the sweep will not flag that pair again.',
+              'Check which record you’re keeping before you confirm. pplCRM fills in blank fields from the other record and preserves existing values. If the records belong to different people, households or companies, select **Not duplicates**. You won’t see that pair again.',
           },
         ],
       },
@@ -170,13 +168,13 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Caught a pair in a grid instead? Select exactly two rows and use **Merge** in the bulk action bar. Same result, no trip to the finder. See [Selection, bulk actions, and merging](/help/bulk-actions).',
+        text: 'To merge records from a grid, select exactly two rows and click **Merge** in the bulk action bar. See [Selection, bulk actions, and merging](/help/bulk-actions).',
       },
       {
         kind: 'callout',
         tone: 'warning',
         title: 'Merging two volunteers keeps only one volunteer record',
-        text: 'A person can hold one companion volunteer record, so merging two people who both have one keeps the record you are keeping and removes the other, along with the phones signed in on it. If the removed one was the approved record, that volunteer verifies a code again and an admin approves them again before they can canvass or deliver. The merge confirmation tells you when this pair is affected. See [Volunteer access approvals](/help/volunteer-access).',
+        text: 'If both people have a Companion volunteer record, the confirmation warns you that only the volunteer record linked to the profile you keep will remain. Phones signed in to the removed record lose access. If you remove the approved record, the volunteer must verify a new code and get administrator approval again before canvassing or making deliveries. See [Volunteer access approvals](/help/volunteer-access).',
       },
       {
         kind: 'callout',
@@ -190,8 +188,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'importing-districts',
     category: 'data',
     title: 'Import district, ward and precinct columns',
-    summary:
-      'A purchased voter file usually already names each row’s electoral areas. The import wizard reads those columns straight in — no map to find, no lookups, no cost.',
+    summary: 'Use the electoral areas already listed in your voter file to assign districts without paying for address lookups.',
     keywords: [
       'district column',
       'ward column',
@@ -266,8 +263,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'geocoding-and-costs',
     category: 'data',
     title: 'Geocoding, boundary matching, and what each costs',
-    summary:
-      'Turning an address into coordinates uses a paid service and is metered. Placing coordinates inside a boundary is free. Which is which, and what a household stuck on “Locating…” is waiting for.',
+    summary: 'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary is free.',
     keywords: [
       'geocode',
       'geocoding',
@@ -288,7 +284,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Two different jobs get confused with each other, and almost every question about cost comes down to telling them apart. **Geocoding** turns a street address into coordinates. It asks an outside service, that service charges per address, and so pplCRM meters it carefully. **Boundary matching** takes coordinates the workspace already has and works out which areas they fall inside. It is arithmetic on our own servers, it calls nothing, and it is free and unmetered.',
+        text: '**Geocoding** converts a street address into coordinates. The provider charges per address, so pplCRM tracks each lookup. **Boundary matching** uses coordinates already in your workspace to identify the areas that contain the address. It’s free and doesn’t count toward your usage.',
       },
       { kind: 'h2', id: 'free', text: 'What never costs anything' },
       {
