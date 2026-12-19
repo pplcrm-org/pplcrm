@@ -1,15 +1,35 @@
 .audience-bar {
   background: #1d466b;
 }
+[data-audience='office'] {
+  --audience-accent: #74b9ff;
+}
+[data-audience='campaign'] {
+  --audience-accent: #fab1a0;
+}
+[data-audience='nonprofit'] {
+  --audience-accent: #55efc4;
+}
+[data-audience='church'] {
+  --audience-accent: #a29bfe;
+}
 .audience-bar a {
   color: #fff;
 }
 .audience-bar a:hover {
   background: #2a5a85;
 }
-.audience-bar a[aria-current='page'] {
-  background: #2ce3c0;
-  color: #092842;
+.audience-bar a[aria-current='page'],
+.btn-primary[data-audience] {
+  background: var(--audience-accent);
+  color: #021223;
+}
+.btn-primary[data-audience] {
+  border-color: transparent;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--audience-accent) 25%, transparent);
+}
+.btn-primary[data-audience]:hover {
+  background: color-mix(in srgb, var(--audience-accent) 80%, white);
 }
 .audience-bar a:focus-visible {
   outline: 2px solid #fff;
@@ -58,7 +78,7 @@
   background-size: var(--night-wide) auto;
   background-repeat: no-repeat;
 }
-/* Keep all five headings on two balanced lines, including “managing spreadsheets” on phones. */
+/* Reserve two lines for the headline across all five pages. */
 .network-hero h1 {
   font-size: clamp(1.5rem, 7.5vw, 3.125rem);
   min-block-size: 2lh;
@@ -92,14 +112,6 @@
 }
 .network-hero .hero-copy .btn-outline:hover {
   background: #214666;
-}
-.network-hero .hero-copy .btn-primary {
-  background: #2ce3c0;
-  color: #092842;
-  border-color: transparent;
-}
-.network-hero .hero-copy .btn-primary:hover {
-  background: #64f1d6;
 }
 .network-hero .hero-copy :focus-visible {
   outline: 3px solid white;
