@@ -19,11 +19,11 @@ describe('Home and audience pages', () => {
       expect(urls.length).toBeGreaterThanOrEqual(2);
       expect([...new Set(urls)]).toEqual([id ? SIGNUP_URL + '?for=' + id : SIGNUP_URL]);
       expect(host.querySelectorAll('h1')).toHaveLength(1);
+      const current = host.querySelector('.network-hero nav [aria-current="page"]');
+      expect(current?.getAttribute('href') ?? null).toBe(id ? path : null);
       expect(host.querySelectorAll('main nav [aria-current]')).toHaveLength(id ? 1 : 0);
-      expect(host.querySelectorAll('.network-hero input[aria-label="Pause background animation"]')).toHaveLength(
-        id ? 0 : 1,
-      );
-      expect(host.querySelectorAll('.hero-canvas')).toHaveLength(id ? 1 : 0);
+      expect(host.querySelectorAll('.network-hero input[aria-label="Pause background animation"]')).toHaveLength(1);
+      expect(host.querySelector('.hero-canvas')).toBeNull();
       const schema = document.head.querySelector('script[data-seo="software"]');
       expect(schema?.textContent).toContain('"url":"' + environment.siteUrl + path + '"');
       fixture.destroy();
