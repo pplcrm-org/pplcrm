@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { AddJoinCodeObj, UpdateJoinCodeObj, idSchema } from '../../../../../../libs/common/src';
+import { AddJoinCodeObj, RaiseJoinCodeLimitObj, UpdateJoinCodeObj, idSchema } from '../../../../../../libs/common/src';
 import { adminOrOwnerProcedure as baseAdminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { planFeatureGate } from '../billing/plan-gate';
 import { CompanionAccessController } from './controller';
@@ -49,6 +49,10 @@ export const JoinCodesRouter = router({
   update: adminOrOwnerProcedure
     .input(z.object({ id: idSchema, data: UpdateJoinCodeObj }))
     .mutation(({ ctx, input }) => controller.updateJoinCode(ctx.auth, input.id, input.data)),
+  // "Allow 100 more". Takes the limit the admin saw; a stale one is refused with CONFLICT.
+  raiseLimit: adminOrOwnerProcedure
+    .input(RaiseJoinCodeLimitObj)
+    .mutation(({ ctx, input }) => controller.raiseJoinCodeLimit(ctx.auth, input)),
   // Texts the CALLER (never a typed number) the organizer page for this code — the QR to
   // hold up plus the people waiting. A mutation because it mints a credential and spends
   // an SMS, and admin/owner because that credential can approve volunteers.

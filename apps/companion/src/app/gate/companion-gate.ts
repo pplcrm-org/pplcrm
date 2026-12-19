@@ -122,6 +122,13 @@ type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pen
             }
           </header>
 
+          @if (access()?.full) {
+            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
+              This link is full for new volunteers. Ask {{ access()?.organizerName || 'your organizer' }} for a new one.
+              If you have already joined, enter the same contact to sign in on this phone.
+            </p>
+          }
+
           <form class="flex flex-col gap-3" (submit)="submitIdentity($event)">
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Your name</span>

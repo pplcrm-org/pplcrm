@@ -374,7 +374,7 @@
   <!-- The group-canvass entry point: everyone who scans this lands on THIS turf. -->
   <dialog class="modal" [open]="true">
     <div class="modal-box flex max-w-xl flex-col gap-4">
-      <pc-join-code-panel [turfId]="d.id" [turfName]="d.name" />
+      <pc-join-code-panel [turfId]="d.id" [turfName]="d.name" [campaignId]="d.campaign_id" />
       <div class="modal-action">
         <button type="button" class="btn btn-ghost btn-sm" (click)="qrOpen.set(false)">Close</button>
       </div>

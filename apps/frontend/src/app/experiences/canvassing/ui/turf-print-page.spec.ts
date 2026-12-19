@@ -109,6 +109,11 @@ const CODE_ROW = {
   status: 'active' as const,
   turf_id: 'turf-1',
   url: 'https://go.example.test/j/ABC123',
+  expires_at: null,
+  created_at: '2026-01-02T00:00:00.000Z',
+  max_uses: 200,
+  use_count: 0,
+  verified_count: 0,
 };
 
 describe('TurfPrintPage', () => {
@@ -255,6 +260,17 @@ describe('TurfPrintPage', () => {
       // The TURF's campaign is passed explicitly — never the selected context (REVIEW7 E4).
       expect(joinCodes.getForCampaign).toHaveBeenCalledWith({ silent: true }, 'camp-1');
       expect(joinCodes.qr).toHaveBeenCalledWith('code-1', { silent: true });
+    });
+
+    it('prints the newest code that still has room', async () => {
+      joinCodes.getForCampaign.mockResolvedValue([
+        { ...CODE_ROW, id: 'full', created_at: '2026-01-03T00:00:00.000Z', verified_count: 200 },
+        { ...CODE_ROW, id: 'older', created_at: '2026-01-01T00:00:00.000Z' },
+        CODE_ROW,
+      ]);
+      await open();
+      expect(joinCodes.qr).toHaveBeenCalledWith('code-1', { silent: true });
+      expect(joinCodes.create).not.toHaveBeenCalled();
     });
 
     it('still prints the sheet when the code service fails', async () => {

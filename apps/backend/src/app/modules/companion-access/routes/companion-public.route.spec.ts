@@ -212,7 +212,7 @@ describe('companion-public route (session guard + anti-probing contract)', () =>
   it('answers an unknown join code with the single uniform refusal (404) — codes cannot be probed', async () => {
     const { statusCode, body } = await attach({ 'x-companion-session': sessionToken }, `ZZ${rand()}`);
     expect(statusCode).toBe(404);
-    expect(body.error).toBe('That code is not accepting new volunteers. Check with your organizer.');
+    expect(body.error).toBe('That code is not accepting new volunteers. Ask your organizer for a new link.');
   });
 
   it('GET /access answers 200 {state:"dead"} for an unknown capability token — never a 404', async () => {

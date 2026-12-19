@@ -146,6 +146,11 @@ export interface CompanionAccessPayload {
    * anything. Only set on the 'join' kind.
    */
   joiningLabel?: string;
+  /**
+   * The join link has no places left. People who already verified can still sign in with it on a new
+   * phone; anyone else needs a new link. Only set on the 'join' kind.
+   */
+  full?: boolean;
 }
 
 /** Response of POST /api/companion/verify/confirm. */
@@ -234,6 +239,8 @@ export interface CompanionOrganizerPayload {
   pending?: CompanionOrganizerPending[];
   /** People who scanned this code and are already approved — the progress half of the count. */
   approvedCount?: number;
+  /** The link accepts nobody new: its places or its sign-up requests are used up. */
+  full?: boolean;
 }
 
 /** One row of the admin Volunteer access page. */

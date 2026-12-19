@@ -10,6 +10,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
   groupForWalk,
   orderForWalk,
+  pickJoinLink,
   simplifyPath,
   type JoinCodeQr,
   type LatLng,
@@ -467,7 +468,7 @@ export class TurfPrintPage {
       const turfCampaignId = detail.campaign_id ?? null;
       const rows = await this.joinCodes.getForCampaign({ silent: true }, turfCampaignId);
       const code =
-        rows.find((r) => r.status === 'active' && (r.turf_id ?? null) === detail.id) ??
+        pickJoinLink(rows, detail.id) ??
         (await this.joinCodes.create(
           {
             turf_id: detail.id,

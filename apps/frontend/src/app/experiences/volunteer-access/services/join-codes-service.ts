@@ -40,29 +40,27 @@ export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
    * under whatever campaign happened to be selected minted duplicate live codes for one turf
    * and attached redeeming volunteers to the wrong campaign (REVIEW7 E4).
    */
-  public getForCampaign(opts?: JoinCodeCallOpts, campaignId?: string | null): Promise<JoinCodeRow[]> {
-    return this.api.joinCodes.getForCampaign.query(
-      { campaign_id: campaignId !== undefined ? campaignId : this.campaignContext.activeCampaignId() },
-      trpcOpts(opts),
-    ) as Promise<JoinCodeRow[]>;
+  public async getForCampaign(opts?: JoinCodeCallOpts, campaignId?: string | null): Promise<JoinCodeRow[]> {
+    const campaign_id = await this.campaignFor(campaignId);
+    return this.api.joinCodes.getForCampaign.query({ campaign_id }, trpcOpts(opts)) as Promise<JoinCodeRow[]>;
   }
 
-  public create(
+  public async create(
     input: Omit<AddJoinCodeType, 'campaign_id'>,
     opts?: JoinCodeCallOpts,
     campaignId?: string | null,
   ): Promise<JoinCodeRow> {
-    return this.api.joinCodes.create.mutate(
-      {
-        ...input,
-        campaign_id: campaignId !== undefined ? campaignId : this.campaignContext.activeCampaignId(),
-      },
-      trpcOpts(opts),
-    ) as Promise<JoinCodeRow>;
+    const campaign_id = await this.campaignFor(campaignId);
+    return this.api.joinCodes.create.mutate({ ...input, campaign_id }, trpcOpts(opts)) as Promise<JoinCodeRow>;
   }
 
   public update(id: string, data: UpdateJoinCodeType): Promise<JoinCodeRow> {
     return this.api.joinCodes.update.mutate({ id, data }) as Promise<JoinCodeRow>;
+  }
+
+  /** Let one step more people join. `currentLimit` is the limit on screen; a stale one is refused. */
+  public raiseLimit(id: string, currentLimit: number): Promise<JoinCodeRow> {
+    return this.api.joinCodes.raiseLimit.mutate({ id, current_limit: currentLimit }) as Promise<JoinCodeRow>;
   }
 
   public qr(id: string, opts?: JoinCodeCallOpts): Promise<JoinCodeQr> {
@@ -85,5 +83,15 @@ export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
 
   public revoke(id: string): Promise<void> {
     return this.api.joinCodes.revoke.mutate({ id }) as Promise<void>;
+  }
+
+  /**
+   * The campaign a caller named, else the one the user is working in. Waits for that one to load: right
+   * after a page load it is still null, which would list no links and offer to create a duplicate.
+   */
+  private async campaignFor(campaignId: string | null | undefined): Promise<string | null> {
+    if (campaignId !== undefined) return campaignId;
+    await this.campaignContext.ensureLoaded();
+    return this.campaignContext.activeCampaignId();
   }
 }

@@ -6,11 +6,11 @@ import { TooManyRequestsError } from '../../errors/app-errors';
 import { CompanionAccessController } from './controller';
 
 /**
- * Per-join-code daily ceiling on `joinStart` (JOIN_START_PER_CODE_PER_DAY = 200 in
- * companion-access/controller.ts): once a code has been used 200 times in a UTC day, the next
+ * Per-join-code daily ceiling on `joinStart` (JOIN_START_PER_CODE_PER_DAY = 400 in
+ * companion-access/controller.ts): once a code has been used 400 times in a UTC day, the next
  * request is refused BEFORE any code is generated or any SMS is queued.
  *
- * The ceiling is the controller's private constant, mirrored below. Reaching it with 200 real
+ * The ceiling is the controller's private constant, mirrored below. Reaching it with 400 real
  * requests would take a transaction each, so the counter row the limiter keeps in `rate_limits`
  * is pre-set to just under the ceiling; one test also drives real requests from zero to show
  * the counter is incremented by the real code path.
@@ -26,7 +26,7 @@ import { CompanionAccessController } from './controller';
 const db = (BaseRepository as any)._db;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
-const CEILING = 200; // JOIN_START_PER_CODE_PER_DAY
+const CEILING = 400; // JOIN_START_PER_CODE_PER_DAY
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -191,13 +191,15 @@ describe('join-code daily send ceiling (joinStart)', () => {
   it('sends up to the ceiling queue a text each; the next request is refused and queues none', async () => {
     await setBucket(f.codeA, CEILING - 2);
 
-    await join(f.codeA.code); // 199th use of the day
-    await join(f.codeA.code); // 200th: still at the ceiling, accepted
+    await join(f.codeA.code); // 399th use of the day
+    await join(f.codeA.code); // 400th: still at the ceiling, accepted
     expect(enqueueSms).toHaveBeenCalledTimes(2);
 
-    const err = await join(f.codeA.code).catch((e: unknown) => e); // 201st
+    const err = await join(f.codeA.code).catch((e: unknown) => e); // 401st
     expect(err).toBeInstanceOf(TooManyRequestsError);
-    expect((err as Error).message).toBe('That code is not accepting new volunteers. Check with your organizer.');
+    expect((err as Error).message).toBe(
+      'That code is not accepting new volunteers. Ask your organizer for a new link.',
+    );
     expect(enqueueSms).toHaveBeenCalledTimes(2); // provider not called again
 
     // and it stays refused

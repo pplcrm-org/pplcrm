@@ -402,10 +402,9 @@ describe('CompanionAccessController', () => {
   // ------------------------------------------------------------- QR join ---
 
   /** A live join code for the seeded tenant, optionally scoped to the seeded turf. */
-  async function makeJoinCode(opts?: { turf_id?: string | null; max_uses?: number | null }): Promise<string> {
+  async function makeJoinCode(opts?: { turf_id?: string | null }): Promise<string> {
     const created = await controller.createJoinCode(adminAuth, {
       turf_id: opts?.turf_id ?? null,
-      max_uses: opts?.max_uses ?? null,
       label: 'Saturday launch',
     });
     return created.code;
@@ -607,11 +606,25 @@ describe('CompanionAccessController', () => {
     const revoked = await controller.createJoinCode(adminAuth, {});
     await controller.revokeJoinCode(adminAuth, revoked.id);
     await collect(revoked.code);
-    const exhausted = await makeJoinCode({ max_uses: 1 });
-    await controller.joinStart({ code: exhausted, first_name: 'A', email: `a-${rand()}@example.com` }, '203.0.113.9');
-    await collect(exhausted);
+    const full = await makeJoinCode();
+    await db
+      .updateTable('campaign_join_codes')
+      .set({ verified_count: 200 })
+      .where('tenant_id', '=', s.tenantId)
+      .where('code', '=', full)
+      .execute();
+    await collect(full);
+    const outOfRequests = await makeJoinCode();
+    await db
+      .updateTable('campaign_join_codes')
+      .set({ use_count: 600 })
+      .where('tenant_id', '=', s.tenantId)
+      .where('code', '=', outOfRequests)
+      .execute();
+    await collect(outOfRequests);
+    expect(messages).toHaveLength(4);
 
-    // One message for three very different causes — otherwise this is an oracle.
+    // One message for four very different causes — otherwise this is an oracle.
     expect(new Set(messages).size).toBe(1);
   });
 

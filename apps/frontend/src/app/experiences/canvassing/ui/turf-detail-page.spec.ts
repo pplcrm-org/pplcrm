@@ -241,6 +241,19 @@ describe('TurfDetailPage', () => {
       expect(alerts.showError).not.toHaveBeenCalled();
     });
 
+    it('copies the newest link with room instead of creating one', async () => {
+      const row = { turf_id: 'turf-1', status: 'active', expires_at: null, max_uses: 200, use_count: 0 };
+      const codes = TestBed.inject(JoinCodesService);
+      vi.mocked(codes.getForCampaign).mockResolvedValue([
+        { ...row, id: '2', url: 'full', created_at: '2026-01-02T00:00:00Z', verified_count: 200 },
+        { ...row, id: '1', url: 'with-room', created_at: '2026-01-01T00:00:00Z', verified_count: 5 },
+      ] as never);
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      await copyWith(writeText);
+      expect(writeText).toHaveBeenCalledWith('with-room');
+      expect(codes.create).not.toHaveBeenCalled();
+    });
+
     it('points at the QR code when the clipboard refuses', async () => {
       const alerts = await copyWith(() => Promise.reject(new Error('denied')));
       expect(alerts.showError).toHaveBeenCalledWith(

@@ -563,11 +563,33 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A turf can have its own QR too — **Show join QR** in a turf’s ⋯ menu. Everyone who scans that one lands on that turf, which is how you get a group walking together off one poster. The campaign-wide code on Volunteer access drops people on the turf picker instead. Either way nobody sees a single door until you approve them: **Rotate code** mints a replacement and kills the old one instantly, so anything already printed stops working.',
+        text: 'A turf can have its own QR too — **Show join QR** in a turf’s ⋯ menu. Everyone who scans that one lands on that turf, which is how you get a group walking together off one poster. The campaign-wide code on Volunteer access drops people on the turf picker instead. Either way nobody sees a single door until you approve them: **Rotate code** replaces the code with a new one that accepts 200 volunteers. The old code stops working immediately, including on anything already printed.',
       },
       {
         kind: 'p',
-        text: 'A new join code accepts up to 500 sign-ups, and the panel shows that limit under the code. Once it is used up, new people are turned away, and volunteers who already signed up keep their access. **Rotate code** gives you a fresh one with the same limit. Codes created before this limit existed keep the setting they had. To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join codes. Someone who reaches that limit can try again later or sign up with their other contact.',
+        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact.',
+      },
+      { kind: 'h2', id: 'join-link-limit', text: 'How many people one link accepts' },
+      {
+        kind: 'p',
+        text: 'A new link accepts 200 volunteers. The panel shows how many have joined, for example “142 of 200 volunteers have joined.” A person counts once, when they enter their code for the first time. Asking for another code or signing in on a new phone does not use a place.',
+      },
+      {
+        kind: 'p',
+        text: 'To let more people in, an admin or owner clicks **Allow 100 more** next to the count. The link, the code and the printed posters stay the same. One link can accept at most 500 volunteers. For more than that, click **Create another link**.',
+      },
+      {
+        kind: 'p',
+        text: 'Admins and owners get an email and an in-app notification when a link reaches 80% of its limit, and again when it is full. When a link is full, new people are told to ask you for a new link. People who already joined keep their access and can still sign in with it.',
+      },
+      {
+        kind: 'p',
+        text: 'Each link also has a limit on sign-up requests: three for each volunteer it allows, so 600 for a limit of 200. Requests include people who ask for a code more than once and people who never enter it. If a link uses all its requests, the panel says so, and **Allow 100 more** adds 300.',
+      },
+      { kind: 'h2', id: 'several-join-links', text: 'Use several links' },
+      {
+        kind: 'p',
+        text: 'You can have several links at the same time, for example one named “Saturday launch” and one named “Campus table”. Each has its own code, QR and count. Only your team sees the names. **Turn off** stops one link for good and leaves the others working. The printed walk map and **Copy join link** use the newest link that still has room.',
       },
       { kind: 'h2', id: 'approve-by-text', text: 'Approve from your phone' },
       {
@@ -576,7 +598,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Approving from the Volunteer access page always works. But when you are the one who invited someone — you assigned them a turf, or you created the join code they scanned — we can also text you a link that approves them in one tap. It shows who is asking and what they’d be joining before you decide, and it expires after three days. It’s on by default — an unapproved volunteer is standing at a door unable to work, and a text is the fastest way to unblock them — but it only ever reaches you if your profile has a mobile number (**Mobile number** on [your profile](/profile)), and you can switch it off from the **Volunteer waiting for approval** row in your notification settings. Email and in-app alerts go out either way.',
+        text: 'Approving from the Volunteer access page always works. But when you are the one who invited someone — you assigned them a turf, or you created the join link they scanned — we can also text you a link that approves them in one tap. It shows who is asking and what they’d be joining before you decide, and it expires after three days. It’s on by default — an unapproved volunteer is standing at a door unable to work, and a text is the fastest way to unblock them — but it only ever reaches you if your profile has a mobile number (**Mobile number** on [your profile](/profile)), and you can switch it off from the **Volunteer waiting for approval** row in your notification settings. Email and in-app alerts go out either way.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {

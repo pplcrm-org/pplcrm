@@ -827,8 +827,12 @@ interface CampaignJoinCodes extends RecordType {
   label: string | null;
   status: Generated<string>;
   expires_at: Timestamp | null;
-  max_uses: number | null;
+  /** How many people may verify through this link, 1 to 500. */
+  max_uses: Generated<number>;
+  /** Sign-up requests made with this link, including repeats and people who never verified. */
   use_count: Generated<number>;
+  /** People who verified for the first time through this link. Compared with `max_uses`. */
+  verified_count: Generated<number>;
 }
 
 /** A single-use approve-this-volunteer link texted to one admin. Only the sha256 is stored. */

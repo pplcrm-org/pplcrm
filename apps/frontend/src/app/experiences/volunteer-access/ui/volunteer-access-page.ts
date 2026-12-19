@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
@@ -42,6 +42,13 @@ const STATUS_TYPES: Record<CompanionVolunteerStatus, PcStatusType> = {
   templateUrl: './volunteer-access-page.html',
 })
 export class VolunteerAccessPage implements OnInit {
+  /**
+   * `?campaign=`: which campaign's join links to show, set by the "link is full" notification. The link
+   * may belong to another campaign than the one being worked in. 'none' means a link without a campaign.
+   */
+  public readonly campaign = input<string>();
+  protected readonly campaignId = computed(() => (this.campaign() === 'none' ? null : this.campaign()));
+
   private readonly alerts = inject(AlertService);
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly svc = inject(VolunteerAccessService);

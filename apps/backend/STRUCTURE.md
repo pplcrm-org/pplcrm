@@ -29,6 +29,7 @@ apps/
           2026-12-19-e-donation-currency.ts
           2026-12-19-f-keep-door-knocks.ts
           2026-12-19-g-workspace-scoped-foreign-keys.ts
+          2026-12-19-h-volunteer-link-limits.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -437,6 +438,7 @@ apps/
               settings.repo.ts
               workspace-api-keys.repo.ts
             controller.ts
+            sending-domain-claims.ts
             trpc.router.ts
           tags/
             repositories/

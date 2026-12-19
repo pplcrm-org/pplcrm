@@ -14,6 +14,7 @@ import type {
   JoinCodePhoneSendResult,
   JoinCodeQr,
   JoinCodeRow,
+  RaiseJoinCodeLimitType,
   UpdateJoinCodeType,
   CompanionAccessKind,
   CompanionAccessPayload,
@@ -32,7 +33,20 @@ import type {
   CompanionVolunteerRow,
   IAuthKeyPayload,
 } from '../../../../../../libs/common/src';
-import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from '../../errors/app-errors';
+import {
+  JOIN_LINK_MAX_LIMIT,
+  joinLinkAccepts,
+  joinLinkRequestLimit,
+  joinLinkWarnAt,
+  raisedJoinLinkLimit,
+} from '../../../../../../libs/common/src';
 import { insertPersonWithPublicId } from '../../lib/person-public-id';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
@@ -84,21 +98,17 @@ const APPROVAL_TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
  */
 const JOIN_START_LIMIT = 30;
 const JOIN_START_WINDOW_MS = 15 * 60 * 1000;
-/** Per-code daily ceiling. Bounds what one leaked poster can cost in SMS and person rows. */
-const JOIN_START_PER_CODE_PER_DAY = 200;
-/**
- * Maximum uses given to a new join code when the caller does not say. Bounds the lifetime cost of
- * a leaked poster, where the daily ceiling only bounds one day. An explicit `null` still means
- * unlimited, and codes that already exist keep whatever they have.
- */
-const DEFAULT_JOIN_CODE_MAX_USES = 500;
-
+/** Per-code daily ceiling. Bounds what one leaked poster can cost in SMS and person rows in a day. */
+const JOIN_START_PER_CODE_PER_DAY = 400;
 /**
  * One message for every reason a scan can fail: unknown code, revoked, expired, used up,
  * suspended org, previously-revoked volunteer. Distinguishing them would turn this
  * endpoint into an oracle for which codes exist and who is already in the database.
  */
-const JOIN_REFUSAL = 'That code is not accepting new volunteers. Check with your organizer.';
+const JOIN_REFUSAL = 'That code is not accepting new volunteers. Ask your organizer for a new link.';
+
+/** The link filled up after this person asked for their code. They proved who they are, so say why. */
+const JOIN_LINK_FULL = 'This link is full. Ask your organizer for a new one.';
 
 /**
  * The one answer when a resend on the join path asks for anything but the contact that was typed.
@@ -120,6 +130,13 @@ const ORGANIZER_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 /** Sends per admin per window — this texts a real phone and costs real money. */
 const ORGANIZER_SEND_LIMIT = 5;
 const ORGANIZER_SEND_WINDOW_MS = 60 * 60 * 1000;
+
+/** Stands for "no campaign" in the Approvals page's `campaign` query parameter. */
+const NO_CAMPAIGN_PARAM = 'none';
+
+function joinLinkFull(code: ResolvedJoinCode): boolean {
+  return code.verified_count >= code.max_uses;
+}
 
 /** The URL a join QR encodes. Built server-side so the companion origin is never guessed. */
 function joinUrl(code: string): string {
@@ -392,6 +409,7 @@ export class CompanionAccessController {
     const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
 
     await this.volunteersRepo.transaction().execute(async (trx) => {
+      if (kind === 'join') await this.takeJoinLinkPlace(volunteer, trx);
       await this.volunteersRepo.markVerified({ tenant_id: link.tenant_id, id: volunteer.id }, trx);
       // The claim was a one-shot handshake between the scan and this moment. Burning it
       // here means a QR screenshot cannot be replayed into someone else's signup.
@@ -542,8 +560,12 @@ export class CompanionAccessController {
    *   poster can cost in SMS and rolodex rows.
    * - A durable per-destination limit, shared by every workspace and code, bounds how many
    *   codes one phone number or email address can be sent.
-   * - `max_uses` is enforced by the UPDATE's own WHERE clause, so two simultaneous
-   *   scans of the last slot cannot both win.
+   * - Each link accepts a fixed number of sign-up requests in total, three for each allowed
+   *   volunteer, enforced by the UPDATE's own WHERE clause.
+   * - A full link refuses everyone except people who already verified, who take no place and may
+   *   need it to sign in on a new phone. So on a full link only, the answer shows whether a contact
+   *   belongs to a volunteer who already verified. Each such try sends that person a code and counts
+   *   toward the limits here.
    * - A suspended organization cannot burn outbound cost here, mirroring `verifyStart`.
    * - Every refusal is the same message (`JOIN_REFUSAL`), so this cannot be used to
    *   probe which codes exist.
@@ -561,7 +583,7 @@ export class CompanionAccessController {
     checkRateLimit(`companion-join-start:${ip}`, JOIN_START_LIMIT, JOIN_START_WINDOW_MS);
 
     const joinCode = await this.joinCodesRepo.resolveByCode(input.code);
-    if (!joinCode || !this.joinCodeUsable(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
+    if (!joinCode || !this.joinCodeTakesRequests(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
 
     await checkDurableRateLimit(
       `companionJoin:day:${joinCode.tenant_id}:${joinCode.id}`,
@@ -583,17 +605,20 @@ export class CompanionAccessController {
     if (!destination) throw new BadRequestError('Enter an email or a mobile number we can text.');
     const channel: CompanionVerifyChannel = email ? 'email' : 'sms';
     // Before anything is looked up or written, so a refusal cannot depend on who is on file and
-    // does not use up one of the code's slots.
+    // does not use up one of the code's requests.
     await assertJoinDestinationAllowed(destination);
+    if (joinLinkFull(joinCode) && !(await this.alreadyVerified(joinCode.tenant_id, input, { email, sms }))) {
+      throw new NotFoundError(JOIN_REFUSAL);
+    }
 
     const verifyCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const claim = mintJoinClaim(channel, destination);
     const orgName = await publicOrgName(joinCode.tenant_id);
 
     await this.volunteersRepo.transaction().execute(async (trx) => {
-      // Counted first: if the code is exhausted or was revoked between the check above
+      // Counted first: if the code ran out of requests or was revoked between the check above
       // and now, nothing else in this transaction should have happened.
-      const counted = await this.joinCodesRepo.bumpUseCount({ tenant_id: joinCode.tenant_id, id: joinCode.id }, trx);
+      const counted = await this.joinCodesRepo.countRequest({ tenant_id: joinCode.tenant_id, id: joinCode.id }, trx);
       if (!counted) throw new NotFoundError(JOIN_REFUSAL);
 
       const personId = await this.findOrCreateJoiner({ joinCode, input, email, sms }, trx);
@@ -664,9 +689,8 @@ export class CompanionAccessController {
    * roam policy is deliberately not consulted, exactly as it isn't at approval time.
    *
    * Session-first: the code alone grants nothing. 401/403 reach the client so the
-   * gate can re-verify, same as the data endpoints. `use_count` is not bumped — it
-   * counts sign-ups through the poster, and this volunteer already came through. For the
-   * same reason a code with no slots left still works here.
+   * gate can re-verify, same as the data endpoints. Nothing is counted: no code is sent
+   * and this volunteer takes no place, so a full link still works here.
    */
   public async attachJoinCode(codeValue: string, sessionToken: string | null): Promise<CompanionJoinAttachResult> {
     const joinCode = await this.joinCodesRepo.resolveByCode(codeValue);
@@ -839,7 +863,6 @@ export class CompanionAccessController {
       turf_id: turfId,
       label: input.label ?? null,
       expires_at: toDateOrNull(input.expires_at),
-      max_uses: input.max_uses === undefined ? DEFAULT_JOIN_CODE_MAX_USES : input.max_uses,
       user_id: auth.user_id,
     });
     await this.activityRepo.log({
@@ -854,14 +877,12 @@ export class CompanionAccessController {
   }
 
   public async updateJoinCode(auth: IAuthKeyPayload, id: string, input: UpdateJoinCodeType): Promise<JoinCodeRow> {
-    const existing = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!existing) throw new NotFoundError('Join code not found.');
+    const existing = await this.requireJoinCode(auth, id);
     await this.joinCodesRepo.setDetails({
       tenant_id: auth.tenant_id,
       id,
       label: input.label ?? existing.label,
       expires_at: input.expires_at === undefined ? existing.expires_at : toDateOrNull(input.expires_at),
-      max_uses: input.max_uses === undefined ? existing.max_uses : (input.max_uses ?? null),
       user_id: auth.user_id,
     });
     if (input.status && input.status !== existing.status) {
@@ -876,15 +897,60 @@ export class CompanionAccessController {
   }
 
   /**
-   * Retire a code and mint its replacement with the same settings.
+   * "Allow 100 more": raise a link's limit by one step, up to 500.
+   *
+   * Only happens if the limit is still the one the admin saw, so a double click, or two admins
+   * answering the same notification, raises it once.
+   */
+  public async raiseJoinCodeLimit(auth: IAuthKeyPayload, input: RaiseJoinCodeLimitType): Promise<JoinCodeRow> {
+    const existing = await this.requireJoinCode(auth, input.id);
+    if (existing.status !== 'active') throw new BadRequestError('This link is turned off. Create a new one.');
+
+    await this.joinCodesRepo.transaction().execute(async (trx) => {
+      const raised = await this.joinCodesRepo.raiseLimit(
+        { tenant_id: auth.tenant_id, id: input.id, current_limit: input.current_limit, user_id: auth.user_id },
+        trx,
+      );
+      if (raised === null) {
+        const now = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id: input.id }, trx);
+        if (now && now.max_uses === input.current_limit && now.max_uses >= JOIN_LINK_MAX_LIMIT) {
+          throw new BadRequestError(
+            `${JOIN_LINK_MAX_LIMIT} volunteers is the maximum for one link. Create another link.`,
+          );
+        }
+        throw new ConflictError(
+          `Someone already changed this link. Its limit is now ${now?.max_uses ?? existing.max_uses}.`,
+        );
+      }
+      await this.activityRepo.log(
+        {
+          tenant_id: auth.tenant_id,
+          user_id: auth.user_id,
+          activity: 'update',
+          entity: 'campaign_join_codes',
+          entity_id: input.id,
+          metadata: {
+            action: 'join_code_limit_raised',
+            previous_limit: input.current_limit,
+            limit: raised,
+            message: `Raised a join link's limit from ${input.current_limit} to ${raised} volunteers`,
+          },
+        },
+        trx,
+      );
+    });
+    return this.requireJoinCodeRow(auth, input.id);
+  }
+
+  /**
+   * Retire a code and mint its replacement with the same name and expiry, and the starting limit.
    *
    * Destructive in a way that is invisible from the CRM: any poster, flyer or screenshot
    * carrying the old code stops working the moment this returns. The confirm dialog on
    * the button is what makes that visible — see the Volunteer access page.
    */
   public async rotateJoinCode(auth: IAuthKeyPayload, id: string): Promise<JoinCodeRow> {
-    const existing = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!existing) throw new NotFoundError('Join code not found.');
+    const existing = await this.requireJoinCode(auth, id);
 
     const created = await this.joinCodesRepo.transaction().execute(async (trx) => {
       await this.joinCodesRepo.setStatus(
@@ -902,7 +968,6 @@ export class CompanionAccessController {
           turf_id: existing.turf_id,
           label: existing.label,
           expires_at: existing.expires_at,
-          max_uses: existing.max_uses,
           user_id: auth.user_id,
         },
         trx,
@@ -921,8 +986,7 @@ export class CompanionAccessController {
   }
 
   public async revokeJoinCode(auth: IAuthKeyPayload, id: string): Promise<void> {
-    const existing = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!existing) throw new NotFoundError('Join code not found.');
+    await this.requireJoinCode(auth, id);
     await this.joinCodesRepo.transaction().execute(async (trx) => {
       await this.joinCodesRepo.setStatus(
         { tenant_id: auth.tenant_id, id, status: 'revoked', user_id: auth.user_id },
@@ -948,11 +1012,7 @@ export class CompanionAccessController {
    * projector without going fuzzy.
    */
   public async joinCodeQr(auth: IAuthKeyPayload, id: string): Promise<JoinCodeQr> {
-    const existing = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    const scopes = await this.joinCodeScopes(auth.tenant_id);
-    if (!existing || (scopes !== null && !scopes.includes(existing.campaign_id))) {
-      throw new NotFoundError('Join code not found.');
-    }
+    const existing = await this.requireJoinCode(auth, id);
     const url = joinUrl(existing.code);
     return { code: existing.code, url, matrix: qrMatrix(url) };
   }
@@ -978,8 +1038,7 @@ export class CompanionAccessController {
       ORGANIZER_SEND_WINDOW_MS,
     );
 
-    const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!code) throw new NotFoundError('Join code not found.');
+    const code = await this.requireJoinCode(auth, id);
     if (code.status !== 'active') throw new BadRequestError('That code has been revoked. Create a new one first.');
 
     const profile = await this.volunteersRepo.db
@@ -1069,6 +1128,7 @@ export class CompanionAccessController {
       matrix: qrMatrix(url),
       expiresAt: organizer.expires_at.toISOString(),
       approvedCount: approved.length,
+      full: !joinLinkAccepts(code),
       pending: pending.map((v): CompanionOrganizerPending => ({
         volunteer_id: v.id,
         name: `${v.first_name ?? ''} ${v.last_name ?? ''}`.trim() || 'A volunteer',
@@ -1261,8 +1321,11 @@ export class CompanionAccessController {
    * again. The tenant check matters: a session from a DIFFERENT organization must not
    * short-circuit this code's flow.
    *
-   * The slot check comes after the session check: a volunteer waiting for approval on this
-   * page polls here, and must not be shown a dead link because someone else took the last slot.
+   * The limits come after the session check: a volunteer waiting for approval on this page polls
+   * here, and must not be shown a dead link because someone else took the last place.
+   *
+   * A full link still asks who is there. A volunteer who joined by QR has no personal link, so this
+   * is how they sign in on a new phone. `full` lets the page tell everyone else to ask for a new one.
    */
   private async accessForJoin(code: string, sessionToken: string | null): Promise<CompanionAccessPayload> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
@@ -1284,8 +1347,8 @@ export class CompanionAccessController {
       };
     }
 
-    if (!this.joinCodeUsable(joinCode)) return { state: 'dead' };
-    return { ...shared, state: 'need_identity' };
+    if (!this.joinCodeTakesRequests(joinCode)) return { state: 'dead' };
+    return { ...shared, state: 'need_identity', ...(joinLinkFull(joinCode) ? { full: true } : {}) };
   }
 
   private async approverName(tenant_id: string, volunteerId: string): Promise<string | undefined> {
@@ -1343,14 +1406,7 @@ export class CompanionAccessController {
   ): Promise<void> {
     const person = await this.personContacts(link.tenant_id, String(link.volunteer_person_id), trx);
     const volunteerName = person?.first_name ?? 'A volunteer';
-    const admins = await trx
-      .selectFrom('authusers')
-      .select(['id', 'email', 'first_name'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('role', 'in', ['admin', 'owner'])
-      .where('deactivated_at', 'is', null)
-      .where('deleted_at', 'is', null)
-      .execute();
+    const admins = await this.activeAdmins(link.tenant_id, trx);
     const approvePath = '/volunteer-access';
     const approveUrl = `${env.appUrl}${approvePath}`;
     const orgName = await publicOrgName(link.tenant_id, trx);
@@ -1431,6 +1487,16 @@ export class CompanionAccessController {
     return { organizer, code };
   }
 
+  /** A code this caller may work with: in their workspace and, if they are limited to one, campaign. */
+  private async requireJoinCode(auth: IAuthKeyPayload, id: string): Promise<ResolvedJoinCode> {
+    const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
+    const scopes = await this.joinCodeScopes(auth.tenant_id);
+    if (!code || (scopes !== null && !scopes.includes(code.campaign_id))) {
+      throw new NotFoundError('Join code not found.');
+    }
+    return code;
+  }
+
   /** Re-read a code as the admin list shows it, so create/update/rotate all answer the same shape. */
   private async requireJoinCodeRow(auth: IAuthKeyPayload, id: string): Promise<JoinCodeRow> {
     const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
@@ -1493,14 +1559,8 @@ export class CompanionAccessController {
     trx: Transaction<Models>,
   ): Promise<string> {
     const { joinCode, email, sms } = input;
-    const raw = input.input.mobile?.trim() ?? null;
-
-    let match = trx.selectFrom('persons').select('id').where('tenant_id', '=', joinCode.tenant_id).limit(1);
-    match = email
-      ? match.where((eb) => eb(eb.fn('lower', ['email']), '=', email))
-      : match.where((eb) => eb.or([eb('mobile', '=', sms), ...(raw ? [eb('mobile', '=', raw)] : [])]));
-    const existing = await match.executeTakeFirst();
-    if (existing?.id != null) return String(existing.id);
+    const existingId = await this.findJoiner(joinCode.tenant_id, input.input, { email, sms }, trx);
+    if (existingId) return existingId;
 
     const tenant = await trx
       .selectFrom('tenants')
@@ -1540,17 +1600,136 @@ export class CompanionAccessController {
     return !code.expires_at || code.expires_at >= new Date();
   }
 
-  /** A code accepts new sign-ups while it is live and has slots left. */
-  private joinCodeUsable(code: ResolvedJoinCode): boolean {
-    if (!this.joinCodeLive(code)) return false;
-    if (code.max_uses != null && code.use_count >= code.max_uses) return false;
-    return true;
+  /** A code sends verification codes while it is live and has sign-up requests left. */
+  private joinCodeTakesRequests(code: ResolvedJoinCode): boolean {
+    return this.joinCodeLive(code) && code.use_count < joinLinkRequestLimit(code.max_uses);
+  }
+
+  /** The person already on file with the contact somebody typed on the join form. */
+  private async findJoiner(
+    tenant_id: string,
+    input: CompanionJoinStartType,
+    contact: { email: string | null; sms: string | null },
+    trx?: Transaction<Models>,
+  ): Promise<string | null> {
+    const { email, sms } = contact;
+    const raw = input.mobile?.trim() ?? null;
+    let match = (trx ?? this.volunteersRepo.db)
+      .selectFrom('persons')
+      .select('id')
+      .where('tenant_id', '=', tenant_id)
+      .limit(1);
+    match = email
+      ? match.where((eb) => eb(eb.fn('lower', ['email']), '=', email))
+      : match.where((eb) => eb.or([eb('mobile', '=', sms), ...(raw ? [eb('mobile', '=', raw)] : [])]));
+    const existing = await match.executeTakeFirst();
+    return existing?.id == null ? null : String(existing.id);
+  }
+
+  /** Whether this contact belongs to a volunteer who verified before and still has access. */
+  private async alreadyVerified(
+    tenant_id: string,
+    input: CompanionJoinStartType,
+    contact: { email: string | null; sms: string | null },
+  ): Promise<boolean> {
+    const person_id = await this.findJoiner(tenant_id, input, contact);
+    if (!person_id) return false;
+    const volunteer = await this.volunteersRepo.findByPerson({ tenant_id, person_id });
+    return volunteer?.verified_at != null && volunteer.status !== 'revoked';
+  }
+
+  /**
+   * Count someone who is verifying for the first time through a join link, or refuse them when it is
+   * full. Someone who verified before takes no place.
+   *
+   * Both rows are locked before `verified_at` is read again, so confirming the same code twice at once
+   * counts one person.
+   */
+  private async takeJoinLinkPlace(volunteer: CompanionVolunteer, trx: Transaction<Models>): Promise<void> {
+    const { tenant_id, join_code_id } = volunteer;
+    if (volunteer.verified_at || !join_code_id) return;
+    await this.joinCodesRepo.lock({ tenant_id, id: join_code_id }, trx);
+    const current = await this.volunteersRepo.findByIdForUpdate({ tenant_id, id: volunteer.id }, trx);
+    // They used another link in the meantime, which replaced the claim this request came with.
+    if (current?.join_code_id !== join_code_id) throw new NotFoundError('This link is not active.');
+    if (current.verified_at) return;
+
+    const place = await this.joinCodesRepo.takePlace({ tenant_id, id: join_code_id }, trx);
+    if (!place) throw new ConflictError(JOIN_LINK_FULL);
+    await this.notifyAdminsOfLinkLimit({ tenant_id, join_code_id, ...place }, trx);
+  }
+
+  /**
+   * Tell the admins when a link reaches 80% of its limit, and again when it is full.
+   *
+   * `verified_count` is the number this transaction wrote, and each number is written once, so each
+   * message is sent once for each limit. Sent like the "waiting for approval" notice: email and bell.
+   */
+  private async notifyAdminsOfLinkLimit(
+    input: { tenant_id: string; join_code_id: string; verified_count: number; max_uses: number },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    const { tenant_id, verified_count, max_uses } = input;
+    const full = verified_count === max_uses;
+    if (!full && verified_count !== joinLinkWarnAt(max_uses)) return;
+    const code = await this.joinCodesRepo.findById({ tenant_id, id: input.join_code_id }, trx);
+    if (!code) return;
+
+    const destination = await this.joinCodeLabel(code, trx);
+    const name = code.label ?? code.code;
+    const linkName = destination && destination !== name ? `"${name}" (${destination})` : `"${name}"`;
+    const title = full ? 'A volunteer link is full' : 'A volunteer link is nearly full';
+    const state = full
+      ? `The volunteer link ${linkName} is full: ${verified_count} of ${max_uses} volunteers have joined. New people can't join with it.`
+      : `${verified_count} of ${max_uses} volunteers have joined with the volunteer link ${linkName}. It stops accepting new people at ${max_uses}.`;
+    const next =
+      max_uses < JOIN_LINK_MAX_LIMIT
+        ? `You can allow ${raisedJoinLinkLimit(max_uses) - max_uses} more on the same link.`
+        : `${JOIN_LINK_MAX_LIMIT} is the maximum for one link. Create another link for more people.`;
+    const message = `${state} ${next}`;
+    // Where the link's count and button are: a turf's links are on the turf, the rest on Approvals.
+    const path = code.turf_id
+      ? `/canvassing/${code.turf_id}?join=1`
+      : `/volunteer-access?campaign=${code.campaign_id ?? NO_CAMPAIGN_PARAM}`;
+    const url = `${env.appUrl}${path}`;
+
+    for (const admin of await this.activeAdmins(tenant_id, trx)) {
+      await this.mailService.enqueueMail(
+        {
+          to: admin.email,
+          subject: title,
+          audience: 'staff',
+          text: `${message} Open it at ${url}`,
+          html: html`<h2>${title}</h2>
+            <p>${message}</p>
+            <div class="btn-container"><a class="btn" href="${url}">Open the link in pplCRM</a></div>`,
+          tenant_id,
+        },
+        trx,
+      );
+      await this.notificationsRepo.pushNotification(
+        { tenant_id, user_id: String(admin.id), title, message, type: 'info', link: path },
+        trx,
+      );
+    }
+  }
+
+  private activeAdmins(tenant_id: string, trx: Transaction<Models>) {
+    return trx
+      .selectFrom('authusers')
+      .select(['id', 'email'])
+      .where('tenant_id', '=', tenant_id)
+      .where('role', 'in', ['admin', 'owner'])
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .execute();
   }
 
   /** "Maple Ward — turf 3" / the campaign name — what the scanner is signing up for. */
-  private async joinCodeLabel(code: ResolvedJoinCode): Promise<string | undefined> {
+  private async joinCodeLabel(code: ResolvedJoinCode, trx?: Transaction<Models>): Promise<string | undefined> {
+    const db = trx ?? this.volunteersRepo.db;
     if (code.turf_id) {
-      const turf = await this.volunteersRepo.db
+      const turf = await db
         .selectFrom('turfs')
         .select('name')
         .where('tenant_id', '=', code.tenant_id)
@@ -1559,7 +1738,7 @@ export class CompanionAccessController {
       if (turf?.name) return String(turf.name);
     }
     if (code.campaign_id) {
-      const campaign = await this.volunteersRepo.db
+      const campaign = await db
         .selectFrom('campaigns')
         .select('name')
         .where('tenant_id', '=', code.tenant_id)

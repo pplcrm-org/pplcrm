@@ -60,6 +60,20 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
     return row ? this.toVolunteer(row) : null;
   }
 
+  /** Read a volunteer and hold the row until the transaction ends. */
+  public async findByIdForUpdate(
+    input: { tenant_id: string; id: string },
+    trx: Transaction<Models>,
+  ): Promise<CompanionVolunteer | null> {
+    const row = await this.getSelect(trx)
+      .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    return row ? this.toVolunteer(row) : null;
+  }
+
   /** Get-or-create the volunteer row for a person (idempotent on the unique key). */
   public async ensureForPerson(
     input: { tenant_id: string; person_id: string; created_by: string },

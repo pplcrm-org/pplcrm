@@ -441,6 +441,7 @@ apps/
               volunteer-access-service.ts
             ui/
               join-code-panel.ts
+              join-link-card.ts
               volunteer-access-page.html
               volunteer-access-page.ts
           workflows/

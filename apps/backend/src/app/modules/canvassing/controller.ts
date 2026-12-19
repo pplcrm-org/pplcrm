@@ -178,6 +178,8 @@ export type TurfDisplayStatus = 'draft' | 'assigned' | 'in_field' | 'complete' |
 
 export interface TurfListItem {
   id: string;
+  /** The turf's own campaign, which is also the campaign its join links belong to. */
+  campaign_id: string | null;
   name: string;
   status: TurfDisplayStatus;
   /** What the outing is for — controls chips, door screen and report words. */
@@ -587,6 +589,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       const roster = canvassers.get(r.id) ?? [];
       return {
         id: r.id,
+        campaign_id: r.campaign_id,
         name: r.name,
         status: this.displayStatus(r, attempted, lastAt, roster.length > 0),
         mode: r.mode,

@@ -287,7 +287,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If you are sitting on the page while volunteers verify on their phones, **Refresh** at the top re-reads the list and the join code counts. New arrivals do not appear on their own.',
+        text: 'If you are sitting on the page while volunteers verify on their phones, **Refresh** at the top re-reads the list and the join link counts. New arrivals do not appear on their own.',
       },
       { kind: 'h2', id: 'turf-access', text: 'How much a volunteer can pick for themselves' },
       {

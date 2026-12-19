@@ -25,7 +25,7 @@ const rand = (): string => String(Math.floor(Math.random() * 100000000) + 100000
 // Mirrors of the private constants in join-destination-limit.ts and controller.ts.
 const PER_HOUR = 5;
 const PER_DAY = 10;
-const DEFAULT_MAX_USES = 500;
+const DEFAULT_MAX_USES = 200; // JOIN_LINK_START_LIMIT
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -284,25 +284,26 @@ describe('join codes: per-destination limit and default maximum uses (PUB-2)', (
     expect(keys).not.toContain(email);
   });
 
-  it('a new code gets a default maximum; null, a given number and later edits are respected', async () => {
+  it('a new code gets the starting limit, and editing it leaves the limit alone', async () => {
     const auth = authOf(a);
     const created = await controller.createJoinCode(auth, {});
     expect(created.max_uses).toBe(DEFAULT_MAX_USES);
-    expect((await controller.createJoinCode(auth, { max_uses: null })).max_uses).toBeNull();
-    expect((await controller.createJoinCode(auth, { max_uses: 7 })).max_uses).toBe(7);
     expect((await controller.updateJoinCode(auth, created.id, { label: 'x' })).max_uses).toBe(DEFAULT_MAX_USES);
-    expect((await controller.updateJoinCode(auth, created.id, { max_uses: null })).max_uses).toBeNull();
-    // Rotating copies the old code's setting, so a code from before the default stays unlimited.
-    expect((await controller.rotateJoinCode(auth, created.id)).max_uses).toBeNull();
   });
 
   it('a full code turns strangers away but not a volunteer who already signed up through it', async () => {
     const auth = authOf(a);
-    const created = await controller.createJoinCode(auth, { max_uses: 1 });
+    const created = await controller.createJoinCode(auth, {});
     const { claim } = await join(created.code, { mobile: newPhone() });
     const { sessionToken } = await controller.verifyConfirm('join', claim, lastCode(), null);
+    await db.updateTable('campaign_join_codes').set({ verified_count: 200 }).where('id', '=', created.id).execute();
 
-    expect((await controller.getAccess('join', created.code, null)).state).toBe('dead');
+    await expect(join(created.code, { mobile: newPhone() })).rejects.toThrow('not accepting new volunteers');
+    // The page still asks who is there, so this volunteer could sign in on another phone.
+    expect(await controller.getAccess('join', created.code, null)).toMatchObject({
+      state: 'need_identity',
+      full: true,
+    });
     expect((await controller.getAccess('join', created.code, sessionToken)).state).toBe('pending_approval');
 
     const volunteers = await controller.getAllVolunteers(a.tenantId);

@@ -2,7 +2,14 @@ import { randomInt } from 'node:crypto';
 
 import type { Transaction } from 'kysely';
 
-import { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from '../../../../../../../libs/common/src';
+import {
+  JOIN_CODE_ALPHABET,
+  JOIN_CODE_LENGTH,
+  JOIN_LINK_MAX_LIMIT,
+  JOIN_LINK_REQUESTS_PER_VOLUNTEER,
+  JOIN_LINK_START_LIMIT,
+  raisedJoinLinkLimit,
+} from '../../../../../../../libs/common/src';
 import type { JoinCodeRow } from '../../../../../../../libs/common/src';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -17,8 +24,12 @@ export interface ResolvedJoinCode {
   label: string | null;
   status: string;
   expires_at: Date | null;
-  max_uses: number | null;
+  /** How many people may verify through this link. */
+  max_uses: number;
+  /** Sign-up requests so far. */
   use_count: number;
+  /** People who verified for the first time through this link. */
+  verified_count: number;
   /** The admin who created the code — the inviter we text, and the actor for what follows. */
   created_by: string;
 }
@@ -72,7 +83,8 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
   /**
    * Mint a code, retrying on the (astronomically unlikely) collision with the global
    * unique index rather than trusting entropy alone — 30^8 is large, but "large" is not
-   * an integrity guarantee and the retry costs nothing.
+   * an integrity guarantee and the retry costs nothing. Every new link starts at the same limit,
+   * so a replacement for a full link has room again.
    */
   public async createCode(
     input: {
@@ -81,7 +93,6 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       turf_id: string | null;
       label: string | null;
       expires_at: Date | null;
-      max_uses: number | null;
       user_id: string;
     },
     trx?: Transaction<Models>,
@@ -96,7 +107,7 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
         label: input.label,
         status: 'active',
         expires_at: input.expires_at,
-        max_uses: input.max_uses,
+        max_uses: JOIN_LINK_START_LIMIT,
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       } as OperationDataType<'campaign_join_codes', 'insert'>;
@@ -127,7 +138,6 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       id: string;
       label: string | null;
       expires_at: Date | null;
-      max_uses: number | null;
       user_id: string;
     },
     trx?: Transaction<Models>,
@@ -136,7 +146,6 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       .set({
         label: input.label,
         expires_at: input.expires_at,
-        max_uses: input.max_uses,
         updatedby_id: input.user_id,
         updated_at: new Date(),
       })
@@ -146,28 +155,80 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
   }
 
   /**
-   * Count one more scan against the code.
+   * Count one more sign-up request against the link, or return false when it has none left.
    *
-   * The `max_uses` guard is in the WHERE clause, not in the caller: two people scanning
-   * the same poster at the same moment would otherwise both read `use_count = 9` against
-   * a cap of 10 and both pass. Returns whether the bump actually landed, so the caller
-   * can refuse when it didn't.
+   * This bounds what a leaked poster can cost in text messages. The limit is in the WHERE clause, so
+   * two requests at the same moment cannot both take the last one.
    */
-  public async bumpUseCount(input: { tenant_id: string; id: string }, trx?: Transaction<Models>): Promise<boolean> {
+  public async countRequest(input: { tenant_id: string; id: string }, trx: Transaction<Models>): Promise<boolean> {
     const result = await this.getUpdate(trx)
       .set((eb) => ({ use_count: eb('use_count', '+', 1), updated_at: new Date() }))
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where('status', '=', 'active')
-      .where((eb) => eb.or([eb('max_uses', 'is', null), eb('use_count', '<', eb.ref('max_uses'))]))
+      .where((eb) => eb('use_count', '<', eb('max_uses', '*', JOIN_LINK_REQUESTS_PER_VOLUNTEER)))
       .executeTakeFirst();
     return Number(result?.numUpdatedRows ?? 0) > 0;
   }
 
   /**
+   * Take one place on the link for someone who just verified for the first time. Null when it is full.
+   *
+   * The limit is in the WHERE clause, so two people cannot both take the last place. A link that was
+   * turned off after the person asked for their code still counts them, as it still lets them in.
+   */
+  public async takePlace(
+    input: { tenant_id: string; id: string },
+    trx: Transaction<Models>,
+  ): Promise<{ verified_count: number; max_uses: number } | null> {
+    const row = await this.getUpdate(trx)
+      .set((eb) => ({ verified_count: eb('verified_count', '+', 1), updated_at: new Date() }))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where((eb) => eb('verified_count', '<', eb.ref('max_uses')))
+      .returning(['verified_count', 'max_uses'])
+      .executeTakeFirst();
+    return row ? { verified_count: Number(row.verified_count), max_uses: Number(row.max_uses) } : null;
+  }
+
+  /**
+   * Hold the link's row until the transaction ends. Signing up locks the link and then the volunteer,
+   * so confirming a code has to take them in the same order or the two could deadlock.
+   */
+  public async lock(input: { tenant_id: string; id: string }, trx: Transaction<Models>): Promise<void> {
+    await this.getSelect(trx)
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forNoKeyUpdate()
+      .execute();
+  }
+
+  /** Raise the limit by one step if it is still `current_limit`. Null when nothing was changed. */
+  public async raiseLimit(
+    input: { tenant_id: string; id: string; current_limit: number; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<number | null> {
+    const row = await this.getUpdate(trx)
+      .set({
+        max_uses: raisedJoinLinkLimit(input.current_limit),
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where('status', '=', 'active')
+      .where('max_uses', '=', input.current_limit)
+      .where('max_uses', '<', JOIN_LINK_MAX_LIMIT)
+      .returning('max_uses')
+      .executeTakeFirst();
+    return row ? Number(row.max_uses) : null;
+  }
+
+  /**
    * The admin list for one campaign (or the office context when `campaign_id` is null).
    *
-   * The two counts come from correlated subqueries rather than a join: a code with 40
+   * The waiting count comes from a correlated subquery rather than a join: a code with 40
    * volunteers behind it would otherwise fan its own row out 40 times.
    */
   public async getForCampaign(
@@ -201,6 +262,7 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
         'campaign_join_codes.expires_at as expires_at',
         'campaign_join_codes.max_uses as max_uses',
         'campaign_join_codes.use_count as use_count',
+        'campaign_join_codes.verified_count as verified_count',
         'campaign_join_codes.created_at as created_at',
         'campaigns.name as campaign_name',
         'turfs.name as turf_name',
@@ -209,17 +271,11 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
           .select((e) => e.fn.countAll<string>().as('c'))
           .whereRef('companion_volunteers.join_code_id', '=', 'campaign_join_codes.id')
           .where('companion_volunteers.tenant_id', '=', input.tenant_id)
-          .where('companion_volunteers.status', '=', 'approved')
-          .as('joined_count'),
-        eb
-          .selectFrom('companion_volunteers')
-          .select((e) => e.fn.countAll<string>().as('c'))
-          .whereRef('companion_volunteers.join_code_id', '=', 'campaign_join_codes.id')
-          .where('companion_volunteers.tenant_id', '=', input.tenant_id)
-          .where('companion_volunteers.status', 'in', ['invited', 'verified'])
+          .where('companion_volunteers.status', '=', 'verified')
           .as('pending_count'),
       ])
       .orderBy('campaign_join_codes.created_at', 'desc')
+      .orderBy('campaign_join_codes.id', 'desc')
       .execute();
 
     return rows.map((r) => ({
@@ -232,9 +288,9 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       turf_name: r.turf_name == null ? null : String(r.turf_name),
       status: String(r.status) === 'revoked' ? ('revoked' as const) : ('active' as const),
       expires_at: r.expires_at ? new Date(String(r.expires_at)).toISOString() : null,
-      max_uses: r.max_uses == null ? null : Number(r.max_uses),
-      use_count: Number(r.use_count ?? 0),
-      joined_count: Number(r.joined_count ?? 0),
+      max_uses: Number(r.max_uses),
+      use_count: Number(r.use_count),
+      verified_count: Number(r.verified_count),
       pending_count: Number(r.pending_count ?? 0),
       created_at: new Date(String(r.created_at)).toISOString(),
     }));
@@ -250,8 +306,9 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       label: row['label'] == null ? null : String(row['label']),
       status: String(row['status']),
       expires_at: row['expires_at'] ? new Date(String(row['expires_at'])) : null,
-      max_uses: row['max_uses'] == null ? null : Number(row['max_uses']),
-      use_count: Number(row['use_count'] ?? 0),
+      max_uses: Number(row['max_uses']),
+      use_count: Number(row['use_count']),
+      verified_count: Number(row['verified_count']),
       created_by: String(row['createdby_id']),
     };
   }

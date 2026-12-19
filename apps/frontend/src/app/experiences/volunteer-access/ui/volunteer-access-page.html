@@ -29,7 +29,7 @@
 
   <!-- The front door for people who aren't in the database yet. Above the table on
        purpose: getting volunteers IN comes before administering the ones you have. -->
-  <pc-join-code-panel></pc-join-code-panel>
+  <pc-join-code-panel [campaignId]="campaignId()"></pc-join-code-panel>
 
   <pc-table [loading]="loading.visible()" [columns]="7">
     <ng-container pcTableHead>

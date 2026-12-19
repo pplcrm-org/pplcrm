@@ -22,6 +22,7 @@ import {
   isKnockOutcome,
   isPrivilegedRole,
   orderForWalk,
+  pickJoinLink,
   simplifyPath,
   type KnockResponse,
 } from '../../../../../../../libs/common/src';
@@ -126,6 +127,8 @@ const MAX_PIN_LABEL = 99;
 })
 export class TurfDetailPage {
   public readonly id = input.required<string>();
+  /** `?join=1` opens the join QR dialog: the "link is full" notification leads to the button there. */
+  public readonly join = input<string>();
 
   private readonly svc = inject(CanvassingService);
   private readonly joinCodes = inject(JoinCodesService);
@@ -162,6 +165,10 @@ export class TurfDetailPage {
   protected readonly doorLabel = DOOR_LABEL;
 
   constructor() {
+    effect(() => {
+      if (this.join() === '1') this.qrOpen.set(true);
+    });
+
     // Load once the router has bound the required `id` input — reading it in the
     // constructor throws NG0950. Re-runs when the id changes.
     effect(() => {
@@ -389,10 +396,10 @@ export class TurfDetailPage {
     if (!d) return;
     this.copyingJoinLink.set(true);
     try {
-      const rows = await this.joinCodes.getForCampaign();
+      const rows = await this.joinCodes.getForCampaign(undefined, d.campaign_id);
       const code =
-        rows.find((r) => r.status === 'active' && (r.turf_id ?? null) === d.id) ??
-        (await this.joinCodes.create({ turf_id: d.id, label: d.name }));
+        pickJoinLink(rows, d.id) ??
+        (await this.joinCodes.create({ turf_id: d.id, label: d.name }, undefined, d.campaign_id));
       try {
         await navigator.clipboard.writeText(code.url);
       } catch {

@@ -151,6 +151,7 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'donations.startStripeOnboarding',
   'donations.updateDonationPeriod',
   'joinCodes.create',
+  'joinCodes.raiseLimit',
   'joinCodes.revoke',
   'joinCodes.rotate',
   'joinCodes.sendToMyPhone',

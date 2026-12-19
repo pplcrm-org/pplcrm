@@ -66,6 +66,13 @@ const POLL_MS = 20_000;
             </span>
           </button>
 
+          @if (p.full) {
+            <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-sm" role="alert">
+              This link has reached its limit, so new people can't join with it. An admin can allow more people or
+              create another link in pplCRM.
+            </p>
+          }
+
           @if (error()) {
             <p class="text-sm text-error" role="alert">{{ error() }}</p>
           }
@@ -198,6 +205,7 @@ export class OrganizerPage implements OnInit {
 
   protected headline(p: CompanionOrganizerPayload): string {
     const n = p.pending?.length ?? 0;
+    if (n === 0 && p.full) return 'Nobody is waiting for you right now.';
     if (n === 0) return 'Show this code. Anyone who scans it appears below.';
     return `${n} ${n === 1 ? 'person is' : 'people are'} waiting for you to let them in.`;
   }

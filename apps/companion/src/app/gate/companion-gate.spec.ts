@@ -292,4 +292,29 @@ describe('CompanionGate', () => {
     // The claim, not the join code, is the credential from here on.
     expect(verifyConfirm).toHaveBeenCalledWith('join', 'claim-1', '654321');
   });
+
+  it('tells a new person that a full link needs replacing, and still lets someone who joined sign in', async () => {
+    getAccess.mockResolvedValue({ state: 'need_identity', organizerName: 'Avery', full: true });
+    const fixture = await createGate('join', 'JOINCODE1');
+    expect(fixture.nativeElement.textContent).toContain(
+      'This link is full for new volunteers. Ask Avery for a new one.',
+    );
+    expect(fixture.nativeElement.querySelector('input[name="contact"]')).not.toBeNull();
+  });
+
+  it('shows the reason when the link filled up before the code was entered', async () => {
+    getAccess.mockResolvedValue({ state: 'need_identity' });
+    joinStart.mockResolvedValue({ claim: 'claim-1', channel: 'email', masked: 'd•••@example.com' });
+    const reason = 'This link is full. Ask your organizer for a new one.';
+    verifyConfirm.mockRejectedValue(new CompanionApiError(reason, 409));
+    const fixture = await createGate('join', 'JOINCODE1');
+    const component = fixture.componentInstance;
+    component['joinName'] = 'Dana';
+    component['joinContact'] = 'dana@example.com';
+    await component['submitIdentity'](new Event('submit'));
+    component['codeValue'] = '654321';
+    await component['confirm'](new Event('submit'));
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(reason);
+  });
 });
