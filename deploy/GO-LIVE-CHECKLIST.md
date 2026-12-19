@@ -429,5 +429,6 @@ the `donations-residency-strategy` memory.
 - esbuild prod build must keep deps **external** + `jsdom`/`dompurify` are **runtime** deps.
 - `wrangler.toml` `routes` must be **top-level** (before any `[table]`) or it becomes a phantom `vars.routes`.
 - The frontend `_redirects` must NOT be in the bundle a Worker serves (Pages-only; injected in CI).
+- The `_headers` file of each static site is written during the deploy by `tools/deploy/static-headers.mjs`. The forms Worker and the CRM app publish the same folder with different headers, so keep those steps in their order.
 - `import.meta.env` is Vite-only — the maps key is baked via esbuild `define` + CI placeholder substitution.
 - The CI Cloudflare token needs **Zone · Workers Routes · Edit** (all zones).

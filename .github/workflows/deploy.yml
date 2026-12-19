@@ -212,6 +212,13 @@ jobs:
       # Angular emits the static site under a `browser/` subdir; deploy THAT, not its parent.
       # --branch=main forces the *production* deployment (the custom domain serves production),
       # regardless of which git branch CI runs on.
+      #
+      # Each site gets its security headers just before it is published. `_headers` is written into the
+      # built folder by tools/deploy/static-headers.mjs, which explains the rules. The forms Worker and
+      # the CRM app publish the SAME folder with different headers, so their two steps must stay in
+      # this order: the second one overwrites the file of the first.
+      - name: Write headers for the marketing site
+        run: node tools/deploy/static-headers.mjs website dist/apps/website/browser
       - name: Deploy marketing site to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
@@ -223,6 +230,8 @@ jobs:
       # SPA fallback here comes from wrangler.toml `not_found_handling`, NOT a _redirects file — the
       # Workers-assets validator rejects `/* /index.html 200` as an infinite loop, so the frontend
       # bundle must NOT contain _redirects when a Worker serves it (it's injected for Pages below).
+      - name: Write headers for the public forms site
+        run: node tools/deploy/static-headers.mjs forms dist/apps/frontend/browser
       - name: Deploy forms Worker (*.pplforms.com)
         uses: cloudflare/wrangler-action@v3
         with:
@@ -233,6 +242,8 @@ jobs:
           wranglerVersion: '4'
           command: deploy
       # ── Cloudflare Worker: volunteer companion (go.pplcrm.com) ──
+      - name: Write headers for the volunteer app
+        run: node tools/deploy/static-headers.mjs companion dist/apps/companion/browser
       - name: Deploy companion Worker (go.pplcrm.com)
         uses: cloudflare/wrangler-action@v3
         with:
@@ -247,6 +258,8 @@ jobs:
       # every Worker has already consumed the clean bundle.
       - name: Inject SPA fallback for app Pages
         run: printf '/*    /index.html    200\n' > dist/apps/frontend/browser/_redirects
+      - name: Write headers for the CRM app
+        run: node tools/deploy/static-headers.mjs app dist/apps/frontend/browser
       - name: Deploy CRM app to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
