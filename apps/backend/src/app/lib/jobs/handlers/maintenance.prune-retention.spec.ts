@@ -9,8 +9,8 @@ import { handlePruneRetention } from './maintenance.handlers';
 /**
  * `handlePruneRetention` deletes old rows from many tables with whole-table statements chosen by
  * age. background_jobs, data_exports, data_imports and emails are covered by other specs; this
- * file covers the seven that were not: sessions, webhook_events, donor_portal_links,
- * dashboard_stats_snapshots, workflow_runs, notifications and companion_ops.
+ * file covers the eight that were not: sessions, webhook_events, donor_portal_links,
+ * dashboard_stats_snapshots, workflow_runs, notifications, companion_ops and rate_limits.
  *
  * For each table: a row past its window is deleted, a row just inside the window is kept, and a
  * row of ANOTHER tenant that is inside the window is kept. A few tables also have a second
@@ -305,7 +305,32 @@ const companionOpRow =
         .executeTakeFirst());
   };
 
+const rateLimitRow = (ageDays: number) => async (): Promise<Exists> => {
+  const key = `prune-spec:${rand()}`;
+  await db
+    .insertInto('rate_limits')
+    .values({ key, window_start: daysAgo(ageDays), count: 1 })
+    .execute();
+  return async () => !!(await db.selectFrom('rate_limits').select('key').where('key', '=', key).executeTakeFirst());
+};
+
 const CASES: Case[] = [
+  // rate_limits: the longest window is a day, kept for 2 days. The limiter's own sweep removes rows
+  // older than 25 hours, so the row that must stay is half a day old.
+  {
+    table: 'rate_limits',
+    label: 'window began 3 days ago: deleted',
+    tenant: 'A',
+    expectKept: false,
+    insert: rateLimitRow(3),
+  },
+  {
+    table: 'rate_limits',
+    label: 'window began half a day ago: kept',
+    tenant: 'A',
+    expectKept: true,
+    insert: rateLimitRow(0.5),
+  },
   // sessions: expires_at older than 30 days
   {
     table: 'sessions',

@@ -8,10 +8,18 @@ import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
 import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
 import { CRON_JOBS, isCronJobType, jobTimeoutMs } from './cron-registry';
+import type { ClaimedJob } from './job-claim';
 import { claimNextPendingJob } from './job-claim';
+import {
+  JobPostponedError,
+  OUTSIDE_SERVICE_MAX_ATTEMPTS,
+  OutsideServiceError,
+  outsideServiceRetryDelayMs,
+} from './job-errors';
 import { executeJob } from './job-handlers';
 import { pauseNewsletterAfterFailedJob } from './newsletter-send-state';
 import { scheduleNextRun, seedCronJob } from './reschedule';
+import { markGeocodingGivenUp } from '../gis/geocoding';
 import { errorMessageOf } from '../statement-timeout';
 
 // Backoff before polling again once the queue drained empty.
@@ -282,17 +290,28 @@ export class BackgroundJobWorker {
         );
       }
     } catch (err: unknown) {
+      if (err instanceof JobPostponedError) {
+        await this.postponeJob(job, workerId, err);
+        return true;
+      }
+
       const errorMsg = errorMessageOf(err);
-      logger.error({ err, jobId: job.id }, 'Failed to process background job');
-      // Job failures never surface through a request path, so capture them here explicitly
-      // (no-op when SENTRY_DSN is unset).
-      Sentry.captureException(err, {
-        tags: { jobType: String(payload.type ?? 'unknown') },
-        extra: { jobId: job.id, attempts: job.attempts },
-      });
+      const outsideServiceFailed = err instanceof OutsideServiceError;
+      if (outsideServiceFailed) {
+        // Reported once per outage by the code that talks to the service.
+        logger.warn({ jobId: job.id, error: errorMsg }, 'Background job stopped by an outside service');
+      } else {
+        logger.error({ err, jobId: job.id }, 'Failed to process background job');
+        // Job failures never surface through a request path, so capture them here explicitly
+        // (no-op when SENTRY_DSN is unset).
+        Sentry.captureException(err, {
+          tags: { jobType: String(payload.type ?? 'unknown') },
+          extra: { jobId: job.id, attempts: job.attempts },
+        });
+      }
 
       const attempts = Number(job.attempts || 0);
-      const maxAttempts = Number(job.max_attempts || 3);
+      const maxAttempts = outsideServiceFailed ? OUTSIDE_SERVICE_MAX_ATTEMPTS : Number(job.max_attempts || 3);
 
       try {
         // If it was an import job, mark the import as failed and store the error message —
@@ -318,7 +337,8 @@ export class BackgroundJobWorker {
       }
 
       if (attempts < maxAttempts) {
-        // Retry with backoff (exponential backoff for mail, linear for others)
+        // Retry with backoff (exponential backoff for mail, linear for others, hours for an outside
+        // service that is down)
         const isMail =
           payload.type === 'send-transactional-email' ||
           payload.type === 'send-form-notifications' ||
@@ -326,11 +346,12 @@ export class BackgroundJobWorker {
           payload.type === 'send-shift-reminder' ||
           payload.type === 'send-newsletter' ||
           payload.type === 'send-bug-report-email';
-        const delaySeconds = isMail ? Math.pow(2, attempts) * 30 : attempts * 30;
+        const ordinaryDelayMs = (isMail ? Math.pow(2, attempts) * 30 : attempts * 30) * 1000;
+        const delayMs = outsideServiceFailed ? outsideServiceRetryDelayMs(attempts) : ordinaryDelayMs;
         // A timed-out handler's promise cannot be cancelled and may still be writing. Defer the
         // retry past the stale-recovery window instead of the usual seconds-scale backoff: by then
         // the zombie has either finished or died, so the retry can't run concurrently with it.
-        const retryDelayMs = err instanceof JobExecutionTimeoutError ? STALE_JOB_THRESHOLD_MS : delaySeconds * 1000;
+        const retryDelayMs = err instanceof JobExecutionTimeoutError ? STALE_JOB_THRESHOLD_MS : delayMs;
         const runAt = new Date(Date.now() + retryDelayMs);
         logger.info({ jobId: job.id, runAt: runAt.toISOString(), attempt: attempts, maxAttempts }, 'Rescheduling job');
 
@@ -447,6 +468,10 @@ export class BackgroundJobWorker {
           }
         }
 
+        if (deadLettered && payload.type === 'geocode_household') {
+          await this.markGeocodeGivenUp(payload.tenant_id, payload.household_id);
+        }
+
         // Only when this worker gave the job up: if the row now belongs to another worker, that
         // worker is sending the newsletter and pausing it would stop a healthy send.
         if (deadLettered && payload.type === 'send-newsletter') {
@@ -516,6 +541,7 @@ export class BackgroundJobWorker {
           sql<string | null>`payload->>'type'`.as('type'),
           sql<string | null>`payload->>'import_id'`.as('import_id'),
           sql<string | null>`payload->>'tenant_id'`.as('tenant_id'),
+          sql<string | null>`payload->>'household_id'`.as('household_id'),
           'payload',
         ])
         .execute();
@@ -554,6 +580,10 @@ export class BackgroundJobWorker {
         } catch (nlErr) {
           logger.error({ err: nlErr }, 'Failed to pause the newsletter of a dead-lettered send job');
         }
+      }
+
+      for (const row of deadLettered) {
+        if (row.type === 'geocode_household') await this.markGeocodeGivenUp(row.tenant_id, row.household_id);
       }
 
       // Mirror of the in-process dead-letter path in processNextJob: a dead-lettered recurring
@@ -670,6 +700,33 @@ export class BackgroundJobWorker {
       'Settle write skipped: this worker no longer holds the claim on the job row',
     );
     return false;
+  }
+
+  /**
+   * Put a job back to run at the time its handler named. The claim's attempt is given back, because
+   * the handler decided not to do the work rather than failing at it.
+   */
+  private async postponeJob(job: ClaimedJob, workerId: string, reason: JobPostponedError): Promise<void> {
+    logger.info({ jobId: job.id, runAt: reason.runAt.toISOString(), reason: reason.message }, 'Job postponed');
+    await this.settleClaimedJob(job.id, workerId, {
+      status: 'pending',
+      locked_at: null,
+      locked_by: null,
+      error: reason.message,
+      run_at: reason.runAt,
+      attempts: Math.max(Number(job.attempts) - 1, 0),
+      updated_at: new Date(),
+    });
+  }
+
+  /** Shows the user that no lookup will follow: without it the household reads "Locating…" for good. */
+  private async markGeocodeGivenUp(tenantId: unknown, householdId: unknown): Promise<void> {
+    if (!tenantId || !householdId) return;
+    try {
+      await markGeocodingGivenUp(this.db, String(tenantId), String(householdId));
+    } catch (err) {
+      logger.error({ err }, 'Failed to mark a household after its address lookup gave up');
+    }
   }
 
   /**

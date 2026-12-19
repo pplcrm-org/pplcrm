@@ -157,3 +157,11 @@ export function seatStatusShortLabelFor(status: string | null | undefined): stri
       return '';
   }
 }
+
+/**
+ * Whether this address waits because a daily limit on address lookups is used up. The record endpoint
+ * adds the field; a record without it counts as not waiting.
+ */
+export function isWaitingForDailyLimit(record: unknown): boolean {
+  return isRecord(record) && record['geocoding_over_limit'] === true;
+}

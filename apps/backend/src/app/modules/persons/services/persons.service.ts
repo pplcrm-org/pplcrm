@@ -1156,7 +1156,7 @@ export class PersonsService {
             // assigned to the row, so there is no polygon to match and — the part that matters — no
             // paid address lookup. Nothing below calls a geocoding service, and nothing below changes
             // whether or when one is called: coordinates remain a separate concern, metered by the
-            // plan gate and per-workspace daily budget in lib/gis/geocode-queue.ts.
+            // plan gate and per-workspace daily limit in lib/gis/geocode-queue.ts.
             //
             // Written with `upsertHouseholdAreas` (via `writeImportedAreas`) rather than
             // `applyHouseholdMatches`, because that opens its own transaction and Kysely issues a

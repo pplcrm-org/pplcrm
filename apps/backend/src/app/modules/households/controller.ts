@@ -13,6 +13,8 @@ import { sql } from 'kysely';
 import type { QueryParams } from '../../lib/base.repo';
 import { BaseRepository } from '../../lib/base.repo';
 import { fingerprintFull, fingerprintStreet, isBlankAddress, isIncompleteAddress } from '../../lib/address-normalize';
+import { isMockOrTestGeocode } from '../../lib/gis/geocode-address';
+import { isGeocodeLimitReached } from '../../lib/gis/geocode-limits';
 import { enqueueGeocodeJobs } from '../../lib/gis/geocode-queue';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
@@ -229,10 +231,17 @@ export class HouseholdsController extends BaseController<'households', Household
     // "Ward 4" on its own does not say which map drew it.
     const electoral_areas = await this.getRepo().getElectoralAreas(input.tenant_id, input.id);
 
+    // True while this address waits because a daily limit on paid lookups is used up.
+    const geocoding_over_limit =
+      (household as { geocoding_status?: string | null }).geocoding_status === 'pending' &&
+      !isMockOrTestGeocode() &&
+      (await isGeocodeLimitReached(this.getRepo().db, input.tenant_id));
+
     return {
       ...household,
       is_placeholder,
       electoral_areas,
+      geocoding_over_limit,
     } as any;
   }
 
@@ -331,7 +340,7 @@ export class HouseholdsController extends BaseController<'households', Household
         };
         await super.update({ ...input, row: fpRow as unknown as OperationDataType<'households', 'update'> });
 
-        // Queue geocoding (plan-gated + daily-budgeted — see lib/gis/geocode-queue.ts) when the
+        // Queue geocoding (plan-gated + limited per day — see lib/gis/geocode-queue.ts) when the
         // address changed into a geocodable state.
         if (geocoding_status === 'pending') {
           await enqueueGeocodeJobs(this.getRepo().db, input.tenant_id, [input.id]);
@@ -1077,7 +1086,7 @@ export class HouseholdsController extends BaseController<'households', Household
               // Geocoding is still queued for these rows by `addMany`, and deliberately so: the
               // areas answer "which boundaries" but not "where on the map", and coordinates are
               // what the map pins and the turf cutter need. The cost of that lookup is controlled
-              // where it always was — the plan gate and the per-tenant daily budget in
+              // where it always was — the plan gate and the per-tenant daily limit in
               // lib/gis/geocode-queue.ts.
               //
               // A multi-row INSERT ... RETURNING gives its rows back in VALUES order, which is what

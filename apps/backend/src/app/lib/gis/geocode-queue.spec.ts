@@ -24,7 +24,8 @@ async function statuses(tenantId: string): Promise<string[]> {
   return rows.map((r: { geocoding_status: string | null }) => r.geocoding_status ?? 'null');
 }
 
-describe('enqueueGeocodeJobs (plan gate + daily budget)', () => {
+/** What happens when a daily limit is used up is covered in geocode-jobs.spec.ts. */
+describe('enqueueGeocodeJobs (plan gate)', () => {
   let tenantId: string;
   let userId: string;
   let ids: string[];
@@ -125,35 +126,5 @@ describe('enqueueGeocodeJobs (plan gate + daily budget)', () => {
     await enqueueGeocodeJobs(db, tenantId, ids);
 
     expect(await geocodeJobs(tenantId)).toHaveLength(2);
-  });
-
-  it('spreads a large Movement import across days at the daily budget', async () => {
-    vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
-    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
-    ids = await seedHouseholds(5);
-
-    // Pin only Date (timers stay real for the database driver) so "today" cannot roll over, or
-    // cross a month/year boundary, between the enqueue and the day-bucket arithmetic below.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
-
-      // Budget of 2/day over 5 households → 2 today, 2 tomorrow, 1 the day after.
-      await enqueueGeocodeJobs(db, tenantId, ids, 2);
-
-      const dayStart = new Date();
-      dayStart.setHours(0, 0, 0, 0);
-      const DAY_MS = 24 * 60 * 60 * 1000;
-      const byDay = new Map<number, number>();
-      for (const job of await geocodeJobs(tenantId)) {
-        const offset = Math.floor((new Date(job.run_at).getTime() - dayStart.getTime()) / DAY_MS);
-        byDay.set(offset, (byDay.get(offset) ?? 0) + 1);
-      }
-      expect(byDay.get(0)).toBe(2);
-      expect(byDay.get(1)).toBe(2);
-      expect(byDay.get(2)).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
