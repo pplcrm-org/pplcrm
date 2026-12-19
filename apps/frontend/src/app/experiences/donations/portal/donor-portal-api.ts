@@ -21,6 +21,8 @@ export type DonorPortalYardSignStatus = 'new' | 'approved' | 'declined' | 'deliv
 export interface DonorPortalDonation {
   id: string;
   amount_cents: number;
+  /** Part of `amount_cents` that was given back; 0 unless the gift was partly refunded. */
+  refunded_amount_cents: number;
   date: string;
   method: string;
   status: string;

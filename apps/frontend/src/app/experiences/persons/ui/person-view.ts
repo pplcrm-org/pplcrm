@@ -133,7 +133,7 @@ export class PersonView {
     () => !this.sectionsLoading() && (this.donationHistory().length > 0 || this.personPledges().length > 0),
   );
   protected readonly givingTotalCents = computed(() =>
-    this.succeededDonations().reduce((sum, d) => sum + Number(d.amount || 0), 0),
+    this.succeededDonations().reduce((sum, d) => sum + Number(d.kept_amount || 0), 0),
   );
   protected readonly lastGift = computed(() => this.succeededDonations()[0] ?? null);
   protected readonly activePledgeMonthlyCents = computed(() => {
@@ -317,6 +317,9 @@ export class PersonView {
   protected donationReceipt(donation: any): { label: string; type: 'success' | 'warning' | 'error' | 'neutral' } {
     const receiptStatus = String(donation?.receipt_status || '');
     if (receiptStatus === 'receipted') return { label: donation?.receipt_number || 'Receipted', type: 'success' };
+    if (receiptStatus === 'reissue_required' && donation?.status === 'succeeded') {
+      return { label: 'Reissue required', type: 'error' };
+    }
     if (receiptStatus === 'cancelled') return { label: 'Receipt cancelled', type: 'warning' };
     const s = String(donation?.status || '').toLowerCase();
     if (s === 'refunded') return { label: 'Refunded', type: 'error' };

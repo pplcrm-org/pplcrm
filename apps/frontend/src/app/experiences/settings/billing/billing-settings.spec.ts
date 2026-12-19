@@ -292,6 +292,34 @@ describe('BillingSettingsComponent', () => {
     });
   });
 
+  describe('a failing payment', () => {
+    const pageText = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+
+    it('says the plan stays while Stripe retries, and what is on hold', async () => {
+      await render({ details: { status: 'past_due' } });
+      expect(pageText()).toContain('Payment failed');
+      expect(pageText()).toContain(
+        'Your plan and its features stay on, but newsletters and automated emails are on hold',
+      );
+      expect(pageText()).not.toContain('Subscription unpaid');
+    });
+
+    it('says the workspace is on Free once Stripe has given up, and how to restore the plan', async () => {
+      await render({
+        details: { plan: 'free', status: 'unpaid', hasActiveSubscription: false, canModifySubscription: false },
+      });
+      expect(pageText()).toContain('Subscription unpaid');
+      expect(pageText()).toContain('so this workspace is on the Free plan');
+      expect(pageText()).toContain('open Invoices & payment method and pay the latest invoice');
+    });
+
+    it('says neither for a subscription in good standing', async () => {
+      await render();
+      expect(pageText()).not.toContain('Payment failed');
+      expect(pageText()).not.toContain('Subscription unpaid');
+    });
+  });
+
   describe('openPortal', () => {
     it('never nags a free tenant — the portal is also the "update my card" path', async () => {
       await render({

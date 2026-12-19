@@ -92,6 +92,21 @@ export class DonationViewComponent {
     () => this.receipts().find((r) => r.kind === 'acknowledgement' && r.status === 'issued') ?? null,
   );
 
+  /** An acknowledgement cancelled by a partial refund, waiting for staff to issue its replacement. */
+  protected readonly acknowledgementToReissue = computed(
+    () => this.receipts().find((r) => r.kind === 'acknowledgement' && r.reissue_required) ?? null,
+  );
+
+  /** Part of the gift was given back. What remains still counts, so its receipt must be reissued. */
+  protected readonly partlyRefunded = computed(() => {
+    const d = this.donation();
+    return d != null && d.status !== 'refunded' && d.refunded_amount > 0;
+  });
+
+  protected readonly needsReissue = computed(
+    () => this.donation()?.status === 'succeeded' && this.donation()?.receipt_status === 'reissue_required',
+  );
+
   /**
    * Official tax receipts only (per_gift and cumulative), issued and cancelled alike — the same
    * predicate the backend guard uses. A year-end giving statement covers this gift too, but it
@@ -143,7 +158,7 @@ export class DonationViewComponent {
     const confirmed = await this.dialogs.confirm({
       title: 'Issue an official receipt?',
       message:
-        `A numbered receipt for ${this.formatCurrency(d.amount)} will be issued to ` +
+        `A numbered receipt for ${this.formatCurrency(d.kept_amount)} will be issued to ` +
         `${this.donorName() || 'this donor'}, saved as a PDF, and emailed to them if they have an ` +
         `email on file. Issued receipts cannot be edited — only cancelled and replaced.`,
       confirmText: 'Issue receipt',

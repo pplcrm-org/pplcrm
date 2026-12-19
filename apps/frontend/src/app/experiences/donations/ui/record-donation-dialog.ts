@@ -5,6 +5,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
+  CONFIRM_DONATION_ABOVE_CENTS,
   DONATION_METHODS,
   DONATION_METHOD_LABELS,
   STRIPE_CONNECT_COUNTRIES,
@@ -12,6 +13,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DonationsService } from '../../../services/api/donations-service';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { PersonsService } from '../../persons/services/persons-service';
 
@@ -72,6 +74,7 @@ export class RecordDonationDialog {
   private readonly alertSvc = inject(AlertService);
   private readonly context = inject(CampaignContextService);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly dialogs = inject(ConfirmDialogService);
 
   /**
    * Campaigns §15 — a manually recorded gift joins the fund the recorder is working in, the same
@@ -289,13 +292,18 @@ export class RecordDonationDialog {
     // Refused here as well as on the server so the recorder is told before the round-trip.
     if (this.giftDateError()) return;
 
+    const amountCents = Math.round(amt * 100);
     this.submitting.set(true);
+    if (amountCents > CONFIRM_DONATION_ABOVE_CENTS && !(await this.confirmLargeGift(amountCents, donor))) {
+      this.submitting.set(false);
+      return;
+    }
     const end = this._loading.begin();
     const campaignId = this.context.activeCampaignId();
     try {
       await this.donationsSvc.recordDonation({
         personId: donor.id,
-        amountCents: Math.round(amt * 100),
+        amountCents,
         method: this.method(),
         // Omitted when no context has loaded — the backend then files the gift under the office.
         ...(campaignId ? { campaign_id: campaignId } : {}),
@@ -319,6 +327,17 @@ export class RecordDonationDialog {
       this.submitting.set(false);
       end();
     }
+  }
+
+  /** There is no upper limit on a gift staff type in, so a large one is read back first. */
+  private confirmLargeGift(amountCents: number, donor: DonorSearchResult): Promise<boolean> {
+    const amount = this.money.format(amountCents);
+    return this.dialogs.confirm({
+      title: `Record a gift of ${amount}?`,
+      message: `This gift from ${this.donorName(donor)} is above ${this.money.format(CONFIRM_DONATION_ABOVE_CENTS)}. Check that ${amount} is the right amount.`,
+      confirmText: `Record ${amount}`,
+      cancelText: 'Go back',
+    });
   }
 
   /** Applies a country choice from the picker. Choosing counts as touching the address block. */

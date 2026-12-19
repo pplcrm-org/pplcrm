@@ -325,6 +325,19 @@ describe('Usage Limits System', () => {
       expect(bracketUpEmailsCount).toBe(1);
     });
 
+    it('does not raise the bracket while the last payment is failing', async () => {
+      await db
+        .updateTable('tenants')
+        .set({ subscription_plan: 'grassroots', subscription_status: 'past_due', subscription_quantity: 1 })
+        .where('id', '=', tenantId)
+        .execute();
+      await insertEmailablePersons(db, tenantId, userId, householdId, 1_001);
+
+      await checkTenantUsage(tenantId, db);
+
+      expect(vi.mocked(syncSubscriptionQuantity)).not.toHaveBeenCalled();
+    });
+
     it('sends an "outgrown this tier" alert and clamps the sync quantity when the list exceeds the tier max', async () => {
       await db
         .updateTable('tenants')

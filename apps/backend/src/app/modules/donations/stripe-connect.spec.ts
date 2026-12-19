@@ -16,6 +16,9 @@ const stripeMocks = vi.hoisted(() => ({
   accountsRetrieve: vi.fn(),
   createLoginLink: vi.fn(),
   accountLinksCreate: vi.fn(),
+  sessionsList: vi.fn(),
+  sessionsExpire: vi.fn(),
+  subscriptionsList: vi.fn(),
 }));
 vi.mock('stripe', () => ({
   default: class MockStripe {
@@ -27,9 +30,12 @@ vi.mock('stripe', () => ({
     accountLinks = {
       create: stripeMocks.accountLinksCreate,
     };
+    checkout = { sessions: { list: stripeMocks.sessionsList, expire: stripeMocks.sessionsExpire } };
+    subscriptions = { list: stripeMocks.subscriptionsList };
   },
 }));
 
+import { stripeDisconnectBlockedMessage } from '@common';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import {
@@ -69,6 +75,9 @@ async function seedTenant(): Promise<{ tenantId: string; userId: string }> {
 }
 
 async function cleanTenant(tenantId: string): Promise<void> {
+  for (const table of ['donation_pledges', 'persons', 'households', 'campaigns']) {
+    await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+  }
   await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -94,6 +103,9 @@ describe('stripe-connect (Connect account management)', () => {
     stripeMocks.accountsRetrieve.mockReset();
     stripeMocks.createLoginLink.mockReset();
     stripeMocks.accountLinksCreate.mockReset();
+    stripeMocks.sessionsList.mockReset().mockResolvedValue({ data: [] });
+    stripeMocks.sessionsExpire.mockReset().mockResolvedValue({});
+    stripeMocks.subscriptionsList.mockReset().mockResolvedValue({ data: [] });
     ({ tenantId, userId } = await seedTenant());
   });
 
@@ -214,5 +226,112 @@ describe('stripe-connect (Connect account management)', () => {
     await disconnect(tenantId);
     expect(await readSetting(tenantId, STRIPE_ACCOUNT_ID_KEY)).toBeUndefined();
     expect(await readSetting(tenantId, STRIPE_ACCOUNT_STATUS_KEY)).toBeUndefined();
+  });
+
+  describe('disconnect while donors give monthly', () => {
+    const ACCOUNT_ID = 'acct_monthly_1';
+    let audit: Record<string, string>;
+
+    beforeEach(async () => {
+      audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+      stripeMocks.accountsCreate.mockResolvedValue({ id: ACCOUNT_ID });
+      stripeMocks.accountLinksCreate.mockResolvedValue({ url: 'https://x' });
+      await startOnboarding(tenantId, userId, 'US');
+    });
+
+    async function addPledges(rows: Array<[status: string, subscriptionId: string | null]>): Promise<void> {
+      const campaign = await db
+        .insertInto('campaigns')
+        .values({ ...audit, admin_id: userId, name: 'Monthly gifts' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const household = await db.insertInto('households').values(audit).returning('id').executeTakeFirstOrThrow();
+      const person = await db
+        .insertInto('persons')
+        .values({ ...audit, household_id: household.id, first_name: 'Dana' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      for (const [status, stripe_subscription_id] of rows) {
+        await db
+          .insertInto('donation_pledges')
+          .values({
+            ...audit,
+            campaign_id: campaign.id,
+            person_id: person.id,
+            stripe_subscription_id,
+            monthly_amount: 2500,
+            status,
+          })
+          .execute();
+      }
+    }
+
+    const isConnected = async (): Promise<boolean> => (await readSetting(tenantId, STRIPE_ACCOUNT_ID_KEY)) != null;
+
+    it('is refused, with the number of gifts, for every status Stripe can still charge', async () => {
+      await addPledges([
+        ['active', `sub_a_${tenantId}`],
+        ['past_due', `sub_b_${tenantId}`],
+        ['unpaid', `sub_c_${tenantId}`],
+        ['cancelled', `sub_d_${tenantId}`],
+        ['active', `sub_mock_${tenantId}`],
+        ['active', null],
+      ]);
+      stripeMocks.accountsRetrieve.mockResolvedValue({ id: ACCOUNT_ID });
+
+      expect((await getConnectStatus(tenantId, userId)).chargeableMonthlyGifts).toBe(3);
+      await expect(disconnect(tenantId)).rejects.toThrow(stripeDisconnectBlockedMessage(3));
+      expect(await isConnected()).toBe(true);
+      expect(stripeMocks.sessionsList).not.toHaveBeenCalled();
+    });
+
+    it('is allowed once every monthly gift is cancelled', async () => {
+      await addPledges([['cancelled', `sub_d_${tenantId}`]]);
+      await disconnect(tenantId);
+      expect(await isConnected()).toBe(false);
+    });
+
+    it('closes open monthly checkout pages first and leaves one-time ones', async () => {
+      stripeMocks.sessionsList.mockResolvedValue({
+        data: [
+          { id: 'cs_monthly', mode: 'subscription' },
+          { id: 'cs_once', mode: 'payment' },
+        ],
+      });
+      await disconnect(tenantId);
+      expect(stripeMocks.sessionsExpire.mock.calls).toEqual([['cs_monthly', {}, { stripeAccount: ACCOUNT_ID }]]);
+      expect(await isConnected()).toBe(false);
+    });
+
+    it('is refused when Stripe has a gift that has not reached us yet', async () => {
+      stripeMocks.subscriptionsList.mockResolvedValue({
+        data: [{ id: 'sub_new', status: 'active', metadata: { tenantId } }],
+      });
+      await expect(disconnect(tenantId)).rejects.toThrow(/Stripe has a monthly gift that is not in pplCRM yet/);
+      expect(await isConnected()).toBe(true);
+    });
+
+    it('ignores ended subscriptions and those the organization sells elsewhere', async () => {
+      stripeMocks.subscriptionsList.mockResolvedValue({
+        data: [
+          { id: 'sub_ended', status: 'canceled', metadata: { tenantId } },
+          { id: 'sub_other', status: 'active', metadata: {} },
+        ],
+      });
+      await disconnect(tenantId);
+      expect(await isConnected()).toBe(false);
+    });
+
+    it('is refused when Stripe does not answer, but not when the account no longer exists for us', async () => {
+      stripeMocks.subscriptionsList.mockRejectedValue(new Error('timeout'));
+      await expect(disconnect(tenantId)).rejects.toThrow(/Stripe did not answer/);
+      expect(await isConnected()).toBe(true);
+
+      stripeMocks.subscriptionsList.mockRejectedValue(
+        Object.assign(new Error('no access'), { type: 'StripePermissionError' }),
+      );
+      await disconnect(tenantId);
+      expect(await isConnected()).toBe(false);
+    });
   });
 });

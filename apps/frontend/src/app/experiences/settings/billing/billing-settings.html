@@ -42,7 +42,11 @@
     <div class="min-w-0 space-y-1.5">
       <div class="flex flex-wrap items-center gap-2.5">
         <span class="pc-eyebrow">Current plan</span>
-        @if (details()?.hasActiveSubscription) {
+        @if (paymentRetrying()) {
+        <pc-status-badge type="warning">Payment failed</pc-status-badge>
+        } @else if (paymentGivenUp()) {
+        <pc-status-badge type="error">Subscription unpaid</pc-status-badge>
+        } @else if (details()?.hasActiveSubscription) {
         <pc-status-badge type="success"> <pc-icon name="check-circle" /> Active </pc-status-badge>
         } @else if (details()?.endsAt) {
         <pc-status-badge type="error">Inactive</pc-status-badge>
@@ -54,7 +58,25 @@
 
       <h3 class="text-2xl font-extrabold tracking-tight text-base-content">{{ planLabel(details()?.plan) }}</h3>
 
-      @if (details()?.hasActiveSubscription && details()?.endsAt) { @if (details()?.cancelAtPeriodEnd) {
+      @if (paymentRetrying()) {
+      <p class="max-w-2xl text-xs font-medium text-warning">
+        Your last payment did not go through. Stripe will try again. Your plan and its features stay on, but newsletters
+        and automated emails are on hold until the payment goes through. Update your card under Invoices &amp; payment
+        method.
+      </p>
+      } @else if (paymentGivenUp()) {
+      <p class="max-w-2xl text-xs font-medium text-error">
+        Stripe could not collect your subscription payment and has stopped trying, so this workspace is on the Free
+        plan. To restore your paid plan, open Invoices &amp; payment method and pay the latest invoice. You can also
+        choose a plan below.
+      </p>
+      } @if (paymentRetrying() || paymentGivenUp()) { @if (paymentRetrying() && details()?.cancelAtPeriodEnd &&
+      details()?.endsAt) {
+      <p class="text-xs font-medium text-warning">
+        Set to cancel: this workspace moves to the Free plan on
+        <strong>{{ details()?.endsAt | date:'mediumDate' }}</strong>.
+      </p>
+      } } @else if (details()?.hasActiveSubscription && details()?.endsAt) { @if (details()?.cancelAtPeriodEnd) {
       <p class="text-xs font-medium text-warning">
         Set to cancel: your plan stays active until <strong>{{ details()?.endsAt | date:'mediumDate' }}</strong>, then
         this workspace moves to the Free plan.

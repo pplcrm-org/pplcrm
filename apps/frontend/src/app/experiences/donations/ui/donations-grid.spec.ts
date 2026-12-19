@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { By } from '@angular/platform-browser';
-import { DONATION_FILTER_FIELDS, gridFilterFieldNames } from '@common';
+import { DONATION_FILTER_FIELDS, DONATION_RECEIPT_STATES, gridFilterFieldNames } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
@@ -222,7 +222,7 @@ describe('DonationsGridComponent', () => {
     expect(grid.addFilterOperators().map((op) => op.label)).toEqual(['is', 'is not']);
     const render = findCol('receipt_status').cellRenderer;
     const choices = grid.addFilterChoices() ?? [];
-    expect(choices).toHaveLength(4);
+    expect(choices).toHaveLength(DONATION_RECEIPT_STATES.length);
     for (const { value, label } of choices) {
       expect(String(render?.({ data: {}, value, colDef: findCol('receipt_status') }))).toContain(label);
     }
@@ -234,6 +234,16 @@ describe('DonationsGridComponent', () => {
       receipt_status: { op: 'equals', value: 'none' },
     });
     expect(grid['filterChips']().map((chip) => chip.label)).toEqual(['Receipt: is Not sent']);
+  });
+
+  it('shows the amount kept, and how much of the gift was refunded', () => {
+    const col = findCol('amount');
+    const partly = String(col.cellRenderer?.({ data: { refunded_amount: 1000 }, value: 4000, colDef: col }));
+    expect(partly).toContain('CA$40.00');
+    expect(partly).toContain('CA$10.00 refunded');
+
+    const whole = String(col.cellRenderer?.({ data: { refunded_amount: 0 }, value: 5000, colDef: col }));
+    expect(whole).toBe('CA$50.00');
   });
 
   it('marks pledge installments with a Monthly badge in the method cell', () => {

@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { RecordDonationDialog } from './record-donation-dialog';
 import { DonationsService } from '../../../services/api/donations-service';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 
 describe('RecordDonationDialog', () => {
@@ -12,6 +13,7 @@ describe('RecordDonationDialog', () => {
   let mockDonationsSvc: any;
   let mockPersonsSvc: any;
   let mockAlertSvc: any;
+  let mockDialogs: any;
 
   const donor = { id: 'p1', first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' };
 
@@ -39,12 +41,15 @@ describe('RecordDonationDialog', () => {
       showSuccess: vi.fn(),
     };
 
+    mockDialogs = { confirm: vi.fn().mockResolvedValue(true) };
+
     await TestBed.configureTestingModule({
       imports: [RecordDonationDialog],
       providers: [
         { provide: DonationsService, useValue: mockDonationsSvc },
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: AlertService, useValue: mockAlertSvc },
+        { provide: ConfirmDialogService, useValue: mockDialogs },
       ],
     }).compileComponents();
 
@@ -106,6 +111,41 @@ describe('RecordDonationDialog', () => {
     // No receipt claim in the toast: whether a receipt is issued depends on workspace settings.
     // The amount is formatted in the workspace currency — here the CAD default, so "CA$".
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Saved. CA$50.00 from Jane Doe recorded');
+  });
+
+  describe('a large gift', () => {
+    const submitAmount = async (dollars: number): Promise<void> => {
+      component['selectDonor'](donor);
+      component['amount'].set(dollars);
+      fillAddress();
+      await component['submit']();
+    };
+
+    it('is read back before it is recorded', async () => {
+      await submitAmount(10_000.01);
+
+      expect(mockDialogs.confirm).toHaveBeenCalledWith({
+        title: 'Record a gift of CA$10,000.01?',
+        message: 'This gift from Jane Doe is above CA$10,000.00. Check that CA$10,000.01 is the right amount.',
+        confirmText: 'Record CA$10,000.01',
+        cancelText: 'Go back',
+      });
+      expect(mockDonationsSvc.recordDonation).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 1_000_001 }));
+    });
+
+    it('is not recorded when staff go back, and can be submitted again', async () => {
+      mockDialogs.confirm.mockResolvedValue(false);
+      await submitAmount(100_000);
+      expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();
+      expect(component['submitting']()).toBe(false);
+      expect(component['amount']()).toBe(100_000);
+    });
+
+    it('of exactly 10,000.00 is recorded without a question', async () => {
+      await submitAmount(10_000);
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(mockDonationsSvc.recordDonation).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('turns a household country name into its ISO code when prefilling from the donor', () => {

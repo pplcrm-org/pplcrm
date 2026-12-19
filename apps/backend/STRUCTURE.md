@@ -31,6 +31,7 @@ apps/
           2026-12-19-g-workspace-scoped-foreign-keys.ts
           2026-12-19-h-volunteer-link-limits.ts
           2026-12-19-i-drop-covered-indexes.ts
+          2026-12-19-j-donation-partial-refunds.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -311,6 +312,7 @@ apps/
             routes/
               donor-portal-public.route.ts
             controller.ts
+            pledge-change-mail.ts
             portal-url.ts
             trpc.router.ts
           duplicates/

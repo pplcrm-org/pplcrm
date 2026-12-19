@@ -12,9 +12,11 @@ import { torontoDateRange, torontoYearRange } from '../donation-time';
  * What document covers a gift, derived from donation_receipt_items ⋈ donation_receipts. Year-end
  * summaries never count — they are not per-gift documents.
  *
- * The four states, in the order they win when several documents cover one gift:
+ * The five states, in the order they win when several documents cover one gift:
  *
  * - `receipted` — a live official TAX receipt. The strongest thing a gift can have.
+ * - `reissue_required` — part of the gift was refunded, or a gift on a shared receipt was reversed. The
+ *   document was cancelled and staff must issue one for the amount that remains.
  * - `cancelled` — only cancelled tax receipts cover it, so it needs attention or a reissue.
  * - `acknowledged` — the plain acknowledgement every gift gets, and no tax receipt.
  * - `none` — nothing at all. After acknowledgements this should be rare: it means the gift was
@@ -28,18 +30,18 @@ export interface DonationReceiptState {
 
 /**
  * The state one document gives the gift it covers, or NULL when it gives none: a year-end summary,
- * or a cancelled acknowledgement (the gift was reversed, and the tax-receipt states already carry
- * "needs attention" for anything that did). The Receipt column and its filter both read this.
+ * or a cancelled acknowledgement that needs no replacement (the whole gift was reversed). The Receipt column and its filter both read this.
  */
 const RECEIPT_DOCUMENT_STATE = sql<DonationReceiptStatus | null>`CASE
   WHEN dr.kind = 'statement' THEN NULL
+  WHEN dr.status = 'cancelled' AND dr.reissue_required THEN 'reissue_required'
   WHEN dr.kind = 'acknowledgement' THEN CASE WHEN dr.status = 'issued' THEN 'acknowledged' END
   WHEN dr.status = 'issued' THEN 'receipted'
   ELSE 'cancelled'
 END`;
 
 /** Sorts the documents of one gift strongest first. */
-const RECEIPT_STATE_RANK = sql`array_position(ARRAY['receipted', 'cancelled', 'acknowledged'], ${RECEIPT_DOCUMENT_STATE})`;
+const RECEIPT_STATE_RANK = sql`array_position(ARRAY['receipted', 'reissue_required', 'cancelled', 'acknowledged'], ${RECEIPT_DOCUMENT_STATE})`;
 
 /** Donor identity as the ledger shows it: the live person record when the gift is still linked,
  * else the snapshot recorded on the donation row. Plain SQL strings because the advanced-filter
@@ -56,8 +58,8 @@ const DONATION_FILTER_COLUMNS: Record<string, { col: string; isCast?: boolean }>
   person_email: { col: DONOR_EMAIL_SQL, isCast: true },
   method: { col: 'donations.method' },
   created_at: { col: 'donations.created_at::text', isCast: true },
-  // Two decimals, as the page shows it: "50.00".
-  amount: { col: "to_char(donations.amount / 100.0, 'FM999999990.00')", isCast: true },
+  // The amount kept, in two decimals, as the page shows it: "50.00".
+  amount: { col: "to_char(donations.kept_amount / 100.0, 'FM999999990.00')", isCast: true },
 };
 
 /** "50", "$50" and "1,250.5" typed for the Amount column, written the way the column is: "50.00". */
@@ -68,7 +70,7 @@ function wholeAmountFilter(filter: GridColumnFilter): GridColumnFilter {
 }
 
 /** Plain donations columns the client may sort by; joined/derived columns are mapped explicitly. */
-const DONATION_SORTABLE_COLUMNS = ['amount', 'method', 'created_at', 'country', 'state'];
+const DONATION_SORTABLE_COLUMNS = ['method', 'created_at', 'country', 'state'];
 
 /** Bounded window for a getAll with no explicit page — the grid's "capture every matching id"
  * call (record prev/next navigation) sends no startRow/endRow. Past this many gifts the detail
@@ -151,8 +153,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   }
 
   /**
-   * Get the cumulative sum of successful donations for a person in a given year.
-   * Amounts are represented in cents.
+   * Get the cumulative sum of successful donations for a person in a given year, less any part
+   * refunded. Amounts are represented in cents.
    *
    * The year is the calendar year in Toronto (see donation-time.ts), the same zone the receipt
    * prints the gift date in — not the server's zone, which is UTC in production.
@@ -161,7 +163,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     const { start, endExclusive } = torontoYearRange(year);
 
     const result = await this.getSelect()
-      .select(({ fn }) => [fn.sum<string | number>('amount').as('total')])
+      .select(({ fn }) => [fn.sum<string | number>('kept_amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
@@ -189,7 +191,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   ): Promise<number> {
     const { start, endExclusive } = torontoDateRange(firstDay, lastDay);
     let query = this.getSelect()
-      .select(({ fn }) => [fn.sum<string | number>('amount').as('total')])
+      .select(({ fn }) => [fn.sum<string | number>('kept_amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
@@ -297,7 +299,9 @@ export class DonationsRepo extends BaseRepository<'donations'> {
         'donations.tenant_id',
         'donations.person_id',
         'donations.pledge_id',
-        'donations.amount',
+        // The amount kept, so the rows add up to the totals above them.
+        'donations.kept_amount as amount',
+        'donations.refunded_amount',
         'donations.status',
         'donations.method',
         'donations.state',
@@ -316,6 +320,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
               return acc.orderBy(sql.raw(DONOR_NAME_SQL), direction);
             case 'person_email':
               return acc.orderBy(sql.raw(DONOR_EMAIL_SQL), direction);
+            case 'amount':
+              return acc.orderBy('donations.kept_amount', direction);
             default:
               return DONATION_SORTABLE_COLUMNS.includes(sort.colId)
                 ? acc.orderBy(`donations.${sort.colId}`, direction)
@@ -363,13 +369,13 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
     const totalsQuery = this.getSelect()
       .select([
-        sql<string>`COALESCE(SUM(donations.amount), 0)`.as('total_cents'),
+        sql<string>`COALESCE(SUM(donations.kept_amount), 0)`.as('total_cents'),
         sql<string>`COUNT(*)`.as('total_count'),
-        sql<string>`COALESCE(SUM(donations.amount) FILTER (WHERE donations.created_at >= ${monthStart}), 0)`.as(
+        sql<string>`COALESCE(SUM(donations.kept_amount) FILTER (WHERE donations.created_at >= ${monthStart}), 0)`.as(
           'this_month_cents',
         ),
         sql<string>`COUNT(*) FILTER (WHERE donations.created_at >= ${monthStart})`.as('this_month_count'),
-        sql<string>`COALESCE(SUM(donations.amount) FILTER (WHERE donations.created_at >= ${prevMonthStart} AND donations.created_at < ${monthStart}), 0)`.as(
+        sql<string>`COALESCE(SUM(donations.kept_amount) FILTER (WHERE donations.created_at >= ${prevMonthStart} AND donations.created_at < ${monthStart}), 0)`.as(
           'last_month_cents',
         ),
       ])

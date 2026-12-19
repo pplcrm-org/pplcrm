@@ -15,14 +15,24 @@ export const DONATION_METHOD_LABELS: Record<(typeof DONATION_METHODS)[number], s
 };
 
 /** What document covers a gift, strongest first. The labels are the ones the Donations page shows. */
-export const DONATION_RECEIPT_STATES = ['receipted', 'cancelled', 'acknowledged', 'none'] as const;
+export const DONATION_RECEIPT_STATES = ['receipted', 'reissue_required', 'cancelled', 'acknowledged', 'none'] as const;
 export type DonationReceiptStatus = (typeof DONATION_RECEIPT_STATES)[number];
 export const DONATION_RECEIPT_STATE_LABELS: Record<DonationReceiptStatus, string> = {
   receipted: 'Tax receipt',
+  reissue_required: 'Reissue required',
   cancelled: 'Receipt cancelled',
   acknowledged: 'Acknowledged',
   none: 'Not sent',
 };
+
+/** Why Stripe cannot be disconnected. Shown in Settings before the click, and by the server after it. */
+export function stripeDisconnectBlockedMessage(monthlyGifts: number): string {
+  const gifts = monthlyGifts === 1 ? '1 monthly gift' : `${monthlyGifts} monthly gifts`;
+  return `${gifts} can still be charged through this Stripe account. Cancel ${monthlyGifts === 1 ? 'it' : 'them'} under Donations → Monthly pledges, then disconnect Stripe.`;
+}
+
+/** Staff are asked to confirm a typed gift above this amount, in cents of the gift's own currency. */
+export const CONFIRM_DONATION_ABOVE_CENTS = 1_000_000;
 
 export const donationMethodSchema = z.enum(DONATION_METHODS);
 export type DonationMethod = z.infer<typeof donationMethodSchema>;

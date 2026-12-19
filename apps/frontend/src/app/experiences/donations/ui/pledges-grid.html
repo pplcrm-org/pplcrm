@@ -80,7 +80,7 @@
         countryLabel(pledge.country) }} } @else { — }
       </td>
       <td class="text-right">
-        @if (pledge.status === 'active' || pledge.status === 'past_due') {
+        @if (pledge.status !== 'cancelled') {
         <button
           type="button"
           class="btn btn-xs btn-ghost text-error hover:bg-error/10"

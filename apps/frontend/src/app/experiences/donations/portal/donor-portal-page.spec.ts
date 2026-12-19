@@ -26,10 +26,19 @@ const SUMMARY: DonorPortalSummary = {
   org_name: 'Riverdale Campaign',
   first_name: 'Dana',
   donations: [
-    { id: 'd1', amount_cents: 5000, date: '2026-05-01', method: 'card', status: 'succeeded', refunded_at: null },
+    {
+      id: 'd1',
+      amount_cents: 5000,
+      refunded_amount_cents: 0,
+      date: '2026-05-01',
+      method: 'card',
+      status: 'succeeded',
+      refunded_at: null,
+    },
     {
       id: 'd2',
       amount_cents: 2500,
+      refunded_amount_cents: 0,
       date: '2026-04-01',
       method: 'check',
       status: 'refunded',
@@ -163,6 +172,15 @@ describe('DonorPortalPage', () => {
     expect(text).toContain('Used on your donation receipts.'); // address helper line
     expect(text).toContain('Email preferences');
     expect(text).toContain('Get involved');
+  });
+
+  it('shows the amount kept of a partly refunded gift', async () => {
+    const [gift] = SUMMARY.donations;
+    apiMock.getSummary.mockResolvedValue({ ...SUMMARY, donations: [{ ...gift, refunded_amount_cents: 1250 }] });
+    await render();
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('$37.50');
+    expect(text).toContain('$12.50 of $50.00 refunded');
   });
 
   it('never cancels a pledge without the confirm; cancels after it', async () => {

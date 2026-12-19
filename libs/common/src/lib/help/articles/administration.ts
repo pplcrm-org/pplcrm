@@ -227,7 +227,16 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal. If payment fails, newsletter sending goes on hold. Update your payment method in [Billing](/workspace/billing).',
+        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal.',
+      },
+      { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
+      {
+        kind: 'p',
+        text: 'Stripe tries the payment again over the following days. During that time [Billing](/workspace/billing) shows **Payment failed**. Your plan and its features stay on, but newsletters and automated emails are on hold. Update your card under **Invoices & payment method**.',
+      },
+      {
+        kind: 'p',
+        text: 'If Stripe stops trying, Billing shows **Subscription unpaid** and your workspace moves to the Free plan, with the same effects as canceling a paid plan, described below. We email the workspace owner. To restore your paid plan, open **Invoices & payment method** and pay the latest invoice. You can also choose a plan again, or choose Free.',
       },
       { kind: 'h2', id: 'cancel-downgrade', text: 'Canceling a paid plan (moving to Free)' },
       {

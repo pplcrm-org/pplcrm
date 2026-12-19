@@ -540,7 +540,12 @@ export type {
   RecordDonationType,
   StripeConnectCountry,
 } from './lib/schemas/donations.schema';
-export { STRIPE_CONNECT_COUNTRIES, countryDisplayName } from './lib/schemas/donations.schema';
+export {
+  CONFIRM_DONATION_ABOVE_CENTS,
+  STRIPE_CONNECT_COUNTRIES,
+  countryDisplayName,
+  stripeDisconnectBlockedMessage,
+} from './lib/schemas/donations.schema';
 export type {
   ReceiptKind,
   ReceiptStatus,

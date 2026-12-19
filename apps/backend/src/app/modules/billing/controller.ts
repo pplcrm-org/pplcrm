@@ -14,7 +14,7 @@ import {
   type PurchasablePlanKey,
 } from '@common';
 import { env } from '../../../env';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ForbiddenError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
@@ -66,6 +66,22 @@ const MODIFIABLE_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due'] as c
 function isModifiableSubscriptionStatus(status: string | null | undefined): boolean {
   return (MODIFIABLE_SUBSCRIPTION_STATUSES as readonly string[]).includes(status ?? '');
 }
+
+/** Stripe has stopped retrying the payment. The subscription still exists and can be paid to revive it. */
+const UNPAID_STATUS = 'unpaid';
+
+/**
+ * What an unpaid subscription gives the workspace: the Free plan, as after a cancellation. The caller
+ * keeps `stripe_subscription_id`, so when the invoice is paid Stripe's `active` update restores the
+ * plan from the price.
+ */
+const UNPAID_PLAN_COLUMNS = {
+  subscription_plan: 'free',
+  subscription_status: UNPAID_STATUS,
+  subscription_ends_at: null,
+  subscription_quantity: 1,
+  subscription_interval: 'month',
+} as const;
 
 /**
  * The Stripe API version stripe-node v22 targets (2025 "basil" and later) removed
@@ -673,6 +689,14 @@ export class BillingController {
     });
     const live = subscriptions.data.find((s) => ['active', 'trialing', 'past_due'].includes(s.status));
 
+    const unpaid = subscriptions.data.find((s) => s.id === tenant.stripe_subscription_id && s.status === UNPAID_STATUS);
+    if (!live && unpaid) {
+      await tenantsRepo.update({ tenant_id: tenant.id, id: tenant.id, row: UNPAID_PLAN_COLUMNS });
+      logger.info(`[syncSubscriptionFromStripe] Subscription is unpaid — tenant ${tenant.id} set to free`);
+      await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+      return { synced: true, plan: 'free' };
+    }
+
     if (!live) {
       // Nothing billable on the customer. Only mirror a cancellation if we previously stored a
       // subscription — a tenant that never subscribed stays untouched.
@@ -829,6 +853,14 @@ export class BillingController {
           if (
             existing?.stripe_subscription_id &&
             existing.stripe_subscription_id !== subscriptionId &&
+            existing.subscription_status === UNPAID_STATUS
+          ) {
+            // Choosing a plan again is how an owner leaves an unpaid subscription. The old one would
+            // otherwise keep writing invoices.
+            await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
+          } else if (
+            existing?.stripe_subscription_id &&
+            existing.stripe_subscription_id !== subscriptionId &&
             isModifiableSubscriptionStatus(existing.subscription_status)
           ) {
             logger.error(
@@ -899,6 +931,22 @@ export class BillingController {
           const item = subscription.items.data[0];
           const priceMatch = planForPriceId(item?.price.id);
           const previousPlan: string = dbTenant.subscription_plan ?? 'free';
+
+          if (subscription.status === UNPAID_STATUS) {
+            await tenantsRepo.update({
+              tenant_id: dbTenant.id,
+              id: dbTenant.id,
+              row: { stripe_subscription_id: subscriptionId, ...UNPAID_PLAN_COLUMNS },
+            });
+            logger.info(`Subscription unpaid for Tenant ID: ${dbTenant.id} — moved to the Free plan`);
+            try {
+              await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', previousPlan !== 'free');
+            } catch (mailErr) {
+              logger.error({ err: mailErr }, 'Failed to send the unpaid subscription email');
+            }
+            break;
+          }
+
           const planName: string = priceMatch?.plan ?? previousPlan;
           const interval: BillingInterval = priceMatch?.interval ?? dbTenant.subscription_interval;
           if (item && !priceMatch) {
@@ -1008,6 +1056,15 @@ export class BillingController {
             );
             break;
           }
+          // The owner chose Free while the subscription was unpaid, and selectFreePlan cancelled it.
+          // This is the echo; applying it would undo the choice.
+          if (
+            !dbTenant.stripe_subscription_id &&
+            dbTenant.subscription_plan === 'free' &&
+            dbTenant.subscription_status === 'active'
+          ) {
+            break;
+          }
           await tenantsRepo.update({
             tenant_id: dbTenant.id,
             id: dbTenant.id,
@@ -1024,7 +1081,9 @@ export class BillingController {
           });
           logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
           try {
-            await this.handleSubscriptionChange(dbTenant.id, 'free', 1);
+            // An unpaid workspace was already told when it moved to Free.
+            const notify = dbTenant.subscription_status !== UNPAID_STATUS;
+            await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', notify);
           } catch (mailErr) {
             logger.error(
               { err: mailErr },
@@ -1220,10 +1279,27 @@ export class BillingController {
       return { success: true, plan: 'free' };
     }
 
+    // An unpaid subscription still exists in Stripe. Stop it, or it keeps writing invoices and a later
+    // payment would put the workspace back on the paid plan.
+    if (tenant.subscription_status === UNPAID_STATUS && tenant.stripe_subscription_id && !isMockMode) {
+      try {
+        await getStripe().subscriptions.cancel(tenant.stripe_subscription_id);
+      } catch (err) {
+        if (!isAlreadyCancelledInStripe(err)) {
+          throw new PreconditionFailedError(
+            'Stripe did not cancel your unpaid subscription, so your plan was not changed. Try again in a minute.',
+            undefined,
+            { cause: err },
+          );
+        }
+      }
+    }
+
     await tenantsRepo.update({
       tenant_id: auth.tenant_id,
       id: auth.tenant_id,
       row: {
+        stripe_subscription_id: null,
         subscription_plan: 'free',
         subscription_status: 'active',
         subscription_quantity: 1,
@@ -1366,7 +1442,7 @@ export class BillingController {
     // just shut off and what happens next — the Stripe-portal cancel path shows no warning
     // beforehand, so this message is the education (decision 2026-08-01).
     if ((getPlanDef(planName)?.key ?? 'free') === 'free') {
-      await this.sendDowngradeEducationEmail(tenantId, admin, isMock);
+      await this.sendDowngradeEducationEmail(tenantId, admin, isMock, tenant.subscription_status === UNPAID_STATUS);
       return;
     }
 
@@ -1412,6 +1488,7 @@ export class BillingController {
     tenantId: string,
     admin: { email: string | null; first_name: string | null },
     isMock: boolean,
+    isUnpaid: boolean,
   ): Promise<void> {
     if (!admin.email) return;
     const db = tenantsRepo.db;
@@ -1464,6 +1541,12 @@ export class BillingController {
     const billingPageUrl = `${env.appUrl}/workspace/billing`;
     const mockPrefix = isMock ? '[MOCK] ' : '';
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
+    const reason = isUnpaid
+      ? 'Stripe could not collect your subscription payment and has stopped trying, so your workspace is now on the Free plan.'
+      : 'Your paid subscription has ended and your workspace is now on the Free plan.';
+    const wayBack = isUnpaid
+      ? 'To restore your paid plan, open Invoices & payment method on the billing page and pay the latest invoice.'
+      : 'Resubscribe any time on the billing page.';
 
     const changesText = changes.length > 0 ? `What changed:\n${changes.map((c) => `- ${c}`).join('\n')}\n\n` : '';
     const changesHtml = changes.length > 0 ? `<ul>${changes.map((c) => `<li>${c}</li>`).join('')}</ul>` : '';
@@ -1473,16 +1556,19 @@ export class BillingController {
       subject: `${mockPrefix}Your workspace is now on the Free plan — here is what changed`,
       text: `Hi ${admin.first_name || 'there'},
 
-${mockPrefix}Your paid subscription has ended and your workspace is now on the Free plan.
+${mockPrefix}${reason}
 
 ${changesText}${keeps}
 
-Resubscribe any time here: ${billingPageUrl}`,
+${wayBack}
+
+${billingPageUrl}`,
       html: `<h2>Your workspace is now on the Free plan</h2>
 <p>Hi ${admin.first_name || 'there'},</p>
-<p>${mockPrefix}Your paid subscription has ended and your workspace is now on the Free plan.</p>
+<p>${mockPrefix}${reason}</p>
 ${changes.length > 0 ? `<div class="panel"><p><strong>What changed:</strong></p>${changesHtml}</div>` : ''}
 <p>${keeps}</p>
+<p>${wayBack.replace('&', '&amp;')}</p>
 <div class="btn-container">
   <a href="${billingPageUrl}" class="btn">Manage billing</a>
 </div>`,

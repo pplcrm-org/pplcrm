@@ -1,3 +1,5 @@
+import type { Selectable, Transaction } from 'kysely';
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
@@ -6,6 +8,8 @@ import { DonationsController, isAlreadyCancelledInStripe } from '../donations/co
 import { HouseholdsController } from '../households/controller';
 import { WorkflowsController } from '../workflows/controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledge-change-mail';
 import { PortalLinksRepo, type MintedPortalLink, type ResolvedPortalLink } from './repositories/portal-links.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
@@ -26,6 +30,8 @@ export interface DonorPortalSummary {
   donations: Array<{
     id: string;
     amount_cents: number;
+    /** Part of `amount_cents` that was given back; 0 unless the gift was partly refunded. */
+    refunded_amount_cents: number;
     date: string;
     method: string;
     status: string;
@@ -114,7 +120,7 @@ export class DonorPortalController {
       publicOrgName(tenant_id),
       this.db
         .selectFrom('donations')
-        .select(['id', 'amount', 'method', 'status', 'created_at', 'refunded_at'])
+        .select(['id', 'amount', 'refunded_amount', 'method', 'status', 'created_at', 'refunded_at'])
         .where('tenant_id', '=', tenant_id)
         .where('person_id', '=', person_id)
         .orderBy('created_at', 'desc')
@@ -226,6 +232,7 @@ export class DonorPortalController {
       donations: donations.map((d) => ({
         id: String(d.id),
         amount_cents: Number(d.amount),
+        refunded_amount_cents: d.refunded_amount,
         date: new Date(d.created_at as unknown as string).toISOString(),
         method: String(d.method),
         status: String(d.status),
@@ -291,6 +298,51 @@ export class DonorPortalController {
 
   // ── Pledge management ───────────────────────────────────────────────────────
 
+  /**
+   * Tell the donor what changed on their monthly gift, so that they notice a change they did not
+   * make. Queued in the caller's transaction: the email exists only if the change was saved.
+   */
+  private async emailPledgeChange(
+    trx: Transaction<Models>,
+    link: ResolvedPortalLink,
+    pledge: Selectable<Models['donation_pledges']>,
+    change: PledgeChange,
+  ): Promise<void> {
+    const person = await trx
+      .selectFrom('persons')
+      .select(['first_name', 'email'])
+      .where('tenant_id', '=', link.tenant_id)
+      .where('id', '=', link.person_id)
+      .executeTakeFirst();
+    const to = (person?.email || pledge.email || '').trim();
+    if (!to) return;
+    const contactRows = await trx
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', link.tenant_id)
+      .where('key', 'in', ['organization.contact_email', 'organization.phone'])
+      .execute();
+    const contact = (key: string): string => {
+      const value = contactRows.find((row) => row.key === key)?.value;
+      return typeof value === 'string' ? value.trim() : '';
+    };
+    await new TransactionalEmailService().enqueueMail(
+      {
+        to,
+        ...pledgeChangeMail({
+          orgName: await publicOrgName(link.tenant_id, trx),
+          firstName: person?.first_name ?? pledge.first_name,
+          contacts: [contact('organization.contact_email'), contact('organization.phone')].filter(Boolean),
+          currency: pledge.currency,
+          change,
+        }),
+        tenant_id: link.tenant_id,
+        audience: 'contact',
+      },
+      trx,
+    );
+  }
+
   private async ownedPledge(link: ResolvedPortalLink, pledgeId: string) {
     const pledge = await this.db
       .selectFrom('donation_pledges')
@@ -313,36 +365,27 @@ export class DonorPortalController {
     if (!pledge) return null;
     if (pledge.status === 'cancelled') return { status: 'cancelled' }; // idempotent on refresh
 
-    if (pledge.stripe_subscription_id && !pledge.stripe_subscription_id.startsWith('sub_mock_') && !isMockMode) {
-      const accountId = await getConnectedAccountId(link.tenant_id);
-      if (!accountId) {
-        throw new PreconditionFailedError(
-          'This monthly gift could not be stopped automatically. Please contact the organization directly.',
-        );
-      }
-      try {
-        await getStripe().subscriptions.cancel(pledge.stripe_subscription_id, {}, { stripeAccount: accountId });
-      } catch (err) {
-        if (!isAlreadyCancelledInStripe(err)) {
-          logger.error({ err }, '[donor-portal] Stripe subscription cancel failed');
-          throw new PreconditionFailedError(
-            'The payment provider did not confirm the cancellation. Try again in a minute.',
-            undefined,
-            { cause: err },
-          );
-        }
-      }
-    }
-
     const actor = await this.adminUserId(link.tenant_id);
-    await this.db.transaction().execute(async (trx) => {
+    const cancelled = await this.db.transaction().execute(async (trx) => {
+      // The row stays locked while Stripe cancels. A second request, and Stripe's own "subscription
+      // deleted" event, wait here and then see a cancelled gift, so each notice goes out once.
+      const current = await trx
+        .selectFrom('donation_pledges')
+        .select('status')
+        .where('tenant_id', '=', link.tenant_id)
+        .where('id', '=', pledgeId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (current?.status === 'cancelled') return false;
+      await this.cancelInStripe(link.tenant_id, pledge);
+
       await trx
         .updateTable('donation_pledges')
         .set({ status: 'cancelled', cancelled_at: new Date(), updatedby_id: actor, updated_at: new Date() })
         .where('tenant_id', '=', link.tenant_id)
         .where('id', '=', pledgeId)
         .execute();
-      // Transactional outbox: the staff notification exists only if the cancel committed.
+      // Transactional outbox: the notifications exist only if the cancel committed.
       await trx
         .insertInto('background_jobs')
         .values({
@@ -359,13 +402,39 @@ export class DonorPortalController {
           max_attempts: 3,
         })
         .execute();
+      await this.emailPledgeChange(trx, link, pledge, { kind: 'cancelled', amountCents: pledge.monthly_amount });
+      return true;
     });
-    await this.logDonorActivity(
-      link.tenant_id,
-      link.person_id,
-      `Donor cancelled their $${Number(pledge.monthly_amount) / 100}/month gift via the donor portal`,
-    );
+    if (cancelled) {
+      await this.logDonorActivity(
+        link.tenant_id,
+        link.person_id,
+        `Donor cancelled their ${formatPledgeAmount(pledge.monthly_amount, pledge.currency)} per month gift via the donor portal`,
+      );
+    }
     return { status: 'cancelled' };
+  }
+
+  /** Stop the Stripe subscription, or throw a message for the donor when Stripe did not confirm it. */
+  private async cancelInStripe(tenantId: string, pledge: Selectable<Models['donation_pledges']>): Promise<void> {
+    if (!pledge.stripe_subscription_id || pledge.stripe_subscription_id.startsWith('sub_mock_') || isMockMode) return;
+    const accountId = await getConnectedAccountId(tenantId);
+    if (!accountId) {
+      throw new PreconditionFailedError(
+        'This monthly gift could not be stopped automatically. Please contact the organization directly.',
+      );
+    }
+    try {
+      await getStripe().subscriptions.cancel(pledge.stripe_subscription_id, {}, { stripeAccount: accountId });
+    } catch (err) {
+      if (isAlreadyCancelledInStripe(err)) return;
+      logger.error({ err }, '[donor-portal] Stripe subscription cancel failed');
+      throw new PreconditionFailedError(
+        'The payment provider did not confirm the cancellation. Try again in a minute.',
+        undefined,
+        { cause: err },
+      );
+    }
   }
 
   /** Change the monthly amount on the live Stripe subscription; DB write only after Stripe. */
@@ -436,17 +505,35 @@ export class DonorPortalController {
     }
 
     const actor = await this.adminUserId(link.tenant_id);
-    await this.db
-      .updateTable('donation_pledges')
-      .set({ monthly_amount: monthlyAmountCents, updatedby_id: actor, updated_at: new Date() })
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', pledgeId)
-      .execute();
-    await this.logDonorActivity(
-      link.tenant_id,
-      link.person_id,
-      `Donor changed their monthly gift from $${Number(pledge.monthly_amount) / 100} to $${monthlyAmountCents / 100} via the donor portal`,
-    );
+    const oldAmountCents = await this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('donation_pledges')
+        .select('monthly_amount')
+        .where('tenant_id', '=', link.tenant_id)
+        .where('id', '=', pledgeId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      if (current.monthly_amount === monthlyAmountCents) return null;
+      await trx
+        .updateTable('donation_pledges')
+        .set({ monthly_amount: monthlyAmountCents, updatedby_id: actor, updated_at: new Date() })
+        .where('tenant_id', '=', link.tenant_id)
+        .where('id', '=', pledgeId)
+        .execute();
+      await this.emailPledgeChange(trx, link, pledge, {
+        kind: 'amount',
+        oldAmountCents: current.monthly_amount,
+        newAmountCents: monthlyAmountCents,
+      });
+      return current.monthly_amount;
+    });
+    if (oldAmountCents !== null) {
+      await this.logDonorActivity(
+        link.tenant_id,
+        link.person_id,
+        `Donor changed their monthly gift from ${formatPledgeAmount(oldAmountCents, pledge.currency)} to ${formatPledgeAmount(monthlyAmountCents, pledge.currency)} via the donor portal`,
+      );
+    }
     return { status: 'ok', monthly_amount_cents: monthlyAmountCents };
   }
 
@@ -537,11 +624,27 @@ export class DonorPortalController {
       { invoice_settings: { default_payment_method: paymentMethod } },
       { stripeAccount: accountId },
     );
-    await this.logDonorActivity(
-      link.tenant_id,
-      link.person_id,
-      'Donor updated the card behind their monthly gift via the donor portal',
-    );
+    // Refreshing the page confirms the same session again. Only the first time is a change.
+    const changed = await this.db.transaction().execute(async (trx) => {
+      const updated = await trx
+        .updateTable('donation_pledges')
+        .set({ last_card_session_id: sessionId, updated_at: new Date() })
+        .where('tenant_id', '=', link.tenant_id)
+        .where('id', '=', pledgeId)
+        .where((eb) => eb.or([eb('last_card_session_id', 'is', null), eb('last_card_session_id', '!=', sessionId)]))
+        .returning('id')
+        .executeTakeFirst();
+      if (!updated) return false;
+      await this.emailPledgeChange(trx, link, pledge, { kind: 'card', amountCents: pledge.monthly_amount });
+      return true;
+    });
+    if (changed) {
+      await this.logDonorActivity(
+        link.tenant_id,
+        link.person_id,
+        'Donor updated the card behind their monthly gift via the donor portal',
+      );
+    }
     return { status: 'ok' };
   }
 

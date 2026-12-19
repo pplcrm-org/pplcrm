@@ -656,50 +656,49 @@ export class WebhookEventWorker {
               .where('stripe_subscription_id', '=', subscriptionId)
               .execute();
           } else if (isChargeRefunded && eventRecord.tenant_id) {
-            // A donation charge was refunded. Only a FULL refund reverses the gift; a partial refund
-            // can't be represented on a single-amount donation row, so we log it and leave the record.
+            // A donation charge was refunded. `amount_refunded` is Stripe's running total, so a partial
+            // refund that grows to the whole amount ends as a reversal.
             const tenantId = String(eventRecord.tenant_id);
             const amount = Number(stripeObj.amount || 0);
             const amountRefunded = Number(stripeObj.amount_refunded || 0);
             const fullyRefunded = stripeObj.refunded === true || (amount > 0 && amountRefunded >= amount);
-            if (fullyRefunded) {
-              const donationsController = new DonationsController();
-              const userId = await resolveUserId(tenantId, null);
-              const matched = await donationsController.reverseDonation(tenantId, userId, {
-                paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
-                // Old-layout charges only; a new-layout charge carries no invoice id and is
-                // matched on its payment intent alone (stripe-invoice-shape.ts).
-                invoiceId: chargeInvoiceId(stripeObj),
-                status: 'refunded',
-              });
-              if (!matched) {
-                unmatched = {
-                  reason: `No gift for refunded charge ${String(stripeObj.id)}`,
-                  isProblem: chargeOwner(stripeObj) !== 'other',
-                };
-              }
+            const donationsController = new DonationsController();
+            const userId = await resolveUserId(tenantId, null);
+            const charge = {
+              paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
+              // Old-layout charges only; a new-layout charge carries no invoice id and is
+              // matched on its payment intent alone (stripe-invoice-shape.ts).
+              invoiceId: chargeInvoiceId(stripeObj),
+            };
+            const matched = fullyRefunded
+              ? await donationsController.reverseDonation(tenantId, userId, { ...charge, status: 'refunded' })
+              : await donationsController.recordPartialRefund(tenantId, userId, {
+                  ...charge,
+                  refundedCents: amountRefunded,
+                });
+            if (!matched) {
+              unmatched = {
+                reason: `No gift for refunded charge ${String(stripeObj.id)}`,
+                isProblem: chargeOwner(stripeObj) !== 'other',
+              };
+            }
 
-              // Return our platform fee on a fully refunded gift (decided 2026-07-16) — keeping it
-              // would leave the campaign out of pocket. Application fees live on the PLATFORM account,
-              // so no stripeAccount option. Non-fatal: the donation reversal above must stand even if
-              // the fee refund fails (it can be replayed from the Stripe dashboard). While the event
-              // is still waiting for its gift this is skipped, so that it runs once and not on every
-              // attempt; the last attempt does it either way, because the donor was refunded.
-              if (!isMockMode && stripeObj.application_fee && (matched || isLastAttempt)) {
-                try {
-                  await getStripe().applicationFees.createRefund(String(stripeObj.application_fee));
-                } catch (feeErr) {
-                  logger.error(
-                    { err: feeErr, tenantId, applicationFee: String(stripeObj.application_fee) },
-                    'Application fee refund failed after full donation refund',
-                  );
-                }
+            // Return our platform fee on a fully refunded gift (decided 2026-07-16) — keeping it
+            // would leave the campaign out of pocket. Application fees live on the PLATFORM account,
+            // so no stripeAccount option. Non-fatal: the donation reversal above must stand even if
+            // the fee refund fails (it can be replayed from the Stripe dashboard). While the event
+            // is still waiting for its gift this is skipped, so that it runs once and not on every
+            // attempt; the last attempt does it either way, because the donor was refunded. A partial
+            // refund returns no fee.
+            if (fullyRefunded && !isMockMode && stripeObj.application_fee && (matched || isLastAttempt)) {
+              try {
+                await getStripe().applicationFees.createRefund(String(stripeObj.application_fee));
+              } catch (feeErr) {
+                logger.error(
+                  { err: feeErr, tenantId, applicationFee: String(stripeObj.application_fee) },
+                  'Application fee refund failed after full donation refund',
+                );
               }
-            } else {
-              logger.warn(
-                { tenantId, chargeId: stripeObj.id, amount, amountRefunded },
-                'Partial refund received; donation record left unchanged',
-              );
             }
           } else if (isDisputeCreated && eventRecord.tenant_id) {
             // Chargeback opened — funds are withheld, so stop counting the gift toward totals.

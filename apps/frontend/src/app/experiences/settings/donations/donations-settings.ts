@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormField, form, max, min } from '@angular/forms/signals';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CA_PROVINCES,
   RECEIPT_REGIMES,
@@ -9,6 +9,7 @@ import {
   US_STATES,
   isJurisdictionId,
   receiptRegimeHintForCampaign,
+  stripeDisconnectBlockedMessage,
   type CampaignReceiptRegimeHint,
   type ReceiptRegimeId,
   type StripeConnectCountry,
@@ -45,6 +46,8 @@ export interface StripeConnectStatus {
   detailsSubmitted: boolean;
   chargesEnabled: boolean;
   requirementsDue: string[];
+  /** Monthly gifts Stripe can still charge. While there are any, Stripe cannot be disconnected. */
+  chargeableMonthlyGifts: number;
   isMockMode: boolean;
 }
 
@@ -64,7 +67,7 @@ export interface DonationPeriod {
 
 @Component({
   selector: 'pc-donations-settings',
-  imports: [FormField, Icon, Table, StatusBadge],
+  imports: [FormField, Icon, RouterLink, Table, StatusBadge],
   templateUrl: './donations-settings.html',
   styleUrl: './donations-settings.css',
 })
@@ -761,6 +764,12 @@ export class DonationsSettingsComponent implements OnInit {
       this.isOpeningStripeDashboard.set(false);
     }
   }
+
+  /** Why the connection cannot be removed yet, shown beside the disabled button. */
+  protected readonly disconnectBlocked = computed(() => {
+    const gifts = this.stripeStatus()?.chargeableMonthlyGifts ?? 0;
+    return this.stripeConfigured() && gifts > 0 ? stripeDisconnectBlockedMessage(gifts) : null;
+  });
 
   /** Forget the Stripe connection. The campaign's Stripe account itself is theirs and is not
    * deleted. */

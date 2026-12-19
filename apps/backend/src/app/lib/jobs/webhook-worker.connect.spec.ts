@@ -563,27 +563,104 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
     });
   });
 
-  it('a partial refund leaves the application fee untouched', async () => {
-    const eventId = await enqueueEvent(tenantId, {
-      id: 'evt_refund_partial_1',
-      type: 'charge.refunded',
-      account: 'acct_w1',
-      data: {
-        object: {
-          id: 'ch_2',
-          amount: 5000,
-          amount_refunded: 1000,
-          refunded: false,
-          application_fee: 'fee_def',
-          payment_intent: 'pi_refund_2',
-        },
-      },
+  describe('partial refunds', () => {
+    const GIFT_CENTS = 5000;
+    let campaignId: string;
+    let personId: string;
+
+    beforeEach(async () => {
+      const campaign = await db
+        .insertInto('campaigns')
+        .values({
+          tenant_id: tenantId,
+          admin_id: adminId,
+          name: 'Partial Refund Campaign',
+          createdby_id: adminId,
+          updatedby_id: adminId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      campaignId = String(campaign.id);
+      personId = await seedPerson(tenantId, adminId);
+      platform.applicationFeeRefund.mockResolvedValue({ id: 'fr_partial' });
     });
 
-    await (worker as any).processNextEvent(eventId);
+    async function addGift(): Promise<void> {
+      await db
+        .insertInto('donations')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          person_id: personId,
+          amount: GIFT_CENTS,
+          status: 'succeeded',
+          stripe_payment_intent_id: 'pi_partial',
+        })
+        .execute();
+    }
 
-    expect(platform.applicationFeeRefund).not.toHaveBeenCalled();
-    expect(await eventStatus(eventId)).toBe('processed');
+    async function refundEvent(refundedCents: number): Promise<string> {
+      return enqueueEvent(tenantId, {
+        id: `evt_partial_${refundedCents}`,
+        type: 'charge.refunded',
+        account: 'acct_w1',
+        data: {
+          object: {
+            id: 'ch_partial',
+            amount: GIFT_CENTS,
+            amount_refunded: refundedCents,
+            refunded: refundedCents >= GIFT_CENTS,
+            application_fee: 'fee_def',
+            payment_intent: 'pi_partial',
+            metadata: { tenantId },
+          },
+        },
+      });
+    }
+
+    async function gift(): Promise<{ status: string; refunded_amount: number; kept_amount: number }> {
+      return db
+        .selectFrom('donations')
+        .select(['status', 'refunded_amount', 'kept_amount'])
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+    }
+
+    it.each([
+      ['one partial refund', [1000], 'succeeded', 1000, 4000, 0],
+      ['the same event twice', [1000, 1000], 'succeeded', 1000, 4000, 0],
+      ['several refunds that add up', [1000, 2500], 'succeeded', 2500, 2500, 0],
+      ['an older, smaller total arriving last', [2500, 1000], 'succeeded', 2500, 2500, 0],
+      ['a partial refund that grows to the full amount', [1000, 5000], 'refunded', 1000, 0, 1],
+      ['a partial refund arriving after the full one', [5000, 1000], 'refunded', 0, 0, 1],
+    ])('%s', async (_name, totals, status, refunded_amount, kept_amount, feeRefunds) => {
+      await addGift();
+      for (const total of totals) {
+        const eventId = await refundEvent(total);
+        await (worker as any).processNextEvent(eventId);
+        expect(await eventStatus(eventId)).toBe('processed');
+      }
+      expect(await gift()).toEqual({ status, refunded_amount, kept_amount });
+      // The platform fee goes back only with the whole gift.
+      expect(platform.applicationFeeRefund).toHaveBeenCalledTimes(feeRefunds);
+    });
+
+    it('waits for a gift that has not been recorded yet', async () => {
+      const eventId = await refundEvent(1000);
+      await (worker as any).processNextEvent(eventId);
+      expect(await eventStatus(eventId)).toBe('pending');
+
+      await addGift();
+      await db
+        .updateTable('webhook_events')
+        .set({ run_at: new Date(Date.now() - 60_000) })
+        .where('id', '=', eventId)
+        .execute();
+      await (worker as any).processNextEvent(eventId);
+
+      expect(await eventStatus(eventId)).toBe('processed');
+      expect(await gift()).toMatchObject({ refunded_amount: 1000, kept_amount: 4000 });
+    });
   });
 });
 

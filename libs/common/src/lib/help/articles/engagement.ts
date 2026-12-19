@@ -41,11 +41,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue.',
+        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
-        text: 'If a card gift is later refunded or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
+        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
+      },
+      {
+        kind: 'p',
+        text: 'If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
@@ -54,11 +58,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee.',
+        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned.',
       },
       {
         kind: 'p',
         text: 'Select **Open Stripe dashboard** to manage payouts, refunds and disputes.',
+      },
+      {
+        kind: 'p',
+        text: '**Remove connection** disconnects Stripe. It is not available while donors have monthly gifts that Stripe can still charge, including gifts whose last payment failed. The page shows how many there are. Cancel them under [Monthly pledges](/donations/pledges) first.',
       },
       {
         kind: 'callout',
@@ -91,6 +99,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Links expire on their own after a year, and sending a new one never breaks the old one — the link in last month’s receipt email keeps working. **Revoke link** on the same panel stops every live link for that donor at once. When a donor cancels their monthly pledge from the portal, administrators are told by bell and email; the toggle for that notice lives in personal settings under “Donor cancelled a monthly pledge”.',
+      },
+      {
+        kind: 'p',
+        text: 'When a monthly gift is changed on a giving page, pplCRM emails the donor what changed: the old and new amount, a new card, or the cancellation. The email asks the donor to contact your organization if they did not make the change. It shows the contact email and phone number from [Workspace → Organization](/workspace), so keep those up to date.',
       },
       {
         kind: 'callout',
@@ -178,7 +190,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'This document is deliberately **not** a tax receipt, and it says so on its face. It makes no claim about deductibility, so it needs no registration number, no authorized signatory and no mailing address. If a gift is later refunded or charged back, its receipt is cancelled along with any tax receipt covering the gift.',
+        text: 'This document is deliberately **not** a tax receipt, and it says so on its face. It makes no claim about deductibility, so it needs no registration number, no authorized signatory and no mailing address. If a gift is later refunded or charged back, its receipt is cancelled along with any tax receipt covering the gift. After a partial refund, an administrator can reissue it for the amount kept.',
       },
       { kind: 'h2', id: 'setup', text: 'Set up tax receipting once' },
       {
@@ -208,6 +220,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'A donor who wants their tax receipt before year end does not have to wait. Open the gift from the [Donations](/donations) grid (or the person’s Donations tab) and press **Issue receipt**. Tax receipts are **numbered gap-free per year** and immutable once issued: corrections go through **cancel and replace**, which cancels the old receipt (kept forever, marked cancelled, with your reason) and issues a successor that prints “cancels and replaces receipt No. …”. If a receipted gift is refunded or charged back, its receipt is cancelled automatically.',
+      },
+      {
+        kind: 'p',
+        text: 'After a **partial refund**, the cancelled receipt is marked **Reissue required**. Press **Reissue** on the gift or on the [Receipts & statements](/donations/receipts) tab. The new receipt takes the next number, states the amount kept, and names the receipt it replaces. If the gift was on a year-end giving summary, that summary is cancelled too. Run year-end again to create a new one. The same rules decide who may issue receipts, so a gift receipted by an electoral authority is not reissued here.',
       },
       {
         kind: 'p',
