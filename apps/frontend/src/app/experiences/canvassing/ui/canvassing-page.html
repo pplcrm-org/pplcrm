@@ -554,12 +554,7 @@
   } @if (cutOpen()) {
   <pc-cut-turfs-dialog [initialMode]="cutInitialMode()" (done)="onCutDone($event)" />
   } @if (assignTarget(); as target) {
-  <pc-assign-turf-dialog
-    [turfId]="target.id"
-    [turfName]="target.name"
-    (closed)="onRosterClosed()"
-    (assigned)="onAssigned($event)"
-  />
+  <pc-assign-turf-dialog [turfId]="target.id" [turfName]="target.name" (closed)="onRosterClosed()" />
   } @if (qrTarget(); as target) {
   <!-- The group-canvass entry point: everyone who scans this lands on THIS turf. -->
   <dialog class="modal" [open]="true">

@@ -1,13 +1,29 @@
 import { JSendServerError } from '../../../../../../libs/common/src';
 import { TRPCClientError } from '@trpc/client';
 
-import { ApiError } from './api-error';
+import { ApiError, NoReplyError } from './api-error';
 
 /** Shown when a request never got a response from the backend and the browser IS online. */
 export const SERVER_UNREACHABLE_MESSAGE = 'We can’t reach pplCRM. Check your connection and try again.';
 
-/** Used for both reads and writes. An offline browser cannot confirm the outcome of a save. */
+/** A read that failed while the browser is offline. */
 export const OFFLINE_MESSAGE = 'You’re offline. Reconnect to continue.';
+
+/** A write that got no reply. It may or may not have reached the server, so neither is claimed. */
+export const WRITE_UNCONFIRMED_MESSAGE = 'We couldn’t confirm that this went through. Check before trying again.';
+
+/** The same, when the browser knows it is offline. */
+export const OFFLINE_WRITE_UNCONFIRMED_MESSAGE =
+  'You’re offline. We couldn’t confirm that this went through. Reconnect and check before trying again.';
+
+/**
+ * What to say about a request that got no reply. `mayHaveChanged` is true when the server could have
+ * changed something before the connection was lost.
+ */
+export function noReplyMessage(mayHaveChanged: boolean): string {
+  if (mayHaveChanged) return isBrowserOffline() ? OFFLINE_WRITE_UNCONFIRMED_MESSAGE : WRITE_UNCONFIRMED_MESSAGE;
+  return isBrowserOffline() ? OFFLINE_MESSAGE : SERVER_UNREACHABLE_MESSAGE;
+}
 
 /** `navigator` is absent under SSR/tests; assume online so we never invent an offline message. */
 export function isBrowserOffline(): boolean {
@@ -39,6 +55,15 @@ function hasServerAuthoredError(error: unknown, depth: number): boolean {
   if (error instanceof ApiError) return hasServerAuthoredError(error.originalError, depth + 1);
   if (error instanceof Error) return hasServerAuthoredError(error.cause, depth + 1);
   return false;
+}
+
+/** The message the tRPC error link already chose for this failure, if it passed through that link. */
+function findNoReplyMessage(error: unknown, depth: number): string | null {
+  if (depth > MAX_CAUSE_DEPTH || error == null) return null;
+  if (error instanceof NoReplyError) return error.message;
+  if (error instanceof ApiError) return findNoReplyMessage(error.originalError, depth + 1);
+  if (error instanceof Error) return findNoReplyMessage(error.cause, depth + 1);
+  return null;
 }
 
 /**
@@ -75,7 +100,7 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
   // A raw fetch failure would surface as browser-speak ("Failed to fetch") — translate it, and
   // name the actual cause when the browser already knows the connection is down.
   if (isServerUnreachable(error)) {
-    return isBrowserOffline() ? OFFLINE_MESSAGE : SERVER_UNREACHABLE_MESSAGE;
+    return findNoReplyMessage(error, 0) ?? noReplyMessage(false);
   }
   if (error instanceof ApiError || error instanceof TRPCClientError) {
     return error.message || fallback;

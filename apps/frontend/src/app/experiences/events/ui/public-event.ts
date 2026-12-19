@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
-import { apiBase, tenantQuery } from '../../../shared/public-pages';
+import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
 /**
@@ -40,7 +40,7 @@ interface FormFieldDef {
   kind: 'text' | 'email' | 'area' | 'country';
 }
 
-type PageState = 'loading' | 'open' | 'notfound' | 'thanks';
+type PageState = 'loading' | 'open' | 'notfound' | 'error' | 'thanks';
 
 const FIELD_LABELS: Record<string, string> = {
   first_name: 'First name',
@@ -259,7 +259,13 @@ const COUNTRY_OPTIONS = [
             }
           </div>
         }
-        @default {
+        @case ('error') {
+          <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
+            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load this event</h1>
+            <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
+          </div>
+        }
+        @case ('notfound') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
             <h1 class="mb-2 text-xl font-semibold text-base-content">Event not found</h1>
             <p class="text-sm text-base-content/60">This event doesn’t exist or hasn’t been published yet.</p>
@@ -367,7 +373,10 @@ export class PublicEventComponent implements OnInit {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         this.submitError.set(
-          data?.error || 'We couldn’t confirm your registration. Check with the organizer before registering again.',
+          submitRefusalMessage(res.status, data, {
+            refused: 'Your registration wasn’t submitted. Check your answers and try again.',
+            unconfirmed: 'We couldn’t confirm your registration. Check with the organizer before registering again.',
+          }),
         );
         return;
       }
@@ -388,9 +397,14 @@ export class PublicEventComponent implements OnInit {
     }
     try {
       const res = await fetch(this.configUrl(slug));
-      if (!res.ok) {
+      if (res.status === 404) {
         this.state.set('notfound');
         this.pageMeta.setNotFound('event');
+        return;
+      }
+      // Anything else says nothing about the event itself (rate limit, outage, bad gateway).
+      if (!res.ok) {
+        this.state.set('error');
         return;
       }
       const data = await res.json();
@@ -404,8 +418,7 @@ export class PublicEventComponent implements OnInit {
       // Tab title and share card, now that the org and event names are known.
       this.pageMeta.set(this.event()?.name ?? '', this.orgName(), this.event()?.description ?? undefined);
     } catch {
-      this.state.set('notfound');
-      this.pageMeta.setNotFound('event');
+      this.state.set('error');
     }
   }
 

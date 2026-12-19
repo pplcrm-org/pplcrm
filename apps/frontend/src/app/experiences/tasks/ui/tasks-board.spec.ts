@@ -44,7 +44,7 @@ describe('TasksBoard', () => {
     mockAuth = { getUser: vi.fn().mockReturnValue({ id: 'u1', first_name: 'Amira', last_name: 'Hassan' }) };
     mockUserService = { getUsers: vi.fn().mockResolvedValue([]) };
     mockSettingsSvc = {
-      load: vi.fn().mockResolvedValue({}),
+      loadOptional: vi.fn().mockResolvedValue(undefined),
       getValue: vi.fn((_key: string, fallback: unknown) => fallback),
     };
     mockAlerts = { showSuccess: vi.fn(), showError: vi.fn() };

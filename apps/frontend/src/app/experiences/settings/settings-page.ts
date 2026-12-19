@@ -120,6 +120,7 @@ export class SettingsPage implements OnInit {
     return nextAvailable;
   });
   protected readonly hasLoaded = signal(false);
+  protected readonly loadFailed = signal(false);
   protected readonly householdsSvc = inject(HouseholdsService);
   protected readonly isFingerprintRecomputeCooldown = computed(() => {
     const nextAvailable = this.fingerprintRecomputeNextAvailable();
@@ -412,8 +413,16 @@ export class SettingsPage implements OnInit {
     });
   }
 
-  private async loadOnInit(): Promise<void> {
-    await this.settingsSvc.load();
+  /** Also the failed page's Try again. */
+  protected async loadOnInit(): Promise<void> {
+    this.loadFailed.set(false);
+    try {
+      await this.settingsSvc.load(false, { skipErrorHandler: true });
+    } catch (err) {
+      console.error('Failed to load workspace settings', err);
+      this.loadFailed.set(true);
+      return;
+    }
     this.hasLoaded.set(true);
     this.applySnapshot(this.settingsSvc.snapshot(), true);
     await this.loadLastFingerprintRecomputeTime();

@@ -177,7 +177,7 @@ export const FORM_STANDARD_CATALOG: FormField[] = [
 export const FORM_TEMPLATES: Record<FormType, { submitLabel: string; description: string; fields: FormField[] }> = {
   signup: {
     submitLabel: 'Sign me up',
-    description: 'Join the team — tell us how you can help and we’ll be in touch.',
+    description: 'Join the team. Tell us how you can help.',
     fields: [
       NAME_FIELD,
       FORM_EMAIL_FIELD,

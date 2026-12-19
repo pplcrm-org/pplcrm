@@ -12,7 +12,6 @@ import { Icon } from '@icons/icon';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
-import { SettingsService } from '@experiences/settings/services/settings-service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { environment } from '../../../../environments/environment';
 import { donationPageUrl } from '../../../shared/public-pages';
@@ -33,7 +32,6 @@ export class FundraisingFormComponent implements OnInit {
   private readonly listsSvc = inject(ListsService);
   private readonly alertSvc = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly settingsSvc = inject(SettingsService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly money = inject(WorkspaceCurrencyService);
 
@@ -193,7 +191,6 @@ export class FundraisingFormComponent implements OnInit {
       this.formId.set(id);
     }
     void this.loadLists();
-    void this.settingsSvc.load();
     void this.loadResidencyContext();
   }
 

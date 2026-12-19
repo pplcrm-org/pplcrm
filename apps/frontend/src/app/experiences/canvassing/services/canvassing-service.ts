@@ -118,7 +118,8 @@ export class CanvassingService extends TRPCService<unknown> {
   }
 
   public assign(input: AssignTurfType): Promise<{ token: string; sent: { email: boolean; sms: boolean } }> {
-    return this.api.canvassing.assign.mutate(input);
+    // The roster dialog reports failures itself: it may add several people and says which were missed.
+    return this.api.canvassing.assign.mutate(input, { context: { skipErrorHandler: true } });
   }
 
   public getCanvassers(turfId: string): Promise<TurfCanvasser[]> {

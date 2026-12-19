@@ -165,6 +165,85 @@ describe('PersonView donation amount to cents', () => {
     await vi.waitFor(() => expect(donationsSvc.confirmMockDonation).toHaveBeenCalledTimes(1));
     expect(donationsSvc.confirmMockDonation.mock.calls[0][0].amountCents).toBe(1999);
   });
+
+  describe('returning from checkout', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      donationsSvc.confirmDonation = vi.fn().mockResolvedValue({ id: 'd1' });
+      donationsSvc.confirmMockDonation = vi.fn().mockResolvedValue({ id: 'd1' });
+      donationsSvc.getHistory.mockClear();
+      donationsSvc.getStats.mockClear();
+    });
+
+    function returnWith(queryParams: Record<string, string>): void {
+      const route = TestBed.inject(ActivatedRoute) as any;
+      route.snapshot.queryParams = queryParams;
+      const returned = TestBed.createComponent(PersonView);
+      returned.componentRef.setInput('id', 'p1');
+      returned.detectChanges();
+    }
+
+    /** The return parameters are gone from the address before the payment is confirmed. */
+    function expectParamsClearedBefore(confirm: ReturnType<typeof vi.fn>): void {
+      const navigate = vi.mocked(TestBed.inject(Router).navigate);
+      const clearing = navigate.mock.calls.findIndex(
+        ([, extras]) => extras?.replaceUrl === true && Object.keys(extras.queryParams ?? { none: 1 }).length === 0,
+      );
+      expect(clearing).toBeGreaterThanOrEqual(0);
+      expect(navigate.mock.invocationCallOrder[clearing]).toBeLessThan(confirm.mock.invocationCallOrder[0] ?? 0);
+    }
+
+    /** Panels left real in this file report their own failed requests, so only this text is checked. */
+    function expectNoPaymentError(): void {
+      const shown = vi.mocked(TestBed.inject(AlertService).showError).mock.calls.map(([message]) => message);
+      expect(shown.filter((message) => message.includes('We couldn’t confirm'))).toEqual([]);
+    }
+
+    it('reports a recorded donation', async () => {
+      returnWith({ checkout_success: 'true', session_id: 'cs_1' });
+      const alerts = TestBed.inject(AlertService);
+      await vi.waitFor(() => expect(alerts.showSuccess).toHaveBeenCalledWith('Donation recorded.'));
+      expectParamsClearedBefore(donationsSvc.confirmDonation);
+      expectNoPaymentError();
+    });
+
+    it('says the payment is unconfirmed when confirming fails', async () => {
+      donationsSvc.confirmDonation.mockRejectedValue(new Error('offline'));
+      returnWith({ checkout_success: 'true', session_id: 'cs_1' });
+      const alerts = TestBed.inject(AlertService);
+      await vi.waitFor(() =>
+        expect(alerts.showError).toHaveBeenCalledWith(
+          'We couldn’t confirm this payment. Check Stripe before taking another payment.',
+        ),
+      );
+      expectParamsClearedBefore(donationsSvc.confirmDonation);
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('still says the donation is recorded when only the refresh fails', async () => {
+      donationsSvc.getHistory.mockImplementation((_id: string, context?: unknown) =>
+        context ? Promise.reject(new Error('offline')) : Promise.resolve([]),
+      );
+      returnWith({ checkout_success: 'true', session_id: 'cs_1' });
+      const alerts = TestBed.inject(AlertService);
+      await vi.waitFor(() =>
+        expect(alerts.showInfo).toHaveBeenCalledWith('Reload the page to see the latest donation totals and history.'),
+      );
+      expect(alerts.showSuccess).toHaveBeenCalledWith('Donation recorded.');
+      expectNoPaymentError();
+    });
+
+    it('reports a test donation that could not be confirmed', async () => {
+      donationsSvc.confirmMockDonation.mockRejectedValue(new Error('offline'));
+      returnWith({ mock_donation_success: 'true', session_id: 's1', amount: '5' });
+      await vi.waitFor(() =>
+        expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith(
+          'We couldn’t confirm the test donation. Check the donation history before trying again.',
+        ),
+      );
+      expectParamsClearedBefore(donationsSvc.confirmMockDonation);
+    });
+  });
 });
 
 describe('RecordDonationDialog donation amount to cents', () => {

@@ -83,7 +83,7 @@ describe('DonationsService', () => {
 
     const result = await service.getHistory('person-1');
 
-    expect(mockApi.donations.getPersonDonationHistory.query).toHaveBeenCalledWith('person-1');
+    expect(mockApi.donations.getPersonDonationHistory.query).toHaveBeenCalledWith('person-1', undefined);
     expect(result).toEqual(history);
   });
 
@@ -93,7 +93,7 @@ describe('DonationsService', () => {
 
     const result = await service.getStats('person-1');
 
-    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith('person-1');
+    expect(mockApi.donations.getDonationStats.query).toHaveBeenCalledWith('person-1', undefined);
     expect(result).toEqual(stats);
   });
 
@@ -127,7 +127,10 @@ describe('DonationsService', () => {
 
     const result = await service.confirmDonation('sess_123');
 
-    expect(mockApi.donations.confirmDonation.mutate).toHaveBeenCalledWith({ sessionId: 'sess_123' });
+    expect(mockApi.donations.confirmDonation.mutate).toHaveBeenCalledWith(
+      { sessionId: 'sess_123' },
+      { context: { skipErrorHandler: true } },
+    );
     expect(result).toEqual({ id: 'd1' });
   });
 

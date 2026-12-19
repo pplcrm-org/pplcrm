@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 import volunteerEventsPublicRoute from './volunteer-events-public.route';
 import { BaseRepository } from '../../../lib/base.repo';
+import { VolunteerEventsController } from '../controller';
 
 /**
  * Public (no sign-in) volunteer-event routes, mounted at /api/events in routes.ts:
@@ -146,6 +147,7 @@ describe('volunteer events public route (/api/events)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await cleanTenant(seed.tenantId);
     await cleanTenant(seed.otherTenantId);
   });
@@ -301,7 +303,9 @@ describe('volunteer events public route (/api/events)', () => {
         const ok = await getEvent('phone-bank', seed.tenantSlug, ip);
         if (ok.statusCode !== 200) throw new Error(`request ${i + 1} refused with ${ok.statusCode}`);
       }
-      expect((await getEvent('phone-bank', seed.tenantSlug, ip)).statusCode).toBe(429);
+      const refused = await getEvent('phone-bank', seed.tenantSlug, ip);
+      expect(refused.statusCode).toBe(429);
+      expect(refused.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
       expect((await getEvent('phone-bank', seed.tenantSlug, nextIp())).statusCode).toBe(200);
     });
   });
@@ -443,6 +447,32 @@ describe('volunteer events public route (/api/events)', () => {
       expect(res.statusCode).toBe(200);
       expect(await shifts()).toHaveLength(0);
       expect(await persons()).toHaveLength(0);
+    });
+  });
+
+  describe('what a visitor is told when a request fails', () => {
+    it('says the event could not be loaded, not that it does not exist, when the server fails', async () => {
+      vi.spyOn(VolunteerEventsController.prototype, 'getPublicEventConfig').mockRejectedValue(
+        new Error('relation "events" is locked'),
+      );
+      const res = await getEvent('phone-bank', seed.tenantSlug);
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
+    });
+
+    it('says a refused submission was not submitted, and an unknown result could not be confirmed', async () => {
+      const submit = vi.spyOn(VolunteerEventsController.prototype, 'signupVolunteerPublic');
+      submit.mockRejectedValueOnce(Object.assign(new Error('internal detail'), { statusCode: 422 }));
+      const refused = await signup('phone-bank', seed.tenantSlug, {});
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json().error).toBe('Your signup wasn’t submitted. Check your answers and try again.');
+
+      submit.mockRejectedValueOnce(new Error('internal detail'));
+      const unknown = await signup('phone-bank', seed.tenantSlug, {});
+      expect(unknown.statusCode).toBe(500);
+      expect(unknown.json().error).toBe(
+        'We couldn’t confirm your signup. Check with the organizer before signing up again.',
+      );
     });
   });
 });

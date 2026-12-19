@@ -27,11 +27,12 @@ export class DashboardService extends TRPCService<any> {
     return this.api.dashboard.refreshStats.mutate(undefined, { context: { skipErrorHandler: true } });
   }
 
+  /** The dashboard reports a failure of this list, and of the tasks one, in the list's own place. */
   public getBreachedEmails(page: number, limit: number) {
-    return this.api.dashboard.getBreachedEmails.query({ page, limit });
+    return this.api.dashboard.getBreachedEmails.query({ page, limit }, { context: { skipErrorHandler: true } });
   }
 
   public getBreachedTasks(page: number, limit: number) {
-    return this.api.dashboard.getBreachedTasks.query({ page, limit });
+    return this.api.dashboard.getBreachedTasks.query({ page, limit }, { context: { skipErrorHandler: true } });
   }
 }

@@ -9,7 +9,7 @@ import { checkKeyedSubmissionRateLimit, tenantIdFromOptionalApiKey } from '../..
 import { env } from '../../../../env';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { safeRedirectUrl } from '../../../../../../../libs/common/src';
-import { publicClientMessageOf } from '../../../lib/public-route-errors';
+import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
 
 /** Per-IP ceiling on the read-only public pages (form config, donation page). Generous:
  *  a refresh or a slow page with several assets must never trip it. */
@@ -650,8 +650,10 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         // unexpected internal failure whose detail must not leak to the public (SECURITY-REVIEW 5.2).
         // Gate on the error's TYPE, not just its status: a framework error with a sub-500
         // statusCode is not client copy.
-        const fallback = 'We couldn’t confirm your response. Check with the organizer before submitting it again.';
-        const message = statusCode < 500 ? publicClientMessageOf(err, fallback) : fallback;
+        const message = submissionErrorMessageOf(err, statusCode, {
+          refused: 'Your response wasn’t submitted. Check your answers and try again.',
+          unconfirmed: 'We couldn’t confirm your response. Check with the organizer before submitting it again.',
+        });
 
         if (isJsonExpected) {
           return reply.status(statusCode).send({ error: message });

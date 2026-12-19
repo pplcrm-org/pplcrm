@@ -24,7 +24,7 @@ import { DonorPortalApiService, DonorPortalYardSignStatus, isDeadLinkError } fro
         @if (volunteerConfirmed()) {
           <span class="flex items-center gap-2 text-xs text-base-content">
             <pc-icon name="check-circle" [size]="4" class="text-success"></pc-icon>
-            Thanks for offering to volunteer. The team will be in touch.
+            Thanks for offering to volunteer. We’ve recorded your offer.
           </span>
         } @else {
           <span class="text-xs text-base-content">Lend a hand at events or on the ground.</span>

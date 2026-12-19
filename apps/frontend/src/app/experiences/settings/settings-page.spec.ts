@@ -131,6 +131,24 @@ describe('SettingsPage', () => {
     expect(orgSection?.payload()['organization_contact_email']).toBe('hello@acme.com');
   });
 
+  it('says when the settings could not load, and loads them on Try again', async () => {
+    mockSettingsSvc.load.mockRejectedValueOnce(new Error('lost'));
+    const failing = TestBed.createComponent(SettingsPage);
+    failing.detectChanges();
+    await failing.whenStable();
+    failing.detectChanges();
+    const page: HTMLElement = failing.nativeElement;
+    expect(page.textContent).toContain('We couldn’t load your workspace settings.');
+    expect(page.textContent).not.toContain('Loading your settings…');
+
+    const retry = [...page.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'));
+    retry?.click();
+    await failing.whenStable();
+    failing.detectChanges();
+    expect(failing.componentInstance['hasLoaded']()).toBe(true);
+    expect(page.textContent).not.toContain('We couldn’t load your workspace settings.');
+  });
+
   it('should allow switching between sections', () => {
     expect(component['selectedSectionId']()).toBe('organization');
 

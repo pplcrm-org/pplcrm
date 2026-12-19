@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { ActivatedRoute } from '@angular/router';
 import { FormField, safeRedirectUrl } from '../../../../../../../libs/common/src';
 
-import { apiBase, tenantQuery } from '../../../shared/public-pages';
+import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
 interface PublicForm {
@@ -16,7 +16,7 @@ interface PublicForm {
   fields: FormField[];
 }
 
-type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'thanks';
+type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks';
 
 /**
  * Unauthenticated public form page served at /f/:slug, outside the app shell. Fetches the form's
@@ -148,7 +148,19 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'thanks';
             <p class="text-sm text-base-content/60">{{ form()?.thanks_body || 'Your response has been recorded.' }}</p>
           </div>
         }
-        @default {
+        @case ('error') {
+          <div class="w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
+            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load this form</h1>
+            <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
+          </div>
+        }
+        @case ('notfound') {
+          <div class="w-full max-w-[440px] pc-panel p-8 text-center">
+            <h1 class="mb-2 text-xl font-semibold text-base-content">Form not found</h1>
+            <p class="text-sm text-base-content/60">Check the address and try again.</p>
+          </div>
+        }
+        @case ('closed') {
           <div class="w-full max-w-[440px] pc-panel p-8 text-center">
             <h1 class="mb-2 text-xl font-semibold text-base-content">This form is closed</h1>
             <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking new responses here right now.</p>
@@ -195,19 +207,26 @@ export class PublicFormComponent implements OnInit {
         this.pageMeta.setNotFound('form');
         return;
       }
+      // Anything but a 404 says nothing about the form itself (rate limit, outage, bad gateway).
+      if (!res.ok) {
+        this.state.set('error');
+        return;
+      }
       const data = await res.json();
       if (data?.orgName) this.orgName.set(String(data.orgName));
       if (data?.status === 'open' && data.form) {
         this.form.set(data.form as PublicForm);
         this.state.set('open');
-      } else {
+      } else if (data?.status === 'closed') {
         this.state.set('closed');
+      } else {
+        this.state.set('error');
+        return;
       }
       // Tab title and share card, now that the org and form names are known.
       this.pageMeta.set(this.form()?.name ?? '', this.orgName(), this.form()?.description ?? undefined);
     } catch {
-      this.state.set('notfound');
-      this.pageMeta.setNotFound('form');
+      this.state.set('error');
     }
   }
 
@@ -267,7 +286,10 @@ export class PublicFormComponent implements OnInit {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         this.submitError.set(
-          data?.error || 'We couldn’t confirm your response. Check with the organizer before submitting it again.',
+          submitRefusalMessage(res.status, data, {
+            refused: 'Your response wasn’t submitted. Check your answers and try again.',
+            unconfirmed: 'We couldn’t confirm your response. Check with the organizer before submitting it again.',
+          }),
         );
         return;
       }

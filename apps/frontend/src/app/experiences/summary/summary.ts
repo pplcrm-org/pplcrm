@@ -6,7 +6,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { SpinOnClickDirective } from '@uxcommon/directives/spin-on-click.directive';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
-import { SlaDetails } from './sla-details';
+import { SlaDetails, type SlaListState } from './sla-details';
 import { GettingStartedCard } from './getting-started-card';
 import { DemoModeCard } from './demo-mode-card';
 import { AuthService } from '../../auth/auth-service';
@@ -225,6 +225,9 @@ export class Summary implements OnInit {
 
   protected readonly breachedEmails = signal<unknown[]>([]);
   protected readonly breachedTasks = signal<unknown[]>([]);
+  /** Whether each list's first page is still coming, arrived, or failed. */
+  protected readonly emailsState = signal<SlaListState>('loading');
+  protected readonly tasksState = signal<SlaListState>('loading');
   protected readonly emailPage = signal(1);
   protected readonly taskPage = signal(1);
   protected readonly hasMoreEmails = signal(false);
@@ -427,11 +430,13 @@ export class Summary implements OnInit {
     this.emailPage.set(1);
     this.hasMoreEmails.set(false);
     this.firstPageRequested.emails = false;
+    this.emailsState.set('loading');
 
     this.breachedTasks.set([]);
     this.taskPage.set(1);
     this.hasMoreTasks.set(false);
     this.firstPageRequested.tasks = false;
+    this.tasksState.set('loading');
 
     if (this.showSlaDetails()) {
       this.loadFirstPageOnce(this.defaultSlaTab());
@@ -615,16 +620,19 @@ export class Summary implements OnInit {
 
   /**
    * Requests the first page of one drill-down list unless it has already been requested since
-   * the last reset of `firstPageRequested`. Called when a tab is opened and after fresh stats.
+   * the last reset of `firstPageRequested`. Called when a tab is opened, after fresh stats, and by
+   * the failed list's Try again.
    */
-  private loadFirstPageOnce(tab: SlaTab): void {
+  protected loadFirstPageOnce(tab: SlaTab): void {
     if (this.firstPageRequested[tab]) return;
     this.firstPageRequested[tab] = true;
     if (tab === 'emails') {
       this.emailPage.set(1);
+      this.emailsState.set('loading');
       void this.loadMoreEmails();
     } else {
       this.taskPage.set(1);
+      this.tasksState.set('loading');
       void this.loadMoreTasks();
     }
   }
@@ -640,11 +648,15 @@ export class Summary implements OnInit {
         this.breachedEmails.update((prev) => [...prev, ...res.items]);
       }
       this.hasMoreEmails.set(res.hasMore);
+      this.emailsState.set('loaded');
       this.emailPage.update((p) => p + 1);
     } catch {
-      // The first page is still missing: let the next opening of the tab request it again.
+      // The first page is still missing: let Try again or the next opening of the tab request it.
       // Nothing re-requests it automatically. A failed later page keeps its "Load More" button.
-      if (this.emailPage() === 1) this.firstPageRequested.emails = false;
+      if (this.emailPage() === 1) {
+        this.firstPageRequested.emails = false;
+        this.emailsState.set('failed');
+      }
       this.alertSvc.showError('We couldn’t load overdue conversations.');
     } finally {
       this.isLoadingEmails.set(false);
@@ -662,10 +674,14 @@ export class Summary implements OnInit {
         this.breachedTasks.update((prev) => [...prev, ...res.items]);
       }
       this.hasMoreTasks.set(res.hasMore);
+      this.tasksState.set('loaded');
       this.taskPage.update((p) => p + 1);
     } catch {
-      // Same rule as the emails list: only the next opening of the tab retries a failed first page.
-      if (this.taskPage() === 1) this.firstPageRequested.tasks = false;
+      // Same rule as the emails list: only Try again or the next opening of the tab retries a failed first page.
+      if (this.taskPage() === 1) {
+        this.firstPageRequested.tasks = false;
+        this.tasksState.set('failed');
+      }
       this.alertSvc.showError('We couldn’t load overdue tasks.');
     } finally {
       this.isLoadingTasks.set(false);

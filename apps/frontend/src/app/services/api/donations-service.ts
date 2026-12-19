@@ -89,8 +89,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
 
   // ── One-time donations ──────────────────────────────────────────────────────
 
-  public getHistory(personId: string) {
-    return this.api.donations.getPersonDonationHistory.query(personId);
+  public getHistory(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.donations.getPersonDonationHistory.query(personId, context ? { context } : undefined);
   }
 
   /** One gift + receipt state, for the /donations/:id detail page. */
@@ -98,8 +98,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     return this.api.donations.getDonation.query(donationId);
   }
 
-  public getStats(personId: string) {
-    return this.api.donations.getDonationStats.query(personId);
+  public getStats(personId: string, context?: { skipErrorHandler: boolean }) {
+    return this.api.donations.getDonationStats.query(personId, context ? { context } : undefined);
   }
 
   public checkEligibility(payload: {
@@ -120,8 +120,12 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     return this.api.donations.createCheckout.mutate(payload);
   }
 
+  /** The caller reports a failure itself: only it can say what to check before taking another payment. */
   public async confirmDonation(sessionId: string) {
-    const donation = await this.api.donations.confirmDonation.mutate({ sessionId });
+    const donation = await this.api.donations.confirmDonation.mutate(
+      { sessionId },
+      { context: { skipErrorHandler: true } },
+    );
     this.changed.notify();
     return donation;
   }
@@ -150,7 +154,9 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     province: string;
     country: string;
   }) {
-    const donation = await this.api.donations.confirmMockDonation.mutate(payload);
+    const donation = await this.api.donations.confirmMockDonation.mutate(payload, {
+      context: { skipErrorHandler: true },
+    });
     this.changed.notify();
     return donation;
   }

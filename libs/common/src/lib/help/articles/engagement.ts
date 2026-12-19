@@ -306,7 +306,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Turn fields on and set what’s required',
             detail:
-              'Check a field to add it; click its Optional/Required pill to toggle. Drag a field by its handle to reorder it; the order you set is the order people see on the public form. Changes apply to the live form instantly. There is nothing to save. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
+              'Check a field to add it; click its Optional/Required pill to toggle. Drag a field by its handle to reorder it; the order you set is the order people see on the public form. The preview updates as you type and changes save automatically. On a published form, saved changes show the next time someone opens it. Every form also carries an optional **“I’d like a yard sign”** checkbox: turn it on and a checked box creates a sign request in [Deliveries](/help/deliveries) for the submitter’s address (Movement plan; turn the address fields on with it so new supporters have an address to deliver to).',
           },
           {
             title: 'Publish when it’s ready',
@@ -534,7 +534,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Before you assign',
-        text: 'Make sure the volunteer’s person record has an email or mobile number. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app warns you and leaves the copied link for you to deliver another way.',
+        text: 'Make sure the volunteer’s person record has an email or mobile number. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app shows you the link so you can share it once you’ve added one to their record.',
       },
       { kind: 'h2', id: 'refresh', text: 'Keeping a turf in step with its list' },
       {

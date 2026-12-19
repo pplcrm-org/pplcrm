@@ -194,19 +194,28 @@ export class Sidebar {
     return items.map((item) => (item.children ? { ...scope(item), children: item.children.map(scope) } : scope(item)));
   }
 
+  /** Workspace pages admit admins and owners only (`roleGuard`), so only they are sent there. */
+  private canOpenWorkspace(): boolean {
+    return isPrivilegedRole(this.auth.getUser()?.role);
+  }
+
   /** Click on a nav entry. Dimmed = the module is off (or above the plan): explain, don't navigate. */
   protected onNavClick(nav: ISidebarItem, event: Event): void {
     if (nav.planLocked) {
       event.preventDefault();
       this.alertSvc.showInfo(
-        `${this.label(nav)} requires the Grassroots plan or higher. Upgrade on the Billing page to unlock it.`,
+        this.canOpenWorkspace()
+          ? `${this.label(nav)} requires the Grassroots plan or higher. Upgrade in Workspace → Billing.`
+          : `${this.label(nav)} requires the Grassroots plan or higher. Ask a workspace admin to upgrade.`,
       );
       return;
     }
     if (nav.dimmed) {
       event.preventDefault();
       this.alertSvc.showInfo(
-        `${this.label(nav)} is turned off for this workspace. You can turn it on in Workspace settings.`,
+        this.canOpenWorkspace()
+          ? `Turn on ${this.label(nav)} in Workspace → Modules.`
+          : `Ask a workspace admin to turn on ${this.label(nav)}.`,
       );
       return;
     }

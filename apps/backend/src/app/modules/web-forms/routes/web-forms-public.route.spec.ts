@@ -867,4 +867,20 @@ describe('web-forms public route (/api/forms)', () => {
       }
     });
   });
+
+  it('says a refused submission was not submitted, and an unknown result could not be confirmed', async () => {
+    const submit = vi.spyOn(WebFormsController.prototype, 'submitFormPublic');
+    submit.mockRejectedValueOnce(Object.assign(new Error('internal detail'), { statusCode: 422 }));
+    const refused = await postJson(seed.publishedSlug, seed.tenantSlug, {});
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json().error).toBe('Your response wasn’t submitted. Check your answers and try again.');
+
+    submit.mockRejectedValueOnce(new Error('internal detail'));
+    const unknown = await postJson(seed.publishedSlug, seed.tenantSlug, {});
+    expect(unknown.statusCode).toBe(500);
+    expect(unknown.json().error).toBe(
+      'We couldn’t confirm your response. Check with the organizer before submitting it again.',
+    );
+    submit.mockRestore();
+  });
 });

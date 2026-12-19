@@ -207,4 +207,57 @@ describe('UndoManager', () => {
     await undoMgr.redo();
     expect(mockGrid.triggerCellFlash).toHaveBeenCalledWith('1', 'name');
   });
+
+  describe('when the server update fails', () => {
+    const blankState = {
+      selectedIdSet: new Set<string>(),
+      filterValues: {},
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 25,
+    };
+    const editMeta = { id: '1', field: 'name', prevValue: 'John', newValue: 'Johnny' };
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it.each([
+      ['with edit details', editMeta],
+      ['from the row difference', undefined],
+    ])('undo %s keeps the rows as they were and can be tried again', async (_name, meta) => {
+      undoMgr.pushUndo({ ...blankState, rows: [{ id: '1', name: 'John' }], ...(meta ? { editMeta: meta } : {}) });
+      mockStore.rows.set([{ id: '1', name: 'Johnny' }]);
+      mockGridSvc.update.mockRejectedValueOnce(new Error());
+
+      await undoMgr.undo();
+
+      expect(mockStore.rows()).toEqual([{ id: '1', name: 'Johnny' }]);
+      expect(undoMgr.canUndo()).toBe(true);
+      expect(undoMgr.canRedo()).toBe(false);
+      expect(mockGrid.alertSvc.showError).toHaveBeenCalledTimes(1);
+      expect(mockGrid.alertSvc.showError).toHaveBeenCalledWith(
+        'We couldn’t confirm the undo. Reload to check the saved values.',
+      );
+
+      await undoMgr.undo();
+      expect(mockStore.rows()).toEqual([{ id: '1', name: 'John' }]);
+      expect(undoMgr.canRedo()).toBe(true);
+    });
+
+    it('redo keeps the undone rows and can be tried again', async () => {
+      undoMgr.pushUndo({ ...blankState, rows: [{ id: '1', name: 'John' }], editMeta });
+      mockStore.rows.set([{ id: '1', name: 'Johnny' }]);
+      await undoMgr.undo();
+      mockGridSvc.update.mockRejectedValueOnce(new Error());
+
+      await undoMgr.redo();
+
+      expect(mockStore.rows()).toEqual([{ id: '1', name: 'John' }]);
+      expect(undoMgr.canRedo()).toBe(true);
+      expect(mockGrid.alertSvc.showError).toHaveBeenCalledWith(
+        'We couldn’t confirm the redo. Reload to check the saved values.',
+      );
+    });
+  });
 });

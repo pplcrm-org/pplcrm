@@ -69,7 +69,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
         {
           provide: SettingsService,
           useValue: {
-            load: vi.fn().mockResolvedValue({}),
+            loadOptional: vi.fn().mockResolvedValue(undefined),
             getValue: vi.fn((_k: string, fallback: unknown) => fallback),
           },
         },

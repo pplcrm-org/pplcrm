@@ -63,10 +63,10 @@ export class ErrorService {
   public handle(error: unknown): void {
     console.error('ErrorService.handle:', error);
     // Backend unreachable (offline / outage / edge 503): the server said nothing about the
-    // session, so never sign the user out — just say what's wrong. AlertService coalesces the
-    // identical toasts a burst of failing queries would produce.
+    // session, so never sign the user out — just say what's wrong. The text is the one a caller gets
+    // from getUserErrorMessage, so AlertService merges the two instead of showing two explanations.
     if (isServerUnreachable(error)) {
-      this.alerts.showError(SERVER_UNREACHABLE_MESSAGE);
+      this.alerts.showError(getUserErrorMessage(error, SERVER_UNREACHABLE_MESSAGE));
       return;
     }
     // Handle JSend server errors produced by the HTTP interceptor

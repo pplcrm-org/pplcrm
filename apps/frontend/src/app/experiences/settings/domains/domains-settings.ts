@@ -59,6 +59,7 @@ export class DomainSettingsComponent implements OnInit {
 
   private readonly _loading = createLoadingGate();
   protected readonly loaded = this._loading.loaded;
+  protected readonly loadFailed = signal(false);
 
   protected readonly newDomain = signal('');
   protected readonly addingDomain = signal(false);
@@ -93,9 +94,21 @@ export class DomainSettingsComponent implements OnInit {
   });
 
   ngOnInit() {
-    // Ensure settings are loaded; the gate keeps the empty state hidden until they are
+    void this.loadDomains();
+  }
+
+  /** The gate keeps the empty state hidden until the settings arrive; a failure is not "none yet". */
+  protected async loadDomains(): Promise<void> {
     const end = this._loading.begin();
-    void this.settingsSvc.load().finally(end);
+    this.loadFailed.set(false);
+    try {
+      await this.settingsSvc.load(false, { skipErrorHandler: true });
+    } catch (err) {
+      console.error('Failed to load sending domains', err);
+      this.loadFailed.set(true);
+    } finally {
+      end();
+    }
   }
 
   /**

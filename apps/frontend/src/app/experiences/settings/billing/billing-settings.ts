@@ -32,6 +32,9 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
+/** Stripe statuses that mean the latest invoice was not paid. */
+const PAYMENT_PROBLEM_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
+
 export interface BillingDetailsSnapshot {
   plan: string;
   status: string;
@@ -367,35 +370,60 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     if (params['mock_checkout_success'] && isPurchasablePlan(params['plan'])) {
       await this.handleMockActivation(params['plan'], params['interval'] === 'year' ? 'year' : 'month');
     } else if (params['checkout_success']) {
-      await this.syncFromStripe('Checkout complete. Check your current plan below.');
-      this.clearQueryParams();
+      // After a failed sync the parameter stays, so the reload the message asks for checks again.
+      if (await this.syncAfterCheckout()) this.clearQueryParams();
     } else if (params['portal_return']) {
-      await this.syncFromStripe(null);
-      this.clearQueryParams();
+      if (await this.syncAfterPortal()) this.clearQueryParams();
     } else if (params['mock_portal_success']) {
       this.alerts.showSuccess('Test billing portal opened.');
       this.clearQueryParams();
     }
   }
 
-  /** Returning from Stripe Checkout/Portal: reconcile the plan straight from Stripe (webhooks
-   * can lag or be unconfigured for the active Stripe mode), then reload the page data. */
-  private async syncFromStripe(successMessage: string | null): Promise<void> {
+  /**
+   * Returning from Stripe: reconcile the plan straight from Stripe (webhooks can lag or be
+   * unconfigured for the active Stripe mode). Null when that failed; the caller reports it.
+   */
+  private async syncFromStripe(): Promise<{ synced: boolean; plan: string } | null> {
     const end = this._loading.begin();
     try {
-      const res = await this.api.billing.syncSubscription.mutate();
-      if (successMessage) {
-        this.alerts.showSuccess(successMessage);
-      } else if (res.synced) {
-        this.alerts.showSuccess('Your billing details are up to date.');
-      }
+      return await this.api.billing.syncSubscription.mutate(undefined, { context: { skipErrorHandler: true } });
     } catch (err) {
       console.error(err);
-      this.alerts.showError('Could not refresh your subscription from Stripe. Reload the page to try again.');
+      return null;
     } finally {
       end();
     }
+  }
+
+  /** Name the plan Stripe reports. Returns whether the sync itself succeeded. */
+  private async syncAfterCheckout(): Promise<boolean> {
+    const res = await this.syncFromStripe();
+    if (!res || res.plan === 'free') {
+      // Free after a checkout means Stripe has no usable subscription to report yet.
+      this.alerts.showWarn('We couldn’t confirm your plan change. Reload Billing to check your plan.');
+      await this.loadBilling();
+      return false;
+    }
     await this.loadBilling();
+    const current = `Your current plan is ${planDisplayName(res.plan)}.`;
+    if (this.loadError()) {
+      // The plan is confirmed, but the page below still shows what it loaded before.
+      this.alerts.showInfo(`${current} Reload Billing to see the details.`);
+    } else if (PAYMENT_PROBLEM_STATUSES.has(this.details()?.status ?? '')) {
+      this.alerts.showWarn(`${current} Your last payment didn’t go through. Check your payment method.`);
+    } else {
+      this.alerts.showSuccess(current);
+    }
+    return true;
+  }
+
+  private async syncAfterPortal(): Promise<boolean> {
+    const res = await this.syncFromStripe();
+    if (res?.synced) this.alerts.showSuccess('Your billing details are up to date.');
+    if (!res) this.alerts.showError('We couldn’t check your subscription with Stripe. Reload Billing to try again.');
+    await this.loadBilling();
+    return res !== null;
   }
 
   protected async subscribe(plan: PlanDef) {

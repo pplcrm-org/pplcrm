@@ -150,10 +150,10 @@ describe('Sidebar Component', () => {
    * permission.
    */
   describe('organization mode', () => {
-    function buildWith(mode: string, overrides: Record<string, boolean> = {}): Sidebar {
+    function buildWith(mode: string, overrides: Record<string, boolean> = {}, role = 'admin'): Sidebar {
       TestBed.resetTestingModule();
       setLargeScreen(false);
-      const user = signal({ role: 'admin', tenant_org_mode: mode, tenant_module_overrides: overrides });
+      const user = signal({ role, tenant_org_mode: mode, tenant_module_overrides: overrides });
       TestBed.configureTestingModule({
         imports: [Sidebar],
         providers: [
@@ -230,10 +230,30 @@ describe('Sidebar Component', () => {
       const event = { preventDefault: vi.fn() };
       (cmp as any).onNavClick(donations, event);
       expect(event.preventDefault).toHaveBeenCalled();
-      expect(TestBed.inject(AlertService).showInfo).toHaveBeenCalledWith(
-        'Donations is turned off for this workspace. You can turn it on in Workspace settings.',
-      );
+      expect(TestBed.inject(AlertService).showInfo).toHaveBeenCalledWith('Turn on Donations in Workspace → Modules.');
       expect(mockSidebarSvc.closeMobile).not.toHaveBeenCalled();
+    });
+
+    it('sends people who cannot open Workspace to an admin instead', () => {
+      const cmp = buildWith('office', {}, 'editor');
+      const event = { preventDefault: vi.fn() };
+      (cmp as any).onNavClick(find(cmp, 'Donations'), event);
+      (cmp as any).onNavClick({ ...find(cmp, 'Donations'), planLocked: true }, event);
+
+      const info = TestBed.inject(AlertService).showInfo;
+      expect(info).toHaveBeenNthCalledWith(1, 'Ask a workspace admin to turn on Donations.');
+      expect(info).toHaveBeenNthCalledWith(
+        2,
+        'Donations requires the Grassroots plan or higher. Ask a workspace admin to upgrade.',
+      );
+    });
+
+    it('points an admin at Billing for a plan-locked entry', () => {
+      const cmp = buildWith('campaign');
+      (cmp as any).onNavClick({ ...find(cmp, 'Donations'), planLocked: true }, { preventDefault: vi.fn() });
+      expect(TestBed.inject(AlertService).showInfo).toHaveBeenCalledWith(
+        'Donations requires the Grassroots plan or higher. Upgrade in Workspace → Billing.',
+      );
     });
 
     it('closes the mobile menu, with no toast, when an enabled entry is clicked', () => {

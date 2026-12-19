@@ -1,5 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { TRPCClientError } from '@trpc/client';
 import { provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -196,6 +197,56 @@ describe('TurfDetailPage', () => {
       expect(text()).toContain('Knocked, no answer');
       expect(text()).toContain('Talked');
       expect(text()).not.toContain('Not yet knocked');
+    });
+  });
+
+  describe('a turf that does not load', () => {
+    it('says it was not found when the server has no such turf for this person', async () => {
+      svc.getTurfDetail.mockRejectedValue(
+        new TRPCClientError('Turf not found', {
+          result: { error: { message: 'Turf not found', code: -32004, data: { code: 'NOT_FOUND' } } },
+        }),
+      );
+      await open();
+      expect(text()).toContain('We couldn’t find this turf.');
+      expect(text()).not.toContain('Try again');
+    });
+
+    it('offers Try again after any other failure, and opens the turf when that works', async () => {
+      svc.getTurfDetail.mockRejectedValueOnce(new Error('lost'));
+      await open();
+      expect(text()).toContain('We couldn’t load this turf.');
+      const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+      buttons.find((b) => b.textContent?.includes('Try again'))?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(bodyRows()).toHaveLength(DOORS.length);
+    });
+  });
+
+  describe('copying the join link', () => {
+    async function copyWith(writeText: () => Promise<void>): Promise<AlertService> {
+      const codes = TestBed.inject(JoinCodesService);
+      vi.mocked(codes.create).mockResolvedValue({ url: 'https://go.test/j/abc' } as never);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      await open();
+      await component['copyJoinLink']();
+      Reflect.deleteProperty(navigator, 'clipboard');
+      return TestBed.inject(AlertService);
+    }
+
+    it('says it is copied only when it was', async () => {
+      const alerts = await copyWith(() => Promise.resolve());
+      expect(alerts.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Join link copied.'));
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('points at the QR code when the clipboard refuses', async () => {
+      const alerts = await copyWith(() => Promise.reject(new Error('denied')));
+      expect(alerts.showError).toHaveBeenCalledWith(
+        'We couldn’t copy the link. Choose Show join QR to share the code.',
+      );
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
     });
   });
 });

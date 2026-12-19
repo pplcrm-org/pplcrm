@@ -142,7 +142,7 @@ export class TasksList implements OnInit {
   });
 
   public ngOnInit(): void {
-    void this.settingsSvc.load();
+    void this.settingsSvc.loadOptional();
     void this.loadOnInit();
   }
 

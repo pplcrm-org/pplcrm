@@ -92,7 +92,8 @@ const CLOCK_TICK_MS = 30_000;
         @if (store.blocked().length > 0) {
           <div class="rounded-lg border border-error/40 bg-error/5 p-3">
             <p class="text-xs font-medium text-error">
-              Couldn't sync ({{ store.blocked().length }}) — still on this phone, not in pplCRM
+              {{ store.blocked().length }} {{ store.blocked().length === 1 ? 'result is' : 'results are' }} still on
+              this phone. Review {{ store.blocked().length === 1 ? 'it' : 'them' }} before you end your shift.
             </p>
             <ul class="mt-2 flex flex-col gap-2">
               @for (held of store.blocked(); track held.entry.op.op_id) {
@@ -136,7 +137,7 @@ const CLOCK_TICK_MS = 30_000;
           [disabled]="store.queue().length === 0"
           (click)="syncNow()"
         >
-          {{ store.queue().length > 0 ? 'Sync now' : 'All synced' }}
+          {{ syncButtonLabel() }}
         </button>
       </div>
     </div>
@@ -225,14 +226,21 @@ export class CanvassMe {
       case 'error':
         return { label: 'Sync issue', cls: 'badge badge-error' };
       case 'idle':
-        return this.store.queue().length > 0
-          ? { label: 'Waiting to sync', cls: 'badge badge-warning' }
+        if (this.store.queue().length > 0) return { label: 'Waiting to sync', cls: 'badge badge-warning' };
+        // Held results are off the queue but not in pplCRM, so an empty queue alone is not "up to date".
+        return this.store.blocked().length > 0
+          ? { label: 'Needs review', cls: 'badge badge-error' }
           : { label: 'Up to date', cls: 'badge badge-success' };
       default: {
         const _exhaustive: never = status;
         return _exhaustive;
       }
     }
+  });
+
+  protected readonly syncButtonLabel = computed<string>(() => {
+    if (this.store.queue().length > 0) return 'Sync now';
+    return this.store.unsyncedCount() > 0 ? 'Nothing waiting to sync' : 'All synced';
   });
 
   constructor() {

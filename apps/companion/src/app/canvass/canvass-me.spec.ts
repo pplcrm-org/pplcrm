@@ -164,4 +164,17 @@ describe('CanvassMe end shift', () => {
 
     expect(success).toHaveBeenCalledWith(expect.stringContaining('signed out'));
   });
+
+  it('never says everything is synced while a result is held on this phone', () => {
+    const view = component as unknown as {
+      syncChip: () => { label: string };
+      syncButtonLabel: () => string;
+    };
+    expect(view.syncButtonLabel()).toBe('All synced');
+
+    store.blocked.set([{} as ReturnType<typeof store.blocked>[number]]);
+
+    expect(view.syncChip().label).toBe('Needs review');
+    expect(view.syncButtonLabel()).toBe('Nothing waiting to sync');
+  });
 });

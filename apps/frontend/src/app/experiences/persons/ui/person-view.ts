@@ -456,46 +456,62 @@ export class PersonView {
       if (!isCurrent()) return;
       this.sectionsLoading.set(false);
 
-      // Check query params for Stripe Checkout success redirects
-      const params = this.route.snapshot.queryParams;
-      if (params['checkout_success'] === 'true' && params['session_id']) {
-        try {
-          await this.donationsSvc.confirmDonation(params['session_id']);
-          this.alertSvc.showSuccess('Donation recorded.');
-          // Reload donation stats/history after confirmation
-          const stats = await this.donationsSvc.getStats(id);
-          this.donationStats.set(stats);
-          const history = await this.donationsSvc.getHistory(id);
-          this.donationHistory.set(history || []);
-          void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-        } catch (err) {
-          console.error('Failed to confirm stripe checkout session:', err);
-          this.alertSvc.showError('The payment may have gone through. Check Stripe before trying again.');
-        }
-      } else if (params['mock_donation_success'] === 'true' && params['session_id']) {
-        try {
-          const amt = Number(params['amount'] || 0);
-          await this.donationsSvc.confirmMockDonation({
-            personId: id,
-            amountCents: dollarsToCents(amt),
-            sessionId: params['session_id'],
-            province: params['province'] || '',
-            country: params['country'] || '',
-          });
-          this.alertSvc.showSuccess('Test donation recorded.');
-          const stats = await this.donationsSvc.getStats(id);
-          this.donationStats.set(stats);
-          const history = await this.donationsSvc.getHistory(id);
-          this.donationHistory.set(history || []);
-          void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-        } catch (err) {
-          console.error('Failed to record mock donation:', err);
-        }
-      }
+      await this.handleCheckoutReturn(id, personData, isCurrent);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
     } finally {
       end();
+    }
+  }
+
+  /** Back from Stripe Checkout (or its local stand-in): confirm the gift and say what is known. */
+  private async handleCheckoutReturn(id: string, record: unknown, isCurrent: () => boolean): Promise<void> {
+    const params = this.route.snapshot.queryParams;
+    const sessionId = params['session_id'];
+    const isCheckout = params['checkout_success'] === 'true';
+    const isMock = params['mock_donation_success'] === 'true';
+    if (!sessionId || (!isCheckout && !isMock)) return;
+
+    // Cleared before the request, so reloading the page never repeats it, whatever the outcome.
+    await this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    this.showSlugUrl(record);
+
+    try {
+      if (isCheckout) {
+        await this.donationsSvc.confirmDonation(sessionId);
+      } else {
+        await this.donationsSvc.confirmMockDonation({
+          personId: id,
+          amountCents: dollarsToCents(Number(params['amount'] || 0)),
+          sessionId,
+          province: params['province'] || '',
+          country: params['country'] || '',
+        });
+      }
+    } catch (err) {
+      console.error('Failed to confirm the checkout session:', err);
+      this.alertSvc.showError(
+        isCheckout
+          ? 'We couldn’t confirm this payment. Check Stripe before taking another payment.'
+          : 'We couldn’t confirm the test donation. Check the donation history before trying again.',
+      );
+      return;
+    }
+
+    this.alertSvc.showSuccess(isCheckout ? 'Donation recorded.' : 'Test donation recorded.');
+
+    // The gift is recorded by now. A failure here is only about what this page shows.
+    try {
+      const [stats, history] = await Promise.all([
+        this.donationsSvc.getStats(id, { skipErrorHandler: true }),
+        this.donationsSvc.getHistory(id, { skipErrorHandler: true }),
+      ]);
+      if (!isCurrent()) return;
+      this.donationStats.set(stats);
+      this.donationHistory.set(history || []);
+    } catch (err) {
+      console.error('Failed to refresh donations after a confirmed checkout:', err);
+      if (isCurrent()) this.alertSvc.showInfo('Reload the page to see the latest donation totals and history.');
     }
   }
 

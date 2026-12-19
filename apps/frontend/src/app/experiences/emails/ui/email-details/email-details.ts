@@ -76,7 +76,7 @@ export class EmailDetails {
       this.store.loadEmailActivities(e.id).catch(() => undefined);
     });
     // Ensure workspace SLA config is available for the pill (idempotent).
-    void this.settingsSvc.load();
+    void this.settingsSvc.loadOptional();
     this.noEmailMsgDelay.begin();
   }
 

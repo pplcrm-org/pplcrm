@@ -369,12 +369,7 @@
   <pc-record-activities [entity]="'turf'" [entityId]="id()" />
 
   @if (rosterOpen()) {
-  <pc-assign-turf-dialog
-    [turfId]="d.id"
-    [turfName]="d.name"
-    (closed)="onRosterClosed()"
-    (assigned)="onAssigned($event)"
-  />
+  <pc-assign-turf-dialog [turfId]="d.id" [turfName]="d.name" (closed)="onRosterClosed()" />
   } @if (qrOpen()) {
   <!-- The group-canvass entry point: everyone who scans this lands on THIS turf. -->
   <dialog class="modal" [open]="true">
@@ -389,6 +384,19 @@
     </form>
   </dialog>
   }
+</div>
+} @else if (loadFailure(); as failure) {
+<div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+  <p class="text-sm">
+    @if (failure === 'missing') { We couldn’t find this turf. It may belong to another campaign. } @else { We couldn’t
+    load this turf. }
+  </p>
+  <div class="flex gap-2">
+    @if (failure === 'failed') {
+    <button type="button" class="btn btn-sm btn-outline btn-neutral" (click)="load()">Try again</button>
+    }
+    <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-neutral">All turfs</a>
+  </div>
 </div>
 } @else {
 <div class="flex min-h-[40vh] items-center justify-center">

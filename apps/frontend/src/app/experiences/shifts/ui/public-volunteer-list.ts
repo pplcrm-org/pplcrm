@@ -16,7 +16,7 @@ interface PublicVolunteerEvent {
   remaining: number | null;
 }
 
-type PageState = 'loading' | 'open' | 'notfound';
+type PageState = 'loading' | 'open' | 'notfound' | 'error';
 
 /**
  * Unauthenticated volunteer-events listing served at /volunteer on a tenant subdomain, outside the
@@ -97,7 +97,13 @@ type PageState = 'loading' | 'open' | 'notfound';
             <p class="mt-8 text-center text-xs text-base-content/40">Powered by pplCRM</p>
           </div>
         }
-        @default {
+        @case ('error') {
+          <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
+            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load volunteer opportunities</h1>
+            <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
+          </div>
+        }
+        @case ('notfound') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
             <h1 class="mb-2 text-xl font-semibold text-base-content">Organization not found</h1>
             <p class="text-sm text-base-content/60">Check the address and try again.</p>
@@ -131,7 +137,7 @@ export class PublicVolunteerListComponent implements OnInit {
     try {
       const res = await fetch(`${apiBase()}/api/events/org${tenantQuery()}`);
       if (!res.ok) {
-        this.state.set('notfound');
+        this.state.set(res.status === 404 ? 'notfound' : 'error');
         return;
       }
       const data = await res.json();
@@ -139,7 +145,7 @@ export class PublicVolunteerListComponent implements OnInit {
       this.events.set(Array.isArray(data.events) ? (data.events as PublicVolunteerEvent[]) : []);
       this.state.set('open');
     } catch {
-      this.state.set('notfound');
+      this.state.set('error');
     }
   }
 }

@@ -63,7 +63,12 @@
   <div class="space-y-4">
     <h3 class="text-lg font-semibold border-b border-base-200 pb-2">Your domains</h3>
 
-    @if (loaded() && domainsList().length === 0) {
+    @if (loadFailed()) {
+    <div class="pc-panel flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">We couldn’t load your sending domains.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-neutral" (click)="loadDomains()">Try again</button>
+    </div>
+    } @else if (loaded() && domainsList().length === 0) {
     <pc-empty-state
       icon="globe-americas"
       title="No sending domains yet"

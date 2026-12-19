@@ -17,7 +17,8 @@ import { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
 import { environment } from '../../../environments/environment';
 import { TokenService } from './token-service';
 import { refreshLink } from './trpc-refreshlink';
-import { ApiError } from './api-error';
+import { ApiError, NoReplyError } from './api-error';
+import { isServerUnreachable, noReplyMessage } from './user-message';
 
 // The type parameter became unused when the dead runCachedCall cache was removed (2026-08-30),
 // but every subclass still writes `extends TRPCService<'persons'>` etc. — dropping it here would
@@ -62,6 +63,16 @@ export class TRPCService<_T> {
   // it needs a mutation-invalidation design, not a TTL.
 }
 
+/**
+ * Mutations that only check a credential. Repeating one after a lost connection is harmless, so a
+ * failure says the server can't be reached rather than asking the person to check for a change.
+ */
+const CREDENTIAL_CHECK_PATHS: ReadonlySet<string> = new Set([
+  'auth.signIn',
+  'auth.verify2FA',
+  'auth.verifyPasskeyAuthentication',
+]);
+
 function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
   const GENERIC_INPUT_MSG = 'Check the information you entered and try again.';
 
@@ -90,7 +101,10 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
                   msg = GENERIC_INPUT_MSG;
                 }
               }
-              finalErr = new ApiError(msg, err);
+              finalErr =
+                isServerUnreachable(err) && !isAbortError(err)
+                  ? new NoReplyError(noReplyMessage(op.type === 'mutation' && !CREDENTIAL_CHECK_PATHS.has(path)), err)
+                  : new ApiError(msg, err);
             }
 
             // Aborted requests (component teardown, superseded loads) are not

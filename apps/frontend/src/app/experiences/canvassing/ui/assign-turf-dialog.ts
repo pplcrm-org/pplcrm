@@ -8,6 +8,8 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { Icon } from '@icons/icon';
 
 import { debounce } from '../../../../../../../libs/common/src';
+import { getUserErrorMessage } from '../../../services/api/user-message';
+import { companionUrl, volunteerLinkDeliverySentence, type VolunteerLinkSent } from '../../../shared/public-pages';
 import { PersonsService } from '../../persons/services/persons-service';
 import { CanvassingService, type TurfCanvasser } from '../services/canvassing-service';
 
@@ -15,6 +17,21 @@ interface PersonOption {
   id: string;
   name: string;
   contact: string;
+}
+
+interface AddedVolunteer {
+  id: string;
+  name: string;
+  sent: VolunteerLinkSent;
+  url: string;
+}
+
+/** A personal link the organizer has to copy, and why. */
+interface ManualLink {
+  id: string;
+  name: string;
+  reason: 'copy-failed' | 'no-contact';
+  url: string;
 }
 
 /**
@@ -112,6 +129,28 @@ interface PersonOption {
             <p class="text-xs text-base-content/60">No people match. Check the spelling or add them first.</p>
           }
 
+          @for (link of manualLinks(); track link.id) {
+            <div class="flex flex-col gap-2 rounded-box border border-base-300 p-3" role="status">
+              <p class="text-xs">
+                @if (link.reason === 'no-contact') {
+                  {{ link.name }} has no email or valid mobile number, so we can’t send this link and they can’t open it
+                  yet. Add one to their record, then share the link.
+                } @else {
+                  We couldn’t copy {{ link.name }}’s link. Copy it here and send it directly to them.
+                }
+              </p>
+              <input
+                #linkField
+                type="text"
+                class="input input-bordered input-sm w-full"
+                readonly
+                [attr.aria-label]="'Personal link for ' + link.name"
+                [value]="link.url"
+                (focus)="linkField.select()"
+              />
+            </div>
+          }
+
           @if (staged().length > 0) {
             <div class="flex flex-wrap gap-1">
               @for (s of staged(); track s.id) {
@@ -130,8 +169,8 @@ interface PersonOption {
             </div>
             @if (stagedWithoutContact() > 0) {
               <p class="text-xs text-warning-content">
-                {{ stagedWithoutContact() }} of them have no email or mobile on file. Their link will be created, but
-                you will have to pass it on yourself.
+                {{ stagedWithoutContact() }} of them have no email or mobile on file. We’ll create their link, but they
+                can’t open it until you add one to their record.
               </p>
             }
           }
@@ -158,14 +197,8 @@ export class AssignTurfDialog implements OnInit {
   public readonly turfName = input.required<string>();
   /** Emitted once on close so the page reloads the turf list. */
   public readonly closed = output<void>();
-  /**
-   * Emits each freshly minted link so the page can copy/announce it. `batchSize` is how
-   * many people were staged in this save() call, so a consumer can tell a solo add (safe
-   * to copy the link) from a multi-add (copying would only ever hold the last link).
-   */
-  public readonly assigned = output<{ token: string; sent: { email: boolean; sms: boolean }; batchSize: number }>();
-
   protected readonly busyPersonId = signal<string | null>(null);
+  protected readonly manualLinks = signal<ManualLink[]>([]);
   protected readonly options = signal<PersonOption[]>([]);
   protected readonly query = signal('');
   protected readonly roster = signal<TurfCanvasser[]>([]);
@@ -281,7 +314,9 @@ export class AssignTurfDialog implements OnInit {
     const people = this.staged();
     if (people.length === 0 || this.saving()) return;
     this.saving.set(true);
-    const failed: string[] = [];
+    this.manualLinks.set([]);
+    const added: AddedVolunteer[] = [];
+    const failed: { name: string; err: unknown }[] = [];
     try {
       for (const person of people) {
         try {
@@ -290,22 +325,67 @@ export class AssignTurfDialog implements OnInit {
             turf_id: this.turfId(),
             volunteer_person_id: person.id,
           });
-          this.assigned.emit({ ...res, batchSize: people.length });
-        } catch {
-          failed.push(person.name);
+          const url = companionUrl(`/t/${encodeURIComponent(res.token)}`);
+          added.push({ id: person.id, name: person.name, sent: res.sent, url });
+        } catch (err) {
+          failed.push({ name: person.name, err });
         }
       }
-      if (failed.length > 0) {
-        const added = people.length - failed.length;
-        const summary = people.length > 1 ? `Added ${added} of ${people.length} volunteers. ` : '';
-        this.alerts.showError(`${summary}We couldn’t add ${failed.join(', ')}. Check the roster before trying again.`);
-      }
+      await this.announce(added, failed);
       this.staged.set([]);
       this.query.set('');
       this.options.set([]);
       await this.loadRoster();
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** One toast for the whole add, plus a copyable link for anyone we can't send one to. */
+  private async announce(added: AddedVolunteer[], failed: { name: string; err: unknown }[]): Promise<void> {
+    this.manualLinks.set(
+      added
+        .filter((v) => volunteerLinkDeliverySentence(v.sent) === null)
+        .map(({ id, name, url }) => ({ id, name, reason: 'no-contact', url })),
+    );
+
+    const [firstFailure] = failed;
+    if (firstFailure) {
+      const unconfirmed = `We couldn’t confirm that we added ${failed.map((f) => f.name).join(', ')}. Check the roster before trying again.`;
+      this.alerts.showError(
+        added.length === 0 && failed.length === 1
+          ? getUserErrorMessage(firstFailure.err, unconfirmed)
+          : `Added ${added.length} of ${added.length + failed.length} volunteers. ${unconfirmed}`,
+      );
+      return;
+    }
+
+    const [only] = added;
+    if (only && added.length === 1) {
+      await this.announceOne(only);
+      return;
+    }
+    this.alerts.showSuccess(
+      this.manualLinks().length === 0
+        ? `${added.length} volunteers added. We’ll send each of them their link.`
+        : `${added.length} volunteers added. Some links can’t be sent. See the list below.`,
+    );
+  }
+
+  /** Only a single add copies the link: in a group, each copy would replace the one before it. */
+  private async announceOne(volunteer: AddedVolunteer): Promise<void> {
+    const delivery = volunteerLinkDeliverySentence(volunteer.sent);
+    if (!delivery) {
+      this.alerts.showSuccess('Volunteer added.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(volunteer.url);
+      this.alerts.showSuccess(`Volunteer added. ${delivery} The link is also copied.`);
+    } catch {
+      const { id, name, url } = volunteer;
+      this.manualLinks.set([{ id, name, reason: 'copy-failed', url }]);
+      this.alerts.showSuccess(`Volunteer added. ${delivery}`);
     }
   }
 

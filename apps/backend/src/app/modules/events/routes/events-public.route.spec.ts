@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 import eventsPublicRoute from './events-public.route';
 import { BaseRepository } from '../../../lib/base.repo';
+import { EventsController } from '../controller';
 
 /**
  * Public (no sign-in) event routes, mounted at /api/event-pages in routes.ts:
@@ -147,6 +148,7 @@ describe('events public route (/api/event-pages)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await cleanTenant(seed.tenantId);
     await cleanTenant(seed.otherTenantId);
   });
@@ -331,6 +333,7 @@ describe('events public route (/api/event-pages)', () => {
       }
       const refused = await get('town-hall', seed.tenantSlug, ip);
       expect(refused.statusCode).toBe(429);
+      expect(refused.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
       // a different client is unaffected
       expect((await get('town-hall', seed.tenantSlug, nextIp())).statusCode).toBe(200);
     });
@@ -461,6 +464,32 @@ describe('events public route (/api/event-pages)', () => {
       expect(res.statusCode).toBe(200);
       expect(await registrations()).toHaveLength(0);
       expect(await persons()).toHaveLength(0);
+    });
+  });
+
+  describe('what a visitor is told when a request fails', () => {
+    it('says the event could not be loaded, not that it does not exist, when the server fails', async () => {
+      vi.spyOn(EventsController.prototype, 'getPublicEventConfig').mockRejectedValue(
+        new Error('relation "events" is locked'),
+      );
+      const res = await get('town-hall', seed.tenantSlug);
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'We couldn’t load this event. Try again in a few minutes.' });
+    });
+
+    it('says a refused submission was not submitted, and an unknown result could not be confirmed', async () => {
+      const submit = vi.spyOn(EventsController.prototype, 'rsvpPublic');
+      submit.mockRejectedValueOnce(Object.assign(new Error('internal detail'), { statusCode: 422 }));
+      const refused = await rsvp('town-hall', seed.tenantSlug, {});
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json().error).toBe('Your registration wasn’t submitted. Check your answers and try again.');
+
+      submit.mockRejectedValueOnce(new Error('internal detail'));
+      const unknown = await rsvp('town-hall', seed.tenantSlug, {});
+      expect(unknown.statusCode).toBe(500);
+      expect(unknown.json().error).toBe(
+        'We couldn’t confirm your registration. Check with the organizer before registering again.',
+      );
     });
   });
 });

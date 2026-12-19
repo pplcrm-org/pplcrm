@@ -142,7 +142,7 @@ export class JoinCodePanel {
   protected readonly subtitle = computed(() =>
     this.turfId()
       ? 'Everyone who scans this lands on this turf, so a group can walk it together.'
-      : 'Scanners pick their own turf once you approve them.',
+      : 'Once approved, volunteers can open their assigned turfs. Those with permission can also choose a turf.',
   );
 
   constructor() {

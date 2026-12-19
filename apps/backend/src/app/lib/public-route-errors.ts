@@ -51,3 +51,15 @@ export function publicClientMessageOf(err: unknown, fallback: string): string {
   if (isClientSafeTRPCErrorLike(err) && err.message) return err.message;
   return fallback;
 }
+
+/**
+ * What to tell a visitor whose submission failed. A 4xx means it was refused, so nothing was saved;
+ * anything else may have failed after the save, so the visitor is told that the result is unknown.
+ */
+export function submissionErrorMessageOf(
+  err: unknown,
+  status: number,
+  copy: { refused: string; unconfirmed: string },
+): string {
+  return status >= 400 && status < 500 ? publicClientMessageOf(err, copy.refused) : copy.unconfirmed;
+}

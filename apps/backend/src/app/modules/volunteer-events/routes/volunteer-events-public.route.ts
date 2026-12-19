@@ -5,10 +5,13 @@ import { VolunteerEventsController } from '../controller';
 import { resolveTenantById, resolveTenantFromRequest } from '../../../lib/public-tenant';
 import { checkKeyedSubmissionRateLimit, tenantIdFromOptionalApiKey } from '../../../lib/validate-api-key';
 import { checkRateLimit } from '../../../lib/rate-limiter';
-import { publicClientMessageOf } from '../../../lib/public-route-errors';
+import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
 import { AppError } from '../../../errors/app-errors';
 
 const ctrl = new VolunteerEventsController();
+
+/** Shown when the event may exist but this request could not load it (too many requests, or our fault). */
+const EVENT_LOAD_FAILED_MESSAGE = 'We couldn’t load this event. Try again in a few minutes.';
 
 /** Read-only config fetches: high enough that a human refreshing never notices. */
 const PUBLIC_READ_MAX = 60;
@@ -75,7 +78,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
     } catch (err) {
       const status = getStatusFromError(err);
       if (status >= 500) fastify.log.error(err, 'Failed to load public volunteer event');
-      return reply.status(status).send({ error: 'Event not found.' });
+      return reply.status(status).send({ error: status === 404 ? 'Event not found.' : EVENT_LOAD_FAILED_MESSAGE });
     }
   });
 
@@ -108,8 +111,10 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
         // Client errors carry user-actionable copy; 5xx detail must not leak to the public.
         // Gate on the error's TYPE, not just its status: a framework error with a sub-500
         // statusCode is not client copy.
-        const fallback = 'We couldn’t confirm your signup. Check with the organizer before signing up again.';
-        const message = status < 500 ? publicClientMessageOf(err, fallback) : fallback;
+        const message = submissionErrorMessageOf(err, status, {
+          refused: 'Your signup wasn’t submitted. Check your answers and try again.',
+          unconfirmed: 'We couldn’t confirm your signup. Check with the organizer before signing up again.',
+        });
         return reply.status(status).send({ error: message });
       }
     },

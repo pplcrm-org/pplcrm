@@ -322,9 +322,9 @@ export const UNIVERSAL_STARTER_FORMS: StarterFormDef[] = [
     slug: 'volunteer-signup',
     description: 'Volunteer sign-up form for your website. Customize the fields, then publish to get a public link.',
     submitLabel: FORM_TEMPLATES.signup.submitLabel,
-    thanksBody: 'You’re signed up — we’ll be in touch soon.',
+    thanksBody: 'Thanks for offering to volunteer. We’ve received your sign-up.',
     confirmSubject: 'Thanks for signing up',
-    confirmBody: 'Hi [First name],\n\nThanks for signing up to volunteer — we’ll be in touch soon.',
+    confirmBody: 'Hi [First name],\n\nThanks for offering to volunteer. We’ve received your sign-up.',
   },
   {
     key: 'signup',
@@ -335,7 +335,7 @@ export const UNIVERSAL_STARTER_FORMS: StarterFormDef[] = [
     submitLabel: FORM_TEMPLATES.signup.submitLabel,
     thanksBody: 'You’re on the list — thanks for signing up.',
     confirmSubject: 'Thanks for signing up',
-    confirmBody: 'Hi [First name],\n\nThanks for signing up — we’ll be in touch soon.',
+    confirmBody: 'Hi [First name],\n\nThanks for signing up for our newsletter. We’ve received your sign-up.',
   },
 ];
 
@@ -380,9 +380,9 @@ export const FUNDRAISING_STARTER_FORMS: StarterFormDef[] = [
     description:
       'Collect pledges of support from your website. Responses become people you can follow up with — no payment is taken here (use the Fundraising donation pages for card gifts).',
     submitLabel: FORM_TEMPLATES.pledge.submitLabel,
-    thanksBody: 'Thank you for pledging your support — we’ll be in touch about next steps.',
+    thanksBody: 'Thank you for pledging your support. We’ve received your pledge.',
     confirmSubject: 'Thanks for your pledge',
-    confirmBody: 'Hi [First name],\n\nThank you for pledging your support — we’ll be in touch about next steps soon.',
+    confirmBody: 'Hi [First name],\n\nThank you for pledging your support. We’ve received your pledge.',
   },
 ];
 

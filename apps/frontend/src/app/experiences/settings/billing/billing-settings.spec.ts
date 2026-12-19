@@ -94,7 +94,7 @@ describe('BillingSettingsComponent', () => {
         createPortal: { mutate: vi.fn().mockResolvedValue({ url: 'https://portal.stripe.test/session' }) },
         createCheckout: { mutate: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.test/session' }) },
         switchPlan: { mutate: vi.fn().mockResolvedValue({ plan: 'movement', interval: 'month', endsAt: null }) },
-        syncSubscription: { mutate: vi.fn().mockResolvedValue({ synced: false }) },
+        syncSubscription: { mutate: vi.fn().mockResolvedValue({ synced: false, plan: 'free' }) },
         cancelSubscription: { mutate: vi.fn().mockResolvedValue({ endsAt: null, immediate: false }) },
         resumeSubscription: { mutate: vi.fn().mockResolvedValue(undefined) },
         activateMockPlan: { mutate: vi.fn().mockResolvedValue(undefined) },
@@ -102,7 +102,7 @@ describe('BillingSettingsComponent', () => {
       },
     };
 
-    mockAlerts = { showSuccess: vi.fn(), showError: vi.fn(), show: vi.fn() };
+    mockAlerts = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarn: vi.fn(), show: vi.fn() };
     // Default: the user backs out. Each test that needs a "yes" opts in explicitly, so a spec can
     // never accidentally pass because the dialog auto-confirmed.
     mockDialogs = { confirm: vi.fn().mockResolvedValue(false) };
@@ -521,6 +521,89 @@ describe('BillingSettingsComponent', () => {
       expect(mockApi.billing.createCheckout.mutate).toHaveBeenCalledWith({ plan: 'grassroots', interval: 'month' });
       expect(mockApi.billing.switchPlan.mutate).not.toHaveBeenCalled();
       expect(redirects).toEqual(['https://checkout.stripe.test/session']);
+    });
+  });
+
+  describe('returning from Stripe', () => {
+    const cleared = [[], expect.objectContaining({ queryParams: expect.objectContaining({ checkout_success: null }) })];
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    async function returnWith(
+      params: Record<string, string>,
+      details: Partial<BillingDetailsSnapshot> = {},
+    ): Promise<void> {
+      TestBed.overrideProvider(ActivatedRoute, {
+        useValue: { queryParams: of(params), snapshot: { queryParams: params } },
+      });
+      await render({ details });
+      const shown = [mockAlerts.showSuccess, mockAlerts.showWarn, mockAlerts.showInfo, mockAlerts.showError];
+      await vi.waitFor(() => expect(shown.some((fn) => fn.mock.calls.length > 0)).toBe(true));
+      await fixture.whenStable();
+    }
+
+    it('names the current plan once Stripe confirms it', async () => {
+      mockApi.billing.syncSubscription.mutate.mockResolvedValue({ synced: true, plan: 'movement' });
+      await returnWith({ checkout_success: 'true' }, { plan: 'movement' });
+
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Your current plan is Movement.');
+      expect(mockRouter.navigate).toHaveBeenCalledWith(...cleared);
+    });
+
+    it.each(['past_due', 'unpaid'])('warns about the payment when the subscription is %s', async (status) => {
+      mockApi.billing.syncSubscription.mutate.mockResolvedValue({ synced: true, plan: 'movement' });
+      await returnWith({ checkout_success: 'true' }, { plan: 'movement', status });
+
+      expect(mockAlerts.showWarn).toHaveBeenCalledWith(
+        'Your current plan is Movement. Your last payment didn’t go through. Check your payment method.',
+      );
+    });
+
+    it('does not claim a change, and checks again on reload, when Stripe reports no subscription', async () => {
+      await returnWith({ checkout_success: 'true' }, { plan: 'free' });
+
+      expect(mockAlerts.showWarn).toHaveBeenCalledWith(
+        'We couldn’t confirm your plan change. Reload Billing to check your plan.',
+      );
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('gives one explanation, and checks again on reload, when the check fails', async () => {
+      mockApi.billing.syncSubscription.mutate.mockRejectedValue(new Error('offline'));
+      await returnWith({ checkout_success: 'true' });
+
+      expect(mockApi.billing.syncSubscription.mutate).toHaveBeenCalledWith(undefined, {
+        context: { skipErrorHandler: true },
+      });
+      expect(mockAlerts.showWarn).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the confirmed plan in the message when only the page details fail to reload', async () => {
+      mockApi.billing.syncSubscription.mutate.mockImplementation(() => {
+        mockApi.billing.getDetails.query.mockRejectedValue(new Error('offline'));
+        return Promise.resolve({ synced: true, plan: 'movement' });
+      });
+      await returnWith({ checkout_success: 'true' });
+
+      await vi.waitFor(() =>
+        expect(mockAlerts.showInfo).toHaveBeenCalledWith(
+          'Your current plan is Movement. Reload Billing to see the details.',
+        ),
+      );
+      expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('says the portal return could not be checked when the request fails', async () => {
+      mockApi.billing.syncSubscription.mutate.mockRejectedValue(new Error('offline'));
+      await returnWith({ portal_return: 'true' });
+
+      expect(mockAlerts.showError).toHaveBeenCalledWith(
+        'We couldn’t check your subscription with Stripe. Reload Billing to try again.',
+      );
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
 });

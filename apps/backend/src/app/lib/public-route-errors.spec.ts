@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { describe, expect, it } from 'vitest';
 
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../errors/app-errors';
-import { publicClientMessageOf, publicMessageOf } from './public-route-errors';
+import { publicClientMessageOf, publicMessageOf, submissionErrorMessageOf } from './public-route-errors';
 
 const FALLBACK = 'Unable to load this turf.';
 
@@ -75,5 +75,24 @@ describe('publicClientMessageOf', () => {
     expect(publicClientMessageOf(new BadRequestError('Enter a valid email address.'), FALLBACK)).toBe(
       'Enter a valid email address.',
     );
+  });
+});
+
+describe('submissionErrorMessageOf', () => {
+  const copy = { refused: 'Your response wasn’t submitted.', unconfirmed: 'We couldn’t confirm your response.' };
+
+  it('says an unrecognised 4xx was not submitted', () => {
+    const framework = Object.assign(new Error('body/email must match format'), { statusCode: 422 });
+    expect(submissionErrorMessageOf(framework, 422, copy)).toBe(copy.refused);
+  });
+
+  it('keeps the reason written for the visitor on a 4xx', () => {
+    const closed = new BadRequestError('This form is closed.');
+    expect(submissionErrorMessageOf(closed, 400, copy)).toBe('This form is closed.');
+  });
+
+  it('says the result is unknown on a 5xx, whatever the error carries', () => {
+    expect(submissionErrorMessageOf(new Error('connection reset'), 500, copy)).toBe(copy.unconfirmed);
+    expect(submissionErrorMessageOf(new BadRequestError('Detail'), 503, copy)).toBe(copy.unconfirmed);
   });
 });

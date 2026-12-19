@@ -87,18 +87,33 @@ export function companionUrl(path: string): string {
   return `${environment.companionOrigin || window.location.origin}${path}`;
 }
 
-/** Which channels the backend sent a volunteer's personal link through on assignment. */
+/**
+ * What to show when a public form submission was not accepted. The server's own text wins. Without
+ * it, a 4xx is a refusal (nothing was saved) and anything else leaves the outcome unknown.
+ */
+export function submitRefusalMessage(
+  status: number,
+  body: unknown,
+  copy: { refused: string; unconfirmed: string },
+): string {
+  const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+  if (typeof error === 'string' && error) return error;
+  return status >= 400 && status < 500 ? copy.refused : copy.unconfirmed;
+}
+
+/** Which channels the backend queued a volunteer's personal link for on assignment. */
 export interface VolunteerLinkSent {
   email: boolean;
   sms: boolean;
 }
 
 /**
- * Human phrasing for the assignment toast: 'link sent by email and text', or null when
- * nothing could be sent (no contacts on file) — callers warn and point at Copy link.
+ * What will happen to the volunteer's personal link. The message is only queued at this point, so
+ * this never says "sent". Null when there is no contact detail to send it to.
  */
-export function volunteerLinkSentPhrase(sent: VolunteerLinkSent | null | undefined): string | null {
-  if (!sent || (!sent.email && !sent.sms)) return null;
-  const channels = [sent.email ? 'email' : null, sent.sms ? 'text' : null].filter(Boolean).join(' and ');
-  return `link sent by ${channels}`;
+export function volunteerLinkDeliverySentence(sent: VolunteerLinkSent): string | null {
+  if (sent.email && sent.sms) return 'We’ll email and text the link.';
+  if (sent.email) return 'We’ll email the link.';
+  if (sent.sms) return 'We’ll text the link.';
+  return null;
 }

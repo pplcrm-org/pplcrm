@@ -44,7 +44,6 @@ import {
   type InFieldToday,
   type TurfListItem,
 } from '../services/canvassing-service';
-import { companionUrl, volunteerLinkSentPhrase } from '../../../shared/public-pages';
 import { AuthService } from '../../../auth/auth-service';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import { CanvassLiveTab } from './live-tab';
@@ -656,47 +655,9 @@ export class CanvassingPage implements OnInit {
     return Math.max(0, t.canvassers.length - MAX_CANVASSER_CHIPS);
   }
 
-  /**
-   * One volunteer was added. The roster dialog stays open — volunteers are usually
-   * added several at a time — so this only announces the link and does not close it.
-   *
-   * `batchSize` is how many people were staged in this add. Copying to the clipboard
-   * only makes sense for a batch of one — for a multi-add, each emission would overwrite
-   * the previous person's link, so the clipboard would end up holding only the last
-   * person's link while every toast claimed "Link also copied" (REVIEW4 T2-29).
-   */
-  protected async onAssigned(res: {
-    token: string;
-    sent: { email: boolean; sms: boolean };
-    batchSize: number;
-  }): Promise<void> {
-    const phrase = volunteerLinkSentPhrase(res.sent);
-    if (res.batchSize === 1) {
-      await this.copyCompanionLink(res.token, phrase ? `Canvasser added — ${phrase}. Link also copied.` : undefined);
-      if (!phrase) {
-        this.alerts.showWarn('They have no email or mobile on file — paste them the copied link yourself');
-      }
-      return;
-    }
-    this.alerts.showSuccess(phrase ? `Canvasser added — ${phrase}.` : 'Canvasser added.');
-    if (!phrase) {
-      this.alerts.showWarn("They have no email or mobile on file — you'll have to get them their link yourself");
-    }
-  }
-
   protected async onRosterClosed(): Promise<void> {
     this.assignTarget.set(null);
     await this.loadTurfs();
-  }
-
-  private async copyCompanionLink(token: string, successMessage?: string): Promise<void> {
-    const url = companionUrl(`/t/${encodeURIComponent(token)}`);
-    try {
-      await navigator.clipboard.writeText(url);
-      this.alerts.showSuccess(successMessage ?? 'Personal link copied. Only the assigned volunteer can open it.');
-    } catch {
-      this.alerts.showSuccess(`Companion link: ${url}`);
-    }
   }
 
   /** A turf that can be re-synced: cut from a list, or cut from the Everyone universe. */

@@ -1,5 +1,9 @@
-import { computed, signal } from '@angular/core';
+import { computed, signal, type WritableSignal } from '@angular/core';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
+
 import type { GridHost, GridRow, GridSnapshot } from './types';
+
+const MAX_SNAPSHOTS = 50;
 
 export class UndoManager {
   private readonly isOperating = signal(false);
@@ -26,63 +30,40 @@ export class UndoManager {
 
   public pushUndo(snapshot: GridSnapshot): void {
     this.undoStack.update((s) => {
-      const next = [...s, snapshot];
-      return next.length > 50 ? next.slice(1) : next;
+      return [...s, snapshot].slice(-MAX_SNAPSHOTS);
     });
     this.redoStack.set([]);
   }
 
-  public async redo() {
-    const redoStack = this.redoStack();
-    if (this.isOperating() || redoStack.length === 0 || !this.grid) return;
-
-    const target = redoStack[redoStack.length - 1];
-    if (!target) return;
-
-    this.isOperating.set(true);
-    try {
-      this.redoStack.update((s) => s.slice(0, -1));
-
-      const current = this.captureCurrentState();
-      if (current && target.editMeta) {
-        current.editMeta = target.editMeta;
-      }
-      if (current) {
-        this.undoStack.update((s) => {
-          const next = [...s, current];
-          return next.length > 50 ? next.slice(1) : next;
-        });
-      }
-
-      await this.applySnapshot(target, 'redo');
-    } finally {
-      this.isOperating.set(false);
-    }
+  public redo(): Promise<void> {
+    return this.step('redo', this.redoStack, this.undoStack);
   }
 
-  public async undo() {
-    const undoStack = this.undoStack();
-    if (this.isOperating() || undoStack.length === 0 || !this.grid) return;
+  public undo(): Promise<void> {
+    return this.step('undo', this.undoStack, this.redoStack);
+  }
 
-    const target = undoStack[undoStack.length - 1];
-    if (!target) return;
+  /**
+   * Save the change first and move the stacks only once it is saved. After a failure the grid keeps
+   * showing what it showed before, and the same step is still there to try again.
+   */
+  private async step(
+    action: 'undo' | 'redo',
+    from: WritableSignal<GridSnapshot[]>,
+    to: WritableSignal<GridSnapshot[]>,
+  ): Promise<void> {
+    const target = from().at(-1);
+    if (this.isOperating() || !target || !this.grid) return;
 
     this.isOperating.set(true);
     try {
-      this.undoStack.update((s) => s.slice(0, -1));
-
       const current = this.captureCurrentState();
-      if (current && target.editMeta) {
-        current.editMeta = target.editMeta;
-      }
-      if (current) {
-        this.redoStack.update((s) => {
-          const next = [...s, current];
-          return next.length > 50 ? next.slice(1) : next;
-        });
-      }
+      if (current && target.editMeta) current.editMeta = target.editMeta;
 
-      await this.applySnapshot(target, 'undo');
+      if (!(await this.applySnapshot(target, action))) return;
+
+      from.update((s) => s.filter((snapshot) => snapshot !== target));
+      if (current) to.update((s) => [...s, current].slice(-MAX_SNAPSHOTS));
     } finally {
       this.isOperating.set(false);
     }
@@ -92,7 +73,7 @@ export class UndoManager {
     const store = this.grid?.store;
     if (!store) return null;
 
-    let rowsCopy: GridRow[] = [];
+    let rowsCopy: GridRow[];
     try {
       rowsCopy = JSON.parse(JSON.stringify(store.rows() || [])) as GridRow[];
     } catch {
@@ -114,36 +95,30 @@ export class UndoManager {
     };
   }
 
-  private async applySnapshot(target: GridSnapshot, actionType: 'undo' | 'redo') {
-    if (!this.grid || !this.grid.store) return;
+  /** Returns false, with the grid untouched, when the server did not confirm the change. */
+  private async applySnapshot(target: GridSnapshot, actionType: 'undo' | 'redo'): Promise<boolean> {
+    if (!this.grid || !this.grid.store) return false;
     const store = this.grid.store;
     const flashedCells: { id: string; field: string }[] = [];
 
-    if (target.editMeta) {
-      try {
+    try {
+      if (target.editMeta) {
         const { id, field, prevValue, newValue } = target.editMeta;
-        const valToSet = actionType === 'undo' ? prevValue : newValue;
-        const payload = { [field]: valToSet };
-        await this.grid.gridSvc.update(id, payload);
+        await this.grid.gridSvc.update(id, { [field]: actionType === 'undo' ? prevValue : newValue });
         flashedCells.push({ id: String(id), field });
-      } catch (err) {
-        console.error(`Failed to update backend on ${actionType}:`, err);
-        if (this.grid.alertSvc) {
-          this.grid.alertSvc.showError('Reverting changes on the server failed');
-        }
-      }
-    } else {
-      try {
-        const currentRows = store.rows() || [];
-        const diffs = this.findRowsDiff(currentRows, target.rows);
-        for (const diff of diffs) {
-          const payload = { [diff.field]: diff.newValue };
-          await this.grid.gridSvc.update(diff.id, payload);
+      } else {
+        for (const diff of this.findRowsDiff(store.rows() || [], target.rows)) {
+          await this.grid.gridSvc.update(diff.id, { [diff.field]: diff.newValue });
           flashedCells.push({ id: String(diff.id), field: diff.field });
         }
-      } catch (err) {
-        console.error(`Failed to update backend on ${actionType} fallback:`, err);
       }
+    } catch (err) {
+      console.error(`Failed to update backend on ${actionType}:`, err);
+      // The same text the request itself already reported, so one failure has one explanation.
+      this.grid.alertSvc?.showError(
+        getUserErrorMessage(err, `We couldn’t confirm the ${actionType}. Reload to check the saved values.`),
+      );
+      return false;
     }
 
     store.rows.set(target.rows);
@@ -160,6 +135,7 @@ export class UndoManager {
         this.grid.triggerCellFlash(item.id, item.field);
       }
     }
+    return true;
   }
 
   private findRowsDiff(

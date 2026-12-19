@@ -37,6 +37,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { AuthService } from '../../../auth/auth-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
 import { FormRenderComponent } from './form-render';
@@ -671,7 +672,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     try {
       const updated = await this.formsSvc.updateLive(id, patch);
       this.replaceForm(updated);
-    } catch {
+    } catch (err) {
       // Restore the un-flushed patch so the next flush retries it (select/exitEdit/next
       // edit) — but never merge it under a different form's queued edits.
       if (this.pendingPatchId == null) {
@@ -686,7 +687,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         const existing = this.retryQueue.get(id);
         this.retryQueue.set(id, existing ? { ...existing, ...patch } : patch);
       }
-      this.alerts.showError('Couldn’t save that change. Check your connection and try again.');
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Please try again.'));
     }
   }
 

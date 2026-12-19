@@ -157,7 +157,7 @@ describe('Summary SLA drill-down request count', () => {
       await settle();
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
-      expect(pageText()).toContain('No overdue tasks to show.');
+      expect(pageText()).toContain('No tasks are past their resolution target.');
       expect(alertSvc.showError).not.toHaveBeenCalled();
     });
 
@@ -170,6 +170,28 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load overdue tasks.');
+      expect(pageText()).toContain('We couldn’t load overdue tasks.');
+      expect(pageText()).not.toContain('No tasks are past their resolution target.');
+    });
+
+    it('says it is checking, not that nothing is overdue, while the first page is loading', async () => {
+      dashboardSvc.getBreachedTasks.mockReturnValue(new Promise(() => undefined));
+
+      await click(TASKS_CONTROL);
+
+      expect(pageText()).toContain('Checking resolution times…');
+      expect(pageText()).not.toContain('No tasks are past their resolution target.');
+    });
+
+    it('"Try again" requests a failed first page again', async () => {
+      dashboardSvc.getBreachedTasks.mockRejectedValueOnce(new Error('network down'));
+
+      await click(TASKS_CONTROL);
+      await click('Try again');
+
+      expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(2);
+      expect(pageText()).toContain('No tasks are past their resolution target.');
+      expect(pageText()).not.toContain('We couldn’t load overdue tasks.');
     });
 
     it('requests the first page again when the tab is re-opened after a failed request', async () => {
@@ -248,7 +270,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(1);
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledWith(1, PAGE_SIZE);
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
-      expect(pageText()).toContain('No overdue conversations to show.');
+      expect(pageText()).toContain('No conversations are past their response target.');
       expect(alertSvc.showError).not.toHaveBeenCalled();
     });
 
@@ -267,6 +289,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load overdue conversations.');
+      expect(pageText()).not.toContain('No conversations are past their response target.');
     });
 
     it('"Load More" requests the next page and appends its rows', async () => {

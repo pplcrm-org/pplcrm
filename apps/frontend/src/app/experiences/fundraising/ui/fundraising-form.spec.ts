@@ -82,7 +82,7 @@ describe('FundraisingFormComponent', () => {
 
   /**
    * `ngOnInit` kicks off two independently-awaited chains (`loadLists` -> `loadPageDetails`
-   * and `settingsSvc.load()`), and the component also renders a real `pc-tags` child that
+   * and `loadResidencyContext`), and the component also renders a real `pc-tags` child that
    * fires its own (unmocked, failing) tRPC call. A single `whenStable()` only drains the
    * first microtask hop; give the nested awaits an extra tick to fully settle.
    */

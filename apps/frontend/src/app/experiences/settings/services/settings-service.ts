@@ -11,16 +11,28 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
   public readonly snapshotSignal = signal<TenantSettingsSnapshot>({});
   private readonly isPendingSignal = signal<boolean>(false);
 
-  public async load(force = false) {
+  public async load(force = false, context?: { skipErrorHandler: boolean }) {
     if (!force && Object.keys(this.snapshotSignal()).length) return this.snapshotSignal();
 
     this.isPendingSignal.set(true);
     try {
-      const data = (await this.api.settings.getSnapshot.query()) ?? {};
+      const data = (await this.api.settings.getSnapshot.query(undefined, { context })) ?? {};
       this.snapshotSignal.set(data);
       return data;
     } finally {
       this.isPendingSignal.set(false);
+    }
+  }
+
+  /**
+   * Load settings a page can do without. A failure is not reported: every reader has a default, and
+   * the next page that needs the settings asks again.
+   */
+  public async loadOptional(): Promise<void> {
+    try {
+      await this.load(false, { skipErrorHandler: true });
+    } catch (err) {
+      console.error('Failed to load workspace settings', err);
     }
   }
 

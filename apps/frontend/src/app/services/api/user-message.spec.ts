@@ -1,13 +1,16 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { TRPCClientError } from '@trpc/client';
 import { JSendServerError } from '../../../../../../libs/common/src';
-import { ApiError } from './api-error';
+import { ApiError, NoReplyError } from './api-error';
 import {
   getServerErrorCode,
   getUserErrorMessage,
   isServerUnreachable,
+  noReplyMessage,
   OFFLINE_MESSAGE,
+  OFFLINE_WRITE_UNCONFIRMED_MESSAGE,
   SERVER_UNREACHABLE_MESSAGE,
+  WRITE_UNCONFIRMED_MESSAGE,
 } from './user-message';
 
 const FALLBACK = 'Something went wrong, please try again';
@@ -163,5 +166,25 @@ describe('offline vs unreachable', () => {
     const serverError = new TRPCClientError('That name is already taken.');
     (serverError as { data?: unknown }).data = { code: 'CONFLICT' };
     expect(getUserErrorMessage(serverError, FALLBACK)).toBe('That name is already taken.');
+  });
+
+  it.each([
+    [false, true, OFFLINE_MESSAGE],
+    [true, true, SERVER_UNREACHABLE_MESSAGE],
+    [false, false, OFFLINE_WRITE_UNCONFIRMED_MESSAGE],
+    [true, false, WRITE_UNCONFIRMED_MESSAGE],
+  ])('online=%s, read=%s', (online, isRead, expected) => {
+    setOnLine(online);
+    expect(noReplyMessage(!isRead)).toBe(expected);
+  });
+
+  it('keeps the message chosen when the request failed, even after the connection returns', () => {
+    setOnLine(false);
+    const failure = new NoReplyError(noReplyMessage(true), unreachable);
+    setOnLine(true);
+    expect(getUserErrorMessage(failure, FALLBACK)).toBe(OFFLINE_WRITE_UNCONFIRMED_MESSAGE);
+    expect(getUserErrorMessage(new ApiError('Could not save', failure), FALLBACK)).toBe(
+      OFFLINE_WRITE_UNCONFIRMED_MESSAGE,
+    );
   });
 });

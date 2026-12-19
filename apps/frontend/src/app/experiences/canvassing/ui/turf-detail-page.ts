@@ -27,7 +27,6 @@ import {
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
 import { CanvassingService, type TurfDetail, type TurfDoor, type TurfLive } from '../services/canvassing-service';
-import { companionUrl, volunteerLinkSentPhrase } from '../../../shared/public-pages';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import {
   TURF_MODE_TONE,
@@ -44,6 +43,7 @@ import {
 } from './turf-vocabulary';
 import { JoinCodePanel } from '../../volunteer-access/ui/join-code-panel';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
+import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
 import { OrgModeService } from '../../../services/org-mode.service';
 
 type TurfStatus = TurfDetail['status'];
@@ -144,6 +144,8 @@ export class TurfDetailPage {
   protected readonly loading = this._loading.visible;
 
   protected readonly detail = signal<TurfDetail | null>(null);
+  /** Why there is no turf to show. Null while loading and once a turf has loaded. */
+  protected readonly loadFailure = signal<'missing' | 'failed' | null>(null);
   /** "On this turf now" — open shifts + today's earlier canvassers. Admin/owner only. */
   protected readonly liveData = signal<TurfLive | null>(null);
   protected readonly doorFilter = signal<DoorFilter>('all');
@@ -358,12 +360,14 @@ export class TurfDetailPage {
     return response ? `${outcome} · ${response}` : outcome;
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
     const end = this._loading.begin();
+    this.loadFailure.set(null);
     try {
       this.detail.set(await this.svc.getTurfDetail(this.id()));
     } catch (err) {
-      this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to load this turf.');
+      this.loadFailure.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'failed');
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf.'));
     } finally {
       end();
     }
@@ -372,41 +376,6 @@ export class TurfDetailPage {
   protected async onRosterClosed(): Promise<void> {
     this.rosterOpen.set(false);
     await this.load();
-  }
-
-  /**
-   * One volunteer was added; the roster dialog stays open for the next one.
-   *
-   * `batchSize` is how many people were staged in this add. Copying to the clipboard
-   * only makes sense for a batch of one — for a multi-add, each emission would overwrite
-   * the previous person's link, so the clipboard would end up holding only the last
-   * person's link while every toast claimed "Link also copied" (REVIEW4 T2-29).
-   */
-  protected async onAssigned(res: {
-    token: string;
-    sent: { email: boolean; sms: boolean };
-    batchSize: number;
-  }): Promise<void> {
-    const phrase = volunteerLinkSentPhrase(res.sent);
-    if (res.batchSize === 1) {
-      const url = companionUrl(`/t/${encodeURIComponent(res.token)}`);
-      try {
-        await navigator.clipboard.writeText(url);
-        this.alerts.showSuccess(
-          phrase ? `Canvasser added — ${phrase}. Link also copied.` : 'Personal link copied. Only they can open it.',
-        );
-      } catch {
-        this.alerts.showSuccess(`Companion link: ${url}`);
-      }
-      if (!phrase) {
-        this.alerts.showWarn('They have no email or mobile on file — paste them the copied link yourself');
-      }
-      return;
-    }
-    this.alerts.showSuccess(phrase ? `Canvasser added — ${phrase}.` : 'Canvasser added.');
-    if (!phrase) {
-      this.alerts.showWarn("They have no email or mobile on file — you'll have to get them their link yourself");
-    }
   }
 
   /**
@@ -424,12 +393,17 @@ export class TurfDetailPage {
       const code =
         rows.find((r) => r.status === 'active' && (r.turf_id ?? null) === d.id) ??
         (await this.joinCodes.create({ turf_id: d.id, label: d.name }));
-      await navigator.clipboard.writeText(code.url).catch(() => undefined);
+      try {
+        await navigator.clipboard.writeText(code.url);
+      } catch {
+        this.alerts.showError('We couldn’t copy the link. Choose Show join QR to share the code.');
+        return;
+      }
       this.alerts.showSuccess(
         'Join link copied. Anyone who opens it can sign up for this turf; they still need your approval.',
       );
-    } catch {
-      this.alerts.showError('Could not get the join link. Try again');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t get the join link. Please try again.'));
     } finally {
       this.copyingJoinLink.set(false);
     }

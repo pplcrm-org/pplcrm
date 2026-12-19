@@ -129,4 +129,10 @@ describe('starter vocabulary', () => {
       }
     }
   });
+
+  it('only confirms receipt: no starter form promises that somebody will follow up', () => {
+    for (const form of ORG_MODES.flatMap((mode) => starterFormsFor(mode))) {
+      expect(`${form.description} ${form.thanksBody} ${form.confirmBody}`, form.slug).not.toMatch(/in touch/i);
+    }
+  });
 });
