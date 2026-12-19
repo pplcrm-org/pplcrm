@@ -5,7 +5,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     id: 'add-people',
     category: 'contacts',
     title: 'Add and edit people',
-    summary: 'Create person records one at a time, edit them safely, and understand what happens to unsaved changes.',
+    summary: 'Add a contact, update their details and see when your changes are saved.',
     keywords: ['add person', 'create contact', 'new person', 'edit person', 'contact details', 'unsaved changes'],
     related: ['person-profile', 'import', 'tags-issues', 'households'],
     blocks: [
@@ -13,10 +13,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'steps',
         items: [
-          { title: 'Open [People](/people)', detail: 'Everything about individual contacts starts in this grid.' },
-          { title: 'Click the + button in the toolbar', detail: 'The new-person form opens.' },
-          {
-            title: 'Fill in what you know',
+          { title: 'Open [People](/people)', detail: 'Select **People** under **Work** in the sidebar.', detail: 'On the **Campaign standing** card, check which campaign is selected before you enter a **support level**, **voting status** or **email subscription**. These settings apply only to that campaign. **Do-not-contact** applies across all campaigns. You can leave the fields as “Unknown” and update them later on the person’s profile.',
             detail:
               'Fields validate as you type. Problems are explained right under the field, so you can fix them before saving.',
           },
@@ -30,8 +27,8 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Have a spreadsheet?',
-        text: 'Do not type hundreds of rows by hand. [Import data from CSV](/help/import) brings them in at once, and the [Duplicates](/help/duplicates) finder cleans up any overlap afterwards.',
+        title: 'Add several people at once',
+        text: '[Import data from CSV](/help/import), then review potential matches in [Duplicates](/help/duplicates).',
       },
       { kind: 'h2', id: 'editing', text: 'Edit an existing person' },
       {
@@ -57,8 +54,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     id: 'person-profile',
     category: 'contacts',
     title: 'Inside a person profile',
-    summary:
-      'The profile gathers everything about one person. Here is what each tab shows and where the numbers come from.',
+    summary: 'Find someone’s emails, donations, event registrations and volunteer history.',
     keywords: ['profile', 'person view', 'detail page', 'tabs', 'history', 'activity', 'donations tab', 'emails tab'],
     related: ['add-people', 'activity-log', 'donations', 'events-shifts'],
     blocks: [
@@ -108,7 +104,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     id: 'households',
     category: 'contacts',
     title: 'Households',
-    summary: 'Group people who live together so mailings, door-knocks, and donation asks treat them as one unit.',
+    summary: 'Group people who share an address so you can send one mailing or plan one visit per household.',
     keywords: [
       'household',
       'family',
@@ -176,7 +172,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     id: 'companies',
     category: 'contacts',
     title: 'Companies',
-    summary: 'Track employers, sponsors, and partner organizations, and connect people to them.',
+    summary: 'Link contacts to their employers and keep track of sponsors and partner organizations.',
     keywords: [
       'company',
       'organization',
@@ -192,7 +188,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Companies hold the organizations in your world: employers of your supporters, sponsors, vendors, and institutional partners. Each company page shows its details and the people connected to it, with counts on every tab.',
+        text: 'Use company records for employers, sponsors, vendors and partner organizations. Open a company to see its details and the people linked to it. Each tab shows how many records it contains.',
       },
       { kind: 'h2', id: 'create', text: 'Add a company' },
       {
@@ -236,13 +232,13 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     id: 'teams',
     category: 'contacts',
     title: 'Teams',
-    summary: 'Organize volunteers and staff into teams with their own members, lists, and tasks.',
+    summary: 'Group staff and volunteers into teams and manage each team’s lists and tasks.',
     keywords: ['team', 'volunteers', 'staff', 'group', 'organizing', 'crew'],
     related: ['events-shifts', 'tasks', 'lists'],
     blocks: [
       {
         kind: 'p',
-        text: 'Teams turn a crowd of volunteers into working units: a canvassing crew, a phone-bank team, an events committee. Each team page carries its own tabs for activity, volunteers, lists, and tasks, so the team’s whole world lives in one place.',
+        text: 'Create a team for each group that works together, such as a canvassing crew or an events committee. Open the team to see its activity, volunteers, lists and tasks.',
       },
       {
         kind: 'p',
