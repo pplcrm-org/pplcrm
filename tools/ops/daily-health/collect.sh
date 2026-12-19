@@ -57,7 +57,7 @@ if [ -n "${UPTIME_STATUS_URL:-}" ]; then
       end' 2>/dev/null \
     || printf -- '- UPTIME STATUS FAILED: %s\n' "$(printf '%s' "$st" | oneline)"
 else
-  echo "- NOT CONFIGURED: put UPTIME_STATUS_URL=https://pplcrm-uptime.<account>.workers.dev/status in ~/.config/pplcrm-ops/env (the deploy-infra workflow prints the hostname)."
+  echo "- NOT CONFIGURED: put UPTIME_STATUS_URL=https://uptime.pplcrm.com/status in ~/.config/pplcrm-ops/env."
 fi
 
 # ------------------------------------------------------------------ GitHub Actions
