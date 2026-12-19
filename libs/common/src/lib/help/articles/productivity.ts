@@ -5,14 +5,13 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
     id: 'tasks',
     category: 'productivity',
     title: 'Tasks: list and board',
-    summary:
-      'Track the work: assign it, date it, and move it from to do to done, in whichever of the two views you prefer.',
+    summary: 'Assign tasks, set due dates and update progress in the list or board view.',
     keywords: ['task', 'todo', 'board', 'kanban', 'assign', 'due date', 'priority', 'status', 'waiting', 'sla'],
     related: ['dashboard', 'teams', 'automations'],
     blocks: [
       {
         kind: 'p',
-        text: 'Tasks capture commitments: call this donor back, print the signs, book the room. Every task carries a status, an optional priority, an assignee, and a due date, and it is the same data whichever of the two views you work from.',
+        text: 'To arrange a follow-up call, create a task, assign it to a teammate and set a due date. You can also set a priority. The list and board show the same tasks and status updates.',
       },
       { kind: 'h2', id: 'views', text: 'List or board: one dataset, two views' },
       {
@@ -52,13 +51,13 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
     id: 'files',
     category: 'productivity',
     title: 'Storage & attachments',
-    summary: 'Files live attached to the record they belong to; track total usage from Workspace settings.',
+    summary: 'Attach files to a record and check how much storage your workspace uses.',
     keywords: ['file', 'upload', 'document', 'attachment', 'storage', 'pdf', 'quota'],
     related: ['grid-basics', 'newsletters'],
     blocks: [
       {
         kind: 'p',
-        text: 'Files no longer live in their own standalone library. A file is attached directly to the record it belongs to (for example, a PDF flyer attached to a newsletter). This keeps every upload tied to why it was added, instead of sitting in an unsorted pile.',
+        text: 'Attach files to the record they belong to. For example, if you attached a PDF flyer to a newsletter, open that newsletter to find the file again.',
       },
       { kind: 'h2', id: 'attach', text: 'Attach a file' },
       {
