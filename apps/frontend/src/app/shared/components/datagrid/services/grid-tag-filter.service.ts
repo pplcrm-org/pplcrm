@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { type WritableSignal, computed, signal } from '@angular/core';
 
 import type { TagOptionsService } from './tag-options.service';
 
@@ -33,6 +33,10 @@ export class GridTagFilterService {
 
   // ── Initialisation ────────────────────────────────────────────────────────
 
+  /**
+   * The selection is set before this returns; only the names the pickers offer arrive later, so a
+   * caller that loads rows does not have to wait for them.
+   */
   async init(params: {
     limitToTags: string[];
     limitToIssues: string[];
@@ -44,19 +48,14 @@ export class GridTagFilterService {
     this.selectedTags.set([...params.limitToTags]);
     this.selectedIssues.set([...params.limitToIssues]);
 
-    try {
-      const tags = await params.tagOptionsSvc.getTagNames('tag');
-      this.allAvailableTags.set(tags);
-    } catch {
-      this.allAvailableTags.set([]);
-    }
-
-    try {
-      const issues = await params.tagOptionsSvc.getTagNames('issue');
-      this.allAvailableIssues.set(issues);
-    } catch {
-      this.allAvailableIssues.set([]);
-    }
+    const load = async (type: 'tag' | 'issue', target: WritableSignal<string[]>): Promise<void> => {
+      try {
+        target.set(await params.tagOptionsSvc.getTagNames(type));
+      } catch {
+        target.set([]);
+      }
+    };
+    await Promise.all([load('tag', this.allAvailableTags), load('issue', this.allAvailableIssues)]);
   }
 
   // ── Tag filter actions ────────────────────────────────────────────────────

@@ -26,7 +26,8 @@ function exportCellValue(value: unknown): unknown {
 
 @Injectable({ providedIn: 'root' })
 export class DataGridActionsService {
-  public async confirmDeleteAndRun(ctx: DeleteCtx): Promise<void> {
+  /** Returns false when nothing was sent to the server, so the grid can leave the selection as it is. */
+  public async confirmDeleteAndRun(ctx: DeleteCtx): Promise<boolean> {
     const { messages } = ctx.config;
 
     const selectedCount = ctx.getSelectedRows()?.length ?? 0;
@@ -40,12 +41,12 @@ export class DataGridActionsService {
       cancelText: messages.deleteCancelText,
       allowBackdropClose: false,
     });
-    if (!ok) return;
+    if (!ok) return false;
 
     const rows = ctx.getSelectedRows();
     if (!rows.length) {
       ctx.alertSvc.showError(messages.deleteNoneSelected);
-      return;
+      return false;
     }
 
     const isNonDeletable = (row: Record<string, unknown>) => {
@@ -64,10 +65,10 @@ export class DataGridActionsService {
     const containsNonDeletable = deletableRows.length !== rows.length;
     if (containsNonDeletable) {
       ctx.alertSvc.showError(messages.deleteSystemValues);
-      return;
+      return false;
     }
     if (!deletableRows.length) {
-      return;
+      return false;
     }
 
     const end = ctx._loading.begin();
@@ -76,9 +77,10 @@ export class DataGridActionsService {
       const ok2 = await ctx.gridSvc.deleteMany(ids);
       if (!ok2) {
         ctx.alertSvc.showError(messages.deleteFailed);
-        return;
+        return true;
       }
       ctx.alertSvc.showSuccess(deleteSuccessMessageFor(messages, ids.length));
+      return true;
     } finally {
       end();
     }

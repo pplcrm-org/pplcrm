@@ -361,7 +361,7 @@ export class HouseholdRepo extends BaseRepository<'households'> {
     const areaSetColumns =
       input.fullScan != null && !referencesElectoralAreas(filterModel, advModel)
         ? []
-        : await listAreaSetColumns(trx ?? this.db, tenantId, options.campaignId ?? null);
+        : await listAreaSetColumns(trx ?? this.db, tenantId, options.campaignId ?? null, seatSetId);
     const areaSetFields = new Set(areaSetColumns.map((column) => column.field));
     // A backend full scan reads fixed-size batches walked by primary key; everything else — which
     // is every request that arrived over tRPC — is clamped to one page as before.

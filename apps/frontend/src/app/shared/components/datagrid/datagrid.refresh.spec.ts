@@ -6,6 +6,7 @@ import type { QueryBuilderGroupNode } from '@common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataGrid } from './datagrid';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import { SEARCH_TYPING_PAUSE_MS } from '../../../services/api/search-service';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import { TagOptionsService } from './services/tag-options.service';
 import type { ColumnDef } from './grid-defaults';
@@ -539,6 +540,8 @@ describe('DataGrid refresh (doRefresh) and filter changes', () => {
         const callsBefore = requestCount();
 
         change();
+        await settle();
+        await vi.advanceTimersByTimeAsync(SEARCH_TYPING_PAUSE_MS); // a typed filter waits this long
         await settle();
 
         expect(requestCount()).toBe(callsBefore + 1); // one change, one request

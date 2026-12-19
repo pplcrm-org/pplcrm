@@ -64,6 +64,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
           'Open **Columns** and uncheck the fields you want to hide.',
           'Drag a column edge to resize it.',
           'If you see “No results match these filters”, select **Clear all filters** to see the full grid.',
+          'If you see “We couldn’t load” in place of the rows, select **Try again**. Your records have not changed.',
         ],
       },
     ],
@@ -105,7 +106,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'advanced', text: 'Per-column filters' },
       {
         kind: 'p',
-        text: 'Open **Advanced Filters** to set one condition per column. A row must match all the conditions to appear. To filter a single column, open its header menu and select **Filter**.',
+        text: 'Open **Advanced Filters** to set one condition per column. A row must match all the conditions to appear. To filter a single column, open its header menu and select **Filter**. The rows update when you pause typing.',
       },
       { kind: 'h2', id: 'builder', text: 'The query builder' },
       {
@@ -149,7 +150,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Changing the search, filters, advanced query or archive view clears the selection. Sorting, switching pages and refreshing keep it.',
+        text: 'Changing the search, filters, advanced query or archive view clears the selection. Sorting, switching pages and refreshing keep it. Deleting the selected rows clears it; cancelling the delete keeps it.',
       },
       { kind: 'h2', id: 'actions', text: 'What you can do with a selection' },
       {

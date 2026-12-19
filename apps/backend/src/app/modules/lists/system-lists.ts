@@ -8,7 +8,8 @@ import { BaseRepository } from '../../lib/base.repo';
  * Create any missing built-in lists ("All Subscribers", "All Volunteers") for
  * one campaign context. Idempotent: the partial unique index
  * `uq_lists_system_key (tenant_id, campaign_id, system_key)` absorbs the second
- * caller, so this is safe to run on every Lists read.
+ * caller, so this is safe to run on every Lists read. It looks first and inserts
+ * only what is missing, because a refused insert still writes to the database.
  *
  * Called from two places:
  *  - signup (auth/controller.ts), inside the tenant-creation transaction, so a
@@ -28,10 +29,21 @@ export async function ensureSystemLists(
 ): Promise<number> {
   const db = trx ?? BaseRepository.dbInstance;
 
+  const existing = await db
+    .selectFrom('lists')
+    .select('system_key')
+    .where('tenant_id', '=', params.tenant_id)
+    .where('campaign_id', '=', params.campaign_id)
+    .where('system_key', 'is not', null)
+    .execute();
+  const present = new Set<string | null>(existing.map((row) => row.system_key));
+  const missing = SYSTEM_LISTS.filter((def) => !present.has(def.key));
+  if (missing.length === 0) return 0;
+
   const result = await db
     .insertInto('lists')
     .values(
-      SYSTEM_LISTS.map((def) => ({
+      missing.map((def) => ({
         tenant_id: params.tenant_id,
         campaign_id: params.campaign_id,
         name: def.name,

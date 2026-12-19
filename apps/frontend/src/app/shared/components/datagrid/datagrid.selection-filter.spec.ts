@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataGrid } from './datagrid';
 import type { GridFilterChip } from './datagrid';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import { SEARCH_TYPING_PAUSE_MS } from '../../../services/api/search-service';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG } from './datagrid.tokens';
 import { TagOptionsService } from './services/tag-options.service';
 import type { ColumnDef } from './grid-defaults';
@@ -404,6 +405,8 @@ describe('DataGrid selection when the search or a filter changes', () => {
         const requestsBefore = requestCount();
 
         change();
+        await settle();
+        await vi.advanceTimersByTimeAsync(SEARCH_TYPING_PAUSE_MS); // a typed filter waits this long
         await settle();
 
         expect(requestCount()).toBeGreaterThan(requestsBefore); // the change did reload the rows

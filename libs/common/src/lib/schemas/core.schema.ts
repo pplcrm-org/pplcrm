@@ -305,7 +305,8 @@ export const addressSchema = z.object({
  * an optional comparison `op` (contains/equals/startsWith/isEmpty/…) and the
  * `value` to match. Consumed by BaseRepository.applyColumnFilter /
  * applyCastColumnFilter. `value` is `unknown` because the grid sends strings,
- * numbers, and booleans — coerce with String(...) at the point of use. Matches
+ * numbers, and booleans — coerce with String(...) at the point of use. With `op: 'in'` it is an
+ * array, and the column must equal one of its values. Matches
  * the wire shape validated by getAllOptions' `filterModel: z.record(z.unknown())`.
  */
 export interface GridColumnFilter {

@@ -25,6 +25,11 @@ export class DataGridFiltersService {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(raw)) {
       if (v === undefined || v === null) continue;
+      const several = this.severalValues(v);
+      if (several) {
+        if (several.length) out[k] = { type: 'text', op: 'in', value: several };
+        continue;
+      }
       if (isRecord(v) && 'value' in v) {
         const op = v['op'] ?? 'contains';
         const sv = String(v['value'] ?? '').trim();
@@ -107,6 +112,13 @@ export class DataGridFiltersService {
       else panel[k] = { op: 'contains', value: v };
     }
     return panel;
+  }
+
+  /** The non-blank values of an "any of these" filter, or null when the filter holds one value. */
+  private severalValues(filter: unknown): string[] | null {
+    const value = isRecord(filter) && !Array.isArray(filter) && filter['op'] === 'in' ? filter['value'] : filter;
+    if (!Array.isArray(value)) return null;
+    return value.map((one: unknown) => String(one ?? '').trim()).filter((one) => one !== '');
   }
 
   private resolveEditorConfig(col: ColDef): Record<string, unknown> | null {

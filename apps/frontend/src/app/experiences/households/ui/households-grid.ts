@@ -286,10 +286,9 @@ export class HouseholdsGrid implements OnInit {
     }
     this.columnsReady.set(true);
 
-    await this.loadTagOptions();
-    await this.loadIssueOptions();
     void this.loadGrainSentence();
     if (!this.inline()) void this.loadUnhoused();
+    await Promise.all([this.loadTagOptions(), this.loadIssueOptions()]);
   }
 
   /**
@@ -484,7 +483,7 @@ export class HouseholdsGrid implements OnInit {
     return `${Math.floor(diffDays / 365)}y ago`;
   }
 
-  protected async confirmDelete(selectedRows?: any[]): Promise<boolean> {
+  protected async confirmDelete(selectedRows?: any[]): Promise<boolean | 'cancelled'> {
     const selected = (selectedRows || this.grid()?.getSelectedRows() || []) as Array<{
       id: string;
       persons_count?: number | string | null;
@@ -493,13 +492,13 @@ export class HouseholdsGrid implements OnInit {
 
     if (!selected.length) {
       this.alertSvc.showError('No rows selected.');
-      return true;
+      return 'cancelled';
     }
 
     // Guard: the tenant's placeholder household is permanent and cannot be deleted.
     if (selected.some((r) => r.is_placeholder)) {
       this.alertSvc.showError('The placeholder household cannot be deleted. It holds people who have no address.');
-      return true;
+      return 'cancelled';
     }
 
     // Collect IDs for households that have people
@@ -533,7 +532,7 @@ export class HouseholdsGrid implements OnInit {
         cancelText: 'Cancel',
       });
 
-      if (!choice) return true; // Handled (user clicked Cancel, so do nothing)
+      if (!choice) return 'cancelled'; // The same households stay selected
 
       if (choice === 'keep-people') {
         // Detach each person from their household (moves to blank household)

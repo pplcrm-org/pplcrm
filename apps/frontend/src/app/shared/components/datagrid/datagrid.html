@@ -22,7 +22,7 @@
     [title]="displayTitle()!"
     [open]="showDescription()"
     [description]="description() || ''"
-    [totalCount]="hasLoaded() ? totalCountAll() : null"
+    [totalCount]="knownTotal()"
     [filtered]="anyFilterActive()"
     [totalSentence]="totalSentence()"
     [helpArticle]="helpDoor()"
@@ -666,7 +666,29 @@
             <div class="skeleton h-6 w-full"></div>
           </td>
         </tr>
-        } } @if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
+        } } @if (showLoadError()) {
+        <tr>
+          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)">
+            <pc-empty-state
+              [bordered]="false"
+              icon="exclamation-triangle"
+              [title]="loadErrorTitle"
+              hint="Check your connection, then try again."
+              i18n-hint="Datagrid|Hint shown when the rows could not be loaded@@datagrid.loadError.hint"
+            >
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-sm mt-1"
+                [disabled]="_loading.active()"
+                (click)="refresh()"
+                i18n="Datagrid|Button that loads the rows again after a failure@@datagrid.loadError.retry"
+              >
+                Try again
+              </button>
+            </pc-empty-state>
+          </td>
+        </tr>
+        } @else if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
         <tr>
           <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)">
             <!-- `bordered` off: the table shell already frames this (see pc-empty-state). -->
@@ -981,6 +1003,7 @@
           }
         </select>
       </div>
+      @if (!showLoadError()) {
       <div
         class="whitespace-nowrap tabular-nums"
         i18n="Datagrid|Pagination range text showing start, end, and total records count@@datagrid.pagination.range"
@@ -991,6 +1014,7 @@
         of <span class="font-normal">{{ totalCountAll() }}</span> · Page
         <span class="font-normal">{{ pageIndex() + 1 }}</span> of <span class="font-normal">{{ totalPages() }}</span>
       </div>
+      }
       <div class="join whitespace-nowrap">
         <button
           class="btn btn-sm join-item btn-ghost"

@@ -220,7 +220,7 @@ describe('PersonsGrid', () => {
 
     const result = await component['confirmDelete'](selected);
 
-    expect(result).toBe(true);
+    expect(result).toBe('cancelled');
     expect(mockDialogSvc.confirm).toHaveBeenCalledTimes(1);
     expect(mockPersonsSvc.deleteMany).not.toHaveBeenCalled();
   });

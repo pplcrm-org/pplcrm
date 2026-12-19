@@ -338,6 +338,23 @@ describe('every filter the People and Households pages offer', () => {
       expect(await both('donor', 'roads')).toEqual([0]);
       expect(await both('donor', 'transit')).toEqual([]);
     });
+
+    // UXC-7: the list of values was compared as the one text "donor,volunteer", so nothing matched.
+    it('matches any of several values', async () => {
+      const anyOf = (field: string, value: unknown) =>
+        matching(table, { filterModel: { [field]: { op: 'in', value } } });
+      expect(await anyOf('tags', ['donor', 'volunteer'])).toEqual([0, 1]);
+      expect(await anyOf('tags', ['VIP', 'zz-none'])).toEqual([0]);
+      expect(await anyOf('city', ['Toronto', 'Ottawa'])).toEqual([0, 1]);
+      expect(await anyOf('city', ['Tor', '*'])).toEqual([]);
+      // Computed from several columns, so it goes through the other filter helper.
+      const computed = table === 'persons' ? 'name' : 'household';
+      const shown = rows.slice(0, 2).map((row) => row[computed]);
+      expect(await anyOf(computed, shown)).toEqual([0, 1]);
+      // One value, as the filter panel sends it, and a list with nothing in it.
+      expect(await anyOf('city', 'ottawa')).toEqual([0]);
+      expect(await anyOf('city', ['', ' '])).toEqual([0, 1, 2, 3]);
+    });
   });
 
   it('reads support level and voting status from the campaign in use', async () => {

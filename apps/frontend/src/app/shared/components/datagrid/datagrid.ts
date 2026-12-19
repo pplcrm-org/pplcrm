@@ -21,7 +21,7 @@ import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
-import { SearchService } from '@frontend/services/api/search-service';
+import { SEARCH_TYPING_PAUSE_MS, SearchService } from '@frontend/services/api/search-service';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -313,7 +313,20 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly canPrev = computed(() => this.pageIndex() > 0);
   protected readonly displayedCount = computed(() => this.rows().length);
   protected readonly isEmptyState = computed(
-    () => this.hasLoaded() && !this.isLoading() && this.totalCountAll() === 0 && !this.hasActiveFilters(),
+    () =>
+      this.hasLoaded() &&
+      !this.isLoading() &&
+      !this.showLoadError() &&
+      this.totalCountAll() === 0 &&
+      !this.hasActiveFilters(),
+  );
+  /**
+   * The latest load failed and there are no earlier rows to keep showing. Nothing is known about
+   * how many records exist, so the grid offers a retry and states no count.
+   */
+  protected readonly showLoadError = computed(() => this.fetchCtrl.loadFailed() && this.rows().length === 0);
+  protected readonly knownTotal = computed(() =>
+    this.hasLoaded() && !this.showLoadError() ? this.totalCountAll() : null,
   );
 
   public readonly hasActiveFilters = computed(
@@ -627,6 +640,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       ? `Your ${this.entityNounPlural} will appear here once you add the first one.`
       : 'Records will appear here once you add the first one.',
   );
+  protected readonly loadErrorTitle = this.hasEntityNoun
+    ? `We couldn’t load your ${this.entityNounPlural}`
+    : 'We couldn’t load this list';
   public readonly addLabel = computed(() => (this.hasEntityNoun ? `New ${this.entityNoun}` : 'New'));
 
   // Bulk "Add tag" — an inline field in the bulk action bar (§2).
@@ -829,8 +845,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public disableDelete = input<boolean>(true);
   public disableMerge = input<boolean>(true);
   public disableExport = input<boolean>(false);
+  /** A page's own delete flow. See `DeleteOverrideResult` for what its answer means. */
   public confirmDeleteOverride = input<
-    ((selected: (Partial<RowOf<T>> & { id: string })[]) => Promise<boolean | void>) | null
+    ((selected: (Partial<RowOf<T>> & { id: string })[]) => Promise<DeleteOverrideResult>) | null
   >(null);
   public disableImport = input<boolean>(false);
   public disableRefresh = input<boolean>(false);
@@ -891,7 +908,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   /** The "43 match your filters · 5,012 people total" sentence, rendered below the filter row in grain layout. */
   public readonly countSentence = computed<string | null>(() => {
-    const count = this.hasLoaded() ? this.totalCountAll() : null;
+    const count = this.knownTotal();
     const sentence = this.totalSentence();
     if (count !== null && this.anyFilterActive()) {
       const matched =
@@ -1215,6 +1232,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public ngOnDestroy(): void {
+    this.cancelTypedFilterLoad();
     if (!this.store) {
       return;
     }
@@ -1237,7 +1255,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     void (async () => {
       this.undoMgr.initialize(this);
 
-      await this.tagFilter.init({
+      // The tag, issue and list names only fill the pickers; no request for rows reads them. So
+      // they are not awaited, and the rows do not wait for them.
+      void this.tagFilter.init({
         limitToTags: this.limitToTags(),
         limitToIssues: this.limitToIssues(),
         tagOptionsSvc: this.dgTagOptionsSvc,
@@ -1248,22 +1268,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
         },
       });
 
-      if (this.showListFilter() && this.dgListsSvc) {
-        try {
-          const listsResult: unknown = await this.dgListsSvc.getAll();
-          const entity = this.config.messages.exportEntity;
-          const expectedObject = entity === 'persons' ? 'people' : 'households';
-          const listRows: unknown[] = Array.isArray(listsResult)
-            ? listsResult
-            : isRecord(listsResult) && Array.isArray(listsResult['rows'])
-              ? listsResult['rows']
-              : [];
-          const filtered = listRows.filter((l): l is GridRow => isRecord(l) && l['object'] === expectedObject);
-          this.availableLists.set(filtered);
-        } catch (err) {
-          console.error('Failed to load lists for filter:', err);
-        }
-      }
+      void this.loadListNames();
 
       this.selectionStickyWidth.set(this.selectionColumnWidthPx);
 
@@ -1353,9 +1358,30 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       // to fit the checkbox (36px); without one it also holds the open-icon (72px).
       this.selectionStickyWidth.set(this.hasDoorColumn() ? 36 : this.selectionColumnWidthPx);
 
+      // This load sends the current search text, so the search effect has nothing to add.
+      this.oldFilterText = this.searchTerm();
       await this.loadPage(0);
       this._initialized = true;
     })();
+  }
+
+  /** The saved lists the Lists filter offers. */
+  private async loadListNames(): Promise<void> {
+    if (!this.showListFilter() || !this.dgListsSvc) return;
+    try {
+      const listsResult: unknown = await this.dgListsSvc.getAll();
+      const entity = this.config.messages.exportEntity;
+      const expectedObject = entity === 'persons' ? 'people' : 'households';
+      const listRows: unknown[] = Array.isArray(listsResult)
+        ? listsResult
+        : isRecord(listsResult) && Array.isArray(listsResult['rows'])
+          ? listsResult['rows']
+          : [];
+      const filtered = listRows.filter((l): l is GridRow => isRecord(l) && l['object'] === expectedObject);
+      this.availableLists.set(filtered);
+    } catch (err) {
+      console.error('Failed to load lists for filter:', err);
+    }
   }
 
   public triggerFilterChanged() {
@@ -1384,9 +1410,14 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   protected applyPanelFilters() {
     const raw = this.panelFilters();
-    const cleaned: Record<string, { op: string; value: string }> = {};
+    const cleaned: Record<string, { op: string; value: unknown }> = {};
     for (const [k, v] of Object.entries(raw)) {
       const op = v?.op ?? 'contains';
+      if (op === 'in' && Array.isArray(v?.value)) {
+        // Chosen in the column header; the panel cannot show several values, so it keeps them.
+        if (v.value.length) cleaned[k] = { op, value: v.value };
+        continue;
+      }
       const sv = String(v?.value ?? '').trim();
       if (op === 'isEmpty' || op === 'isNotEmpty') {
         cleaned[k] = { op, value: '' };
@@ -1494,6 +1525,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public clearAllSelection() {
+    this.selectedIdSet.set(new Set());
     this.allSelected.set(false);
     this.allSelectedIds.set([]);
     this.allSelectedIdSet.set(new Set());
@@ -1653,6 +1685,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (overrideFn) {
       const selected = selectedRows || this.getSelectedRows();
       const handled = await overrideFn(selected);
+      if (handled === 'cancelled') return true;
       if (handled !== false) {
         this.clearAllSelection();
         await this.refresh();
@@ -1661,7 +1694,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       }
     }
 
-    await this.actionsSvc.confirmDeleteAndRun({
+    const sent = await this.actionsSvc.confirmDeleteAndRun({
       _loading: this._loading,
       dialogs: this.dialogs,
       alertSvc: this.alertSvc,
@@ -1670,7 +1703,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       config: this.config,
     });
 
-    // Always clear our select-all cache after a delete attempt
+    if (!sent) return true; // Cancelled or refused: the same rows are still selected.
+
+    // Also after a failure: some of the rows may be deleted, and their ids must not be sent again.
     this.clearAllSelection();
     await this.refresh();
     this.rowsDeleted.emit();
@@ -2366,7 +2401,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (value === undefined || value === null || String(value).trim() === '') delete next[field];
     else next[field] = value;
     this.filterValues.set(next);
-    void this.loadPage(0);
+    this.loadAfterTyping();
   }
 
   public onHeaderCheckbox(checked: boolean) {
@@ -2398,7 +2433,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (!v || (op === 'equals' && !this.isUsableFilter(field, op, v))) delete next[field];
     else next[field] = { op, value: v };
     this.filterValues.set(next);
-    void this.loadPage(0);
+    this.loadAfterTyping();
     this.store?.requestPersist();
   }
 
@@ -2407,7 +2442,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected onPanelOpChange(field: string, op: string) {
     const next = { ...this.panelFilters() };
     const prev = next[field] || { op: this.filterOperatorsFor(field)[0]?.value ?? 'contains', value: '' };
-    next[field] = { ...prev, op };
+    // Several values only go with "any of these"; the panel shows "Any" for them.
+    next[field] = { op, value: Array.isArray(prev.value) ? '' : prev.value };
     this.panelFilters.set(next);
   }
 
@@ -2991,7 +3027,29 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   private async loadPage(index: number, append = false) {
     if (!this.fetchCtrl) return;
-    await this.fetchCtrl.loadPage(index, append);
+    // This request already carries a typed filter that was still waiting, so the waiting load is
+    // dropped. A page number chosen before that filter applied belongs to the earlier result.
+    if (this.cancelTypedFilterLoad()) await this.fetchCtrl.loadPage(0);
+    else await this.fetchCtrl.loadPage(index, append);
+  }
+
+  private typedFilterTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Load the first page once typing in a column filter pauses. The filter itself is stored at once
+   * and read when the request is built, so the request always holds the latest text.
+   */
+  private loadAfterTyping(): void {
+    this.cancelTypedFilterLoad();
+    this.typedFilterTimer = setTimeout(() => void this.loadPage(0), SEARCH_TYPING_PAUSE_MS);
+  }
+
+  /** Returns whether a load was waiting. */
+  private cancelTypedFilterLoad(): boolean {
+    if (this.typedFilterTimer === null) return false;
+    clearTimeout(this.typedFilterTimer);
+    this.typedFilterTimer = null;
+    return true;
   }
 
   private async queueFullExport(): Promise<void> {
@@ -3155,6 +3213,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 }
 
 type RowOf<K extends keyof Models> = Models[K];
+
+/**
+ * What a page's own delete flow did: `false` hands over to the grid's standard flow, `'cancelled'`
+ * means nothing was sent and the selection stays, anything else means records may be gone.
+ */
+export type DeleteOverrideResult = boolean | void | 'cancelled';
+
 type TagDiff = {
   toAdd: string[];
   toRemove: string[];

@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import type { DataGrid } from '../datagrid';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
 import { DataGridDataService } from '../services/data.service';
@@ -27,6 +27,10 @@ export class FetchController {
   /** Monotonic sequence for loadPage calls — search/filter/sort/pagination fetches can
    *  resolve out of order, and a stale response must never repaint newer rows. */
   private loadSeq = 0;
+
+  /** True when the latest page request failed. The grid must not then claim that nothing exists. */
+  private readonly _loadFailed = signal(false);
+  readonly loadFailed = this._loadFailed.asReadonly();
 
   /**
    * The last matching-selection answer, keyed by the exact options that produced it. Exists for
@@ -65,6 +69,7 @@ export class FetchController {
         ? await this.gridSvc.getAllArchived(options)
         : await this.gridSvc.getAll(options);
       if (requestId !== this.loadSeq) return; // stale response — a newer request owns the grid state
+      this._loadFailed.set(false);
       this.matchingCache = null; // fresh rows on screen; a held id set may no longer match them
       const incoming = data.rows ?? [];
       if (append && this.store.rows().length > 0) {
@@ -80,6 +85,7 @@ export class FetchController {
     } catch {
       // A stale failure must not toast over the newer request that superseded it.
       if (requestId === this.loadSeq) {
+        this._loadFailed.set(true);
         this.alertSvc.showError(this.grid.config.messages.loadFailed);
       }
     } finally {

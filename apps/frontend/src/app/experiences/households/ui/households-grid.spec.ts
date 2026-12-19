@@ -283,7 +283,7 @@ describe('HouseholdsGrid', () => {
   it('should block deletion and show an error when the placeholder household is selected', async () => {
     const selected = [{ id: '9999', persons_count: 3, is_placeholder: true }];
     const result = await component['confirmDelete'](selected);
-    expect(result).toBe(true); // Handled — blocked
+    expect(result).toBe('cancelled'); // Blocked, so the selection stays
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('placeholder'));
     expect(mockDialogSvc.choose).not.toHaveBeenCalled();
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
@@ -295,7 +295,7 @@ describe('HouseholdsGrid', () => {
 
     const result = await component['confirmDelete'](selected);
 
-    expect(result).toBe(true); // Handled
+    expect(result).toBe('cancelled');
     expect(mockPersonsSvc.getByHouseholdId).toHaveBeenCalledWith('4081', { columns: ['id'] });
     expect(mockDialogSvc.choose).toHaveBeenCalled();
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();

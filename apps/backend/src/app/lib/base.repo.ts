@@ -11,6 +11,7 @@ import type {
   OperandValueExpressionOrList,
   OrderByExpression,
   QueryResult,
+  RawBuilder,
   ReferenceExpression,
   SelectExpression,
   SelectQueryBuilder,
@@ -644,6 +645,7 @@ export class BaseRepository<T extends keyof Models> {
     // is always applied on top — Postgres collapses consecutive %% automatically,
     // so 'dana*' with contains becomes '%dana%%' → effectively '%dana%'.
     const normalized = String(val).replace(/\*/g, '%');
+    if (op === 'in') return this.whereAnyOf(query, sql.ref(column), val);
     const whereNot = (pattern: string) =>
       keepBlanks
         ? query.where((eb: any) => eb.or([eb(column, 'not ilike', pattern), eb(column, 'is', null)]))
@@ -670,6 +672,22 @@ export class BaseRepository<T extends keyof Models> {
     }
   }
 
+  /**
+   * The grid's "any of these" filter: the column equals one of the values, ignoring case as
+   * `equals` does. The values are picked from a list, so `*` is a character and not a wildcard.
+   */
+  private whereAnyOf(query: any, expression: RawBuilder<unknown>, value: unknown) {
+    const wanted = (Array.isArray(value) ? value : [value])
+      .map((one) =>
+        String(one ?? '')
+          .trim()
+          .toLowerCase(),
+      )
+      .filter((one) => one !== '');
+    if (wanted.length === 0) return query;
+    return query.where(sql<boolean>`lower(${expression}) = any(${wanted}::text[])`);
+  }
+
   protected applyCastColumnFilter(
     query: any,
     sqlExpression: ReturnType<typeof sql>,
@@ -691,6 +709,7 @@ export class BaseRepository<T extends keyof Models> {
     // Allow users to type * as a wildcard; normalize to SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
     const normalized = String(val).replace(/\*/g, '%');
+    if (op === 'in') return this.whereAnyOf(query, sqlExpression, val);
     const whereNot = (pattern: string) =>
       query.where(
         keepBlanks

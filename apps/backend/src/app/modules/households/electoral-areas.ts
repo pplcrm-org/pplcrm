@@ -327,13 +327,14 @@ const AREA_SET_ROLE_ORDER = sql`case role when 'seat_area' then 0 when 'subdivis
 /**
  * Every boundary map the workspace holds, as grid columns, in display order.
  *
- * One query plus the seat-set resolution. Called once per grid request, alongside the seat context
- * the same request already resolves.
+ * One query, plus finding the campaign's own map. A grid request has already found that map for its
+ * seat context and passes the answer as `knownSeatSetId`.
  */
 export async function listAreaSetColumns(
   db: Db,
   tenantId: string,
   campaignId?: string | null,
+  knownSeatSetId?: string | null,
 ): Promise<AreaSetColumn[]> {
   const [sets, seatSetId] = await Promise.all([
     db
@@ -344,7 +345,7 @@ export async function listAreaSetColumns(
       .orderBy('label', 'asc')
       .orderBy('id', 'asc')
       .execute(),
-    resolveSeatSetId(db, tenantId, campaignId ?? null),
+    knownSeatSetId === undefined ? resolveSeatSetId(db, tenantId, campaignId ?? null) : knownSeatSetId,
   ]);
 
   return sets

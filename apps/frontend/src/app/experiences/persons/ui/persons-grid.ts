@@ -435,13 +435,8 @@ export class PersonsGrid implements OnInit {
       console.error('Failed to load boundary maps for person area columns', err);
     }
     this.columnsReady.set(true);
-    try {
-      await this.loadTagOptions();
-      await this.loadIssueOptions();
-      void this.loadTotalCount();
-    } catch (error) {
-      console.error('Initialization failed', error);
-    }
+    void this.loadTotalCount();
+    await Promise.all([this.loadTagOptions(), this.loadIssueOptions()]);
   }
 
   /**
@@ -518,11 +513,11 @@ export class PersonsGrid implements OnInit {
     this.confirmAddressEditDlg().show();
   }
 
-  protected async confirmDelete(selectedRows?: any[]): Promise<boolean> {
+  protected async confirmDelete(selectedRows?: any[]): Promise<boolean | 'cancelled'> {
     const selected = selectedRows || this.grid()?.getSelectedRows() || [];
     if (!selected.length) {
       this.alertSvc.showError('No rows selected.');
-      return true;
+      return 'cancelled';
     }
 
     const ids = selected.map((r: any) => r.id);
@@ -537,7 +532,7 @@ export class PersonsGrid implements OnInit {
       cancelText: this.config.messages.deleteCancelText,
       allowBackdropClose: false,
     });
-    if (!ok) return true; // Handled
+    if (!ok) return 'cancelled'; // The same people stay selected
 
     const end = this._loading.begin();
     try {

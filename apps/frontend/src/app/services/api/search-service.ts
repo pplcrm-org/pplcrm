@@ -1,5 +1,8 @@
 import { Service, signal, debounced, effect } from '@angular/core';
 
+/** How long typing must pause, in ms, before a search or a typed column filter is sent. */
+export const SEARCH_TYPING_PAUSE_MS = 300;
+
 @Service()
 export class SearchService {
   // Source raw search term
@@ -36,7 +39,7 @@ export class SearchService {
   }
 
   // Native debounced signal
-  private readonly _debouncedSearch = debounced(() => this._rawSearch(), 300);
+  private readonly _debouncedSearch = debounced(() => this._rawSearch(), SEARCH_TYPING_PAUSE_MS);
 
   public readonly searchSignal = signal<string>('');
 

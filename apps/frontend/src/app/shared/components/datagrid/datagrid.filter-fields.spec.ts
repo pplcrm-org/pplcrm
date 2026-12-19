@@ -187,15 +187,15 @@ describe('DataGrid with declared filter columns', () => {
       host().querySelector<HTMLElement>('thead th[data-col-id="name"] [data-column-menu] > button')?.click();
       fixture.detectChanges();
       expect(numberInput('thead input')).not.toBeNull();
+      // A typed filter is sent when typing pauses, so wait for the request.
+      const sends = (model: Record<string, unknown>) =>
+        vi.waitFor(() => expect(lastRequest()['filterModel']).toEqual(model));
       grid.onHeaderFilterInput('name', '12');
-      await settle();
-      expect(lastRequest()['filterModel']).toMatchObject({ name: { op: 'equals', value: '12' } });
+      await sends({ name: { type: 'text', op: 'equals', value: '12' } });
       grid.onHeaderFilterInput('name', '1.5');
-      await settle();
-      expect(lastRequest()['filterModel']).toEqual({});
+      await sends({});
       grid.onHeaderFilterInput('notes', '12');
-      await settle();
-      expect(lastRequest()['filterModel']).toMatchObject({ notes: { op: 'contains', value: '12' } });
+      await sends({ notes: { type: 'text', op: 'contains', value: '12' } });
     });
 
     it('takes a number in the filter panel, and leaves out an entry that is not one', async () => {
