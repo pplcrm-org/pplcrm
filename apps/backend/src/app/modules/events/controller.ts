@@ -559,10 +559,14 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       .execute();
   }
 
-  public async checkIn(id: string, auth: IAuthKeyPayload) {
+  /**
+   * Mark someone as here. `over_capacity` is staff saying yes to "the event is full, check them in
+   * anyway?": without it, someone who had cancelled is refused when there is no seat.
+   */
+  public async checkIn(id: string, auth: IAuthKeyPayload, opts: { over_capacity?: boolean } = {}) {
     await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
     const checked_in_at = new Date();
-    const result = await this.changeRegistration(id, { status: 'attended', checked_in_at }, auth);
+    const result = await this.changeRegistration(id, { status: 'attended', checked_in_at }, auth, opts);
 
     try {
       await this.userActivity.log({
@@ -572,7 +576,12 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         entity: 'event_registrations',
         entity_id: id,
         quantity: 1,
-        metadata: { id, status: 'attended', checked_in_at: checked_in_at.toISOString() },
+        metadata: {
+          id,
+          status: 'attended',
+          checked_in_at: checked_in_at.toISOString(),
+          ...(opts.over_capacity ? { over_capacity: true } : {}),
+        },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log check-in activity');
@@ -610,10 +619,16 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   /**
    * Change a registration. Moving a cancelled one to any other status takes a seat, and so does moving
-   * to another ticket type, so both are refused when there is none. The reminder follows the status:
+   * to another ticket type, so both are refused when there is none, unless staff chose to check the
+   * person in anyway (`over_capacity`). The reminder follows the status:
    * removed when the person is no longer due to come, queued again when they are back.
    */
-  private async changeRegistration(id: string, payload: RegistrationUpdate, auth: IAuthKeyPayload) {
+  private async changeRegistration(
+    id: string,
+    payload: RegistrationUpdate,
+    auth: IAuthKeyPayload,
+    opts: { over_capacity?: boolean } = {},
+  ) {
     const repo = this.getRepo();
     return repo.transaction().execute(async (trx) => {
       const read = () =>
@@ -635,7 +650,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
       const comingBack = before.status === 'cancelled' && status !== 'cancelled';
       const seat = { tenant_id: auth.tenant_id, event_id: event.id };
-      if (comingBack) {
+      if (comingBack && !opts.over_capacity) {
         await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
       } else if (status !== 'cancelled' && ticket !== null && ticket !== ticketBefore) {
         await repo.assertTicketFree(trx, { ...seat, ticket_type_id: ticket });

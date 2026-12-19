@@ -38,7 +38,12 @@ export class EventsService extends TRPCService<'events'> {
   }
 
   public checkIn(id: string) {
-    return this.api.events.checkIn.mutate(id);
+    return this.api.events.checkIn.mutate(id, { context: { skipErrorHandler: true } });
+  }
+
+  /** Check in someone who had cancelled although the event is full. Ask first. */
+  public checkInOverCapacity(id: string) {
+    return this.api.events.checkInOverCapacity.mutate(id, { context: { skipErrorHandler: true } });
   }
 
   public updateRegistration(id: string, data: UpdateRegistrationType) {

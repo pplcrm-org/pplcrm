@@ -250,6 +250,31 @@ describe('Seats at an event', () => {
     expect(await reminders()).toEqual([REMINDER_AT]);
   });
 
+  it('lets staff check in someone who had cancelled although the event and their ticket are full', async () => {
+    const event = await addEvent(1);
+    const ticket_type_id = await addTicket(event.id, 1);
+    const registration = await add(event.id, await addPerson(), { ticket_type_id });
+    const id = String(registration.id);
+    await controller.updateRegistration(id, { status: 'cancelled' }, auth);
+    await add(event.id, await addPerson(), { ticket_type_id });
+    await expect(controller.checkIn(id, auth)).rejects.toMatchObject({ code: 'CONFLICT', message: FULL });
+
+    const checkedIn = await controller.checkIn(id, auth, { over_capacity: true });
+
+    expect(checkedIn).toMatchObject({ status: 'attended', checked_in_at: expect.any(Date) });
+    expect(String(checkedIn?.ticket_type_id)).toBe(ticket_type_id);
+    expect(await seats(event.id)).toBe(2);
+    // Nobody else gets in because of it.
+    await expect(add(event.id, await addPerson())).rejects.toThrow(FULL);
+    const logged = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', tenant_id)
+      .where('entity_id', '=', id)
+      .execute();
+    expect(logged.map((l) => l.metadata)).toContainEqual(expect.objectContaining({ over_capacity: true }));
+  });
+
   it('refuses a change to a ticket that is sold out or belongs to another event', async () => {
     const event = await addEvent(null);
     const other = await addEvent(null);

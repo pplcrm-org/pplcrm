@@ -1,3 +1,4 @@
+import { TRPCClientError } from '@trpc/client';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
@@ -49,6 +50,7 @@ describe('EventViewComponent', () => {
         .mockResolvedValue([{ id: 'r1', person_id: 'p1', first_name: 'Jane', last_name: 'Doe', status: 'registered' }]),
       addRegistration: vi.fn(),
       checkIn: vi.fn(),
+      checkInOverCapacity: vi.fn(),
       updateRegistration: vi.fn(),
       deleteRegistration: vi.fn(),
     };
@@ -122,6 +124,41 @@ describe('EventViewComponent', () => {
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith('This event is at full capacity.');
     await vi.waitFor(() => expect(select.value).toBe('cancelled'));
+  });
+
+  describe('checking in someone who had cancelled when the event is full', () => {
+    const reg = { id: 'r1', first_name: 'Jane', last_name: 'Doe', status: 'cancelled' };
+    const full = () =>
+      new TRPCClientError('This event is at full capacity.', { result: { error: { data: { code: 'CONFLICT' } } } });
+
+    beforeEach(async () => {
+      await fixture.whenStable();
+      mockEventsSvc.checkIn.mockRejectedValue(full());
+    });
+
+    it('asks, then checks them in over the limit', async () => {
+      expect(await component['checkIn'](reg)).toBe(true);
+      expect(mockDialogSvc.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('Jane Doe') }),
+      );
+      expect(mockEventsSvc.checkInOverCapacity).toHaveBeenCalledWith('r1');
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Jane checked in');
+    });
+
+    it('changes nothing when staff say no', async () => {
+      mockDialogSvc.confirm.mockResolvedValue(false);
+      expect(await component['updateStatus'](reg, 'attended')).toBe(false);
+      expect(mockEventsSvc.checkInOverCapacity).not.toHaveBeenCalled();
+      expect(mockEventsSvc.updateRegistration).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+    });
+
+    it('does not ask about any other failure', async () => {
+      mockEventsSvc.checkIn.mockRejectedValue(new Error('No connection'));
+      expect(await component['checkIn'](reg)).toBe(false);
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('No connection');
+    });
   });
 
   it('should compute active and attended registration counts', async () => {

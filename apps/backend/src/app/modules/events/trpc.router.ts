@@ -67,6 +67,11 @@ export const EventsRouter = router({
 
   checkIn: authProcedure.input(idSchema).mutation(({ input, ctx }) => ctrl.checkIn(input, ctx.auth)),
 
+  /** The same, for a person who had cancelled, when the event is full and staff confirmed. */
+  checkInOverCapacity: authProcedure
+    .input(idSchema)
+    .mutation(({ input, ctx }) => ctrl.checkIn(input, ctx.auth, { over_capacity: true })),
+
   updateRegistration: authProcedure
     .input(z.object({ id: idSchema, data: UpdateRegistrationObj }))
     .mutation(({ input, ctx }) => ctrl.updateRegistration(input.id, input.data, ctx.auth)),

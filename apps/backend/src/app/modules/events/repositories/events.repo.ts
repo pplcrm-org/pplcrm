@@ -3,7 +3,7 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository, OUTSIDE_CAMPAIGN_MESSAGE } from '../../../lib/base.repo';
-import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { appendNote } from '../../../lib/append-note';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -283,7 +283,7 @@ export class EventsRepo extends BaseRepository<'events'> {
   }
 
   /**
-   * Refuse when the event, or the chosen ticket type, has no seat left. Cancelled registrations do
+   * Refuse, with a CONFLICT the event page recognises, when the event or the chosen ticket type has no seat left. Cancelled registrations do
    * not hold a seat. Only meaningful inside a transaction that called `lockEvent` first.
    */
   public async assertSeatFree(
@@ -292,7 +292,7 @@ export class EventsRepo extends BaseRepository<'events'> {
   ): Promise<void> {
     if (input.capacity !== null) {
       const taken = await this.countSeatsTaken(trx, input, null);
-      if (taken >= input.capacity) throw new BadRequestError(EVENT_FULL_MESSAGE);
+      if (taken >= input.capacity) throw new ConflictError(EVENT_FULL_MESSAGE);
     }
     if (input.ticket_type_id !== null) {
       await this.assertTicketFree(trx, { ...input, ticket_type_id: input.ticket_type_id });
@@ -314,7 +314,7 @@ export class EventsRepo extends BaseRepository<'events'> {
     if (!ticket) throw new BadRequestError('That ticket type does not belong to this event.');
     if (ticket.capacity === null) return;
     const taken = await this.countSeatsTaken(trx, input, input.ticket_type_id);
-    if (taken >= ticket.capacity) throw new BadRequestError(TICKET_SOLD_OUT_MESSAGE);
+    if (taken >= ticket.capacity) throw new ConflictError(TICKET_SOLD_OUT_MESSAGE);
   }
 
   private async countSeatsTaken(

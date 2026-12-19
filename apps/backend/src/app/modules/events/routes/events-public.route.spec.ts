@@ -437,7 +437,7 @@ describe('events public route (/api/event-pages)', () => {
       expect((await rsvp('town-hall', seed.tenantSlug, { email: 'one@example.com' })).statusCode).toBe(200);
       expect((await rsvp('town-hall', seed.tenantSlug, { email: 'two@example.com' })).statusCode).toBe(200);
       const over = await rsvp('town-hall', seed.tenantSlug, { email: 'three@example.com' });
-      expect(over.statusCode).toBe(400);
+      expect(over.statusCode).toBe(409);
       expect(over.json()).toEqual({ error: 'This event is at full capacity.' });
       expect(await registrations()).toHaveLength(2);
       // the refused person was not created (the whole transaction rolled back)

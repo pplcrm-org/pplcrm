@@ -166,10 +166,12 @@ describe('EventsRouter', () => {
 
     const caller = EventsRouter.createCaller({ auth: AUTH } as any);
     await caller.checkIn('1');
+    await caller.checkInOverCapacity('2');
     await caller.updateRegistration({ id: '1', data: { status: 'attended' } });
     await caller.deleteRegistration('1');
 
     expect(checkInSpy).toHaveBeenCalledWith('1', AUTH_MATCHER);
+    expect(checkInSpy).toHaveBeenCalledWith('2', AUTH_MATCHER, { over_capacity: true });
     expect(updateSpy).toHaveBeenCalledWith('1', { status: 'attended' }, AUTH_MATCHER);
     expect(deleteSpy).toHaveBeenCalledWith('1', AUTH_MATCHER);
   });

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
+import { getServerErrorCode } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
@@ -242,19 +243,41 @@ export class EventViewComponent {
     }
   }
 
-  protected async checkIn(reg: any) {
+  /** True when the person was checked in. */
+  protected async checkIn(reg: any): Promise<boolean> {
     try {
-      await this.eventsSvc.checkIn(String(reg.id));
+      try {
+        await this.eventsSvc.checkIn(String(reg.id));
+      } catch (err) {
+        // Only someone who had cancelled can be refused for lack of a seat. They are at the door, so ask.
+        if (getServerErrorCode(err) !== 'CONFLICT') throw err;
+        if (!(await this.confirmOverCapacity(reg, err))) return false;
+        await this.eventsSvc.checkInOverCapacity(String(reg.id));
+      }
       this.alertSvc.showSuccess(`${reg.first_name} checked in`);
       const regs = await this.eventsSvc.getRegistrations(this.id());
       this.registrations.set(regs || []);
+      return true;
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to check in');
+      return false;
     }
+  }
+
+  private confirmOverCapacity(reg: any, err: unknown): Promise<boolean> {
+    const name = `${reg.first_name ?? ''} ${reg.last_name ?? ''}`.trim() || 'this person';
+    const reason = err instanceof Error && err.message ? err.message : 'This event is at full capacity.';
+    return this.dialogs.confirm({
+      title: 'Check in anyway?',
+      message: `${reason} Checking in ${name} goes over the limit. The limit itself does not change.`,
+      variant: 'warning',
+      confirmText: 'Check in anyway',
+    });
   }
 
   /** True when the change was saved. */
   protected async updateStatus(reg: any, status: string): Promise<boolean> {
+    if (reg.status === 'cancelled' && status === 'attended') return this.checkIn(reg);
     try {
       await this.eventsSvc.updateRegistration(String(reg.id), { status: status as any });
       const regs = await this.eventsSvc.getRegistrations(this.id());

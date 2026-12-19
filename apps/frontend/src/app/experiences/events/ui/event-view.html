@@ -274,7 +274,7 @@
                     </td>
                     <td>
                       <div class="flex items-center justify-center gap-1">
-                        @if (reg.status === 'registered') {
+                        @if (reg.status === 'registered' || reg.status === 'cancelled') {
                         <button
                           type="button"
                           class="btn btn-ghost btn-xs text-success"

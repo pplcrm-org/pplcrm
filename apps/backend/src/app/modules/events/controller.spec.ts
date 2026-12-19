@@ -310,7 +310,7 @@ describe('EventsController', () => {
       .execute();
     await expect(
       controller.addRegistration({ event_id: String(event.id), person_id: personId2 }, auth),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
 
     const checkedIn = await controller.checkIn(String(registration.id), auth);
     expect(checkedIn?.status).toBe('attended');
