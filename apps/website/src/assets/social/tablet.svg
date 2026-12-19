@@ -1,0 +1,544 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 116">
+<defs>
+<radialGradient id="g0">
+<stop stop-color="#61bcff" stop-opacity=".96"/>
+<stop offset=".3" stop-color="#61bcff" stop-opacity=".51"/>
+<stop offset="1" stop-color="#61bcff" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="g1">
+<stop stop-color="#38efc9" stop-opacity=".96"/>
+<stop offset=".3" stop-color="#38efc9" stop-opacity=".51"/>
+<stop offset="1" stop-color="#38efc9" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="g2">
+<stop stop-color="#96daff" stop-opacity=".96"/>
+<stop offset=".3" stop-color="#96daff" stop-opacity=".51"/>
+<stop offset="1" stop-color="#96daff" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="g3">
+<stop stop-color="#99fff6" stop-opacity=".96"/>
+<stop offset=".3" stop-color="#99fff6" stop-opacity=".51"/>
+<stop offset="1" stop-color="#99fff6" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<path d="M92.0,93.0 L134.0,86.0" stroke="#76c7fb" fill="none" stroke-width="1.2" stroke-opacity="0.4" stroke-linecap="round" />
+<circle cx="92.0" cy="93.0" r="3" fill="#82cbff" opacity=".85"/>
+<circle cx="134.0" cy="86.0" r="3" fill="#82cbff" opacity=".85"/>
+<circle cx="73.9" cy="50.8" r="40.2" fill="url(#g0)" opacity=".18"/>
+<path d="M73.9,50.8L31.7,21.6" stroke="#61bcff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M73.9,50.8L43.5,78.8" stroke="#61bcff" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M73.9,50.8L122.9,33.5" stroke="#61bcff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M31.7,21.6L43.5,78.8" stroke="#61bcff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M122.9,33.5L143.2,72.4" stroke="#61bcff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<circle cx="73.9" cy="50.8" r="4.12" fill="#61bcff" />
+<circle cx="31.7" cy="21.6" r="3.68" fill="#61bcff" />
+<circle cx="43.5" cy="78.8" r="3.96" fill="#61bcff" />
+<circle cx="122.9" cy="33.5" r="3.4" fill="#61bcff" />
+<circle cx="143.2" cy="72.4" r="2.96" fill="#61bcff" />
+<circle cx="280.1" cy="67.0" r="40.2" fill="url(#g1)" opacity=".18"/>
+<path d="M280.1,67.0L210.8,50.8" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M280.1,67.0L335.9,45.4" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M280.1,67.0L300.4,98.3" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M210.8,50.8L237.8,24.8" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M210.8,50.8L200.7,94.0" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M237.8,24.8L298.7,15.1" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M335.9,45.4L381.5,19.4" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M335.9,45.4L366.3,76.7" stroke="#38efc9" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<circle cx="280.1" cy="67.0" r="4.12" fill="#38efc9" />
+<circle cx="210.8" cy="50.8" r="4.4" fill="#38efc9" />
+<circle cx="237.8" cy="24.8" r="3.96" fill="#38efc9" />
+<circle cx="298.7" cy="15.1" r="2.68" fill="#38efc9" />
+<circle cx="335.9" cy="45.4" r="4.4" fill="#38efc9" />
+<circle cx="381.5" cy="19.4" r="3.24" fill="#38efc9" />
+<circle cx="366.3" cy="76.7" r="2.68" fill="#38efc9" />
+<circle cx="300.4" cy="98.3" r="2.96" fill="#38efc9" />
+<circle cx="200.7" cy="94.0" r="3.24" fill="#38efc9" />
+<circle cx="503.2" cy="51.8" r="40.2" fill="url(#g2)" opacity=".18"/>
+<path d="M503.2,51.8L437.3,71.3" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M503.2,51.8L447.4,32.4" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M503.2,51.8L486.3,14.0" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M503.2,51.8L540.4,25.9" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M503.2,51.8L555.6,54.0" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M437.3,71.3L447.4,32.4" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M437.3,71.3L410.2,98.3" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M447.4,32.4L486.3,14.0" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M486.3,14.0L540.4,25.9" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M555.6,54.0L525.1,81.0" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M555.6,54.0L584.3,75.6" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M525.1,81.0L482.9,90.7" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M525.1,81.0L584.3,75.6" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M584.3,75.6L633.3,62.6" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M584.3,75.6L631.6,98.3" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.35" stroke-linecap="round" />
+<path d="M584.3,75.6L570.8,99.4" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<path d="M633.3,62.6L631.6,98.3" stroke="#96daff" fill="none" stroke-width="1.25" stroke-opacity="0.49" stroke-linecap="round" />
+<circle cx="503.2" cy="51.8" r="5.56" fill="#96daff" />
+<circle cx="437.3" cy="71.3" r="4.4" fill="#96daff" />
+<circle cx="447.4" cy="32.4" r="4.68" fill="#96daff" />
+<circle cx="486.3" cy="14.0" r="4.12" fill="#96daff" />
+<circle cx="540.4" cy="25.9" r="3.68" fill="#96daff" />
+<circle cx="555.6" cy="54.0" r="4.68" fill="#96daff" />
+<circle cx="525.1" cy="81.0" r="4.12" fill="#96daff" />
+<circle cx="482.9" cy="90.7" r="2.96" fill="#96daff" />
+<circle cx="584.3" cy="75.6" r="6.12" fill="#96daff" />
+<circle cx="584.3" cy="75.6" r="9.91" fill="none" stroke="#96daff" stroke-width="1.3" opacity=".76"/>
+<circle cx="584.3" cy="75.6" r="2.51" fill="#e5ffff" />
+<circle cx="633.3" cy="62.6" r="3.4" fill="#96daff" />
+<circle cx="631.6" cy="98.3" r="3.68" fill="#96daff" />
+<circle cx="570.8" cy="99.4" r="3.24" fill="#96daff" />
+<circle cx="410.2" cy="98.3" r="2.68" fill="#96daff" />
+<path d="M143.2,72.4Q177.0,33.6 210.8,50.8" stroke="#9eeaff" fill="none" stroke-width="1.6" stroke-opacity="0.79" stroke-linecap="round" stroke-dasharray="2 5"/>
+<circle cx="143.2" cy="72.4" r="5.8" fill="#102d49" stroke="#b3fff6" stroke-width="1.2"/>
+<circle cx="143.2" cy="72.4" r="2.8" fill="#d2ffff" />
+<circle cx="210.8" cy="50.8" r="5.8" fill="#102d49" stroke="#b3fff6" stroke-width="1.2"/>
+<circle cx="210.8" cy="50.8" r="2.8" fill="#d2ffff" />
+<path d="M366.3,76.7Q401.8,96.0 437.3,71.3" stroke="#9eeaff" fill="none" stroke-width="1.6" stroke-opacity="0.79" stroke-linecap="round" stroke-dasharray="2 5"/>
+<circle cx="366.3" cy="76.7" r="5.8" fill="#102d49" stroke="#b3fff6" stroke-width="1.2"/>
+<circle cx="366.3" cy="76.7" r="2.8" fill="#d2ffff" />
+<circle cx="437.3" cy="71.3" r="5.8" fill="#102d49" stroke="#b3fff6" stroke-width="1.2"/>
+<circle cx="437.3" cy="71.3" r="2.8" fill="#d2ffff" />
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02800;0.05357;0.12174;1" begin="-1.2700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="73.9" cy="50.8" r="42" fill="url(#g0)" opacity=".45"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-1.2900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="73.9" cy="50.8" r="15" fill="url(#g0)" />
+<circle cx="73.9" cy="50.8" r="3" fill="white" />
+<path d="M73.9,50.8L31.7,21.6" stroke="#61bcff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M73.9,50.8L43.5,78.8" stroke="#61bcff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M73.9,50.8L122.9,33.5" stroke="#61bcff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-1.1300s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="31.7" cy="21.6" r="15" fill="url(#g0)" />
+<circle cx="31.7" cy="21.6" r="3" fill="white" />
+<circle cx="43.5" cy="78.8" r="15" fill="url(#g0)" />
+<circle cx="43.5" cy="78.8" r="3" fill="white" />
+<circle cx="122.9" cy="33.5" r="15" fill="url(#g0)" />
+<circle cx="122.9" cy="33.5" r="3" fill="white" />
+<path d="M122.9,33.5L143.2,72.4" stroke="#61bcff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-0.9700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="143.2" cy="72.4" r="15" fill="url(#g0)" />
+<circle cx="143.2" cy="72.4" r="3" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-1.1900s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M73.9,50.8 L122.9,33.5 L143.2,72.4" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M73.9,50.8 L122.9,33.5 L143.2,72.4" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-1.1500s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-1.1500s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-8.5800s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M210.8,50.8 L280.1,67.0" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8 L280.1,67.0" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-8.5400s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-8.5400s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.04700;0.08991;0.20435;1" begin="-0.9000s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M143.2,72.4Q177.0,33.6 210.8,50.8" stroke="#6bffed" fill="none" stroke-width="2" stroke-opacity="0.72" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01850;0.03539;0.08043;1" begin="-0.9000s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="143.2" cy="72.4" r="16" fill="url(#g3)" />
+<circle cx="143.2" cy="72.4" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01950;0.03730;0.08478;1" begin="-8.7900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="210.8" cy="50.8" r="18" fill="url(#g3)" />
+<circle cx="210.8" cy="50.8" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.4560s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.22;0.22;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.4560s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.44" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.4900s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.35;0.35;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.4900s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.75" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.5240s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.48;0.48;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.5240s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.06" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.5580s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.61;0.61;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.5580s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.37" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.5920s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.74;0.74;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.5920s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.68" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.6260s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.87;0.87;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.6260s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.99" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4Q177.0,33.6 210.8,50.8" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-0.6600s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1.00;1.00;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-0.6600s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="14" fill="url(#g3)"/>
+<circle r="3.30" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02800;0.05357;0.12174;1" begin="-8.1700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="280.1" cy="67.0" r="42" fill="url(#g1)" opacity=".45"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-8.1900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="280.1" cy="67.0" r="15" fill="url(#g1)" />
+<circle cx="280.1" cy="67.0" r="3" fill="white" />
+<path d="M280.1,67.0L210.8,50.8" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M280.1,67.0L335.9,45.4" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M280.1,67.0L300.4,98.3" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-8.0300s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="210.8" cy="50.8" r="15" fill="url(#g1)" />
+<circle cx="210.8" cy="50.8" r="3" fill="white" />
+<circle cx="335.9" cy="45.4" r="15" fill="url(#g1)" />
+<circle cx="335.9" cy="45.4" r="3" fill="white" />
+<circle cx="300.4" cy="98.3" r="15" fill="url(#g1)" />
+<circle cx="300.4" cy="98.3" r="3" fill="white" />
+<path d="M210.8,50.8L237.8,24.8" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M210.8,50.8L200.7,94.0" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M335.9,45.4L381.5,19.4" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M335.9,45.4L366.3,76.7" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-7.8700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="237.8" cy="24.8" r="15" fill="url(#g1)" />
+<circle cx="237.8" cy="24.8" r="3" fill="white" />
+<circle cx="381.5" cy="19.4" r="15" fill="url(#g1)" />
+<circle cx="381.5" cy="19.4" r="3" fill="white" />
+<circle cx="366.3" cy="76.7" r="15" fill="url(#g1)" />
+<circle cx="366.3" cy="76.7" r="3" fill="white" />
+<circle cx="200.7" cy="94.0" r="15" fill="url(#g1)" />
+<circle cx="200.7" cy="94.0" r="3" fill="white" />
+<path d="M237.8,24.8L298.7,15.1" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-7.7100s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="298.7" cy="15.1" r="15" fill="url(#g1)" />
+<circle cx="298.7" cy="15.1" r="3" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-8.0900s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M280.1,67.0 L335.9,45.4 L366.3,76.7" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M280.1,67.0 L335.9,45.4 L366.3,76.7" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-8.0500s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-8.0500s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-6.2800s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M437.3,71.3 L503.2,51.8" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3 L503.2,51.8" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-6.2400s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-6.2400s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.04700;0.08991;0.20435;1" begin="-7.8000s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M366.3,76.7Q401.8,96.0 437.3,71.3" stroke="#6bffed" fill="none" stroke-width="2" stroke-opacity="0.72" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01850;0.03539;0.08043;1" begin="-7.8000s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="366.3" cy="76.7" r="16" fill="url(#g3)" />
+<circle cx="366.3" cy="76.7" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01950;0.03730;0.08478;1" begin="-6.4900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="437.3" cy="71.3" r="18" fill="url(#g3)" />
+<circle cx="437.3" cy="71.3" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.3560s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.22;0.22;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.3560s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.44" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.3900s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.35;0.35;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.3900s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.75" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.4240s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.48;0.48;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.4240s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.06" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.4580s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.61;0.61;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.4580s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.37" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.4920s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.74;0.74;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.4920s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.68" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.5260s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.87;0.87;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.5260s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.99" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7Q401.8,96.0 437.3,71.3" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-7.5600s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1.00;1.00;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-7.5600s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="14" fill="url(#g3)"/>
+<circle r="3.30" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02800;0.05357;0.12174;1" begin="-5.8700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="503.2" cy="51.8" r="42" fill="url(#g2)" opacity=".45"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-5.8900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="503.2" cy="51.8" r="15" fill="url(#g2)" />
+<circle cx="503.2" cy="51.8" r="3" fill="white" />
+<path d="M503.2,51.8L437.3,71.3" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M503.2,51.8L447.4,32.4" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M503.2,51.8L486.3,14.0" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M503.2,51.8L540.4,25.9" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M503.2,51.8L555.6,54.0" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-5.7300s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="437.3" cy="71.3" r="15" fill="url(#g2)" />
+<circle cx="437.3" cy="71.3" r="3" fill="white" />
+<circle cx="447.4" cy="32.4" r="15" fill="url(#g2)" />
+<circle cx="447.4" cy="32.4" r="3" fill="white" />
+<circle cx="486.3" cy="14.0" r="15" fill="url(#g2)" />
+<circle cx="486.3" cy="14.0" r="3" fill="white" />
+<circle cx="540.4" cy="25.9" r="15" fill="url(#g2)" />
+<circle cx="540.4" cy="25.9" r="3" fill="white" />
+<circle cx="555.6" cy="54.0" r="15" fill="url(#g2)" />
+<circle cx="555.6" cy="54.0" r="3" fill="white" />
+<path d="M437.3,71.3L410.2,98.3" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M555.6,54.0L525.1,81.0" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M555.6,54.0L584.3,75.6" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-5.5700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="525.1" cy="81.0" r="15" fill="url(#g2)" />
+<circle cx="525.1" cy="81.0" r="3" fill="white" />
+<circle cx="584.3" cy="75.6" r="15" fill="url(#g2)" />
+<circle cx="584.3" cy="75.6" r="3" fill="white" />
+<circle cx="410.2" cy="98.3" r="15" fill="url(#g2)" />
+<circle cx="410.2" cy="98.3" r="3" fill="white" />
+<path d="M525.1,81.0L482.9,90.7" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M584.3,75.6L633.3,62.6" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M584.3,75.6L631.6,98.3" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M584.3,75.6L570.8,99.4" stroke="#96daff" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-5.4100s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="482.9" cy="90.7" r="15" fill="url(#g2)" />
+<circle cx="482.9" cy="90.7" r="3" fill="white" />
+<circle cx="633.3" cy="62.6" r="15" fill="url(#g2)" />
+<circle cx="633.3" cy="62.6" r="3" fill="white" />
+<circle cx="631.6" cy="98.3" r="15" fill="url(#g2)" />
+<circle cx="631.6" cy="98.3" r="3" fill="white" />
+<circle cx="570.8" cy="99.4" r="15" fill="url(#g2)" />
+<circle cx="570.8" cy="99.4" r="3" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-5.7900s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M503.2,51.8 L437.3,71.3" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M503.2,51.8 L437.3,71.3" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-5.7500s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-5.7500s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-3.9800s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M366.3,76.7 L335.9,45.4 L280.1,67.0" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M366.3,76.7 L335.9,45.4 L280.1,67.0" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-3.9400s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-3.9400s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.04700;0.08991;0.20435;1" begin="-5.5000s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M437.3,71.3Q401.8,96.0 366.3,76.7" stroke="#6bffed" fill="none" stroke-width="2" stroke-opacity="0.72" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01850;0.03539;0.08043;1" begin="-5.5000s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="437.3" cy="71.3" r="16" fill="url(#g3)" />
+<circle cx="437.3" cy="71.3" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01950;0.03730;0.08478;1" begin="-4.1900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="366.3" cy="76.7" r="18" fill="url(#g3)" />
+<circle cx="366.3" cy="76.7" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.0560s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.22;0.22;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.0560s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.44" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.0900s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.35;0.35;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.0900s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.75" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.1240s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.48;0.48;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.1240s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.06" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.1580s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.61;0.61;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.1580s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.37" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.1920s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.74;0.74;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.1920s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.68" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.2260s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.87;0.87;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.2260s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.99" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M437.3,71.3Q401.8,96.0 366.3,76.7" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-5.2600s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1.00;1.00;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-5.2600s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="14" fill="url(#g3)"/>
+<circle r="3.30" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02800;0.05357;0.12174;1" begin="-3.5700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="280.1" cy="67.0" r="42" fill="url(#g1)" opacity=".45"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-3.5900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="280.1" cy="67.0" r="15" fill="url(#g1)" />
+<circle cx="280.1" cy="67.0" r="3" fill="white" />
+<path d="M280.1,67.0L210.8,50.8" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M280.1,67.0L335.9,45.4" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M280.1,67.0L300.4,98.3" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-3.4300s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="210.8" cy="50.8" r="15" fill="url(#g1)" />
+<circle cx="210.8" cy="50.8" r="3" fill="white" />
+<circle cx="335.9" cy="45.4" r="15" fill="url(#g1)" />
+<circle cx="335.9" cy="45.4" r="3" fill="white" />
+<circle cx="300.4" cy="98.3" r="15" fill="url(#g1)" />
+<circle cx="300.4" cy="98.3" r="3" fill="white" />
+<path d="M210.8,50.8L237.8,24.8" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M210.8,50.8L200.7,94.0" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M335.9,45.4L381.5,19.4" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+<path d="M335.9,45.4L366.3,76.7" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-3.2700s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="237.8" cy="24.8" r="15" fill="url(#g1)" />
+<circle cx="237.8" cy="24.8" r="3" fill="white" />
+<circle cx="381.5" cy="19.4" r="15" fill="url(#g1)" />
+<circle cx="381.5" cy="19.4" r="3" fill="white" />
+<circle cx="366.3" cy="76.7" r="15" fill="url(#g1)" />
+<circle cx="366.3" cy="76.7" r="3" fill="white" />
+<circle cx="200.7" cy="94.0" r="15" fill="url(#g1)" />
+<circle cx="200.7" cy="94.0" r="3" fill="white" />
+<path d="M237.8,24.8L298.7,15.1" stroke="#38efc9" fill="none" stroke-width="1.45" stroke-opacity="0.55" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.02050;0.03922;0.08913;1" begin="-3.1100s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="298.7" cy="15.1" r="15" fill="url(#g1)" />
+<circle cx="298.7" cy="15.1" r="3" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-3.4900s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M280.1,67.0 L210.8,50.8" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M280.1,67.0 L210.8,50.8" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-3.4500s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-3.4500s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01750;0.03348;0.07609;1" begin="-1.6800s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M143.2,72.4 L122.9,33.5 L73.9,50.8" stroke="#c7fff8" fill="none" stroke-width="1.8" stroke-opacity="0.87" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animateMotion path="M143.2,72.4 L122.9,33.5 L73.9,50.8" keyPoints="0;1;1" keyTimes="0;.05326;1" calcMode="linear" begin="-1.6400s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.009;.046;.054;1" begin="-1.6400s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="12" fill="url(#g3)"/>
+<circle r="2.8" fill="white"/>
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.04700;0.08991;0.20435;1" begin="-3.2000s" dur="9.2s" repeatCount="indefinite"/>
+<path d="M210.8,50.8Q177.0,33.6 143.2,72.4" stroke="#6bffed" fill="none" stroke-width="2" stroke-opacity="0.72" stroke-linecap="round" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01850;0.03539;0.08043;1" begin="-3.2000s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="210.8" cy="50.8" r="16" fill="url(#g3)" />
+<circle cx="210.8" cy="50.8" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animate attributeName="opacity" values="0;1;0.8;0;0" keyTimes="0;0.01950;0.03730;0.08478;1" begin="-1.8900s" dur="9.2s" repeatCount="indefinite"/>
+<circle cx="143.2" cy="72.4" r="18" fill="url(#g3)" />
+<circle cx="143.2" cy="72.4" r="4" fill="white" />
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.7560s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.22;0.22;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.7560s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.44" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.7900s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.35;0.35;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.7900s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="1.75" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.8240s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.48;0.48;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.8240s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.06" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.8580s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.61;0.61;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.8580s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.37" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.8920s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.74;0.74;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.8920s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.68" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.9260s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;0.87;0.87;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.9260s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="2.99" fill="#64ffec"/>
+</g>
+<g opacity="0">
+<animateMotion path="M210.8,50.8Q177.0,33.6 143.2,72.4" keyPoints="0;1;1" keyTimes="0;0.143478;1" calcMode="linear" begin="-2.9600s" dur="9.2s" repeatCount="indefinite"/>
+<animate attributeName="opacity" values="0;1.00;1.00;0;0" keyTimes="0;.012;.13;0.143478;1" begin="-2.9600s" dur="9.2s" repeatCount="indefinite"/>
+<circle r="14" fill="url(#g3)"/>
+<circle r="3.30" fill="white"/>
+</g>
+</svg>

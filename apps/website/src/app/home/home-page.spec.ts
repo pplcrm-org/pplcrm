@@ -20,6 +20,10 @@ describe('Home and audience pages', () => {
       expect([...new Set(urls)]).toEqual([id ? SIGNUP_URL + '?for=' + id : SIGNUP_URL]);
       expect(host.querySelectorAll('h1')).toHaveLength(1);
       expect(host.querySelectorAll('main nav [aria-current]')).toHaveLength(id ? 1 : 0);
+      expect(host.querySelectorAll('.network-hero input[aria-label="Pause background animation"]')).toHaveLength(
+        id ? 0 : 1,
+      );
+      expect(host.querySelectorAll('.hero-canvas')).toHaveLength(id ? 1 : 0);
       const schema = document.head.querySelector('script[data-seo="software"]');
       expect(schema?.textContent).toContain('"url":"' + environment.siteUrl + path + '"');
       fixture.destroy();

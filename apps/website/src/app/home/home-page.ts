@@ -24,6 +24,7 @@ const GENERAL_HERO: Hero = {
   selector: 'pc-home-page',
   imports: [RouterLink, SiteHeader, SiteFooter, BrowserFrame, SiteIcon],
   templateUrl: './home-page.html',
+  styleUrl: './home-page.css',
   host: { class: 'relative block' },
 })
 export class HomePage {

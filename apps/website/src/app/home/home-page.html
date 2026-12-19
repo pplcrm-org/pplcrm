@@ -1,8 +1,18 @@
+@if (aud) {
 <div class="hero-canvas" aria-hidden="true"></div>
-<pc-site-header variant="over-hero" [signupUrl]="signup" />
+}
+<pc-site-header [variant]="aud ? 'over-hero' : 'solid'" [signupUrl]="signup" />
 <main>
-  <section class="px-5 pb-12 pt-9 text-center sm:px-8 sm:pt-14">
-    <div class="mx-auto max-w-[850px]">
+  <section [class.network-hero]="!aud" class="px-5 pb-12 pt-9 text-center sm:px-8 sm:pt-14">
+    <div class="hero-copy mx-auto max-w-[850px]">
+      @if (!aud) {
+      <input
+        class="motion-toggle"
+        type="checkbox"
+        aria-label="Pause background animation"
+        title="Pause or resume animation"
+      />
+      }
       <h1 class="text-balance text-[clamp(2.125rem,5.5vw,3.125rem)] font-bold leading-[1.1] tracking-[-0.02em]">
         {{ hero.h1 }}
       </h1>

@@ -1,0 +1,169 @@
+.network-hero {
+  overflow: clip;
+  isolation: isolate;
+  --night-top-space: 3.5rem;
+  --night-wide: clamp(4rem, calc((100vw - 54rem) / 2), 17.5rem);
+  padding-top: var(--night-top-space);
+}
+.network-hero .hero-copy {
+  position: relative;
+  color: #fff;
+  --night-left: url('/assets/social/left-still.svg');
+  --night-right: url('/assets/social/right-still.svg');
+  --night-top: url('/assets/social/top-still.svg');
+  --night-tablet: url('/assets/social/tablet-still.svg');
+}
+/* Default to still artwork. Only the active viewport and motion setting load images. */
+@media (prefers-reduced-motion: no-preference) {
+  .network-hero .hero-copy:not(:has(.motion-toggle:checked)) {
+    --night-left: url('/assets/social/left.svg');
+    --night-right: url('/assets/social/right.svg');
+    --night-top: url('/assets/social/top.svg');
+    --night-tablet: url('/assets/social/tablet.svg');
+  }
+}
+.network-hero .hero-copy::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--night-top-space));
+  bottom: -3.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  background-color: #102d49;
+  background-image: var(--night-left), var(--night-right);
+  background-position:
+    left center,
+    right center;
+  background-size: var(--night-wide) auto;
+  background-repeat: no-repeat;
+}
+.network-hero .hero-copy > p {
+  color: #deefff;
+}
+.network-hero .hero-copy > p.font-semibold {
+  color: #fff;
+}
+.network-hero .hero-copy .btn-outline {
+  color: white;
+  border-color: #c6e3fa;
+  background: transparent;
+}
+.network-hero .hero-copy .btn-outline:hover {
+  background: #214666;
+}
+.network-hero .hero-copy .btn-primary {
+  background: #2ce3c0;
+  color: #092842;
+  border-color: transparent;
+}
+.network-hero .hero-copy .btn-primary:hover {
+  background: #64f1d6;
+}
+.network-hero .hero-copy :focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.network-hero > nav {
+  background: #fff;
+  position: relative;
+}
+.motion-toggle {
+  position: absolute;
+  top: calc(0.4rem - var(--night-top-space));
+  right: calc(50% - 50vw + 0.65rem);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+  appearance: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: radial-gradient(circle, #102d49 47%, #9fd6fc99 48% 50%, transparent 51%);
+  display: grid;
+  place-items: center;
+}
+.motion-toggle::after {
+  content: '';
+  height: 11px;
+  width: 9px;
+  border-inline: 3px solid #e1f4ff;
+}
+.motion-toggle:checked::after {
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-left: 10px solid white;
+  transform: translateX(4px);
+}
+.motion-toggle:hover {
+  background-color: #164265;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-toggle {
+    display: none;
+  }
+}
+/* Keep the networks above the copy when the side margins get narrow. */
+@media (max-width: 74rem) {
+  .network-hero {
+    --night-top-space: 7.8rem;
+  }
+  .network-hero .hero-copy::before {
+    background-image: var(--night-tablet);
+    background-size: min(94%, 42rem) auto;
+    background-position: center top;
+  }
+}
+@media (max-width: 639px) {
+  .network-hero {
+    --night-top-space: clamp(5.7rem, 28vw, 7.65rem);
+    padding-inline: clamp(1rem, 5vw, 1.5rem);
+  }
+  .network-hero h1 {
+    font-size: clamp(1.8rem, 8.4vw, 2.25rem);
+  }
+  .network-hero .hero-copy > p:first-of-type {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  .network-hero .hero-copy .btn {
+    min-height: 46px;
+    width: min(100%, 17rem);
+  }
+  .network-hero .hero-copy > div {
+    max-width: 24rem;
+    margin-inline: auto;
+  }
+  .network-hero > nav {
+    width: 100%;
+    max-width: 25rem;
+  }
+  .network-hero > nav > a {
+    padding-inline: 0.2rem;
+    align-content: center;
+    min-height: 44px;
+  }
+  .motion-toggle {
+    right: calc(50% - 50vw + 0.25rem);
+    top: calc(0.1rem - var(--night-top-space));
+  }
+}
+
+@media (max-width: 559px) {
+  .network-hero .hero-copy::before {
+    background-image: var(--night-top);
+    background-size: min(100%, 27.5rem) auto;
+  }
+}
+@media (max-width: 359px) {
+  .network-hero > nav > a {
+    font-size: 0.78rem;
+  }
+  .network-hero .hero-copy > p:last-child {
+    text-wrap: balance;
+  }
+}
