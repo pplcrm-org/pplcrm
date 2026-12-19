@@ -70,6 +70,14 @@
   background: #fff;
   position: relative;
 }
+.network-hero > nav > a[aria-current='page'] {
+  background: #2ce3c0;
+  color: #092842;
+}
+.network-hero > nav > a:focus-visible {
+  outline: 2px solid #102d49;
+  outline-offset: 1px;
+}
 .motion-toggle {
   position: absolute;
   top: calc(0.4rem - var(--night-top-space));
