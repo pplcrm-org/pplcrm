@@ -142,7 +142,7 @@ async function findStaffAlertRecipient(
     .executeTakeFirst();
 
   if (!recipient || !recipient.email) return null;
-  return { email: recipient.email, first_name: recipient.first_name };
+  return { email: recipient.email, first_name: recipient.first_name ?? '' };
 }
 
 export async function handleSendFormNotifications(

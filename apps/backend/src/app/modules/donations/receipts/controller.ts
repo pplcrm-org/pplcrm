@@ -69,6 +69,18 @@ const NO_CAMPAIGN: ReceiptCampaignFacts = { isElection: false, electoralDistrict
 
 const SERIAL_PAD = 5;
 
+/** The one currency these gifts share. Amounts in different currencies cannot be added up. */
+function sharedCurrency(gifts: readonly { currency: string }[]): string {
+  const currencies = [...new Set(gifts.map((gift) => gift.currency))];
+  const [currency] = currencies;
+  if (!currency || currencies.length > 1) {
+    throw new PreconditionFailedError(
+      `These gifts are in more than one currency (${currencies.join(', ')}), so they cannot share one document. Issue a receipt for each gift instead.`,
+    );
+  }
+  return currency;
+}
+
 /** Postgres unique-violation (SQLSTATE 23505) — same probe as settings/controller.ts. */
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === '23505';
@@ -540,6 +552,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
           campaignId: donation.campaign_id,
           donor,
           amountCents: donation.amount,
+          currency: donation.currency,
           advantageCents,
           advantageDescription: opts.advantageDescription ?? null,
           giftDate,
@@ -642,6 +655,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
             donor_postal_code: donor.postalCode,
             donor_country: donor.country,
             amount_cents: donation.amount,
+            currency: donation.currency,
             advantage_cents: 0,
             eligible_cents: donation.amount,
             advantage_description: null,
@@ -765,6 +779,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
           );
         }
 
+        const currency = sharedCurrency(donations);
         const amountCents = donations.reduce((sum, d) => sum + d.amount, 0);
         const advantageCents = opts.advantageCents ?? 0;
         this.validateAdvantage(amountCents, advantageCents);
@@ -786,6 +801,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
           campaignId: null,
           donor,
           amountCents,
+          currency,
           advantageCents,
           advantageDescription: opts.advantageDescription ?? null,
           giftDate: null,
@@ -827,6 +843,8 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
       campaignId: string | null;
       donor: DonorSnapshot;
       amountCents: number;
+      /** ISO code of every amount on the receipt. */
+      currency: string;
       advantageCents: number;
       advantageDescription: string | null;
       giftDate: string | null;
@@ -857,6 +875,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
         donor_postal_code: input.donor.postalCode,
         donor_country: input.donor.country,
         amount_cents: input.amountCents,
+        currency: input.currency,
         advantage_cents: input.advantageCents,
         eligible_cents: input.amountCents - input.advantageCents,
         advantage_description: input.advantageDescription,
@@ -1071,6 +1090,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
           campaignId: predecessor.campaign_id,
           donor,
           amountCents,
+          currency: sharedCurrency(surviving),
           advantageCents,
           advantageDescription: predecessor.advantage_description,
           giftDate: perGiftDonation ? torontoDateString(new Date(perGiftDonation.created_at)) : null,
@@ -1233,7 +1253,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
       issuedAt: new Date(receipt.issued_at),
       amountCents: receipt.amount_cents,
       method: method?.method ?? 'card',
-      currency: await this.workspaceCurrency(tenantId),
+      currency: receipt.currency,
       // Read live rather than frozen: a workspace that configures receipting in March should stop
       // promising tax receipts on gifts it will never receipt, and start promising on ones it will.
       taxReceiptExpected: Boolean(settings.regime && RECEIPT_REGIMES[settings.regime].issuance === 'internal'),
@@ -1286,7 +1306,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
           ? { reason: receipt.cancelled_reason ?? '', at: new Date(receipt.cancelled_at) }
           : null,
       signatureImage,
-      currency: await this.workspaceCurrency(tenantId),
+      currency: receipt.currency,
     });
   }
 
@@ -1364,6 +1384,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
 
     const gifts = await this.getRepo().getSucceededDonationsForPersonYear(tenantId, personId, year);
     if (gifts.length === 0) return null;
+    const currency = sharedCurrency(gifts);
 
     const { donor } = await this.resolveDonor(tenantId, personId, gifts[0]);
     if (!donor) return null;
@@ -1400,6 +1421,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
               donor_postal_code: donor.postalCode,
               donor_country: donor.country,
               amount_cents: gifts.reduce((sum, d) => sum + d.amount, 0),
+              currency,
               advantage_cents: 0,
               eligible_cents: gifts.reduce((sum, d) => sum + d.amount, 0),
               advantage_description: null,

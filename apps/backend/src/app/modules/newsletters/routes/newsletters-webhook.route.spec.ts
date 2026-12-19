@@ -355,6 +355,35 @@ describe('newsletters webhook route (SendGrid events)', () => {
     expect(suppressions).toEqual([{ email: 'mixed.case@example.com' }]);
   });
 
+  it.each([
+    ['was edited after they subscribed', 'new.address@example.com', 'new.address@example.com'],
+    ['is stored with capitals', 'New.Address@Example.com', 'new.address@example.com'],
+    ['was edited after the newsletter went out', 'new.address@example.com', 'OptOut@example.com'],
+  ])('unsubscribes a person whose address %s', async (_case, currentAddress, eventAddress) => {
+    await addSubscriber();
+    await db.updateTable('persons').set({ email: currentAddress }).where('tenant_id', '=', tenantId).execute();
+
+    await post([makeEvent({ event: 'unsubscribe', email: eventAddress })]);
+
+    const sub = await db
+      .selectFrom('campaign_subscriptions')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    expect(sub?.status).toBe('unsubscribed');
+  });
+
+  it('leaves other subscribers alone when one opts out', async () => {
+    await addSubscriber();
+    await post([makeEvent({ event: 'unsubscribe', email: 'someone.else@example.com' })]);
+    const sub = await db
+      .selectFrom('campaign_subscriptions')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    expect(sub?.status).toBe('subscribed');
+  });
+
   it('marks the campaign subscription unsubscribed when the recipient opts out', async () => {
     await addSubscriber();
 

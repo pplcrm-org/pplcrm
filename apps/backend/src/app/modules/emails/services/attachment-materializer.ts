@@ -32,10 +32,10 @@ export type MaterializeResult = { status: 'ok'; fileId: string } | { status: 'fo
 const ATTACHMENT_FETCH_TIMEOUT_MS = 60_000;
 
 /** Which provider a synced email came from, read from its dedupe key. */
-function parseProviderKey(preview: string | null): { provider: 'google' | 'ms'; messageId: string } | null {
-  if (!preview) return null;
-  if (preview.startsWith('google:')) return { provider: 'google', messageId: preview.slice('google:'.length) };
-  if (preview.startsWith('ms:')) return { provider: 'ms', messageId: preview.slice('ms:'.length) };
+function parseProviderKey(key: string | null): { provider: 'google' | 'ms'; messageId: string } | null {
+  if (!key) return null;
+  if (key.startsWith('google:')) return { provider: 'google', messageId: key.slice('google:'.length) };
+  if (key.startsWith('ms:')) return { provider: 'ms', messageId: key.slice('ms:'.length) };
   return null;
 }
 
@@ -114,7 +114,7 @@ export async function materializeAttachment(
 
   const email = await db
     .selectFrom('emails')
-    .select(['preview', 'folder_id', 'campaign_id'])
+    .select(['provider_message_id', 'folder_id', 'campaign_id'])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', attachment.email_id)
     .executeTakeFirst();
@@ -124,7 +124,7 @@ export async function materializeAttachment(
   // Spam payloads are never stored, no matter who asks.
   if (!allowsAttachmentDownload(email.folder_id)) return { status: 'forbidden' };
 
-  const parsed = parseProviderKey(email.preview);
+  const parsed = parseProviderKey(email.provider_message_id);
   if (!parsed) return { status: 'unavailable' };
 
   const campaignId = String(email.campaign_id);

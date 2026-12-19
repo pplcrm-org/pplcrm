@@ -33,6 +33,9 @@ import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignsService } from '../../campaigns/services/campaigns-service';
 
+/** The household is null here after "Remove address", until the record is loaded again. */
+type LoadedPerson = Omit<Selectable<Persons>, 'household_id'> & { household_id: string | null };
+
 @Component({
   selector: 'pc-person-form',
   imports: [
@@ -156,7 +159,7 @@ export class PersonForm implements OnInit {
     source: () => this.form.email().value(),
     computation: () => null as string | null,
   });
-  protected readonly person = signal<Selectable<Persons> | null>(null);
+  protected readonly person = signal<LoadedPerson | null>(null);
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly companies = signal<any[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);

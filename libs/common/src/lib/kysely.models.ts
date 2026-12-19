@@ -4,6 +4,7 @@
 // ====================================================================
 // When adding a new table, you have to  :-
 // 1. Add a model and add it to the interface Models
+// 2. Run apps/backend/src/app/lib/kysely-models.spec.ts, which compares this file with the database
 
 // ====================================================================
 import type {
@@ -28,6 +29,8 @@ type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 type Timestamp = ColumnType<Date, Date | string, Date | string>;
 type Generated<T> =
   T extends ColumnType<infer S, infer I, infer U> ? ColumnType<S, I | undefined, U> : ColumnType<T, T | undefined, T>;
+/** A column Postgres computes (GENERATED ALWAYS AS … STORED). It can be read but never written. */
+type Computed<T> = ColumnType<T, never, never>;
 
 export interface Models {
   authusers: AuthUsers;
@@ -39,7 +42,6 @@ export interface Models {
   map_campaigns_users: MapCampaignsUsers;
   map_households_tags: MapHouseholdsTags;
   map_peoples_tags: MapPeoplesTags;
-  map_roles_users: MapRolesUsers;
   lists: Lists;
   map_lists_persons: MapListsPersons;
   map_lists_households: MapListsHouseholds;
@@ -51,7 +53,6 @@ export interface Models {
   tasks: Tasks;
   persons: Persons;
   profiles: Profiles;
-  roles: Roles;
   sessions: Sessions;
   tags: Tags;
   tenants: Tenants;
@@ -227,16 +228,19 @@ interface JunctionRecordType {
 }
 export type AddressType = z.infer<typeof addressSchema>;
 
-interface AuthUsers extends RecordType {
+interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'updatedby_id'> {
+  tenant_id: string | null;
+  createdby_id: string | null;
+  updatedby_id: string | null;
   email: string;
-  first_name: string;
-  last_name: string;
+  first_name: string | null;
+  last_name: string | null;
   password: string;
   password_reset_code: string | null;
   // TODO: move to Sessions
   password_reset_code_created_at: Timestamp | null;
-  role: string | null;
-  verified: boolean;
+  role: string;
+  verified: boolean | null;
   two_factor_enabled: boolean;
   two_factor_code: string | null;
   two_factor_expires_at: Timestamp | null;
@@ -297,7 +301,8 @@ interface CampaignPersonFacts extends RecordType {
   voting_recorded_at: Timestamp | null;
 }
 
-interface Campaigns extends Omit<RecordType, 'createdby_id'> {
+interface Campaigns extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  updatedby_id: string | null;
   admin_id: string;
   createdby_id: string;
   description: string | null;
@@ -346,7 +351,8 @@ interface Campaigns extends Omit<RecordType, 'createdby_id'> {
   office_title: string | null;
 }
 
-export interface Households extends Omit<RecordType, 'createdby_id'>, AddressType {
+export interface Households extends Omit<RecordType, 'createdby_id' | 'updatedby_id'>, AddressType {
+  updatedby_id: string | null;
   /** Provenance only ("first captured in") — households are tenant-wide, never campaign-scoped. */
   campaign_id: string | null;
   createdby_id: string;
@@ -355,7 +361,7 @@ export interface Households extends Omit<RecordType, 'createdby_id'>, AddressTyp
   notes: string | null;
   address_fp_street: string | null;
   address_fp_full: string | null;
-  is_placeholder?: boolean;
+  is_placeholder: Generated<boolean>;
   /**
    * Electoral geography is NOT here. An address sits inside several boundaries at once — a
    * congressional district AND two legislative districts AND a council district AND a precinct —
@@ -373,6 +379,8 @@ export interface Households extends Omit<RecordType, 'createdby_id'>, AddressTyp
   boundary_checked_at: Timestamp | null;
   /** URL slug, unique per tenant (spec §1). Generated app-side — see lib/slug.ts. */
   slug: string | null;
+  /** Full-text index input, computed by Postgres. */
+  search_vector: Computed<string | null>;
 }
 
 /**
@@ -545,11 +553,6 @@ export interface MapPeoplesTags extends JunctionRecordType {
   deletable: Generated<boolean>;
 }
 
-interface MapRolesUsers extends JunctionRecordType {
-  role_id: string;
-  user_id: string;
-}
-
 interface Teams extends RecordType {
   name: string;
   description: string | null;
@@ -564,7 +567,8 @@ interface MapTeamsPersons extends JunctionRecordType {
 
 // Deliveries (spec §14). "routed" is intentionally NOT a column on delivery_requests — it is
 // derived from an active (pending) delivery_route_stops row (one source of truth).
-export interface DeliveryRequests extends RecordType {
+export interface DeliveryRequests extends Omit<RecordType, 'updatedby_id'> {
+  updatedby_id: string | null;
   /** The context this record belongs to (Campaigns §15); backfilled to the office. */
   campaign_id: string;
 
@@ -594,7 +598,8 @@ export interface DeliveryRequests extends RecordType {
   skip_reason: string | null;
 }
 
-export interface DeliveryRoutes extends RecordType {
+export interface DeliveryRoutes extends Omit<RecordType, 'updatedby_id'> {
+  updatedby_id: string | null;
   /** The context this record belongs to (Campaigns §15); backfilled to the office. */
   campaign_id: string;
 
@@ -613,7 +618,8 @@ export interface DeliveryRoutes extends RecordType {
   params: Generated<Json>;
 }
 
-export interface DeliveryRouteStops extends RecordType {
+export interface DeliveryRouteStops extends Omit<RecordType, 'updatedby_id'> {
+  updatedby_id: string | null;
   route_id: string;
   request_id: string;
   seq: number;
@@ -893,7 +899,10 @@ interface CompanionOps {
 /** One door interaction, synced live from a Canvass Companion. */
 interface TurfKnocks extends RecordType {
   turf_id: string;
-  household_id: string;
+  /** NULL once the household is deleted; its id then moves to `deleted_household_id`. */
+  household_id: string | null;
+  /** Set by trigger, only so distinct doors can still be counted. Nothing can be looked up by it. */
+  deleted_household_id: ColumnType<string | null, never, never>;
   person_id: string | null;
   outcome: string;
   response: string | null;
@@ -944,7 +953,8 @@ export interface MapWebFormsLists extends JunctionRecordType {
   list_id: string;
 }
 
-export interface Persons extends Omit<RecordType, 'createdby_id'> {
+export interface Persons extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  updatedby_id: string | null;
   /** Provenance only ("first captured in") — persons are tenant-wide, never campaign-scoped. */
   campaign_id: string | null;
   /** Global compliance override (§15): suppresses contact in every campaign context. */
@@ -965,7 +975,7 @@ export interface Persons extends Omit<RecordType, 'createdby_id'> {
    * ("we asked, they are not") — do not collapse the two.
    */
   senior: boolean | null;
-  household_id: string | null;
+  household_id: string;
   createdby_id: string;
   first_name: string | null;
   middle_names: string | null;
@@ -995,12 +1005,21 @@ export interface Persons extends Omit<RecordType, 'createdby_id'> {
    * app-side — see lib/person-public-id.ts.
    */
   slug: string | null;
+  /** Full-text index input, computed by Postgres. */
+  search_vector: Computed<string | null>;
 }
 
-interface Profiles extends RecordType, AddressType {
+interface Profiles
+  extends
+    Omit<RecordType, 'tenant_id' | 'createdby_id' | 'updatedby_id'>,
+    Omit<AddressType, 'formatted_address' | 'lat' | 'lng' | 'type'> {
+  tenant_id: string | null;
+  createdby_id: string | null;
+  updatedby_id: string | null;
   auth_id: string;
   avatar_file_id: string | null;
-  email: string | null;
+  middle_names: string | null;
+  last_name: string | null;
   email2: string | null;
   mobile: string | null;
   home_phone: string | null;
@@ -1021,6 +1040,8 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
 
   person_id: string | null;
   amount: number;
+  /** ISO 4217 code of the amount, fixed when the row is written. */
+  currency: string;
   status: Generated<string>;
   stripe_session_id: string | null;
   /** Stripe PaymentIntent id, used to correlate refund/dispute webhooks back to this gift. */
@@ -1091,6 +1112,8 @@ export interface DonationReceipts extends RecordType {
   donor_postal_code: string | null;
   donor_country: string | null;
   amount_cents: number;
+  /** ISO 4217 code of the amount, fixed when the row is written. */
+  currency: string;
   advantage_cents: Generated<number>;
   eligible_cents: number;
   advantage_description: string | null;
@@ -1198,6 +1221,8 @@ export interface DonationPledges extends RecordType {
   stripe_subscription_id: string | null;
   stripe_customer_id: string | null;
   monthly_amount: number;
+  /** ISO 4217 code of the amount, fixed when the row is written. */
+  currency: string;
   status: Generated<string>;
   started_at: Generated<Timestamp>;
   cancelled_at: Timestamp | null;
@@ -1209,21 +1234,15 @@ export interface DonationPledges extends RecordType {
   country: string | null;
 }
 
-interface Roles extends RecordType {
-  name: string;
-  description: string | null;
-  permissions: Json | null;
-}
-
 interface Sessions extends Omit<RecordType, 'createdby_id' | 'updatedby_id' | 'updated_at'> {
   session_id: Generated<string>;
   user_id: string;
   ip_address: string;
   last_accessed: Generated<Timestamp>;
   other_properties: Json | null;
-  refresh_token: Generated<string>;
+  refresh_token: string | null;
   status: string;
-  user_agent: string;
+  user_agent: string | null;
   expires_at: Timestamp | null;
   last_used_at: Timestamp | null;
 }
@@ -1281,7 +1300,10 @@ export interface Tasks extends RecordType {
 // Unlike every other record table, tenants.createdby_id is NULLABLE in the schema — the tenant
 // row is created before its first user, and the hard-delete job nulls it to break the
 // fk_createdby_id cycle before wiping authusers.
-interface Tenants extends Omit<RecordType, 'createdby_id'>, AddressType {
+interface Tenants
+  extends
+    Omit<RecordType, 'tenant_id' | 'createdby_id' | 'updatedby_id'>,
+    Omit<AddressType, 'formatted_address' | 'lat' | 'lng' | 'type'> {
   createdby_id: string | null;
   name: string;
   slug: string | null;
@@ -1293,7 +1315,7 @@ interface Tenants extends Omit<RecordType, 'createdby_id'>, AddressType {
   placeholder_household_id: string | null;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
-  subscription_plan: string | null;
+  subscription_plan: Generated<string>;
   subscription_status: string | null;
   /** Billed Stripe quantity (1-based bracket index — see libs/common/src/lib/billing/plans.ts).
    * Authoritatively synced from the Stripe webhook; defaults to 1. */
@@ -1356,10 +1378,14 @@ interface Emails extends RecordType {
   to_email: string | null;
   subject: string | null;
   /**
-   * The provider DEDUPE KEY (`google:<id>` / `ms:<id>`), not a snippet — the ingester's
-   * duplicate check, the Message-ID adoption fallback and the attachment materializer's
-   * provider detection all key off it. Null for locally-created mail that no provider has
-   * claimed. Never render this: the user-facing snippet is `preview_text`.
+   * The provider's id for this message (`google:<id>` / `ms:<id>`) — the ingester's duplicate check,
+   * the Message-ID adoption fallback and the attachment materializer's provider detection all key
+   * off it. Null for locally-created mail that no provider has claimed.
+   */
+  provider_message_id: string | null;
+  /**
+   * Where `provider_message_id` lived before 2026-12-19. Nothing writes it any more; it is read only
+   * to find rows the previous release saved while that migration was rolling out.
    */
   preview: string | null;
   /** The snippet shown under the subject in the inbox list — a plain-text lead-in to the body. */
@@ -1568,6 +1594,8 @@ interface EmailHeaders extends RecordType {
   headers_json: Json | null;
   raw_headers: string | null;
   date_sent: Timestamp | null;
+  /** The Message-ID from the first line of `raw_headers`. */
+  internet_message_id: Computed<string | null>;
 }
 
 interface EmailRecipients extends RecordType {
@@ -1607,7 +1635,9 @@ interface EmailDrafts extends RecordType {
   is_locked: boolean;
 }
 
-interface EmailTrash extends RecordType {
+interface EmailTrash extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  createdby_id: string | null;
+  updatedby_id: string | null;
   email_id: string;
   from_folder_id: string;
   trashed_at: Timestamp;
@@ -1834,6 +1864,8 @@ export interface Companies extends RecordType {
   file_id: string | null;
   /** URL slug, unique per tenant (spec §1). Generated app-side — see lib/slug.ts. */
   slug: string | null;
+  /** Full-text index input, computed by Postgres. */
+  search_vector: Computed<string | null>;
 }
 
 export interface Files {
@@ -1893,6 +1925,8 @@ export interface VolunteerEvents extends RecordType {
   send_signup_confirmation: boolean;
   send_volunteer_alert: boolean;
   fields: Generated<string[]>;
+  /** Full-text index input, computed by Postgres. */
+  search_vector: Computed<string | null>;
 }
 
 export interface VolunteerShifts extends RecordType {
@@ -1920,6 +1954,8 @@ export interface Events extends RecordType {
   send_reminder: Generated<boolean>;
   send_registration_confirmation: Generated<boolean>;
   fields: Generated<string[]>;
+  /** Full-text index input, computed by Postgres. */
+  search_vector: Computed<string | null>;
 }
 
 export interface EventTicketTypes extends RecordType {

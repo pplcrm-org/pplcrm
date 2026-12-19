@@ -22,6 +22,13 @@ apps/
           2026-09-06-turf-modes-and-request-purpose.ts
           2026-09-07-delivery-request-turf-pointer.ts
           2026-09-08-retire-delivery-routes.ts
+          2026-12-19-a-volunteer-access-foreign-keys.ts
+          2026-12-19-b-one-active-enrollment.ts
+          2026-12-19-c-mail-message-ids.ts
+          2026-12-19-d-status-checks-and-updated-at.ts
+          2026-12-19-e-donation-currency.ts
+          2026-12-19-f-keep-door-knocks.ts
+          2026-12-19-g-workspace-scoped-foreign-keys.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -250,6 +257,7 @@ apps/
             routes/
               companion-public.route.ts
             controller.ts
+            end-volunteer-access.ts
             join-claim.ts
             join-destination-limit.ts
             trpc.router.ts

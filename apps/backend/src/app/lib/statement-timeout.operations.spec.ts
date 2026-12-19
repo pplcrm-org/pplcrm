@@ -280,7 +280,7 @@ describe('operations with a longer statement limit (DB-4)', () => {
 
     await db
       .insertInto('emails')
-      .values({ tenant_id: tenantId, campaign_id: campaignId, folder_id: '11', preview: 'ms:1', ...by })
+      .values({ tenant_id: tenantId, campaign_id: campaignId, folder_id: '11', provider_message_id: 'ms:1', ...by })
       .execute();
     const purged = await recordLimits(() =>
       new EmailIngesterService(db, 'ms').removeAllLocalEmails(tenantId, campaignId),

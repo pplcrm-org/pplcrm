@@ -376,8 +376,8 @@ export class DashboardController {
         join.onRef('turfs.id', '=', 'turf_knocks.turf_id').on('turfs.tenant_id', '=', tenant_id),
       )
       .select([
-        sql<number>`count(DISTINCT turf_knocks.household_id)`.as('doors'),
-        sql<number>`count(DISTINCT turf_knocks.household_id) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id))`.as('doors'),
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
           'conversations',
         ),
         sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(

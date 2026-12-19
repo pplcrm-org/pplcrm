@@ -1,7 +1,6 @@
 import type { Kysely, Updateable } from 'kysely';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { escapeLike } from '../../../lib/like-escape';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
 import { StorageService } from '../../../lib/storage.service';
 import {
@@ -102,7 +101,13 @@ export class EmailIngesterService {
         .select('id')
         .where('tenant_id', '=', tenantId)
         .where('campaign_id', '=', campaignId)
-        .where('preview', 'like', `${this.prefix}:%`)
+        .where((eb) =>
+          eb.or([
+            eb('provider_message_id', 'like', `${this.prefix}:%`),
+            // Saved by the previous release while this one rolled out (2026-12-19-c migration).
+            eb('preview', 'like', `${this.prefix}:%`),
+          ]),
+        )
         .limit(CHUNK_SIZE)
         .execute();
 
@@ -259,7 +264,7 @@ export class EmailIngesterService {
       .set({ detached_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
-      .where('preview', '=', dedupeKey)
+      .where('provider_message_id', '=', dedupeKey)
       .where('detached_at', 'is', null)
       .execute();
   }
@@ -406,7 +411,7 @@ export class EmailIngesterService {
   ): Promise<boolean> {
     const dedupeKey = `${this.prefix}:${email.id}`;
 
-    // Dedup: use remote message ID stored in email preview field (prefixed).
+    // Dedup: use remote message ID stored in provider_message_id (prefixed).
     // Scoped to the campaign so the same mailbox connected under two contexts
     // ingests into each context's Inbox independently (§15).
     const existing = await this.db
@@ -414,7 +419,7 @@ export class EmailIngesterService {
       .select(['id', 'detached_at'])
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
-      .where('preview', '=', dedupeKey)
+      .where('provider_message_id', '=', dedupeKey)
       .executeTakeFirst();
 
     if (existing) {
@@ -430,7 +435,7 @@ export class EmailIngesterService {
     // Try finding by internetMessageId in email_headers to match locally composed
     // & sent emails. The provider may reassign a message's ID when it moves
     // between folders (e.g. MS Graph changes the ID on Drafts -> Sent), so the
-    // preview-based dedup above can miss the local copy. The Message-ID header is
+    // provider-id dedup above can miss the local copy. The Message-ID header is
     // stable across that move, so use it as a folder-aware fallback.
     if (email.internetMessageId) {
       const matches = await this.db
@@ -439,29 +444,28 @@ export class EmailIngesterService {
         .select([
           'emails.id as id',
           'emails.folder_id as folder_id',
-          'emails.preview as preview',
+          'emails.provider_message_id as provider_message_id',
           'emails.detached_at as detached_at',
         ])
         .where('emails.tenant_id', '=', tenantId)
         .where('emails.campaign_id', '=', campaignId)
         .where('email_headers.tenant_id', '=', tenantId)
-        // The sender chooses this value, so its wildcards must not reach the pattern.
-        .where('email_headers.raw_headers', 'like', `%Message-ID: ${escapeLike(email.internetMessageId)}%`)
+        .where('email_headers.internet_message_id', '=', email.internetMessageId)
         .execute();
 
       // 1. Same message already present in THIS folder. This is the same item
       //    re-synced (possibly under a new provider ID) — refresh the dedupe key
-      //    so future syncs match by preview, and skip insertion.
+      //    so future syncs match by provider id, and skip insertion.
       //
       //    This is also the path a message takes when it is moved OUT of the folder and back in:
-      //    the provider issues a new ID on the way back, so the preview-keyed lookup above misses
+      //    the provider issues a new ID on the way back, so the provider-id lookup above misses
       //    and only the stable Message-ID finds the detached row. Clearing `detached_at` here is
       //    what makes the round trip re-attach the original row — comments, assignee, status and
       //    all — instead of leaving a hidden row behind and inserting a duplicate beside it.
       const sameFolder = matches.find((m) => String(m.folder_id) === String(folderId));
       if (sameFolder) {
         const patch: Updateable<Models['emails']> = {};
-        if (sameFolder.preview !== dedupeKey) patch.preview = dedupeKey;
+        if (sameFolder.provider_message_id !== dedupeKey) patch.provider_message_id = dedupeKey;
         if (sameFolder.detached_at != null) patch.detached_at = null;
         await this.applyEmailPatch(tenantId, String(sameFolder.id), patch);
         return false;
@@ -469,10 +473,12 @@ export class EmailIngesterService {
 
       // 2. An untagged (locally composed, not yet provider-tagged) copy exists in
       //    another folder — claim it: tag with the provider ID and align its folder.
-      const untagged = matches.find((m) => !(m.preview?.startsWith('ms:') || m.preview?.startsWith('google:')));
+      const untagged = matches.find(
+        (m) => !(m.provider_message_id?.startsWith('ms:') || m.provider_message_id?.startsWith('google:')),
+      );
       if (untagged) {
         await this.applyEmailPatch(tenantId, String(untagged.id), {
-          preview: dedupeKey,
+          provider_message_id: dedupeKey,
           folder_id: folderId,
           detached_at: null,
         });
@@ -604,7 +610,7 @@ export class EmailIngesterService {
           .select('id')
           .where('tenant_id', '=', tenantId)
           .where('campaign_id', '=', campaignId)
-          .where('preview', '=', dedupeKey)
+          .where('provider_message_id', '=', dedupeKey)
           .executeTakeFirst();
         if (savedMeanwhile) return false;
 
@@ -619,7 +625,7 @@ export class EmailIngesterService {
             from_email: email.fromEmail,
             to_email: email.toEmail,
             subject: email.subject,
-            preview: dedupeKey, // the DEDUPE KEY, never displayed — see preview_text
+            provider_message_id: dedupeKey,
             preview_text: previewTextFrom(extractBodyText(sanitizedHtml)),
             assigned_to: null,
             is_favourite: false,

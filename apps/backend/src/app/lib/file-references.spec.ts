@@ -49,6 +49,8 @@ describe('FILE_REFERENCE_COLUMNS matches the schema', () => {
        WHERE con.contype = 'f'
          AND ns.nspname = 'public'
          AND ref.relname = 'files'
+         -- Two-column keys also list tenant_id, which holds no file id.
+         AND att.attname <> 'tenant_id'
     `.execute(db);
 
     const inSchema = rows.map((r) => `${r.table_name}.${r.column_name}`);

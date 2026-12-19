@@ -79,7 +79,7 @@ describe('inbox purge scheduling', () => {
         from_email: 'voter@example.com',
         to_email: `member-${userId}@example.com`,
         subject: 'Synced message',
-        preview: `google:${rand()}`,
+        provider_message_id: `google:${rand()}`,
         createdby_id: userId,
         updatedby_id: userId,
       })

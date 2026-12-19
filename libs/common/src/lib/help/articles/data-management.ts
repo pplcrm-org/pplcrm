@@ -70,7 +70,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           'Spot-check a few records against the source file.',
           'If you chose "import as new anyway" for any matched duplicates, run the [Duplicates](/duplicates) finder to reconcile them when convenient.',
           'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows or rows lost to a chunk error.',
-          'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first.',
+          'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first. If any of them were volunteers, their Canvass Companion access ends at once.',
         ],
       },
       { kind: 'h2', id: 'email-checkup', text: 'Email check-up' },

@@ -18,6 +18,7 @@ import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controlle
 import type { QueryParams } from '../../lib/base.repo';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { generatePersonPublicId } from '../../lib/person-public-id';
+import { endVolunteerAccess } from '../companion-access/end-volunteer-access';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { MapListsPersonsRepo } from '../lists/repositories/map-lists-persons.repo';
 import { MapPersonsTagRepo } from './repositories/map-persons-tags.repo';
@@ -252,63 +253,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
           .where('person_id', 'in', idsToDelete)
           .execute();
 
-        // Revoke companion (canvass/deliveries) access for any deleted person who was a
-        // volunteer (FINDING B). None of companion_volunteers.person_id,
-        // companion_sessions.volunteer_id, companion_approval_tokens.volunteer_id, or
-        // turf_assignments/turf_segment_claims.volunteer_person_id carry a foreign key to
-        // persons — see the merge cleanup in persons.repo.ts (mergePersons) for the same
-        // problem on the merge path. Mirrors that method's lifecycle mechanics: sessions and
-        // pending approval tokens are deleted outright (a live device session or a pending
-        // magic link is a bare credential, not history worth keeping); companion_volunteers,
-        // turf_assignments, and turf_segment_claims are moved to their existing
-        // "no longer active" states (status='revoked' / released_at) rather than deleted, so
-        // the access-check paths (requireSession, resolveByToken, and the segment-claim
-        // uniqueness index) block them the same way a live revoke would, while keeping the
-        // row as an audit trail.
-        const revokedVolunteers = await trx
-          .selectFrom('companion_volunteers')
-          .select('id')
-          .where('tenant_id', '=', tenant_id)
-          .where('person_id', 'in', idsToDelete)
-          .execute();
-        const revokedVolunteerIds = revokedVolunteers.map((v) => v.id);
-
-        if (revokedVolunteerIds.length > 0) {
-          await trx
-            .deleteFrom('companion_sessions')
-            .where('tenant_id', '=', tenant_id)
-            .where('volunteer_id', 'in', revokedVolunteerIds)
-            .execute();
-
-          await trx
-            .deleteFrom('companion_approval_tokens')
-            .where('tenant_id', '=', tenant_id)
-            .where('volunteer_id', 'in', revokedVolunteerIds)
-            .execute();
-
-          await trx
-            .updateTable('companion_volunteers')
-            .set({ status: 'revoked', revoked_at: new Date() })
-            .where('tenant_id', '=', tenant_id)
-            .where('id', 'in', revokedVolunteerIds)
-            .execute();
-        }
-
-        await trx
-          .updateTable('turf_assignments')
-          .set({ status: 'revoked', updated_at: new Date() })
-          .where('tenant_id', '=', tenant_id)
-          .where('volunteer_person_id', 'in', idsToDelete)
-          .where('status', '=', 'active')
-          .execute();
-
-        await trx
-          .updateTable('turf_segment_claims')
-          .set({ released_at: new Date() })
-          .where('tenant_id', '=', tenant_id)
-          .where('volunteer_person_id', 'in', idsToDelete)
-          .where('released_at', 'is', null)
-          .execute();
+        await endVolunteerAccess(trx, tenant_id, idsToDelete);
 
         // Delete team mappings
         await this.mapTeamsPersonsRepo.deleteByPersonIds({ tenant_id, person_ids: idsToDelete }, trx);

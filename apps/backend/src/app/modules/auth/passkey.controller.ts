@@ -213,7 +213,7 @@ export class PasskeyController {
     return createTokens({
       user_id: userId,
       tenant_id: tenantId,
-      name: user.first_name,
+      name: user.first_name ?? '',
       ipAddress,
       userAgent,
       rememberMe,
@@ -249,7 +249,7 @@ export class PasskeyController {
       .insertInto('passkeys')
       .values({
         user_id: auth.user_id,
-        tenant_id: user.tenant_id,
+        tenant_id: String(user.tenant_id),
         credential_id: credential.id,
         public_key: Buffer.from(credential.publicKey).toString('base64url'),
         counter: credential.counter,

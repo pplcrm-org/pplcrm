@@ -233,17 +233,36 @@ describe('handleExportCsv households electoral columns', () => {
   });
 
   it('does not read another workspace’s boundary rows', async () => {
-    // A boundary row belonging to the other tenant, deliberately pointed at this tenant's map id,
-    // is the shape a missing tenant filter on the aggregate would leak.
-    await db
-      .insertInto('household_districts')
+    const leak = {
+      tenant_id: otherTenantId,
+      household_id: otherHouseholdId,
+      name: 'LEAKED-OTHER-TENANT-WARD',
+      code: null,
+    };
+    // The database refuses a row of one workspace that names another workspace's map.
+    await expect(
+      db
+        .insertInto('household_districts')
+        .values({ ...leak, set_id: wardSetId })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503', constraint: 'fk_household_districts_set' });
+
+    const otherSet = await db
+      .insertInto('boundary_sets')
       .values({
         tenant_id: otherTenantId,
-        household_id: otherHouseholdId,
-        set_id: wardSetId,
-        name: 'LEAKED-OTHER-TENANT-WARD',
-        code: null,
+        slug: 'other-wards',
+        label: 'Other wards',
+        jurisdiction: 'other',
+        role: 'seat_area',
+        source: 'import',
+        createdby_id: userId,
       })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('household_districts')
+      .values({ ...leak, set_id: otherSet.id })
       .execute();
 
     const csv = await runHouseholdsExport(null);

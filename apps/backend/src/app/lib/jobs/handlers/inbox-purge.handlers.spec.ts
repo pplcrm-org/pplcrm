@@ -126,7 +126,7 @@ async function seedWorkspace(options: WorkspaceOptions): Promise<Workspace> {
         from_email: 'voter@example.com',
         to_email: `member-${userId}@example.com`,
         subject: `Synced message ${i}`,
-        preview: `google:${rand()}`,
+        provider_message_id: `google:${rand()}`,
         status: 'open',
         createdby_id: userId,
         updatedby_id: userId,

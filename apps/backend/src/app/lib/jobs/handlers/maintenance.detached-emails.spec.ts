@@ -55,7 +55,7 @@ describe('pruneDetachedEmails', () => {
         from_email: 'sender@example.com',
         to_email: `user-${userId}@example.com`,
         subject: 'Synced message',
-        preview: `ms:${rand()}`,
+        provider_message_id: `ms:${rand()}`,
         assigned_to: options.assignedTo ?? null,
         is_favourite: options.isFavourite ?? false,
         status: options.status ?? 'open',

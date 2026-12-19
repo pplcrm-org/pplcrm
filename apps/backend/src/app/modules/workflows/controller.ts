@@ -9,6 +9,10 @@ import { TRPCError } from '@trpc/server';
 import { BadRequestError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 
+function alreadyEnrolledError(): TRPCError {
+  return new TRPCError({ code: 'BAD_REQUEST', message: 'This person is already enrolled in this workflow.' });
+}
+
 export class WorkflowsController extends BaseController<'workflows', WorkflowsRepo> {
   private readonly enrollmentsRepo = new WorkflowEnrollmentsRepo();
 
@@ -390,10 +394,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         .executeTakeFirst();
 
       if (existing) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'This person is already enrolled in this workflow.',
-        });
+        throw alreadyEnrolledError();
       }
 
       // 4. Find the first step of this workflow
@@ -429,8 +430,17 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       const result = await t
         .insertInto('workflow_enrollments')
         .values(insertRow)
+        // Two triggers can both pass the check above. The unique index lets one insert; the other
+        // gets no row back. The predicate is a literal because it must match the index's own.
+        .onConflict((oc) =>
+          oc
+            .columns(['tenant_id', 'workflow_id', 'person_id'])
+            .where(sql<boolean>`status = 'active'`)
+            .doNothing(),
+        )
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+      if (!result) throw alreadyEnrolledError();
 
       // Log user activity
       await this.userActivity.log(

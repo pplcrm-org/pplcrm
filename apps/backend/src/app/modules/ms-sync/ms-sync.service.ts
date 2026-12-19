@@ -269,19 +269,19 @@ export class MsSyncService {
         const localEmails = await this.db
           .selectFrom('emails')
           .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
-          .select(['emails.id as id', 'emails.preview as preview'])
+          .select(['emails.id as id', 'emails.provider_message_id as provider_message_id'])
           .where('emails.tenant_id', '=', tenantId)
           .where('emails.campaign_id', '=', campaignId)
           .where('emails.folder_id', '=', folder.pplcrmId)
-          .where('emails.preview', 'like', 'ms:%')
+          .where('emails.provider_message_id', 'like', 'ms:%')
           .where('emails.detached_at', 'is', null)
           .where('email_headers.tenant_id', '=', tenantId)
           .where('email_headers.date_sent', '>=', windowStart)
           .execute();
 
         for (const localEmail of localEmails) {
-          const previewKey = localEmail.preview ?? '';
-          const msId = previewKey.replace(/^ms:/, '');
+          const providerKey = localEmail.provider_message_id ?? '';
+          const msId = providerKey.replace(/^ms:/, '');
           if (!serverMsIds.has(msId)) {
             await this.ingester.detachMessage(tenantId, campaignId, msId);
           }

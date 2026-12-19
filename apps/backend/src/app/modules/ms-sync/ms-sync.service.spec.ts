@@ -70,7 +70,7 @@ describe('MsSyncService initial window (integration)', () => {
         from_email: 'sender@example.com',
         to_email: `user-${userId}@example.com`,
         subject: `Message ${providerId}`,
-        preview: `ms:${providerId}`,
+        provider_message_id: `ms:${providerId}`,
         assigned_to: crmState.assigned_to ?? null,
         is_favourite: crmState.is_favourite ?? false,
         status: crmState.status ?? 'open',
@@ -116,7 +116,7 @@ describe('MsSyncService initial window (integration)', () => {
       .selectFrom('emails')
       .select(['id', 'detached_at', 'assigned_to', 'status', 'is_favourite'])
       .where('tenant_id', '=', tenantId)
-      .where('preview', '=', `ms:${providerId}`)
+      .where('provider_message_id', '=', `ms:${providerId}`)
       .executeTakeFirst();
 
   const survives = async (providerId: string) => !!(await rowFor(providerId));
@@ -430,7 +430,7 @@ describe('MsSyncService initial window (integration)', () => {
 
       const inboxRows = await db
         .selectFrom('emails')
-        .select(['id', 'detached_at', 'preview'])
+        .select(['id', 'detached_at', 'provider_message_id'])
         .where('tenant_id', '=', tenantId)
         .where('folder_id', '=', INBOX)
         .execute();
@@ -438,7 +438,7 @@ describe('MsSyncService initial window (integration)', () => {
       expect(inboxRows.length).toBe(1); // re-attached, not duplicated
       expect(String(inboxRows[0].id)).toBe(emailId); // the SAME row, so the comment came back with it
       expect(inboxRows[0].detached_at).toBeNull();
-      expect(inboxRows[0].preview).toBe('ms:MOVED_BACK');
+      expect(inboxRows[0].provider_message_id).toBe('ms:MOVED_BACK');
       expect(await commentsOn(emailId)).toEqual(['Reply drafted, waiting on the candidate']);
     });
 

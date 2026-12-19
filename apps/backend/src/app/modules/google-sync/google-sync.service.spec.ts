@@ -68,7 +68,7 @@ describe('GoogleSyncService initial window (integration)', () => {
         from_email: 'sender@example.com',
         to_email: `user-${userId}@example.com`,
         subject: `Message ${providerId}`,
-        preview: `google:${providerId}`,
+        provider_message_id: `google:${providerId}`,
         assigned_to: null,
         is_favourite: false,
         status: 'open',
@@ -99,7 +99,7 @@ describe('GoogleSyncService initial window (integration)', () => {
       .selectFrom('emails')
       .select(['id', 'detached_at'])
       .where('tenant_id', '=', tenantId)
-      .where('preview', '=', `google:${providerId}`)
+      .where('provider_message_id', '=', `google:${providerId}`)
       .executeTakeFirst();
 
   const survives = async (providerId: string) => !!(await rowFor(providerId));

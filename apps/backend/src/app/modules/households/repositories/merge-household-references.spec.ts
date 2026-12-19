@@ -336,7 +336,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
     const target = await addHousehold('12 Knock Rd');
     const source = await addHousehold('12 Knock Road');
     const turf = await addTurf('Knock Turf');
-    const knockId = await addKnock(turf, source, 'supporter', 'Voting for us, wants a sign');
+    const knockId = await addKnock(turf, source, 'conversation', 'Voting for us, wants a sign');
 
     await merge(target, source);
 
@@ -349,7 +349,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
 
     expect(knock, 'the knock was cascade-deleted with the source household').toBeDefined();
     expect(String(knock.household_id)).toBe(String(target));
-    expect(knock.outcome).toBe('supporter');
+    expect(knock.outcome).toBe('conversation');
     expect(knock.notes).toBe('Voting for us, wants a sign');
   });
 
@@ -556,7 +556,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
       const target = await addHousehold('28 Cross St');
       const source = await addHousehold('28 Cross Street');
       const turf = await addTurf('Cross Turf');
-      const knockId = await addKnock(turf, source, 'supporter', 'Still ours');
+      const knockId = await addKnock(turf, source, 'conversation', 'Still ours');
 
       await expect(merge(target, source, otherSeed)).rejects.toThrow(/not found/i);
 
@@ -584,7 +584,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
       const otherTarget = await addHousehold('30 Local St', otherSeed);
       const otherSource = await addHousehold('30 Local Street', otherSeed);
       const otherTurf = await addTurf('Other Workspace Turf', otherSeed);
-      const otherKnockId = await addKnock(otherTurf, otherSource, 'undecided', 'Other workspace', otherSeed);
+      const otherKnockId = await addKnock(otherTurf, otherSource, 'no_answer', 'Other workspace', otherSeed);
 
       await merge(target, source);
 
@@ -660,6 +660,8 @@ describe('mergeHouseholds moves everything that names the source household', () 
          AND ns.nspname = 'public'
          AND parent.relname = 'households'
          AND child.relname <> 'households'
+         -- Two-column keys also list tenant_id, which names the workspace and not a household.
+         AND att.attname <> 'tenant_id'
        ORDER BY 1, 2
     `.execute(db);
 

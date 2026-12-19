@@ -10,6 +10,7 @@ import { assertUploadAllowed } from '../../lib/upload-content-types';
 import { logger } from '../../logger';
 import crypto from 'crypto';
 import { sql } from 'kysely';
+import { endVolunteerAccess } from '../companion-access/end-volunteer-access';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 import { CompaniesRepo } from '../companies/repositories/companies.repo';
@@ -229,6 +230,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
             .select('persons.id')
             .where('persons.tenant_id', '=', auth.tenant_id)
             .where('persons.file_id', '=', stats.id);
+          await endVolunteerAccess(trx, auth.tenant_id, importedPersonIds);
           await trx
             .deleteFrom('map_peoples_tags')
             .where('tenant_id', '=', auth.tenant_id)

@@ -70,7 +70,7 @@ describe('materializeAttachment (integration)', () => {
   });
 
   /** Seeds an email plus a deferred attachment row (no payload), and returns the attachment. */
-  async function seedDeferredAttachment(opts: { folderId: string; preview: string; fileId?: string | null }) {
+  async function seedDeferredAttachment(opts: { folderId: string; providerId: string; fileId?: string | null }) {
     const email = await db
       .insertInto('emails')
       .values({
@@ -80,7 +80,7 @@ describe('materializeAttachment (integration)', () => {
         from_email: 'sender@example.com',
         to_email: `user-${userId}@example.com`,
         subject: 'Has an attachment',
-        preview: opts.preview,
+        provider_message_id: opts.providerId,
         is_favourite: false,
         status: 'open',
         createdby_id: userId,
@@ -153,7 +153,7 @@ describe('materializeAttachment (integration)', () => {
   };
 
   it('refuses a spam attachment without contacting the provider', async () => {
-    const attachment = await seedDeferredAttachment({ folderId: SPAM, preview: 'google:MSG_SPAM' });
+    const attachment = await seedDeferredAttachment({ folderId: SPAM, providerId: 'google:MSG_SPAM' });
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
 
@@ -168,7 +168,7 @@ describe('materializeAttachment (integration)', () => {
 
   it('fetches, stores and remembers an Inbox attachment on first request', async () => {
     const content = Buffer.from('the actual pdf bytes');
-    const attachment = await seedDeferredAttachment({ folderId: INBOX, preview: 'google:MSG_1' });
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_1' });
     stubGmail(content);
 
     const result = await materializeAttachment(db, tenantId, attachment);
@@ -207,7 +207,7 @@ describe('materializeAttachment (integration)', () => {
 
     const attachment = await seedDeferredAttachment({
       folderId: INBOX,
-      preview: 'google:MSG_2',
+      providerId: 'google:MSG_2',
       fileId: String(file.id),
     });
     const fetchSpy = vi.fn();
@@ -220,7 +220,7 @@ describe('materializeAttachment (integration)', () => {
   });
 
   it('reports unavailable when the provider no longer has the message', async () => {
-    const attachment = await seedDeferredAttachment({ folderId: INBOX, preview: 'google:MSG_GONE' });
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_GONE' });
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) })),
@@ -234,7 +234,7 @@ describe('materializeAttachment (integration)', () => {
   });
 
   it('reports unavailable when the provider connection times out', async () => {
-    const attachment = await seedDeferredAttachment({ folderId: INBOX, preview: 'google:MSG_SLOW' });
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_SLOW' });
     // What AbortSignal.timeout() produces when the deadline passes mid-request.
     vi.stubGlobal(
       'fetch',
@@ -249,7 +249,7 @@ describe('materializeAttachment (integration)', () => {
 
   it('reports unavailable for an email with no provider key', async () => {
     // A locally composed message has no provider-side copy to fetch from.
-    const attachment = await seedDeferredAttachment({ folderId: INBOX, preview: 'a plain preview' });
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'a plain preview' });
 
     const result = await materializeAttachment(db, tenantId, attachment);
 
@@ -258,8 +258,8 @@ describe('materializeAttachment (integration)', () => {
 
   it('reuses an existing blob when two messages carry identical content', async () => {
     const content = Buffer.from('identical attachment bytes');
-    const first = await seedDeferredAttachment({ folderId: INBOX, preview: 'google:MSG_A' });
-    const second = await seedDeferredAttachment({ folderId: INBOX, preview: 'google:MSG_B' });
+    const first = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_A' });
+    const second = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_B' });
     stubGmail(content);
 
     const a = await materializeAttachment(db, tenantId, first);

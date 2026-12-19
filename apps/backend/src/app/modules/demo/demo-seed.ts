@@ -16,7 +16,12 @@ import { DuplicateMaintenanceService } from '../persons/services/duplicate-maint
 import { extractBodyText } from '../emails/services/email-body-text';
 import { buildDemoAttachment } from './demo-attachment-assets';
 import type { DemoDataset, DemoEngagementDef, DemoNewsletterDef } from './demo-data-types';
-import { JURISDICTIONS, boundaryBBoxOf, isJurisdictionId } from '../../../../../../libs/common/src';
+import {
+  JURISDICTIONS,
+  boundaryBBoxOf,
+  isJurisdictionId,
+  toWorkspaceCurrency,
+} from '../../../../../../libs/common/src';
 import type { PlacePack } from './demo-data-places';
 import { DEMO_AREA_KEYS, areaGeometry, placePackForCountry, sitesByKey } from './demo-data-places';
 
@@ -371,7 +376,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
       dataset.persons.map((p) => ({
         ...audit,
         campaign_id,
-        household_id: p.household ? householdIdByKey.get(p.household) : placeholder_household_id,
+        household_id: (p.household && householdIdByKey.get(p.household)) || placeholder_household_id,
         company_id: p.company ? companyIdByKey.get(p.company) : null,
         first_name: p.first_name,
         last_name: p.last_name,
@@ -672,10 +677,10 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
         from_email: isInbox ? personEmail : OFFICE_EMAIL,
         to_email: isInbox ? OFFICE_EMAIL : personEmail,
         subject: e.subject,
-        // `preview` is the PROVIDER DEDUPE KEY. Demo mail was never synced from anywhere, so
+        // `provider_message_id` is the PROVIDER DEDUPE KEY. Demo mail was never synced from anywhere, so
         // it has no key and this stays null — writing the snippet here (as this seeder used
         // to) is what masked the bug where the inbox rendered the dedupe key as the snippet.
-        preview: null,
+        provider_message_id: null,
         preview_text: e.preview_text,
         status: e.status,
         assigned_to,
@@ -694,7 +699,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     //
     // The Message-ID deliberately uses `.invalid` (RFC 2606, never resolvable). The ingester
     // adopts a local, untagged message when a synced one carries a matching Message-ID — and
-    // demo mail is untagged by definition now that `preview` is null. A reserved domain no real
+    // demo mail is untagged by definition because `provider_message_id` is null. A reserved domain no real
     // provider can emit means a genuine sync can never collide with, and silently swallow, a
     // demo message.
     await trx
@@ -979,6 +984,13 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
   //    recorded gifts populate the Donations page ledger + stats and ARE demo
   //    data. Only 'succeeded' gifts and 'active' pledges count toward the page
   //    numbers, so that is what we seed. Amounts are already in cents.
+  const currencyRow = await trx
+    .selectFrom('settings')
+    .select('value')
+    .where('tenant_id', '=', tenant_id)
+    .where('key', '=', 'organization.currency')
+    .executeTakeFirst();
+  const currency = toWorkspaceCurrency(currencyRow?.value);
   const pledgeRows = !dataset.pledges.length
     ? []
     : await trx
@@ -991,6 +1003,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
               campaign_id,
               person_id: personIdByKey.get(p.person) ?? null,
               monthly_amount: p.monthlyAmountCents,
+              currency,
               status: 'active',
               started_at: daysAgo(p.startedDaysAgo),
               next_billing_date: daysFromNow(p.nextBillingInDays),
@@ -1020,6 +1033,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
               campaign_id,
               person_id: personIdByKey.get(d.person) ?? null,
               amount: d.amountCents,
+              currency,
               status: 'succeeded',
               method: d.method,
               pledge_id: d.pledge ? (pledgeIdByKey.get(d.pledge) ?? null) : null,
@@ -1097,6 +1111,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
         donor_postal_code: home?.zip ?? null,
         donor_country: home ? pack.countryName : null,
         amount_cents: donationDef.amountCents,
+        currency,
         advantage_cents: 0,
         eligible_cents: donationDef.amountCents,
         advantage_description: null,
@@ -1244,6 +1259,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
           donor_postal_code: home?.zip ?? null,
           donor_country: home ? pack.countryName : null,
           amount_cents: donationDef.amountCents,
+          currency,
           advantage_cents: advantageCents,
           eligible_cents: donationDef.amountCents - advantageCents,
           advantage_description: def.advantageDescription ?? null,

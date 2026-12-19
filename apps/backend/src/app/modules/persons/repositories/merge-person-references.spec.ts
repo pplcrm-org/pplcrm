@@ -635,9 +635,7 @@ describe('mergePersons re-points everything that names the source person', () =>
     // Two sources, because neither alone is enough:
     //
     //  - Column NAME, so a table that names a person with no foreign key at all is still
-    //    caught — companion_volunteers.person_id, workflow_runs.person_id,
-    //    turf_assignments.volunteer_person_id and turf_segment_claims.volunteer_person_id
-    //    all name a person this way.
+    //    caught — workflow_runs.person_id names a person this way.
     //  - Foreign keys read from `pg_catalog`, so a reference under a differently-named
     //    column (teams.team_captain_id) is caught too. This deliberately does NOT use
     //    `information_schema.constraint_column_usage`: that view only shows constraints on
@@ -669,6 +667,8 @@ describe('mergePersons re-points everything that names the source person', () =>
          AND ns.nspname = 'public'
          AND parent.relname = 'persons'
          AND child.relname <> 'persons'
+         -- Two-column keys also list tenant_id, which names the workspace and not a person.
+         AND att.attname <> 'tenant_id'
        ORDER BY 1, 2
     `.execute(db);
 

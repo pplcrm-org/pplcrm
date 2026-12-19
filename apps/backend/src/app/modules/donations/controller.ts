@@ -492,6 +492,14 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     return toStripeCurrency(toWorkspaceCurrency(await this.getSettingVal(tenantId, 'organization.currency')));
   }
 
+  /**
+   * The currency to store with a gift or pledge: what Stripe charged, or the workspace's setting for
+   * a gift entered by hand. Stored so a later change of that setting cannot restate past gifts.
+   */
+  private async resolveStoredCurrency(tenantId: string, charged: string | null | undefined): Promise<string> {
+    return (charged || (await this.resolveStripeCurrency(tenantId))).toUpperCase();
+  }
+
   public calculateTaxCredit(
     amountCents: number,
     cumulativeBeforeCents: number,
@@ -874,6 +882,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       undefined,
       session.payment_intent ? String(session.payment_intent) : null,
       mapStripeBillingAddress(session.customer_details?.address),
+      undefined,
+      session.currency,
     );
     return { success: true, donation: record };
   }
@@ -942,6 +952,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     country: string,
     userId: string,
     campaignId?: string,
+    /** The currency Stripe is charging. Absent means the workspace's own. */
+    chargedCurrency?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
     const existing = await this.pledgesRepo.db
       .selectFrom('donation_pledges')
@@ -966,6 +978,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
+    const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const pledge = await this.pledgesRepo.db.transaction().execute(async (trx) => {
       const inserted = (await trx
         .insertInto('donation_pledges')
@@ -976,6 +989,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
           stripe_subscription_id: stripeSubscriptionId,
           stripe_customer_id: stripeCustomerId,
           monthly_amount: monthlyAmountCents,
+          currency,
           status: 'active',
           first_name: person?.first_name ?? null,
           last_name: person?.last_name ?? null,
@@ -1098,6 +1112,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
      * means now (the column's own default).
      */
     receivedAt?: Date,
+    /** The currency Stripe charged. Absent means the workspace's own. */
+    chargedCurrency?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     // Which fund the gift belongs to (§15); Stripe-path gifts without an
     // explicit campaign land in the office context.
@@ -1113,6 +1129,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
+    const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const { isFirstGift, record } = await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
@@ -1140,6 +1157,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
             last_name: person?.last_name ?? null,
             email: person?.email ?? null,
             amount: amountCents,
+            currency,
             status: 'succeeded',
             stripe_session_id: sessionId,
             stripe_payment_intent_id: stripePaymentIntentId ?? null,

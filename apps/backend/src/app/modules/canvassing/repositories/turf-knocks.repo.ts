@@ -93,6 +93,12 @@ export interface LiveKnockEvent {
   support_id: boolean;
 }
 
+/**
+ * The door a knock was at, for counting distinct doors. A knock outlives its household, whose old id
+ * then moves to `deleted_household_id` (2026-12-19-f migration).
+ */
+const DOOR = sql<string>`COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)`;
+
 export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
   constructor() {
     super('turf_knocks');
@@ -152,7 +158,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where('knocked_at', '>=', input.from)
       .where('knocked_at', '<', input.to)
       .select(() => [
-        sql<number>`COUNT(DISTINCT household_id)`.as('doors'),
+        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
@@ -203,6 +209,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     const rows = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
       .where('turf_id', '=', input.turf_id)
+      .where('household_id', 'is not', null)
       .distinctOn(['household_id', 'person_id'])
       .orderBy('household_id')
       .orderBy('person_id')
@@ -290,6 +297,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     const rows = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
       .where('turf_id', '=', input.turf_id)
+      .where('household_id', 'is not', null)
       .groupBy('household_id')
       .select(['household_id', sql<string>`(ARRAY_AGG(outcome ORDER BY knocked_at DESC))[1]`.as('last_outcome')])
       .execute();
@@ -311,6 +319,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     const rows = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
       .where('turf_id', '=', input.turf_id)
+      .where('household_id', 'is not', null)
       .groupBy('household_id')
       .select([
         'household_id',
@@ -349,7 +358,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     trx?: Transaction<Models>,
   ): Promise<LiveKnockEvent[]> {
     const rows = await this.getSelect(trx)
-      .select(['turf_id', 'canvasser_name', 'household_id', 'knocked_at', 'outcome', 'response'])
+      .select(['turf_id', 'canvasser_name', DOOR.as('door_id'), 'knocked_at', 'outcome', 'response'])
       .where('tenant_id', '=', input.tenant_id)
       .where('knocked_at', '>=', input.since)
       .where('outcome', '<>', CLEARED)
@@ -359,7 +368,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     return rows.map((r) => ({
       turf_id: String(r.turf_id),
       canvasser_name: r.canvasser_name == null ? null : String(r.canvasser_name),
-      household_id: String(r.household_id),
+      household_id: String(r.door_id),
       // Not String()-round-tripped: that truncates milliseconds, and a knock landing in
       // the same second its shift opened would fall just outside the shift's window.
       knocked_at: new Date(r.knocked_at),
@@ -384,7 +393,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('canvasser_name')
       .select([
         'canvasser_name as name',
-        sql<number>`COUNT(DISTINCT household_id)`.as('doors'),
+        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<string>`MAX(knocked_at)`.as('last_knock_at'),
       ])

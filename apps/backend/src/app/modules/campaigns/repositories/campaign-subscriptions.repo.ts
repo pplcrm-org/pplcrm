@@ -75,19 +75,41 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
       .execute();
   }
 
-  /** SendGrid unsubscribe: scoped to the campaign whose newsletter carried the link. */
+  /**
+   * SendGrid unsubscribe: scoped to the campaign whose newsletter carried the link. Returns how many
+   * consent rows changed.
+   *
+   * Newsletters go to `persons.email`, while the `email` on a consent row is the address as it was
+   * when consent was recorded. The event is therefore matched on either one, ignoring case; matching
+   * only the recorded address missed anyone whose address had been edited since.
+   */
   public async unsubscribeByEmail(
     input: { tenant_id: string; campaign_id: string; email: string },
     trx?: Transaction<Models>,
-  ) {
+  ): Promise<number> {
     const now = new Date();
-    return this.getUpdate(trx)
+    const address = input.email.trim().toLowerCase();
+    const result = await this.getUpdate(trx)
       .set({ status: 'unsubscribed', unsubscribed_at: now, updated_at: now })
       .where('tenant_id', '=', input.tenant_id)
       .where('campaign_id', '=', input.campaign_id)
-      .where('email', '=', input.email)
+      .where((eb) =>
+        eb.or([
+          eb(eb.fn<string>('lower', ['email']), '=', address),
+          eb(
+            'person_id',
+            'in',
+            eb
+              .selectFrom('persons')
+              .select('persons.id')
+              .where('persons.tenant_id', '=', input.tenant_id)
+              .where((person) => person(person.fn<string>('lower', ['persons.email']), '=', address)),
+          ),
+        ]),
+      )
       .where('status', '!=', 'unsubscribed')
-      .execute();
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows);
   }
 
   /** One person's consent rows across campaigns, with campaign labels (person page panel). */

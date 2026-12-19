@@ -359,7 +359,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       await this.enqueueInviteEmail(trx, {
         to: authUser.email,
         tenantId: auth.tenant_id,
-        firstName: authUser.first_name,
+        firstName: authUser.first_name ?? '',
         inviterName: auth.name,
         tempPassword,
         code: codeObj?.password_reset_code,
@@ -1658,7 +1658,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return this.createTokens({
       user_id: String(user.id),
       tenant_id: String(user.tenant_id),
-      name: user.first_name,
+      name: user.first_name ?? '',
       ipAddress,
       userAgent,
       rememberMe: input.rememberMe,
@@ -1932,8 +1932,8 @@ ${waitlistNote}
           token = await this.createTokens(
             {
               user_id: profile.id,
-              tenant_id: user.tenant_id,
-              name: user.first_name,
+              tenant_id: String(user.tenant_id),
+              name: user.first_name ?? '',
             },
             trx,
           );
@@ -2373,7 +2373,7 @@ ${waitlistNote}
     return this.createTokens({
       user_id: String(user.id),
       tenant_id: String(user.tenant_id),
-      name: user.first_name,
+      name: user.first_name ?? '',
       ipAddress,
       userAgent,
       rememberMe,

@@ -366,7 +366,7 @@ describe('demo seeding and exit-demo', () => {
     const f = await seedFixture();
     const rows = await ctx.trx
       .selectFrom('emails')
-      .select(['preview', 'preview_text'])
+      .select(['provider_message_id', 'preview_text'])
       .where('tenant_id', '=', f.tenant_id)
       .execute();
 
@@ -374,7 +374,7 @@ describe('demo seeding and exit-demo', () => {
     for (const row of rows) {
       // Demo mail was never synced, so it owns no provider dedupe key. Writing the snippet
       // here (as this seeder used to) is what hid the bug where the inbox displayed the key.
-      expect(row.preview).toBeNull();
+      expect(row.provider_message_id).toBeNull();
       expect(row.preview_text).toBeTruthy();
     }
     expect(rows.map((r) => r.preview_text).sort()).toEqual(DEMO_EMAILS.map((e) => e.preview_text).sort());
@@ -393,7 +393,7 @@ describe('demo seeding and exit-demo', () => {
     for (const h of headers) {
       // `emails.date_sent` is denormalized from this column and writers must keep them in step.
       expect(h.date_sent).toEqual(h.denormalized);
-      // Demo mail is untagged (preview is null), so the ingester's Message-ID adoption path
+      // Demo mail is untagged (provider_message_id is null), so the ingester's Message-ID adoption path
       // would claim it if a synced message ever matched. `.invalid` is reserved and
       // unresolvable, so no real provider can emit a colliding id.
       expect(h.raw_headers).toMatch(/^Message-ID: <demo-\d+@demo\.invalid>$/);

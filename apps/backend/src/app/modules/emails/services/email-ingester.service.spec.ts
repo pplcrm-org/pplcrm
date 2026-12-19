@@ -77,7 +77,7 @@ describe('EmailIngesterService dedup (integration)', () => {
         from_email: `user-${userId}@example.com`,
         to_email: 'external@gmail.com',
         subject: 'Hello',
-        preview: `ms:${draftId}`,
+        provider_message_id: `ms:${draftId}`,
         assigned_to: userId,
         is_favourite: false,
         status: 'open',
@@ -138,14 +138,14 @@ describe('EmailIngesterService dedup (integration)', () => {
     expect(await countByFolder(SENT)).toBe(1);
 
     // The local copy's dedupe key should be refreshed to the new provider ID
-    // so subsequent syncs match by preview directly.
+    // so subsequent syncs match by provider id directly.
     const refreshed = await db
       .selectFrom('emails')
-      .select('preview')
+      .select('provider_message_id')
       .where('tenant_id', '=', tenantId)
       .where('folder_id', '=', SENT)
       .executeTakeFirst();
-    expect(refreshed?.preview).toBe('ms:SENT_ID');
+    expect(refreshed?.provider_message_id).toBe('ms:SENT_ID');
   });
 
   it('is idempotent across repeated syncs of the same sent item', async () => {
@@ -194,8 +194,15 @@ describe('EmailIngesterService dedup (integration)', () => {
     const crafted = makeIngestable(craft(id), 'CRAFTED');
     expect(await ingester.ingestEmail(crafted, tenantId, campaignId, userId, SENT)).toBe(true);
 
-    const rows = await db.selectFrom('emails').select('preview').where('tenant_id', '=', tenantId).execute();
-    expect(rows.map((r: { preview: string }) => r.preview).sort()).toEqual(['ms:CRAFTED', 'ms:ORIGINAL']);
+    const rows = await db
+      .selectFrom('emails')
+      .select('provider_message_id')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    expect(rows.map((r: { provider_message_id: string }) => r.provider_message_id).sort()).toEqual([
+      'ms:CRAFTED',
+      'ms:ORIGINAL',
+    ]);
   });
 
   it('a Message-ID containing %, _ and a backslash still matches its own message', async () => {
@@ -220,7 +227,7 @@ describe('EmailIngesterService dedup (integration)', () => {
           from_email: 'sender@example.com',
           to_email: `user-${userId}@example.com`,
           subject: 'Synced message',
-          preview: `ms:${providerId}`,
+          provider_message_id: `ms:${providerId}`,
           assigned_to: userId,
           is_favourite: true,
           status: 'closed',

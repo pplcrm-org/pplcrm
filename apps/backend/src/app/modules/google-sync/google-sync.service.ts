@@ -220,19 +220,19 @@ export class GoogleSyncService {
         const localEmails = await this.db
           .selectFrom('emails')
           .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
-          .select(['emails.id as id', 'emails.preview as preview'])
+          .select(['emails.id as id', 'emails.provider_message_id as provider_message_id'])
           .where('emails.tenant_id', '=', tenantId)
           .where('emails.campaign_id', '=', campaignId)
           .where('emails.folder_id', '=', folder.pplcrmId)
-          .where('emails.preview', 'like', 'google:%')
+          .where('emails.provider_message_id', 'like', 'google:%')
           .where('emails.detached_at', 'is', null)
           .where('email_headers.tenant_id', '=', tenantId)
           .where('email_headers.date_sent', '>=', new Date(windowStart * 1000))
           .execute();
 
         for (const localEmail of localEmails) {
-          const previewKey = localEmail.preview ?? '';
-          const googleId = previewKey.replace(/^google:/, '');
+          const providerKey = localEmail.provider_message_id ?? '';
+          const googleId = providerKey.replace(/^google:/, '');
           if (!listedIds.has(googleId)) {
             await this.ingester.detachMessage(tenantId, campaignId, googleId);
           }

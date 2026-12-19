@@ -242,7 +242,7 @@ export async function saveLocalEmail(
   subject: string,
   html: string,
   uploadedFiles: UploadedEmailFile[],
-  previewKey: string,
+  providerMessageId: string,
 ) {
   return db.transaction().execute(async (trx: Transaction<Models>) => {
     // 1. Insert into emails table (Outbox)
@@ -255,7 +255,7 @@ export async function saveLocalEmail(
         from_email: fromEmail,
         to_email: toList.join(', '),
         subject: subject,
-        preview: previewKey,
+        provider_message_id: providerMessageId,
         // Mail we composed gets the same snippet treatment as mail we received, or the Sent
         // folder would be the one place in the inbox with a blank second line.
         preview_text: previewTextFrom(extractBodyText(html)),
@@ -665,10 +665,10 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           msDraftId = createdDraft.id;
           const graphInternetMessageId = createdDraft.internetMessageId;
 
-          // Update local email preview/dedupe key to `ms:${msDraftId}`
+          // Update the local email's provider_message_id to `ms:${msDraftId}`
           await db
             .updateTable('emails')
-            .set({ preview: `ms:${msDraftId}`, updated_at: new Date() })
+            .set({ provider_message_id: `ms:${msDraftId}`, updated_at: new Date() })
             .where('tenant_id', '=', tenantId)
             .where('id', '=', String(emailRow.id))
             .execute();
@@ -804,7 +804,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
           await db
             .updateTable('emails')
-            .set({ preview: `google:${googleMsgId}`, updated_at: new Date() })
+            .set({ provider_message_id: `google:${googleMsgId}`, updated_at: new Date() })
             .where('tenant_id', '=', tenantId)
             .where('id', '=', String(emailRow.id))
             .execute();

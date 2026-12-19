@@ -106,7 +106,7 @@ describe('EmailIngesterService payload policy (integration)', () => {
       .innerJoin('email_attachments', 'email_attachments.email_id', 'emails.id')
       .selectAll('email_attachments')
       .where('emails.tenant_id', '=', tenantId)
-      .where('emails.preview', '=', `google:${providerId}`)
+      .where('emails.provider_message_id', '=', `google:${providerId}`)
       .execute();
 
   const bodyFor = async (providerId: string) =>
@@ -115,7 +115,7 @@ describe('EmailIngesterService payload policy (integration)', () => {
       .innerJoin('email_bodies', 'email_bodies.email_id', 'emails.id')
       .selectAll('email_bodies')
       .where('emails.tenant_id', '=', tenantId)
-      .where('emails.preview', '=', `google:${providerId}`)
+      .where('emails.provider_message_id', '=', `google:${providerId}`)
       .executeTakeFirst();
 
   describe('attachments', () => {
@@ -295,16 +295,16 @@ describe('EmailIngesterService payload policy (integration)', () => {
 
       const row = await db
         .selectFrom('emails')
-        .select(['preview', 'preview_text'])
+        .select(['provider_message_id', 'preview_text'])
         .where('tenant_id', '=', tenantId)
-        .where('preview', '=', 'google:MSG_SNIPPET')
+        .where('provider_message_id', '=', 'google:MSG_SNIPPET')
         .executeTakeFirst();
 
-      // The regression: the inbox list renders preview_text, and `preview` is the dedupe key.
-      // If a snippet ever lands in `preview`, dedupe breaks; if the key lands in `preview_text`,
+      // The regression: the inbox list renders preview_text, and `provider_message_id` is the dedupe key.
+      // If a snippet ever lands in `provider_message_id`, dedupe breaks; if the key lands in `preview_text`,
       // the user reads "google:MSG_SNIPPET" under every subject.
       expect(row?.preview_text).toBe('Bonjour! We talked at the market.');
-      expect(row?.preview).toBe('google:MSG_SNIPPET');
+      expect(row?.provider_message_id).toBe('google:MSG_SNIPPET');
       expect(row?.preview_text).not.toMatch(/^(google|ms):/);
     });
 
@@ -321,7 +321,7 @@ describe('EmailIngesterService payload policy (integration)', () => {
         .selectFrom('emails')
         .select('preview_text')
         .where('tenant_id', '=', tenantId)
-        .where('preview', '=', 'google:MSG_IMG_ONLY')
+        .where('provider_message_id', '=', 'google:MSG_IMG_ONLY')
         .executeTakeFirst();
 
       expect(row?.preview_text).toBeNull();
@@ -337,7 +337,7 @@ describe('EmailIngesterService payload policy (integration)', () => {
         .selectFrom('emails')
         .select('id')
         .where('tenant_id', '=', tenantId)
-        .where('preview', '=', `google:${providerId}`)
+        .where('provider_message_id', '=', `google:${providerId}`)
         .executeTakeFirstOrThrow();
       return String(row.id);
     };

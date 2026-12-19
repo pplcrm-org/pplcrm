@@ -208,7 +208,8 @@ export interface DemoEmailDef {
   person: string;
   subject: string;
   /**
-   * The snippet under the subject. Writes to `emails.preview_text` — NOT `emails.preview`,
+   * The snippet under the subject. Writes to `emails.preview_text` — NOT
+   * `emails.provider_message_id`,
    * which is the provider dedupe key and stays null for demo mail that no provider owns.
    */
   preview_text: string;

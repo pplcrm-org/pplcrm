@@ -239,6 +239,29 @@ describe('WorkflowsController Integration', () => {
     });
   });
 
+  it('keeps one active enrollment when two triggers enroll the same person at the same moment', async () => {
+    const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    await seedStep(db, { tenantId, workflowId });
+
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 5 }, () => controller.enrollPerson(tenantId, personId, workflowId, userId)),
+    );
+
+    const refused = attempts.filter((a): a is PromiseRejectedResult => a.status === 'rejected');
+    expect(refused).toHaveLength(4);
+    for (const { reason } of refused) {
+      expect(reason).toMatchObject({ message: 'This person is already enrolled in this workflow.' });
+    }
+    const active = await db
+      .selectFrom('workflow_enrollments')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'active')
+      .execute();
+    expect(active).toHaveLength(1);
+  });
+
   it('should throw BAD_REQUEST when the workflow has no steps', async () => {
     const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
     const workflowId = await seedWorkflow(db, { tenantId, userId });

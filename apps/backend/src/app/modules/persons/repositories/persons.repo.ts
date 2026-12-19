@@ -1478,11 +1478,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         .executeTakeFirst();
       if (targetVolunteer) {
         // The source's volunteer row is about to go. Its device sessions and outstanding
-        // approve-by-text tokens are keyed on that row's id and carry no foreign key, so
-        // nothing else would clean them up; they would sit there naming an id that no
-        // longer exists. They can never authenticate again either way (requireSession
-        // resolves volunteer_id back to a row and refuses when it finds none), so delete
-        // them rather than leave the debris.
+        // approve-by-text tokens are keyed on that row's id and go with it.
         const sourceVolunteers = await trx
           .selectFrom('companion_volunteers')
           .select('id')

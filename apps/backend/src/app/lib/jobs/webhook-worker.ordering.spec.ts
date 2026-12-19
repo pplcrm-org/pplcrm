@@ -510,10 +510,21 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     const otherTenant = rand();
     await db.insertInto('tenants').values({ id: otherTenant, name: 'Other Workspace' }).execute();
     try {
-      const campaign = await db
+      const { admin_id } = await db
         .selectFrom('campaigns')
-        .select('id')
+        .select('admin_id')
         .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      const campaign = await db
+        .insertInto('campaigns')
+        .values({
+          tenant_id: otherTenant,
+          admin_id,
+          name: 'Other campaign',
+          createdby_id: admin_id,
+          updatedby_id: admin_id,
+        })
+        .returning('id')
         .executeTakeFirstOrThrow();
       await db
         .insertInto('donations')
@@ -530,6 +541,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
       expect(await gifts()).toHaveLength(0);
     } finally {
       await db.deleteFrom('donations').where('tenant_id', '=', otherTenant).execute();
+      await db.deleteFrom('campaigns').where('tenant_id', '=', otherTenant).execute();
       await db.deleteFrom('tenants').where('id', '=', otherTenant).execute();
     }
   });

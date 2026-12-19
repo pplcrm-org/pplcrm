@@ -145,6 +145,7 @@ async function buildPdf(
     ].filter((line) => line.trim().length > 0),
     gifts: await controller.getStatementGifts(tenantId, receipt.id),
     totalCents: receipt.amount_cents,
+    currency: receipt.currency,
     generatedAt: new Date(receipt.issued_at),
   });
 }

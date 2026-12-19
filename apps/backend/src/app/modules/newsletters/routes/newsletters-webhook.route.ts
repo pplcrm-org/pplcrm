@@ -4,6 +4,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
 import { env } from '../../../../env';
+import { logger } from '../../../logger';
 import { sql, type Insertable, type Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -62,7 +63,12 @@ async function applyConsentSideEffects(
   if (!email) return;
   if (eventType === 'unsubscribe' || eventType === 'group_unsubscribe') {
     if (campaignId) {
-      await subscriptions.unsubscribeByEmail({ tenant_id: tenantId, campaign_id: campaignId, email }, trx);
+      const changed = await subscriptions.unsubscribeByEmail(
+        { tenant_id: tenantId, campaign_id: campaignId, email },
+        trx,
+      );
+      // Normal when they had already unsubscribed another way; otherwise their consent is not on file.
+      if (changed === 0) logger.warn({ tenantId, campaignId }, 'Unsubscribe event changed no subscription');
     }
   } else if (eventType === 'bounce' || eventType === 'spamreport') {
     // A SendGrid `bounce` with type 'blocked' is a SOFT failure (greylisting, transient reputation),

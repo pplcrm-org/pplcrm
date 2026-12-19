@@ -383,6 +383,22 @@ describe('DonationReceiptsController', () => {
     expect(r.eligible_cents).toBe(7500);
   });
 
+  it('a receipt carries the currency of its gift, not the current setting', async () => {
+    const gift = await insertDonation(db, seed, 10000, { currency: 'EUR' });
+    const receipt = await controller.issueReceipt(auth(), gift, {});
+    expect(receipt.currency).toBe('EUR');
+  });
+
+  it('refuses one receipt for gifts in different currencies and uses no serial for it', async () => {
+    const cad = await insertDonation(db, seed, 10000, { currency: 'CAD' });
+    await insertDonation(db, seed, 5000, { currency: 'USD' });
+
+    await expect(
+      controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {}),
+    ).rejects.toThrow(/more than one currency/);
+    expect((await controller.issueReceipt(auth(), cad, {})).serial).toBe(1);
+  });
+
   it('cumulative receipts gather only un-receipted succeeded gifts', async () => {
     const d1 = await insertDonation(db, seed, 10000);
     const d2 = await insertDonation(db, seed, 5000);

@@ -487,6 +487,7 @@ export class WebhookEventWorker {
               paymentIntentId,
               mapStripeBillingAddress(stripeObj.customer_details?.address),
               stripeEventDate(payload.created),
+              stripeObj.currency,
             );
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
@@ -511,6 +512,8 @@ export class WebhookEventWorker {
                 province,
                 country,
                 createdBy,
+                undefined,
+                stripeObj.currency,
               );
             }
           } else if (isInvoicePaid) {
@@ -573,6 +576,7 @@ export class WebhookEventWorker {
                   // Invoices carry the customer's billing address once Checkout collected it.
                   mapStripeBillingAddress(stripeObj.customer_address),
                   stripeEventDate(payload.created),
+                  stripeObj.currency,
                 );
               }
             } else if (!pledge && amountPaidCents > 0 && isConnectEvent) {
