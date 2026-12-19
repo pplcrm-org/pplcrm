@@ -5,13 +5,13 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'welcome',
     category: 'getting-started',
     title: 'Welcome to pplCRM',
-    summary: 'What pplCRM is for and a five-minute tour of the main areas.',
+    summary: 'Start with a contact, then explore the rest of your workspace.',
     keywords: ['introduction', 'overview', 'tour', 'start', 'basics', 'new user', 'onboarding'],
     related: ['beta-approval', 'demo-mode', 'getting-around', 'add-people', 'grid-basics'],
     blocks: [
       {
         kind: 'p',
-        text: 'pplCRM keeps every relationship your organization cares about (supporters, donors, volunteers, households, and companies) in one place, together with the conversations, donations, events, and tasks attached to them.',
+        text: 'Open **People** and click a name to see the emails, donations, events and tasks linked to that person. For example, if a donor calls about a recent gift, you can check their donation history while you’re on the phone.',
       },
       { kind: 'h2', id: 'sidebar-map', text: 'The sidebar, section by section' },
       {
@@ -31,14 +31,14 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         title: 'Not seeing a section?',
         text: 'The Admin section only appears for administrators. If you need access to users or configuration, ask a workspace admin. See [Users and roles](/help/users-roles).',
       },
-      { kind: 'h2', id: 'first-steps', text: 'A good first session' },
+      { kind: 'h2', id: 'first-steps', text: 'From your first contact to your first newsletter' },
       {
         kind: 'steps',
         items: [
           {
             title: 'Open [People](/people)',
             detail:
-              'This grid is the heart of the app. Add a person with the + button, or bring your existing data in via [Import data from CSV](/help/import).',
+              'Click **+** to add one person. If you have a spreadsheet, see [Import data from CSV](/help/import).',
           },
           {
             title: 'Open a profile',
@@ -73,7 +73,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'beta-approval',
     category: 'getting-started',
     title: 'Waiting for beta approval',
-    summary: 'Why a brand-new workspace cannot sign in yet, and what happens next.',
+    summary: 'Check what happens after you register and when you can sign in.',
     keywords: [
       'beta',
       'approval',
@@ -148,7 +148,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'demo-mode',
     category: 'getting-started',
     title: 'Demo mode and sample data',
-    summary: 'What the pre-loaded demo data includes, why it exists, and how to remove it when you are ready.',
+    summary: 'Explore the sample records and remove them when you’re ready to use your own data.',
     keywords: ['demo', 'sample data', 'test drive', 'seed', 'exit demo', 'remove demo data', 'example contacts'],
     related: ['welcome', 'add-people', 'import', 'donation-receipts'],
     blocks: [
@@ -232,8 +232,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'getting-around',
     category: 'getting-started',
     title: 'Finding your way around',
-    summary:
-      'Breadcrumbs, record-to-record navigation, pinned pages, themes, and the other navigation habits worth learning early.',
+    summary: 'Switch between records, pin pages you use often and change your theme.',
     keywords: [
       'navigation',
       'breadcrumbs',
@@ -250,7 +249,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     ],
     related: ['welcome', 'search', 'shortcuts'],
     blocks: [
-      { kind: 'h2', id: 'orientation', text: 'Always know where you are' },
+      { kind: 'h2', id: 'orientation', text: 'Use the breadcrumb trail' },
       {
         kind: 'p',
         text: 'Every page shows a breadcrumb trail in the top bar. The bold first crumb is the page title (for example **People**, or **People / Amira Hassan** on a record). On a record, the first crumb takes you back to the grid you came from, with your filters, page, and scroll position exactly as you left them. On tabbed pages like Import / export, the trail follows the tab you have open.',
@@ -296,8 +295,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'search',
     category: 'getting-started',
     title: 'Search with ⌘K or Ctrl K',
-    summary:
-      'On a page with a grid, ⌘K (Ctrl K on Windows and Linux) filters it as you type. Everywhere else it opens the search palette, which finds pages, people, addresses, workspace settings and help articles.',
+    summary: 'Press ⌘K on Mac or Ctrl K on Windows and Linux to filter the current grid. On other pages, the same shortcut opens search.',
     keywords: ['search', 'find', 'command k', 'cmd k', 'ctrl k', 'quick find', 'filter text', 'palette', 'address'],
     related: ['filters', 'shortcuts', 'grid-basics'],
     blocks: [
@@ -333,8 +331,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'dashboard',
     category: 'getting-started',
     title: 'The dashboard and SLA health',
-    summary:
-      'What the numbers and status indicators on your landing page mean, and where to change the thresholds behind them.',
+    summary: 'Check how quickly your team responds to requests and adjust the thresholds for alerts.',
     keywords: ['dashboard', 'summary', 'sla', 'service level', 'metrics', 'stats', 'health', 'warning', 'critical'],
     related: ['welcome', 'inbox', 'tasks', 'settings'],
     blocks: [
@@ -381,7 +378,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'shortcuts',
     category: 'getting-started',
     title: 'Keyboard shortcuts',
-    summary: 'Every keyboard shortcut in pplCRM on one page, plus the ? overlay that shows them anywhere.',
+    summary: 'Press ? to see which shortcuts you can use on the current page.',
     keywords: [
       'keyboard',
       'shortcuts',
@@ -505,7 +502,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'report-a-bug',
     category: 'getting-started',
     title: 'Report a bug',
-    summary: 'Send a problem report straight to the pplCRM team, with an optional screenshot.',
+    summary: 'Report a problem to the pplCRM team and include a screenshot if it helps.',
     keywords: ['bug', 'issue', 'problem', 'broken', 'error', 'crash', 'feedback', 'support', 'report'],
     related: ['welcome', 'getting-around', 'shortcuts'],
     blocks: [
