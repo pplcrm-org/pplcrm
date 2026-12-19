@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
+import { EmailIngesterService } from '../emails/services/email-ingester.service';
+import { MAX_SAVE_TRIES } from '../emails/services/sync-retry-list';
 import { GoogleSyncService } from './google-sync.service';
 
 // The initial-sync window and the deletion sweep are coupled, and getting the coupling wrong
@@ -225,5 +227,139 @@ describe('GoogleSyncService initial window (integration)', () => {
     // the progress of the folders that already succeeded.
     expect(savedDeltaLinks.length).toBe(4);
     expect(Object.keys(JSON.parse(savedDeltaLinks[0]))).toEqual(['INBOX']);
+  });
+
+  // The folder position moves past a message that failed to save, so the message itself has to be
+  // remembered: it used to be logged once and never fetched again.
+  describe('a message that could not be saved', () => {
+    const WATERMARK = Math.floor(Date.now() / 1000) - 600;
+    const POSITIONS = { INBOX: WATERMARK, SENT: WATERMARK, TRASH: WATERMARK, SPAM: WATERMARK };
+    const withRetries = (inbox: Record<string, number>) => JSON.stringify({ ...POSITIONS, _retry: { INBOX: inbox } });
+
+    let detailRequests: string[];
+
+    /** `listed` is what the Inbox query returns; `statusFor` decides each single-message response. */
+    function stubMailbox(listed: string[], statusFor: (id: string) => number = () => 200, labelIds = ['INBOX']) {
+      detailRequests = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          const parsed = new URL(String(url));
+          if (parsed.pathname.endsWith('/messages')) {
+            const isInbox = (parsed.searchParams.get('q') ?? '').startsWith('label:INBOX');
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ messages: (isInbox ? listed : []).map((id) => ({ id })) }),
+            };
+          }
+          const id = parsed.pathname.split('/').pop() ?? '';
+          detailRequests.push(id);
+          const status = statusFor(id);
+          return {
+            ok: status === 200,
+            status,
+            headers: new Headers({ 'Retry-After': '0' }),
+            text: async () => 'refused',
+            json: async () => ({
+              id,
+              labelIds,
+              payload: {
+                mimeType: 'text/plain',
+                headers: [
+                  { name: 'From', value: 'sender@example.com' },
+                  { name: 'Message-ID', value: `<${id}@example.com>` },
+                ],
+                body: { data: Buffer.from('hello').toString('base64url') },
+              },
+            }),
+          };
+        }),
+      );
+    }
+
+    async function run(stored: string | null, requestedBy = userId) {
+      const result = await new GoogleSyncService(db, makeOAuthStub(stored) as any).syncTenant(
+        tenantId,
+        campaignId,
+        requestedBy,
+      );
+      return { ...result, stored: savedDeltaLinks[savedDeltaLinks.length - 1] as string };
+    }
+
+    const inboxRetries = (stored: string) => JSON.parse(stored)._retry?.INBOX;
+
+    it('is saved by the next sync, while newer mail and the position move on', async () => {
+      stubMailbox(['FLAKY', 'FINE'], (id) => (id === 'FLAKY' ? 500 : 200));
+      const first = await run(JSON.stringify(POSITIONS));
+      expect(first.inserted).toBe(1);
+      expect(JSON.parse(first.stored).INBOX).toBeGreaterThan(WATERMARK);
+      expect(inboxRetries(first.stored)).toEqual({ FLAKY: 1 });
+
+      stubMailbox([]); // the next listing no longer contains it
+      const second = await run(first.stored);
+      expect(second.inserted).toBe(1);
+      expect(detailRequests).toEqual(['FLAKY']);
+      expect(await survives('FLAKY')).toBe(true);
+      expect(JSON.parse(second.stored)._retry).toBeUndefined();
+    });
+
+    it('is given up on after the last allowed try', async () => {
+      stubMailbox([], () => 500);
+      const result = await run(withRetries({ BROKEN: MAX_SAVE_TRIES - 1 }));
+      expect(detailRequests).toEqual(['BROKEN']);
+      expect(JSON.parse(result.stored)._retry).toBeUndefined();
+    });
+
+    it('does not save a second copy when the range is read again', async () => {
+      stubMailbox(['TWICE']);
+      await run(JSON.stringify(POSITIONS));
+      expect((await run(JSON.stringify(POSITIONS))).inserted).toBe(0);
+
+      const rows = await db.selectFrom('emails').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(rows).toHaveLength(1);
+    });
+
+    it('is dropped without being saved once it has left the folder', async () => {
+      stubMailbox([], () => 200, ['TRASH']);
+      const result = await run(withRetries({ MOVED: 1 }));
+      expect(await survives('MOVED')).toBe(false);
+      expect(JSON.parse(result.stored)._retry).toBeUndefined();
+    });
+
+    it('uses no try when Gmail refuses the account, and stops asking', async () => {
+      stubMailbox(['A', 'B', 'C'], (id) => (id === 'A' ? 200 : 401));
+      const result = await run(withRetries({ OLD: 4 }));
+      expect(detailRequests).toEqual(['A', 'B']);
+      expect(inboxRetries(result.stored)).toEqual({ B: 0, C: 0, OLD: 4 });
+    });
+
+    it('records nothing when the database is unavailable, so the same range is read again', async () => {
+      stubMailbox(['A', 'B']);
+      vi.spyOn(EmailIngesterService.prototype, 'ingestEmail').mockRejectedValue(new Error('connection refused'));
+      const oauth = makeOAuthStub(JSON.stringify(POSITIONS));
+      const getDeltaLink = vi
+        .fn()
+        .mockResolvedValueOnce(JSON.stringify(POSITIONS))
+        .mockRejectedValue(new Error('connection refused'));
+
+      await expect(
+        new GoogleSyncService(db, { ...oauth, getDeltaLink } as any).syncTenant(tenantId, campaignId, userId),
+      ).rejects.toThrow('connection refused');
+      expect(savedDeltaLinks).toEqual([]);
+      expect(detailRequests).toEqual(['A']);
+    });
+
+    it('can save mail for a scheduled sync, which no user requested', async () => {
+      stubMailbox(['SCHEDULED']);
+      expect((await run(JSON.stringify(POSITIONS), 'system')).inserted).toBe(1);
+
+      const row = await db
+        .selectFrom('emails')
+        .select('createdby_id')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      expect(String(row.createdby_id)).toBe(userId); // the campaign's admin
+    });
   });
 });

@@ -4,6 +4,13 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import type { GoogleOAuthService } from './google-oauth.service';
 import type { IngestableEmail } from '../emails/services/email-ingester.service';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
+import {
+  FolderRetryList,
+  ProviderRefusedError,
+  parseSyncState,
+  recordFailedSave,
+  serializeSyncState,
+} from '../emails/services/sync-retry-list';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
 
@@ -67,6 +74,16 @@ async function fetchWithRetry(url: string, init?: RequestInit, maxRetries = 3): 
   }
 }
 
+/**
+ * Whether Gmail refused a request because of the account (expired token, used-up quota) rather than
+ * the message asked for. Gmail reports some quota refusals as 403 with a `...LimitExceeded` reason.
+ */
+function isAccountRefusal(status: number, body: string): boolean {
+  return status === 401 || status === 429 || (status === 403 && body.includes('LimitExceeded'));
+}
+
+const isEpochSeconds = (value: unknown): value is number => typeof value === 'number';
+
 export class GoogleSyncService {
   private readonly ingester: EmailIngesterService;
 
@@ -79,6 +96,7 @@ export class GoogleSyncService {
 
   public async syncTenant(tenantId: string, campaignId: string, requestedBy: string): Promise<{ inserted: number }> {
     const accessToken = await this.oauthSvc.getValidToken(tenantId, campaignId);
+    const actorId = await this.ingester.resolveActorId(tenantId, campaignId, requestedBy);
 
     // Map Gmail label names to pplcrm folder IDs
     const syncFolders = [
@@ -92,26 +110,15 @@ export class GoogleSyncService {
     // A sentinel value { _needs_full_sync: true } signals that all folders must be fully resynced
     // (set on reconnect or after removeAllLocalEmails). saveDeltaLink overwrites it with real
     // positions after a successful sync, so no explicit clear is needed.
-    const dbDeltaLink = await this.oauthSvc.getDeltaLink(tenantId, campaignId);
-    let deltaMap: Record<string, number> = {};
-    if (dbDeltaLink) {
-      try {
-        const parsed = JSON.parse(dbDeltaLink);
-        if (!parsed._needs_full_sync) {
-          deltaMap = parsed;
-        }
-        // _needs_full_sync → leave deltaMap empty, triggering a full sync for every folder
-      } catch {
-        deltaMap = {};
-      }
-    }
+    // The same value also holds, per folder, the messages that could not be saved yet — see
+    // FolderRetryList.
+    const state = parseSyncState(await this.oauthSvc.getDeltaLink(tenantId, campaignId), isEpochSeconds);
 
     let inserted = 0;
-    const nextDeltaMap: Record<string, number> = { ...deltaMap };
     const currentSyncTime = Math.floor(Date.now() / 1000);
 
     for (const folder of syncFolders) {
-      const folderLastSync = deltaMap[folder.label] || 0;
+      const folderLastSync = state.positions[folder.label] || 0;
 
       let pageToken: string | null = null;
       let hasMore = true;
@@ -158,24 +165,45 @@ export class GoogleSyncService {
         }
       }
 
-      // Process all messages fetched
-      for (const msgId of allMessageIds) {
+      // Process all messages fetched, then the ones earlier syncs could not save
+      const listedIds = new Set(allMessageIds);
+      const retryList = new FolderRetryList(state.retries[folder.label]);
+      const idsToSave = [...new Set([...allMessageIds, ...retryList.untriedIds()])];
+      for (const [index, msgId] of idsToSave.entries()) {
         try {
           const wasSaved = await this.syncMessageDetails(
             accessToken,
             msgId,
             tenantId,
             campaignId,
-            requestedBy,
+            actorId,
             folder.pplcrmId,
+            // A listed message is in the folder by definition; one fetched by id may have left it.
+            listedIds.has(msgId) ? null : folder.label,
           );
           if (wasSaved) inserted++;
+          retryList.resolve(msgId);
         } catch (err) {
-          logger.error({ err }, `Failed to sync Gmail message details for ${msgId}`);
+          if (err instanceof ProviderRefusedError) {
+            // Every further request would be refused as well. Keep this message and the ones not
+            // reached yet for the next sync, without using up a try.
+            const postponed = idsToSave.slice(index);
+            retryList.postpone(postponed);
+            logger.warn(
+              { tenantId, campaignId, folder: folder.label, postponed: postponed.length },
+              'Gmail refused further requests; the remaining messages are left for the next sync',
+            );
+            break;
+          }
+          // If the database is what failed, this read fails too and ends the run. Nothing is
+          // recorded then, so no message loses a try and the same range is read again.
+          await this.oauthSvc.getDeltaLink(tenantId, campaignId);
+          recordFailedSave(retryList, msgId, err, { provider: 'google', tenantId, campaignId, folder: folder.label });
         }
       }
 
-      nextDeltaMap[folder.label] = currentSyncTime;
+      state.positions[folder.label] = currentSyncTime;
+      state.retries[folder.label] = retryList.toJSON();
 
       // Reconcile disappearances. Gmail has no tombstones, so the only way to notice a message that
       // is no longer in this label is to compare against what the server just returned. "No longer
@@ -189,7 +217,6 @@ export class GoogleSyncService {
       // entire older archive as deleted — and because a forced re-sync clears the watermark, that
       // would wipe an established mailbox's history on the press of a button.
       if (folderLastSync === 0) {
-        const serverGoogleIds = new Set(allMessageIds);
         const localEmails = await this.db
           .selectFrom('emails')
           .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
@@ -206,7 +233,7 @@ export class GoogleSyncService {
         for (const localEmail of localEmails) {
           const previewKey = localEmail.preview ?? '';
           const googleId = previewKey.replace(/^google:/, '');
-          if (!serverGoogleIds.has(googleId)) {
+          if (!listedIds.has(googleId)) {
             await this.ingester.detachMessage(tenantId, campaignId, googleId);
           }
         }
@@ -214,7 +241,7 @@ export class GoogleSyncService {
 
       // Checkpoint per folder: a failure in Spam must not discard Inbox's progress, which would
       // otherwise send the next run back to a full re-fetch.
-      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, JSON.stringify(nextDeltaMap));
+      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, serializeSyncState(state));
     }
 
     return { inserted };
@@ -231,6 +258,7 @@ export class GoogleSyncService {
     campaignId: string,
     requestedBy: string,
     folderId: string,
+    requiredLabel: string | null,
   ): Promise<boolean> {
     const res = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${msgId}?format=full`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -241,10 +269,12 @@ export class GoogleSyncService {
         return false; // message deleted in the meantime
       }
       const errText = await res.text();
-      throw new Error(`Failed to fetch Gmail message ${msgId} details: ${errText}`);
+      const message = `Failed to fetch Gmail message ${msgId} details: ${errText}`;
+      throw isAccountRefusal(res.status, errText) ? new ProviderRefusedError(message) : new Error(message);
     }
 
     const data: any = await res.json();
+    if (requiredLabel && !(data.labelIds ?? []).includes(requiredLabel)) return false;
     const payload = data.payload;
     if (!payload) return false;
 

@@ -6,6 +6,12 @@ import type { MsOAuthService } from './ms-oauth.service';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import type { IngestableEmail } from '../emails/services/email-ingester.service';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
+import {
+  FolderRetryList,
+  parseSyncState,
+  recordFailedSave,
+  serializeSyncState,
+} from '../emails/services/sync-retry-list';
 import { logger } from '../../logger';
 
 const MAX_MESSAGES_PER_SYNC = 50;
@@ -118,6 +124,8 @@ export async function fetchGraphAttachmentContent(client: Client, messageId: str
   return Buffer.from(att.contentBytes, 'base64');
 }
 
+const isDeltaLink = (value: unknown): value is string => typeof value === 'string';
+
 export class MsSyncService {
   private readonly ingester: EmailIngesterService;
 
@@ -131,6 +139,7 @@ export class MsSyncService {
   public async syncTenant(tenantId: string, campaignId: string, requestedBy: string): Promise<{ inserted: number }> {
     const accessToken = await this.oauthSvc.getValidToken(tenantId, campaignId);
     const client = this.buildGraphClient(accessToken);
+    const actorId = await this.ingester.resolveActorId(tenantId, campaignId, requestedBy);
 
     const syncFolders = [
       { wellKnownName: 'inbox', pplcrmId: ALL_FOLDERS.INBOX },
@@ -143,27 +152,16 @@ export class MsSyncService {
     // A sentinel value { _needs_full_sync: true } signals that all folders must be fully resynced
     // (set on reconnect or after removeAllLocalEmails). saveDeltaLink overwrites it with real
     // positions after a successful sync, so no explicit clear is needed.
-    const dbDeltaLink = await this.oauthSvc.getDeltaLink(tenantId, campaignId);
-    let deltaMap: Record<string, string> = {};
-    if (dbDeltaLink) {
-      try {
-        const parsed = JSON.parse(dbDeltaLink);
-        if (!parsed._needs_full_sync) {
-          deltaMap = parsed;
-        }
-        // _needs_full_sync → leave deltaMap empty, triggering a full sync for every folder
-      } catch {
-        // If not valid JSON, it's a legacy plain URL string. Clear it.
-        deltaMap = {};
-      }
-    }
+    // The same value also holds, per folder, the messages that could not be saved yet — see
+    // FolderRetryList. (A legacy plain URL string is not valid JSON and reads as empty.)
+    const state = parseSyncState(await this.oauthSvc.getDeltaLink(tenantId, campaignId), isDeltaLink);
 
     let inserted = 0;
-    const nextDeltaMap: Record<string, string> = { ...deltaMap };
     const windowStart = new Date(Date.now() - INITIAL_SYNC_WINDOW_HOURS * 60 * 60 * 1000);
 
     for (const folder of syncFolders) {
-      const folderDeltaLink = deltaMap[folder.wellKnownName] || null;
+      const folderDeltaLink = state.positions[folder.wellKnownName] || null;
+      const retryList = new FolderRetryList(state.retries[folder.wellKnownName]);
 
       let pageUrl: string | null = folderDeltaLink ?? initialDeltaUrl(folder.wellKnownName, windowStart);
 
@@ -198,7 +196,7 @@ export class MsSyncService {
           const deltaLink = response['@odata.deltaLink'] ?? null;
 
           if (deltaLink) {
-            nextDeltaMap[folder.wellKnownName] = deltaLink;
+            state.positions[folder.wellKnownName] = deltaLink;
             hasMore = false;
           } else if (nextLink) {
             pageUrl = nextLink;
@@ -208,7 +206,7 @@ export class MsSyncService {
         } catch (err) {
           if (getStatusCode(err) === 410) {
             // Delta link expired for this folder, clear it
-            delete nextDeltaMap[folder.wellKnownName];
+            delete state.positions[folder.wellKnownName];
             isInitialSync = true;
             // Ids from the expired walk no longer describe the listing we are about to fetch.
             // (Messages already ingested from those pages are fine — ingestion dedupes on the
@@ -234,6 +232,7 @@ export class MsSyncService {
             const msId = msg.id;
             if (msId) {
               await this.ingester.detachMessage(tenantId, campaignId, msId);
+              retryList.resolve(String(msId));
             }
             continue;
           }
@@ -248,10 +247,11 @@ export class MsSyncService {
           }
 
           try {
-            const wasSaved = await this.saveMessage(client, msg, tenantId, campaignId, requestedBy, folder.pplcrmId);
+            const wasSaved = await this.saveMessage(client, msg, tenantId, campaignId, actorId, folder.pplcrmId);
             if (wasSaved) inserted++;
+            retryList.resolve(String(msg.id));
           } catch (err) {
-            logger.error({ err }, `Failed to ingest MS Graph message ${msg.id}`);
+            await this.countFailedSave(retryList, String(msg.id), err, tenantId, campaignId, folder.wellKnownName);
           }
         }
       }
@@ -288,8 +288,31 @@ export class MsSyncService {
         }
       }
 
+      // Messages earlier syncs could not save. The delta link is already past them, so they are
+      // fetched by id. The request goes through the folder, so a message that was moved or deleted
+      // since is a 404. The initial window does not apply: these were accepted when first listed.
+      for (const msgId of retryList.untriedIds()) {
+        try {
+          const msg = await this.fetchFromFolder(client, folder.wellKnownName, msgId);
+          if (msg && (await this.saveMessage(client, msg, tenantId, campaignId, actorId, folder.pplcrmId))) inserted++;
+          retryList.resolve(msgId);
+        } catch (err) {
+          const status = getStatusCode(err);
+          if (status === 401 || status === 429) {
+            // Refused because of the account, not the message: the rest stay listed, no try used.
+            logger.warn(
+              { tenantId, campaignId, folder: folder.wellKnownName, status },
+              'MS Graph refused further requests; the remaining retries are left for the next sync',
+            );
+            break;
+          }
+          await this.countFailedSave(retryList, msgId, err, tenantId, campaignId, folder.wellKnownName);
+        }
+      }
+      state.retries[folder.wellKnownName] = retryList.toJSON();
+
       // Checkpoint per folder, so a later folder failing does not discard earlier progress.
-      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, JSON.stringify(nextDeltaMap));
+      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, serializeSyncState(state));
     }
 
     return { inserted };
@@ -297,6 +320,35 @@ export class MsSyncService {
 
   public async removeAllLocalEmails(tenantId: string, campaignId: string): Promise<void> {
     await this.ingester.removeAllLocalEmails(tenantId, campaignId);
+  }
+
+  /** One message by id, or null when it is no longer in this folder. */
+  private async fetchFromFolder(client: Client, wellKnownName: string, msgId: string): Promise<any> {
+    try {
+      return await graphCallWithRetry(() =>
+        client
+          .api(`/me/mailFolders/${wellKnownName}/messages/${encodeURIComponent(msgId)}?${MESSAGE_SELECT}`)
+          .options(graphTimeout())
+          .get(),
+      );
+    } catch (err) {
+      if (getStatusCode(err) === 404) return null;
+      throw err;
+    }
+  }
+
+  private async countFailedSave(
+    retryList: FolderRetryList,
+    msgId: string,
+    err: unknown,
+    tenantId: string,
+    campaignId: string,
+    folder: string,
+  ): Promise<void> {
+    // If the database is what failed, this read fails too and ends the run. Nothing is recorded
+    // then, so no message loses a try and the same range is read again.
+    await this.oauthSvc.getDeltaLink(tenantId, campaignId);
+    recordFailedSave(retryList, msgId, err, { provider: 'ms', tenantId, campaignId, folder });
   }
 
   private async saveMessage(

@@ -386,4 +386,31 @@ describe('EmailIngesterService payload policy (integration)', () => {
       await expect(repo.getBodyHtml(tenantId, '999999999')).resolves.toBeNull();
     });
   });
+
+  it('saves one copy when two syncs ingest the same message at once, and deletes the spare blob', async () => {
+    // Hold both at the upload, which is after each has looked the message up and not found it.
+    const waiting: Array<() => void> = [];
+    uploadSpy.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        if (waiting.length === 2) for (const release of waiting) release();
+      });
+    });
+    const email = makeEmail('RACED', { bodyHtml: `<p>${'long body '.repeat(1000)}</p>` });
+
+    const results = await Promise.all([
+      ingester.ingestEmail(email, tenantId, campaignId, userId, INBOX),
+      ingester.ingestEmail(email, tenantId, campaignId, userId, INBOX),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const bodies = await db
+      .selectFrom('email_bodies')
+      .select('storage_key')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    expect(bodies).toHaveLength(1);
+    expect(StorageService.prototype.delete).toHaveBeenCalledOnce();
+    expect(StorageService.prototype.delete).not.toHaveBeenCalledWith(bodies[0].storage_key);
+  });
 });

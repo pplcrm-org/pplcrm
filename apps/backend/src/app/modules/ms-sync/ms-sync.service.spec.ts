@@ -22,6 +22,8 @@ vi.mock('@microsoft/microsoft-graph-client', () => ({
 }));
 
 const { MsSyncService } = await import('./ms-sync.service');
+const { EmailIngesterService } = await import('../emails/services/email-ingester.service');
+const { MAX_SAVE_TRIES } = await import('../emails/services/sync-retry-list');
 
 // The Graph adapter carries the same two invariants as the Gmail one, and the same consequence for
 // getting them wrong: an initial sync must be bounded to 48 hours, and the deletion sweep must only
@@ -463,5 +465,133 @@ describe('MsSyncService initial window (integration)', () => {
 
     expect(savedDeltaLinks.length).toBe(4);
     expect(Object.keys(JSON.parse(savedDeltaLinks[0]))).toEqual(['inbox']);
+  });
+
+  // The delta link moves past a message that failed to save, so the message itself has to be
+  // remembered: it used to be logged once and never fetched again.
+  describe('a message that could not be saved', () => {
+    const withRetries = (inbox: Record<string, number>) =>
+      JSON.stringify({ ...JSON.parse(storedDeltaMap()), _retry: { inbox } });
+    const byIdUrls = () => requestedUrls().filter((u) => u.includes('/messages/') && !u.includes('/messages/delta'));
+
+    function graphError(statusCode: number) {
+      return Object.assign(new Error('Graph refused'), { statusCode });
+    }
+
+    /** Empty deltas (or `delta` for the Inbox); `byId` answers a request for a single message. */
+    function respond(byId: (url: string) => unknown, delta: unknown[] = []) {
+      graphGet.mockImplementation(async (url: string) => {
+        if (!url.includes('/messages/delta')) return byId(url);
+        return {
+          value: url.includes('/mailFolders/inbox/') ? delta : [],
+          '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next`,
+        };
+      });
+    }
+
+    async function run(stored: string | null, requestedBy = userId) {
+      const result = await new MsSyncService(db, makeOAuthStub(stored) as any).syncTenant(
+        tenantId,
+        campaignId,
+        requestedBy,
+      );
+      return { ...result, stored: savedDeltaLinks[savedDeltaLinks.length - 1] as string };
+    }
+
+    /** Make saving fail for one message id; everything else is really saved. */
+    function failSaving(id: string) {
+      const original = EmailIngesterService.prototype.ingestEmail;
+      return vi.spyOn(EmailIngesterService.prototype, 'ingestEmail').mockImplementation(async function (
+        this: InstanceType<typeof EmailIngesterService>,
+        ...args: Parameters<typeof original>
+      ) {
+        if (args[0].id === id) throw new Error('cannot save');
+        return await original.apply(this, args);
+      });
+    }
+
+    it('is fetched by id and saved by the next sync, while the delta link moves on', async () => {
+      const flaky = graphMessage('FLAKY', '<flaky@example.com>');
+      respond(() => flaky, [flaky, graphMessage('FINE', '<fine@example.com>')]);
+      const failing = failSaving('FLAKY');
+      const first = await run(storedDeltaMap());
+      expect(first.inserted).toBe(1);
+      expect(JSON.parse(first.stored).inbox).toContain('$deltatoken=next');
+      expect(JSON.parse(first.stored)._retry).toEqual({ inbox: { FLAKY: 1 } });
+      expect(byIdUrls()).toEqual([]); // already tried in this run
+
+      failing.mockRestore();
+      respond(() => flaky);
+      const second = await run(first.stored);
+      expect(second.inserted).toBe(1);
+      expect(byIdUrls()[0]).toContain('/me/mailFolders/inbox/messages/FLAKY?');
+      expect(await survives('FLAKY')).toBe(true);
+      expect(JSON.parse(second.stored)._retry).toBeUndefined();
+    });
+
+    it('is given up on after the last allowed try', async () => {
+      respond(() => graphMessage('BROKEN', '<broken@example.com>'));
+      failSaving('BROKEN');
+      const result = await run(withRetries({ BROKEN: MAX_SAVE_TRIES - 1 }));
+      expect(byIdUrls()).toHaveLength(1);
+      expect(JSON.parse(result.stored)._retry).toBeUndefined();
+    });
+
+    it('is dropped when it was moved or deleted upstream', async () => {
+      respond(() => {
+        throw graphError(404);
+      }, [{ id: 'REMOVED', '@removed': { reason: 'deleted' } }]);
+      const result = await run(withRetries({ REMOVED: 1, GONE: 1 }));
+      expect(byIdUrls()).toHaveLength(1);
+      expect(byIdUrls()[0]).toContain('/messages/GONE?');
+      expect(JSON.parse(result.stored)._retry).toBeUndefined();
+    });
+
+    it('survives an expired delta link, even when it is older than the new window', async () => {
+      const old = {
+        ...graphMessage('OLD', '<old@example.com>'),
+        receivedDateTime: new Date(Date.now() - 72 * HOUR_MS).toISOString(),
+      };
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('deltatoken=stored')) throw graphError(410);
+        if (!url.includes('/messages/delta')) return old;
+        return { value: [], '@odata.deltaLink': 'https://graph/delta-next' };
+      });
+      await run(withRetries({ OLD: 1 }));
+      expect(await survives('OLD')).toBe(true);
+      expect(await isDetached('OLD')).toBe(false);
+    });
+
+    it('uses no try when Graph refuses the account', async () => {
+      respond(() => {
+        throw graphError(401);
+      });
+      const result = await run(withRetries({ A: 2, B: 3 }));
+      expect(byIdUrls()).toHaveLength(1);
+      expect(JSON.parse(result.stored)._retry).toEqual({ inbox: { A: 2, B: 3 } });
+    });
+
+    it('records nothing when the database is unavailable, so the same range is read again', async () => {
+      respond(() => null, [graphMessage('A', '<a@example.com>'), graphMessage('B', '<b@example.com>')]);
+      const ingest = vi
+        .spyOn(EmailIngesterService.prototype, 'ingestEmail')
+        .mockRejectedValue(new Error('connection refused'));
+      const getDeltaLink = vi
+        .fn()
+        .mockResolvedValueOnce(storedDeltaMap())
+        .mockRejectedValue(new Error('connection refused'));
+
+      await expect(
+        new MsSyncService(db, { ...makeOAuthStub(null), getDeltaLink } as any).syncTenant(tenantId, campaignId, userId),
+      ).rejects.toThrow('connection refused');
+      expect(savedDeltaLinks).toEqual([]);
+      expect(ingest).toHaveBeenCalledOnce();
+    });
+
+    it('can save mail for a scheduled sync, which no user requested', async () => {
+      respond(() => null, [graphMessage('SCHEDULED', '<scheduled@example.com>')]);
+      expect((await run(storedDeltaMap(), 'system')).inserted).toBe(1);
+      expect(await survives('SCHEDULED')).toBe(true);
+    });
   });
 });

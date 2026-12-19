@@ -74,6 +74,22 @@ export class EmailIngesterService {
     private readonly prefix: string, // 'ms' or 'google'
   ) {}
 
+  /**
+   * The user id to record as the creator of synced rows. Scheduled syncs are requested by the
+   * literal `system`, which the bigint `createdby_id` columns reject, so those rows are recorded
+   * under the campaign's admin.
+   */
+  public async resolveActorId(tenantId: string, campaignId: string, requestedBy: string): Promise<string> {
+    if (/^\d+$/.test(requestedBy)) return requestedBy;
+    const campaign = await this.db
+      .selectFrom('campaigns')
+      .select('admin_id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', campaignId)
+      .executeTakeFirstOrThrow();
+    return String(campaign.admin_id);
+  }
+
   public async removeAllLocalEmails(tenantId: string, campaignId: string): Promise<void> {
     // Chunked like purgeAllTenantEmails below: one id array of the whole mailbox both held every
     // id in memory at once and put them all into a single `in (...)` list, which Postgres rejects
@@ -291,6 +307,13 @@ export class EmailIngesterService {
       } catch (err) {
         logger.error({ err }, `Failed to delete email body blob ${key}`);
       }
+    }
+  }
+
+  /** Best-effort delete of blobs uploaded for a message that was not inserted. */
+  private discardBlobs(storageKeys: string[]): void {
+    for (const key of storageKeys) {
+      this.storageService.delete(key).catch(() => undefined);
     }
   }
 
@@ -565,8 +588,26 @@ export class EmailIngesterService {
       }
     }
 
+    // Blobs written above that no row refers to unless the transaction commits.
+    const uploadedKeys = materialized.filter((a) => a.existing_file_id === null).map((a) => a.storage_key);
+    if (bodyStorageKey) uploadedKeys.push(bodyStorageKey);
+
     try {
-      return await this.db.transaction().execute(async (trx) => {
+      const inserted = await this.db.transaction().execute(async (trx) => {
+        // Two syncs of one mailbox can overlap and both have found the message missing above. Take
+        // turns per message and look again, so the second one does not insert a copy.
+        await sql`SELECT pg_advisory_xact_lock(hashtext(${`email-ingest:${tenantId}:${campaignId}:${dedupeKey}`}))`.execute(
+          trx,
+        );
+        const savedMeanwhile = await trx
+          .selectFrom('emails')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('campaign_id', '=', campaignId)
+          .where('preview', '=', dedupeKey)
+          .executeTakeFirst();
+        if (savedMeanwhile) return false;
+
         // 1. Insert into emails, under the pre-allocated id.
         const emailRow = await trx
           .insertInto('emails')
@@ -709,12 +750,12 @@ export class EmailIngesterService {
 
         return true;
       });
+      if (!inserted) this.discardBlobs(uploadedKeys);
+      return inserted;
     } catch (err) {
-      // The transaction rolled back, so no row points at the pre-uploaded body blob — delete it
-      // (best effort) rather than strand it in storage.
-      if (bodyStorageKey) {
-        this.storageService.delete(bodyStorageKey).catch(() => undefined);
-      }
+      // The transaction rolled back, and a later sync may try this message again: without this,
+      // every try would strand another copy of its blobs in storage.
+      this.discardBlobs(uploadedKeys);
       throw err;
     }
   }
