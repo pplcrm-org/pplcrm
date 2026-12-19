@@ -5,13 +5,13 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     id: 'grid-basics',
     category: 'grids',
     title: 'Working in grids',
-    summary: 'Every list in pplCRM is the same powerful grid. Learn it once and you know it everywhere.',
+    summary: 'Edit cells, select rows and move around a grid with your keyboard.',
     keywords: ['grid', 'table', 'columns', 'rows', 'inline edit', 'undo', 'redo', 'refresh', 'resize', 'archive'],
     related: ['filters', 'bulk-actions', 'import', 'export'],
     blocks: [
       {
         kind: 'p',
-        text: 'People, companies, tasks, donations. Every collection in pplCRM lives in the same grid, with the same toolbar in the same order. The habits below transfer to all of them.',
+        text: 'The People, Companies, Tasks and Donations grids use the same toolbar. You can edit cells and select rows the same way in each grid.',
       },
       { kind: 'h2', id: 'toolbar', text: 'The toolbar, left to right' },
       {
@@ -68,14 +68,13 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     id: 'filters',
     category: 'grids',
     title: 'Filters and the query builder',
-    summary:
-      'From one-click tag filters to full and/or queries, and how active filters always stay visible as removable chips.',
+    summary: 'Filter by tag or combine several conditions using AND and OR.',
     keywords: ['filter', 'query builder', 'advanced filter', 'chips', 'conditions', 'segment', 'and or', 'narrow'],
     related: ['grid-basics', 'lists', 'tags-issues', 'search'],
     blocks: [
       {
         kind: 'p',
-        text: 'Filters narrow a grid to the rows you care about, and pplCRM never hides what it is doing: a small funnel marks the filter row above the grid, every active filter appears as a chip there with a count of how many rows match, and dashed entry pills sit inline. Remove one chip, or **Clear all** at once.',
+        text: 'Look for the funnel above the grid to see which filters are active and how many rows match. Use the dashed controls to add a filter. Remove individual filters or select **Clear all** to remove them together.',
       },
       { kind: 'h2', id: 'quick-filters', text: 'Quick filters: the dashed pills' },
       {
@@ -127,8 +126,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
     id: 'bulk-actions',
     category: 'grids',
     title: 'Selection, bulk actions, and merging',
-    summary:
-      'Select rows to reveal the bulk action bar: tag, export, delete, clone, or merge many records in one motion.',
+    summary: 'Update several records at once or select two records to merge.',
     keywords: ['bulk', 'selection', 'select all', 'mass update', 'batch', 'clone', 'merge', 'delete many', 'bulk tag'],
     related: ['grid-basics', 'duplicates', 'export', 'tags-issues'],
     blocks: [

@@ -5,8 +5,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'newsletters',
     category: 'outreach',
     title: 'Create and send a newsletter',
-    summary:
-      'Template to audience to send: the full path, plus scheduling, resending to non-openers, the compliance footer, and how sending progress is shown.',
+    summary: 'Choose recipients, schedule a newsletter and follow up with people who haven’t opened it.',
     keywords: [
       'newsletter',
       'campaign',
@@ -140,8 +139,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'sending-protections',
     category: 'outreach',
     title: 'Sending protections and verification',
-    summary:
-      'The one-time verifications required before your first newsletter, the Free-plan warm-up limit, and why sending can pause automatically.',
+    summary: 'Check what you need to verify before sending and why a newsletter might be paused.',
     keywords: [
       'verify domain',
       'verify phone',
@@ -223,8 +221,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'deliverability',
     category: 'outreach',
     title: 'Get your newsletters delivered',
-    summary:
-      'What actually decides inbox versus spam — sender reputation, list quality, engagement — and the content habits the deliverability check scores.',
+    summary: 'Check your newsletter before sending and learn how your mailing list affects delivery.',
     keywords: [
       'spam',
       'junk',
@@ -296,8 +293,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'inbox',
     category: 'outreach',
     title: 'The shared inbox',
-    summary:
-      'Read and answer your organization’s email inside pplCRM, with every conversation attached to the right person.',
+    summary: 'Read and reply to messages from your shared inbox and find conversations on a contact’s profile.',
     keywords: [
       'inbox',
       'email',
@@ -317,7 +313,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The [Inbox](/inbox) is a full email client inside the CRM. The difference from a personal mailbox: conversations connect to contact records, so an exchange with a supporter shows up on their profile’s **Emails** tab, context nobody has to forward around. When you open a conversation, a **person context rail** on the right shows who you’re talking to: their tags, issues of interest, and a link straight to their record.',
+        text: 'Open a conversation in the [Inbox](/inbox) to see the contact’s tags, issues and profile link on the right. You can also read the conversation on the **Emails** tab of their profile.',
       },
       {
         kind: 'callout',
@@ -391,14 +387,13 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'automations',
     category: 'outreach',
     title: 'Automations',
-    summary:
-      'Build multi-step workflows that run on their own, triggered manually or by things that happen, like an event signup.',
+    summary: 'Run a series of actions manually or start them automatically when someone signs up for an event.',
     keywords: ['automation', 'workflow', 'trigger', 'steps', 'follow up', 'drip', 'automatic'],
     related: ['newsletters', 'events-shifts', 'tasks'],
     blocks: [
       {
         kind: 'p',
-        text: 'Automations (under [Automations](/automations) in the sidebar) do the repetitive follow-through for you: the welcome sequence for new subscribers, the thank-you after a gift, the reminder before a shift. The list shows each automation as a one-line recipe (the trigger and its steps) with how many times it ran in the last 30 days and how the last run went. For one update that goes to everyone at a time you pick, use a [newsletter](/help/newsletters) instead; automations are for per-person journeys.',
+        text: 'Use [Automations](/automations) to send each volunteer a reminder before their shift or thank a donor after a gift. The list shows what starts each automation, the steps it runs, how often it ran in the last 30 days and the result of the last run. To send one update to a group at a scheduled time, use a [newsletter](/help/newsletters).',
       },
       { kind: 'h2', id: 'recipes', text: 'Start from a recipe' },
       {
