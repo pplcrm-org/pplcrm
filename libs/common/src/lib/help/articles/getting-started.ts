@@ -13,22 +13,22 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Open **People** and click a name to see the emails, donations, events and tasks linked to that person. For example, if a donor calls about a recent gift, you can check their donation history while you’re on the phone.',
       },
-      { kind: 'h2', id: 'sidebar-map', text: 'The sidebar, section by section' },
+      { kind: 'h2', id: 'sidebar-map', text: 'Find a page in the sidebar' },
       {
         kind: 'list',
         items: [
-          '**Dashboard**: your landing page, with key numbers and service-level health at a glance. See [The dashboard and SLA health](/help/dashboard).',
-          '**Work**: [Inbox](/inbox) for incoming email, [Tasks](/tasks) (the board lives at [/tasks/board](/tasks/board)), and [People](/people). People, Households, and Companies are three views of the same contacts; tabs under the People header switch between them.',
-          '**Outreach**: [Newsletters](/newsletters) for outbound campaigns, [Lists](/lists) for reusable audiences, [Donations](/donations), and public-facing [Forms](/forms) (fundraising forms, event pages, and volunteer shifts are all created from here too).',
-          '**Field**: [Canvassing](/canvassing) (which includes the delivery Requests tab) and [Teams](/teams).',
-          '**Data**: [Import / export](/imports) (Imports and Exports tabs, plus the CSV import wizard), the [Duplicates](/duplicates) finder, [Tags & issues](/tags) (Tags and Issues tabs), and [Automations](/automations).',
+          '**Dashboard** shows which messages and tasks need attention. See [The dashboard and SLA health](/help/dashboard).',
+          '**Work** includes the [Inbox](/inbox), [Tasks](/tasks), the [task board](/tasks/board) and [People](/people). Open People to switch between the People, Households and Companies tabs.',
+          '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Donations](/donations) and [Forms](/forms). Use Forms to create fundraising pages, event registrations and volunteer shifts.',
+          '**Field** includes [Canvassing](/canvassing) and [Teams](/teams). For deliveries, open the Requests tab in Canvassing.',
+          '**Data** includes [Import / export](/imports), [Duplicates](/duplicates), [Tags & issues](/tags) and [Automations](/automations). To upload a CSV, open Import / export.',
           '**Admin** (administrators only): [Users](/users), the [Activity log](/activity), the [Workspace](/workspace) settings, and this [Help center](/help).',
         ],
       },
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Not seeing a section?',
+        title: 'Administrator access',
         text: 'The Admin section only appears for administrators. If you need access to users or configuration, ask a workspace admin. See [Users and roles](/help/users-roles).',
       },
       { kind: 'h2', id: 'first-steps', text: 'From your first contact to your first newsletter' },
@@ -43,17 +43,17 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Open a profile',
             detail:
-              'Click the name in the first column to see everything about one person: activity, emails, newsletters, donations, events, and volunteer history.',
+              'Click a name in the first column to review the person’s activity, emails, newsletters, donations, events and volunteer history.',
           },
           {
             title: 'Organize with tags and lists',
             detail:
-              'Tags describe people; lists group them for action. See [Tags and issues](/help/tags-issues) and [Static and dynamic lists](/help/lists).',
+              'For example, tag people who asked for a lawn sign, then create a list of those contacts. See [Tags and issues](/help/tags-issues) and [Smart and static lists](/help/lists).',
           },
           {
             title: 'Send your first newsletter',
             detail:
-              'Pick a template, choose an audience, and send. [Create and send a newsletter](/help/newsletters) walks through it.',
+              'Choose a template and your recipients. See [Create and send a newsletter](/help/newsletters) for sending requirements and scheduling.',
           },
         ],
       },
@@ -65,7 +65,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Your workspace starts in demo mode',
-        text: 'New workspaces come pre-loaded with realistic sample contacts so every page has something to show. See [Demo mode and sample data](/help/demo-mode) for what is included and how to clear it.',
+        text: 'New workspaces include sample contacts. See [Demo mode and sample data](/help/demo-mode) to check which records you’ll remove when you go live.',
       },
     ],
   },
@@ -103,17 +103,17 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Your workspace is created',
             detail:
-              'Nothing is lost while you wait. The organization, your owner account, and the sample data are all set up and waiting for you.',
+              'Your organization, owner account and sample records are already set up.',
           },
           {
             title: 'Verify your email',
             detail:
-              'You get the usual verification link. Click it now so there is nothing left to do when your workspace opens.',
+              'Use the link in your verification email to confirm your address while you wait for approval.',
           },
           {
             title: 'We review the signup',
             detail:
-              'Trying to sign in before then shows a "waiting for approval" note instead of the password box. That is expected; your password is fine.',
+              'Until your workspace is approved, the sign-in page shows “waiting for approval” in place of the password field. You don’t need to reset your password.',
           },
           {
             title: 'We email you when you are in',
@@ -264,7 +264,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         title: 'No pager on a record?',
         text: 'The position label and J/K keys only appear when you arrived from a grid. If you opened the record from a direct link, there is no filtered set to step through.',
       },
-      { kind: 'h2', id: 'pins', text: 'Pin the pages you live in' },
+      { kind: 'h2', id: 'pins', text: 'Pin frequently used pages' },
       {
         kind: 'p',
         text: 'The bookmark icon in the top bar pins the main page you are on (a grid like People, or the dashboard) to a Pins section at the top of the sidebar. Click it again to unpin. On a record page the pin button explains that only main pages can be pinned; open the section itself to pin it.',
@@ -324,7 +324,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Need something more precise than text matching (say, everyone in a city with a certain tag)? Use the grid filters and the query builder instead: [Filters and the query builder](/help/filters).',
+        text: 'To combine criteria, such as a city and a tag, see [Filters and the query builder](/help/filters).',
       },
     ],
   },
@@ -338,22 +338,22 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The [Dashboard](/dashboard) is your daily starting point. A one-line **briefing** at the top names what needs you right now (unassigned conversations, tasks past SLA, new contacts this month, and any newsletter draft), and every number in it is a link straight to that work.',
+        text: 'At the top of the [Dashboard](/dashboard), the **briefing** lists unassigned conversations, overdue tasks, new contacts this month and draft newsletters. Click a count to open the corresponding records.',
       },
       {
         kind: 'list',
         items: [
-          '**Next-action cards**: the three cards below the briefing surface your most urgent queues (task-SLA breaches, conversations waiting for an owner, and a draft newsletter ready to send). A card turns quiet when there is nothing to do there.',
+          '**Next-action cards** show tasks past their service deadline, conversations waiting for an owner and a draft newsletter. The cards dim when there’s nothing to review.',
           '**Field operations** (workspaces with canvassing or deliveries): doors knocked and conversations over the last 7 days, turfs being knocked right now, overall door coverage (doors reached at least once vs every door on your live turfs, with a percentage), sign requests ready to go out, signs delivered in the last 7 days, and volunteers waiting for approval — each one a link to that work. See [Canvassing](/help/canvassing) and [Deliveries](/help/deliveries).',
           '**Stat tiles**: a row of headline numbers. Open and unassigned counts are always live. Workspaces with donations turned on also get a **Donated this month** tile — the same numbers as the Donations page tiles, so the two screens can never disagree. The averages (first response, time to close) cover a time window you pick — the last 7, 30, 60, or 90 days, 30 by default — and are recalculated nightly; the “as of” line shows when, and its **Refresh** link recalculates them on demand. A brand-new workspace shows “being calculated” for a moment instead of zeros.',
-          '**New contacts** and **Coming up**: a 30-day growth chart beside your upcoming events. Empty states link you to the next step when there is nothing scheduled yet.',
-          '**Representative performance**: a quiet table of each teammate’s numbers. Open counts and SLA breaches are live; closed counts, averages, and resolution rate follow the time window you picked above.',
+          '**New contacts** shows how many contacts you’ve added over the past 30 days. **Coming up** lists upcoming events.',
+          '**Representative performance** shows each teammate’s current open items and missed deadlines. The date range applies to closed items, averages and resolution rates.',
         ],
       },
       { kind: 'h2', id: 'sla', text: 'How SLA status works' },
       {
         kind: 'p',
-        text: 'A service-level agreement (SLA) is a promise about response time: for example, “reply to every inbox email within 24 working hours” or “close tasks within 24 working hours”. The dashboard tracks open items against those targets and rolls them up into a status.',
+        text: 'A service-level agreement (SLA) sets a deadline for replying to a message or closing a task. For example, your office might aim to reply to emails within 24 working hours. The dashboard compares open items with those targets.',
       },
       {
         kind: 'list',
@@ -371,7 +371,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Chase the cause, not the number',
-        text: 'A warning status is a queue, not a verdict: open the [Inbox](/inbox) or [Tasks](/tasks) and work the oldest items first. Those are the ones breaching.',
+        text: 'If you see a warning, open the [Inbox](/inbox) or [Tasks](/tasks) and check the oldest unresolved items first.',
       },
     ],
   },
@@ -400,7 +400,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Press ? anywhere',
-        text: 'The `?` key opens a shortcuts overlay with this list, wherever you are (press `Esc` to close it). This article is the long-form version with context.',
+        text: 'Press `?` to open the list of shortcuts and `Esc` to close it.',
       },
       { kind: 'h2', id: 'global', text: 'Anywhere' },
       {
@@ -420,7 +420,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'go-to', text: 'Go to a section: g, then a letter' },
       {
         kind: 'p',
-        text: 'Press `g`, then within a moment the letter for where you want to be. Shortcuts never fire while you are typing in a field, and the letters appear as hints beside the sidebar items.',
+        text: 'Press `g`, then press the letter shown beside the page in the sidebar. Shortcuts are disabled while you’re typing in a field.',
       },
       {
         kind: 'keys',
@@ -450,7 +450,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Sections your organization has switched off, and the admin-only ones, simply do nothing for you — nothing else changes.',
+        text: 'Shortcuts work only for sections that are enabled and available to your account.',
       },
       { kind: 'h2', id: 'inbox-keys', text: 'In the inbox' },
       {
@@ -509,7 +509,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'If something in pplCRM misbehaves, you can report it without leaving the app. Reports go straight to the pplCRM team.',
+        text: 'You can send a bug report to the pplCRM team from inside the app.',
       },
       { kind: 'h2', id: 'open', text: 'Where to find it' },
       {

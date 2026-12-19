@@ -101,8 +101,8 @@ export function doorsWith(first: string, second: string): readonly Door[] {
 export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   office: {
     hero: {
-      h1: 'Keep track of every constituent case',
-      sub: 'Use pplCRM to assign requests, check correspondence and see which residents are waiting for a reply from your office.',
+      h1: 'Track constituent requests and replies',
+      sub: 'Assign each case to a staff member. When a resident calls back, see the last reply and who’s due to follow up.',
       url: 'app.pplcrm.com/inbox',
       img: 'assets/site-shots/01-shot.webp',
       alt: 'Sample inbox showing an assigned email, an overdue first response and the sender’s contact details.',
@@ -172,8 +172,8 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   },
   campaign: {
     hero: {
-      h1: 'Run your campaign from one place',
-      sub: 'Plan canvassing routes from your voter list, assign volunteers and track results by electoral district. Manage donations and yard sign requests in the same campaign workspace.',
+      h1: 'Plan your canvass and track voter visits',
+      sub: 'Use your voter list to map routes and assign volunteers. Check which doors they’ve visited, review yard sign requests and track campaign donations.',
       url: 'app.pplcrm.com/canvassing',
       img: 'assets/site-shots/02-shot.webp',
       alt: 'Sample canvassing dashboard with an Ottawa map, turf assignments and counts of doors knocked and conversations.',
@@ -243,8 +243,8 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   },
   nonprofit: {
     hero: {
-      h1: 'Spend less time managing spreadsheets',
-      sub: 'See donations and volunteer hours on each supporter’s record. Use pplCRM to run your next fundraiser, from the first invitation to year-end receipts.',
+      h1: 'Keep track of donors and volunteers',
+      sub: 'See how much a supporter gave and which shifts they worked. Send fundraising emails, collect monthly gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/people/eleanor-vance',
       img: 'assets/site-shots/03-shot.webp',
       alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt status.',
@@ -310,8 +310,8 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   },
   church: {
     hero: {
-      h1: 'More time for your congregation',
-      sub: 'Keep your member directory up to date, follow up with visitors and coordinate ministry teams. Track giving and prepare year-end receipts in pplCRM.',
+      h1: 'A directory for your congregation',
+      sub: 'Find a family’s contact details, arrange a call with a new visitor or check who’s helping at the next service. You can also record gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/households',
       img: 'assets/site-shots/04-shot.webp',
       alt: 'Sample directory showing household members, shared addresses and the date of last contact.',

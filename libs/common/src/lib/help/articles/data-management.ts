@@ -31,7 +31,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           'Use a CSV with a header row. Column names like “First name”, “Email”, “Phone”, “Company”, or “Tags” are preselected automatically on the mapping step.',
           'For people: a **Company** column links each person to a company, creating the company if no existing one matches its name. Addresses do the same for households. A **Tags** column applies its comma-separated tags to just that person.',
-          'A file can be up to **50 MB**, and each import has a per-file row limit that depends on your workspace’s plan — the wizard’s upload step shows your own limit before you start mapping. A bigger list still imports fine: split it into files under the limit and run them one at a time. An over-limit file is refused before anything is written: small files at the upload step, large ones as a failed import in history that names the actual row count and your limit.',
+          'Each file must be **50 MB** or smaller. Check the upload screen for your plan’s row limit. Split larger files into batches. If you exceed the row limit, no records are saved. Small files are rejected during upload. For large files, check import history for the failed import, row count and limit.',
           'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, and new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes.',
           'A households file that already names each row’s district, ward or precinct can bring those in too, with no lookup and no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
           'Both UTF-8 and Excel-exported CSVs work as-is.',
@@ -54,12 +54,12 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Review',
             detail:
-              'For people, duplicates are matched by email, the same identity rule used everywhere in pplCRM. One choice covers every row that matches an existing person: **merge** (fills blank fields, never overwrites), **skip**, or **import as new anyway**. Most files list the matches right here; a large file is too big to scan in the browser, so the wizard says so and simply applies your choice while the import runs, reporting the results in the completion summary. Rows with a broken email address import without the email — a row with nothing else in it is skipped and counted. Add a comma-separated tag list and/or a list here too (tags also apply to household imports). Other types show a plain recap: how many rows will import and how many will be skipped, and why.',
+              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. For other record types, review the totals and reasons for skipped rows.',
           },
           {
             title: 'Import',
             detail:
-              'Confirm the recap and click **Import N people** (or companies, households, tasks). The wizard uploads your file and the server does the rest — parsing, matching, and writing — in the background, so you can navigate away while it works. It lands in import history and the Activity log either way. If you stay, the done screen offers **View imported records**, **Import another file**, or **Back to import history**.',
+              'Check the totals and select **Import N people** (or companies, households or tasks). You can leave the page during import. Check import history or the Activity log for the result. If you stay, choose **View imported records**, **Import another file** or **Back to import history** when it finishes.',
           },
         ],
       },
@@ -76,7 +76,19 @@ export const DATA_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'email-checkup', text: 'Email check-up' },
       {
         kind: 'p',
-        text: 'Every people import runs a quiet check on each email address — no extra step, no third-party service. It looks up whether the address’s **domain can actually receive mail** (its DNS records) and whether it belongs to a known **disposable-email** provider. Addresses that fail either check are **suppressed**: they stay on the contact, but they’re left out of newsletters and automated emails. The completion email reports the numbers — checked, valid, suppressed, and any **likely typos** (for example `name@gmial.com`, which we flag but never change for you) and **role addresses** (`info@`, `admin@` — kept, never suppressed, since shared inboxes are legitimate contacts). Addresses we couldn’t verify (a slow or flaky DNS lookup) are always kept.',
+        text: 'When you import people, pplCRM checks whether each email domain can receive mail and whether it belongs to a known disposable email service. These checks run without a third-party validation service.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Suppressed addresses** stay on the contact but won’t receive newsletters or automated emails. This happens if the domain fails either check.',
+          '**Unverified addresses** stay on the record if a DNS lookup times out. Shared addresses such as `info@` and `admin@` aren’t suppressed just because they’re shared.',
+          '**Likely typos** such as `name@gmial.com` are flagged for review. The import won’t change them.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'The completion email lists totals for checked, valid and suppressed addresses, likely typos and shared role addresses.',
       },
       {
         kind: 'callout',
@@ -120,7 +132,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Filter first, export second',
+        title: 'Choose which records to export',
         text: 'Need “donors in Springfield since January”? Build the filter in the grid, confirm the match count, then export. The CSV is your report, no spreadsheet surgery required. See [Filters and the query builder](/help/filters).',
       },
       {
@@ -208,7 +220,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A purchased voter file — or an export from your party, or from a previous campaign — usually arrives with the electoral areas already filled in on every row: the congressional district, both legislative districts, the precinct. pplCRM reads those columns directly during a households import. Nothing is looked up, no outlines are needed, and it costs nothing. If you have a file like that, this is by far the fastest way to get electoral geography into the workspace, and it is worth doing before you go hunting for map files.',
+        text: 'If your voter file already lists districts or precincts, map those columns when importing households. You can use the names to filter records without a boundary file or paid address lookups.',
       },
       { kind: 'h2', id: 'columns', text: 'Column names that are recognised' },
       {
@@ -240,7 +252,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'What you do not get: an outline. There is no shape to display, and — more importantly — nothing to place a **new** address into. A household typed in by hand next week, or arriving from a web form, has no value for that set until you import one for it or add the real map by upload or by drawing. If addresses keep arriving after the initial load, plan on getting the actual map eventually.',
+        text: 'Imported names don’t include boundary lines. If you add a household by hand or through a form, its district stays blank until you import a value for it. To assign new households by location, upload or draw a boundary map.',
       },
       {
         kind: 'callout',
@@ -250,7 +262,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The rest of the wizard behaves exactly as [Import from CSV](/help/import) describes — Upload, Map columns, Review, Import, and nothing written until the last step. District columns ride along with an ordinary households import; there is no separate import type for them.',
+        text: 'Choose **Households** in the [CSV import wizard](/help/import). Upload the file, map the district columns with the other fields and review the results. No records are saved until you select **Import**.',
       },
       {
         kind: 'callout',
@@ -288,7 +300,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: '**Geocoding** converts a street address into coordinates. The provider charges per address, so pplCRM tracks each lookup. **Boundary matching** uses coordinates already in your workspace to identify the areas that contain the address. It’s free and doesn’t count toward your usage.',
       },
-      { kind: 'h2', id: 'free', text: 'What never costs anything' },
+      { kind: 'h2', id: 'free', text: 'Boundary changes and imports that are free' },
       {
         kind: 'list',
         items: [
@@ -301,9 +313,9 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'So you can redraw a ward map as many times as it takes to get it right. It costs exactly the same as not redrawing it.',
+        text: 'For example, redrawing a ward boundary uses the coordinates already on file. It won’t count towards your daily lookup limit.',
       },
-      { kind: 'h2', id: 'costs', text: 'What does cost, and how it is metered' },
+      { kind: 'h2', id: 'costs', text: 'How geocoding usage is counted' },
       {
         kind: 'p',
         text: 'One thing costs money: finding the coordinates for an address this workspace has not looked up before.',
@@ -312,7 +324,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**You add or edit one household in the app** — looked up right away, normally within a minute. One address, one lookup.',
-          '**You import a file** — never during the import, whatever its size. The import finishes without a single lookup: rows are saved and marked as waiting, and the first batch of lookups starts straight away. Anything beyond the day’s budget carries over to the following days. This is deliberate. A file of fifty thousand addresses would be a large bill arriving in one go, and metering it out is what keeps the feature affordable.',
+          '**When you import a file**, the addresses are saved first and marked as waiting. The first batch of lookups starts as soon as the import finishes. Addresses over the daily limit stay in the queue for the following days.',
           '**An address this workspace has looked up before** — free. The answer is remembered, including the answer “there is no such address”, so re-importing the same file, or importing one that overlaps something you loaded last month, costs nothing. It stays remembered even if you delete the household and add it back.',
         ],
       },
@@ -320,7 +332,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'There is also a cap on how many **new** addresses one workspace can look up per day. It applies per workspace per day, not per import, so splitting a large file into several small ones does not get around it — and is not meant to. Going over it never fails anything: the remaining rows simply stay marked as waiting — their status chip reads **Locating…** — and carry on the next day. Nothing is dropped and no import is rejected.',
       },
-      { kind: 'h2', id: 'chips', text: 'What the status chip on a household means' },
+      { kind: 'h2', id: 'chips', text: 'Household location status' },
       {
         kind: 'list',
         items: [
@@ -339,7 +351,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Already have the area names? You do not have to wait',
+        title: 'Import area names from a file',
         text: 'Boundary areas normally arrive from matching, which needs coordinates first. But if your file already names each row’s ward or precinct, those names are written at import with no lookup involved — so filtering, counting, lists and exports by area work straight away, even while the map pins are still catching up. Turf cutting is the exception: it builds walk lists from located doors, so it still waits for coordinates.',
       },
     ],

@@ -13,8 +13,8 @@ import { AUDIENCE_NAV, SIGNUP_URL, audiencePath, signupUrlFor } from '../ui/site
 import { environment } from '../../environments/environment';
 
 const GENERAL_HERO: Hero = {
-  h1: 'One CRM for the people you serve',
-  sub: 'Manage contacts, email and casework in pplCRM. You can also collect donations, register guests for events and schedule volunteers.',
+  h1: 'A CRM for community organizations',
+  sub: 'When someone calls, see their emails, notes and open tasks on their contact record. You can also track donations, register guests and schedule volunteers.',
   url: 'app.pplcrm.com/households',
   img: 'assets/site-shots/04-shot.webp',
   alt: 'Households in a sample workspace, showing members at each address, recent contact dates and notes.',

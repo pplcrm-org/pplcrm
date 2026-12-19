@@ -10,13 +10,13 @@ export const CORE_FEATURES = [
     icon: 'inbox',
     title: 'Shared inbox and casework',
     href: '/features/casework',
-    body: 'Connect Gmail or Outlook, assign a conversation to a colleague and set a task for the next follow-up.',
+    body: 'Connect Gmail or Outlook, assign a conversation to a colleague and create a task to follow up.',
   },
   {
     icon: 'paper-airplane',
     title: 'Email and newsletters',
     href: '/features/email',
-    body: 'Collect signups with a form, send a newsletter to subscribers and check delivery results. Automations can follow up after a signup.',
+    body: 'Send newsletters to people who sign up through a form. Check delivery results or schedule an automatic welcome email.',
   },
   {
     icon: 'credit-card',
@@ -34,7 +34,7 @@ export const CORE_FEATURES = [
     icon: 'map',
     title: 'Canvassing and field reports',
     href: '/canvassing',
-    body: 'Plan walks along electoral boundaries. Volunteers can load their assignments online, record visits offline and sync results when they reconnect.',
+    body: 'Plan canvassing routes within electoral boundaries. Volunteers can load a route before leaving, record visits offline and sync when they reconnect.',
   },
 ] as const;
 export const GUIDES = CORE_FEATURES.filter((feature) => feature.href.startsWith('/features/'));

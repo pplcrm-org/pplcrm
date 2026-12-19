@@ -68,7 +68,7 @@ export class FaqPage {
         },
         {
           q: 'How do I switch to my own data?',
-          a: 'Select Go live on the dashboard. Remove the sample data, choose Free or a paid plan, then add people or import a CSV file. Your plan now determines which features you can use.',
+          a: 'Select Go live on the dashboard. Remove the sample data, choose Free or a paid plan, then add people or import a CSV file. You’ll have access to the features included in that plan.',
         },
         {
           q: 'Can I stay on Free?',
@@ -85,7 +85,7 @@ export class FaqPage {
         },
         {
           q: 'Who counts as an email subscriber?',
-          a: 'We count contact records with a primary email address, excluding suppressed addresses and records marked “Do not contact”. Two records with the same email can count twice. Contacts without newsletter consent can count towards billing. Check consent separately before sending.',
+          a: 'We count each contact with a primary email address unless the address is suppressed or the contact is marked “Do not contact”. Two records that share an address can count twice. A contact can count towards your bill even if they haven’t agreed to receive newsletters.',
         },
         {
           q: 'How does annual billing work?',
@@ -93,7 +93,7 @@ export class FaqPage {
         },
         {
           q: 'What if my subscriber count changes?',
-          a: 'On a paid plan, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the billing period, including on annual subscriptions. A lower bracket takes effect at renewal.',
+          a: 'If you move to a higher subscriber bracket, we charge the difference for the rest of your billing period right away. This applies to monthly and annual plans. If you move to a lower bracket, your price changes at renewal.',
         },
         {
           q: 'What are the donation fees?',
@@ -118,7 +118,7 @@ export class FaqPage {
         },
         {
           q: 'Where is our data stored?',
-          a: 'Workspace databases and backups are hosted in Canada. Movement lets you specify a region requirement. Requests for US or EU hosting are recorded, but workspaces still run in Canada. Some providers process data abroad.',
+          a: 'We host workspace databases and backups in Canada. On Movement, you can tell us if you need US or EU hosting. We record the request, but your workspace stays in Canada. Some service providers process data outside Canada.',
         },
         {
           q: 'What happens if we delete a login or workspace?',
@@ -156,7 +156,7 @@ export class FaqPage {
         },
         {
           q: 'Can we work without a signal?',
-          a: 'Yes. Load the assignment while connected. The phone can then open it with no signal for up to 24 hours after its last sync. It saves knocks and deliveries, and sends them when the signal returns. You can also print walk sheets with numbered doors and space for notes.',
+          a: 'Yes. Open the assignment while you’re online. You can reopen it offline for up to 24 hours after the last sync. Your phone saves visits and deliveries and sends them when you reconnect. You can also print walk sheets with numbered doors and space for notes.',
         },
       ],
     },
