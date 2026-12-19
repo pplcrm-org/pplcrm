@@ -10,6 +10,7 @@ import { assertPlanSelected } from '../demo/demo-guard';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
 import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../donations/stripe-connect';
 import { sql } from 'kysely';
+import { runWithTenant } from '../../lib/tenant-context';
 
 async function createTestSeed(db: any) {
   const rand = () => String(Math.floor(Math.random() * 100000000) + 1000000);
@@ -394,6 +395,102 @@ describe('SettingsController Integration', () => {
     expect(verifiedDomains).toBeDefined();
     expect(verifiedDomains.length).toBe(1);
     expect(verifiedDomains[0].domain).toBe('testorg.com');
+  });
+
+  describe('one workspace per sending domain (N-5)', () => {
+    let other: { tenantId: string; userId: string };
+    beforeEach(async () => {
+      other = await createTestSeed(db);
+    });
+    afterEach(async () => {
+      await cleanTenant(db, other.tenantId);
+    });
+    const authFor = (seed: { tenantId: string; userId: string }) =>
+      ({ tenant_id: seed.tenantId, user_id: seed.userId }) as any;
+
+    it('refuses a domain another workspace has added, verified or not, inside a request context', async () => {
+      const create = vi.spyOn(SendGridWhitelabelService.prototype, 'createDomainAuthentication');
+      await controller.addVerifiedDomain(authFor(other), 'claimed-elsewhere.com');
+      create.mockClear();
+
+      // A signed-in request sees only its own workspace's rows; the check must still find the other one.
+      await expect(
+        runWithTenant(tenantId, () =>
+          controller.addVerifiedDomain(authFor({ tenantId, userId }), ' Claimed-Elsewhere.com. '),
+        ),
+      ).rejects.toThrow(/already added in another pplCRM workspace/);
+      expect(create).not.toHaveBeenCalled();
+
+      await controller.verifyVerifiedDomain(authFor(other), 'claimed-elsewhere.com');
+      await expect(
+        controller.addVerifiedDomain(authFor({ tenantId, userId }), 'claimed-elsewhere.com'),
+      ).rejects.toThrow(/already added in another pplCRM workspace/);
+    });
+
+    it('lets only one of two workspaces adding it together keep it, and removes the loser’s SendGrid records', async () => {
+      const removed = vi.spyOn(SendGridWhitelabelService.prototype, 'deleteDomainAuthentication');
+      // Hold both requests at SendGrid until both have passed the first check.
+      const original = SendGridWhitelabelService.prototype.createLinkBranding;
+      let waiting = 0;
+      let release: () => void = () => undefined;
+      const bothArrived = new Promise<void>((resolve) => (release = resolve));
+      vi.spyOn(SendGridWhitelabelService.prototype, 'createLinkBranding').mockImplementation(async function (
+        this: SendGridWhitelabelService,
+        ...args: Parameters<typeof original>
+      ) {
+        if (++waiting === 2) release();
+        await bothArrived;
+        return original.apply(this, args);
+      });
+
+      const results = await Promise.allSettled([
+        controller.addVerifiedDomain(authFor({ tenantId, userId }), 'raced.com'),
+        controller.addVerifiedDomain(authFor(other), 'raced.com'),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(removed).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not verify a domain another workspace already verified', async () => {
+      // Both lists hold it, as they could before the rule existed.
+      const entry = { domain: 'shared-before.com', status: 'pending' };
+      for (const [seed, status] of [
+        [{ tenantId, userId }, 'pending'],
+        [other, 'verified'],
+      ] as const) {
+        await db
+          .insertInto('settings')
+          .values({
+            tenant_id: seed.tenantId,
+            key: 'communications.verified_domains',
+            value: JSON.stringify([{ ...entry, status }]),
+            createdby_id: seed.userId,
+            updatedby_id: seed.userId,
+          })
+          .execute();
+      }
+      await expect(controller.verifyVerifiedDomain(authFor({ tenantId, userId }), 'shared-before.com')).rejects.toThrow(
+        /already added in another pplCRM workspace/,
+      );
+    });
+
+    it('frees the domain when the other workspace removes it', async () => {
+      await controller.addVerifiedDomain(authFor(other), 'handed-over.com');
+      await controller.deleteVerifiedDomain(authFor(other), 'handed-over.com');
+      const list = await controller.addVerifiedDomain(authFor({ tenantId, userId }), 'handed-over.com');
+      expect(list.map((d) => d.domain)).toEqual(['handed-over.com']);
+    });
+
+    it.each(['pplcrm.com', 'PPLCRM.com.', 'mail.pplcrm.com'])('refuses pplCRM’s own domain %s', async (domain) => {
+      await expect(controller.addVerifiedDomain(authFor({ tenantId, userId }), domain)).rejects.toThrow(
+        /belongs to pplCRM/,
+      );
+    });
+
+    it('allows a domain that only ends with the same letters', async () => {
+      const list = await controller.addVerifiedDomain(authFor({ tenantId, userId }), 'notpplcrm.com');
+      expect(list).toHaveLength(1);
+    });
   });
 
   it('should honour a chosen link subdomain when adding a domain', async () => {

@@ -266,6 +266,26 @@ Re-verified against the live Container App: all expected env vars present (incl.
 
 - [ ] **Postgres is Burstable B1ms** — fine for testing, undersized for production. Scale up (General
       Purpose) before real load; watch connections vs `db-pool-max` (20).
+- [ ] **Move Postgres to a server with second-region backups** (operator decision 2026-12-19: before production).
+      Azure only allows geo-redundant backup to be chosen when a server is **created**, so this means a new
+      server, not a setting. Do it while there is little data, and together with the size change above.
+  - [ ] Check first: the price of the new server, whether the 12-month free offer covers it, and that the copy
+        is stored in Canada East. Backup storage is free up to the server's disk size (32 GB today); the
+        second-region copy counts as twice the backup size.
+  - [ ] Set `geoRedundantBackup: 'Enabled'` and the new server name in `infra/azure/main.bicep`, and create the
+        server with the same extensions and firewall rules. Run `apps/backend/scripts/setup-db-roles.sql` on it.
+  - [ ] Stop the API, copy the data, point the Container App **and** the GitHub Actions migration job at the new
+        server, start the API, and check `https://api.pplcrm.com/healthz` and sign-in.
+  - [ ] Rehearse a restore in Canada East and write down the steps and how long it took. Azure says a regional
+        failure can lose up to one hour of recent data.
+  - [ ] Update the website in the same change: `apps/website/src/app/legal/security-content.ts` says backups use
+        a single region with geo-redundant backup disabled. Bump that document's updated date.
+  - [ ] Delete the old server only after the new one has been checked and has its own backups.
+- [ ] **Switch Cloudflare Workers to the paid plan** (operator decision 2026-12-19: before production). From
+      US$5 a month for the account, with 10 million requests a month included, then US$0.30 per extra million
+      (checked 2026-12-19). The free plan stops at 100,000 requests a day, shared by `go.pplcrm.com` and
+      `*.pplforms.com`; about 100 volunteers canvassing for 8 hours would use nearly all of it. After switching,
+      decide on a Workers spending limit: reaching it can stop every Worker on the account.
 - [ ] **Container App is min 1 / max 1.** Bump `--max-replicas` for load. Scaling out is safe (the job queue
       uses `SELECT ... FOR UPDATE SKIP LOCKED`), but cron/worker run in-process on every replica — confirm no
       double-scheduling before going wide.

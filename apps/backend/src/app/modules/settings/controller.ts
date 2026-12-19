@@ -46,6 +46,14 @@ import { phoneVerificationRequired } from '../newsletters/send-guards';
 import { DEFAULT_LINK_SUBDOMAIN, getPlanDef, isValidDnsLabel, normalizeDnsLabel } from '@common';
 import { assertPlanSelected } from '../demo/demo-guard';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
+import {
+  DOMAIN_TAKEN_MESSAGE,
+  PLATFORM_DOMAIN_MESSAGE,
+  isDomainHeldElsewhere,
+  isPlatformDomain,
+  normalizeSendingDomain,
+  withSendingDomainLock,
+} from './sending-domain-claims';
 import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../donations/stripe-connect';
 
 /** Server-managed settings keys that must never be written via the public upsert: the
@@ -550,7 +558,8 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
 
   public async addVerifiedDomain(auth: IAuthKeyPayload, domain: string, linkSubdomain?: string) {
     await assertPlanSelected(this.getRepo().db, auth.tenant_id);
-    const domainVal = domain.toLowerCase().trim();
+    const domainVal = normalizeSendingDomain(domain);
+    if (isPlatformDomain(domainVal)) throw new BadRequestError(PLATFORM_DOMAIN_MESSAGE);
     const linkLabel = this.assertLinkSubdomain(linkSubdomain);
 
     const row = await this.getRepo().getByKey({
@@ -567,6 +576,13 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
         message: 'This domain is already added.',
       });
     }
+
+    // Checked before anything is created at SendGrid, and again under the lock when saving.
+    const db = this.getRepo().db;
+    const taken = await withSendingDomainLock(db, domainVal, (trx) =>
+      isDomainHeldElsewhere(trx, auth.tenant_id, domainVal),
+    );
+    if (taken) throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
 
     const creds = await this.resolveWhitelabelCredentials(auth.tenant_id);
     const sendgridSvc = new SendGridWhitelabelService();
@@ -604,11 +620,24 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
 
     const updatedList = [...currentList, newEntry];
 
-    await this.getRepo().upsertMany({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entries: [{ key: 'communications.verified_domains', value: updatedList }],
+    const saved = await withSendingDomainLock(db, domainVal, async (trx) => {
+      if (await isDomainHeldElsewhere(trx, auth.tenant_id, domainVal)) return false;
+      await this.getRepo().upsertMany(
+        {
+          tenant_id: auth.tenant_id,
+          user_id: auth.user_id,
+          entries: [{ key: 'communications.verified_domains', value: updatedList }],
+        },
+        trx,
+      );
+      return true;
     });
+    if (!saved) {
+      // Another workspace added it while SendGrid was answering: do not leave our records behind.
+      await sendgridSvc.deleteDomainAuthentication(Number(domainAuth.id), creds.apiKey, creds.subuser);
+      await sendgridSvc.deleteLinkBranding(Number(linkBranding.id), creds.apiKey, creds.subuser);
+      throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
+    }
 
     return updatedList;
   }
@@ -875,10 +904,19 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       return d;
     });
 
-    await this.getRepo().upsertMany({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entries: [{ key: 'communications.verified_domains', value: updatedList }],
+    await withSendingDomainLock(this.getRepo().db, domainVal, async (trx) => {
+      // Two workspaces could both hold a domain added before this rule. Only the first to verify keeps it.
+      if (await isDomainHeldElsewhere(trx, auth.tenant_id, domainVal, true)) {
+        throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
+      }
+      await this.getRepo().upsertMany(
+        {
+          tenant_id: auth.tenant_id,
+          user_id: auth.user_id,
+          entries: [{ key: 'communications.verified_domains', value: updatedList }],
+        },
+        trx,
+      );
     });
 
     return updatedList;

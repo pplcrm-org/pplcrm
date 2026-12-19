@@ -1,4 +1,4 @@
-import type { Insertable, OperandValueExpressionOrList } from 'kysely';
+import type { Insertable, OperandValueExpressionOrList, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
@@ -21,7 +21,10 @@ export class SettingsRepo extends BaseRepository<'settings'> {
     return this.getSelect().select(['key', 'value', 'updated_at']).where('tenant_id', '=', tenant).execute();
   }
 
-  public async upsertMany(input: { tenant_id: string; user_id: string; entries: { key: string; value: unknown }[] }) {
+  public async upsertMany(
+    input: { tenant_id: string; user_id: string; entries: { key: string; value: unknown }[] },
+    trx?: Transaction<Models>,
+  ) {
     if (!input.entries.length) return [] as Models['settings'][];
 
     const rows = input.entries.map((entry) => ({
@@ -32,7 +35,7 @@ export class SettingsRepo extends BaseRepository<'settings'> {
       updatedby_id: input.user_id,
     }));
 
-    return this.getInsert()
+    return this.getInsert(trx)
       .values(rows as Insertable<Models['settings']>[])
       .onConflict((oc) =>
         oc.columns(['tenant_id', 'key']).doUpdateSet({
