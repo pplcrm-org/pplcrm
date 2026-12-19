@@ -104,7 +104,7 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .as('last_donation_days'),
       eb
         .selectFrom('donations as d')
-        .select(sql<number | null>`(sum(d.amount) / 100.0)`.as('v'))
+        .select(sql<number | null>`(sum(d.kept_amount) / 100.0)`.as('v'))
         .whereRef('d.tenant_id', '=', 'persons.tenant_id')
         .whereRef('d.person_id', '=', 'persons.id')
         .where('d.campaign_id', '=', campaignId)

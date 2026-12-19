@@ -4,6 +4,7 @@ import { planAllowsFeature } from '@common';
 import { env } from '../../../../env';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
+import { MailboxReconnectRequiredError, RECONNECT_REQUIRED } from '../../../modules/emails/services/mailbox-reconnect';
 import { GoogleOAuthService } from '../../../modules/google-sync/google-oauth.service';
 import { GoogleSyncService } from '../../../modules/google-sync/google-sync.service';
 import { MsOAuthService } from '../../../modules/ms-sync/ms-oauth.service';
@@ -37,6 +38,19 @@ async function tenantMaySyncInbox(db: Kysely<Models>, tenantId: string): Promise
   return allowed;
 }
 
+/**
+ * Run a sync, and let the job finish normally when only the user can repair the mailbox. It has
+ * already been marked and reported; throwing would retry the job and report each try. Every other
+ * failure is thrown, so the job is retried as before.
+ */
+async function finishWhenReconnectRequired(sync: () => Promise<unknown>): Promise<void> {
+  try {
+    await sync();
+  } catch (err) {
+    if (!(err instanceof MailboxReconnectRequiredError)) throw err;
+  }
+}
+
 export async function handleGoogleSync(payload: JobPayloadOf<'google_sync'>, db: Kysely<Models>): Promise<void> {
   if (!(await tenantMaySyncInbox(db, payload.tenantId))) return;
   const oauthSvc = new GoogleOAuthService(db, {
@@ -45,7 +59,9 @@ export async function handleGoogleSync(payload: JobPayloadOf<'google_sync'>, db:
     redirectUri: env.googleRedirectUri ?? `${env.apiUrl}/auth/google/callback`,
   });
   const syncSvc = new GoogleSyncService(db, oauthSvc);
-  await syncSvc.syncTenant(payload.tenantId, payload.campaignId, payload.requestedBy);
+  await finishWhenReconnectRequired(() =>
+    syncSvc.syncTenant(payload.tenantId, payload.campaignId, payload.requestedBy),
+  );
 }
 
 export async function handleMsSync(payload: JobPayloadOf<'ms_sync'>, db: Kysely<Models>): Promise<void> {
@@ -57,7 +73,9 @@ export async function handleMsSync(payload: JobPayloadOf<'ms_sync'>, db: Kysely<
     redirectUri: env.msRedirectUri ?? `${env.apiUrl}/auth/ms/callback`,
   });
   const syncSvc = new MsSyncService(db, oauthSvc);
-  await syncSvc.syncTenant(payload.tenantId, payload.campaignId, payload.requestedBy);
+  await finishWhenReconnectRequired(() =>
+    syncSvc.syncTenant(payload.tenantId, payload.campaignId, payload.requestedBy),
+  );
 }
 
 async function queueUserSyncJobs(db: Kysely<Models>): Promise<void> {
@@ -65,12 +83,21 @@ async function queueUserSyncJobs(db: Kysely<Models>): Promise<void> {
     // §15 — connections are per-campaign, so schedule one sync job per connected
     // (tenant, campaign) mailbox rather than one per tenant.
     // NOTE: unscoped by design — the cron enumerates every connected mailbox to fan out one sync
-    // job per (tenant, campaign). Only the ids are read; the token secrets are never selected.
+    // job per (tenant, campaign). Mailboxes marked as needing reconnection are left out: only the
+    // user can repair those. Only the ids are read; the token secrets are never selected.
     // eslint-disable-next-line local/no-unscoped-db-query
-    const googleTokens = await db.selectFrom('google_oauth_tokens').select(['tenant_id', 'campaign_id']).execute();
+    const googleTokens = await db
+      .selectFrom('google_oauth_tokens')
+      .select(['tenant_id', 'campaign_id'])
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
+      .execute();
     // NOTE: unscoped by design — same cron fan-out as the Google list above; ids only, no secrets.
     // eslint-disable-next-line local/no-unscoped-db-query
-    const msTokens = await db.selectFrom('ms_oauth_tokens').select(['tenant_id', 'campaign_id']).execute();
+    const msTokens = await db
+      .selectFrom('ms_oauth_tokens')
+      .select(['tenant_id', 'campaign_id'])
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
+      .execute();
 
     // Shared inbox is Grassroots+: connected mailboxes on tenants below that (downgrades keep
     // their tokens) are skipped here, so no sync job is even enqueued. An upgrade needs no user

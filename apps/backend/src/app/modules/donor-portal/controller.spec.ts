@@ -1,7 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Mock mode unless a test turns it off; the fake client answers the calls a live pledge makes. */
+const platform = vi.hoisted(() => ({
+  isMockMode: true,
+  sessionRetrieve: vi.fn(),
+  setupIntentRetrieve: vi.fn(),
+  subscriptionUpdate: vi.fn(),
+  subscriptionCancel: vi.fn(),
+  customerUpdate: vi.fn(),
+}));
+vi.mock('../../lib/stripe-platform-client', () => ({
+  get isMockMode() {
+    return platform.isMockMode;
+  },
+  getStripe: () => ({
+    checkout: { sessions: { retrieve: platform.sessionRetrieve } },
+    setupIntents: { retrieve: platform.setupIntentRetrieve },
+    subscriptions: { update: platform.subscriptionUpdate, cancel: platform.subscriptionCancel },
+    customers: { update: platform.customerUpdate },
+  }),
+}));
 
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
+import { STRIPE_ACCOUNT_ID_KEY } from '../donations/stripe-connect';
 import { DonorPortalController } from './controller';
 import type { ResolvedPortalLink } from './repositories/portal-links.repo';
 
@@ -13,8 +35,8 @@ import type { ResolvedPortalLink } from './repositories/portal-links.repo';
  * person) with tenants.admin_id set, because donor-initiated writes are attributed to the
  * workspace admin.
  *
- * Stripe: the test env has no key, so isMockMode is true, and every pledge here either has a
- * sub_mock_ subscription id or none at all — no Stripe call can happen on any path.
+ * Stripe: the client is replaced, and is in mock mode unless a test turns that off, so no Stripe
+ * call can happen on any path.
  */
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
@@ -210,6 +232,7 @@ describe('DonorPortalController (integration)', () => {
   };
 
   beforeEach(async () => {
+    platform.isMockMode = true;
     seed = await createSeed();
     // The controller only reads tenant_id/person_id off the link (id is telemetry-only),
     // so a fabricated link row id is fine here — the route spec covers token resolution.
@@ -501,6 +524,133 @@ describe('DonorPortalController (integration)', () => {
     await expect(controller.changePledgeAmount(link, pledge.id, cents)).resolves.toEqual({
       status: 'ok',
       monthly_amount_cents: cents,
+    });
+  });
+
+  // ── Emails to the donor about a changed monthly gift ────────────────────────
+
+  describe('emails the donor', () => {
+    const donorMails = async () => {
+      const rows = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      return rows
+        .map((row: { payload: unknown }) => parsePayload(row.payload))
+        .filter((payload: Record<string, unknown>) => payload['type'] === 'send-transactional-email');
+    };
+
+    const addSetting = async (key: string, value: string): Promise<void> => {
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key, value: JSON.stringify(value) })
+        .execute();
+    };
+
+    it('the old and new amount, and who to contact', async () => {
+      await addSetting('organization.contact_email', 'office@example.com');
+      await addSetting('organization.phone', '555-0100');
+      const pledge = await addPledge({ currency: 'CAD' });
+
+      await controller.changePledgeAmount(link, pledge.id, 4000);
+
+      const mails = await donorMails();
+      expect(mails).toHaveLength(1);
+      expect(mails[0]).toMatchObject({
+        to: seed.personEmail,
+        audience: 'contact',
+        subject: 'Your monthly gift to Donor Portal Tenant was changed',
+      });
+      expect(mails[0].text).toContain('was changed from CA$25.00 to CA$40.00.');
+      expect(mails[0].text).toContain('contact Donor Portal Tenant at office@example.com or 555-0100.');
+    });
+
+    it('nothing when the amount is the same', async () => {
+      const pledge = await addPledge();
+      await controller.changePledgeAmount(link, pledge.id, 2500);
+      expect(await donorMails()).toHaveLength(0);
+    });
+
+    it('once when the gift is cancelled, also when two requests arrive together', async () => {
+      const pledge = await addPledge();
+      await Promise.all([controller.cancelPledge(link, pledge.id), controller.cancelPledge(link, pledge.id)]);
+
+      const mails = await donorMails();
+      expect(mails).toHaveLength(1);
+      expect(mails[0].subject).toBe('Your monthly gift to Donor Portal Tenant was cancelled');
+      expect(mails[0].text).toContain('You will not be charged again.');
+      expect(await notifyJobsFor(seed.tenantId)).toHaveLength(1);
+    });
+
+    it('with every name escaped', async () => {
+      await db.updateTable('tenants').set({ name: '<b>Org</b>' }).where('id', '=', seed.tenantId).execute();
+      await db
+        .updateTable('persons')
+        .set({ first_name: '<img src=x>' })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', seed.personId)
+        .execute();
+      const pledge = await addPledge();
+
+      await controller.cancelPledge(link, pledge.id);
+
+      const [mail] = await donorMails();
+      expect(mail.html).toContain('&lt;b&gt;Org&lt;/b&gt;');
+      expect(mail.html).toContain('&lt;img src=x&gt;');
+      expect(mail.html).not.toMatch(/<b>|<img/);
+    });
+
+    describe('with a live Stripe subscription', () => {
+      let pledgeId: string;
+
+      beforeEach(async () => {
+        platform.isMockMode = false;
+        await addSetting(STRIPE_ACCOUNT_ID_KEY, 'acct_portal_1');
+        pledgeId = (await addPledge({ stripe_subscription_id: `sub_live_${rand()}` })).id;
+        platform.subscriptionUpdate.mockReset().mockResolvedValue({});
+        platform.subscriptionCancel.mockReset().mockResolvedValue({});
+        platform.customerUpdate.mockReset().mockResolvedValue({});
+        platform.setupIntentRetrieve.mockReset().mockResolvedValue({ payment_method: 'pm_new' });
+        platform.sessionRetrieve.mockReset().mockImplementation(() =>
+          Promise.resolve({
+            mode: 'setup',
+            status: 'complete',
+            metadata: { tenantId: seed.tenantId, pledgeId },
+            setup_intent: 'seti_1',
+          }),
+        );
+      });
+
+      it('once per card change, however often the page is reloaded', async () => {
+        await controller.confirmCardUpdate(link, 'cs_card_1');
+        await controller.confirmCardUpdate(link, 'cs_card_1');
+        const mails = await donorMails();
+        expect(mails.map((mail: Record<string, unknown>) => mail['subject'])).toEqual([
+          'The card for your monthly gift to Donor Portal Tenant was changed',
+        ]);
+
+        await controller.confirmCardUpdate(link, 'cs_card_2');
+        expect(await donorMails()).toHaveLength(2);
+      });
+
+      it('nothing when Stripe refuses the change', async () => {
+        platform.subscriptionUpdate.mockRejectedValue(new Error('card declined'));
+        await expect(controller.confirmCardUpdate(link, 'cs_card_1')).rejects.toThrow();
+
+        platform.subscriptionCancel.mockRejectedValue(new Error('stripe down'));
+        await expect(controller.cancelPledge(link, pledgeId)).rejects.toThrow(/did not confirm the cancellation/);
+
+        expect(await donorMails()).toHaveLength(0);
+        expect(await notifyJobsFor(seed.tenantId)).toHaveLength(0);
+        const row = await db
+          .selectFrom('donation_pledges')
+          .select('status')
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', pledgeId)
+          .executeTakeFirstOrThrow();
+        expect(row.status).toBe('active');
+      });
     });
   });
 

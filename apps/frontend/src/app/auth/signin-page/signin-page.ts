@@ -14,6 +14,7 @@ import { TokenService } from '../../services/api/token-service';
 import { SERVER_UNREACHABLE_MESSAGE, getUserErrorMessage, isServerUnreachable } from '../../services/api/user-message';
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { ReauthService } from 'apps/frontend/src/app/auth/reauth/reauth.service';
 
 type SignInStep = 'email' | 'passkey' | 'password' | '2fa' | 'passkey-setup';
 
@@ -25,6 +26,7 @@ type SignInStep = 'email' | 'passkey' | 'password' | '2fa' | 'passkey-setup';
 export class SignInPage implements OnInit, OnDestroy {
   private readonly alertSvc = inject(AlertService);
   private readonly authService = inject(AuthService);
+  private readonly reauth = inject(ReauthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly suppressNavigation = signal<boolean>(false);
@@ -309,17 +311,20 @@ export class SignInPage implements OnInit, OnDestroy {
   public async setupPasskey() {
     this.settingUpPasskey.set(true);
     try {
-      const result = await this.authService.registerPasskey();
+      const result = await this.reauth.confirmAddPasskey((proof) => this.authService.registerPasskey(proof));
+      // Closed the dialog: still on this step, where "Skip for now" is.
+      if (!result) return;
       if (result.verified) {
         this.alertSvc.showSuccess('Passkey added.');
       }
+      this.suppressNavigation.set(false);
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
         this.alertSvc.showError(getUserErrorMessage(err, 'Failed to set up the passkey. Please try again.'));
       }
+      this.suppressNavigation.set(false);
     } finally {
       this.settingUpPasskey.set(false);
-      this.suppressNavigation.set(false);
     }
   }
 

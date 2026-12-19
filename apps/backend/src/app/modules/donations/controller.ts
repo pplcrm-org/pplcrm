@@ -3,6 +3,7 @@ import {
   CA_PROVINCES,
   STRIPE_CONNECT_COUNTRIES,
   US_STATES,
+  formatMoney,
   toStripeCurrency,
   toWorkspaceCurrency,
   type DonationAddressType,
@@ -1318,6 +1319,65 @@ export class DonationsController extends BaseController<'donations', DonationsRe
           } catch (err) {
             logger.error({ err }, 'Failed to write audit activity log for donation reversal');
           }
+        }
+      });
+    return true;
+  }
+
+  /**
+   * Record that part of a gift was refunded. `refundedCents` is Stripe's running total for the charge,
+   * so a repeated or older event is not larger than what is stored and changes nothing. The gift stays
+   * 'succeeded' and counts for the amount kept; its receipts are cancelled and flagged for reissue.
+   * Returns true when a donation matched.
+   */
+  public async recordPartialRefund(
+    tenantId: string,
+    userId: string,
+    opts: { paymentIntentId: string | null; invoiceId: string | null; refundedCents: number },
+  ): Promise<boolean> {
+    const { paymentIntentId, invoiceId, refundedCents } = opts;
+    const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, paymentIntentId, invoiceId);
+    if (!found) return false;
+    if (refundedCents >= found.amount) {
+      return this.reverseDonation(tenantId, userId, { paymentIntentId, invoiceId, status: DONATION_STATUS.refunded });
+    }
+
+    await this.getRepo()
+      .db.transaction()
+      .execute(async (trx) => {
+        // Locked before comparing, so two refund events handled at once cannot store the smaller total.
+        const donation = await trx
+          .selectFrom('donations')
+          .selectAll()
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', found.id)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        if (donation.status === DONATION_STATUS.refunded || refundedCents <= donation.refunded_amount) return;
+
+        await trx
+          .updateTable('donations')
+          .set({ refunded_amount: refundedCents, updated_at: new Date() })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', donation.id)
+          .execute();
+        await new DonationReceiptsController().cancelReceiptsForPartialRefund(trx, tenantId, userId, donation.id);
+
+        if (donation.person_id) {
+          const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
+          await trx
+            .insertInto('user_activity')
+            .values({
+              tenant_id: tenantId,
+              user_id: userId,
+              activity: `${money(refundedCents)} of a ${money(donation.amount)} donation refunded, ${money(donation.amount - refundedCents)} kept`,
+              entity: 'persons',
+              entity_id: donation.person_id,
+              quantity: 1,
+              createdby_id: userId,
+              updatedby_id: userId,
+            })
+            .execute();
         }
       });
     return true;

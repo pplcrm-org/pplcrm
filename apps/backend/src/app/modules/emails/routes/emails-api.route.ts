@@ -428,10 +428,11 @@ async function authorizeAttachmentRead(
   req: FastifyRequest,
   emailId: string,
   signedToken: string | undefined,
+  cid?: string,
 ): Promise<AttachmentAccess> {
   if (signedToken) {
     try {
-      return { ok: true, tenantId: verifyEmailAttachmentToken(signedToken, String(emailId)).tenant_id };
+      return { ok: true, tenantId: verifyEmailAttachmentToken(signedToken, String(emailId), cid).tenant_id };
     } catch (_err) {
       return { ok: false, status: 401, error: 'Unauthorized: Invalid token' };
     }
@@ -931,7 +932,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     async (req, reply) => {
       const { id, cid } = req.params;
 
-      const access = await authorizeAttachmentRead(req, id, req.query.st);
+      const access = await authorizeAttachmentRead(req, id, req.query.st, cid);
       if (!access.ok) return reply.status(access.status).send({ error: access.error });
       const { tenantId } = access;
       const db = BaseRepository.dbInstance;

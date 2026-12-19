@@ -110,6 +110,7 @@ function acksFor(ops: { op_id: string }[], status: CompanionOpAck['status'] = 'a
 function autoAckFetch(): FetchMock {
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
     if (!init || init.method !== 'POST') return Promise.resolve(jsonResponse(turfPayload()));
+    if (!String(url).endsWith('/results')) return Promise.resolve(jsonResponse({ ok: true }));
     const body = JSON.parse(String(init.body)) as { ops: { op_id: string }[] };
     return Promise.resolve(jsonResponse(acksFor(body.ops)));
   });
@@ -131,7 +132,7 @@ function postedOps(
 
 async function flushMicrotasks(): Promise<void> {
   // Several awaits deep (fetch → json → acks) — a few macrotask turns settles it.
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 }
 
 describe('CanvassStore', () => {
@@ -623,6 +624,9 @@ describe('CanvassStore', () => {
           { op: unrelated, label: 'Nobody home · 218 Alder St' },
         ]),
       );
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [CanvassStore] });
+      store = TestBed.inject(CanvassStore);
 
       await store.load(TOKEN);
       await flushMicrotasks();
@@ -818,16 +822,16 @@ describe('CanvassStore', () => {
   });
 
   describe('endShift', () => {
-    it('clears the persisted queue, the overlay, and returns to landing', async () => {
+    it('closes the turf and keeps the unsent result on the phone', async () => {
       await store.load(TOKEN);
       store.online.set(false);
       store.doorOutcome('10', 'no_answer');
       store.view.set({ kind: 'me' });
       expect(JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]')).toHaveLength(1);
       await store.endShift();
-      expect(localStorage.getItem(QUEUE_KEY)).toBeNull();
-      expect(store.queue()).toHaveLength(0);
-      expect(store.householdById('10')?.door_outcome).toBeNull();
+      expect(JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]')).toHaveLength(1);
+      expect(store.shiftEnded()).toBe(true);
+      expect(store.payload()).toBeNull();
       expect(store.view()).toEqual({ kind: 'landing' });
     });
 

@@ -17,6 +17,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { UserAdminService } from '../services/useradmin-service';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { ReauthService } from 'apps/frontend/src/app/auth/reauth/reauth.service';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
@@ -61,6 +62,7 @@ export class UserViewComponent {
   private readonly users = inject(UserAdminService);
   private readonly auth = inject(AuthService);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly reauth = inject(ReauthService);
   private readonly campaignContext = inject(CampaignContextService);
 
   protected readonly _loading = createLoadingGate();
@@ -349,7 +351,8 @@ export class UserViewComponent {
     const nextEmail = this.payload().email?.trim().toLowerCase() ?? '';
     // A locked email is never sent (see buildPayload), so there is nothing to confirm.
     const emailChanging = this.emailLock() === null && !!previousEmail && !!nextEmail && previousEmail !== nextEmail;
-    if (emailChanging) {
+    const ownEmailChanging = emailChanging && this.isSelf();
+    if (emailChanging && !ownEmailChanging) {
       const confirmed = await this.dialogs.confirm({
         title: 'Change this sign-in email?',
         message:
@@ -370,7 +373,13 @@ export class UserViewComponent {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.users.update(this.id(), this.buildPayload());
+      const updated = ownEmailChanging
+        ? await this.reauth.confirmEmailChange(nextEmail, (proof) =>
+            this.users.update(this.id(), this.buildPayload(), proof),
+          )
+        : await this.users.update(this.id(), this.buildPayload());
+      // Null when the person closed the dialog instead of confirming.
+      if (updated === null) return false;
       this.alerts.showSuccess(
         correctedInvite ? `Email updated. Use Resend invite to send the invitation to ${nextEmail}` : 'User updated',
       );

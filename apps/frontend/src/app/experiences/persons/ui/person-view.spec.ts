@@ -222,6 +222,10 @@ describe('PersonView', () => {
       label: 'Receipt cancelled',
       type: 'warning',
     });
+    expect(component['donationReceipt']({ status: 'succeeded', receipt_status: 'reissue_required' })).toEqual({
+      label: 'Reissue required',
+      type: 'error',
+    });
     expect(component['donationReceipt']({ status: 'refunded', receipt_status: 'none' })).toEqual({
       label: 'Refunded',
       type: 'error',

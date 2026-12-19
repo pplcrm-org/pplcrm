@@ -1,23 +1,29 @@
-import { Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { allowsAttachmentDownload } from '@common';
+import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { allowsAttachmentDownload, allowsInlineImages } from '@common';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AttachmentIconComponent } from '@uxcommon/components/icons/attachment-icon';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
-import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { environment } from '../../../../../environments/environment';
+import { EmailImagesStore } from '../../services/store/email-images.store';
 import { EmailsStore } from '../../services/store/emailstore';
+import { buildEmailFrameDocument } from './email-frame-document';
+
+/** Why the message's remote images are blocked or shown; drives the bar above the message. */
+type ImageState = 'blocked' | 'shown-once' | 'always-shown';
 
 @Component({
   selector: 'pc-email-body',
-  imports: [SanitizeHtmlPipe, FileSizePipe, AttachmentIconComponent, Icon],
+  imports: [FileSizePipe, AttachmentIconComponent, Icon],
   template: `<div
-    class="prose max-w-none break-words overflow-y-auto h-full p-2 email-scrollbar border border-1 border-base-300 rounded-xl"
+    class="flex h-full flex-col gap-2 overflow-y-auto p-2 email-scrollbar border border-1 border-base-300 rounded-xl"
   >
     @if (isSpam()) {
-      <div class="alert alert-warning alert-soft mb-3 text-sm not-prose" role="status">
+      <div class="alert alert-warning alert-soft shrink-0 text-sm" role="status">
         <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
         <span i18n>
           This message is in spam, so its images and attachments stay unopened. If it is genuine, move it out of spam in
@@ -25,9 +31,56 @@ import { EmailsStore } from '../../services/store/emailstore';
         </span>
       </div>
     }
-    <div [innerHTML]="bodyHtml() | sanitizeHtml"></div>
+    @if (imageState(); as state) {
+      <div
+        #imageBar
+        class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg bg-base-200 px-3 py-2 text-xs"
+        role="status"
+        tabindex="-1"
+      >
+        @switch (state) {
+          @case ('blocked') {
+            <span i18n>Remote images are blocked, because loading them can tell the sender you opened this email.</span>
+            <button type="button" class="btn btn-xs" (click)="showImages()" i18n>Show images</button>
+          }
+          @case ('shown-once') {
+            <span i18n>Remote images are shown for this email.</span>
+          }
+          @case ('always-shown') {
+            <span class="break-all" i18n>Remote images from {{ sender() }} are always shown to you.</span>
+            <button type="button" class="btn btn-xs" [disabled]="saving()" (click)="setAlwaysShow(false)" i18n>
+              Stop always showing
+            </button>
+          }
+        }
+        @if (state !== 'always-shown' && sender()) {
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs h-auto min-h-6 max-w-full break-all"
+            [disabled]="saving()"
+            (click)="setAlwaysShow(true)"
+            i18n
+          >
+            Always show from {{ sender() }}
+          </button>
+        }
+      </div>
+    }
+    <!-- A new frame per document: changing srcdoc on the same frame would add a browser history entry. -->
+    @for (html of frameHtml(); track html) {
+      <!-- The sandbox must never gain allow-scripts or allow-same-origin: this is mail from anyone. -->
+      <iframe
+        class="min-h-48 w-full flex-1 shrink-0 rounded-lg border-0 bg-white focus-visible:outline-2 focus-visible:outline-primary"
+        style="color-scheme: light"
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        tabindex="0"
+        title="Email message"
+        i18n-title
+        [srcdoc]="html"
+      ></iframe>
+    }
     @if (attachments().length > 0) {
-      <div class="mt-4 flex flex-wrap gap-2">
+      <div class="flex shrink-0 flex-wrap gap-2">
         @for (att of attachments(); track att.id) {
           @if (isSpam()) {
             <span
@@ -62,7 +115,10 @@ export class EmailBody {
     const em = this.email();
     return em ? String(em.id) : null;
   });
+  private readonly images = inject(EmailImagesStore);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly store = inject(EmailsStore);
+  private readonly imageBar = viewChild<ElementRef<HTMLElement>>('imageBar');
 
   protected readonly attachments = computed(() => {
     const id = this.emailId();
@@ -70,16 +126,53 @@ export class EmailBody {
     const header = this.store.getEmailHeaderById(id)();
     return (header?.attachments || []).filter((a: any) => !a.is_inline);
   });
-  protected readonly bodyHtml = computed(() => {
-    const id = this.emailId();
-    return id ? (this.store.getEmailBodyById(id)() ?? '') : '';
-  });
   /**
    * Spam messages are shown in full — subject, sender, body text and the attachment list — so a
    * false positive is recognisable, but their payloads are never fetched. The server enforces this;
    * the UI says so plainly rather than offering an action that would be refused.
    */
   protected readonly isSpam = computed(() => !allowsAttachmentDownload(this.email()?.folder_id));
+  protected readonly sender = computed(() => (this.email()?.from_email ?? '').trim().toLowerCase());
+  protected readonly saving = signal(false);
+
+  /** In spam, images stay blocked whatever the user chose elsewhere. */
+  private readonly imagePermission = computed<ImageState>(() => {
+    const id = this.emailId();
+    if (!id || this.isSpam()) return 'blocked';
+    if (this.images.isSenderAllowed(this.sender())) return 'always-shown';
+    return this.images.isShownOnce(id) ? 'shown-once' : 'blocked';
+  });
+  private readonly inlineImagePrefix = computed(() => {
+    const id = this.emailId();
+    if (!id || !allowsInlineImages(this.email()?.folder_id)) return null;
+    return `${environment.apiUrl}/api/emails/${encodeURIComponent(id)}/attachments/cid/`;
+  });
+  /**
+   * Reads only plain values, never `email()` itself: that object is replaced when the email is marked
+   * read, and a new document would reload the frame and lose the reader's place.
+   */
+  private readonly frameDocument = computed(() => {
+    const id = this.emailId();
+    const body = id ? this.store.getEmailBodyById(id)() : undefined;
+    if (!id || body === undefined) return null;
+    return buildEmailFrameDocument(body, {
+      inlineImagePrefix: this.inlineImagePrefix(),
+      showRemoteImages: this.imagePermission() !== 'blocked',
+    });
+  });
+  /** Null when there is nothing to decide: the message has no remote images, or it is in spam. */
+  protected readonly imageState = computed<ImageState | null>(() =>
+    this.frameDocument()?.hasRemoteImages && !this.isSpam() ? this.imagePermission() : null,
+  );
+  /**
+   * Bypassing Angular's sanitizer is safe only because this value goes into the `srcdoc` of a frame
+   * that cannot run scripts and has no access to the app. Do not bind it anywhere else.
+   * Empty until the body has loaded, otherwise one document.
+   */
+  protected readonly frameHtml = computed<SafeHtml[]>(() => {
+    const frame = this.frameDocument();
+    return frame ? [this.sanitizer.bypassSecurityTrustHtml(frame.srcdoc)] : [];
+  });
 
   public email = input<EmailType | null>(null);
 
@@ -97,6 +190,32 @@ export class EmailBody {
         });
       }
     });
+  }
+
+  protected showImages(): void {
+    const id = this.emailId();
+    if (!id) return;
+    this.focusImageBar();
+    this.images.showOnce(id);
+  }
+
+  protected async setAlwaysShow(show: boolean): Promise<void> {
+    const id = this.emailId();
+    if (!id || this.saving()) return;
+    this.focusImageBar();
+    this.saving.set(true);
+    try {
+      await this.images.setAlwaysShow(id, show);
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your image choice. Please try again.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** The button that was pressed disappears; without this, keyboard focus would return to the top of the page. */
+  private focusImageBar(): void {
+    this.imageBar()?.nativeElement.focus();
   }
 
   protected getAttachmentUrl(att: any): string {

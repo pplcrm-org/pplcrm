@@ -151,7 +151,13 @@ export class DonationsGridComponent implements OnInit {
       editable: false,
       width: 130,
       cellClass: 'text-right font-bold tabular-nums',
-      valueFormatter: (params: CellParams) => this.money.format(Number(params.value ?? 0)),
+      // The amount kept. A partly refunded gift says how much went back.
+      cellRenderer: (params: CellParams) => {
+        const kept = escapeHtml(this.money.format(Number(params.value ?? 0)));
+        const refunded = Number(params?.data?.['refunded_amount'] ?? 0);
+        if (refunded <= 0) return kept;
+        return `${kept}<span class="block text-xs font-normal text-base-content/60">${escapeHtml(this.money.format(refunded))} refunded</span>`;
+      },
     },
     {
       field: 'method',
@@ -187,6 +193,8 @@ export class DonationsGridComponent implements OnInit {
         switch (params.value) {
           case 'receipted':
             return `<span class="badge badge-success badge-outline text-xs font-semibold px-2.5 py-1">${numberText ?? DONATION_RECEIPT_STATE_LABELS.receipted}</span>`;
+          case 'reissue_required':
+            return `<span class="badge badge-error badge-outline text-xs font-semibold px-2.5 py-1" title="The receipt was cancelled after a refund. Open the gift to reissue it.">${DONATION_RECEIPT_STATE_LABELS.reissue_required}</span>`;
           case 'cancelled':
             return `<span class="badge badge-warning badge-outline text-xs font-semibold px-2.5 py-1">${DONATION_RECEIPT_STATE_LABELS.cancelled}</span>`;
           case 'acknowledged':

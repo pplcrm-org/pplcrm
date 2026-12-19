@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import type { CompanionLastKnock, KnockResponse } from '@common';
 
-import { lastVisitLabel, personResultLabel, timeAgoLabel } from './canvass-ui';
+import {
+  consensusLabel,
+  initialsOf,
+  lastVisitLabel,
+  navigateUrl,
+  personResultLabel,
+  scopeLabel,
+  stanceStyle,
+  supportLevelLabel,
+  timeAgoLabel,
+} from './canvass-ui';
 
 const NOW = Date.parse('2026-08-07T18:00:00.000Z');
 
@@ -70,5 +80,39 @@ describe('personResultLabel', () => {
     // only way it can: parsed, and typed on trust. An empty chip is colour and nothing else.
     const stale: { support: KnockResponse | null } = JSON.parse('{"support":"strong_support"}');
     expect(personResultLabel('canvassed', stale.support)).toBe('Surveyed');
+  });
+
+  it('names every other result in words', () => {
+    const results = ['not_home', 'moved', 'refused', 'deceased', 'data_error'] as const;
+    expect(results.map((r) => personResultLabel(r, null))).toEqual([
+      'Not home',
+      'Moved',
+      'Refused',
+      'Deceased',
+      'Flagged for review',
+    ]);
+  });
+});
+
+describe('door labels', () => {
+  it('names each stance, and gives nothing for a door without one', () => {
+    const stances = ['supporter', 'non_supporter', 'undecided', 'mixed'] as const;
+    expect(stances.map((s) => stanceStyle(s)?.label)).toEqual(['Supporter', 'Not supporting', 'Undecided', 'Mixed']);
+    expect(stanceStyle(null)).toBeNull();
+    expect(supportLevelLabel(null)).toBeNull();
+    expect(consensusLabel(null)).toBeNull();
+    expect(consensusLabel('mixed')).toBe('Mixed support');
+    expect(consensusLabel('supporter')).toBe('Supporter');
+  });
+
+  it('navigates to the point when the door has one, and to the address when it does not', () => {
+    expect(navigateUrl({ lat: 45.5, lng: -73.6, address: '1 Elm' })).toContain('destination=45.5%2C-73.6');
+    expect(navigateUrl({ lat: null, lng: null, address: '1 Elm St' })).toContain('destination=1%20Elm%20St');
+  });
+
+  it('names the doors in view, and a person by initials', () => {
+    expect(scopeLabel(null, null)).toBe('this turf');
+    expect(scopeLabel('Elm St', 'odd')).toBe('the odd side of Elm St');
+    expect(['Jordan van Rivera', 'Jordan', ' '].map(initialsOf)).toEqual(['JR', 'J', '?']);
   });
 });

@@ -50,7 +50,7 @@ const METHOD_LABELS: Record<string, string> = {
                 <tr>
                   <td class="tabular-nums text-base-content/75">{{ gift.date | date: 'mediumDate' }}</td>
                   <td class="font-semibold tabular-nums text-base-content">
-                    \${{ (gift.amount_cents / 100).toFixed(2) }}
+                    \${{ ((gift.amount_cents - gift.refunded_amount_cents) / 100).toFixed(2) }}
                   </td>
                   <td class="text-base-content/65">{{ methodLabel(gift.method) }}</td>
                   <td>
@@ -58,6 +58,13 @@ const METHOD_LABELS: Record<string, string> = {
                       <pc-status-badge type="neutral">Refunded</pc-status-badge>
                     } @else if (gift.status !== 'succeeded') {
                       <pc-status-badge type="neutral">{{ gift.status }}</pc-status-badge>
+                    } @else if (gift.refunded_amount_cents > 0) {
+                      <pc-status-badge type="neutral"
+                        >\${{ (gift.refunded_amount_cents / 100).toFixed(2) }} of \${{
+                          (gift.amount_cents / 100).toFixed(2)
+                        }}
+                        refunded</pc-status-badge
+                      >
                     }
                   </td>
                 </tr>

@@ -10,6 +10,7 @@ import { ComposeEmailComponent, ComposeInitial } from '../email-compose/email-co
 import { EmailDetails } from '../email-details/email-details';
 import { EmailFolderList } from '../email-folder-list/email-folder-list';
 import { EmailList } from '../email-list/email-list';
+import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { effectivePlanKey, planAllowsFeature } from '@common';
@@ -27,6 +28,7 @@ import { RouterLink } from '@angular/router';
     ComposeEmailComponent,
     EmailPersonRail,
     Icon,
+    MailboxReconnectBanner,
     RouterLink,
   ],
   host: {

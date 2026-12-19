@@ -28,7 +28,7 @@ Copy this folder to the MacBook, for example to `~/pplcrm-ops/tools/site-watch`,
 Settings, in `~/.config/pplcrm-ops/env` on the MacBook (never in the repository):
 
 ```bash
-UPTIME_STATUS_URL=https://pplcrm-uptime.<account>.workers.dev/status
+UPTIME_STATUS_URL=https://uptime.pplcrm.com/status
 HOME_REPORT_KEY=...   # the same value as the GitHub secret HOME_REPORT_KEY
 ```
 

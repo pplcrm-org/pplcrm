@@ -8,6 +8,7 @@ import { NotFoundError } from '../../errors/app-errors';
 import { DonorPortalController } from './controller';
 import { donorPortalUrl } from './portal-url';
 import { publicOrgName } from '../../lib/public-tenant';
+import { html } from '../../lib/html-escape';
 
 const controller = new DonorPortalController();
 
@@ -75,9 +76,11 @@ export const DonorPortalRouter = router({
         to: String(person.email),
         subject: `Your giving page for ${orgName}`,
         text: `Hi ${person.first_name || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}`,
-        html: `<p>Hi ${person.first_name || 'there'},</p>
-<p>Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:</p>
-<div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>`,
+        html: html`<p>Hi ${person.first_name || 'there'},</p>
+          <p>
+            Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
+          </p>
+          <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>`,
         tenant_id: ctx.auth.tenant_id,
         audience: 'contact',
       });

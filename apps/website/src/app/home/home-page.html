@@ -1,5 +1,17 @@
 <pc-site-header variant="solid" [signupUrl]="signup" />
 <main>
+  <nav aria-label="Choose your organization" class="audience-bar px-4 py-2">
+    <div class="mx-auto grid w-full max-w-[25rem] grid-cols-2 gap-1 sm:flex sm:w-fit sm:max-w-none">
+      @for (a of audiences; track a.id) {
+      <a
+        [routerLink]="a.path"
+        [attr.aria-current]="aud === a.id ? 'page' : null"
+        class="rounded-lg px-1 py-2.5 text-center text-sm font-semibold sm:px-4"
+        >{{ a.label }}</a
+      >
+      }
+    </div>
+  </nav>
   <section class="network-hero px-5 pb-12 pt-9 text-center sm:px-8 sm:pt-14">
     <div class="hero-copy mx-auto max-w-[850px]">
       <input
@@ -21,20 +33,7 @@
         No credit card required. <a routerLink="/docs/beta-approval" class="underline">Beta signups are reviewed.</a>
       </p>
     </div>
-    <nav
-      aria-label="Choose your organization"
-      class="mx-auto mt-7 grid w-fit grid-cols-2 gap-1 rounded-xl border border-line p-1.5 shadow-sm sm:flex"
-    >
-      @for (a of audiences; track a.id) {
-      <a
-        [routerLink]="a.path"
-        [attr.aria-current]="aud === a.id ? 'page' : null"
-        class="rounded-lg px-3 py-2.5 text-sm font-semibold hover:bg-base-200 sm:px-4"
-        >{{ a.label }}</a
-      >
-      }
-    </nav>
-    <figure class="mt-8">
+    <figure class="relative mt-10">
       <pc-browser-frame [url]="hero.url" [imageSrc]="hero.img" [imageAlt]="hero.alt" />
       <figcaption class="mt-4 text-sm text-base-content/75">
         {{ caption }} Menus and fields vary by organization.

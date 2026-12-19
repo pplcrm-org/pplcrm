@@ -35,7 +35,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'mobile', text: 'Mobile number' },
       {
         kind: 'p',
-        text: 'On your **Profile** card, edit your name, sign-in email or optional **mobile number**. Select **Save changes**. To finish changing your email, confirm it from the new address.',
+        text: 'On your **Profile** card, edit your name, sign-in email or optional **mobile number**. Select **Save changes**. To change your email, enter your password or use a passkey when prompted, then confirm the change from the new address.',
       },
       {
         kind: 'p',
@@ -119,7 +119,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Sign-in email**. Once the invitation is accepted, only the account holder can change their email from their [Profile](/help/profile).',
           '**Pending invitations**. For an Editor or Viewer, correct the address and select **Resend invite** under **Access** to send a new activation link. If an Admin or Owner invitation has the wrong address, delete the invited user and invite them again.',
           '**Access**. Role changes take effect immediately. If a role is locked, the card explains why. You can also check two-factor authentication, last activity and email verification, or assign a campaign. See [Campaigns and contexts](/help/campaigns-contexts).',
-          '**Account actions**. Select **Send password reset** in the header. Open **⋯** for **Deactivate user** or **Delete user**.',
+          '**Account actions**. Select **Send password reset** in the header. When the user chooses a new password, they’re signed out on all devices and their passkeys are removed. Open **⋯** for **Deactivate user** or **Delete user**.',
         ],
       },
       { kind: 'h2', id: 'invite', text: 'Inviting someone' },
@@ -186,7 +186,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         items: [
           '**Notifications**: a per-event matrix of email and in-app switches (mentions, task assigned, tasks due, person assigned, email assigned, export ready, import summary). Each toggle saves as you flip it. Import summaries arrive by email only. There is also one text-message alert — when a volunteer you invited is waiting for approval. It is on by default: an unapproved volunteer is stuck at a door until someone lets them in, so this is the one worth interrupting you for. Turn it off here if you would rather not be texted; you still get the email and the bell either way, and we never text you without a mobile number on your profile — add one under **Mobile number** on [your profile](/profile), and Settings will remind you if the text alert is on with no number on file.',
           '**Theme**: Light, Dark, or System (follows your device’s setting), applied live. This is yours alone: an administrator changing the workspace default theme never overrides a theme you picked.',
-          '**Passkeys**: the devices that can sign you in; add one with your device prompt, or remove one you no longer trust.',
+          '**Passkeys**: the devices that can sign you in; add one with your device prompt, or remove one you no longer trust. Adding one asks for your password or an existing passkey first. Resetting your password removes every passkey saved on your account, so add them again afterwards.',
           '**Where you’re signed in**: every browser and phone currently signed in to your account, showing the browser, the IP address it signed in from, when it signed in, and when it was last active. Sign out any one of them, or use **Sign out N other devices** to end them all at once. The browser you are reading this in is marked **This device** and has no button of its own; **Sign out** in the avatar menu is how you end that one. This is what to reach for if you lose a phone, or if a sign-out failed because you were offline at the time. Closing a browser does not end a session on its own: sessions last 24 hours, or 30 days if you chose “remember me”, and signing a device out here takes effect immediately.',
         ],
       },
@@ -213,7 +213,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
-          '**Account** lets the workspace owner pause the workspace or schedule its deletion. A scheduled deletion can be cancelled for 30 days, then the data is removed. If you have a paid plan, its invoices are stopped while deletion is scheduled and start again if it is cancelled. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
+          '**Account** lets the workspace owner pause the workspace or schedule its deletion. Scheduling a deletion asks for the owner’s password or a passkey. A scheduled deletion can be cancelled for 30 days, then the data is removed. If you have a paid plan, its invoices are stopped while deletion is scheduled and start again if it is cancelled. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
@@ -249,7 +249,16 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal. If payment fails, newsletter sending goes on hold. Update your payment method in [Billing](/workspace/billing).',
+        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal.',
+      },
+      { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
+      {
+        kind: 'p',
+        text: 'Stripe tries the payment again over the following days. During that time [Billing](/workspace/billing) shows **Payment failed**. Your plan and its features stay on, but newsletters and automated emails are on hold. Update your card under **Invoices & payment method**.',
+      },
+      {
+        kind: 'p',
+        text: 'If Stripe stops trying, Billing shows **Subscription unpaid** and your workspace moves to the Free plan, with the same effects as canceling a paid plan, described below. We email the workspace owner. To restore your paid plan, open **Invoices & payment method** and pay the latest invoice. You can also choose a plan again, or choose Free.',
       },
       { kind: 'h2', id: 'cancel-downgrade', text: 'Canceling a paid plan (moving to Free)' },
       {
@@ -339,7 +348,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'revoke', text: 'Revoking access' },
       {
         kind: 'p',
-        text: 'Use **Revoke** if a volunteer leaves or loses a phone. Their verified devices lose server access on the next request. Revocation cannot remotely erase offline results. Reapproval requires a fresh code. Review changes in the [activity log](/activity).',
+        text: 'Use **Revoke** if a volunteer leaves or loses a phone. Their verified devices lose server access on the next request. A phone deletes its copy of the turf when the server refuses it, so a phone with no signal can open its copy for up to 24 hours after its last sync. Unsent results stay on the phone. Reapproval requires a fresh code. Review changes in the [activity log](/activity).',
       },
       {
         kind: 'callout',

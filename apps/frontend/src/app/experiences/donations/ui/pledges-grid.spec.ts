@@ -123,6 +123,19 @@ describe('PledgesGridComponent', () => {
     expect(component['cancelling']()).toBeNull();
   });
 
+  it('offers Cancel for every pledge Stripe can still charge, unpaid ones included', async () => {
+    const statuses = ['active', 'past_due', 'unpaid', 'cancelled'];
+    mockDonationsSvc.listPledges.mockResolvedValue(
+      statuses.map((status, i) => ({ ...pledges[0], id: `${i}`, status })),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'));
+    expect(rows.map((row) => row.querySelector('button') !== null)).toEqual([true, true, true, false]);
+  });
+
   it('should map pledge status to the correct badge class', () => {
     expect(component['statusBadgeClass']('active')).toBe('badge-success');
     expect(component['statusBadgeClass']('past_due')).toBe('badge-warning');

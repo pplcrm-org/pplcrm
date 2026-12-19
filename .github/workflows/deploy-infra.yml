@@ -105,6 +105,8 @@ jobs:
       POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_SERVER_TOKEN }}
       UPTIME_ADMIN_KEY: ${{ secrets.UPTIME_ADMIN_KEY }}
       HOME_REPORT_KEY: ${{ secrets.HOME_REPORT_KEY }}
+      # The custom domain in infra/uptime-edge/wrangler.toml.
+      UPTIME_URL: https://uptime.pplcrm.com
     steps:
       - uses: actions/checkout@v4
 
@@ -128,7 +130,6 @@ jobs:
       # `secrets:` pushes the listed env vars as Worker secrets on every deploy, so rotating a token
       # is "update the GitHub secret, re-run this workflow".
       - name: Deploy uptime Worker
-        id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -147,15 +148,12 @@ jobs:
 
       - name: Show probe status
         run: |
-          url="${{ steps.deploy.outputs.deployment-url }}"
-          echo "uptime Worker: $url"
-          curl -fsS --max-time 20 "$url/status" || echo "::warning::/status not reachable yet (the first cron run happens within 2 minutes)"
+          curl -fsS --max-time 20 "$UPTIME_URL/status" || echo "::warning::/status not reachable yet (the first cron run happens within 2 minutes)"
 
       - name: Send a test alert (SMS + email)
         if: github.event_name == 'workflow_dispatch' && inputs.send_test_alert
         run: |
-          url="${{ steps.deploy.outputs.deployment-url }}"
-          out=$(curl -fsS --max-time 30 -X POST -H "Authorization: Bearer $UPTIME_ADMIN_KEY" "$url/test-alert")
+          out=$(curl -fsS --max-time 30 -X POST -H "Authorization: Bearer $UPTIME_ADMIN_KEY" "$UPTIME_URL/test-alert")
           echo "$out"
           if printf '%s' "$out" | grep -q '"failed'; then
             echo "::error::At least one alert channel failed — see the response above."

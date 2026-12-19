@@ -21,6 +21,7 @@ import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { env } from '../../../env';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
+import { html, joinHtml, type TrustedHtml } from '../../lib/html-escape';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
 import { countEmailableSubscribers } from './subscriber-count';
@@ -267,8 +268,16 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
   // subscribers, so a paying customer who has not yet removed it could be pushed over a bracket
   // boundary and invoiced a prorated difference for rows they never created (REVIEW7 C4). The
   // next usage check after the demo exit reconciles against the real count.
+  //
+  // Also skipped while the last payment is failing: a larger bracket is invoiced at once, to the card
+  // that was just declined.
   const subscriptionStatus = (tenant['subscription_status'] as string) || '';
-  if (plan.purchasable && hasSettledPlan(subscriptionStatus) && tenant['demo_mode_at'] == null) {
+  if (
+    plan.purchasable &&
+    hasSettledPlan(subscriptionStatus) &&
+    subscriptionStatus !== 'past_due' &&
+    tenant['demo_mode_at'] == null
+  ) {
     const targetQuantity = bracketIndexForSubscribers(plan.key, currentSubscribers);
 
     if (targetQuantity === null) {
@@ -369,22 +378,28 @@ Update your subscription tier here: ${billingPageUrl}
 Thank you,
 The pplCRM team`;
 
-  const html = `<h2>You have ${prefix} a plan limit</h2>
-<p>Hi,</p>
-<p>Your organization <strong>${tenantName}</strong> has reached <strong>${pct}%</strong> of its ${resource.name} capacity limit under the <strong>${planLabel}</strong> plan.</p>
-<div class="panel">
-<p><strong>Current usage:</strong> ${resource.current.toLocaleString()} / ${resource.limit.toLocaleString()} ${resource.unit} (${pct}%)</p>
-</div>
-<p>To prevent disruption to your workflows and ensure continued access, please upgrade your subscription plan.</p>
-<p><strong>Upgrade options:</strong></p>
-<ul>
-${upgradeHtml}
-</ul>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Upgrade your plan</a>
-</div>`;
+  const body = html`<h2>You have ${prefix} a plan limit</h2>
+    <p>Hi,</p>
+    <p>
+      Your organization <strong>${tenantName}</strong> has reached <strong>${pct}%</strong> of its ${resource.name}
+      capacity limit under the <strong>${planLabel}</strong> plan.
+    </p>
+    <div class="panel">
+      <p>
+        <strong>Current usage:</strong> ${resource.current.toLocaleString()} / ${resource.limit.toLocaleString()}
+        ${resource.unit} (${pct}%)
+      </p>
+    </div>
+    <p>To prevent disruption to your workflows and ensure continued access, please upgrade your subscription plan.</p>
+    <p><strong>Upgrade options:</strong></p>
+    <ul>
+      ${upgradeHtml}
+    </ul>
+    <div class="btn-container">
+      <a href="${billingPageUrl}" class="btn">Upgrade your plan</a>
+    </div>`;
 
-  await sendToAdmins(admins, subject, text, html, tenantId, db);
+  await sendToAdmins(admins, subject, text, body, tenantId, db);
 }
 
 /** "You've outgrown this tier's top bracket" email — clamp warning, distinct from the routine
@@ -415,15 +430,22 @@ Manage your subscription here: ${billingPageUrl}
 Thank you,
 The pplCRM team`;
 
-  const html = `<h2>Your list has outgrown its plan</h2>
-<p>Hi,</p>
-<p>Your organization <strong>${tenantName}</strong> now has <strong>${currentSubscribers.toLocaleString()}</strong> emailable subscribers, which exceeds the <strong>${plan.name}</strong> plan's top bracket of ${cap.toLocaleString()}.</p>
-<p>We've capped your billed bracket at the plan maximum for now. Please contact us so we can talk about a plan that fits your list, or move to a higher tier.</p>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Manage billing</a>
-</div>`;
+  const body = html`<h2>Your list has outgrown its plan</h2>
+    <p>Hi,</p>
+    <p>
+      Your organization <strong>${tenantName}</strong> now has
+      <strong>${currentSubscribers.toLocaleString()}</strong> emailable subscribers, which exceeds the
+      <strong>${plan.name}</strong> plan's top bracket of ${cap.toLocaleString()}.
+    </p>
+    <p>
+      We've capped your billed bracket at the plan maximum for now. Please contact us so we can talk about a plan that
+      fits your list, or move to a higher tier.
+    </p>
+    <div class="btn-container">
+      <a href="${billingPageUrl}" class="btn">Manage billing</a>
+    </div>`;
 
-  await sendToAdmins(admins, subject, text, html, tenantId, db);
+  await sendToAdmins(admins, subject, text, body, tenantId, db);
 }
 
 /** "Your list grew into the next bracket" email — sent once per bracket via the `bracket_up_N`
@@ -447,7 +469,9 @@ async function sendBracketUpEmail(
   const priceText =
     interval === 'year' ? `$${annualPriceForQuantity(planKey, targetQuantity)}/year` : `$${bracket.price}/month`;
   const periodText = interval === 'year' ? 'year' : 'month';
-  const timingText = `you'll now be billed ${priceText} for up to ${bracket.upTo.toLocaleString()} emailable subscribers, and the prorated difference for the remainder of your current ${periodText} has been charged. Your monthly email allowance grows with the new bracket right away`;
+  const timingLead = `you'll now be billed `;
+  const timingRest = ` for up to ${bracket.upTo.toLocaleString()} emailable subscribers, and the prorated difference for the remainder of your current ${periodText} has been charged. Your monthly email allowance grows with the new bracket right away`;
+  const timingText = `${timingLead}${priceText}${timingRest}`;
 
   const subject = `Your ${plan.name} plan is moving to a new price bracket`;
   const text = `Hi,
@@ -459,14 +483,17 @@ Manage your subscription here: ${billingPageUrl}
 Thank you,
 The pplCRM team`;
 
-  const html = `<h2>Your plan is moving to a new price bracket</h2>
-<p>Hi,</p>
-<p>Your organization <strong>${tenantName}</strong> has grown past your current bracket on the <strong>${plan.name}</strong> plan. As a result, ${timingText.replace(priceText, `<strong>${priceText}</strong>`)}.</p>
-<div class="btn-container">
-  <a href="${billingPageUrl}" class="btn">Manage billing</a>
-</div>`;
+  const body = html`<h2>Your plan is moving to a new price bracket</h2>
+    <p>Hi,</p>
+    <p>
+      Your organization <strong>${tenantName}</strong> has grown past your current bracket on the
+      <strong>${plan.name}</strong> plan. As a result, ${timingLead}<strong>${priceText}</strong>${timingRest}.
+    </p>
+    <div class="btn-container">
+      <a href="${billingPageUrl}" class="btn">Manage billing</a>
+    </div>`;
 
-  await sendToAdmins(admins, subject, text, html, tenantId, db);
+  await sendToAdmins(admins, subject, text, body, tenantId, db);
 }
 
 async function getAdmins(
@@ -502,7 +529,7 @@ async function sendToAdmins(
   admins: { email: string; first_name: string }[],
   subject: string,
   text: string,
-  html: string,
+  body: TrustedHtml,
   tenantId: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
   _db: Kysely<any>,
@@ -515,7 +542,7 @@ async function sendToAdmins(
           tenant_id: tenantId,
           subject,
           text,
-          html,
+          html: body,
         });
       } catch (err) {
         logger.error({ err }, `Failed to send limit notification email to ${admin.email}`);
@@ -538,14 +565,16 @@ function upgradePlansText(): string {
     .join('\n');
 }
 
-function upgradePlansHtml(): string {
-  return PLANS.filter((p) => p.purchasable)
-    .map((p) => {
-      const cap = p.pricing ? p.pricing.brackets[p.pricing.brackets.length - 1] : undefined;
-      const emails = cap ? cap.upTo * (p.pricing?.emailsPerSubscriber ?? 0) : 0;
-      return `  <li><strong>${p.name} plan (${startingPriceLabel(p)}/month):</strong> up to ${(cap?.upTo ?? 0).toLocaleString()} subscribers, ${seatsLabel(p.seats)} user seats, and ${emails.toLocaleString()} monthly emails.</li>`;
-    })
-    .join('\n');
+function upgradePlansHtml(): TrustedHtml {
+  const items = PLANS.filter((p) => p.purchasable).map((p) => {
+    const cap = p.pricing ? p.pricing.brackets[p.pricing.brackets.length - 1] : undefined;
+    const emails = cap ? cap.upTo * (p.pricing?.emailsPerSubscriber ?? 0) : 0;
+    return html` <li>
+      <strong>${p.name} plan (${startingPriceLabel(p)}/month):</strong> up to ${(cap?.upTo ?? 0).toLocaleString()}
+      subscribers, ${seatsLabel(p.seats)} user seats, and ${emails.toLocaleString()} monthly emails.
+    </li>`;
+  });
+  return joinHtml(items, '\n');
 }
 
 export async function checkAllUsageLimits(db: Kysely<Models>): Promise<void> {

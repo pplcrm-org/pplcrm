@@ -11,6 +11,7 @@ import {
   recordFailedSave,
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
+import { MailboxReconnectRequiredError } from '../emails/services/mailbox-reconnect';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
 
@@ -82,6 +83,16 @@ function isAccountRefusal(status: number, body: string): boolean {
   return status === 401 || status === 429 || (status === 403 && body.includes('LimitExceeded'));
 }
 
+/**
+ * Whether Gmail refused because the user did not grant the mail permission (Google lets them untick
+ * it while connecting). Only connecting again can add it.
+ */
+function isMissingPermission(status: number, body: string): boolean {
+  return (
+    status === 403 && (body.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || body.includes('insufficientPermissions'))
+  );
+}
+
 const isEpochSeconds = (value: unknown): value is number => typeof value === 'number';
 
 export class GoogleSyncService {
@@ -151,6 +162,16 @@ export class GoogleSyncService {
 
         if (!res.ok) {
           const errText = await res.text();
+          if (isMissingPermission(res.status, errText)) {
+            await this.oauthSvc.markNeedsReconnect(tenantId, campaignId, 'missing_mail_permission');
+            throw new MailboxReconnectRequiredError('google');
+          }
+          if (res.status === 401) {
+            // Access that was removed is refused here before the access token expires. Renewing it now
+            // tells the two cases apart: it throws when the mailbox must be reconnected, and
+            // otherwise the retry of this job uses the new token.
+            await this.oauthSvc.getValidToken(tenantId, campaignId, { forceRefresh: true });
+          }
           throw new Error(`Gmail API error: ${errText}`);
         }
 

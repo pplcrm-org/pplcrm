@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
+import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
 
 /**
@@ -522,6 +523,160 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     const predecessor = await getReceiptRow(db, seed.tenantId, cumulative.id);
     expect(predecessor.reissue_required).toBe(false); // cleared, not re-cancelled
     expect(predecessor.status).toBe('cancelled');
+  });
+
+  // ── Partial refunds ───────────────────────────────────────────────────────────
+
+  describe('after a partial refund', () => {
+    const year = new Date().getFullYear();
+    const GIFT_CENTS = 10000;
+    let paymentIntentId: string;
+    let donationId: string;
+
+    beforeEach(async () => {
+      paymentIntentId = `pi_part_${seed.tenantId}`;
+      donationId = await insertDonation(db, seed, GIFT_CENTS, { stripe_payment_intent_id: paymentIntentId });
+    });
+
+    const refund = (refundedCents: number): Promise<boolean> =>
+      new DonationsController().recordPartialRefund(seed.tenantId, seed.userId, {
+        paymentIntentId,
+        invoiceId: null,
+        refundedCents,
+      });
+
+    const fullRefund = (): Promise<boolean> =>
+      new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
+        paymentIntentId,
+        invoiceId: null,
+        status: 'refunded',
+      });
+
+    const receiptState = async (): Promise<unknown> => {
+      const { rows } = await new DonationsController().getAllWithCounts(seed.tenantId, {});
+      return rows.find((row) => String(row['id']) === donationId)?.['receipt_status'];
+    };
+
+    it('cancels the tax receipt and reissues it for the amount kept, with the next number', async () => {
+      const original = await controller.issueReceipt(auth(), donationId, {});
+      await refund(2500);
+
+      expect(await getReceiptRow(db, seed.tenantId, original.id)).toMatchObject({
+        status: 'cancelled',
+        reissue_required: true,
+        amount_cents: GIFT_CENTS, // the cancelled document keeps what it said
+      });
+      expect(await receiptState()).toBe('reissue_required');
+
+      const successor = await controller.reissueReceipt(auth(), original.id);
+      expect(successor).toMatchObject({
+        serial: original.serial + 1,
+        amount_cents: 7500,
+        eligible_cents: 7500,
+        replaces_receipt_id: original.id,
+      });
+      const [item] = await new ReceiptsRepo().getItems(seed.tenantId, successor.id);
+      expect(item?.amount_cents).toBe(7500);
+      expect((await getReceiptRow(db, seed.tenantId, original.id)).reissue_required).toBe(false);
+      expect(await receiptState()).toBe('receipted');
+    });
+
+    it('cancels the reissued receipt again when more is refunded, and leaves it alone on a repeated event', async () => {
+      const original = await controller.issueReceipt(auth(), donationId, {});
+      await refund(2500);
+      const second = await controller.reissueReceipt(auth(), original.id);
+
+      await refund(2500); // the same event again
+      expect((await getReceiptRow(db, seed.tenantId, second.id)).status).toBe('issued');
+
+      await refund(4000);
+      expect(await getReceiptRow(db, seed.tenantId, second.id)).toMatchObject({
+        status: 'cancelled',
+        reissue_required: true,
+      });
+      const third = await controller.reissueReceipt(auth(), second.id);
+      expect([third.amount_cents, third.serial]).toEqual([6000, original.serial + 2]);
+    });
+
+    it('reissues a whole-year receipt for what is kept across its gifts', async () => {
+      await insertDonation(db, seed, 5000);
+      const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, year, {});
+      expect(cumulative.amount_cents).toBe(15000);
+      await refund(2500);
+      const successor = await controller.reissueReceipt(auth(), cumulative.id);
+      expect(successor.amount_cents).toBe(12500);
+    });
+
+    it('issues a first receipt for the amount kept', async () => {
+      await refund(2500);
+      expect((await controller.issueReceipt(auth(), donationId, {})).amount_cents).toBe(7500);
+    });
+
+    it('replaces the acknowledgement once, for the amount kept, and the backfill leaves it to staff', async () => {
+      const { receipt } = await controller.issueAcknowledgement(seed.tenantId, donationId, seed.userId);
+      if (!receipt) throw new Error('expected an acknowledgement');
+      await refund(2500);
+      expect(await receiptState()).toBe('reissue_required');
+      expect(await new ReceiptsRepo().listUnacknowledgedDonations(seed.tenantId, null, 100)).toHaveLength(0);
+
+      const successor = await controller.reissueReceipt(auth(), receipt.id);
+      expect(successor).toMatchObject({
+        kind: 'acknowledgement',
+        amount_cents: 7500,
+        serial: receipt.serial + 1,
+        replaces_receipt_id: receipt.id,
+      });
+      expect(await receiptState()).toBe('acknowledged');
+      await expect(controller.reissueReceipt(auth(), receipt.id)).rejects.toThrow(/Acknowledgements are not reissued/);
+    });
+
+    it('cancels a year-end statement without asking for a reissue, and the next run states the amount kept', async () => {
+      const statement = await controller.generateStatementForDonor(seed.tenantId, seed.personId, year, seed.userId);
+      if (!statement) throw new Error('expected a statement');
+      await refund(2500);
+      expect(await getReceiptRow(db, seed.tenantId, statement.id)).toMatchObject({
+        status: 'cancelled',
+        reissue_required: false,
+      });
+      const next = await controller.generateStatementForDonor(seed.tenantId, seed.personId, year, seed.userId);
+      expect(next?.amount_cents).toBe(7500);
+    });
+
+    it('asks for nothing more once the rest of the gift is refunded too', async () => {
+      const original = await controller.issueReceipt(auth(), donationId, {});
+      await refund(2500);
+      await fullRefund();
+      expect(await getReceiptRow(db, seed.tenantId, original.id)).toMatchObject({
+        status: 'cancelled',
+        reissue_required: false,
+      });
+      await expect(controller.reissueReceipt(auth(), original.id)).rejects.toThrow(/nothing left to reissue/);
+    });
+
+    it('refuses to reissue when another tax receipt already covers the gift, and uses no number for it', async () => {
+      const original = await controller.issueReceipt(auth(), donationId, {});
+      await refund(2500);
+      const fresh = await controller.issueReceipt(auth(), donationId, {});
+      expect(fresh.amount_cents).toBe(7500);
+      await expect(controller.reissueReceipt(auth(), original.id)).rejects.toThrow(
+        `Receipt ${fresh.receipt_number} already covers a gift on this receipt.`,
+      );
+      const [counter] = await db
+        .selectFrom('receipt_counters')
+        .select('n')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('kind', '=', 'official')
+        .execute();
+      expect(counter.n).toBe(fresh.serial);
+    });
+
+    it('still refuses where the electoral authority issues the receipts', async () => {
+      const original = await controller.issueReceipt(auth(), donationId, {});
+      await refund(2500);
+      await setSetting(db, seed.tenantId, seed.userId, 'receipts.regime', 'political_qc');
+      await expect(controller.reissueReceipt(auth(), original.id)).rejects.toThrow();
+      expect((await getReceiptRow(db, seed.tenantId, original.id)).reissue_required).toBe(true);
+    });
   });
 
   // ── Numbering invariant ───────────────────────────────────────────────────────

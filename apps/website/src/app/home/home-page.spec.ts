@@ -19,7 +19,7 @@ describe('Home and audience pages', () => {
       expect(urls.length).toBeGreaterThanOrEqual(2);
       expect([...new Set(urls)]).toEqual([id ? SIGNUP_URL + '?for=' + id : SIGNUP_URL]);
       expect(host.querySelectorAll('h1')).toHaveLength(1);
-      const current = host.querySelector('.network-hero nav [aria-current="page"]');
+      const current = host.querySelector('.audience-bar [aria-current="page"]');
       expect(current?.getAttribute('href') ?? null).toBe(id ? path : null);
       expect(host.querySelectorAll('main nav [aria-current]')).toHaveLength(id ? 1 : 0);
       expect(host.querySelectorAll('.network-hero input[aria-label="Pause background animation"]')).toHaveLength(1);

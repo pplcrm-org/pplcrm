@@ -129,7 +129,7 @@ describe('CanvassStore sync retries', () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
       init?.method === 'POST' ? ackAll(JSON.parse(String(init.body))) : Promise.resolve(jsonResponse(null)),
     );
-    await store.flush();
+    await store.flush(true);
 
     const batches = postedBatches(fetchMock);
     expect(batches).toHaveLength(2);

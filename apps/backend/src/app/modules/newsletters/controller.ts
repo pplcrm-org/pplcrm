@@ -41,6 +41,7 @@ import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import {
   extractMergeTokens,
   htmlToPlainText,
+  markTextTokens,
   renderNewsletterHtml,
   resolveMergeSubstitutions,
 } from '../../lib/mail/newsletter-render';
@@ -936,10 +937,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       fromEmail,
       replyTo,
       recipients: [{ email: input.to, substitutions }],
-      subject: input.subject,
+      subject: markTextTokens(input.subject),
       html,
       // Same multipart guarantee as the real send: derive the text part when none was written.
-      text: input.text || htmlToPlainText(html),
+      text: markTextTokens(input.text || htmlToPlainText(html)),
       sendgridApiKey,
       subuserUsername,
     });

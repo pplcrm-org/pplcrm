@@ -18,6 +18,7 @@ import { notificationEnabled } from './profile-preferences';
 import type { UserActivityType } from './user-activity.repo';
 import { UserActivityRepo } from './user-activity.repo';
 import { TransactionalEmailService } from './mail/transactional-mail.service';
+import { html } from './html-escape';
 
 // The inline exportCsv path buffers the whole result set plus the built CSV string in memory and
 // returns it in a single tRPC response, so it must be bounded — a large tenant would otherwise spike
@@ -329,13 +330,18 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
               // button pointed at a route that does not exist. The Exports page lists the
               // record (non-redownloadable, like other instant exports).
               text: `Hi ${auth.name},\n\nYour export of ${response.rowCount} records from the ${String(this.repo.getTableName())} table was downloaded to your browser as ${response.fileName}.\n\nIt is listed with your other exports here: ${env.appUrl}/exports`,
-              html: `<h2>Your export is ready</h2>
-<p>Hi ${auth.name},</p>
-<p>Your export of <strong>${response.rowCount}</strong> records from the <strong>${String(this.repo.getTableName())}</strong> table was downloaded to your browser.</p>
-<div class="panel"><p><strong>File name:</strong> ${response.fileName}</p></div>
-<div class="btn-container">
-  <a href="${env.appUrl}/exports" class="btn">View your exports</a>
-</div>`,
+              html: html`<h2>Your export is ready</h2>
+                <p>Hi ${auth.name},</p>
+                <p>
+                  Your export of <strong>${response.rowCount}</strong> records from the
+                  <strong>${String(this.repo.getTableName())}</strong> table was downloaded to your browser.
+                </p>
+                <div class="panel">
+                  <p><strong>File name:</strong> ${response.fileName}</p>
+                </div>
+                <div class="btn-container">
+                  <a href="${env.appUrl}/exports" class="btn">View your exports</a>
+                </div>`,
             });
           }
         }

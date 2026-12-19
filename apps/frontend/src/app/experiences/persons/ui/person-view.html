@@ -189,7 +189,9 @@
             @if (lastGift(); as gift) {
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Last gift</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">${{ (gift.amount / 100).toFixed(2) }}</div>
+              <div class="text-sm font-bold text-base-content tabular-nums">
+                ${{ (gift.kept_amount / 100).toFixed(2) }}
+              </div>
               <div class="text-[10px] text-base-content/50">{{ gift.created_at | date: 'mediumDate' }}</div>
             </div>
             } @if (activePledgeMonthlyCents(); as monthly) {
@@ -489,7 +491,14 @@
                         {{ donation.created_at | date:'mediumDate' }}
                       </a>
                     </td>
-                    <td class="font-bold text-base-content tabular-nums">${{ (donation.amount / 100).toFixed(2) }}</td>
+                    <td class="font-bold text-base-content tabular-nums">
+                      ${{ ((donation.refunded_amount > 0 ? donation.kept_amount : donation.amount) / 100).toFixed(2) }}
+                      @if (donation.refunded_amount > 0) {
+                      <span class="block text-xs font-normal text-base-content/60">
+                        ${{ (donation.refunded_amount / 100).toFixed(2) }} refunded
+                      </span>
+                      }
+                    </td>
                     <td class="text-base-content/65">{{ donationMethod(donation) }}</td>
                     <td>
                       <a [routerLink]="['/donations', donation.id]" class="inline-flex" title="Open this gift">

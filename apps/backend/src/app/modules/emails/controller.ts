@@ -5,6 +5,7 @@ import { EmailAttachmentsRepo } from './repositories/email-attachments.repo';
 import { EmailBodiesRepo } from './repositories/email-body.repo';
 import { EmailCommentsRepo } from './repositories/email-comments.repo';
 import { EmailDraftsRepo } from './repositories/email-drafts.repo';
+import { EmailImageSendersRepo } from './repositories/email-image-senders.repo';
 import { EmailRepo } from './repositories/email.repo';
 import { BaseController } from '../../lib/base.controller';
 import type { EmailStatus } from '../../../../../../libs/common/src/lib/emails';
@@ -24,13 +25,16 @@ import { sql } from 'kysely';
 import { logger } from '../../logger';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { pinnedCampaignId } from '../../lib/tenant-context';
+import { signInlineImageUrls } from './services/inline-image-urls';
 import { assertDraftInCampaign, assertMailInCampaign, assertManyMailInCampaign } from './inbox-campaign-scope';
+import { html } from '../../lib/html-escape';
 
 export class EmailsController extends BaseController<'emails', EmailRepo> {
   private attachmentsRepo = new EmailAttachmentsRepo();
   private bodiesRepo = new EmailBodiesRepo();
   private commentsRepo = new EmailCommentsRepo();
   private draftsRepo = new EmailDraftsRepo();
+  private imageSendersRepo = new EmailImageSendersRepo();
   private activityRepo = new UserActivityRepo();
   private mailService = new TransactionalEmailService({ defaultAudience: 'contact' });
   private storageService = new StorageService();
@@ -219,12 +223,12 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
                 subject: `New email assigned: ${subject}`,
                 notificationSettingsLink: true,
                 text: `Hi ${assignee.first_name},\n\nAn inbox conversation has been assigned to you: "${subject}".\n\nView it: ${env.appUrl}/inbox?email=${id}`,
-                html: `<h2>Email assigned to you</h2>
-<p>Hi ${assignee.first_name},</p>
-<p>An inbox conversation has been assigned to you: <strong>"${subject}"</strong>.</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/inbox?email=${id}" class="btn">Open in Inbox</a>
-</div>`,
+                html: html`<h2>Email assigned to you</h2>
+                  <p>Hi ${assignee.first_name},</p>
+                  <p>An inbox conversation has been assigned to you: <strong>"${subject}"</strong>.</p>
+                  <div class="btn-container">
+                    <a href="${env.appUrl}/inbox?email=${id}" class="btn">Open in Inbox</a>
+                  </div>`,
                 tenant_id,
               });
             }
@@ -460,7 +464,11 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         const html = await this.bodiesRepo.getBodyHtml(tenant_id, value);
         return {
           ...email,
-          body_html: sanitizeHtml(html),
+          body_html: signInlineImageUrls(sanitizeHtml(html), {
+            apiUrl: env.apiUrl,
+            emailId: String(value),
+            tenantId: tenant_id,
+          }),
         };
       }
 
@@ -477,6 +485,51 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new InternalError('Failed to fetch email body', undefined, { cause: err });
+    }
+  }
+
+  /** The From addresses whose remote images this user always wants to see. */
+  public async getImageSenders(tenant_id: string, user_id: string): Promise<string[]> {
+    try {
+      return await this.imageSendersRepo.listForUser(tenant_id, user_id);
+    } catch (err) {
+      throw new InternalError('Failed to fetch image preferences', undefined, { cause: err });
+    }
+  }
+
+  /**
+   * Remember, or forget, that this user always wants to see remote images from the sender of an email.
+   *
+   * The address comes from the stored email, never from the client. It is the From address as the
+   * mailbox reported it. That address can be forged, and neither sync adapter stores the provider's
+   * authentication result, so a forged message from a remembered address also loads its images.
+   */
+  public async setAlwaysShowImages(
+    tenant_id: string,
+    user_id: string,
+    role: string | null | undefined,
+    email_id: string,
+    show: boolean,
+  ): Promise<{ sender_email: string; show: boolean }> {
+    await this.assertInboxCampaignScope(tenant_id, user_id, role, email_id);
+    try {
+      const email = await this.getRepo()
+        .db.selectFrom('emails')
+        .select('from_email')
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', email_id)
+        .executeTakeFirst();
+      if (!email) throw new NotFoundError('Email not found');
+
+      const sender_email = (email.from_email ?? '').trim().toLowerCase();
+      if (!sender_email) throw new BadRequestError('This email has no sender address');
+
+      if (show) await this.imageSendersRepo.allow(tenant_id, user_id, sender_email);
+      else await this.imageSendersRepo.remove(tenant_id, user_id, sender_email);
+      return { sender_email, show };
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new InternalError('Failed to save image preference', undefined, { cause: err });
     }
   }
 

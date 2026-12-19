@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
 import { AuthController } from './controller';
 import { AuthRouter } from './trpc.router';
@@ -12,6 +13,7 @@ import { AuthRouter } from './trpc.router';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only: plain inserts of fixture rows
 const db = (BaseRepository as any)._db;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+const PASSWORD = 'Correct-Horse-Battery-42!';
 const ROLES = ['owner', 'admin', 'user', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
 
@@ -63,6 +65,7 @@ async function invoiceJobs(): Promise<number> {
 }
 
 beforeAll(async () => {
+  const password = await hashPassword(PASSWORD);
   tenantId = rand();
   await db.insertInto('tenants').values({ id: tenantId, name: 'Lifecycle', approval_status: 'approved' }).execute();
   for (const role of ROLES) {
@@ -73,7 +76,7 @@ beforeAll(async () => {
         id: users[role],
         tenant_id: tenantId,
         email: `lifecycle-${users[role]}@example.com`,
-        password: 'password',
+        password,
         first_name: role,
         last_name: 'Person',
         verified: true,
@@ -121,7 +124,7 @@ describe('who may delete or pause a workspace', () => {
     await as('admin').resumeTenant();
     expect(await invoiceJobs()).toBe(2);
 
-    await as('owner').scheduleTenantDeletion();
+    await as('owner').scheduleTenantDeletion({ reauth: { method: 'password', password: PASSWORD } });
     expect(await invoiceJobs()).toBe(3);
     expect(await state()).toMatchObject({ paused_at: null, deletion_scheduled_at: expect.any(Date), sessions: 0 });
     await signInEveryone();
@@ -129,7 +132,7 @@ describe('who may delete or pause a workspace', () => {
     expect((await state()).deletion_scheduled_at).toBeNull();
     expect(await invoiceJobs()).toBe(4);
 
-    await as('owner').scheduleTenantDeletion();
+    await as('owner').scheduleTenantDeletion({ reauth: { method: 'password', password: PASSWORD } });
     const cancelToken = new AuthController().makeDeletionCancelToken(tenantId);
     await as('viewer').cancelTenantDeletionByToken({ tenantId, token: cancelToken });
     expect((await state()).deletion_scheduled_at).toBeNull();

@@ -16,6 +16,12 @@ vi.mock('../../lib/secret-crypto', () => ({
     stored.startsWith('enc-test(') && stored.endsWith(')') ? stored.slice('enc-test('.length, -1) : stored,
 }));
 
+const captureMessage = vi.hoisted(() => vi.fn());
+vi.mock('@sentry/node', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/node')>()),
+  captureMessage,
+}));
+
 import { GoogleOAuthService, NEEDS_FULL_SYNC } from './google-oauth.service';
 
 const ENC = (plaintext: string): string => `enc-test(${plaintext})`;
@@ -78,6 +84,7 @@ interface FetchCall {
 function stubGoogleFetch(options: {
   profileEmail?: string | null;
   tokenError?: string;
+  tokenStatus?: number;
   tokenResponse?: Record<string, unknown>;
 }): FetchCall[] {
   const calls: FetchCall[] = [];
@@ -87,7 +94,11 @@ function stubGoogleFetch(options: {
       calls.push({ body: String(init?.body ?? ''), url: String(url) });
       if (String(url).includes('oauth2.googleapis.com/token')) {
         if (options.tokenError) {
-          return { ok: false, status: 400, text: async (): Promise<string> => options.tokenError ?? '' };
+          return {
+            ok: false,
+            status: options.tokenStatus ?? 400,
+            text: async (): Promise<string> => options.tokenError ?? '',
+          };
         }
         return { json: async (): Promise<unknown> => options.tokenResponse ?? {}, ok: true, status: 200 };
       }
@@ -198,6 +209,7 @@ describe('GoogleOAuthService (integration)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    captureMessage.mockReset();
   });
 
   describe('handleCallback', () => {
@@ -381,6 +393,142 @@ describe('GoogleOAuthService (integration)', () => {
     it('throws when the campaign has no connected mailbox', async () => {
       const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
       await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Google account connected/i);
+    });
+  });
+
+  describe('a mailbox whose permission is gone', () => {
+    const REVOKED = JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+
+    async function expiredMailbox(): Promise<GoogleOAuthService> {
+      await seedTokenRow({
+        accessToken: 'stale-access',
+        campaignId,
+        expiresAt: new Date(Date.now() - 1000),
+        refreshToken: 'stored-refresh',
+        tenantId,
+        userId,
+      });
+      return new GoogleOAuthService(dbOnTransaction(ctx.trx).db, CONFIG);
+    }
+
+    it('is recorded as needing reconnection and reported once', async () => {
+      const service = await expiredMailbox();
+      stubGoogleFetch({ tokenError: REVOKED });
+
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(true);
+      expect(captureMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells each Admin and Owner once, and nobody else', async () => {
+      const addUser = async (role: string, verified: boolean): Promise<string> => {
+        const row = await ctx.trx
+          .insertInto('authusers')
+          .values({
+            tenant_id: tenantId,
+            role,
+            verified,
+            first_name: '<b>Ann</b>',
+            last_name: 'Test',
+            email: `${role}-${rand()}@example.com`,
+            password: 'x',
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return String(row.id);
+      };
+      await ctx.trx.updateTable('authusers').set({ role: 'user' }).where('id', '=', userId).execute();
+      const told = [await addUser('admin', true), await addUser('owner', true)].sort();
+      await addUser('viewer', true);
+      await addUser('admin', false);
+      const service = await expiredMailbox();
+      stubGoogleFetch({ tokenError: REVOKED });
+
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+
+      const bells = await ctx.trx
+        .selectFrom('notifications')
+        .select(['user_id', 'link'])
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(bells.map((bell) => String(bell.user_id)).sort()).toEqual(told);
+      expect(bells[0]?.link).toBe('/workspace/email-sync');
+      const mails = await ctx.trx
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(mails).toHaveLength(2);
+      expect(JSON.stringify(mails)).toContain('&lt;b&gt;Ann');
+    });
+
+    it.each([
+      ['a server error', JSON.stringify({ error: 'invalid_grant' }), 503],
+      ['a rate limit', JSON.stringify({ error: 'rate_limit_exceeded' }), 429],
+      ['a wrong client secret', JSON.stringify({ error: 'invalid_client' }), 401],
+      ['an answer that is not JSON', '<html>invalid_grant</html>', 400],
+    ])('is not assumed after %s', async (_name, body, status) => {
+      const service = await expiredMailbox();
+      stubGoogleFetch({ tokenError: body, tokenStatus: status });
+
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow();
+
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
+      expect(captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('is not assumed after a network failure', async () => {
+      const service = await expiredMailbox();
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow('fetch failed');
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
+    });
+
+    it('is not recorded on a connection renewed while the refused request was running', async () => {
+      const service = await expiredMailbox();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          await ctx.trx
+            .updateTable('google_oauth_tokens')
+            .set({ refresh_token: ENC('new-refresh') })
+            .where('tenant_id', '=', tenantId)
+            .execute();
+          return { ok: false, status: 400, text: async (): Promise<string> => REVOKED };
+        }),
+      );
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow();
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
+    });
+
+    it('keeps the mark when a later sync fails for another reason, and loses it on reconnection', async () => {
+      const service = await expiredMailbox();
+      stubGoogleFetch({ tokenError: REVOKED });
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow();
+
+      await service.recordSyncError(tenantId, campaignId, 'Sync failed — support code: ABC');
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(true);
+
+      stubGoogleFetch({ profileEmail: 'x@example.com', tokenResponse: { access_token: 'a', refresh_token: 'r' } });
+      await service.handleCallback('code', userId, tenantId, campaignId);
+      expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
+    });
+
+    it('renews an access token that has not expired when asked to', async () => {
+      await seedTokenRow({
+        accessToken: 'refused-access',
+        campaignId,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+        refreshToken: 'stored-refresh',
+        tenantId,
+        userId,
+      });
+      stubGoogleFetch({ tokenResponse: { access_token: 'fresh-access', expires_in: 3600 } });
+      const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+      expect(await service.getValidToken(tenantId, campaignId, { forceRefresh: true })).toBe('fresh-access');
     });
   });
 

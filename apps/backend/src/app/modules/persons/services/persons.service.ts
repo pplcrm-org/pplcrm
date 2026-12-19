@@ -34,6 +34,7 @@ import { WorkflowsController } from '../../workflows/controller';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { queueZapierTrigger, pickPersonFields } from '../../zapier/zapier.service';
 import { logger } from '../../../logger';
+import { html } from '../../../lib/html-escape';
 
 /** Longest text stored in `data_imports.error_message` — the History page shows it inline. */
 const ERROR_MESSAGE_MAX = 1000;
@@ -236,13 +237,16 @@ export class PersonsService {
                 subject: `Contact assigned to you: ${personName}`,
                 notificationSettingsLink: true,
                 text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${createdPerson['email'] || 'None'}\nPhone: ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
-                html: `<h2>Contact assigned to you</h2>
-<p>Hi ${assignee.first_name},</p>
-<p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
-<div class="panel"><p><strong>Email:</strong> ${createdPerson['email'] || 'None'}</p><p><strong>Phone:</strong> ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}</p></div>
-<div class="btn-container">
-  <a href="${link}" class="btn">View contact</a>
-</div>`,
+                html: html`<h2>Contact assigned to you</h2>
+                  <p>Hi ${assignee.first_name},</p>
+                  <p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
+                  <div class="panel">
+                    <p><strong>Email:</strong> ${createdPerson['email'] || 'None'}</p>
+                    <p><strong>Phone:</strong> ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}</p>
+                  </div>
+                  <div class="btn-container">
+                    <a href="${link}" class="btn">View contact</a>
+                  </div>`,
               });
             }
           }
@@ -351,13 +355,16 @@ export class PersonsService {
                   subject: `Contact assigned to you: ${personName}`,
                   notificationSettingsLink: true,
                   text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${updatedPerson['email'] || 'None'}\nPhone: ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
-                  html: `<h2>Contact assigned to you</h2>
-<p>Hi ${assignee.first_name},</p>
-<p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
-<div class="panel"><p><strong>Email:</strong> ${updatedPerson['email'] || 'None'}</p><p><strong>Phone:</strong> ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}</p></div>
-<div class="btn-container">
-  <a href="${link}" class="btn">View contact</a>
-</div>`,
+                  html: html`<h2>Contact assigned to you</h2>
+                    <p>Hi ${assignee.first_name},</p>
+                    <p>${auth.name} assigned you ownership of the contact <strong>${personName}</strong>.</p>
+                    <div class="panel">
+                      <p><strong>Email:</strong> ${updatedPerson['email'] || 'None'}</p>
+                      <p><strong>Phone:</strong> ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}</p>
+                    </div>
+                    <div class="btn-container">
+                      <a href="${link}" class="btn">View contact</a>
+                    </div>`,
                 });
               }
             }

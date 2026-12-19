@@ -5,7 +5,11 @@ import {
   signInInputObj,
   signUpInputObj,
   idSchema,
-  UpdateAuthUserObj,
+  ReauthProofObj,
+  ReauthPurposeObj,
+  UpdateAuthUserInputObj,
+  WebAuthnAuthenticationResponseObj,
+  base64UrlField,
 } from '../../../../../../libs/common/src';
 
 import z from 'zod';
@@ -14,6 +18,7 @@ import { authProcedure, adminOrOwnerProcedure, ownerProcedure, publicProcedure, 
 import { TourStateObj } from '../../../../../../libs/common/src';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
+import { getReauthPasskeyOptions } from './reauth';
 import { clearRefreshCookie, getRefreshTokenFromCookie, setRefreshCookie } from './auth-cookie';
 import { UnauthorizedError } from '../../errors/app-errors';
 import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
@@ -55,8 +60,8 @@ function getById() {
 
 function update() {
   return authProcedure
-    .input(z.object({ id: idSchema, data: UpdateAuthUserObj }))
-    .mutation(({ input, ctx }) => controller.updateUser(ctx.auth, input.id, input.data));
+    .input(UpdateAuthUserInputObj)
+    .mutation(({ input, ctx }) => controller.updateUser(ctx.auth, input.id, input.data, input.reauth));
 }
 
 function renewAuthToken() {
@@ -157,9 +162,11 @@ function cancelTenantDeletionByToken() {
 }
 
 function scheduleTenantDeletion() {
-  return ownerProcedure('Only the workspace owner can delete this workspace.').mutation(({ ctx }) =>
-    controller.scheduleTenantDeletion(ctx.auth),
-  );
+  // The input is optional so that a page loaded before this was added gets the message that says what
+  // to do, not a validation error.
+  return ownerProcedure('Only the workspace owner can delete this workspace.')
+    .input(z.object({ reauth: ReauthProofObj.optional() }).optional())
+    .mutation(({ input, ctx }) => controller.scheduleTenantDeletion(ctx.auth, input?.reauth));
 }
 
 function cancelTenantDeletion() {
@@ -305,15 +312,9 @@ function dismissPasskeyPrompt() {
 const controller = new AuthController();
 const passkeyController = new PasskeyController();
 
-/** One base64url-encoded WebAuthn field. Bounded so a hostile payload cannot be megabytes. */
-const base64UrlField = z
-  .string()
-  .min(1)
-  .max(50_000)
-  .regex(/^[A-Za-z0-9_=-]+$/);
-
 /**
- * Structural validation for the browser's two WebAuthn JSON payloads, which used to enter as
+ * Structural validation for the browser's WebAuthn registration payload (its counterpart for sign-in
+ * is WebAuthnAuthenticationResponseObj in libs/common). Both used to enter as
  * `z.any()` — the only tRPC inputs that let entirely unvalidated JSON reach a controller. Loose
  * objects on purpose: the WebAuthn spec grows fields, and @simplewebauthn/server performs the
  * deep cryptographic verification — this boundary checks that every load-bearing field is a
@@ -337,22 +338,19 @@ const registrationResponseSchema = z.looseObject({
   clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
 });
 
-const authenticationResponseSchema = z.looseObject({
-  id: base64UrlField,
-  rawId: base64UrlField,
-  type: z.literal('public-key'),
-  response: z.looseObject({
-    clientDataJSON: base64UrlField,
-    authenticatorData: base64UrlField,
-    signature: base64UrlField,
-    userHandle: base64UrlField.optional(),
-  }),
-  authenticatorAttachment: z.enum(['cross-platform', 'platform']).optional(),
-  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-});
-
 function passkeyRegistrationOptions() {
-  return authProcedure.query(({ ctx }) => passkeyController.getRegistrationOptions(ctx.auth));
+  // A mutation, because a query would put the password in the URL.
+  return authProcedure
+    .input(z.object({ reauth: ReauthProofObj.optional() }).optional())
+    .mutation(({ input, ctx }) => passkeyController.getRegistrationOptions(ctx.auth, input?.reauth));
+}
+
+/** Starts the passkey check that goes with one protected change. See reauth.ts. */
+function reauthPasskeyOptions() {
+  return authProcedure.input(z.object({ purpose: ReauthPurposeObj })).mutation(({ input, ctx }) => {
+    checkRateLimit(`user:${ctx.auth.user_id}:reauthPasskeyOptions`, 30, MIN15);
+    return getReauthPasskeyOptions(ctx.auth, input.purpose);
+  });
 }
 
 function verifyPasskeyRegistration() {
@@ -391,7 +389,7 @@ function verifyPasskeyAuthentication() {
   return publicProcedure
     .input(
       z.object({
-        response: authenticationResponseSchema.transform((v) => v as AuthenticationResponseJSON),
+        response: WebAuthnAuthenticationResponseObj.transform((v) => v as AuthenticationResponseJSON),
         nonce: z.string(),
         rememberMe: z.boolean().optional(),
       }),
@@ -472,6 +470,7 @@ export const AuthRouter = router({
   uploadAvatar: uploadAvatar(),
   deleteAvatar: deleteAvatar(),
   passkeyRegistrationOptions: passkeyRegistrationOptions(),
+  reauthPasskeyOptions: reauthPasskeyOptions(),
   verifyPasskeyRegistration: verifyPasskeyRegistration(),
   passkeyAuthenticationOptions: passkeyAuthenticationOptions(),
   checkEmail: checkEmail(),

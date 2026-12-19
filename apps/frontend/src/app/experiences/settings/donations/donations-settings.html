@@ -52,13 +52,26 @@
           incomplete' }}
         </span>
         } @if (stripeConfigured()) {
-        <button type="button" class="btn btn-xs btn-outline btn-error" (click)="removeStripeConfig()">
+        <button
+          type="button"
+          class="btn btn-xs btn-outline btn-error"
+          [disabled]="disconnectBlocked() !== null"
+          [attr.aria-describedby]="disconnectBlocked() ? 'stripe_disconnect_blocked' : null"
+          (click)="removeStripeConfig()"
+        >
           <pc-icon name="trash" [size]="3"></pc-icon>
           Remove connection
         </button>
         }
       </div>
     </div>
+
+    @if (disconnectBlocked(); as reason) {
+    <p id="stripe_disconnect_blocked" class="text-xs text-base-content/70">
+      <span class="font-semibold">Stripe cannot be disconnected yet.</span> {{ reason }}
+      <a routerLink="/donations/pledges" class="link link-primary font-semibold">Open monthly pledges</a>
+    </p>
+    }
 
     <!-- Where donations are processed / where donor payment data is stored -->
     <div class="alert alert-info shadow-sm">

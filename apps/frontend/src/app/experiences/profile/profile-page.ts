@@ -15,6 +15,7 @@ import { Icon } from '@icons/icon';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { AuthService } from '../../auth/auth-service';
+import { ReauthService } from '../../auth/reauth/reauth.service';
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { UserService } from '../../services/user.service';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -29,6 +30,7 @@ export class ProfilePage implements OnInit {
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
+  private readonly reauth = inject(ReauthService);
   private readonly campaignContext = inject(CampaignContextService);
 
   private readonly _loading = createLoadingGate();
@@ -211,7 +213,15 @@ export class ProfilePage implements OnInit {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.userService.updateUserProfile(user.id, payload);
+      const nextEmail = payload.email ?? '';
+      const emailChanging = nextEmail.toLowerCase() !== user.email.toLowerCase();
+      const updated = emailChanging
+        ? await this.reauth.confirmEmailChange(nextEmail, (proof) =>
+            this.userService.updateUserProfile(user.id, payload, proof),
+          )
+        : await this.userService.updateUserProfile(user.id, payload);
+      // Null when the person closed the dialog instead of confirming.
+      if (updated === null) return false;
       this.alerts.showSuccess('Profile updated.');
       await this.load();
       this.form().reset();

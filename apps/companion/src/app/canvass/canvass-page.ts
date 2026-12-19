@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input } f
 import { Icon } from '@icons/icon';
 
 import { CompanionGate } from '../gate/companion-gate';
+import { noSignalText } from '../offline/offline-text';
 import { CanvassBuilding } from './canvass-building';
 import { CanvassHousehold } from './canvass-household';
 import { CanvassLanding } from './canvass-landing';
@@ -46,10 +47,35 @@ type TabId = 'list' | 'map' | 'me';
     Icon,
   ],
   template: `
-    <pc-companion-gate [kind]="token() ? 'turf' : 'session'" [token]="token() ?? null" (ready)="onReady()">
+    <pc-companion-gate
+      [kind]="token() ? 'turf' : 'session'"
+      [token]="token() ?? null"
+      [waiting]="storedResults"
+      [openOffline]="openOffline"
+      (ready)="onReady()"
+    >
+      @if (store.shiftEnded()) {
+        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
+          <h1 class="text-lg font-semibold">Shift ended</h1>
+          <p class="text-base-content/70">This phone is signed out, and your turf is deleted from it.</p>
+          @if (store.unsyncedCount() > 0) {
+            <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
+              {{ store.unsyncedCount() }} {{ store.unsyncedCount() === 1 ? 'result has' : 'results have' }} not reached
+              pplCRM. To send {{ store.unsyncedCount() === 1 ? 'it' : 'them' }}, sign in here again.
+            </p>
+          }
+          <button type="button" class="btn btn-outline btn-primary" (click)="reloadPage()">Sign in again</button>
+        </div>
+      } @else if (store.openElsewhere()) {
+        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
+          <h1 class="text-lg font-semibold">Open in another tab</h1>
+          <p class="text-base-content/70">Use one tab at a time. Go to the other tab, or continue here.</p>
+          <button type="button" class="btn btn-primary" (click)="reloadPage()">Continue here</button>
+        </div>
+      }
       <!-- Outside the payload guard on purpose: the picker is how a volunteer recovers
            when the turf they arrived on is gone, so it must render with no turf loaded. -->
-      @if (store.view().kind === 'picker') {
+      @else if (store.view().kind === 'picker') {
         <div class="mx-auto flex min-h-screen w-full max-w-md flex-col">
           <pc-canvass-turf-picker></pc-canvass-turf-picker>
         </div>
@@ -58,6 +84,9 @@ type TabId = 'list' | 'map' | 'me';
           <pc-icon name="exclamation-triangle" [size]="8" class="text-warning"></pc-icon>
           <h1 class="text-lg font-semibold">Couldn't load your turf</h1>
           <p class="text-base-content/70">{{ store.loadError() }}</p>
+          @if (!store.online()) {
+            <p class="font-medium" role="status">{{ noSignal() }}</p>
+          }
           <button type="button" class="btn btn-primary" (click)="retry()">Try again</button>
           <!-- A turf can be handed to someone else mid-shift. Ending at a dead end would
                be the wrong answer when they may well be on other turfs. -->
@@ -83,10 +112,21 @@ type TabId = 'list' | 'map' | 'me';
               </div>
             }
             @if (!store.online()) {
-              <div class="bg-warning px-4 py-2 text-center text-xs font-medium text-warning-content" role="status">
-                Offline: {{ store.queue().length }} {{ store.queue().length === 1 ? 'result' : 'results' }} queued in
-                this browser
+              <div class="bg-warning px-4 py-2 text-center text-xs text-warning-content" role="status">
+                <p class="font-medium">{{ noSignal() }}</p>
+                @if (!store.resultsNotSaved() && !store.workOffline()) {
+                  <p>Keep working. Your results are sent when the signal returns.</p>
+                }
               </div>
+            }
+            @if (store.resultsNotSaved() && store.unsyncedCount() > 0) {
+              <p class="bg-error px-4 py-2 text-center text-xs font-medium text-error-content" role="alert">
+                This phone can't store your results. Keep this page open until they are sent.
+              </p>
+            } @else if (store.turfNotSaved()) {
+              <p class="bg-warning px-4 py-2 text-center text-xs text-warning-content" role="status">
+                This phone can't store your turf. Keep this page open. With no signal, it won't open again.
+              </p>
             }
             @if (store.blocked().length > 0) {
               <button
@@ -191,6 +231,10 @@ export class CanvassPage {
   public readonly turf = input<string | undefined>(undefined);
 
   protected readonly store = inject(CanvassStore);
+  /** Read once, for the screens before a turf opens. After that the store has the live count. */
+  protected readonly storedResults = this.store.storedResultCount();
+  protected readonly noSignal = computed(() => noSignalText(this.store.queue().length));
+  protected readonly openOffline = (): boolean => this.store.canOpenOffline(this.token() ?? null, this.turf() ?? null);
 
   protected readonly tabs: { id: TabId; label: string; icon: PcIconNameType }[] = [
     { id: 'list', label: 'Turf', icon: 'queue-list' },
@@ -223,6 +267,11 @@ export class CanvassPage {
 
   protected openTab(tab: TabId): void {
     this.store.view.set({ kind: tab });
+  }
+
+  /** Reading everything again from storage and the server is the one way to be sure it agrees. */
+  protected reloadPage(): void {
+    window.location.reload();
   }
 
   protected retry(): void {

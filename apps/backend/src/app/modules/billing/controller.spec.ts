@@ -711,7 +711,7 @@ describe('BillingController.processWebhookEvent — receipt email tax line', () 
     expect(sendMail).toHaveBeenCalledTimes(1);
     const msg = sendMail.mock.calls[0][0] as { text: string; html: string };
     expect(msg.text).toContain('Tax: $2.50');
-    expect(msg.html).toContain('<strong>Tax</strong>: $2.50');
+    expect(String(msg.html)).toContain('<strong>Tax</strong>: $2.50');
   });
 
   it('omits the tax line when the invoice has no tax', async () => {
@@ -722,7 +722,7 @@ describe('BillingController.processWebhookEvent — receipt email tax line', () 
     expect(sendMail).toHaveBeenCalledTimes(1);
     const msg = sendMail.mock.calls[0][0] as { text: string; html: string };
     expect(msg.text).not.toContain('Tax:');
-    expect(msg.html).not.toContain('<strong>Tax</strong>');
+    expect(String(msg.html)).not.toContain('<strong>Tax</strong>');
   });
 });
 

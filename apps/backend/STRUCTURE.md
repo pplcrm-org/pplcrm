@@ -31,6 +31,8 @@ apps/
           2026-12-19-g-workspace-scoped-foreign-keys.ts
           2026-12-19-h-volunteer-link-limits.ts
           2026-12-19-i-drop-covered-indexes.ts
+          2026-12-19-j-donation-partial-refunds.ts
+          2026-12-19-k-email-image-senders.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -88,6 +90,7 @@ apps/
             webhook-worker.ts
             worker.ts
           mail/
+            automation-render.ts
             disposable-email-domains.ts
             email-verifier.service.ts
             from-address-policy.ts
@@ -194,8 +197,10 @@ apps/
             controller.ts
             onboarding-seed.ts
             passkey.controller.ts
+            reauth.ts
             tenant-approval.ts
             trpc.router.ts
+            webauthn.ts
           billing/
             repositories/
               webhook-events.repo.ts
@@ -311,6 +316,7 @@ apps/
             routes/
               donor-portal-public.route.ts
             controller.ts
+            pledge-change-mail.ts
             portal-url.ts
             trpc.router.ts
           duplicates/
@@ -325,6 +331,7 @@ apps/
               email-comments.repo.ts
               email-drafts.repo.ts
               email-headers.repo.ts
+              email-image-senders.repo.ts
               email-recipients.repo.ts
               email-trash.repo.ts
               email.repo.ts
@@ -334,6 +341,8 @@ apps/
               attachment-materializer.ts
               email-body-text.ts
               email-ingester.service.ts
+              inline-image-urls.ts
+              mailbox-reconnect.ts
               sync-retry-list.ts
             controller.ts
             inbox-campaign-scope.ts

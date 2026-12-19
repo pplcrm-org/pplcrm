@@ -1,6 +1,4 @@
-import { UpdateAuthUserObj, idSchema } from '../../../../../../libs/common/src';
-
-import z from 'zod';
+import { UpdateAuthUserInputObj, idSchema } from '../../../../../../libs/common/src';
 
 import { authProcedure, router } from '../../../trpc';
 import { AuthController } from '../auth/controller';
@@ -17,8 +15,8 @@ function getProfileById() {
 
 function updateUserProfile() {
   return authProcedure
-    .input(z.object({ id: idSchema, data: UpdateAuthUserObj }))
-    .mutation(({ input, ctx }) => controller.updateUser(ctx.auth, input.id, input.data));
+    .input(UpdateAuthUserInputObj)
+    .mutation(({ input, ctx }) => controller.updateUser(ctx.auth, input.id, input.data, input.reauth));
 }
 
 export const UsersRouter = router({

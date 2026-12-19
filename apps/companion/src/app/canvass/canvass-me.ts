@@ -10,7 +10,8 @@ const CLOCK_TICK_MS = 30_000;
 /**
  * Me tab (spec §3.6): identity + provenance, today's derived stats, top
  * issues heard, and the sync card (queue, work-offline, sync now). "End shift
- * on this device" wipes every local trace behind the project confirm dialog.
+ * on this device" signs out and deletes the turf copy behind the project confirm dialog; unsent
+ * results stay on the phone.
  */
 @Component({
   selector: 'pc-canvass-me',
@@ -26,8 +27,10 @@ const CLOCK_TICK_MS = 30_000;
 
       <div class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-100 p-4">
         <p class="text-xs text-base-content/70">
-          Signed in through your assignment link. Your organizer can revoke it, and ending your shift signs this phone
-          out. No voter data stays in this browser after your shift.
+          Signed in through your assignment link. Your organizer can revoke it. This phone keeps a copy of the names and
+          addresses in your turf, so the app works with no signal. Ending your shift signs this phone out and deletes
+          that copy. Results that have not been sent stay on this phone, with the name or address they belong to, until
+          they are sent or you discard them.
         </p>
         <button type="button" class="btn btn-outline btn-error w-full" (click)="endShift()">
           End shift on this device
@@ -87,6 +90,14 @@ const CLOCK_TICK_MS = 30_000;
               }
             </ul>
           </div>
+        }
+
+        @if (store.othersWaiting() > 0) {
+          <p class="text-xs text-base-content/70">
+            Another volunteer left {{ store.othersWaiting() }}
+            {{ store.othersWaiting() === 1 ? 'unsent result' : 'unsent results' }} on this phone. To send
+            {{ store.othersWaiting() === 1 ? 'it' : 'them' }}, that volunteer must sign in here.
+          </p>
         }
 
         @if (store.blocked().length > 0) {
@@ -222,7 +233,7 @@ export class CanvassMe {
       case 'syncing':
         return { label: 'Syncing…', cls: 'badge badge-info' };
       case 'offline':
-        return { label: 'Offline', cls: 'badge badge-warning' };
+        return { label: 'No signal', cls: 'badge badge-warning' };
       case 'error':
         return { label: 'Sync issue', cls: 'badge badge-error' };
       case 'idle':
@@ -249,20 +260,15 @@ export class CanvassMe {
   }
 
   protected async endShift(): Promise<void> {
-    // Try to save the work before offering to destroy it. Signing out must not become a
-    // new way to lose doors somebody knocked, and the common case — a queue that simply
-    // had not flushed yet — needs no warning at all once it has gone out.
-    if (this.store.queue().length > 0 && this.store.online()) await this.store.flush(true);
+    // Try to send the work first. The common case — a queue that simply had not flushed
+    // yet — needs no warning at all once it has gone out.
+    if (this.store.queue().length > 0) await this.store.flush(true);
 
-    // Counts held results too: they are recorded work sitting on this phone, and ending
-    // the shift destroys them exactly like a queued one.
+    // Counts held results too: they are recorded work that is not in pplCRM either.
     const unsynced = this.store.unsyncedCount();
     const confirmed = await this.dialogs.confirm({
       title: 'End shift on this device?',
-      message:
-        unsynced > 0
-          ? `This signs this phone out and clears the results stored in this browser. ${unsynced} ${unsynced === 1 ? 'result has' : 'results have'} not reached pplCRM yet and will be lost. Sync first if you can.`
-          : 'This signs this phone out and clears the results stored in this browser. Everything you recorded is already in pplCRM. Your organizer can send you a new link whenever you want to walk again.',
+      message: this.endShiftMessage(unsynced),
       variant: 'danger',
       confirmText: 'End shift',
       cancelText: 'Keep walking',
@@ -277,6 +283,20 @@ export class CanvassMe {
         ? 'Shift ended. Location sharing stopped and this phone is signed out'
         : 'Shift ended. This phone is signed out',
     );
+  }
+
+  private endShiftMessage(unsynced: number): string {
+    const what = 'This signs this phone out and deletes your turf from it.';
+    if (unsynced === 0) {
+      return `${what} Everything you recorded is already in pplCRM. Your organizer can send you a new link whenever you want to walk again.`;
+    }
+    const count = `${unsynced} ${unsynced === 1 ? 'result has' : 'results have'} not reached pplCRM`;
+    const them = unsynced === 1 ? 'it' : 'them';
+    // The one case where ending the shift does lose work: the browser refused to store it.
+    if (this.store.resultsNotSaved()) {
+      return `${what} ${count}, and this phone can't store ${them}. You will lose ${them} if you end your shift now.`;
+    }
+    return `${what} ${count}. ${unsynced === 1 ? 'It stays' : 'They stay'} on this phone. To send ${them}, sign in here again.`;
   }
 
   protected retryBlocked(): void {

@@ -291,6 +291,21 @@ describe('EmailsService', () => {
       await expect(service.syncEmails()).rejects.toThrow('No email accounts connected');
     });
 
+    it('lists only the mailboxes that must be reconnected, and ignores a status it cannot read', async () => {
+      mockApi.googleSync.getConnectionStatus.query.mockResolvedValue({
+        connected: true,
+        needsReconnect: true,
+        googleEmail: 'office@example.com',
+      });
+      mockApi.msSync.getConnectionStatus.query.mockResolvedValue({ connected: true, needsReconnect: false });
+      expect(await service.getDisconnectedMailboxes('7')).toEqual([
+        { provider: 'Google', address: 'office@example.com' },
+      ]);
+
+      mockApi.googleSync.getConnectionStatus.query.mockRejectedValue(new Error('down'));
+      expect(await service.getDisconnectedMailboxes('7')).toEqual([]);
+    });
+
     it('should query connection status', async () => {
       const mockStatus = { connected: true, msEmail: 'test@example.com', syncedAt: null };
       mockApi.msSync.getConnectionStatus.query.mockResolvedValue(mockStatus);

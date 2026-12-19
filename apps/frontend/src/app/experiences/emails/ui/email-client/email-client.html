@@ -17,84 +17,87 @@
   </div>
 </div>
 } @else {
-<div class="flex text-sm h-full overflow-hidden">
-  <!-- Folder list panel: full-width on mobile when active, narrow sidebar on desktop -->
-  <div [class]="folderPanelClass()">
-    <pc-email-folder-list (folderSelected)="onFolder($event)" (newEmail)="openCompose()"></pc-email-folder-list>
-  </div>
-
-  <!-- Email list panel -->
-  @if (!isBodyExpanded()) {
-  <div [class]="listPanelClass()">
-    <!-- Mobile back button -->
-    <div class="md:hidden flex items-center px-2 py-1 border-b border-base-300 bg-base-200 shrink-0">
-      <button class="btn btn-ghost btn-sm touch-target gap-1" (click)="mobileGoBack()" aria-label="Back to folders">
-        <pc-icon name="chevron-left" [size]="4"></pc-icon>
-        Folders
-      </button>
-    </div>
-    <pc-email-list
-      class="flex-1 min-h-0 block"
-      (emailSelected)="onEmail($event!)"
-      (reply)="onReply($event)"
-      (replyAll)="onReplyAll($event)"
-      (forward)="onForward($event)"
-    ></pc-email-list>
-  </div>
-  }
-
-  <!-- Right pane: compose OR details -->
-  <div [class]="detailPanelClass()">
-    <!-- Mobile back button -->
-    <div class="md:hidden flex items-center mb-2 shrink-0">
-      <button class="btn btn-ghost btn-sm touch-target gap-1" (click)="mobileGoBack()" aria-label="Back to list">
-        <pc-icon name="chevron-left" [size]="4"></pc-icon>
-        Back
-      </button>
+<div class="flex h-full flex-col">
+  <pc-mailbox-reconnect-banner class="block shrink-0"></pc-mailbox-reconnect-banner>
+  <div class="flex min-h-0 flex-1 overflow-hidden text-sm">
+    <!-- Folder list panel: full-width on mobile when active, narrow sidebar on desktop -->
+    <div [class]="folderPanelClass()">
+      <pc-email-folder-list (folderSelected)="onFolder($event)" (newEmail)="openCompose()"></pc-email-folder-list>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-hidden">
-      @if (isComposing()) {
-      <div class="h-full border border-base-300 rounded-lg bg-base-100 p-3 relative z-20">
-        <pc-compose-email
-          #composer
-          class="h-full"
-          [draftId]="draftIdToLoad()"
-          [initial]="composePrefill()"
-          (finished)="closeCompose()"
-        ></pc-compose-email>
+    <!-- Email list panel -->
+    @if (!isBodyExpanded()) {
+    <div [class]="listPanelClass()">
+      <!-- Mobile back button -->
+      <div class="md:hidden flex items-center px-2 py-1 border-b border-base-300 bg-base-200 shrink-0">
+        <button class="btn btn-ghost btn-sm touch-target gap-1" (click)="mobileGoBack()" aria-label="Back to folders">
+          <pc-icon name="chevron-left" [size]="4"></pc-icon>
+          Folders
+        </button>
       </div>
-      } @else {
-      <pc-email-details
-        class="h-full"
-        [email]="selectedEmail()"
+      <pc-email-list
+        class="flex-1 min-h-0 block"
+        (emailSelected)="onEmail($event!)"
         (reply)="onReply($event)"
         (replyAll)="onReplyAll($event)"
         (forward)="onForward($event)"
-      ></pc-email-details>
-      }
+      ></pc-email-list>
     </div>
-  </div>
+    }
 
-  <!-- Person context rail (§5) — desktop only; mobile keeps stacked panes -->
-  @if (showPersonRail()) {
-  <pc-email-person-rail class="hidden shrink-0 md:block" [email]="selectedEmail()"></pc-email-person-rail>
-  } @if (isBodyExpanded() && selectedEmail()) {
-  <!-- Keep your existing BODY overlay when expanded -->
-  <div class="absolute inset-0 z-40 bg-base-100/95 backdrop-blur-sm">
-    <div class="h-full max-w-4xl mx-auto p-4 flex flex-col">
-      <div class="flex items-center justify-end">
-        <button class="btn btn-ghost btn-md" (click)="toggleExpanded()">
-          <pc-icon name="collapse-content" class="mr-1"></pc-icon>Collapse
+    <!-- Right pane: compose OR details -->
+    <div [class]="detailPanelClass()">
+      <!-- Mobile back button -->
+      <div class="md:hidden flex items-center mb-2 shrink-0">
+        <button class="btn btn-ghost btn-sm touch-target gap-1" (click)="mobileGoBack()" aria-label="Back to list">
+          <pc-icon name="chevron-left" [size]="4"></pc-icon>
+          Back
         </button>
       </div>
-      <div class="flex-1 min-h-0">
-        <div class="h-full bg-base-100 p-3">
-          <pc-email-body class="h-full" [email]="selectedEmail()!"></pc-email-body>
+
+      <div class="flex-1 min-h-0 overflow-hidden">
+        @if (isComposing()) {
+        <div class="h-full border border-base-300 rounded-lg bg-base-100 p-3 relative z-20">
+          <pc-compose-email
+            #composer
+            class="h-full"
+            [draftId]="draftIdToLoad()"
+            [initial]="composePrefill()"
+            (finished)="closeCompose()"
+          ></pc-compose-email>
+        </div>
+        } @else {
+        <pc-email-details
+          class="h-full"
+          [email]="selectedEmail()"
+          (reply)="onReply($event)"
+          (replyAll)="onReplyAll($event)"
+          (forward)="onForward($event)"
+        ></pc-email-details>
+        }
+      </div>
+    </div>
+
+    <!-- Person context rail (§5) — desktop only; mobile keeps stacked panes -->
+    @if (showPersonRail()) {
+    <pc-email-person-rail class="hidden shrink-0 md:block" [email]="selectedEmail()"></pc-email-person-rail>
+    } @if (isBodyExpanded() && selectedEmail()) {
+    <!-- Keep your existing BODY overlay when expanded -->
+    <div class="absolute inset-0 z-40 bg-base-100/95 backdrop-blur-sm">
+      <div class="h-full max-w-4xl mx-auto p-4 flex flex-col">
+        <div class="flex items-center justify-end">
+          <button class="btn btn-ghost btn-md" (click)="toggleExpanded()">
+            <pc-icon name="collapse-content" class="mr-1"></pc-icon>Collapse
+          </button>
+        </div>
+        <div class="flex-1 min-h-0">
+          <div class="h-full bg-base-100 p-3">
+            <pc-email-body class="h-full" [email]="selectedEmail()!"></pc-email-body>
+          </div>
         </div>
       </div>
     </div>
+    }
   </div>
-  }
 </div>
 }

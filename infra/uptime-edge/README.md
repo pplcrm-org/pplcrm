@@ -46,8 +46,9 @@ Manual deploy from this directory (needs `CLOUDFLARE_API_TOKEN` in the environme
 
 ## Verify after the first deploy
 
-1. `curl https://pplcrm-uptime.<account>.workers.dev/status` — `lastRunAt` advances every 2 min and
-   both targets show `"lastOk": true`. (The exact hostname is printed by the deploy step.)
+1. `curl https://uptime.pplcrm.com/status` — `lastRunAt` advances every 2 min and
+   both targets show `"lastOk": true`. (The address is the custom domain in `wrangler.toml`; the
+   `workers.dev` address is turned off.)
 2. Run the `deploy-infra.yml` workflow by hand with **Send a test alert = true**, or
    `curl -X POST -H "Authorization: Bearer $UPTIME_ADMIN_KEY" .../test-alert`. Expect one SMS
    and one email within a minute; the response says `sent` / `failed: …` per channel.

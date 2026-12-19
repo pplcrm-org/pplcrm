@@ -172,7 +172,7 @@ describe('tenant approval (closed-beta gate)', () => {
     const mail = await approvalMailFor('eu');
 
     expect(mail.text).toContain('Data region: European Union');
-    expect(mail.html).toContain('European Union');
+    expect(String(mail.html)).toContain('European Union');
     // Both caveats, because either one alone would mislead: the region does not exist yet, and
     // the signup starts on Free while choosing a region needs Movement.
     expect(mail.text).toContain('NOT AVAILABLE YET');

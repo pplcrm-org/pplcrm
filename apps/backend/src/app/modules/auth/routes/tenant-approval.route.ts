@@ -4,7 +4,7 @@ import type { FastifyPluginCallback } from 'fastify';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { env } from '../../../../env';
-import { escapeHtml } from '../../../lib/html-escape';
+import { escapeHtml, html } from '../../../lib/html-escape';
 import { findTenantByApprovalToken, recordApprovalDecision } from '../tenant-approval';
 import { logger } from '../../../logger';
 
@@ -102,13 +102,13 @@ async function notifyOwnerApproved(tenantId: string, email: string, firstName: s
       audience: 'account',
       subject: 'Your pplCRM workspace is ready',
       text: `Hi ${firstName ?? 'there'},\n\nGood news: your pplCRM workspace has been approved and is open. Sign in at ${env.appUrl}/signin.\n\nThanks for your patience while we let beta workspaces in gradually.`,
-      html: `<h2>Your workspace is ready</h2>
-<p>Hi ${escapeHtml(firstName ?? 'there')},</p>
-<p>Good news: your pplCRM workspace has been approved and is open for business.</p>
-<div class="btn-container">
-  <a href="${env.appUrl}/signin" class="btn">Sign in to pplCRM</a>
-</div>
-<p>Thanks for your patience while we let beta workspaces in gradually.</p>`,
+      html: html`<h2>Your workspace is ready</h2>
+        <p>Hi ${firstName ?? 'there'},</p>
+        <p>Good news: your pplCRM workspace has been approved and is open for business.</p>
+        <div class="btn-container">
+          <a href="${env.appUrl}/signin" class="btn">Sign in to pplCRM</a>
+        </div>
+        <p>Thanks for your patience while we let beta workspaces in gradually.</p>`,
     });
   } catch (err) {
     logger.error({ err, tenantId }, '[tenant-approval] Approved, but the owner notification failed to send');

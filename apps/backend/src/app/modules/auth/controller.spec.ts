@@ -122,6 +122,9 @@ function authFor(
   };
 }
 
+/** What signUpOwner's password proves when a protected change asks for it again. */
+const PASSWORD_PROOF = { method: 'password', password: 'StrongPassword123!' } as const;
+
 describe('AuthController', () => {
   const controller = new AuthController();
   const db = (BaseRepository as any)._db;
@@ -612,7 +615,7 @@ describe('AuthController', () => {
   it('should schedule and cancel tenant deletion, including via cancellation token', async () => {
     const owner = await signUpOwner(controller, db);
 
-    const scheduled = await controller.scheduleTenantDeletion(authFor(owner));
+    const scheduled = await controller.scheduleTenantDeletion(authFor(owner), PASSWORD_PROOF);
     expect(scheduled.success).toBe(true);
     const pending = await db
       .selectFrom('tenants')
@@ -622,7 +625,7 @@ describe('AuthController', () => {
     const daysLeft = (new Date(pending.deletion_scheduled_at).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
     expect(daysLeft).toBeGreaterThan(29.9);
     expect(daysLeft).toBeLessThanOrEqual(30);
-    await expect(controller.scheduleTenantDeletion(authFor(owner))).rejects.toThrow(BadRequestError);
+    await expect(controller.scheduleTenantDeletion(authFor(owner), PASSWORD_PROOF)).rejects.toThrow(BadRequestError);
 
     const badToken = controller.cancelTenantDeletionByToken(String(owner.tenant_id), 'wrong-token');
     await expect(badToken).rejects.toThrow(BadRequestError);
@@ -631,7 +634,7 @@ describe('AuthController', () => {
     const result = await controller.cancelTenantDeletionByToken(String(owner.tenant_id), goodToken);
     expect(result.success).toBe(true);
 
-    await controller.scheduleTenantDeletion(authFor(owner));
+    await controller.scheduleTenantDeletion(authFor(owner), PASSWORD_PROOF);
     const cancelled = await controller.cancelTenantDeletion(authFor(owner));
     expect(cancelled.success).toBe(true);
 

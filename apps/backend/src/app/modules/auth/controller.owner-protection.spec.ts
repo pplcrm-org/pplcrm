@@ -42,6 +42,7 @@ vi.mock('@simplewebauthn/server', async () => {
 });
 
 const PASSWORD = 'Correct-Horse-Battery-42!';
+const PASSWORD_PROOF = { method: 'password', password: PASSWORD } as const;
 const CHALLENGE = 'owner-protection-challenge';
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the private db handle
@@ -274,7 +275,7 @@ describe('AuthController.updateUser - owner protection', () => {
       const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
       const next = nextEmail();
 
-      await controller.updateUser(asAdmin(), admin.id, { email: next });
+      await controller.updateUser(asAdmin(), admin.id, { email: next }, PASSWORD_PROOF);
 
       const after = await readUser(admin.id);
       expect(after.email).toBe(next);
@@ -344,7 +345,7 @@ describe('AuthController.updateUser - owner protection', () => {
     });
 
     it('the account holder can switch their own two-factor flag', async () => {
-      await controller.updateUser(asOwner(), owner.id, { two_factor_enabled: false });
+      await controller.updateUser(asOwner(), owner.id, { two_factor_enabled: false }, PASSWORD_PROOF);
       expect((await readUser(owner.id)).two_factor_enabled).toBe(false);
       await controller.updateUser(asOwner(), owner.id, { two_factor_enabled: true });
       expect((await readUser(owner.id)).two_factor_enabled).toBe(true);

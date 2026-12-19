@@ -73,17 +73,22 @@ function findNoReplyMessage(error: unknown, depth: number): string | null {
  * behaviour, and a message match silently breaks when either happens.
  */
 export function getServerErrorCode(error: unknown): string | null {
-  return findServerErrorCode(error, 0);
+  return findServerErrorField(error, 'code', 0);
 }
 
-function findServerErrorCode(error: unknown, depth: number): string | null {
+/** The `reason` some server errors carry next to their code, for telling apart errors that share one. */
+export function getServerErrorReason(error: unknown): string | null {
+  return findServerErrorField(error, 'reason', 0);
+}
+
+function findServerErrorField(error: unknown, field: 'code' | 'reason', depth: number): string | null {
   if (depth > MAX_CAUSE_DEPTH || error == null) return null;
   if (error instanceof TRPCClientError) {
-    const code = (error.data as { code?: unknown } | undefined)?.code;
-    if (typeof code === 'string') return code;
+    const value = (error.data as Partial<Record<typeof field, unknown>> | undefined)?.[field];
+    if (typeof value === 'string') return value;
   }
-  if (error instanceof ApiError) return findServerErrorCode(error.originalError, depth + 1);
-  if (error instanceof Error) return findServerErrorCode(error.cause, depth + 1);
+  if (error instanceof ApiError) return findServerErrorField(error.originalError, field, depth + 1);
+  if (error instanceof Error) return findServerErrorField(error.cause, field, depth + 1);
   return null;
 }
 

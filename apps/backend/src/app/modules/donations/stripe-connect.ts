@@ -1,5 +1,6 @@
 import type { StripeConnectCountry } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
 import { env } from '../../../env';
+import { stripeDisconnectBlockedMessage } from '@common';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { logger } from '../../logger';
@@ -17,6 +18,8 @@ export interface StripeConnectStatus {
   detailsSubmitted: boolean;
   chargesEnabled: boolean;
   requirementsDue: string[];
+  /** Monthly gifts Stripe can still charge. While there are any, Stripe cannot be disconnected. */
+  chargeableMonthlyGifts: number;
   isMockMode: boolean;
 }
 
@@ -106,6 +109,7 @@ export async function updateCachedAccountStatus(
 /** Live status for the settings page: retrieves the account from Stripe and refreshes the cache;
  * falls back to the cache if the retrieve fails. */
 export async function getConnectStatus(tenantId: string, userId: string): Promise<StripeConnectStatus> {
+  const chargeableMonthlyGifts = await countChargeableMonthlyGifts(tenantId);
   if (isMockMode) {
     return {
       connected: true,
@@ -113,6 +117,7 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
       detailsSubmitted: true,
       chargesEnabled: true,
       requirementsDue: [],
+      chargeableMonthlyGifts,
       isMockMode: true,
     };
   }
@@ -125,6 +130,7 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
       detailsSubmitted: false,
       chargesEnabled: false,
       requirementsDue: [],
+      chargeableMonthlyGifts,
       isMockMode: false,
     };
   }
@@ -142,6 +148,7 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
       detailsSubmitted: status.detailsSubmitted,
       chargesEnabled: status.chargesEnabled,
       requirementsDue: account.requirements?.currently_due ?? [],
+      chargeableMonthlyGifts,
       isMockMode: false,
     };
   } catch (err) {
@@ -153,6 +160,7 @@ export async function getConnectStatus(tenantId: string, userId: string): Promis
       detailsSubmitted: cached.detailsSubmitted,
       chargesEnabled: cached.chargesEnabled,
       requirementsDue: [],
+      chargeableMonthlyGifts,
       isMockMode: false,
     };
   }
@@ -236,10 +244,86 @@ export async function createDashboardLoginLink(tenantId: string): Promise<{ url:
   return { url: link.url };
 }
 
-/** Forget the connection (frees the processor choice). The Stripe account itself belongs to the
- * campaign — we never delete it; reconnecting later creates a fresh account. */
+/**
+ * Monthly gifts Stripe can still charge: every pledge with a real subscription that is not cancelled.
+ * `past_due` is being retried, and `unpaid` starts charging again once the donor updates their card.
+ */
+async function countChargeableMonthlyGifts(tenantId: string): Promise<number> {
+  const row = await settingsRepo.db
+    .selectFrom('donation_pledges')
+    .select(({ fn }) => [fn.countAll<string | number>().as('total')])
+    .where('tenant_id', '=', tenantId)
+    .where('status', '!=', 'cancelled')
+    .where('stripe_subscription_id', 'is not', null)
+    .where('stripe_subscription_id', 'not like', 'sub\\_mock\\_%')
+    .executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
+/** Subscription states in which Stripe will never charge again. */
+const ENDED_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired'];
+const STRIPE_PAGE_SIZE = 100;
+
+function isAccountAccessLost(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const type = 'type' in err ? err.type : undefined;
+  const code = 'code' in err ? err.code : undefined;
+  return type === 'StripePermissionError' || code === 'account_invalid';
+}
+
+/**
+ * Monthly gifts Stripe holds for this workspace, after closing the checkout pages donors still have
+ * open. A gift started a moment ago is in Stripe before its event reaches us, so the pledge table
+ * alone would miss it.
+ */
+async function countMonthlyGiftsInStripe(tenantId: string, accountId: string): Promise<number> {
+  const stripe = getStripe();
+  const onAccount = { stripeAccount: accountId };
+  try {
+    const open = await stripe.checkout.sessions.list({ status: 'open', limit: STRIPE_PAGE_SIZE }, onAccount);
+    for (const session of open.data.filter((s) => s.mode === 'subscription')) {
+      try {
+        await stripe.checkout.sessions.expire(session.id, {}, onAccount);
+      } catch (err) {
+        // The donor just paid: the subscription is in the list below.
+        logger.info({ err, tenantId, sessionId: session.id }, '[StripeConnect] Checkout could not be closed');
+      }
+    }
+    const subscriptions = await stripe.subscriptions.list({ limit: STRIPE_PAGE_SIZE }, onAccount);
+    return subscriptions.data.filter(
+      (s) => s.metadata?.['tenantId'] === tenantId && !ENDED_SUBSCRIPTION_STATUSES.includes(s.status),
+    ).length;
+  } catch (err) {
+    // The organization already closed the account or removed our access, so there is nothing to check.
+    if (isAccountAccessLost(err)) return 0;
+    logger.error({ err, tenantId }, '[StripeConnect] Could not check for monthly gifts before disconnecting');
+    throw new PreconditionFailedError(
+      'Stripe did not answer, so we could not check for active monthly gifts. Stripe is still connected. Try again in a minute.',
+      undefined,
+      { cause: err },
+    );
+  }
+}
+
+/**
+ * Forget the connection. The Stripe account itself belongs to the campaign — we never delete it;
+ * reconnecting later creates a fresh account. Refused while a monthly gift can still be charged:
+ * the donor would keep paying, and neither staff nor the donor could cancel it here.
+ */
 export async function disconnect(tenantId: string): Promise<void> {
   await assertNotDemoMode(settingsRepo.db, tenantId);
+  const gifts = await countChargeableMonthlyGifts(tenantId);
+  if (gifts > 0) throw new PreconditionFailedError(stripeDisconnectBlockedMessage(gifts));
+
+  const accountId = await getConnectedAccountId(tenantId);
+  if (!isMockMode && accountId && !accountId.startsWith('acct_mock_')) {
+    if ((await countMonthlyGiftsInStripe(tenantId, accountId)) > 0) {
+      throw new PreconditionFailedError(
+        'Stripe has a monthly gift that is not in pplCRM yet. It may have just started. Stripe is still connected. Wait a few minutes, then cancel it under Donations → Monthly pledges.',
+      );
+    }
+  }
+
   await settingsRepo.db
     .deleteFrom('settings')
     .where('tenant_id', '=', tenantId)

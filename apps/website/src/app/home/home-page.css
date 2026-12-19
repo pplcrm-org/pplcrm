@@ -1,3 +1,20 @@
+.audience-bar {
+  background: #1d466b;
+}
+.audience-bar a {
+  color: #fff;
+}
+.audience-bar a:hover {
+  background: #2a5a85;
+}
+.audience-bar a[aria-current='page'] {
+  background: #2ce3c0;
+  color: #092842;
+}
+.audience-bar a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
 .network-hero {
   overflow: clip;
   isolation: isolate;
@@ -28,7 +45,8 @@
   position: absolute;
   z-index: -1;
   top: calc(-1 * var(--night-top-space));
-  bottom: -3.5rem;
+  /* Extends behind the top of the product screenshot. */
+  bottom: -7rem;
   left: 50%;
   transform: translateX(-50%);
   width: 100vw;
@@ -86,18 +104,6 @@
 .network-hero .hero-copy :focus-visible {
   outline: 3px solid white;
   outline-offset: 4px;
-}
-.network-hero > nav {
-  background: #fff;
-  position: relative;
-}
-.network-hero > nav > a[aria-current='page'] {
-  background: #2ce3c0;
-  color: #092842;
-}
-.network-hero > nav > a:focus-visible {
-  outline: 2px solid #102d49;
-  outline-offset: 1px;
 }
 .motion-toggle {
   position: absolute;
@@ -164,12 +170,7 @@
     max-width: 24rem;
     margin-inline: auto;
   }
-  .network-hero > nav {
-    width: 100%;
-    max-width: 25rem;
-  }
-  .network-hero > nav > a {
-    padding-inline: 0.2rem;
+  .audience-bar a {
     align-content: center;
     min-height: 44px;
   }
@@ -186,7 +187,7 @@
   }
 }
 @media (max-width: 359px) {
-  .network-hero > nav > a {
+  .audience-bar a {
     font-size: 0.78rem;
   }
   .network-hero .hero-copy > p:last-child {

@@ -81,6 +81,7 @@ export interface Models {
   email_drafts: EmailDrafts;
   email_trash: EmailTrash;
   email_read_states: EmailReadStates;
+  email_image_senders: EmailImageSenders;
   task_comments: TaskComments;
   task_subtasks: TaskSubtasks;
   task_attachments: TaskAttachments;
@@ -1052,6 +1053,10 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
   stripe_payment_intent_id: string | null;
   /** When a refund or lost chargeback reversed this gift; null while it stands. */
   refunded_at: ColumnType<Date, Date | string, Date | string> | null;
+  /** Stripe's cumulative refund on a gift that was partly refunded. A full refund sets `status` instead. */
+  refunded_amount: Generated<number>;
+  /** `amount` less what was refunded, worked out by the database. Every total counts this, not `amount`. */
+  kept_amount: Computed<number>;
   pledge_id: string | null;
   first_name: string | null;
   last_name: string | null;
@@ -1231,6 +1236,8 @@ export interface DonationPledges extends RecordType {
   started_at: Generated<Timestamp>;
   cancelled_at: Timestamp | null;
   next_billing_date: ColumnType<Date, Date | string, Date | string> | null;
+  /** The last card-update checkout the donor completed, so its notice is emailed once. */
+  last_card_session_id: string | null;
   first_name: string | null;
   last_name: string | null;
   email: string | null;
@@ -1652,6 +1659,14 @@ export interface EmailReadStates {
   user_id: string;
   email_id: string;
   is_read: boolean;
+  created_at: Generated<Timestamp>;
+}
+
+/** One user's decision to always load remote images from one From address (lower-cased). */
+export interface EmailImageSenders {
+  tenant_id: string;
+  user_id: string;
+  sender_email: string;
   created_at: Generated<Timestamp>;
 }
 

@@ -73,6 +73,7 @@ describe('UsersRouter', () => {
       {
         first_name: 'Updated',
       },
+      undefined,
     );
     expect(result).toEqual(mockUpdated);
   });

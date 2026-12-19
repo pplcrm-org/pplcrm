@@ -227,12 +227,18 @@ function collectCampaignIds(value: unknown, depth = 0, out = new Set<string>()):
 
 /**
  * Mutations a `viewer` may still call. Everything here is the viewer acting on their own account
- * rather than on workspace data: undoing an email change they did not request, signing out, and
- * ending their own sessions on other devices. Someone who lost a phone must be able to revoke it
+ * rather than on workspace data: undoing an email change they did not request, signing out,
+ * ending their own sessions on other devices, and choosing whose remote images load in their own inbox. Someone who lost a phone must be able to revoke it
  * whatever their role — the read-only restriction is about the workspace's records, not about
  * their own access to it.
  */
-const VIEWER_ALLOWED_MUTATIONS = ['cancelEmailChange', 'signOut', 'revokeSession', 'revokeOtherSessions'];
+const VIEWER_ALLOWED_MUTATIONS = [
+  'cancelEmailChange',
+  'signOut',
+  'revokeSession',
+  'revokeOtherSessions',
+  'setAlwaysShowImages',
+];
 
 const isAuthed = middleware(async (opts) => {
   const { ctx } = opts;

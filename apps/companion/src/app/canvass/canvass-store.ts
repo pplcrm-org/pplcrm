@@ -16,6 +16,24 @@ import { COMPANION_OPS_MAX_PER_BATCH, CompanionOpObj, LOCATION_PING_INTERVAL_MS 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CompanionSessionService } from '../gate/companion-api';
+import {
+  RESULTS_TIMEOUT_MS,
+  SIGN_OFF_TIMEOUT_MS,
+  isRetryableStatus,
+  request,
+  retryDelayMs,
+  type Reply,
+} from '../offline/request';
+import {
+  deleteTurfCopy,
+  fingerprint,
+  isTurfPayload,
+  isTurfTooOld,
+  purgeTurfCopy,
+  readTurfCopy,
+  saveTurfCopy,
+  type TurfCopyOwner,
+} from '../offline/turf-copy';
 import { GeoPosition } from './geo-position';
 import {
   applyLocalOps,
@@ -50,6 +68,10 @@ import {
  * (ops not yet acked) persists to localStorage so an offline shift survives a
  * reload, and drains through idempotent POSTs — one turf at a time, each turf's
  * results in the order they were recorded.
+ *
+ * Two separate things are kept on the phone. The turf itself (names, addresses) is one copy that
+ * `turf-copy.ts` deletes with the shift, the session, or after 24 hours. Unsent results are the
+ * queue and the held list here, and nothing but the server or the volunteer removes them.
  */
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error';
@@ -80,6 +102,15 @@ export interface QueuedOp extends LocalOp {
    * to where it came from. Optional so a queue persisted by an older build still loads.
    */
   turf_id?: string;
+  /**
+   * Who recorded it: the name results save under, and the device session (a fingerprint).
+   *
+   * Unsent results outlive the shift, so the next person to sign in on a shared phone can find
+   * somebody else's. Sending those would save them under the wrong name, and listing them would
+   * show residents from a turf that person may not be on. Absent on entries from older builds.
+   */
+  by?: string;
+  session?: string;
 }
 
 /**
@@ -148,6 +179,26 @@ const LEGACY_QUEUE_KEY_PREFIX = 'pc-canvass-queue:';
  * volunteer it was holding for them.
  */
 const BLOCKED_KEY = 'pc-canvass-blocked';
+/**
+ * Which browser tab may write to storage: the one that opened the app last.
+ *
+ * Every tab keeps the whole queue in memory and writes the whole queue, so two tabs writing in
+ * turn would erase each other's results. Holding one writer is simpler than merging.
+ */
+const TAB_KEY = 'pc-canvass-tab';
+/**
+ * The server forgets which results it has already saved after 60 days
+ * (COMPANION_OPS_RETENTION_DAYS). A result whose answer was lost could be saved twice if it were
+ * sent after that, so older ones are held for the volunteer instead.
+ */
+const MAX_SEND_AGE_MS = 50 * 24 * 60 * 60 * 1000;
+const TOO_OLD_REASON =
+  'This result is more than 50 days old, so pplCRM cannot check whether it already has it. Tell your organizer what you recorded.';
+const HTTP_NOT_FOUND = 404;
+const HTTP_GONE = 410;
+const LOAD_FAILED = 'Could not load your turf. Check your connection and try again.';
+const TURF_LOST = 'You are not on this turf any more. Choose another turf, or ask your organizer.';
+const TURF_TOO_OLD = 'The copy of your turf on this phone is more than 24 hours old. Connect to load it again.';
 /** What a result says when the person it was recorded against can never be identified. */
 const UNRESOLVABLE_REASON =
   'The person was saved, but we couldn’t match this result to them. Refresh the turf and record the result again.';
@@ -277,10 +328,12 @@ function isStorableOp(op: unknown): op is CompanionOpType {
 
 function isQueuedOp(value: unknown): value is QueuedOp {
   if (value == null || typeof value !== 'object') return false;
-  const candidate = value as { label?: unknown; op?: unknown; temp_person_id?: unknown; turf_id?: unknown };
+  const candidate = value as { [K in keyof QueuedOp]?: unknown };
   if (typeof candidate.label !== 'string') return false;
   if (candidate.temp_person_id !== undefined && typeof candidate.temp_person_id !== 'string') return false;
   if (candidate.turf_id !== undefined && typeof candidate.turf_id !== 'string') return false;
+  if (candidate.by !== undefined && typeof candidate.by !== 'string') return false;
+  if (candidate.session !== undefined && typeof candidate.session !== 'string') return false;
   return isStorableOp(candidate.op);
 }
 
@@ -290,6 +343,26 @@ function isBlockedOp(value: unknown): value is BlockedOp {
   if (typeof candidate.reason !== 'string') return false;
   if (typeof candidate.retryable !== 'boolean') return false;
   return isQueuedOp(candidate.entry);
+}
+
+/** The entries stored under a key that pass `guard`. Never throws. */
+function readStoredList<T>(key: string, guard: (value: unknown) => value is T): T[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(guard) : [];
+  } catch {
+    // Corrupt or blocked storage — start empty rather than crash.
+    return [];
+  }
+}
+
+function tryStore(key: string, entries: readonly unknown[]): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 @Injectable()
@@ -311,8 +384,21 @@ export class CanvassStore {
   public readonly lastSyncedAt = signal<Date | null>(null);
   /** Volunteer chose to hold the queue; flush waits for toggle-off or "Sync now". */
   public readonly workOffline = signal(false);
-  /** Browser connectivity, tracked via the window online/offline events. */
+  /**
+   * Whether the last thing we know says there is a connection. Every request updates it; the
+   * browser's online/offline events only give an early hint, because they miss a weak signal.
+   */
   public readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
+  /** Unsent results another volunteer recorded on this phone. Counted, never listed or sent. */
+  public readonly othersWaiting = computed(() => this.othersQueue().length + this.othersBlocked().length);
+  /** The browser refused to store the unsent results: they exist only while this page is open. */
+  public readonly resultsNotSaved = signal(false);
+  /** The browser refused to store the turf: the app cannot be reloaded with no signal. */
+  public readonly turfNotSaved = signal(false);
+  /** The app was opened in a newer tab, which now owns the stored results. */
+  public readonly openElsewhere = signal(false);
+  /** The volunteer ended the shift; nothing is loaded and the phone is signed out. */
+  public readonly shiftEnded = signal(false);
   /** 401/403 from a data call — the page sends the user back through the gate. */
   public readonly sessionExpired = signal(false);
   public readonly loadError = signal<string | null>(null);
@@ -507,8 +593,22 @@ export class CanvassStore {
     return this.queue().some((entry) => entry.op.op_id === action.op_id);
   });
 
+  private readonly othersQueue = signal<QueuedOp[]>([]);
+  private readonly othersBlocked = signal<BlockedOp[]>([]);
+  private readonly tabId = crypto.randomUUID();
   private flushing = false;
   private token = '';
+  /** Storage is read once; from then on this tab's memory is the truth. */
+  private restored = false;
+  /** Goes up whenever the open turf is let go, so an answer still on its way is ignored. */
+  private epoch = 0;
+  /** Set while the turf could not be opened for lack of a connection: how to try again. */
+  private reopen: (() => Promise<void>) | null = null;
+  /** Whose results these are, as the server names them. Null until a turf has been opened. */
+  private volunteerName: string | null = null;
+  private readonly notStoredKeys = new Set<string>();
+  private failures = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** The turf whose permission-denied verdict was already reported — once per turf, not per minute. */
   private deniedReportedForTurf: string | null = null;
   /** The turf that already got its arrival ping, so opening a turf shows up within seconds. */
@@ -517,19 +617,35 @@ export class CanvassStore {
   constructor() {
     const onOnline = (): void => {
       this.online.set(true);
-      void this.flush();
+      this.failures = 0;
+      void this.reconnect();
     };
     const onOffline = (): void => {
       this.online.set(false);
       if (this.queue().length > 0) this.syncStatus.set('offline');
     };
+    // A phone in a pocket runs no timers, so catch up when the volunteer looks at it again.
+    const onVisible = (): void => {
+      if (document.visibilityState !== 'visible' || !this.mayWork()) return;
+      this.checkAge();
+      if (this.online() && this.queue().length === 0) return;
+      this.failures = 0;
+      void this.reconnect();
+    };
+    // Fires in the other tabs when one of them takes over.
+    const onStorage = (): void => void this.mayWork();
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
 
     // The location broadcast (Live tab): one POST a minute while a turf is open. Lives in
     // the store — not the walk-list component — so switching to the Map or Me tab doesn't
     // silently stop the trail the volunteer has been told is being shared.
-    const pingTimer = setInterval(() => void this.sendLocationPing(), LOCATION_PING_INTERVAL_MS);
+    const pingTimer = setInterval(() => {
+      this.checkAge();
+      void this.sendLocationPing();
+    }, LOCATION_PING_INTERVAL_MS);
 
     // Arrival ping: the first usable fix (or a denial verdict) after a turf opens is sent
     // straight away, so the organizer sees the volunteer within one board poll rather
@@ -549,37 +665,57 @@ export class CanvassStore {
     inject(DestroyRef).onDestroy(() => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
       clearInterval(pingTimer);
+      this.stopRetrying();
+      this.epoch++;
     });
   }
 
   // ------------------------------------------------------------------ load --
 
-  public async load(token: string): Promise<void> {
+  /**
+   * Open the turf of a link. `quiet` is an automatic repeat: the error stays on screen until it
+   * succeeds, instead of changing to a spinner every few seconds.
+   */
+  public async load(token: string, quiet = false): Promise<void> {
     this.token = token;
-    this.restoreQueue();
-    this.loadError.set(null);
-    try {
-      const res = await fetch(`/api/canvass/t/${encodeURIComponent(token)}`, { headers: this.session.headers() });
-      if (res.status === 401 || res.status === 403) {
-        this.expireSession();
-        return;
-      }
-      if (!res.ok) {
-        this.loadError.set('Could not load your turf. Check your connection and try again.');
-        return;
-      }
-      this.payload.set((await res.json()) as CompanionTurfPayload);
-      this.lastRefreshedAt.set(new Date());
-      // After the payload, because the tally is keyed by turf id.
-      this.restoreMyDoors();
-      this.applyDefaultScope();
-      this.startLocationSharing();
-      void this.flush();
-    } catch {
-      this.loadError.set('Could not load your turf. Check your connection and try again.');
-      if (this.queue().length > 0) this.syncStatus.set('offline');
+    this.start(quiet);
+    this.reopen = null;
+    if (!this.online() && this.openCopy()) {
+      await this.refresh(true);
+      return;
     }
+    const epoch = this.epoch;
+    const reply = await this.send(`/api/canvass/t/${encodeURIComponent(token)}`);
+    if (epoch !== this.epoch) return;
+    if (reply?.ok && isTurfPayload(reply.body)) {
+      this.openTurf(reply.body, new Date());
+      this.saveCopy();
+      void this.flush();
+      return;
+    }
+    if (this.refused(reply)) return;
+    if (this.isLost(reply)) {
+      this.closeTurf(TURF_LOST);
+      return;
+    }
+    this.openFailed(reply, LOAD_FAILED, () => this.load(token, true));
+  }
+
+  /** Whether the stored turf can be opened now. Called by the gate when the server is unreachable. */
+  public canOpenOffline(token: string | null, turfId: string | null): boolean {
+    this.token = token ?? '';
+    const owner = this.copyOwner();
+    if (owner == null || readTurfCopy(owner, turfId) == null) return false;
+    this.online.set(false);
+    return true;
+  }
+
+  /** How many results are stored on this phone, whoever recorded them. For the screens before a turf opens. */
+  public storedResultCount(): number {
+    return readStoredList(QUEUE_KEY, isQueuedOp).length + readStoredList(BLOCKED_KEY, isBlockedOp).length;
   }
 
   /**
@@ -593,27 +729,34 @@ export class CanvassStore {
    *
    * Silent on failure by design: this runs on a timer, and a poll that missed on one
    * tick is not something to interrupt a volunteer at a doorstep about. The narrated
-   * "Updated …" timestamp is what tells them how fresh the numbers are.
+   * "Updated …" timestamp is what tells them how fresh the numbers are. The exception is an
+   * answer that the volunteer is not on the turf any more: then the turf is closed.
+   *
+   * `force` tries even when the last attempt found no connection: a tap, or a planned retry.
    */
-  public async refresh(): Promise<void> {
+  public async refresh(force = false): Promise<void> {
     const turfId = this.payload()?.turf_id;
-    if (!turfId || this.refreshing() || !this.online()) return;
+    if (!turfId || this.refreshing() || !this.mayWork()) return;
+    if (!force && !this.online()) return;
+    const epoch = this.epoch;
     this.refreshing.set(true);
-    try {
-      const res = await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}`, {
-        headers: this.session.headers(),
-      });
-      if (res.status === 401 || res.status === 403) {
-        this.expireSession();
-        return;
-      }
-      if (!res.ok) return;
-      this.payload.set((await res.json()) as CompanionTurfPayload);
+    const reply = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}`);
+    this.refreshing.set(false);
+    // The volunteer switched turfs, or the shift ended, while the answer was on its way.
+    if (epoch !== this.epoch) return;
+    if (reply?.ok && isTurfPayload(reply.body)) {
+      this.payload.set(reply.body);
       this.lastRefreshedAt.set(new Date());
-    } catch {
-      // Transient — keep showing what we have and let the next tick try again.
-    } finally {
-      this.refreshing.set(false);
+      this.saveCopy();
+      if (this.workOffline()) this.stopRetrying();
+      else void this.flush();
+      return;
+    }
+    if (this.refused(reply)) return;
+    if (this.isLost(reply)) this.closeTurf(TURF_LOST);
+    else if (reply == null || isRetryableStatus(reply.status)) {
+      if (reply == null && this.queue().length > 0) this.syncStatus.set('offline');
+      this.scheduleRetry();
     }
   }
 
@@ -625,19 +768,31 @@ export class CanvassStore {
    * opens straight into the walk list — the common case after a turf-scoped QR — and
    * anything else goes to the picker, which explains itself either way.
    */
-  public async bootstrapFromSession(preferredTurfId: string | null = null): Promise<void> {
-    this.restoreQueue();
-    this.loadError.set(null);
+  public async bootstrapFromSession(preferredTurfId: string | null = null, quiet = false): Promise<void> {
+    this.start(quiet);
+    this.reopen = null;
+    if (!this.online() && this.openCopy(preferredTurfId)) {
+      this.view.set({ kind: 'list' });
+      await this.refresh(true);
+      return;
+    }
     // A join link named this turf — open it directly. Any failure (assignment revoked
     // since, turf retired, bad id in the URL) falls through to the choices below,
     // where the picker explains itself instead of dead-ending at an error.
     if (preferredTurfId) {
       if (await this.switchTurf(preferredTurfId)) return;
-      this.loadError.set(null);
+      if (!quiet) this.loadError.set(null);
     }
-    const choices = await this.fetchTurfChoices();
+    const choices = this.online() ? await this.fetchTurfChoices() : null;
     if (!choices) {
-      this.loadError.set('Could not load your turfs. Check your connection and try again.');
+      if (!this.mayWork()) return;
+      this.openFailed(
+        null,
+        'Could not load your turfs. Check your connection and try again.',
+        () => this.bootstrapFromSession(preferredTurfId, true),
+        preferredTurfId,
+      );
+      if (this.payload()) this.view.set({ kind: 'list' });
       return;
     }
     const only = choices.mine.length === 1 ? choices.mine[0] : null;
@@ -645,7 +800,9 @@ export class CanvassStore {
       await this.switchTurf(only.turf_id);
       return;
     }
+    this.loadError.set(null);
     this.view.set({ kind: 'picker' });
+    void this.flush();
   }
 
   /**
@@ -654,17 +811,9 @@ export class CanvassStore {
    * picker can say so rather than claiming there are no turfs.
    */
   public async fetchTurfChoices(): Promise<CompanionTurfChoices | null> {
-    try {
-      const res = await fetch('/api/canvass/my-turfs', { headers: this.session.headers() });
-      if (res.status === 401 || res.status === 403) {
-        this.expireSession();
-        return null;
-      }
-      if (!res.ok) return null;
-      return (await res.json()) as CompanionTurfChoices;
-    } catch {
-      return null;
-    }
+    const reply = await this.send('/api/canvass/my-turfs');
+    if (this.refused(reply) || !reply?.ok) return null;
+    return reply.body as CompanionTurfChoices;
   }
 
   /**
@@ -675,66 +824,48 @@ export class CanvassStore {
    * after the switch.
    */
   public async switchTurf(turfId: string): Promise<boolean> {
-    this.loadError.set(null);
-    // Released against the turf being LEFT, before the payload changes underneath it —
-    // otherwise the release would be aimed at the turf they are arriving on.
-    if (this.segmentKey() != null) await this.postSegmentClaim(null, null);
-    try {
-      const res = await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}`, {
-        headers: this.session.headers(),
-      });
-      if (res.status === 401 || res.status === 403) {
-        this.expireSession();
-        return false;
-      }
-      if (!res.ok) {
-        this.loadError.set('Could not open that turf. Check your connection and try again.');
-        return false;
-      }
-      this.payload.set((await res.json()) as CompanionTurfPayload);
-      this.lastRefreshedAt.set(new Date());
-      // A street scope belongs to the turf it was chosen on, never to the next one.
-      this.segmentKey.set(null);
-      this.sideFilter.set('both');
-      this.mapMode.set('walk');
-      this.restoreMyDoors();
-      this.applyDefaultScope();
-      this.startLocationSharing();
-      this.view.set({ kind: 'list' });
-      void this.flush();
-      return true;
-    } catch {
-      this.loadError.set('Could not open that turf. Check your connection and try again.');
+    // Released against the turf being LEFT: the turf id is read before this returns.
+    if (this.segmentKey() != null) void this.postSegmentClaim(null, null);
+    const epoch = ++this.epoch;
+    const reply = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}`);
+    if (epoch !== this.epoch || this.refused(reply)) return false;
+    if (!reply?.ok || !isTurfPayload(reply.body)) {
+      const owner = this.copyOwner();
+      if (this.isLost(reply) && owner && readTurfCopy({ ...owner, link: null }, turfId)) deleteTurfCopy();
+      this.loadError.set(
+        this.isLost(reply) ? TURF_LOST : 'Could not open that turf. Check your connection and try again.',
+      );
       return false;
     }
+    // A street scope belongs to the turf it was chosen on, never to the next one.
+    this.segmentKey.set(null);
+    this.sideFilter.set('both');
+    this.mapMode.set('walk');
+    this.openTurf(reply.body, new Date());
+    this.saveCopy();
+    this.view.set({ kind: 'list' });
+    void this.flush();
+    return true;
   }
 
   /** Start on a turf nobody assigned them. Returns the error message on refusal. */
   public async claimTurf(turfId: string): Promise<string | null> {
-    try {
-      const res = await fetch('/api/canvass/claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...this.session.headers() },
-        body: JSON.stringify({ turf_id: turfId }),
-      });
-      if (res.status === 401 || res.status === 403) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        // 403 here is "not allowed to roam", which the gate must not treat as a dead
-        // session — only 401 sends them back through verification.
-        if (res.status === 401) {
-          this.expireSession();
-          return null;
-        }
-        return body?.error ?? 'Your organizer assigns turfs for this campaign.';
-      }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        return body?.error ?? 'Could not start on that turf.';
-      }
-      return (await this.switchTurf(turfId)) ? null : 'Could not open that turf.';
-    } catch {
-      return 'Could not start on that turf. Check your connection.';
+    const reply = await this.send('/api/canvass/claim', { method: 'POST', json: { turf_id: turfId } });
+    if (reply == null) return 'Could not start on that turf. Check your connection.';
+    // 403 here is "not allowed to roam", which the gate must not treat as a dead
+    // session — only 401 sends them back through verification.
+    if (reply.status === HTTP_UNAUTHORIZED) {
+      this.expireSession();
+      return null;
     }
+    if (!reply.ok) {
+      const fallback =
+        reply.status === HTTP_FORBIDDEN
+          ? 'Your organizer assigns turfs for this campaign.'
+          : 'Could not start on that turf.';
+      return this.serverMessage(reply.body) ?? fallback;
+    }
+    return (await this.switchTurf(turfId)) ? null : 'Could not open that turf.';
   }
 
   /**
@@ -1042,11 +1173,15 @@ export class CanvassStore {
    * the server cannot take right now stays queued, and either way the other turfs on this
    * phone are still sent. Before this, the first failed response ended the pass, so one turf
    * that could never be accepted kept every other turf's doors on the phone (REVIEW10 CMP-2).
+   *
+   * `force` is a planned retry: it tries although the last attempt found no connection.
    */
-  public async flush(manual = false): Promise<void> {
-    if (this.flushing) return;
+  public async flush(manual = false, force = false): Promise<void> {
+    if (this.flushing || !this.mayWork()) return;
     // Before any early return, including the offline one: a wedged queue must show up in
     // the "couldn't sync" list the moment the app notices, not only once a POST succeeds.
+    this.separateOthersResults();
+    this.quarantineTooOld();
     this.quarantineUnresolvable();
     if (this.workOffline() && !manual) return;
     // Held drafts (a survey screen mid-edit) don't count: with only those queued there
@@ -1054,10 +1189,12 @@ export class CanvassStore {
     const hasSendable = (): boolean => this.queue().some((e) => !this.heldOpIds().has(e.op.op_id));
     if (!hasSendable()) {
       this.syncStatus.set('idle');
+      if (this.online()) this.stopRetrying();
       return;
     }
-    if (!this.online()) {
+    if (!this.online() && !manual && !force) {
       this.syncStatus.set('offline');
+      this.scheduleRetry();
       return;
     }
     this.flushing = true;
@@ -1079,14 +1216,18 @@ export class CanvassStore {
       // would claim it had.
       if (hasSendable()) {
         this.syncStatus.set('error');
+        this.scheduleRetry();
         return;
       }
       this.syncStatus.set('idle');
       this.lastSyncedAt.set(new Date());
+      this.stopRetrying();
     } catch {
       // The request never got an answer (no connection). That is about the device, not about
-      // a turf, so the pass ends here and every result stays queued.
+      // a turf, so the pass ends here and every result stays queued. The server may have saved
+      // some of them; they are sent again with the same ids, which it recognizes.
       this.syncStatus.set('offline');
+      this.scheduleRetry();
     } finally {
       // A failed batch is treated as not applied — its ops stay queued and
       // will re-send idempotently — so they become undoable again here.
@@ -1098,7 +1239,7 @@ export class CanvassStore {
 
   public setWorkOffline(on: boolean): void {
     this.workOffline.set(on);
-    if (!on) void this.flush();
+    if (!on) void this.flush(false, true);
   }
 
   /**
@@ -1134,48 +1275,35 @@ export class CanvassStore {
   }
 
   /**
-   * "End shift on this device" — sign this phone out and wipe its local traces.
+   * "End shift on this device" — sign this phone out and delete the turf from it.
    *
-   * The sign-out is the part that was missing. Clearing the queue, the overlay and the
-   * two stored keys left the device SESSION untouched: the token stayed in localStorage
-   * and stayed valid on the server for its full 30 days, so whoever opened the app next
-   * was back inside the assigned turf — names, addresses, recorded support levels,
-   * do-not-contact flags — with nothing to re-verify. `endSession` revokes it server-side
-   * as well, so a copied token dies with the shift rather than outliving it.
+   * Unsent results stay, under their own keys: they are sent after the volunteer signs in here
+   * again. Everything on the phone happens first and at once, because a weak signal must not
+   * leave names and addresses behind while the app waits for an answer.
    */
   public async endShift(): Promise<void> {
-    // Stop the location broadcast FIRST: the watch must not outlive the "sharing
-    // stopped" confirmation the volunteer is about to read, and a ping fired after the
-    // session below is revoked would 401. Then tell the server the shift is over, while
-    // the session is still valid — so the board reads the tap's time, not a 30-minute
-    // timeout later.
-    this.geo.stop();
-    await this.postShiftEnd();
-    // Hand the street back so tomorrow's group isn't told it's taken. The TTL would get
-    // there eventually; saying so now is the honest version.
-    if (this.segmentKey() != null) void this.postSegmentClaim(null, null);
+    // The shift end is announced while the session is still valid, so the board reads the tap's
+    // time, not a 30-minute timeout later. Handing the street back is the same kind of courtesy.
+    const announced = Promise.all([
+      this.send('/api/canvass/shift/end', { method: 'POST', timeoutMs: SIGN_OFF_TIMEOUT_MS }),
+      this.segmentKey() == null ? null : this.postSegmentClaim(null, null),
+    ]);
     try {
-      localStorage.removeItem(this.storageKey());
       localStorage.removeItem(this.myDoorsKey());
-      localStorage.removeItem(BLOCKED_KEY);
     } catch {
-      // Storage unavailable — the in-memory clear below still applies.
+      // Storage is blocked, so the tally was never stored.
     }
-    this.queue.set([]);
-    this.blocked.set([]);
+    this.shiftEnded.set(true);
+    this.letGo();
     this.localOps.set([]);
     this.myDoorIds.set(new Set<string>());
     this.heldOpIds.set(new Set<string>());
     this.lastAction.set(null);
     this.workOffline.set(false);
     this.syncStatus.set('idle');
-    this.segmentKey.set(null);
-    this.sideFilter.set('both');
     this.mapMode.set('walk');
-    this.view.set({ kind: 'landing' });
-    // Last, so a slow or failed revoke never leaves turf data on screen after the
-    // volunteer has been told the shift ended.
-    await this.session.endSession();
+    // Forgets the session and the turf copy on this phone, then revokes the session.
+    await this.session.endSession(announced);
   }
 
   // --------------------------------------------------------------- private --
@@ -1217,6 +1345,8 @@ export class CanvassStore {
       }
     }
     this.persistQueue();
+    // The results just left the queue, so the stored turf has to show them from now on.
+    this.saveCopy();
   }
 
   private baseOp(): { op_id: string; recorded_at: string } {
@@ -1330,6 +1460,8 @@ export class CanvassStore {
   private async drainTurf(turfKey: string): Promise<TurfDrain> {
     let limit = COMPANION_OPS_MAX_PER_BATCH;
     for (;;) {
+      // The shift ended, or another tab took over, while the last batch was on its way.
+      if (!this.mayWork()) return 'stop';
       const batch = this.sendableBatch(turfKey, limit);
       if (batch.length === 0) return 'drained';
       // Post to the turf the batch was recorded on, not the one currently open.
@@ -1338,19 +1470,20 @@ export class CanvassStore {
       // Mark the batch in-flight so undo can't remove an op the server may
       // be applying right now (canUndo/undo consult this set).
       this.inFlightOpIds.set(new Set(batch.map((entry) => entry.op.op_id)));
-      const res = await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}/results`, {
+      const res = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}/results`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...this.session.headers() },
-        body: JSON.stringify({ ops: batch.map((entry) => entry.op) }),
+        json: { ops: batch.map((entry) => entry.op) },
+        timeoutMs: RESULTS_TIMEOUT_MS,
       });
+      if (res == null) throw new Error('No connection.');
       const verdict = classifyResultsResponse(res);
       // Anything but an acceptance means the server applied none of the batch, so its ops are
       // ordinary queued ops again (undoable) for the rest of this pass.
       if (verdict !== 'accepted') this.inFlightOpIds.set(new Set<string>());
       switch (verdict) {
         case 'accepted': {
-          const { acks } = (await res.json()) as { acks: CompanionOpAck[] };
-          this.applyAcks(batch, acks);
+          const { acks } = res.body as { acks?: CompanionOpAck[] };
+          this.applyAcks(batch, acks ?? []);
           this.inFlightOpIds.set(new Set<string>());
           // A response that acknowledged nothing we sent leaves this batch at the head of
           // the turf's queue, and the loop would post it again forever. Measured against the
@@ -1373,7 +1506,7 @@ export class CanvassStore {
           limit = COMPANION_OPS_MAX_PER_BATCH;
           break;
         case 'turf':
-          this.setAside(this.sendableBatch(turfKey, Infinity), await this.refusalReason(res));
+          this.setAside(this.sendableBatch(turfKey, Infinity), this.refusalReason(res));
           return 'drained';
         case 'busy':
           return 'stop';
@@ -1393,14 +1526,15 @@ export class CanvassStore {
    * client-safe wording in `error`. Anything else — an HTML error page from a proxy, an empty
    * body — falls back to a sentence written here.
    */
-  private async refusalReason(res: Response): Promise<string> {
-    const body: unknown = await res.json().catch((): null => null);
-    if (body != null && typeof body === 'object') {
-      const message = (body as { error?: unknown }).error;
-      // The toast and the held list put another sentence after this one.
-      if (typeof message === 'string' && message.trim()) return message.trim().replace(/[^.!?]$/, '$&.');
-    }
-    return TURF_REFUSED_REASON;
+  private refusalReason(res: Reply): string {
+    // The toast and the held list put another sentence after this one.
+    return this.serverMessage(res.body)?.replace(/[^.!?]$/, '$&.') ?? TURF_REFUSED_REASON;
+  }
+
+  private serverMessage(body: unknown): string | null {
+    if (body == null || typeof body !== 'object') return null;
+    const message = (body as { error?: unknown }).error;
+    return typeof message === 'string' && message.trim() ? message.trim() : null;
   }
 
   /**
@@ -1446,8 +1580,239 @@ export class CanvassStore {
   }
 
   private expireSession(): void {
+    // Ending the shift signs the phone out itself; a late refusal must not reload over that.
+    if (this.shiftEnded()) return;
+    // Also deletes the turf copy. Unsent results stay.
     this.session.clearSession();
+    this.stopRetrying();
+    this.epoch++;
     this.sessionExpired.set(true);
+  }
+
+  /** 401/403: the session is dead or not approved. Returns whether it was. */
+  private refused(reply: Reply | null): boolean {
+    if (reply?.status !== HTTP_UNAUTHORIZED && reply?.status !== HTTP_FORBIDDEN) return false;
+    this.expireSession();
+    return true;
+  }
+
+  /** The volunteer was taken off the turf, the turf was retired, or the assignment ended. */
+  private isLost(reply: Reply | null): boolean {
+    return reply?.status === HTTP_NOT_FOUND || reply?.status === HTTP_GONE;
+  }
+
+  /** One request. Returns null when there was no answer, and records whether there is a connection. */
+  private async send(
+    url: string,
+    options: { method?: 'POST'; json?: unknown; timeoutMs?: number } = {},
+  ): Promise<Reply | null> {
+    const { method, json, timeoutMs } = options;
+    const init: RequestInit = { headers: this.session.headers() };
+    if (method) init.method = method;
+    if (json !== undefined) {
+      init.headers = { 'Content-Type': 'application/json', ...this.session.headers() };
+      init.body = JSON.stringify(json);
+    }
+    try {
+      const reply = await request(url, init, timeoutMs);
+      this.online.set(true);
+      return reply;
+    } catch {
+      this.online.set(false);
+      return null;
+    }
+  }
+
+  /** Common to both ways in: become the tab that writes, and read the stored results once. */
+  private start(quiet: boolean): void {
+    if (!quiet) this.loadError.set(null);
+    if (this.restored) return;
+    this.restored = true;
+    try {
+      localStorage.setItem(TAB_KEY, this.tabId);
+    } catch {
+      // Full: clear the name of an earlier tab, or this one would take itself for the older one.
+      try {
+        localStorage.removeItem(TAB_KEY);
+      } catch {
+        // Blocked: nothing is shared between tabs, so there is nothing to protect.
+      }
+    }
+    this.restoreQueue();
+  }
+
+  private ownsStorage(): boolean {
+    try {
+      const owner = localStorage.getItem(TAB_KEY);
+      return owner == null || owner === this.tabId;
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Whether this tab may still send, load and store.
+   *
+   * A tab holding results the browser would not store keeps working even after a newer tab took
+   * over, because nobody else has them. The server ignores a result it already has.
+   */
+  private mayWork(): boolean {
+    if (this.shiftEnded() || this.sessionExpired()) return false;
+    if (this.openElsewhere()) return false;
+    if (!this.restored || this.ownsStorage() || (this.resultsNotSaved() && this.unsyncedCount() > 0)) return true;
+    this.openElsewhere.set(true);
+    this.geo.stop();
+    this.stopRetrying();
+    return false;
+  }
+
+  private copyOwner(): TurfCopyOwner | null {
+    const session = this.session.sessionToken();
+    return session == null ? null : { session, link: this.token || null };
+  }
+
+  /**
+   * Store the turf as it stands: what the server sent, plus results it has accepted since.
+   * Results still waiting are left out; they are stored on their own and replayed on top.
+   */
+  private saveCopy(): void {
+    const payload = this.payload();
+    const at = this.lastRefreshedAt();
+    const owner = this.copyOwner();
+    if (!payload || !at || !owner || this.shiftEnded() || !this.ownsStorage()) return;
+    const waiting = new Set(this.queue().map((e) => e.op.op_id));
+    const accepted = this.localOps().filter((e) => !waiting.has(e.op.op_id));
+    const households = applyLocalOps(payload.households, accepted);
+    this.turfNotSaved.set(!saveTurfCopy(owner, { ...payload, households }, at));
+  }
+
+  private openCopy(turfId: string | null = null): boolean {
+    const owner = this.copyOwner();
+    const copy = owner && readTurfCopy(owner, turfId);
+    if (!copy) return false;
+    this.openTurf(copy.payload, copy.savedAt);
+    return true;
+  }
+
+  private openTurf(payload: CompanionTurfPayload, at: Date): void {
+    this.epoch++;
+    this.reopen = null;
+    this.loadError.set(null);
+    this.volunteerName = payload.canvasser_name;
+    this.separateOthersResults();
+    this.payload.set(payload);
+    this.lastRefreshedAt.set(at);
+    // After the payload, because the tally is keyed by turf id.
+    this.restoreMyDoors();
+    this.applyDefaultScope();
+    this.startLocationSharing();
+  }
+
+  /** The turf could not be loaded. Fall back to the copy, and keep trying if trying can help. */
+  private openFailed(
+    reply: Reply | null,
+    message: string,
+    again: () => Promise<void>,
+    turfId: string | null = null,
+  ): void {
+    const worthRetrying = reply == null || isRetryableStatus(reply.status);
+    if (!worthRetrying) {
+      this.loadError.set(message);
+      return;
+    }
+    if (!this.openCopy(turfId)) {
+      // An automatic repeat leaves the reason already on the screen.
+      if (this.loadError() == null) this.loadError.set(message);
+      this.reopen = again;
+    }
+    if (this.queue().length > 0) this.syncStatus.set(this.online() ? 'error' : 'offline');
+    this.scheduleRetry();
+  }
+
+  /** Take the turf off the screen and delete its copy. Unsent results stay and are still sent. */
+  private closeTurf(message: string): void {
+    this.letGo();
+    this.loadError.set(message);
+    void this.flush();
+  }
+
+  private letGo(): void {
+    this.geo.stop();
+    this.stopRetrying();
+    this.epoch++;
+    if (this.ownsStorage()) deleteTurfCopy();
+    this.payload.set(null);
+    this.segmentKey.set(null);
+    this.sideFilter.set('both');
+    this.view.set({ kind: 'landing' });
+  }
+
+  /** Apply the 24-hour limit to the stored copy, and to a turf left open on the screen. */
+  private checkAge(): void {
+    purgeTurfCopy();
+    const at = this.lastRefreshedAt();
+    if (this.payload() == null || at == null || !isTurfTooOld(at.getTime())) return;
+    this.closeTurf(TURF_TOO_OLD);
+    const token = this.token;
+    this.reopen = () => (token ? this.load(token, true) : this.bootstrapFromSession(null, true));
+    void this.reconnect();
+  }
+
+  /** One planned retry at a time, further apart after each failure. */
+  private scheduleRetry(): void {
+    if (this.retryTimer != null || !this.mayWork()) return;
+    this.failures++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.reconnect();
+    }, retryDelayMs(this.failures));
+  }
+
+  private stopRetrying(): void {
+    this.failures = 0;
+    if (this.retryTimer != null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  /** Try again whatever is outstanding: opening the turf, sending results, then reading the turf. */
+  private async reconnect(): Promise<void> {
+    if (this.retryTimer != null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (!this.mayWork()) return;
+    if (this.reopen) return this.reopen();
+    await this.flush(false, true);
+    const at = this.lastRefreshedAt();
+    const behind = at == null || Date.now() - at.getTime() >= LOCATION_PING_INTERVAL_MS;
+    // Results that did not go through have planned the next attempt already.
+    if (!this.workOffline() && this.syncStatus() !== 'idle') return;
+    if (!this.online() || behind) await this.refresh(true);
+  }
+
+  /**
+   * Keep unsent results that a different volunteer recorded on this phone apart from this
+   * volunteer's. They stay stored until that volunteer signs in here again.
+   *
+   * Recognized by the session, or by name after signing in again. Until a turf has said who this
+   * is, only the session counts; the rest wait and come back as soon as the name is known.
+   */
+  private separateOthersResults(): void {
+    const token = this.session.sessionToken();
+    const session = token == null ? null : fingerprint(token);
+    const isMine = (e: QueuedOp): boolean =>
+      e.by == null || (e.session != null && e.session === session) || e.by === this.volunteerName;
+
+    const returned = this.othersQueue().filter(isMine);
+    const leaving = this.queue().filter((e) => !isMine(e));
+    if (returned.length > 0 || leaving.length > 0) {
+      this.othersQueue.update((list) => [...list.filter((e) => !isMine(e)), ...leaving]);
+      this.queue.update((list) => [...returned, ...list.filter(isMine)]);
+      this.localOps.update((list) => [...returned, ...list.filter(isMine)]);
+    }
+    const othersBlocked = [...this.othersBlocked(), ...this.blocked()].filter((b) => !isMine(b.entry));
+    if (othersBlocked.length !== this.othersBlocked().length) {
+      this.blocked.set([...this.othersBlocked(), ...this.blocked()].filter((b) => isMine(b.entry)));
+      this.othersBlocked.set(othersBlocked);
+    }
   }
 
   /**
@@ -1456,16 +1821,13 @@ export class CanvassStore {
    */
   private async postSegmentClaim(key: string | null, street: string | null): Promise<void> {
     const turfId = this.payload()?.turf_id;
-    if (!turfId) return;
-    try {
-      await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}/segment`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...this.session.headers() },
-        body: JSON.stringify({ street_key: key, street }),
-      });
-    } catch {
-      // Advisory only — the group's picture is briefly stale and nothing else changes.
-    }
+    if (!turfId || !this.online()) return;
+    // Advisory only — on failure the group's picture is briefly stale and nothing else changes.
+    await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}/segment`, {
+      method: 'POST',
+      json: { street_key: key, street },
+      timeoutMs: SIGN_OFF_TIMEOUT_MS,
+    });
   }
 
   /**
@@ -1487,41 +1849,27 @@ export class CanvassStore {
    */
   private async sendLocationPing(): Promise<void> {
     const turfId = this.payload()?.turf_id;
-    if (!turfId || !this.online() || this.sessionExpired()) return;
+    if (!turfId || !this.online() || !this.mayWork()) return;
     const state = this.geo.state();
-    let body: string | null = null;
+    let body: object | null = null;
     if (state === 'ready') {
       const fix = this.geo.fix();
       if (!fix) return;
-      body = JSON.stringify({
+      body = {
         lat: fix.lat,
         lng: fix.lng,
         accuracy_m: fix.accuracy_m ?? undefined,
         recorded_at: fix.at.toISOString(),
-      });
+      };
     } else if (state === 'denied' && this.deniedReportedForTurf !== turfId) {
-      body = JSON.stringify({ denied: true });
+      body = { denied: true };
     }
     if (body == null) return;
-    try {
-      const res = await fetch(`/api/canvass/turf/${encodeURIComponent(turfId)}/location`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...this.session.headers() },
-        body,
-      });
-      if (res.ok && state === 'denied') this.deniedReportedForTurf = turfId;
-    } catch {
-      // Silent — see above.
-    }
-  }
-
-  /** Close the shift server-side. The 30-minute timeout is the fallback if this misses. */
-  private async postShiftEnd(): Promise<void> {
-    try {
-      await fetch('/api/canvass/shift/end', { method: 'POST', headers: this.session.headers() });
-    } catch {
-      // Ending the device session still proceeds; the server closes the shift by timeout.
-    }
+    const reply = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}/location`, {
+      method: 'POST',
+      json: body,
+    });
+    if (reply?.ok && state === 'denied') this.deniedReportedForTurf = turfId;
   }
 
   private personLabel(householdId: string, personId: string | null): string {
@@ -1531,40 +1879,46 @@ export class CanvassStore {
   }
 
   private persistQueue(): void {
-    try {
-      localStorage.setItem(this.storageKey(), JSON.stringify(this.queue()));
-    } catch {
-      // Storage full/blocked — the queue still lives in memory for this visit.
-    }
+    this.persist(QUEUE_KEY, [...this.queue(), ...this.othersQueue()]);
   }
 
   private persistBlocked(): void {
-    try {
-      localStorage.setItem(BLOCKED_KEY, JSON.stringify(this.blocked()));
-    } catch {
-      // Storage full/blocked — the list still lives in memory for this visit.
-    }
+    this.persist(BLOCKED_KEY, [...this.blocked(), ...this.othersBlocked()]);
   }
 
-  private restoreBlocked(): void {
-    try {
-      const raw = localStorage.getItem(BLOCKED_KEY);
-      if (!raw) return;
-      const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      this.blocked.set(parsed.filter(isBlockedOp));
-    } catch {
-      // Corrupt/blocked storage — start with nothing held rather than crash.
+  /**
+   * Store unsent results. They matter more than the turf copy, which can be downloaded again, so
+   * when the storage is full the copy makes room for them. If that is not enough either, the
+   * volunteer is told: the results then live only as long as this page.
+   */
+  private persist(key: string, entries: readonly unknown[]): void {
+    if (!this.ownsStorage()) return;
+    let stored = tryStore(key, entries);
+    if (!stored) {
+      deleteTurfCopy();
+      this.turfNotSaved.set(true);
+      stored = tryStore(key, entries);
     }
+    if (stored) this.notStoredKeys.delete(key);
+    else this.notStoredKeys.add(key);
+    this.resultsNotSaved.set(this.notStoredKeys.size > 0);
   }
 
   private record(op: CompanionOpType, label: string, tempPersonId?: string): void {
+    if (!this.mayWork()) {
+      this.alerts.showError('This result was not saved. pplCRM is open in another tab. Record it there.');
+      return;
+    }
     const turfId = this.payload()?.turf_id;
+    const by = this.payload()?.canvasser_name;
+    const token = this.session.sessionToken();
     const entry: QueuedOp = {
       op,
       label,
       ...(tempPersonId == null ? {} : { temp_person_id: tempPersonId }),
       ...(turfId == null ? {} : { turf_id: turfId }),
+      ...(by ? { by } : {}),
+      ...(token == null ? {} : { session: fingerprint(token) }),
     };
     const householdId = String(op.payload.household_id);
     this.lastAction.set({ op_id: op.op_id, type: op.type, household_id: householdId });
@@ -1605,27 +1959,23 @@ export class CanvassStore {
   }
 
   private restoreQueue(): void {
-    this.restoreBlocked();
-    try {
-      const raw = localStorage.getItem(QUEUE_KEY) ?? this.legacyQueue();
-      if (!raw) return;
-      const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      const entries = parsed.filter(isQueuedOp);
-      this.localOps.set(entries);
-      this.queue.set(entries);
-    } catch {
-      // Corrupt/blocked storage — start with an empty queue rather than crash.
-    }
+    this.blocked.set(readStoredList(BLOCKED_KEY, isBlockedOp));
+    this.adoptLegacyQueue();
+    const entries = readStoredList(QUEUE_KEY, isQueuedOp);
+    this.localOps.set(entries);
+    this.queue.set(entries);
   }
 
   /** Adopt a queue written under the old per-token key, then retire that key. */
-  private legacyQueue(): string | null {
-    if (!this.token) return null;
+  private adoptLegacyQueue(): void {
+    if (!this.token) return;
     const legacyKey = `${LEGACY_QUEUE_KEY_PREFIX}${this.token}`;
-    const raw = localStorage.getItem(legacyKey);
-    if (raw) localStorage.removeItem(legacyKey);
-    return raw;
+    const legacy = readStoredList(legacyKey, isQueuedOp);
+    if (legacy.length === 0) return;
+    // Removed only once the new key holds them.
+    if (tryStore(QUEUE_KEY, [...readStoredList(QUEUE_KEY, isQueuedOp), ...legacy])) {
+      localStorage.removeItem(legacyKey);
+    }
   }
 
   /**
@@ -1679,6 +2029,19 @@ export class CanvassStore {
     this.announceHeld(stuck);
   }
 
+  /** Hold results the server could no longer recognize as a repeat — see `MAX_SEND_AGE_MS`. */
+  private quarantineTooOld(): void {
+    const oldest = Date.now() - MAX_SEND_AGE_MS;
+    const old = this.queue().filter(({ op }) => op.recorded_at != null && new Date(op.recorded_at).getTime() < oldest);
+    if (old.length === 0) return;
+    const ids = new Set(old.map((entry) => entry.op.op_id));
+    for (const entry of old) this.block(entry, TOO_OLD_REASON, false);
+    this.queue.update((q) => q.filter((entry) => !ids.has(entry.op.op_id)));
+    this.localOps.update((l) => l.filter((entry) => !ids.has(entry.op.op_id)));
+    this.persistQueue();
+    this.announceHeld(old);
+  }
+
   /** Not mid-edit on an open survey screen, and not waiting on a person still being created. */
   private isSendable(entry: QueuedOp, producible: ReadonlySet<string>): boolean {
     // A held draft is mid-edit on an open survey screen; it travels once released.
@@ -1725,10 +2088,6 @@ export class CanvassStore {
       out.push(entry);
     }
     return out;
-  }
-
-  private storageKey(): string {
-    return QUEUE_KEY;
   }
 
   /** The server created the person — swap the temp id everywhere it appears. */

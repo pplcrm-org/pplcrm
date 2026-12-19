@@ -181,6 +181,70 @@ describe('handleScheduleSyncJobs (enqueue-time plan gate)', () => {
   });
 });
 
+describe('a mailbox that needs reconnecting', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('finishes its job without an error, is not scheduled again, and resumes once the mark is cleared', async () => {
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    const other = await seedTenant(ctx.trx, 'grassroots');
+    await seedGoogleToken(ctx.trx, tenantId, campaignId);
+    await seedGoogleToken(ctx.trx, other.tenantId, other.campaignId);
+    await ctx.trx
+      .updateTable('google_oauth_tokens')
+      .set({ expires_at: new Date(Date.now() - 1000) })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async (): Promise<string> => JSON.stringify({ error: 'invalid_grant' }),
+      }),
+    );
+
+    const payload: JobPayloadOf<'google_sync'> = { type: 'google_sync', tenantId, campaignId, requestedBy: 'system' };
+    await expect(handleGoogleSync(payload, ctx.trx)).resolves.toBeUndefined();
+
+    await handleScheduleSyncJobs(ctx.trx);
+    expect(await findSyncJobs(ctx.trx, 'google_sync', tenantId, campaignId)).toHaveLength(0);
+    expect(await findSyncJobs(ctx.trx, 'google_sync', other.tenantId, other.campaignId)).toHaveLength(1);
+
+    await ctx.trx
+      .updateTable('google_oauth_tokens')
+      .set({ last_sync_error: null })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    await handleScheduleSyncJobs(ctx.trx);
+    expect(await findSyncJobs(ctx.trx, 'google_sync', tenantId, campaignId)).toHaveLength(1);
+  });
+
+  it('still throws a temporary failure, so the job is retried', async () => {
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    await seedGoogleToken(ctx.trx, tenantId, campaignId);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+    const payload: JobPayloadOf<'google_sync'> = { type: 'google_sync', tenantId, campaignId, requestedBy: 'system' };
+    await expect(handleGoogleSync(payload, ctx.trx)).rejects.toThrow('fetch failed');
+
+    await handleScheduleSyncJobs(ctx.trx);
+    expect(await findSyncJobs(ctx.trx, 'google_sync', tenantId, campaignId)).toHaveLength(1);
+  });
+
+  it('is skipped for Microsoft as well', async () => {
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    await seedMsToken(ctx.trx, tenantId, campaignId);
+    await ctx.trx
+      .updateTable('ms_oauth_tokens')
+      .set({ last_sync_error: 'Reconnect required' })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    await handleScheduleSyncJobs(ctx.trx);
+    expect(await findSyncJobs(ctx.trx, 'ms_sync', tenantId, campaignId)).toHaveLength(0);
+  });
+});
+
 describe('handleGoogleSync / handleMsSync (processing-time plan gate)', () => {
   let googleSyncSpy: ReturnType<typeof vi.spyOn>;
   let msSyncSpy: ReturnType<typeof vi.spyOn>;

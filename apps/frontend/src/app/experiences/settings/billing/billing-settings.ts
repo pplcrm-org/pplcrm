@@ -137,6 +137,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
    * subscription and double-bill. */
   protected readonly hasLiveSubscription = computed(() => !!this.details()?.canModifySubscription);
 
+  /** Stripe is still retrying the last payment: the plan stays, sending is on hold. */
+  protected readonly paymentRetrying = computed(() => this.details()?.status === 'past_due');
+
+  /** Stripe has given up on the last payment: the workspace is on Free until it is paid. */
+  protected readonly paymentGivenUp = computed(() => this.details()?.status === 'unpaid');
+
   /** The Free tier's hard subscriber ceiling, read from the ladder rather than restated. */
   protected readonly freeSubscriberCap = subscriberCapForQuantity('free', 1);
 

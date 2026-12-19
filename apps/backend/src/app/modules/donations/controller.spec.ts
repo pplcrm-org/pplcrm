@@ -442,6 +442,46 @@ describe('DonationsController Unit & Integration', () => {
       expect(await controller.getPersonCumulativeDonations(tenantId, personId, year)).toBe(0);
     });
 
+    it('counts only the amount kept after a partial refund, in totals, limits and the ledger', async () => {
+      const id = await seedSucceededDonation('pi_partial_totals', 50000);
+      await controller.recordPartialRefund(tenantId, userId, {
+        paymentIntentId: 'pi_partial_totals',
+        invoiceId: null,
+        refundedCents: 20000,
+      });
+
+      expect((await statusOf(id)).status).toBe('succeeded');
+      expect(await controller.getPersonCumulativeDonations(tenantId, personId, year)).toBe(30000);
+      const summary = await controller.getDonationsLedgerSummary(tenantId, 'all');
+      expect([summary.totalCents, summary.thisMonthCents]).toEqual([30000, 30000]);
+      const ledger = await controller.getAllWithCounts(tenantId, {
+        startRow: 0,
+        endRow: 50,
+        filterModel: { amount: { op: 'equals', value: '300' } },
+      });
+      expect(ledger.rows.map((row) => [row['amount'], row['refunded_amount']])).toEqual([[30000, 20000]]);
+
+      const activity = await db
+        .selectFrom('user_activity')
+        .select('activity')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(activity.map((row: { activity: string }) => row.activity)).toContain(
+        'CA$200.00 of a CA$500.00 donation refunded, CA$300.00 kept',
+      );
+    });
+
+    it('does not record a partial refund on a gift of another workspace', async () => {
+      await seedSucceededDonation('pi_partial_scope', 50000);
+      const matched = await controller.recordPartialRefund('1', userId, {
+        paymentIntentId: 'pi_partial_scope',
+        invoiceId: null,
+        refundedCents: 20000,
+      });
+      expect(matched).toBe(false);
+      expect(await controller.getPersonCumulativeDonations(tenantId, personId, year)).toBe(50000);
+    });
+
     it('is idempotent on a repeated refund webhook', async () => {
       const id = await seedSucceededDonation('pi_refund_2');
       await controller.reverseDonation(tenantId, userId, {

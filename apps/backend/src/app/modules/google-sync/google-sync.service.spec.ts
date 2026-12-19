@@ -334,6 +334,45 @@ describe('GoogleSyncService initial window (integration)', () => {
       expect(inboxRetries(result.stored)).toEqual({ B: 0, C: 0, OLD: 4 });
     });
 
+    it('renews the access token when Gmail refuses it, and passes on that the mailbox must be reconnected', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: false, status: 401, text: async () => 'Invalid Credentials' })),
+      );
+      const getValidToken = vi
+        .fn()
+        .mockResolvedValueOnce('revoked')
+        .mockRejectedValueOnce(new Error('must be reconnected'));
+      await expect(
+        new GoogleSyncService(db, { ...makeOAuthStub(null), getValidToken } as any).syncTenant(
+          tenantId,
+          campaignId,
+          userId,
+        ),
+      ).rejects.toThrow('must be reconnected');
+      expect(getValidToken).toHaveBeenLastCalledWith(tenantId, campaignId, { forceRefresh: true });
+    });
+
+    it.each([
+      ['a missing mail permission', 403, 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 1],
+      ['a used-up quota', 403, 'userRateLimitExceeded', 0],
+      ['a server error', 500, 'backendError', 0],
+    ])('asks for a reconnection only when permission is missing: %s', async (_name, status, body, marks) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: false, status, text: async () => body })),
+      );
+      const markNeedsReconnect = vi.fn().mockResolvedValue(undefined);
+      await expect(
+        new GoogleSyncService(db, { ...makeOAuthStub(null), markNeedsReconnect } as any).syncTenant(
+          tenantId,
+          campaignId,
+          userId,
+        ),
+      ).rejects.toThrow();
+      expect(markNeedsReconnect).toHaveBeenCalledTimes(marks);
+    });
+
     it('records nothing when the database is unavailable, so the same range is read again', async () => {
       stubMailbox(['A', 'B']);
       vi.spyOn(EmailIngesterService.prototype, 'ingestEmail').mockRejectedValue(new Error('connection refused'));

@@ -110,9 +110,10 @@ export const ANNUAL_MONTHS_FREE = 2;
  * Free counts: `billing.selectFree` writes `active`/`free`, because choosing Free is a real
  * decision and the things that need one (leaving demo mode, verifying a sending identity) must
  * not be reserved for people who pay. The absence of a status — the state every brand-new
- * workspace starts in — is what "no plan chosen yet" means.
+ * workspace starts in — is what "no plan chosen yet" means. `past_due` counts because Stripe is still
+ * retrying the payment; `unpaid` does not, because Stripe has given up and the workspace is on Free.
  */
-export const SETTLED_SUBSCRIPTION_STATUSES = ['active', 'trialing'] as const;
+export const SETTLED_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due'] as const;
 
 /** True when `tenants.subscription_status` means the workspace has settled on a plan. */
 export function hasSettledPlan(subscriptionStatus: string | null | undefined): boolean {

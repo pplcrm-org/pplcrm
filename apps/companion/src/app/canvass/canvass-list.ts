@@ -555,7 +555,7 @@ export class CanvassList {
   }
 
   protected refreshNow(): void {
-    void this.store.refresh();
+    void this.store.refresh(true);
   }
 
   protected scopeTitle(): string {

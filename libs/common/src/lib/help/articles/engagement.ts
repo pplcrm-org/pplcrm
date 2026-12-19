@@ -41,11 +41,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue.',
+        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
-        text: 'If a card gift is later refunded or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
+        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
+      },
+      {
+        kind: 'p',
+        text: 'If a donor wants most of a gift back, refund the entire gift and ask them to make a new, smaller donation. For a smaller refund, refund only that part: Stripe keeps its processing fee on the first gift and charges another on a new donation, so a full refund usually costs your organization more. If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
@@ -54,11 +58,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee.',
+        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned. Stripe keeps its processing fee on any refund.',
       },
       {
         kind: 'p',
         text: 'Select **Open Stripe dashboard** to manage payouts, refunds and disputes.',
+      },
+      {
+        kind: 'p',
+        text: '**Remove connection** disconnects Stripe. It is not available while donors have monthly gifts that Stripe can still charge, including gifts whose last payment failed. The page shows how many there are. Cancel them under [Monthly pledges](/donations/pledges) first.',
       },
       {
         kind: 'callout',
@@ -95,6 +103,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Each link expires after one year. Sending a new link leaves older links active. To disable all current links for that donor, select **Revoke link**. If a donor cancels a monthly pledge in the portal, admins receive an email and a notification in the bell menu. Change this in personal settings under “Donor cancelled a monthly pledge”.',
+      },
+      {
+        kind: 'p',
+        text: 'When a monthly gift is changed on a giving page, pplCRM emails the donor what changed: the old and new amount, a new card, or the cancellation. The email asks the donor to contact your organization if they did not make the change. It shows the contact email and phone number from [Workspace → Organization](/workspace), so keep those up to date.',
       },
       {
         kind: 'callout',
@@ -182,7 +194,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'This document is deliberately **not** a tax receipt, and it says so on its face. It makes no claim about deductibility, so it needs no registration number, no authorized signatory and no mailing address. If a gift is later refunded or charged back, its receipt is cancelled along with any tax receipt covering the gift.',
+        text: 'This document is deliberately **not** a tax receipt, and it says so on its face. It makes no claim about deductibility, so it needs no registration number, no authorized signatory and no mailing address. If a gift is later refunded or charged back, its receipt is cancelled along with any tax receipt covering the gift. After a partial refund, an administrator can reissue it for the amount kept.',
       },
       { kind: 'h2', id: 'setup', text: 'Set up tax receipting once' },
       {
@@ -212,6 +224,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'A donor who wants their tax receipt before year end does not have to wait. Open the gift from the [Donations](/donations) grid (or the person’s Donations tab) and press **Issue receipt**. Tax receipts are **numbered gap-free per year** and immutable once issued: corrections go through **cancel and replace**, which cancels the old receipt (kept forever, marked cancelled, with your reason) and issues a successor that prints “cancels and replaces receipt No. …”. If a receipted gift is refunded or charged back, its receipt is cancelled automatically.',
+      },
+      {
+        kind: 'p',
+        text: 'After a **partial refund**, the cancelled receipt is marked **Reissue required**. Press **Reissue** on the gift or on the [Receipts & statements](/donations/receipts) tab. The new receipt takes the next number, states the amount kept, and names the receipt it replaces. If the gift was on a year-end giving summary, that summary is cancelled too. Run year-end again to create a new one. The same rules decide who may issue receipts, so a gift receipted by an electoral authority is not reissued here.',
       },
       {
         kind: 'p',
@@ -665,7 +681,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Each answer saves as you tap. When you move on, the visit syncs as one record. Offline results stay in the browser until they sync. Check for blocked results before clearing browser data.',
+        text: 'Each answer saves as you tap. When you move on, the visit syncs as one record. Offline, the Companion shows how many results are waiting and keeps them on your phone until they sync. Check for blocked results before clearing browser data.',
       },
       {
         kind: 'p',
@@ -713,7 +729,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first, and if something genuinely cannot be sent it says how much will be lost before you confirm. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
+        text: 'Open your turf while you’re online. You can reopen it offline for up to 24 hours after the last sync, even if you reload the page. The map needs a connection. Use one browser tab at a time because opening a second tab takes over the session.',
+      },
+      {
+        kind: 'p',
+        text: 'Each sync replaces the copy of the turf on your phone, including residents’ names and addresses. The Companion removes that copy when you end your shift or lose access. After 24 hours without a sync, it deletes the expired copy immediately or the next time you open the app. Unsent results stay on your phone separately.',
+      },
+      {
+        kind: 'p',
+        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
       },
       {
         kind: 'p',
@@ -851,7 +875,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Volunteers deliver from their phone',
             detail:
-              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Load the outing online. You can record results offline and sync later. Navigation may need a connection.',
+              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
           },
         ],
       },

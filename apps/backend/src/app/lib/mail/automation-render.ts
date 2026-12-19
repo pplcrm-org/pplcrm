@@ -1,0 +1,95 @@
+import { escapeHtml } from '../html-escape';
+import { htmlToPlainText, mergeFieldValue, renderNewsletterHtml, singleLine } from './newsletter-render';
+
+/**
+ * Builds the content of one automation email. The recipient's name may have been typed by anyone who
+ * submitted a public form, together with any recipient address, so it is never trusted as markup.
+ */
+
+interface MergePerson {
+  email: string;
+  first_name: string | null;
+  last_name: string | null;
+  mobile?: string | null;
+  home_phone?: string | null;
+}
+
+/**
+ * Two spellings: `{{first_name}}`, used by the ready-made automations, and the editor's
+ * `{FirstName|fallback}`, which means the same here as in a newsletter.
+ */
+const MERGE_TOKEN_RE = /\{\{(first_name|last_name)\}\}|(?<!\{)\{([a-zA-Z0-9_]+)(?:\|([^{}]*))?\}(?!\})/g;
+
+// Both run on the sanitizer's output only. It writes every attribute in double quotes and every
+// literal `<` in text as `&lt;`, which is what makes these two patterns sufficient.
+const TAG_OR_TEXT_RE = /<[^"<>]*(?:"[^"]*"[^"<>]*)*>|[^<]+/g;
+const ATTRIBUTE_RE = /([^\s"=<>/]+)="([^"]*)"/g;
+
+/**
+ * Attributes where HTML escaping is not enough: a name could add a scheme, a path, a query
+ * parameter or a style rule. Percent-encoding leaves none of the characters those need.
+ */
+const ENCODED_ATTRIBUTES = new Set(['action', 'background', 'cite', 'href', 'poster', 'src', 'srcset', 'style']);
+
+function fillTokens(content: string, person: MergePerson, encode: (value: string) => string): string {
+  // One pass, so a name that itself contains a token is not filled in again.
+  return content.replace(
+    MERGE_TOKEN_RE,
+    (_token, older: string | undefined, field: string | undefined, fallback: string | undefined) => {
+      if (older === 'first_name') return encode(person.first_name || 'there');
+      if (older === 'last_name') return encode(person.last_name || '');
+      const value = mergeFieldValue(field ?? '', {
+        email: person.email,
+        firstName: person.first_name,
+        lastName: person.last_name,
+        phone: person.mobile || person.home_phone,
+      });
+      // The fallback is the author's own text, which the sanitizer has already escaped.
+      return value ? encode(value) : (fallback ?? '');
+    },
+  );
+}
+
+/** Fill in plain text (the subject and the text part). Line breaks in a value become spaces. */
+export function fillTextTokens(content: string, person: MergePerson): string {
+  return fillTokens(content, person, singleLine);
+}
+
+/**
+ * Clean the author's HTML exactly as a newsletter is cleaned, then fill in the tokens. The order
+ * matters: the tokens are placed into markup whose structure is already known.
+ */
+export function renderAutomationHtml(
+  content: string,
+  person: MergePerson,
+  options: { baseUrl: string; previewText?: string | null },
+): string {
+  const cleaned = renderNewsletterHtml(content, options);
+  // Each piece is filled in once, so a value that itself contains a token stays as it was typed.
+  return cleaned.replace(TAG_OR_TEXT_RE, (piece) => {
+    if (!piece.startsWith('<')) return fillTokens(piece, person, escapeHtml);
+    return piece.replace(ATTRIBUTE_RE, (_match, name: string, value: string) => {
+      const encode = ENCODED_ATTRIBUTES.has(name.toLowerCase()) ? encodeURIComponent : escapeHtml;
+      return `${name}="${fillTokens(value, person, encode)}"`;
+    });
+  });
+}
+
+/**
+ * The two parts of one automation email. Each is made from the other when the step has only one, so
+ * that no recipient gets a part that holds nothing but the footer.
+ */
+export function renderAutomationParts(
+  step: { html_content: string | null; plain_text_content: string | null; preview_text: string | null },
+  person: MergePerson,
+  baseUrl: string,
+): { html: string; text: string } {
+  const html = step.html_content
+    ? renderAutomationHtml(step.html_content, person, { baseUrl, previewText: step.preview_text })
+    : '';
+  const text = step.plain_text_content ? fillTextTokens(step.plain_text_content, person) : '';
+  return {
+    html: html.trim() ? html : escapeHtml(text).replace(/\r?\n/g, '<br>'),
+    text: text.trim() ? text : htmlToPlainText(html),
+  };
+}

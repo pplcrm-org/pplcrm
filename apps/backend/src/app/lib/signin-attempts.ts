@@ -51,6 +51,15 @@ export async function assertSignInAttemptsRemaining(email: string): Promise<numb
   return used;
 }
 
+/**
+ * Count one password attempt before checking it, and report whether the account still had one left.
+ * Counting first means requests sent at the same moment cannot all pass on the same stale count. The
+ * caller clears the counter when the password is right.
+ */
+export async function takeSignInAttempt(email: string): Promise<boolean> {
+  return (await consumeRateLimit(keyFor(email), MAX_FAILED_ATTEMPTS, WINDOW_MS)).allowed;
+}
+
 /** Record one failed attempt against the account. */
 export async function recordFailedSignIn(email: string): Promise<void> {
   await consumeRateLimit(keyFor(email), MAX_FAILED_ATTEMPTS, WINDOW_MS);

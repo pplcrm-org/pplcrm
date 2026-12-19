@@ -11,7 +11,7 @@ export const EULA_DOC: LegalDoc = {
   title: 'End user license agreement',
   intro:
     'The agreement between you and pplCRM when you use the service. Plain language where the law allows it, and no surprises hiding in the numbered clauses.',
-  updated: 'September 8, 2026',
+  updated: 'December 19, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -52,7 +52,7 @@ export const EULA_DOC: LegalDoc = {
         'Paid plans can be billed monthly or annually. Annual billing is paid up front for the year at 10× the monthly price — two months free — and renews yearly unless canceled.',
         'Paid plans are metered on emailable subscribers, not stored contacts. When your subscriber count crosses into a new bracket, we email your admins, move you to the new bracket, and charge the prorated difference for the remainder of your current billing period on either interval. Growing never interrupts your service. If your count shrinks, the price drops at the next renewal automatically.',
         'The free plan is free indefinitely, within its published limits (subscriber, sending, seat and storage caps). We may adjust free-plan limits with notice; we will never retroactively charge you.',
-        'If a subscription payment fails, newsletter sending is placed on hold until the payment method is updated — nothing else is restricted, and reading and exporting your data are never affected.',
+        'If a subscription payment fails, Stripe tries it again. Until it succeeds, newsletter sending is placed on hold and the rest of your plan stays on. If Stripe stops trying, your workspace moves to the free plan. Paying the outstanding invoice restores the paid plan. Reading and exporting your data are never affected.',
         'We may change paid pricing with at least 30 days’ notice; changes take effect at your next billing cycle, and you can cancel before they do.',
         'Downgrading or lapsing never locks your data. Reading and exporting stay available regardless of plan; features above your plan simply stop being editable.',
       ],

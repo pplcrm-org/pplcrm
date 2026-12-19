@@ -3,11 +3,35 @@ import type { GoogleOauthTokens, Models } from '../../../../../../libs/common/sr
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
 import { logger } from '../../logger';
+import {
+  MailboxReconnectRequiredError,
+  RECONNECT_REQUIRED,
+  renewalFailedError,
+  reportReconnectRequired,
+} from '../emails/services/mailbox-reconnect';
 
 export const NEEDS_FULL_SYNC = JSON.stringify({ _needs_full_sync: true });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+const HTTP_SERVER_ERROR_MIN = 500;
+
+/**
+ * Whether Google's refusal to renew access is final. `invalid_grant` is the one code that says the
+ * refresh token itself no longer works (access removed, password changed, unused for six months).
+ * Other codes describe our own client settings, a rate limit or an outage: reconnecting does not
+ * repair those, and a wrong client secret would otherwise mark every mailbox at once.
+ */
+function isGrantRevoked(status: number, body: string): boolean {
+  if (status >= HTTP_SERVER_ERROR_MIN) return false;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return isRecord(parsed) && parsed['error'] === 'invalid_grant';
+  } catch {
+    return false;
+  }
 }
 
 const GOOGLE_SCOPES = [
@@ -153,7 +177,12 @@ export class GoogleOAuthService {
     });
   }
 
-  public async getValidToken(tenantId: string, campaignId: string): Promise<string> {
+  /** `forceRefresh` asks for a new access token even when the stored one has not expired. */
+  public async getValidToken(
+    tenantId: string,
+    campaignId: string,
+    options: { forceRefresh?: boolean } = {},
+  ): Promise<string> {
     const row = await this.db
       .selectFrom('google_oauth_tokens')
       .selectAll()
@@ -169,11 +198,12 @@ export class GoogleOAuthService {
     }
 
     // Decrypt at the DB read boundary so the rest of this method works in plaintext.
+    const storedRefreshToken = row.refresh_token;
     row.access_token = decryptSecret(row.access_token);
     row.refresh_token = decryptSecret(row.refresh_token);
 
     const isExpired = new Date(row.expires_at) < new Date(Date.now() + 60_000); // refresh 1 min early
-    if (!isExpired) {
+    if (!isExpired && !options.forceRefresh) {
       return row.access_token;
     }
 
@@ -194,8 +224,12 @@ export class GoogleOAuthService {
       // The raw Google response stays in the server log only: a 412's message reaches the
       // client, so embedding `errorText` here would hand Google's error body to the browser.
       const errorText = await res.text();
+      if (isGrantRevoked(res.status, errorText)) {
+        await this.markNeedsReconnect(tenantId, campaignId, 'invalid_grant', storedRefreshToken);
+        throw new MailboxReconnectRequiredError('google');
+      }
       logger.error({ status: res.status, errorText }, 'Google token refresh failed');
-      throw new PreconditionFailedError('Token refresh failed. Tenant must reconnect their Google account');
+      throw renewalFailedError('google');
     }
 
     const data: unknown = await res.json();
@@ -230,6 +264,7 @@ export class GoogleOAuthService {
     syncedAt: Date | null;
     lastSyncError: string | null;
     lastSyncErrorAt: Date | null;
+    needsReconnect: boolean;
   }> {
     const row = await this.db
       .selectFrom('google_oauth_tokens')
@@ -244,6 +279,7 @@ export class GoogleOAuthService {
       syncedAt: row?.synced_at ? new Date(row.synced_at) : null,
       lastSyncError: row?.last_sync_error ?? null,
       lastSyncErrorAt: row?.last_sync_error_at ? new Date(row.last_sync_error_at) : null,
+      needsReconnect: row?.last_sync_error === RECONNECT_REQUIRED,
     };
   }
 
@@ -270,12 +306,40 @@ export class GoogleOAuthService {
       .execute();
   }
 
+  /**
+   * Record that only the user can repair this connection, and report it the first time.
+   *
+   * `refreshToken` is the stored (encrypted) token the provider refused. The row is left alone when
+   * it holds a different one, because the user has then connected the mailbox again meanwhile.
+   */
+  public async markNeedsReconnect(
+    tenantId: string,
+    campaignId: string,
+    reason: string,
+    refreshToken?: string,
+  ): Promise<void> {
+    let query = this.db
+      .updateTable('google_oauth_tokens')
+      .set({ last_sync_error: RECONNECT_REQUIRED, last_sync_error_at: new Date(), updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED);
+    if (refreshToken !== undefined) query = query.where('refresh_token', '=', refreshToken);
+    const marked = await query.returning('google_email').executeTakeFirst();
+    if (marked) {
+      const address = marked.google_email;
+      await reportReconnectRequired(this.db, { provider: 'google', tenantId, campaignId, reason, address });
+    }
+  }
+
+  /** Keeps {@link RECONNECT_REQUIRED}: another failure does not make the mailbox usable again. */
   public async recordSyncError(tenantId: string, campaignId: string, error: string): Promise<void> {
     await this.db
       .updateTable('google_oauth_tokens')
       .set({ last_sync_error: error, last_sync_error_at: new Date(), updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
       .execute();
   }
 

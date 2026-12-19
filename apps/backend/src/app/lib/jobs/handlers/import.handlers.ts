@@ -26,6 +26,7 @@ import type { EmailVerificationSummary } from '../../mail/email-verifier.service
 import { IMPORT_CONTINUATION_PRIORITY } from '../job-claim';
 import type { JobPayloadOf, LegacyImportJobPayload } from '../job-payloads';
 import { runImportEmailVerification } from './import-verification';
+import { html, type TrustedHtml } from '../../html-escape';
 
 const storageService = new StorageService();
 const importsRepo = new ImportsRepo();
@@ -74,39 +75,47 @@ function verificationText(v: EmailVerificationSummary | null): string {
 }
 
 /** HTML email-checkup block appended to the import summary; empty string when unavailable. */
-function verificationHtml(v: EmailVerificationSummary | null): string {
+function verificationHtml(v: EmailVerificationSummary | null): TrustedHtml | '' {
   if (!v || v.checked === 0) return '';
   const typos = v.typo_suspects
     .slice(0, TYPO_SAMPLE_IN_EMAIL)
-    .map((t) => `<li>${t.email} — did you mean <strong>${t.suggested_domain}</strong>?</li>`)
-    .join('');
+    .map((t) => html`<li>${t.email} — did you mean <strong>${t.suggested_domain}</strong>?</li>`);
   const typoBlock =
     v.typo_suspects.length > 0
-      ? `<p><strong>Possible typos:</strong> ${v.typo_suspects.length}</p><ul>${typos}${
-          v.typo_suspects.length > TYPO_SAMPLE_IN_EMAIL
-            ? `<li>…and ${v.typo_suspects.length - TYPO_SAMPLE_IN_EMAIL} more</li>`
-            : ''
-        }</ul>`
+      ? html`<p><strong>Possible typos:</strong> ${v.typo_suspects.length}</p>
+          <ul>
+            ${typos}${
+              v.typo_suspects.length > TYPO_SAMPLE_IN_EMAIL
+                ? html`<li>…and ${v.typo_suspects.length - TYPO_SAMPLE_IN_EMAIL} more</li>`
+                : ''
+            }
+          </ul>`
       : '';
   const tripwireBlock =
     v.tripwire === 'pause'
-      ? '<p><strong>Heads up:</strong> this list had an unusually high rate of undeliverable addresses, so sending is paused pending review. Please contact support to resume.</p>'
+      ? html`<p>
+          <strong>Heads up:</strong> this list had an unusually high rate of undeliverable addresses, so sending is
+          paused pending review. Please contact support to resume.
+        </p>`
       : v.tripwire === 'warn'
-        ? '<p><strong>Heads up:</strong> this list had a high rate of undeliverable addresses, which usually means it was purchased or scraped. Please import only contacts who opted in.</p>'
+        ? html`<p>
+            <strong>Heads up:</strong> this list had a high rate of undeliverable addresses, which usually means it was
+            purchased or scraped. Please import only contacts who opted in.
+          </p>`
         : '';
-  return `<h3>Email check-up</h3>
-<div class="panel">
-  <p><strong>Addresses checked:</strong> ${v.checked}</p>
-  <p><strong>Looking good:</strong> ${v.valid}</p>
-  <p><strong>Suppressed — dead domain:</strong> ${v.dead_domain}</p>
-  <p><strong>Suppressed — disposable:</strong> ${v.disposable}</p>
-  <p><strong>Already suppressed:</strong> ${v.already_suppressed}</p>
-  <p><strong>Role addresses (kept, not suppressed):</strong> ${v.role_accounts}</p>
-  <p><strong>Couldn't verify (kept as valid):</strong> ${v.unverifiable}</p>
-  ${typoBlock}
-</div>
-<p>Suppressed addresses stay on the contact but are excluded from newsletters and automated emails.</p>
-${tripwireBlock}`;
+  return html`<h3>Email check-up</h3>
+    <div class="panel">
+      <p><strong>Addresses checked:</strong> ${v.checked}</p>
+      <p><strong>Looking good:</strong> ${v.valid}</p>
+      <p><strong>Suppressed — dead domain:</strong> ${v.dead_domain}</p>
+      <p><strong>Suppressed — disposable:</strong> ${v.disposable}</p>
+      <p><strong>Already suppressed:</strong> ${v.already_suppressed}</p>
+      <p><strong>Role addresses (kept, not suppressed):</strong> ${v.role_accounts}</p>
+      <p><strong>Couldn't verify (kept as valid):</strong> ${v.unverifiable}</p>
+      ${typoBlock}
+    </div>
+    <p>Suppressed addresses stay on the contact but are excluded from newsletters and automated emails.</p>
+    ${tripwireBlock}`;
 }
 
 /**
@@ -223,14 +232,18 @@ async function sendImportSummaryEmail(
               // `/imports` is the import History page — the app has no per-import route, so a
               // `/imports/<id>` link landed every recipient on the app-wide Not Found page.
               text: `Hi ${user.first_name || 'there'},\n\nYour contact spreadsheet import has completed.\n\nStatistics:\n- Inserted: ${inserted}\n- Errors: ${errors}\n- Skipped: ${skipped}\n${verificationText(verification)}\nView your imports: ${env.appUrl}/imports`,
-              html: `<h2>Spreadsheet import complete</h2>
-<p>Hi ${user.first_name || 'there'},</p>
-<p>Your contact spreadsheet import has completed.</p>
-<div class="panel"><p><strong>Inserted:</strong> ${inserted}</p><p><strong>Errors:</strong> ${errors}</p><p><strong>Skipped:</strong> ${skipped}</p></div>
-${verificationHtml(verification)}
-<div class="btn-container">
-  <a href="${env.appUrl}/imports" class="btn">View your imports</a>
-</div>`,
+              html: html`<h2>Spreadsheet import complete</h2>
+                <p>Hi ${user.first_name || 'there'},</p>
+                <p>Your contact spreadsheet import has completed.</p>
+                <div class="panel">
+                  <p><strong>Inserted:</strong> ${inserted}</p>
+                  <p><strong>Errors:</strong> ${errors}</p>
+                  <p><strong>Skipped:</strong> ${skipped}</p>
+                </div>
+                ${verificationHtml(verification)}
+                <div class="btn-container">
+                  <a href="${env.appUrl}/imports" class="btn">View your imports</a>
+                </div>`,
             },
             'import completion summary',
           );

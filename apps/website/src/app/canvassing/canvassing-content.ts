@@ -188,7 +188,7 @@ export const COMPANION_POINTS: readonly Feature[] = [
   {
     icon: 'cloud-arrow-up',
     title: 'Offline canvassing',
-    body: 'Open the turf while connected. The phone saves visits offline and syncs them when you’re back online. Review blocked results and retry them in the app.',
+    body: 'Open the turf while connected. You can reopen it offline for up to 24 hours after the last sync. Visits sync when you reconnect. Review blocked results and retry them in the app.',
   },
   {
     icon: 'clipboard-document-list',
@@ -217,7 +217,7 @@ export const TRUST_CARDS: readonly Feature[] = [
   {
     icon: 'lock-closed',
     title: 'Remove access',
-    body: 'Remove someone from a roster to invalidate their link. Revoking access across devices blocks future server access but can’t erase offline copies.',
+    body: 'Remove someone from a roster to invalidate their link. Revoking access blocks the server at once. A phone with no signal can open its copy of the turf until it reconnects, for up to 24 hours after its last sync.',
   },
 ];
 

@@ -4,6 +4,12 @@ import type { Insertable, Kysely } from 'kysely';
 import type { Models, MsOauthTokens } from '../../../../../../libs/common/src/lib/kysely.models';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
+import {
+  MailboxReconnectRequiredError,
+  RECONNECT_REQUIRED,
+  renewalFailedError,
+  reportReconnectRequired,
+} from '../emails/services/mailbox-reconnect';
 
 export const NEEDS_FULL_SYNC = JSON.stringify({ _needs_full_sync: true });
 
@@ -37,6 +43,27 @@ export function extractRefreshTokenSecret(parsedCache: unknown, homeAccountId: s
     if (typeof secret === 'string' && secret !== '') return secret;
   }
   return undefined;
+}
+
+const HTTP_SERVER_ERROR_MIN = 500;
+
+/** AADSTS50196: Microsoft stopped answering because of too many repeated requests. It passes. */
+const MS_REQUEST_LOOP_ERROR = '50196';
+
+/**
+ * The error code when Microsoft's refusal to renew access is final, otherwise null. Final means the
+ * interaction-required family (sign-in, consent or a security check is needed) or `invalid_grant`
+ * (the refresh token expired or was revoked). Everything else is our own client settings, a rate
+ * limit, an outage or the network, which reconnecting does not repair.
+ *
+ * Read by field rather than `instanceof`: msal-node and msal-common can each carry a copy of the class.
+ */
+function permanentRefusalCode(err: unknown): string | null {
+  if (!isRecord(err) || typeof err['errorCode'] !== 'string') return null;
+  if (typeof err['status'] === 'number' && err['status'] >= HTTP_SERVER_ERROR_MIN) return null;
+  if (String(err['errorNo']) === MS_REQUEST_LOOP_ERROR) return null;
+  const isFinal = err['name'] === 'InteractionRequiredAuthError' || err['errorCode'] === 'invalid_grant';
+  return isFinal ? err['errorCode'] || 'interaction_required' : null;
 }
 
 const MS_SCOPES = [
@@ -167,7 +194,12 @@ export class MsOAuthService {
     });
   }
 
-  public async getValidToken(tenantId: string, campaignId: string): Promise<string> {
+  /** `forceRefresh` asks for a new access token even when the stored one has not expired. */
+  public async getValidToken(
+    tenantId: string,
+    campaignId: string,
+    options: { forceRefresh?: boolean } = {},
+  ): Promise<string> {
     const row = await this.db
       .selectFrom('ms_oauth_tokens')
       .selectAll()
@@ -183,24 +215,24 @@ export class MsOAuthService {
     }
 
     // Decrypt at the DB read boundary so the rest of this method works in plaintext.
+    const storedRefreshToken = row.refresh_token;
     row.access_token = decryptSecret(row.access_token);
     row.refresh_token = decryptSecret(row.refresh_token);
 
     const isExpired = new Date(row.expires_at) < new Date(Date.now() + 60_000); // refresh 1 min early
-    if (!isExpired) {
+    if (!isExpired && !options.forceRefresh) {
       return row.access_token;
     }
 
     // Refresh via MSAL silent flow
     const msalApp = this.createMsalClient();
-    const response = await msalApp.acquireTokenByRefreshToken({
-      refreshToken: row.refresh_token,
-      scopes: MS_SCOPES,
-    });
+    const response = await this.refreshOrMark(msalApp, row.refresh_token, async (reason) =>
+      this.markNeedsReconnect(tenantId, campaignId, reason, storedRefreshToken),
+    );
 
     if (!response?.accessToken) {
-      // 412 so the fixed message survives production sanitization — see the not-connected throw.
-      throw new PreconditionFailedError('Token refresh failed. Tenant must reconnect their Microsoft account');
+      // An empty answer does not say that the permission is gone, so the mailbox is not marked.
+      throw renewalFailedError('ms');
     }
 
     const newExpiry = response.expiresOn ?? new Date(Date.now() + 3600 * 1000);
@@ -227,6 +259,21 @@ export class MsOAuthService {
     return response.accessToken;
   }
 
+  private async refreshOrMark(
+    msalApp: ConfidentialClientApplication,
+    refreshToken: string,
+    mark: (reason: string) => Promise<void>,
+  ) {
+    try {
+      return await msalApp.acquireTokenByRefreshToken({ refreshToken, scopes: MS_SCOPES });
+    } catch (err) {
+      const reason = permanentRefusalCode(err);
+      if (reason === null) throw err;
+      await mark(reason);
+      throw new MailboxReconnectRequiredError('ms', { cause: err });
+    }
+  }
+
   public async getConnectionStatus(
     tenantId: string,
     campaignId: string,
@@ -236,6 +283,7 @@ export class MsOAuthService {
     syncedAt: Date | null;
     lastSyncError: string | null;
     lastSyncErrorAt: Date | null;
+    needsReconnect: boolean;
   }> {
     const row = await this.db
       .selectFrom('ms_oauth_tokens')
@@ -250,6 +298,7 @@ export class MsOAuthService {
       syncedAt: row?.synced_at ? new Date(row.synced_at) : null,
       lastSyncError: row?.last_sync_error ?? null,
       lastSyncErrorAt: row?.last_sync_error_at ? new Date(row.last_sync_error_at) : null,
+      needsReconnect: row?.last_sync_error === RECONNECT_REQUIRED,
     };
   }
 
@@ -276,12 +325,40 @@ export class MsOAuthService {
       .execute();
   }
 
+  /**
+   * Record that only the user can repair this connection, and report it the first time.
+   *
+   * `refreshToken` is the stored (encrypted) token the provider refused. The row is left alone when
+   * it holds a different one, because the user has then connected the mailbox again meanwhile.
+   */
+  public async markNeedsReconnect(
+    tenantId: string,
+    campaignId: string,
+    reason: string,
+    refreshToken?: string,
+  ): Promise<void> {
+    let query = this.db
+      .updateTable('ms_oauth_tokens')
+      .set({ last_sync_error: RECONNECT_REQUIRED, last_sync_error_at: new Date(), updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED);
+    if (refreshToken !== undefined) query = query.where('refresh_token', '=', refreshToken);
+    const marked = await query.returning('ms_email').executeTakeFirst();
+    if (marked) {
+      const address = marked.ms_email;
+      await reportReconnectRequired(this.db, { provider: 'ms', tenantId, campaignId, reason, address });
+    }
+  }
+
+  /** Keeps {@link RECONNECT_REQUIRED}: another failure does not make the mailbox usable again. */
   public async recordSyncError(tenantId: string, campaignId: string, error: string): Promise<void> {
     await this.db
       .updateTable('ms_oauth_tokens')
       .set({ last_sync_error: error, last_sync_error_at: new Date(), updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
+      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
       .execute();
   }
 

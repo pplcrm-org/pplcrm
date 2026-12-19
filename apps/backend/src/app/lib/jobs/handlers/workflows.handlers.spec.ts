@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../env', () => ({
-  env: { apiUrl: 'https://api.test', sharedSecret: 'test-secret', sendgridFreeTierSubuser: '' },
+  env: {
+    apiUrl: 'https://api.test',
+    appUrl: 'https://app.test',
+    sharedSecret: 'test-secret',
+    sendgridFreeTierSubuser: '',
+  },
 }));
 // The drip handler self-reschedules through the real background_jobs table; pin it shut so the
 // fake-db tests below never need to model that transaction.
@@ -267,6 +272,85 @@ describe('executeActionStep send_email sending gates', () => {
     // Quota is metered by the delivery handler (meterOnSend), never in the enqueue transaction.
     expect(String(jobs[0].values['payload'])).toContain('"meterOnSend":true');
     expect(inserts.filter((i) => i.table === 'newsletter_send_log')).toHaveLength(0);
+  });
+});
+
+describe('executeActionStep send_email content', () => {
+  const HOSTILE = '<a href="https://evil.test">Claim\r\nBcc: x</a> $& {{last_name}}';
+
+  async function queued(
+    step: { subject?: string; html_content?: string | null; plain_text_content?: string | null },
+    person: { first_name: string | null; last_name: string | null },
+  ): Promise<{ subject: string; html: string; text: string }> {
+    const { db, inserts } = makeFakeDb({
+      settings: [
+        { key: 'communications.default_from_email', value: 'team@camp.org' },
+        { key: 'communications.verified_domains', value: [{ domain: 'camp.org', status: 'verified' }] },
+      ],
+      tenants: {
+        id: '42',
+        subscription_plan: 'free',
+        subscription_quantity: 1,
+        subscription_ends_at: null,
+        subscription_status: '',
+        created_at: new Date('2026-06-01T00:00:00Z'),
+        suspended_at: null,
+        sending_paused_at: null,
+        sending_phone_verified_at: new Date('2026-07-01T00:00:00Z'),
+      },
+      newsletter_send_log: { total: 0 },
+      background_jobs: { total: 0 },
+      workflow_runs: { id: 'r9' },
+    });
+    await executeActionStep(
+      db as any,
+      {
+        tenantId: '42',
+        workflowId: 'w1',
+        enrollmentId: 'e1',
+        actorId: 'u1',
+        person: { id: 'p1', email: 'third-party@example.org', ...person },
+        step: { kind: 'send_email', step_number: 1, subject: 'Hi', config: null, ...step },
+        messageClass: 'relationship',
+      } as any,
+    );
+    return JSON.parse(String(inserts.find((i) => i.table === 'background_jobs')?.values['payload']));
+  }
+
+  it('escapes a visitor-supplied name in HTML and leaves it readable in the text and subject', async () => {
+    const mail = await queued(
+      {
+        subject: 'Thanks {{first_name}}',
+        html_content: '<p>Hi {{first_name}} {{last_name}}</p>',
+        plain_text_content: 'Hi {{first_name}} {{last_name}}',
+      },
+      { first_name: HOSTILE, last_name: "O'Brien & Co" },
+    );
+    expect(mail.html).not.toContain('<a');
+    expect(mail.html).toContain('&lt;a href=&quot;https://evil.test&quot;&gt;Claim');
+    expect(mail.html).toContain('O&#39;Brien &amp; Co</p>');
+    const readable = '<a href="https://evil.test">Claim Bcc: x</a> $& {{last_name}}';
+    expect(mail.subject).toBe(`Thanks ${readable}`);
+    expect(mail.text).toBe(`Hi ${readable} O'Brien & Co`);
+  });
+
+  it('cleans the body the author wrote the way a newsletter is cleaned', async () => {
+    const mail = await queued(
+      {
+        html_content:
+          '<!-- PPLCRM_VISUAL_BLOCKS_DATA: {"a":1} --><p style="color:red" onclick="x()">Hi</p>' +
+          '<script>bad()</script><img src="assets/logo.png" alt="Logo">',
+        plain_text_content: 'Hi',
+      },
+      { first_name: 'Sam', last_name: null },
+    );
+    expect(mail.html).toBe('<p style="color:red">Hi</p><img src="https://app.test/assets/logo.png" alt="Logo">');
+  });
+
+  it('refuses a step whose body holds nothing that may be sent', async () => {
+    await expect(
+      queued({ html_content: '<script>bad()</script>' }, { first_name: 'Sam', last_name: null }),
+    ).rejects.toThrow(/no content/);
   });
 });
 

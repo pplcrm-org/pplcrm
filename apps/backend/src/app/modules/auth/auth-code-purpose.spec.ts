@@ -4,6 +4,7 @@ import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
 import { AuthController } from './controller';
 import type { AuthCodePurpose } from './repositories/authusers.repo';
@@ -39,7 +40,10 @@ vi.mock('../../lib/hibp', () => ({
 const db = (BaseRepository as any)._db;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
-const OLD_PASSWORD_HASH = 'old-password-hash';
+const OLD_PASSWORD = 'OldStrongPassword1!';
+const PASSWORD_PROOF = { method: 'password', password: OLD_PASSWORD } as const;
+/** Set once in beforeAll. */
+let oldPasswordHash: string;
 const NEW_PASSWORD = 'AnotherStrong1!';
 const MINUTE_MS = 60 * 1000;
 const INVALID_RESET_LINK = 'Invalid or expired password reset link.';
@@ -76,7 +80,7 @@ async function seedUser(tenantId: string, overrides: Record<string, unknown> = {
       id: userId,
       tenant_id: tenantId,
       email,
-      password: OLD_PASSWORD_HASH,
+      password: oldPasswordHash,
       first_name: 'Spec',
       last_name: 'User',
       verified: true,
@@ -143,7 +147,8 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
   let controller: AuthController;
   let minted: MintedCode[];
 
-  beforeAll(() => {
+  beforeAll(async () => {
+    oldPasswordHash = await hashPassword(OLD_PASSWORD);
     controller = new AuthController();
   });
 
@@ -188,7 +193,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
     expect(err).toBeInstanceOf(PreconditionFailedError);
     expect((err as Error).message).toBe(INVALID_RESET_LINK);
     const after = await userRow(userId);
-    expect(after.password).toBe(OLD_PASSWORD_HASH);
+    expect(after.password).toBe(oldPasswordHash);
     expect(after.password_reset_code).toBe(before.password_reset_code);
     expect(after.verified).toBe(before.verified);
   }
@@ -201,7 +206,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       await seedUser(tenantId, { role: 'owner' });
       const nextEmail = `n3-next-${rand()}@example.com`;
 
-      await controller.updateUser(authOf(user, 'admin'), user.userId, { email: nextEmail });
+      await controller.updateUser(authOf(user, 'admin'), user.userId, { email: nextEmail }, PASSWORD_PROOF);
 
       const { code, purpose } = onlyMinted();
       expect(purpose).toBe('email-verify');
@@ -220,7 +225,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       expect(after.role).toBe('admin');
       expect(after.previous_email).toBeNull();
       expect(after.password_reset_code).toBeNull();
-      expect(after.password).toBe(OLD_PASSWORD_HASH);
+      expect(after.password).toBe(oldPasswordHash);
     });
 
     it('the code mailed by "resend verification" is refused by resetPassword and accepted by verifyEmail', async () => {
@@ -235,7 +240,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       await expect(controller.verifyEmail(code)).resolves.toEqual({ success: true });
       const after = await userRow(user.userId);
       expect(after.verified).toBe(true);
-      expect(after.password).toBe(OLD_PASSWORD_HASH);
+      expect(after.password).toBe(oldPasswordHash);
     });
 
     it('an email-verification code cannot be replayed at verifyEmail', async () => {
@@ -290,7 +295,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       await controller.resetPassword(NEW_PASSWORD, code);
 
       const after = await userRow(user.userId);
-      expect(after.password).not.toBe(OLD_PASSWORD_HASH);
+      expect(after.password).not.toBe(oldPasswordHash);
       expect(after.password_reset_code).toBeNull();
     });
 
@@ -304,7 +309,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       const { code, purpose } = onlyMinted();
       expect(purpose).toBe('password-reset');
       await controller.resetPassword(NEW_PASSWORD, code);
-      expect((await userRow(member.userId)).password).not.toBe(OLD_PASSWORD_HASH);
+      expect((await userRow(member.userId)).password).not.toBe(oldPasswordHash);
     });
 
     it('the code in an invitation activates the account: sets the password and verifies it', async () => {
@@ -335,7 +340,7 @@ describe('a code is accepted only by the endpoint it was minted for (N-3)', () =
       });
 
       await controller.resetPassword(NEW_PASSWORD, legacyCode);
-      expect((await userRow(user.userId)).password).not.toBe(OLD_PASSWORD_HASH);
+      expect((await userRow(user.userId)).password).not.toBe(oldPasswordHash);
     });
   });
 });

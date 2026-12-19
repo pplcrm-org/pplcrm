@@ -8,6 +8,8 @@ import {
 import { BaseRepository } from '../../../lib/base.repo';
 import { DonationsRepo } from './donations.repo';
 
+const REISSUE_REQUIRED = 'reissue_required';
+
 /**
  * The Receipt column of the Donations page and its filter, for every combination of documents that
  * can cover one gift. The expected state is worked out here, so neither can drift from the rule.
@@ -123,6 +125,22 @@ describe('the receipt status of a gift', () => {
         if (combination[n]) await cover(id, document);
       }
       gifts.set(id, expectedState(combination));
+    }
+    // A partial refund cancels the receipt and flags it. A live tax receipt settles the flag's question.
+    for (const [taxIssued, state] of [
+      [false, REISSUE_REQUIRED],
+      [true, 'receipted'],
+    ] as const) {
+      const id = await addGift(tenantId);
+      const flagged = await cover(id, DOCUMENTS[1]);
+      await db
+        .updateTable('donation_receipts')
+        .set({ reissue_required: true })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', flagged)
+        .execute();
+      if (taxIssued) await cover(id, DOCUMENTS[0]);
+      gifts.set(id, state);
     }
     // Never in this ledger: a refunded gift, and a gift of another workspace.
     await addGift(tenantId, 'refunded');

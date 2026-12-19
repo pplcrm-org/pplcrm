@@ -12,6 +12,7 @@ import type { IAuthKeyPayload, WorkflowExitCondition, WorkflowMessageClass, Work
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
+import { fillTextTokens, renderAutomationParts } from '../../mail/automation-render';
 import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../statement-timeout';
 import { SLA_SETTING_KEYS, type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../sla-policy';
 import {
@@ -146,7 +147,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
 
         const person = await trx
           .selectFrom('persons')
-          .select(['id', 'email', 'first_name', 'last_name'])
+          .select(['id', 'email', 'first_name', 'last_name', 'mobile', 'home_phone'])
           .where('tenant_id', '=', lockedEnrollment.tenant_id)
           .where('id', '=', lockedEnrollment.person_id)
           .executeTakeFirst();
@@ -770,6 +771,8 @@ interface StepPerson {
   email: string | null;
   first_name: string | null;
   last_name: string | null;
+  mobile?: string | null;
+  home_phone?: string | null;
 }
 
 export interface ActionContext {
@@ -832,14 +835,9 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       if (!person?.email) throw new Error('Contact has no email address to send to');
       // An empty step must fail loudly, not fall back to a canned "this is an automated
       // message" body — a placeholder email to a real supporter damages trust.
-      // Same merge-token syntax as the newsletter composer; substituted here because the
-      // delivery path sends content verbatim.
-      const substitute = (content: string): string =>
-        content
-          .replaceAll('{{first_name}}', person.first_name || 'there')
-          .replaceAll('{{last_name}}', person.last_name || '');
-      const text = step.plain_text_content ? substitute(step.plain_text_content) : null;
-      const html = step.html_content ? substitute(step.html_content) : null;
+      // Cleaned and filled in here because the delivery handler sends the payload as it is.
+      const recipient = { ...person, email: person.email };
+      const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
       if (!text && !html) throw new Error('This email step has no content — edit the step and add a message');
 
       // Engagement gate first — the sequence author said not to send in this case, so it
@@ -969,9 +967,9 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
             tenantId: ctx.tenantId,
             workflowRunId: String(run.id),
             to: person.email,
-            subject: step.subject ? substitute(step.subject) : 'Automated message',
-            text: text ?? '',
-            html: html ?? '',
+            subject: step.subject ? fillTextTokens(step.subject, recipient) : 'Automated message',
+            text,
+            html,
             unsubscribeUrl,
             // The workflow's message class rides in the payload so the delivery-time consent
             // re-check applies the same branch without joining back to workflows.

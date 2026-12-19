@@ -92,8 +92,61 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
           })),
         )
         .execute();
+      await this.clearSettledReissueFlags(
+        trx,
+        receipt.tenant_id,
+        items.map((item) => item.donation_id),
+      );
     }
     return inserted;
+  }
+
+  /**
+   * Clear "reissue required" on the cancelled documents covering these gifts once nothing is left to
+   * reissue: every successful gift on the document is covered by a live one. A tax receipt settles an
+   * acknowledgement too, but not the reverse.
+   */
+  public async clearSettledReissueFlags(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationIds: string[],
+  ): Promise<void> {
+    if (donationIds.length === 0) return;
+    await trx
+      .updateTable('donation_receipts as old')
+      .set({ reissue_required: false, updated_at: new Date() })
+      .where('old.tenant_id', '=', tenantId)
+      .where('old.reissue_required', '=', true)
+      .where(({ exists, selectFrom }) =>
+        exists(
+          selectFrom('donation_receipt_items as covered')
+            .select('covered.id')
+            .where('covered.tenant_id', '=', tenantId)
+            .whereRef('covered.receipt_id', '=', 'old.id')
+            .where('covered.donation_id', 'in', donationIds),
+        ),
+      )
+      .where(
+        sql<boolean>`NOT EXISTS (
+          SELECT 1
+          FROM donation_receipt_items i
+          JOIN donations d ON d.id = i.donation_id AND d.tenant_id = i.tenant_id
+          WHERE i.receipt_id = old.id
+            AND i.tenant_id = ${tenantId}
+            AND d.status = 'succeeded'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM donation_receipt_items live_item
+              JOIN donation_receipts live ON live.id = live_item.receipt_id AND live.tenant_id = live_item.tenant_id
+              WHERE live_item.donation_id = d.id
+                AND live_item.tenant_id = ${tenantId}
+                AND live.status = 'issued'
+                AND (live.kind IN ('per_gift', 'cumulative')
+                     OR (live.kind = 'acknowledgement' AND old.kind = 'acknowledgement'))
+            )
+        )`,
+      )
+      .execute();
   }
 
   /** Official TAX receipts covering a donation, live ones first. Acknowledgements are not these. */
@@ -281,48 +334,54 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     opts?: { excludeElectionCampaignGifts?: boolean },
   ): Promise<Selectable<Models['donations']>[]> {
     const { start, endExclusive } = torontoYearRange(year);
-    return (trx ?? this.db)
-      .selectFrom('donations')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('person_id', '=', personId)
-      .where('status', '=', 'succeeded')
-      .where('created_at', '>=', start)
-      .where('created_at', '<', endExclusive)
-      .where(({ eb, not, exists }) =>
-        not(
-          exists(
-            eb
-              .selectFrom('donation_receipt_items as dri')
-              .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
-              .select('dri.id')
-              .whereRef('dri.donation_id', '=', 'donations.id')
-              .whereRef('dri.tenant_id', '=', 'donations.tenant_id')
-              .where('dr.status', '=', 'issued')
-              .where('dr.kind', 'in', OFFICIAL_KINDS),
-          ),
-        ),
-      )
-      .$if(opts?.excludeElectionCampaignGifts === true, (qb) =>
-        qb.where(({ eb, not, exists }) =>
+    return (
+      (trx ?? this.db)
+        .selectFrom('donations')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('person_id', '=', personId)
+        .where('status', '=', 'succeeded')
+        .where('created_at', '>=', start)
+        .where('created_at', '<', endExclusive)
+        .where(({ eb, not, exists }) =>
           not(
             exists(
               eb
-                .selectFrom('campaigns')
-                .select('campaigns.id')
-                .whereRef('campaigns.id', '=', 'donations.campaign_id')
-                .whereRef('campaigns.tenant_id', '=', 'donations.tenant_id')
-                .where('campaigns.kind', '=', 'election'),
+                .selectFrom('donation_receipt_items as dri')
+                .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
+                .select('dri.id')
+                .whereRef('dri.donation_id', '=', 'donations.id')
+                .whereRef('dri.tenant_id', '=', 'donations.tenant_id')
+                .where('dr.status', '=', 'issued')
+                .where('dr.kind', 'in', OFFICIAL_KINDS),
             ),
           ),
-        ),
-      )
-      .orderBy('created_at', 'asc')
-      .execute();
+        )
+        // Inside the issue transaction the gifts are locked, so a refund waits and then cancels the
+        // receipt that was just written.
+        .$if(trx != null, (qb) => qb.forUpdate())
+        .$if(opts?.excludeElectionCampaignGifts === true, (qb) =>
+          qb.where(({ eb, not, exists }) =>
+            not(
+              exists(
+                eb
+                  .selectFrom('campaigns')
+                  .select('campaigns.id')
+                  .whereRef('campaigns.id', '=', 'donations.campaign_id')
+                  .whereRef('campaigns.tenant_id', '=', 'donations.tenant_id')
+                  .where('campaigns.kind', '=', 'election'),
+              ),
+            ),
+          ),
+        )
+        .orderBy('created_at', 'asc')
+        .execute()
+    );
   }
 
   /**
-   * Succeeded gifts that carry no live acknowledgement — the backfill's work list.
+   * Succeeded gifts that carry no live acknowledgement — the backfill's work list. A gift whose
+   * acknowledgement was cancelled and waits for staff to reissue it is left to them.
    *
    * Every gift recorded since acknowledgements existed already has one, so on a healthy workspace
    * this returns nothing and the backfill finishes in one pass. It exists for the gifts recorded
@@ -353,7 +412,9 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
               .whereRef('dri.donation_id', '=', 'donations.id')
               .whereRef('dri.tenant_id', '=', 'donations.tenant_id')
               .where('dr.kind', '=', 'acknowledgement')
-              .where('dr.status', '=', 'issued'),
+              .where(({ or, eb: receipt }) =>
+                or([receipt('dr.status', '=', 'issued'), receipt('dr.reissue_required', '=', true)]),
+              ),
           ),
         ),
       );

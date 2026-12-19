@@ -76,6 +76,7 @@ function getConnectionStatus() {
         syncedAt: null,
         lastSyncError: null,
         lastSyncErrorAt: null,
+        needsReconnect: false,
         syncing: false,
       };
     }

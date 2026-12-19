@@ -11,10 +11,11 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
  * and attribution ("Deleted user" in grids and activity feeds — they render
  * authusers.first_name/last_name); everything personal is scrubbed or removed:
  *
- * - avatar file (storage object + files row), profiles, sessions, passkeys — deleted. The avatar
+ * - avatar file (storage object + files row), profiles, sessions, passkeys and the user's list of
+ *   senders whose images always load (email_image_senders) — deleted. The avatar
  *   row is kept if anything else still points at it, because uploads are sha256-deduped and that
  *   row can also be an email attachment or a newsletter image.
- *   (passkeys/profiles/sessions only cascade on a row DELETE, so they go explicitly here.)
+ *   (passkeys/profiles/sessions/email_image_senders only cascade on a row DELETE, so they go explicitly here.)
  * - email → deleted-<id>@deleted.invalid (satisfies NOT NULL + the global unique key, and
  *   frees the real address for re-signup), name → 'Deleted user', password emptied (argon2
  *   verification can never match), 2FA/reset codes cleared.
@@ -47,6 +48,7 @@ export async function tombstoneAuthUser(
   await trx.deleteFrom('sessions').where('user_id', '=', userId).execute();
   await trx.deleteFrom('profiles').where('tenant_id', '=', tenantId).where('auth_id', '=', userId).execute();
   await trx.deleteFrom('passkeys').where('tenant_id', '=', tenantId).where('user_id', '=', userId).execute();
+  await trx.deleteFrom('email_image_senders').where('tenant_id', '=', tenantId).where('user_id', '=', userId).execute();
 
   // After the profiles row is gone, so its own avatar_file_id is no longer a holder. Account
   // deletion must never fail over this, so a shared file is simply kept and the error swallowed.

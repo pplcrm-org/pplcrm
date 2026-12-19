@@ -18,6 +18,12 @@ function errorHttpStatus(e: unknown): number | null {
   return typeof status === 'number' ? status : null;
 }
 
+/** A connected mailbox whose provider refuses the stored permission. */
+export interface DisconnectedMailbox {
+  provider: 'Google' | 'Microsoft';
+  address: string | null;
+}
+
 @Service()
 export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   private readonly campaignContext = inject(CampaignContextService);
@@ -93,6 +99,15 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
 
   public getEmailWithHeaders(id: string) {
     return this.api.emails.getEmailWithHeaders.query(id);
+  }
+
+  /** The senders whose remote images this user always wants to see. Runs unasked, so a failure is not reported. */
+  public getImageSenders(): Promise<string[]> {
+    return this.api.emails.getImageSenders.query(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  public setAlwaysShowImages(id: string, show: boolean) {
+    return this.api.emails.setAlwaysShowImages.mutate({ id, show }, { context: { skipErrorHandler: true } });
   }
 
   public getActivities(emailId: string) {
@@ -231,6 +246,26 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   public async getConnectionStatus() {
     const campaignId = await this.campaignId();
     return this.api.msSync.getConnectionStatus.query({ campaignId });
+  }
+
+  /**
+   * The campaign's mailboxes that have stopped syncing until somebody connects them again.
+   * A background check: a status that cannot be read counts as working and shows no error.
+   */
+  public async getDisconnectedMailboxes(campaignId: string): Promise<DisconnectedMailbox[]> {
+    const options = { context: { skipErrorHandler: true } };
+    const [google, ms] = await Promise.allSettled([
+      this.api.googleSync.getConnectionStatus.query({ campaignId }, options),
+      this.api.msSync.getConnectionStatus.query({ campaignId }, options),
+    ]);
+    const mailboxes: DisconnectedMailbox[] = [];
+    if (google.status === 'fulfilled' && google.value.connected && google.value.needsReconnect) {
+      mailboxes.push({ provider: 'Google', address: google.value.googleEmail });
+    }
+    if (ms.status === 'fulfilled' && ms.value.connected && ms.value.needsReconnect) {
+      mailboxes.push({ provider: 'Microsoft', address: ms.value.msEmail });
+    }
+    return mailboxes;
   }
 
   public async isAnySyncing(): Promise<boolean> {

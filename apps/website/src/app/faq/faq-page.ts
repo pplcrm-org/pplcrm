@@ -156,7 +156,7 @@ export class FaqPage {
         },
         {
           q: 'Can we work without a signal?',
-          a: 'Load the assignment while connected. The app saves knocks and deliveries on the device and retries syncing when connectivity returns. You can also print walk sheets with numbered doors and space for notes.',
+          a: 'Yes. Open the assignment while you’re online. You can reopen it offline for up to 24 hours after the last sync. Your phone saves visits and deliveries and sends them when you reconnect. You can also print walk sheets with numbered doors and space for notes.',
         },
       ],
     },

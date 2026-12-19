@@ -32,6 +32,10 @@ apps/
           new-password-page/
             new-password-page.html
             new-password-page.ts
+          reauth/
+            reauth-dialog.html
+            reauth-dialog.ts
+            reauth.service.ts
           reset-password-page/
             reset-password-page.html
             reset-password-page.ts
@@ -157,6 +161,7 @@ apps/
                 email-actions.store.ts
                 email-cache.store.ts
                 email-folders.store.ts
+                email-images.store.ts
                 email-state.store.ts
                 emailstore.ts
               email-sla.ts
@@ -169,6 +174,7 @@ apps/
                 email-assign.ts
               email-body/
                 email-body.ts
+                email-frame-document.ts
               email-client/
                 email-client.html
                 email-client.ts
@@ -197,6 +203,9 @@ apps/
               email-person-rail/
                 email-person-rail.html
                 email-person-rail.ts
+              mailbox-reconnect-banner/
+                mailbox-reconnect-banner.html
+                mailbox-reconnect-banner.ts
           events/
             services/
               events-frontend-service.ts

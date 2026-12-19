@@ -34,6 +34,8 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
     syncing?: boolean;
     lastSyncError?: string | null;
     lastSyncErrorAt?: Date | string | null;
+    /** True when the provider refuses the stored permission and the user must connect again. */
+    needsReconnect?: boolean;
   } | null>(null);
   protected readonly isLoading = signal(true);
   protected readonly isConnecting = signal(false);
@@ -172,7 +174,9 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
       if (!s?.syncing) {
         this.isSyncing.set(false);
         this.stopPollingStatus();
-        if (s?.lastSyncError) {
+        if (s?.needsReconnect) {
+          this.alertSvc.showError('This Office 365 mailbox must be reconnected.');
+        } else if (s?.lastSyncError) {
           this.alertSvc.showError('Office 365 mailbox sync finished with errors.');
         } else {
           this.alertSvc.showSuccess('Office 365 mailbox sync completed.');
