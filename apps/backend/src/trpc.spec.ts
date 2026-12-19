@@ -15,6 +15,7 @@ import {
   UnauthorizedError,
 } from './app/errors/app-errors';
 import { isAppErrorLike, toTRPCError } from './app/errors/to-trpc-errors';
+import { logger } from './app/logger';
 import { publicProcedure, router } from './trpc';
 
 /**
@@ -289,4 +290,43 @@ describe('errorFormatter: Zod and AppError metadata', () => {
     const out = errorFormatter({ shape: shapeFor(error, 'lists.getById'), error });
     expect(out.data['retryAfterSec']).toBeUndefined();
   });
+});
+
+describe('errorFormatter: log level', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const format = (error: TRPCError) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    errorFormatter({ shape: shapeFor(error, 'persons.getById'), error });
+    return { warn, errorLog };
+  };
+
+  it.each(['BAD_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'TOO_MANY_REQUESTS'] as const)(
+    '%s gets one warn line with the procedure and no stack',
+    (code) => {
+      const { warn, errorLog } = format(new TRPCError({ code, message: 'refused' }));
+      expect(errorLog).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledExactlyOnceWith({ code, path: 'persons.getById', message: 'refused' }, 'tRPC Error');
+    },
+  );
+
+  it('a refused request keeps the message of the error that the AppError wraps', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const { warn } = format(toTRPCError(new BadRequestError('Not saved', undefined, { cause: new Error('driver') })));
+    expect(warn.mock.calls[0]?.[0]).toMatchObject({ message: 'Not saved', cause: 'driver' });
+  });
+
+  it.each(['INTERNAL_SERVER_ERROR', 'BAD_GATEWAY', 'SERVICE_UNAVAILABLE', 'GATEWAY_TIMEOUT'] as const)(
+    '%s is logged at error, with its cause',
+    (code) => {
+      const cause = new Error('driver blew up');
+      const { warn, errorLog } = format(new TRPCError({ code, message: 'boom', cause }));
+      expect(warn).not.toHaveBeenCalled();
+      expect(errorLog.mock.calls.map((call) => call[1])).toEqual(['tRPC Error', 'tRPC Error Cause']);
+      expect(errorLog.mock.calls[1]?.[0]).toMatchObject({ err: cause });
+    },
+  );
 });

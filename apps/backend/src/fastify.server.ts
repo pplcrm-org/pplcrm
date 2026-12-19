@@ -9,6 +9,7 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import fastify from 'fastify';
 
 import { applyEdgeVisitorAddress } from './app/lib/edge-visitor';
+import { requestLogging } from './app/lib/request-logging';
 import { toFastifyTrustProxy } from './app/lib/trust-proxy';
 import { trpcRouter } from './app/modules/trpc';
 import jsendPlugin from './app/plugins/jsend-error-handler.plugin';
@@ -23,19 +24,16 @@ import { env } from './env';
  */
 const RAW_BODY_WEBHOOK_PATHS = new Set(['/api/billing/webhook', '/api/donations/webhook', '/api/newsletters/webhook']);
 
+/** Two hours, the longest time Chrome accepts. */
+const PREFLIGHT_CACHE_SECONDS = 7200;
+
 export class FastifyServer {
   private readonly server;
 
   constructor(opts: object = {}) {
     // Create Fastify instance with logging and common config.
-    // pino-pretty is a dev-only formatter and is expensive/blocking under load, so use it only
-    // outside production; production emits plain JSON logs for log shippers (SECURITY-REVIEW 4.6).
-    const isProduction = process.env['NODE_ENV'] === 'production';
     this.server = fastify({
-      logger: {
-        level: 'info',
-        ...(isProduction ? {} : { transport: { target: 'pino-pretty' } }),
-      },
+      ...requestLogging(),
       // Derive req.ip from X-Forwarded-For only for the proxy hops we actually trust
       // (configurable via TRUST_PROXY). Security decisions must use req.ip, never the
       // raw header, which any client can spoof. Fastify itself no longer honours a hop count, so
@@ -77,7 +75,14 @@ export class FastifyServer {
     // are forced AFTER the opts spread so a caller can't accidentally widen them to a wildcard —
     // credentialed CORS with `*` is rejected by browsers anyway, and a wildcard origin would let any
     // site drive the API on behalf of a user whose bearer token it has (SECURITY-REVIEW 4.4).
-    this.server.register(cors, { ...opts, origin: env.appUrl, credentials: true });
+    // This plugin's onRequest hook answers every preflight, whatever the path. `maxAge` lets the
+    // browser reuse that answer for the same URL instead of asking again before each call.
+    this.server.register(cors, {
+      ...opts,
+      origin: env.appUrl,
+      credentials: true,
+      maxAge: PREFLIGHT_CACHE_SECONDS,
+    });
     // Parse/serialize cookies (refresh-token cookie). Registered before routes/tRPC so req.cookies
     // and reply.setCookie are available in handlers and the tRPC context.
     this.server.register(cookie);
@@ -125,6 +130,9 @@ export class FastifyServer {
         router: trpcRouter,
         createContext,
         allowBatching: false,
+        // Lets a query be sent as POST, so its input is in the body and not in the URL. A mutation
+        // is still POST only. The input size limit for such queries is in trpc.ts.
+        allowMethodOverride: true,
       },
     });
   }

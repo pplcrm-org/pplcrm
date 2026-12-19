@@ -2,7 +2,9 @@
 //
 import * as Sentry from '@sentry/node';
 import { TRPCError, initTRPC } from '@trpc/server';
+import { getHTTPStatusCodeFromError } from '@trpc/server/http';
 import { ZodError } from 'zod';
+import type { FastifyRequest } from 'fastify';
 import type { Context } from './context';
 import { isAppErrorLike, toTRPCError } from './app/errors/to-trpc-errors';
 import superjson from 'superjson';
@@ -12,13 +14,45 @@ import { GENERIC_SIGNIN_ERROR, isPrivilegedRole } from '../../../libs/common/src
 // Shown to the client in place of any unexpected (500) error's real message in production.
 const GENERIC_INTERNAL_ERROR = 'Something went wrong, please try again';
 
+const HTTP_SERVER_ERROR = 500;
+
+/**
+ * Server errors (5xx) are logged at error with both stacks. A refused request (4xx: not signed in,
+ * not allowed, invalid input, not found) is expected, so it gets one warn line without a stack.
+ * Sentry does not read these lines; the formatter below reports to it separately.
+ */
+function logTrpcError(error: TRPCError, path: string): void {
+  if (getHTTPStatusCodeFromError(error) >= HTTP_SERVER_ERROR) {
+    logger.error({ err: error, path }, 'tRPC Error');
+    if (error.cause) {
+      logger.error({ err: error.cause, path }, 'tRPC Error Cause');
+    }
+    return;
+  }
+  // error.cause is usually the AppError with the same message; what that one wraps is the new part.
+  const rootCause = error.cause?.cause;
+  logger.warn(
+    {
+      code: error.code,
+      path,
+      message: error.message,
+      ...(rootCause instanceof Error ? { cause: rootCause.message } : {}),
+    },
+    'tRPC Error',
+  );
+}
+
 const trpc = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
-    logger.error({ err: error }, 'tRPC Error');
-    if (error.cause) {
-      logger.error({ err: error.cause }, 'tRPC Error Cause');
-    }
+    // Path may be on error.path, or on shape.data.path (or absent)
+    const errorObj = error as unknown as Record<string, unknown>;
+    const pathStr: string =
+      (typeof errorObj['path'] === 'string' ? errorObj['path'] : undefined) ??
+      (shape.data?.path as string | undefined) ??
+      '';
+
+    logTrpcError(error, pathStr);
 
     // In production, never let an unexpected error's raw message reach the client. AppErrors are
     // mapped to explicit non-500 codes by the errorMappingMiddleware; anything still surfacing as
@@ -30,13 +64,6 @@ const trpc = initTRPC.context<Context>().create({
     if (process.env['NODE_ENV'] === 'production' && error.code === 'INTERNAL_SERVER_ERROR') {
       shape = { ...shape, message: GENERIC_INTERNAL_ERROR };
     }
-    // Path may be on error.path, or on shape.data.path (or absent)
-    const errorObj = error as unknown as Record<string, unknown>;
-    const pathStr: string =
-      (typeof errorObj['path'] === 'string' ? errorObj['path'] : undefined) ??
-      (shape.data?.path as string | undefined) ??
-      '';
-
     // Only unexpected 500s go to Sentry — AppErrors are mapped to non-500 codes by
     // errorMappingMiddleware before this runs, so expected domain failures stay out.
     // No-op when SENTRY_DSN is unset (see instrument.ts).
@@ -111,7 +138,35 @@ const errorMappingMiddleware = middleware(async (opts) => {
   return result;
 });
 
-export const publicProcedure = trpc.procedure.use(errorMappingMiddleware);
+/**
+ * Largest input of a query sent as POST. Node refuses a request whose URL and headers pass 16 KiB,
+ * which is what limits a query sent as GET. Many query inputs have lists with no length limit of
+ * their own (filters, columns), so without this a POST would raise that limit to the 1 MiB body limit.
+ */
+const MAX_POSTED_QUERY_BYTES = 16 * 1024;
+
+const limitPostedQueryInput = middleware(async (opts) => {
+  // Specs call procedures with a context that has no request.
+  const req: FastifyRequest | undefined = opts.ctx.req;
+  if (opts.type !== 'query' || req?.method !== 'POST') return opts.next();
+
+  // The tRPC plugin leaves a JSON body as text. Any other kind (a form, a binary stream) has no
+  // size known here, and no query needs one. No body at all is a query without input.
+  const body = req.body;
+  if (body == null) return opts.next();
+  if (typeof body !== 'string') {
+    throw new TRPCError({ code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Send the input of a query as JSON.' });
+  }
+  if (Buffer.byteLength(body) > MAX_POSTED_QUERY_BYTES) {
+    throw new TRPCError({
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'This request is too large. Use fewer filters and try again.',
+    });
+  }
+  return opts.next();
+});
+
+export const publicProcedure = trpc.procedure.use(limitPostedQueryInput).use(errorMappingMiddleware);
 
 export const router = trpc.router;
 

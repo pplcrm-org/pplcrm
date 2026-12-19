@@ -144,6 +144,7 @@ apps/
           public-route-errors.ts
           public-tenant.ts
           rate-limiter.ts
+          request-logging.ts
           rest-auth.ts
           secret-crypto.ts
           signed-download.ts
@@ -323,6 +324,7 @@ apps/
               attachment-materializer.ts
               email-body-text.ts
               email-ingester.service.ts
+              sync-retry-list.ts
             controller.ts
             inbox-campaign-scope.ts
             trpc.router.ts

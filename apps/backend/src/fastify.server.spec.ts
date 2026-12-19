@@ -162,6 +162,17 @@ describe('assembled Fastify application (HTTP)', () => {
       expect(data.role).toBe('owner');
     });
 
+    it('answers the same query sent as POST with the same user', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/auth.currentUser',
+        headers: { authorization: `Bearer ${ownerToken()}`, 'content-type': 'application/json' },
+        payload: JSON.stringify(superjson.serialize(undefined)),
+      });
+      expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
+      expect(String(superjson.deserialize<any>(res.json().result.data).id)).toBe(ownerId);
+    });
+
     it('rejects an expired access token: 401', async () => {
       const expired = signAccessToken(
         { user_id: ownerId, tenant_id: tenantId, session_id: ownerSession, role: 'owner' },
