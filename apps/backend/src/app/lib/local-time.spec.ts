@@ -6,6 +6,7 @@ import {
   formatZonedDateTimeRange,
   localDateIn,
   localDateStartUtc,
+  localDayAndHourReader,
   localHourTodayUtc,
   localMidnightUtc,
 } from './local-time';
@@ -60,7 +61,7 @@ describe('localDateStartUtc', () => {
     expect(startIso(2025, 4, 7, 'Australia/Lord_Howe')).toBe('2025-04-06T13:30:00.000Z');
   });
 
-  it('does not take a bare offset as a zone, because Postgres reads its sign the other way round', () => {
+  it('does not take a bare offset as a zone', () => {
     expect(startIso(2025, 1, 10, '+05:30')).toBe(startIso(2025, 1, 10, 'America/Toronto'));
   });
 
@@ -72,6 +73,23 @@ describe('localDateStartUtc', () => {
   it('falls back to the default zone, America/Toronto, when the zone is missing or not a real zone', () => {
     expect(startIso(2026, 1, 1, null)).toBe('2026-01-01T05:00:00.000Z');
     expect(startIso(2026, 1, 1, 'Not/AZone')).toBe('2026-01-01T05:00:00.000Z');
+  });
+});
+
+describe('localDayAndHourReader', () => {
+  it('gives the local date and hour, across a clock change and at midnight', () => {
+    const toronto = localDayAndHourReader('America/Toronto');
+    expect(toronto(new Date('2025-03-09T04:45:00Z'))).toEqual({ day: '2025-03-08', hour: 23 });
+    expect(toronto(new Date('2025-03-09T05:00:00Z'))).toEqual({ day: '2025-03-09', hour: 0 });
+    // The clocks go from 02:00 to 03:00.
+    expect(toronto(new Date('2025-03-09T07:00:00Z'))).toEqual({ day: '2025-03-09', hour: 3 });
+  });
+
+  it('reads an older zone name', () => {
+    expect(localDayAndHourReader('Asia/Calcutta')(new Date('2025-01-09T18:30:00Z'))).toEqual({
+      day: '2025-01-10',
+      hour: 0,
+    });
   });
 });
 

@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { CoverageRequestType, IAuthKeyPayload } from '@common';
@@ -1977,6 +1976,8 @@ describe('CanvassingController', () => {
       ['2025-03-10', 2],
     ]);
     expect(kathmandu.byHour.map((h) => h.hour)).toEqual([4, 5, 7, 9]);
+    // The older name, which some Postgres servers do not have.
+    expect(await report('Asia/Katmandu')).toEqual(kathmandu);
 
     // The setting is what picks the zone.
     await db
@@ -1992,12 +1993,6 @@ describe('CanvassingController', () => {
     const { content } = await controller.exportFieldReportCsv(auth, { range: 'campaign' });
     expect(content).toContain('By day,2025-03-10,2,0,');
     expect(content).not.toContain('2025-03-08');
-  });
-
-  it('offers no time zone that Postgres does not know', async () => {
-    const known = await sql<{ name: string }>`SELECT name FROM pg_timezone_names`.execute(db);
-    const names = new Set(known.rows.map((r) => r.name));
-    expect(Intl.supportedValuesOf('timeZone').filter((zone) => !names.has(zone))).toEqual([]);
   });
 
   it('is honest about a turf whose boundary map is gone: doors still leave, none are added, and the response says why', async () => {

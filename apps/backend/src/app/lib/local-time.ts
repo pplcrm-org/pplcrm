@@ -21,8 +21,8 @@ interface WallClock {
   second: number;
 }
 
-function wallClockIn(instant: Date, timeZone: string): WallClock {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+function wallClockReader(timeZone: string): (instant: Date) => WallClock {
+  const format = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     hourCycle: 'h23',
     year: 'numeric',
@@ -31,22 +31,28 @@ function wallClockIn(instant: Date, timeZone: string): WallClock {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  }).formatToParts(instant);
-  const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? '0');
-  return {
-    year: read('year'),
-    month: read('month'),
-    day: read('day'),
-    hour: read('hour'),
-    minute: read('minute'),
-    second: read('second'),
+  });
+  return (instant) => {
+    const parts = format.formatToParts(instant);
+    const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? '0');
+    return {
+      year: read('year'),
+      month: read('month'),
+      day: read('day'),
+      hour: read('hour'),
+      minute: read('minute'),
+      second: read('second'),
+    };
   };
+}
+
+function wallClockIn(instant: Date, timeZone: string): WallClock {
+  return wallClockReader(timeZone)(instant);
 }
 
 /**
  * A named zone, or the default one. A bare offset such as "+05:30" is refused although Intl accepts
- * it: Postgres reads the sign of an offset the other way round in `AT TIME ZONE`, so a query grouped
- * by day would disagree with the dates computed here. The settings page only offers named zones.
+ * it: it has no daylight saving time, and the settings page only offers named zones.
  */
 function safeZone(timeZone: string | null | undefined): string {
   const named = isValidTimeZone(timeZone) && !/^[+-]/.test(String(timeZone));
@@ -80,6 +86,24 @@ export interface LocalDate {
 export function localDateIn(instant: Date, timeZone: string | null | undefined): LocalDate {
   const { year, month, day } = wallClockIn(instant, safeZone(timeZone));
   return { year, month, day };
+}
+
+/**
+ * A function giving the local date ("2025-03-09") and hour (0-23) of an instant in `timeZone`. Make it
+ * once and call it for many instants: setting up a time zone costs far more than reading one time.
+ *
+ * Use it instead of `AT TIME ZONE` in a query. Postgres servers do not all know the same zone names:
+ * older ones such as "Asia/Calcutta" and "Europe/Kiev", which Intl still lists, can be missing.
+ */
+export function localDayAndHourReader(
+  timeZone: string | null | undefined,
+): (instant: Date) => { day: string; hour: number } {
+  const read = wallClockReader(safeZone(timeZone));
+  return (instant) => {
+    const { year, month, day, hour } = read(instant);
+    const pad = (n: number, width: number): string => String(n).padStart(width, '0');
+    return { day: `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`, hour };
+  };
 }
 
 /** How far `timeZone`'s wall clock is ahead of UTC at `instant`, in milliseconds (negative when behind). */

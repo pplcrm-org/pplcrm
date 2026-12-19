@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { localDayAndHourReader } from '../../../lib/local-time';
 import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -98,6 +99,23 @@ export interface LiveKnockEvent {
  * then moves to `deleted_household_id` (2026-12-19-f migration).
  */
 const DOOR = sql<string>`COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)`;
+
+interface KnockCounts {
+  conversations: number;
+  attempts: number;
+}
+
+/** Adds one row's counts, which Postgres returns as strings, to the total kept under `key`. */
+function addCounts<K>(
+  totals: Map<K, KnockCounts>,
+  key: K,
+  row: { conversations: number | string; attempts: number | string },
+): void {
+  const total = totals.get(key) ?? { conversations: 0, attempts: 0 };
+  total.conversations += Number(row.conversations);
+  total.attempts += Number(row.attempts);
+  totals.set(key, total);
+}
 
 export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
   constructor() {
@@ -434,30 +452,25 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       ])
       .executeTakeFirst();
 
-    // The date and hour on the workspace's own clock. Grouped and ordered by the output name below,
-    // because the zone is a bound value and the same expression written twice would carry two
-    // different placeholders, which Postgres does not treat as the same expression.
-    const knockedLocally = sql`(turf_knocks.knocked_at AT TIME ZONE ${input.time_zone})`;
-
-    const perDayRows = await base
-      .groupBy(sql.ref('day'))
-      .orderBy(sql.ref('day'))
+    // Counted per quarter of an hour, then added up by the date and hour on the workspace's own clock.
+    // Every zone in use is a whole number of quarter hours from UTC, so no quarter spans two hours.
+    const perQuarterHour = await base
+      .groupBy(sql.ref('quarter'))
+      .orderBy(sql.ref('quarter'))
       .select(() => [
-        sql<string>`${knockedLocally}::date::text`.as('day'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION})`.as('no_answer'),
-      ])
-      .execute();
-
-    const byHourRows = await base
-      .groupBy(sql.ref('hour'))
-      .orderBy(sql.ref('hour'))
-      .select(() => [
-        sql<number>`EXTRACT(HOUR FROM ${knockedLocally})::int`.as('hour'),
+        sql<Date>`date_bin('15 minutes', turf_knocks.knocked_at, TIMESTAMPTZ '2000-01-01 00:00:00+00')`.as('quarter'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<number>`COUNT(*)`.as('attempts'),
       ])
       .execute();
+    const localTime = localDayAndHourReader(input.time_zone);
+    const byDay = new Map<string, KnockCounts>();
+    const byHour = new Map<number, KnockCounts>();
+    for (const row of perQuarterHour) {
+      const { day, hour } = localTime(row.quarter);
+      addCounts(byDay, day, row);
+      addCounts(byHour, hour, row);
+    }
 
     // One team per turf, deliberately via a DISTINCT ON subquery rather than a plain
     // join on turf_assignments. A turf accumulates one row per assignment ever made
@@ -538,16 +551,13 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         already_voted: Number(totals?.already_voted ?? 0),
         no_answer: attempts - conversations,
       },
-      perDay: perDayRows.map((r) => ({
-        day: String(r.day),
-        conversations: Number(r.conversations ?? 0),
-        no_answer: Number(r.no_answer ?? 0),
+      // Already in date order, because the quarter hours were read in time order.
+      perDay: [...byDay].map(([day, c]) => ({
+        day,
+        conversations: c.conversations,
+        no_answer: c.attempts - c.conversations,
       })),
-      byHour: byHourRows.map((r) => ({
-        hour: Number(r.hour ?? 0),
-        conversations: Number(r.conversations ?? 0),
-        attempts: Number(r.attempts ?? 0),
-      })),
+      byHour: [...byHour].sort(([a], [b]) => a - b).map(([hour, c]) => ({ hour, ...c })),
       byTeam: byTeamRows.map((r) => ({
         team_id: r.team_id == null ? null : String(r.team_id),
         team_name: r.team_name ? String(r.team_name) : 'Unassigned',
