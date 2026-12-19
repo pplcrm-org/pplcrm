@@ -5,7 +5,7 @@ import { ExportsRepo } from './repositories/exports.repo';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
 import { exportFilterProblem } from './export-filters';
-import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_ENTITIES } from './export-tables';
+import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_TABLES } from './export-tables';
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
 
@@ -81,18 +81,21 @@ export class ExportsController {
 
     // SECURITY: `queue` is a plain authProcedure, so it is open to every signed-in non-viewer
     // member. A few entities are workspace administration rather than campaign data — see
-    // PRIVILEGED_EXPORT_ENTITIES — and must follow the same admin/owner rule as the rest of the
+    // PRIVILEGED_EXPORT_TABLES — and must follow the same admin/owner rule as the rest of the
     // user-management surface. FORBIDDEN, not UNAUTHORIZED: the caller is signed in, just not
     // allowed, and the client force-signs-out on UNAUTHORIZED.
-    if (PRIVILEGED_EXPORT_ENTITIES.has(entityKey) && !isPrivilegedRole(auth.role)) {
+    const table = EXPORT_ENTITY_TABLE[entityKey] ?? entityKey;
+    if (PRIVILEGED_EXPORT_TABLES.has(table) && !isPrivilegedRole(auth.role)) {
       throw new TRPCError({
         code: 'FORBIDDEN',
-        message: 'Only admins or owners can export the workspace user list.',
+        message:
+          table === 'authusers'
+            ? 'Only admins or owners can export the workspace user list.'
+            : 'Only admins or owners can export the workspace activity log.',
       });
     }
 
     // Refuse here as well as in the job: the Exports page shows a failed job without its reason.
-    const table = EXPORT_ENTITY_TABLE[entityKey] ?? entityKey;
     const filterProblem = await exportFilterProblem(this.repo.db, auth.tenant_id, table, input.options ?? {});
     if (filterProblem) throw new TRPCError({ code: 'BAD_REQUEST', message: filterProblem });
 

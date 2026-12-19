@@ -213,7 +213,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
 
     // Cancel the paid subscription BEFORE the wipe: the `tenants` row about to be deleted is the
     // only place the Stripe ids are stored, and a subscription left behind bills a workspace that
-    // no longer exists (T1-2). Deliberately here and not at scheduling time, so the 24-hour
+    // no longer exists (T1-2). Deliberately here and not at scheduling time, so the
     // cancel-the-deletion link stays fully reversible. Failure is logged and the wipe proceeds — a
     // Stripe outage must never hold up a deletion the user asked for.
     try {

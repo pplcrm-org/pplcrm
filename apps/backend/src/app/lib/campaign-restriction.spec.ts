@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../env';
+import { ActivityRouter } from '../modules/activity/trpc.router';
 import { CanvassingRouter } from '../modules/canvassing/trpc.router';
 import { DashboardRouter } from '../modules/dashboard/trpc.router';
 import { DeliveriesRouter } from '../modules/deliveries/trpc.router';
@@ -311,6 +312,7 @@ async function purge(): Promise<void> {
   for (const table of [
     'background_jobs',
     'user_activity',
+    'data_exports',
     'email_attachments',
     'files',
     'email_drafts',
@@ -442,6 +444,45 @@ describe('campaign restriction', () => {
           await expect(events.getRegistrationsForEvent(r.event)).rejects.toMatchObject({ code: 'NOT_FOUND' });
           await expect(events.getTicketTypesForEvent(r.event)).rejects.toMatchObject({ code: 'NOT_FOUND' });
           expect((await events.getById(r.event).catch(() => null)) ?? null).toBeNull();
+        }
+      }
+    });
+
+    it('reads and adds to the history of a record only in those campaigns', async () => {
+      const c = who();
+      const activity = ActivityRouter.createCaller(ctx(c));
+      for (const side of SIDES) {
+        for (const [entity, entityId] of [
+          ['turf', rec[side].turf],
+          ['events', rec[side].event],
+          ['email', rec[side].email],
+        ] as const) {
+          const read = () => activity.getActivities({ entity, entityId });
+          const write = () => activity.logInteraction({ entity, entityId, type: 'note', note: 'Seen' });
+          if (c.sees.includes(side)) {
+            await expect(read()).resolves.toBeTruthy();
+            await expect(write()).resolves.toBeUndefined();
+          } else {
+            await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+            await expect(write()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+          }
+        }
+      }
+      // People are shared by the whole workspace.
+      await expect(activity.getActivities({ entity: 'persons', entityId: sharedPerson })).resolves.toBeTruthy();
+    });
+
+    it('opens the workspace activity feed and its export only to an Admin', async () => {
+      const c = who();
+      const activity = ActivityRouter.createCaller(ctx(c));
+      if (c === admin) {
+        await expect(activity.getFeed({})).resolves.toBeTruthy();
+        await expect(activity.exportCsv({})).resolves.toMatchObject({ status: 'processing' });
+      } else {
+        await expect(activity.getFeed({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+        await expect(activity.exportCsv({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+        for (const entity of ['authusers', 'settings', 'something_new']) {
+          await expect(activity.getActivities({ entity, entityId: '1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
         }
       }
     });

@@ -10,6 +10,7 @@ import type {
   InteractionType,
 } from '../../../../../../libs/common/src';
 import { ExportsRepo } from '../exports/repositories/exports.repo';
+import { assertMayReadHistory } from './activity-access';
 
 export class ActivityController extends BaseController<'user_activity', UserActivityRepo> {
   constructor() {
@@ -26,6 +27,7 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     entityId: string,
     options?: { startRow?: number; endRow?: number },
   ) {
+    await assertMayReadHistory(this.getRepo().db, { tenant_id, entity, entityId });
     return this.getRepo().getForEntity(tenant_id, entity, entityId, options);
   }
 
@@ -38,6 +40,11 @@ export class ActivityController extends BaseController<'user_activity', UserActi
     auth: IAuthKeyPayload,
     input: { entity: string; entityId: string; type: InteractionType; note?: string; occurredAt?: Date },
   ): Promise<void> {
+    await assertMayReadHistory(this.getRepo().db, {
+      tenant_id: auth.tenant_id,
+      entity: input.entity,
+      entityId: input.entityId,
+    });
     await this.getRepo().log({
       tenant_id: auth.tenant_id,
       user_id: auth.user_id,

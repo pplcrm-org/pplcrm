@@ -326,15 +326,18 @@ export const EXPORT_TABLE_COLUMNS: Record<string, readonly string[]> = {
 };
 
 /**
- * Export entities that only a workspace admin or owner may request.
+ * Tables that only a workspace admin or owner may export. Checked by table, not by the entity name in
+ * the request, because the request may also name the table itself.
  *
- * `users` exports the workspace roster — every colleague's email address, role, verification and
- * deactivation state. Every other way to read or change that roster (inviting, listing users,
+ * `authusers` (entity `users`) exports the workspace roster — every colleague's email address, role,
+ * verification and deactivation state. Every other way to read or change that roster (inviting, listing users,
  * changing a role) is already restricted to admins and owners, and no data grid in the Angular app
  * sets `exportEntity: 'users'`, so nothing shipped asks for it. Reading the roster through the
  * export queue was simply the one route around that rule.
+ *
+ * `user_activity` is the workspace activity log, which only admins and owners can open.
  */
-export const PRIVILEGED_EXPORT_ENTITIES: ReadonlySet<string> = new Set<string>(['users']);
+export const PRIVILEGED_EXPORT_TABLES: ReadonlySet<string> = new Set<string>(['authusers', 'user_activity']);
 
 /** Every table an export job is permitted to read: exactly those with a column allow-list. */
 export const ALLOWED_EXPORT_TABLES: ReadonlySet<string> = new Set<string>(Object.keys(EXPORT_TABLE_COLUMNS));

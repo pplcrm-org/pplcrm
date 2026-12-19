@@ -22,6 +22,7 @@ import {
   parseModuleOverrides,
   regionsForCountry,
   slugifyHandle,
+  WORKSPACE_DELETION_GRACE_DAYS,
 } from '../../../../../../libs/common/src';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
 
@@ -1476,7 +1477,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       .where('role', '=', 'owner')
       .executeTakeFirst();
 
-    const deletionDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const deletionDate = new Date(Date.now() + WORKSPACE_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000);
     const cancelToken = this.makeDeletionCancelToken(String(auth.tenant_id));
     const cancelUrl = `${env.appUrl}/cancel-deletion?tid=${auth.tenant_id}&token=${cancelToken}`;
     const deletionDateStr = deletionDate.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
@@ -1496,16 +1497,16 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
-            subject: 'Your account is scheduled for deletion in 24 hours',
-            text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have 24 hours to cancel:\n${cancelUrl}\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
+            subject: `Your account is scheduled for deletion in ${WORKSPACE_DELETION_GRACE_DAYS} days`,
+            text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel:\n${cancelUrl}\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
             html: `<h2>Account scheduled for deletion</h2>
 <p>Hi ${ownerEmail.first_name},</p>
 <p>Your organization account has been scheduled for permanent deletion on <strong>${deletionDateStr}</strong>. All data associated with your account (contacts, emails, campaigns, and everything else) will be permanently and irreversibly removed.</p>
-<p><strong>Changed your mind?</strong> You have 24 hours to cancel this request:</p>
+<p><strong>Changed your mind?</strong> You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel this request:</p>
 <div class="btn-container">
   <a href="${cancelUrl}" class="btn">Cancel account deletion</a>
 </div>
-<p class="warning">After the 24-hour window, all data will be permanently deleted and cannot be recovered.</p>`,
+<p class="warning">After those ${WORKSPACE_DELETION_GRACE_DAYS} days, all data will be permanently deleted and cannot be recovered.</p>`,
           },
           trx,
         );

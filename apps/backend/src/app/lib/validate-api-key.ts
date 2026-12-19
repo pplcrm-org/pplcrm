@@ -24,33 +24,35 @@ const KEYED_RATE_WINDOW_MS = 60 * 1000;
  * server-side form / RSVP / volunteer-signup submits alike — so the API plan gate lives here
  * rather than being repeated (and eventually forgotten) on each route. A tenant that drops below
  * the minimum plan keeps its stored keys but they stop resolving, which is what makes a downgrade
- * actually take effect instead of only blocking the issuance of new ones.
+ * actually take effect instead of only blocking the issuance of new ones. Suspending a workspace stops
+ * its keys the same way; they resolve again once the suspension is lifted.
  *
- * Returns null on a plan miss, deliberately: the callers already turn null into the same generic
+ * Returns null in both cases, deliberately: the callers already turn null into the same generic
  * "Invalid API key" as an unknown key. Telling an unauthenticated caller "this workspace is on
- * the free plan" would leak a tenant's billing status to anyone holding a stale key.
+ * the free plan" or "is suspended" would leak a tenant's status to anyone holding a stale key.
  */
 export async function lookupTenantByApiKey(providedKey: string): Promise<string | null> {
   const row = await repo.getByKeyHash(hashApiKey(providedKey));
   if (!row) return null;
 
   const tenantId = String(row.tenant_id);
-  if (!(await tenantPlanAllowsApi(tenantId))) return null;
+  if (!(await tenantMayUseApi(tenantId))) return null;
 
   await repo.updateLastUsed(tenantId, String(row.id));
   return tenantId;
 }
 
-/** Whether the owning tenant's plan still includes API access (GATED_FEATURES.api). The API is
+/** Whether the owning tenant is not suspended and its plan still includes API access (GATED_FEATURES.api). The API is
  * in `DEMO_EXCLUDED_FEATURES`, so demo workspaces gate on their STORED plan here: data loaded
  * through a key is not demo data — it survives the demo exit, which would let an unpaid
  * workspace bulk-load a list during the demo and keep it on Free (REVIEW7 C2). */
-async function tenantPlanAllowsApi(tenantId: string): Promise<boolean> {
+async function tenantMayUseApi(tenantId: string): Promise<boolean> {
   const tenant = await BaseRepository.dbInstance
     .selectFrom('tenants')
-    .select(['subscription_plan', 'demo_mode_at'])
+    .select(['subscription_plan', 'demo_mode_at', 'suspended_at'])
     .where('id', '=', tenantId)
     .executeTakeFirst();
+  if (tenant?.suspended_at) return false;
   return planAllowsFeature(effectivePlanKeyForFeature(tenant?.subscription_plan, tenant?.demo_mode_at, 'api'), 'api');
 }
 

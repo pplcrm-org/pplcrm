@@ -192,7 +192,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
-          '**Account** lets the workspace owner pause the workspace or schedule its deletion. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
+          '**Account** lets the workspace owner pause the workspace or schedule its deletion. A scheduled deletion can be cancelled for 30 days, then the data is removed. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },

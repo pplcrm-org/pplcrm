@@ -61,6 +61,8 @@ const PUBLIC_PROCEDURES: readonly string[] = [
 
 /** Signed in AND role `owner` or `admin` (built from `adminOrOwnerProcedure`, directly or via a module-local wrapper). */
 const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
+  'activity.exportCsv',
+  'activity.getFeed',
   'auth.adminTriggerPasswordReset',
   'auth.cancelTenantDeletion',
   'auth.count',

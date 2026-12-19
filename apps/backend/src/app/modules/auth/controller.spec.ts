@@ -614,6 +614,14 @@ describe('AuthController', () => {
 
     const scheduled = await controller.scheduleTenantDeletion(authFor(owner));
     expect(scheduled.success).toBe(true);
+    const pending = await db
+      .selectFrom('tenants')
+      .select('deletion_scheduled_at')
+      .where('id', '=', owner.tenant_id)
+      .executeTakeFirstOrThrow();
+    const daysLeft = (new Date(pending.deletion_scheduled_at).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(daysLeft).toBeGreaterThan(29.9);
+    expect(daysLeft).toBeLessThanOrEqual(30);
     await expect(controller.scheduleTenantDeletion(authFor(owner))).rejects.toThrow(BadRequestError);
 
     const badToken = controller.cancelTenantDeletionByToken(String(owner.tenant_id), 'wrong-token');

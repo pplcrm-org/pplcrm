@@ -99,6 +99,18 @@ describe('workspace API key lookup', () => {
     });
   });
 
+  it('stops resolving a key while its workspace is suspended', async () => {
+    mocks.getByKeyHash.mockResolvedValue({ id: '9', tenant_id: '42' });
+    mocks.tenantPlan.mockResolvedValue({ subscription_plan: 'grassroots', suspended_at: new Date() });
+
+    expect(await lookupTenantByApiKey(generateApiKey())).toBeNull();
+    expect(mocks.updateLastUsed).not.toHaveBeenCalled();
+    await expect(tenantIdFromOptionalApiKey(reqWithAuth('Bearer ws_suspended'))).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      message: 'Invalid API key.',
+    });
+  });
+
   describe('plan gate (GATED_FEATURES.api)', () => {
     it('stops resolving a real key once the tenant drops to Free', async () => {
       const key = generateApiKey();

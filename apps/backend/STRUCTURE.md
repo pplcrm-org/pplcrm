@@ -169,6 +169,7 @@ apps/
           run-migrations.ts
         modules/
           activity/
+            activity-access.ts
             controller.ts
             trpc.router.ts
           auth/

@@ -111,15 +111,16 @@ describe('ExportsController & Recovery', () => {
     }
   });
 
-  describe('who may export the workspace user list', () => {
+  describe('who may export the workspace user list and activity log', () => {
     // Entity `users` reads `authusers` — every colleague's address, role, verification and
     // deactivation state. Every other route to that roster (invite, list users, change a role) is
     // already admin/owner-only, and no data grid in the Angular app sets exportEntity: 'users',
     // so nothing shipped asks for it.
-    it('refuses a non-privileged member', async () => {
+    // `authusers` is the real table name behind `users`, so it must not get around the rule.
+    it.each(['users', 'authusers', 'user_activity'])('refuses a non-privileged member %s', async (entity) => {
       const auth = { tenant_id: tenantId, user_id: userId, role: 'user' } as any;
 
-      await expect(controller.queueExport({ entity: 'users', options: {} }, auth)).rejects.toMatchObject({
+      await expect(controller.queueExport({ entity, options: {} }, auth)).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
 

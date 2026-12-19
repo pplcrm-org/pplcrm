@@ -7,7 +7,7 @@ import {
   ALLOWED_EXPORT_TABLES,
   EXPORT_ENTITY_TABLE,
   EXPORT_TABLE_COLUMNS,
-  PRIVILEGED_EXPORT_ENTITIES,
+  PRIVILEGED_EXPORT_TABLES,
   resolveExportColumns,
 } from './export-tables';
 
@@ -127,8 +127,9 @@ describe('export column allow-list', () => {
     expect(resolveExportColumns('sessions', ['id']).columns).toEqual([]);
   });
 
-  it('restricts the workspace user list to admins and owners', () => {
-    expect(PRIVILEGED_EXPORT_ENTITIES.has('users')).toBe(true);
-    expect(PRIVILEGED_EXPORT_ENTITIES.has('persons')).toBe(false);
+  it('restricts the workspace user list and activity log to admins and owners', () => {
+    expect(PRIVILEGED_EXPORT_TABLES.has('authusers')).toBe(true);
+    expect(PRIVILEGED_EXPORT_TABLES.has('user_activity')).toBe(true);
+    expect(PRIVILEGED_EXPORT_TABLES.has('persons')).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { Icon } from '@icons/icon';
+import { WORKSPACE_DELETION_GRACE_DAYS } from '@common';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { AuthService } from '../../../auth/auth-service';
 
@@ -115,7 +116,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       title: 'Type DELETE to confirm',
       message:
         'This cannot be undone. Your account will be queued for deletion and all users will be signed out immediately. ' +
-        'You will have 24 hours to cancel via the link sent to your email.\n\nType DELETE to proceed.',
+        `You will have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel, either here or with the link sent to your email.\n\nType DELETE to proceed.`,
       variant: 'danger',
       inputPlaceholder: 'DELETE',
       confirmText: 'Schedule Deletion',

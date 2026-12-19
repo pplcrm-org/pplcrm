@@ -7,13 +7,15 @@ import {
   rowOffsetSchema,
 } from '../../../../../../libs/common/src';
 import { z } from 'zod';
-import { authProcedure, router } from '../../../trpc';
+import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { ActivityController } from './controller';
 
 const activity = new ActivityController();
 
 export const ActivityRouter = router({
-  getFeed: authProcedure.input(getAllOptions).query(({ input, ctx }) => activity.getFeed(ctx.auth, input)),
+  // The feed and its export hold every teammate's email address and every campaign's records, so they
+  // follow the Activity page, which only admins and owners can open.
+  getFeed: adminOrOwnerProcedure.input(getAllOptions).query(({ input, ctx }) => activity.getFeed(ctx.auth, input)),
   getActivities: authProcedure
     .input(
       // Bare `z.number()` let a negative, fractional or ten-million-row request through to
@@ -34,7 +36,7 @@ export const ActivityRouter = router({
         endRow: input.endRow,
       }),
     ),
-  exportCsv: authProcedure
+  exportCsv: adminOrOwnerProcedure
     .input(exportCsvInput)
     .output(exportCsvResponse)
     .mutation(({ input, ctx }) => activity.exportCsv({ tenant_id: ctx.auth.tenant_id, ...(input ?? {}) }, ctx.auth)),
