@@ -5,8 +5,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     id: 'tags-issues',
     category: 'segmentation',
     title: 'Tags and issues',
-    summary:
-      'Tags describe who people are; issues capture what they care about. Both filter every grid and target every newsletter.',
+    summary: 'Use tags to group contacts and issues to track what matters to them.',
     keywords: ['tag', 'label', 'issue', 'interest', 'categorize', 'organize', 'bulk tag', 'remove tag'],
     related: ['lists', 'filters', 'bulk-actions', 'newsletters'],
     blocks: [
@@ -58,8 +57,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     id: 'lists',
     category: 'segmentation',
     title: 'Smart and static lists',
-    summary:
-      'Lists are reusable audiences: smart lists that refresh themselves from a rule, or static snapshots you curate by hand.',
+    summary: 'Smart lists update automatically when contacts match your rules. With a static list, you choose who to add or remove.',
     keywords: [
       'list',
       'audience',
@@ -85,7 +83,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A list is a saved group of people or households you can reuse anywhere: as a grid filter, a newsletter audience, a canvassing universe, or a form’s follow-up. Lists come in two types, and choosing the right one saves hours later.',
+        text: 'A list groups people or households. You can use it to filter a grid, send a newsletter, plan a canvass or follow up on form responses.',
       },
       { kind: 'h2', id: 'smart', text: 'Smart lists: a rule that refreshes itself' },
       {
