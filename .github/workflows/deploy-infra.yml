@@ -104,6 +104,7 @@ jobs:
       OPS_ALERT_SMS_NUMBER: ${{ secrets.OPS_ALERT_SMS_NUMBER }}
       POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_SERVER_TOKEN }}
       UPTIME_ADMIN_KEY: ${{ secrets.UPTIME_ADMIN_KEY }}
+      HOME_REPORT_KEY: ${{ secrets.HOME_REPORT_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -142,6 +143,7 @@ jobs:
             OPS_ALERT_SMS_NUMBER
             POSTMARK_SERVER_TOKEN
             UPTIME_ADMIN_KEY
+            ${{ env.HOME_REPORT_KEY != '' && 'HOME_REPORT_KEY' || '' }}
 
       - name: Show probe status
         run: |

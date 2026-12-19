@@ -5,8 +5,8 @@ turn them into a short plain-language report, saves the report under `~/pplcrm-o
 a macOS notification with the status line.
 
 **Position in the monitoring stack.** This is the daily-review layer only. Detection and paging
-stay with the Azure Monitor availability probes and the `pplcrm-ops-ag` action group (SMS,
-email, app push), which run from Azure and do not depend on this Mac. If the Mac is asleep at
+stay with the Cloudflare uptime Worker (`infra/uptime-edge`) and the Azure metric alerts
+(`pplcrm-ops-ag` action group), which do not depend on this Mac. If the Mac is asleep at
 08:17, launchd runs the job once when it wakes; if the Mac is off all day there is simply no
 report that day and nothing else is affected. Background: `.claude/skills/pplcrm-observability/SKILL.md`.
 
@@ -60,5 +60,5 @@ Edit `Hour` / `Minute` in the template and re-run `install.sh`. Remove with `ins
 ## Cost and limits
 
 One headless Claude call per day, with no tools. A report is only produced while the Mac is
-awake; this is not a substitute for the Azure probes. Log Analytics error counts are not
+awake; this is not a substitute for the uptime Worker. Log Analytics error counts are not
 included yet — the container app's log destination is not described anywhere in the repo.

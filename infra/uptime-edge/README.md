@@ -15,6 +15,13 @@ What it does (see [`src/index.ts`](src/index.ts)):
 | `GET /status`                           | Public, read-only JSON: last run time and per-target state. The daily health report reads it.                                                                                                  |
 | `POST /test-alert`                      | `Authorization: Bearer $UPTIME_ADMIN_KEY` — sends a real SMS + email so the channels can be verified (the equivalent of Azure's "Test action group").                                          |
 
+### Reports from the MacBook (`POST /home-report`)
+
+A MacBook sends the results of its own checks every 5 minutes with `Authorization: Bearer
+$HOME_REPORT_KEY` ([`tools/ops/site-watch`](../../tools/ops/site-watch/README.md)). The Worker emails
+(no text message) when a check fails in two reports in a row, when it works again, and when no
+report has arrived for 3 hours. `lastHomeReportAt` in `/status` is the time of the last report.
+
 ## Deploy
 
 CI: `.github/workflows/deploy-infra.yml` job **`uptime`** runs on any change under
@@ -32,6 +39,7 @@ page anyone is worse than none, because it looks like coverage.
 | `OPS_ALERT_SMS_NUMBER`  | On-call mobile, 10 digits (already set for the Azure action group) |
 | `POSTMARK_SERVER_TOKEN` | Same Postmark server the backend uses for pplCRM→user mail         |
 | `UPTIME_ADMIN_KEY`      | Random string; only gates `POST /test-alert`                       |
+| `HOME_REPORT_KEY`       | Optional random string; without it `POST /home-report` refuses all |
 
 Manual deploy from this directory (needs `CLOUDFLARE_API_TOKEN` in the environment):
 `npx wrangler deploy`, then `npx wrangler secret put <NAME>` for each secret above.
@@ -55,5 +63,6 @@ free here, unlike on Azure.
 
 - Single vantage point per run (whichever Cloudflare location runs the cron). The in-run retry plus
   the two-run threshold replace Azure's "2 of 3 regions" rule.
-- Nothing watches the watcher. If Cloudflare stopped running the cron, `/status` would go stale;
-  the daily health report surfaces that (it reports `lastRunAt` older than 10 minutes as a gap).
+- If Cloudflare stopped running the cron, `/status` would go stale;
+  the MacBook emails about it after 15 minutes (a separate check, see above), and
+  the daily health report surfaces it (it reports `lastRunAt` older than 10 minutes as a gap).

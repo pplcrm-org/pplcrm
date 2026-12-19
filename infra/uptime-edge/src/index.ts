@@ -14,6 +14,9 @@
  *   fetch()      — GET /status (public, read-only: per-target state as JSON, consumed by the daily
  *                  health report) and POST /test-alert (bearer UPTIME_ADMIN_KEY: sends a real SMS +
  *                  email so the channels can be verified end to end, like Azure's "Test action group").
+ *                  POST /home-report (bearer HOME_REPORT_KEY): results of the checks that run on the
+ *                  operator's MacBook (tools/ops/site-watch). Emails when one fails HOME_FAIL_THRESHOLD
+ *                  reports in a row, and when no report has arrived for HOME_SILENCE_MINUTES.
  *
  * Paging rules:
  *   - A target must fail FAIL_THRESHOLD consecutive runs; each run retries once after RETRY_DELAY_MS.
@@ -45,12 +48,22 @@ interface Env {
   OPS_ALERT_SMS_NUMBER?: string;
   POSTMARK_SERVER_TOKEN?: string;
   UPTIME_ADMIN_KEY?: string;
+  /** Optional. Unset = POST /home-report refuses every request. */
+  HOME_REPORT_KEY?: string;
 }
 
 interface UptimeMonitorStub {
   runChecks(): Promise<RunSummary>;
   status(): Promise<StatusReport>;
   sendTestAlert(): Promise<ChannelResults>;
+  recordHomeReport(checks: HomeCheck[]): Promise<void>;
+}
+
+/** One result sent by the MacBook. */
+interface HomeCheck {
+  key: string;
+  ok: boolean;
+  detail: string;
 }
 
 interface TargetState {
@@ -74,6 +87,8 @@ interface RunSummary {
 interface StatusReport {
   lastRunAt: string | null;
   targets: TargetState[];
+  /** When the MacBook last reported, or null if it never has. */
+  lastHomeReportAt: string | null;
 }
 
 interface ChannelResults {
@@ -84,6 +99,36 @@ interface ChannelResults {
 const RETRY_DELAY_MS = 10_000;
 const PROBE_TIMEOUT_MS = 15_000;
 const DO_INSTANCE_NAME = 'singleton';
+
+/** The MacBook reports every 5 minutes, so two failing reports in a row is 5 to 10 minutes. */
+const HOME_FAIL_THRESHOLD = 2;
+const HOME_SILENCE_MINUTES = 180;
+const HOME_KEY_PREFIX = 'home:';
+const HOME_SILENCE_KEY = 'home-silence';
+const HOME_MAX_CHECKS = 20;
+const HOME_MAX_DETAIL = 200;
+const HOME_MAX_BODY_BYTES = 8_000;
+const HOME_CHECK_KEY = /^[a-z0-9-]{1,30}$/;
+
+/** Returns null when the body is not a list of well-formed results. */
+function parseHomeReport(raw: string): HomeCheck[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > HOME_MAX_CHECKS) return null;
+  const checks: HomeCheck[] = [];
+  for (const item of parsed as unknown[]) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { key, ok, detail } = item as Record<string, unknown>;
+    if (typeof key !== 'string' || !HOME_CHECK_KEY.test(key)) return null;
+    if (typeof ok !== 'boolean' || typeof detail !== 'string') return null;
+    checks.push({ key, ok, detail: detail.slice(0, HOME_MAX_DETAIL) });
+  }
+  return checks;
+}
 
 function parseTargets(raw: string): Target[] {
   const parsed: unknown = JSON.parse(raw);
@@ -316,16 +361,98 @@ export class UptimeMonitor extends DurableObject<Env> {
         alerted: state.alerted,
       });
     }
-    this.sql.exec(`INSERT INTO meta (k, v) VALUES ('last_run_at', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, now);
+    await this.checkHomeSilence(now);
+    this.writeMeta('last_run_at', now);
     console.log(JSON.stringify({ event: 'run', ...summary }));
     return summary;
   }
 
+  private readMeta(key: string): string | null {
+    return this.sql.exec<{ v: string }>('SELECT v FROM meta WHERE k = ?', key).toArray()[0]?.v ?? null;
+  }
+
+  private writeMeta(key: string, value: string): void {
+    this.sql.exec(`INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, key, value);
+  }
+
+  /** Email only. Returns false when Postmark refused, so the caller tries again next time. */
+  private async emailHome(subject: string, text: string): Promise<boolean> {
+    const email = await sendEmail(this.env, subject, text);
+    console.log(JSON.stringify({ event: 'notify-home', subject, email }));
+    return !email.startsWith('failed');
+  }
+
+  /** Emails once when the MacBook stops reporting. Does nothing until it has reported once. */
+  private async checkHomeSilence(now: string): Promise<void> {
+    const last = this.readMeta('last_home_report_at');
+    if (!last || minutesBetween(last, now) < HOME_SILENCE_MINUTES) return;
+    if (this.readMeta(HOME_SILENCE_KEY) === 'alerted') return;
+    const sent = await this.emailHome(
+      '[pplCRM] The MacBook at home stopped reporting',
+      `The last health report from the MacBook arrived at ${last}. The MacBook may be off, restarted without a login, or without internet. pplCRM itself is still checked from Cloudflare.`,
+    );
+    if (sent) this.writeMeta(HOME_SILENCE_KEY, 'alerted');
+  }
+
+  async recordHomeReport(checks: HomeCheck[]): Promise<void> {
+    this.ensureSchema();
+    const now = new Date().toISOString();
+    this.writeMeta('last_home_report_at', now);
+    if (this.readMeta(HOME_SILENCE_KEY) === 'alerted') {
+      const sent = await this.emailHome(
+        '[pplCRM] The MacBook at home is reporting again',
+        `A health report arrived at ${now}.`,
+      );
+      if (sent) this.writeMeta(HOME_SILENCE_KEY, 'ok');
+    }
+
+    const ownTargets = parseTargets(this.env.TARGETS);
+    const down: TargetState[] = [];
+    const recovered: TargetState[] = [];
+    for (const check of checks) {
+      const state = this.readState({ key: `${HOME_KEY_PREFIX}${check.key}`, url: '', expect: 200 });
+      state.lastCheckedAt = now;
+      state.lastOk = check.ok;
+      state.lastDetail = check.detail;
+      if (check.ok) {
+        if (state.alerted) recovered.push(state);
+        state.failures = 0;
+        if (!state.alerted) state.downSince = null;
+      } else {
+        state.failures = Math.min(state.failures + 1, HOME_FAIL_THRESHOLD);
+        state.downSince = state.downSince ?? now;
+        // When this Worker's own probe of the same target is failing too, that probe sends the alert.
+        const own = ownTargets.find((t) => t.key === check.key);
+        const alreadyCovered = own != null && this.readState(own).failures > 0;
+        if (!state.alerted && !alreadyCovered && state.failures >= HOME_FAIL_THRESHOLD) down.push(state);
+      }
+      this.writeState(state);
+    }
+
+    if (down.length > 0) {
+      const names = down.map((s) => s.key.slice(HOME_KEY_PREFIX.length)).join(', ');
+      const lines = down.map((s) => `- ${s.lastDetail} (failing since ${s.downSince})`).join('\n');
+      if (await this.emailHome(`[pplCRM] Failing from the MacBook: ${names}`, lines)) {
+        for (const state of down) this.writeState({ ...state, alerted: true });
+      }
+    }
+    if (recovered.length > 0) {
+      const names = recovered.map((s) => s.key.slice(HOME_KEY_PREFIX.length)).join(', ');
+      const lines = recovered.map((s) => `- ${s.lastDetail} (was failing since ${s.downSince})`).join('\n');
+      if (await this.emailHome(`[pplCRM] Working again from the MacBook: ${names}`, lines)) {
+        for (const state of recovered) this.writeState({ ...state, alerted: false, downSince: null });
+      }
+    }
+  }
+
   async status(): Promise<StatusReport> {
     this.ensureSchema();
-    const last = this.sql.exec<{ v: string }>(`SELECT v FROM meta WHERE k = 'last_run_at'`).toArray()[0];
     const targets = parseTargets(this.env.TARGETS).map((t) => this.readState(t));
-    return { lastRunAt: last?.v ?? null, targets };
+    return {
+      lastRunAt: this.readMeta('last_run_at'),
+      targets,
+      lastHomeReportAt: this.readMeta('last_home_report_at'),
+    };
   }
 
   async sendTestAlert(): Promise<ChannelResults> {
@@ -372,6 +499,18 @@ export default {
       return json(await monitor(env).sendTestAlert());
     }
 
-    return json({ service: 'pplcrm-uptime', endpoints: ['GET /status', 'POST /test-alert'] }, 404);
+    if (request.method === 'POST' && url.pathname === '/home-report') {
+      const auth = request.headers.get('authorization') ?? '';
+      if (!env.HOME_REPORT_KEY || auth !== `Bearer ${env.HOME_REPORT_KEY}`) {
+        return json({ error: 'forbidden' }, 403);
+      }
+      const body = await request.text();
+      const checks = body.length > HOME_MAX_BODY_BYTES ? null : parseHomeReport(body);
+      if (!checks) return json({ error: 'bad report' }, 400);
+      await monitor(env).recordHomeReport(checks);
+      return json({ ok: true });
+    }
+
+    return json({ service: 'pplcrm-uptime', endpoints: ['GET /status', 'POST /test-alert', 'POST /home-report'] }, 404);
   },
 };
