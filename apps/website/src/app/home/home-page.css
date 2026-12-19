@@ -2,13 +2,13 @@
   background: #1d466b;
 }
 [data-audience='office'] {
-  --audience-accent: #0984e3;
+  --audience-accent: #74b9ff;
 }
 [data-audience='campaign'] {
   --audience-accent: #fab1a0;
 }
 [data-audience='nonprofit'] {
-  --audience-accent: #00b894;
+  --audience-accent: #55efc4;
 }
 [data-audience='church'] {
   --audience-accent: #a29bfe;
