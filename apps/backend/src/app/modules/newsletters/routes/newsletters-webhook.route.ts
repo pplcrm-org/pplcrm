@@ -1,14 +1,45 @@
 import { createPublicKey, createVerify } from 'crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { BaseRepository } from '../../../lib/base.repo';
-import { errorMessageOf } from '../../../lib/statement-timeout';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
 import { env } from '../../../../env';
-import { sql } from 'kysely';
+import { sql, type Insertable, type Transaction } from 'kysely';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 const db = new BaseRepository('newsletters').db;
 const subscriptions = new CampaignSubscriptionsRepo();
+
+/**
+ * SendGrid posts a batch of events at once, and a busy send exceeds the server-wide 1 MiB. Applies
+ * to this route only.
+ */
+const WEBHOOK_BODY_LIMIT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * After this many failures a retry can cure, the rest of the batch is left for the redelivery: when
+ * the database is down, waiting for every event to fail would hold the request open for minutes.
+ */
+const MAX_RETRYABLE_FAILURES = 5;
+
+/**
+ * Postgres error classes caused by the event itself: data exception (22), constraint violation (23),
+ * program limit exceeded (54). The same event would fail the same way on every redelivery. Anything
+ * else (connection, timeout, deadlock, missing column) can succeed later.
+ */
+const PERMANENT_SQLSTATE = /^(22|23|54)/;
+
+function isPermanentFailure(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    typeof err.code === 'string' &&
+    PERMANENT_SQLSTATE.test(err.code)
+  );
+}
+
+const CONSENT_EVENTS = new Set(['unsubscribe', 'group_unsubscribe', 'bounce', 'spamreport']);
 
 /**
  * Consent/suppression side-effects of a SendGrid event (§15):
@@ -17,27 +48,21 @@ const subscriptions = new CampaignSubscriptionsRepo();
  *  - spamreport → global spam_complaint suppression
  */
 async function applyConsentSideEffects(
-  tenantId: string,
-  newsletterId: string,
-  eventType: string,
-  email: string,
-  occurredAt: Date,
-  bounceType: string | null,
+  trx: Transaction<Models>,
+  input: {
+    tenantId: string;
+    campaignId: string | null;
+    eventType: string;
+    email: string;
+    occurredAt: Date;
+    bounceType: string | null;
+  },
 ): Promise<void> {
+  const { tenantId, campaignId, eventType, email, occurredAt, bounceType } = input;
   if (!email) return;
   if (eventType === 'unsubscribe' || eventType === 'group_unsubscribe') {
-    const newsletter = await db
-      .selectFrom('newsletters')
-      .select(['campaign_id'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', newsletterId)
-      .executeTakeFirst();
-    if (newsletter?.campaign_id) {
-      await subscriptions.unsubscribeByEmail({
-        tenant_id: tenantId,
-        campaign_id: String(newsletter.campaign_id),
-        email,
-      });
+    if (campaignId) {
+      await subscriptions.unsubscribeByEmail({ tenant_id: tenantId, campaign_id: campaignId, email }, trx);
     }
   } else if (eventType === 'bounce' || eventType === 'spamreport') {
     // A SendGrid `bounce` with type 'blocked' is a SOFT failure (greylisting, transient reputation),
@@ -45,7 +70,7 @@ async function applyConsentSideEffects(
     // one-off incident. Only hard bounces and spam complaints suppress.
     if (eventType === 'bounce' && bounceType === 'blocked') return;
     const reason = eventType === 'bounce' ? 'hard_bounce' : 'spam_complaint';
-    await db
+    await trx
       .insertInto('email_suppressions')
       // Store the address lowercased so suppression checks (which compare case-insensitively) match
       // persons stored with mixed-case addresses.
@@ -55,17 +80,61 @@ async function applyConsentSideEffects(
   }
 }
 
+/** Marks a failure as coming from the consent step, so it is not logged as a failed insert. */
+class ConsentStepError extends Error {
+  constructor(cause: unknown) {
+    super('Applying the unsubscribe or suppression failed', { cause });
+  }
+}
+
+/**
+ * Store one newsletter event and apply its consent effects in one transaction. A failed consent step
+ * takes the event row back out, so the redelivery does both again; an event that is already stored
+ * had its effects applied, so a redelivery skips them (the person may have subscribed again since).
+ */
+async function recordNewsletterEvent(
+  row: Insertable<Models['newsletter_events']>,
+  consent: Parameters<typeof applyConsentSideEffects>[1],
+): Promise<void> {
+  const insert = (conn: typeof db) =>
+    conn
+      .insertInto('newsletter_events')
+      .values(row)
+      .onConflict((oc) => oc.column('sg_event_id').doNothing())
+      .returning('id')
+      .executeTakeFirst();
+
+  if (!CONSENT_EVENTS.has(consent.eventType)) {
+    await insert(db);
+    return;
+  }
+  await db.transaction().execute(async (trx) => {
+    if (!(await insert(trx))) return;
+    try {
+      await applyConsentSideEffects(trx, consent);
+    } catch (err) {
+      throw new ConsentStepError(err);
+    }
+  });
+}
+
 const SIGNATURE_HEADER = 'x-twilio-email-event-webhook-signature';
 const TIMESTAMP_HEADER = 'x-twilio-email-event-webhook-timestamp';
 
 /**
  * How far the signed timestamp may be from our clock. A signature stays valid forever, so without
  * a freshness window a single captured delivery can be replayed indefinitely. Newsletter events
- * dedupe on `sg_event_id`, but the consent side effects (unsubscribe) and the automation
+ * dedupe on `sg_event_id`, consent side effects included, but the automation suppressions and
  * `workflow_runs` stamping re-run on every replay. Wide enough to absorb clock skew and SendGrid's
  * own retry backoff.
  */
 const SIGNATURE_MAX_AGE_MS = 10 * 60 * 1000;
+
+/** The age the delivery claims, or null without a numeric timestamp. Not verified: for the log only. */
+function signedAgoSeconds(timestamp?: string): number | null {
+  const signedAt = Number(timestamp);
+  return timestamp && Number.isFinite(signedAt) ? Math.round(Date.now() / 1000 - signedAt) : null;
+}
 
 /**
  * Verifies a SendGrid Signed Event Webhook request.
@@ -116,6 +185,19 @@ interface SendGridEvent {
   reason?: string;
   type?: string;
   timestamp?: number;
+}
+
+const NUMERIC_ID = /^\d+$/;
+
+/** True when the fields the route relies on have the types it relies on. */
+function isWellFormed(ev: SendGridEvent): boolean {
+  const ids: unknown[] = [ev.tenant_id, ev.newsletter_id, ev.workflow_run_id];
+  const texts: unknown[] = [ev.sg_event_id, ev.event, ev.email];
+  return (
+    ids.every((id) => !id || NUMERIC_ID.test(String(id))) &&
+    texts.every((text) => !text || typeof text === 'string') &&
+    (!ev.timestamp || !Number.isNaN(new Date(ev.timestamp * 1000).getTime()))
+  );
 }
 
 /**
@@ -177,13 +259,15 @@ async function applyAutomationEvent(ev: SendGridEvent): Promise<void> {
 }
 
 const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
-  fastify.post('/webhook', async (req: FastifyRequest, reply) => {
+  fastify.post('/webhook', { bodyLimit: WEBHOOK_BODY_LIMIT_BYTES }, async (req: FastifyRequest, reply) => {
     // req.body is the raw string (see content-type parser in fastify.server.ts)
     const rawBody = typeof req.body === 'string' ? req.body : '';
     const signature = req.headers[SIGNATURE_HEADER] as string | undefined;
     const timestamp = req.headers[TIMESTAMP_HEADER] as string | undefined;
 
     if (!verifySendGridSignature(rawBody, signature, timestamp)) {
+      // Shows whether SendGrid keeps the first timestamp when it retries: those would end up here.
+      req.log.warn({ signedAgoSeconds: signedAgoSeconds(timestamp) }, 'Refused a SendGrid event delivery');
       return reply.code(401).send({ error: 'Unauthorized' });
     }
 
@@ -201,10 +285,40 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
       // Tenants whose automation sends took a bounce/complaint in this batch — the automation
       // tripwires re-evaluate for each after all events are applied.
       const automationTripwireTenants = new Set<string>();
+      const newsletters = new Map<string, { campaignId: string | null } | null>();
+
+      // Any failure that a retry can cure makes the answer 503, and SendGrid sends the batch again.
+      let retryableFailures = 0;
+      const noteFailure = (err: unknown, message: string): void => {
+        const permanent = isPermanentFailure(err);
+        if (!permanent) retryableFailures++;
+        req.log.error(err, `${message} (${permanent ? 'skipped' : 'asking SendGrid to retry'})`);
+      };
+
+      /** The newsletter an event names, or null when this tenant has no such newsletter. */
+      const findNewsletter = async (tenantId: string, newsletterId: string) => {
+        const key = `${tenantId}:${newsletterId}`;
+        const known = newsletters.get(key);
+        if (known !== undefined) return known;
+        const row = await db
+          .selectFrom('newsletters')
+          .select(['campaign_id'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', newsletterId)
+          .executeTakeFirst();
+        const found = row ? { campaignId: row.campaign_id ? String(row.campaign_id) : null } : null;
+        newsletters.set(key, found);
+        return found;
+      };
 
       // Insert all events that have newsletter_id and tenant_id
       for (const ev of events) {
+        if (retryableFailures >= MAX_RETRYABLE_FAILURES) break;
         if (!ev || !ev.tenant_id || !ev.sg_event_id) {
+          continue;
+        }
+        if (!isWellFormed(ev)) {
+          req.log.warn({ sgEventId: ev.sg_event_id }, 'Skipped a malformed SendGrid event');
           continue;
         }
 
@@ -216,7 +330,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
               automationTripwireTenants.add(String(ev.tenant_id));
             }
           } catch (automationErr) {
-            req.log.error(automationErr, `Failed to apply automation event ${ev.sg_event_id}`);
+            noteFailure(automationErr, `Failed to apply automation event ${ev.sg_event_id}`);
           }
           continue;
         }
@@ -224,8 +338,8 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
           continue;
         }
 
-        const newsletterId = ev.newsletter_id;
-        const tenantId = ev.tenant_id;
+        const newsletterId = String(ev.newsletter_id);
+        const tenantId = String(ev.tenant_id);
         const eventType = ev.event || '';
         const email = ev.email || '';
         const sgEventId = ev.sg_event_id;
@@ -240,9 +354,14 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         const timestamp = ev.timestamp ? new Date(ev.timestamp * 1000) : new Date();
 
         try {
-          await db
-            .insertInto('newsletter_events')
-            .values({
+          const newsletter = await findNewsletter(tenantId, newsletterId);
+          if (!newsletter) {
+            req.log.warn({ sgEventId, tenantId, newsletterId }, 'Skipped a SendGrid event for an unknown newsletter');
+            continue;
+          }
+
+          await recordNewsletterEvent(
+            {
               tenant_id: tenantId,
               newsletter_id: newsletterId,
               email,
@@ -256,22 +375,18 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
               bounce_type: bounceType,
               timestamp,
               created_at: new Date(),
-            })
-            .onConflict((oc) => oc.column('sg_event_id').doNothing())
-            .execute();
-
-          processedNewsletters.add(`${tenantId}:${newsletterId}`);
-
-          await applyConsentSideEffects(
-            String(tenantId),
-            String(newsletterId),
-            eventType,
-            email,
-            timestamp,
-            bounceType,
+            },
+            { tenantId, campaignId: newsletter.campaignId, eventType, email, occurredAt: timestamp, bounceType },
           );
-        } catch (insertErr) {
-          req.log.error(insertErr, `Failed to insert webhook event ${sgEventId}`);
+          // Also for an event that was already stored: the delivery that stored it may have failed
+          // before the recompute below.
+          processedNewsletters.add(`${tenantId}:${newsletterId}`);
+        } catch (err) {
+          if (err instanceof ConsentStepError) {
+            noteFailure(err.cause, `Failed to apply the unsubscribe or suppression of webhook event ${sgEventId}`);
+          } else {
+            noteFailure(err, `Failed to insert webhook event ${sgEventId}`);
+          }
         }
       }
 
@@ -279,7 +394,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
       for (const key of processedNewsletters) {
         const [tenantId, newsletterId] = key.split(':') as [string, string];
 
-        await db.transaction().execute(async (trx) => {
+        const recompute = db.transaction().execute(async (trx) => {
           // 1. Fetch aggregates
           const stats = await trx
             .selectFrom('newsletter_events')
@@ -348,6 +463,9 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
             .where('tenant_id', '=', tenantId)
             .execute();
         });
+        await recompute.catch((err: unknown) =>
+          noteFailure(err, `Failed to recompute the statistics of newsletter ${newsletterId}`),
+        );
 
         // Abuse tripwires (§ anti-spam): a high hard-bounce rate pauses the tenant's sending, a
         // high spam-complaint rate suspends the account pending human review. Runs after the
@@ -361,10 +479,13 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         await applyAutomationTripwires(db, tenantId);
       }
 
+      if (retryableFailures > 0) {
+        return reply.code(503).send({ error: 'Some events were not processed' });
+      }
       return reply.code(200).send({ success: true, processedCount: processedNewsletters.size });
     } catch (err) {
       req.log.error(err, 'SendGrid webhook processing error');
-      return reply.code(500).send({ error: errorMessageOf(err) });
+      return reply.code(500).send({ error: 'Webhook processing failed' });
     }
   });
 

@@ -1,9 +1,10 @@
 import { createSign, generateKeyPairSync } from 'crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
+import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import newslettersWebhookRoute from './newsletters-webhook.route';
 
 /**
@@ -36,8 +37,8 @@ function signedHeaders(rawBody: string, timestampSeconds = Math.floor(Date.now()
   };
 }
 
-async function buildApp(): Promise<FastifyInstance> {
-  const app = Fastify();
+async function buildApp(logLines: string[]): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: 'warn', stream: { write: (line: string) => void logLines.push(line) } } });
   // Mirror fastify.server.ts: webhook paths receive the raw string body for signature checks.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     if (req.url.includes('/newsletters/webhook')) done(null, body);
@@ -54,6 +55,7 @@ interface EventOverrides {
 describe('newsletters webhook route (SendGrid events)', () => {
   const db = (BaseRepository as any)._db;
   let app: FastifyInstance;
+  let logLines: string[];
   let savedKey: string | undefined;
   let tenantId: string;
   let userId: string;
@@ -90,10 +92,54 @@ describe('newsletters webhook route (SendGrid events)', () => {
     return db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
   }
 
+  async function addSubscriber(): Promise<void> {
+    const householdId = rand();
+    const personId = rand();
+    await db
+      .insertInto('households')
+      .values({
+        id: householdId,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('persons')
+      .values({
+        id: personId,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        household_id: householdId,
+        first_name: 'Opt',
+        last_name: 'Out',
+        email: 'optout@example.com',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('campaign_subscriptions')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        person_id: personId,
+        email: 'optout@example.com',
+        status: 'subscribed',
+        consent_source: 'import',
+        consent_at: new Date(),
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+  }
+
   beforeEach(async () => {
     savedKey = env.sendgridWebhookVerificationKey;
     env.sendgridWebhookVerificationKey = publicKeyBase64;
-    app = await buildApp();
+    logLines = [];
+    app = await buildApp(logLines);
 
     tenantId = rand();
     userId = rand();
@@ -143,6 +189,7 @@ describe('newsletters webhook route (SendGrid events)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     env.sendgridWebhookVerificationKey = savedKey;
     await app.close();
     await db.deleteFrom('newsletter_events').where('tenant_id', '=', tenantId).execute();
@@ -150,6 +197,8 @@ describe('newsletters webhook route (SendGrid events)', () => {
     await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('workflow_runs').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('workflows').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
@@ -181,8 +230,7 @@ describe('newsletters webhook route (SendGrid events)', () => {
   });
 
   // A signature never expires on its own, so without a freshness window one captured delivery
-  // replays forever. Newsletter events dedupe on sg_event_id, but the consent side effects
-  // (unsubscribe/suppression) and the automation workflow_runs stamping do not.
+  // replays forever. Newsletter events dedupe on sg_event_id, but automation events do not.
   it('rejects a replayed delivery whose signed timestamp is outside the freshness window', async () => {
     const rawBody = JSON.stringify([makeEvent()]);
     const elevenMinutesAgo = Math.floor(Date.now() / 1000) - 11 * 60;
@@ -193,6 +241,7 @@ describe('newsletters webhook route (SendGrid events)', () => {
       payload: rawBody,
     });
     expect(res.statusCode).toBe(401);
+    expect(logLines.join('')).toMatch(/"signedAgoSeconds":66\d/);
   });
 
   it('rejects a signature timestamped far in the future', async () => {
@@ -307,46 +356,7 @@ describe('newsletters webhook route (SendGrid events)', () => {
   });
 
   it('marks the campaign subscription unsubscribed when the recipient opts out', async () => {
-    const householdId = rand();
-    const personId = rand();
-    await db
-      .insertInto('households')
-      .values({
-        id: householdId,
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        createdby_id: userId,
-        updatedby_id: userId,
-      })
-      .execute();
-    await db
-      .insertInto('persons')
-      .values({
-        id: personId,
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        household_id: householdId,
-        first_name: 'Opt',
-        last_name: 'Out',
-        email: 'optout@example.com',
-        createdby_id: userId,
-        updatedby_id: userId,
-      })
-      .execute();
-    await db
-      .insertInto('campaign_subscriptions')
-      .values({
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        person_id: personId,
-        email: 'optout@example.com',
-        status: 'subscribed',
-        consent_source: 'import',
-        consent_at: new Date(),
-        createdby_id: userId,
-        updatedby_id: userId,
-      })
-      .execute();
+    await addSubscriber();
 
     await post([makeEvent({ event: 'unsubscribe', email: 'optout@example.com' })]);
 
@@ -406,5 +416,206 @@ describe('newsletters webhook route (SendGrid events)', () => {
     const tenant = await tenantRow();
     expect(tenant.suspended_at).toBeNull();
     expect(tenant.sending_paused_at).toBeNull();
+  });
+
+  describe('redelivery', () => {
+    const retryable = (): Error => Object.assign(new Error('terminating connection'), { code: '57P01' });
+
+    const storedIds = async (): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('newsletter_events')
+        .select('sg_event_id')
+        .where('tenant_id', '=', tenantId)
+        .orderBy('id')
+        .execute();
+      return rows.map((row: { sg_event_id: string }) => row.sg_event_id);
+    };
+
+    const subscriptionStatus = async (): Promise<string | undefined> => {
+      const row = await db
+        .selectFrom('campaign_subscriptions')
+        .select('status')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      return row?.status;
+    };
+
+    const counters = async (): Promise<Record<string, number>> => {
+      const row = await newsletterRow();
+      return {
+        delivered: Number(row.delivered_count),
+        bounced: Number(row.bounce_count),
+        opens: Number(row.unique_opens),
+        clicks: Number(row.unique_clicks),
+        unsubscribes: Number(row.unsubscribe_count),
+      };
+    };
+
+    it('asks for a retry when the unsubscribe step fails, and applies every event once over three deliveries', async () => {
+      await addSubscriber();
+      const batch = [
+        makeEvent({ sg_event_id: `d-${newsletterId}` }),
+        makeEvent({ sg_event_id: `u-${newsletterId}`, event: 'unsubscribe', email: 'optout@example.com' }),
+        makeEvent({ sg_event_id: `b-${newsletterId}`, event: 'bounce', type: 'bounce', email: 'dead@example.com' }),
+        makeEvent({ sg_event_id: `o-${newsletterId}`, event: 'open' }),
+        makeEvent({ sg_event_id: `c-${newsletterId}`, event: 'click', url: 'https://vote.example.org' }),
+      ];
+      vi.spyOn(CampaignSubscriptionsRepo.prototype, 'unsubscribeByEmail').mockRejectedValueOnce(retryable());
+
+      const first = await post(batch);
+      expect(first.statusCode).toBe(503);
+      // The events around the failed one are kept; the failed one is not, so the retry redoes it.
+      expect(await storedIds()).toEqual(['d', 'b', 'o', 'c'].map((prefix) => `${prefix}-${newsletterId}`));
+      expect(await subscriptionStatus()).toBe('subscribed');
+      const logged = logLines.join('');
+      expect(logged).toContain('Failed to apply the unsubscribe or suppression');
+      expect(logged).not.toContain('Failed to insert');
+
+      const second = await post(batch);
+      expect(second.statusCode).toBe(200);
+      expect(await subscriptionStatus()).toBe('unsubscribed');
+      const once = { delivered: 1, bounced: 1, opens: 1, clicks: 1, unsubscribes: 1 };
+      expect(await counters()).toEqual(once);
+
+      // Subscribed again since: the same batch must not undo that, nor lift any counter.
+      await db
+        .updateTable('campaign_subscriptions')
+        .set({ status: 'subscribed' })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect((await post(batch)).statusCode).toBe(200);
+      expect(await subscriptionStatus()).toBe('subscribed');
+      expect(await counters()).toEqual(once);
+      const suppressions = await db
+        .selectFrom('email_suppressions')
+        .select('email')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(suppressions).toEqual([{ email: 'dead@example.com' }]);
+    });
+
+    it('asks for a retry when an insert fails, and the redelivery stores the missing event', async () => {
+      const batch = [makeEvent(), makeEvent({ event: 'open' })];
+      vi.spyOn(db, 'insertInto').mockImplementationOnce(() => {
+        throw retryable();
+      });
+
+      expect((await post(batch)).statusCode).toBe(503);
+      expect(await storedIds()).toEqual([batch[1]?.['sg_event_id']]);
+      expect(logLines.join('')).toContain('Failed to insert');
+
+      expect((await post(batch)).statusCode).toBe(200);
+      expect(await counters()).toMatchObject({ delivered: 1, opens: 1 });
+    });
+
+    it('stops after five failures instead of trying the whole batch while the database is down', async () => {
+      const insert = vi.spyOn(db, 'insertInto').mockImplementation(() => {
+        throw retryable();
+      });
+      const { statusCode } = await post(Array.from({ length: 20 }, () => makeEvent()));
+      expect(statusCode).toBe(503);
+      expect(insert).toHaveBeenCalledTimes(5);
+    });
+
+    it('answers 200 for events no retry can cure, and still stores the good one', async () => {
+      const good = makeEvent();
+      const otherTenantId = rand();
+      await db.insertInto('tenants').values({ id: otherTenantId, name: 'Other Tenant' }).execute();
+      try {
+        const { statusCode } = await post([
+          null,
+          makeEvent({ newsletter_id: 'not-a-number' }),
+          makeEvent({ newsletter_id: '99999999999999999999999' }), // more than a bigint holds
+          makeEvent({ email: { nested: true } }),
+          makeEvent({ timestamp: 'yesterday' }),
+          makeEvent({ url: 'https://example.com/\u0000' }), // Postgres text cannot hold NUL
+          makeEvent({ newsletter_id: rand() }),
+          makeEvent({ tenant_id: otherTenantId, event: 'spamreport' }),
+          good,
+        ]);
+        expect(statusCode).toBe(200);
+        expect(await storedIds()).toEqual([good['sg_event_id']]);
+        const foreign = await db
+          .selectFrom('email_suppressions')
+          .select('id')
+          .where('tenant_id', '=', otherTenantId)
+          .execute();
+        expect(foreign).toEqual([]);
+        const logged = logLines.join('');
+        expect(logged).toContain('Skipped a malformed SendGrid event');
+        expect(logged).toContain('Skipped a SendGrid event for an unknown newsletter');
+      } finally {
+        await db.deleteFrom('newsletter_events').where('tenant_id', '=', otherTenantId).execute();
+        await db.deleteFrom('email_suppressions').where('tenant_id', '=', otherTenantId).execute();
+        await db.deleteFrom('tenants').where('id', '=', otherTenantId).execute();
+      }
+    });
+
+    it('does not ask for a retry when the statistics themselves are refused by the database', async () => {
+      // Two openers of a one-recipient send is an open rate of 200%, which a CHECK constraint refuses.
+      await db.updateTable('newsletters').set({ total_recipients: 1 }).where('id', '=', newsletterId).execute();
+      const { statusCode } = await post([
+        makeEvent({ event: 'open', email: 'a@example.com' }),
+        makeEvent({ event: 'open', email: 'b@example.com' }),
+      ]);
+      expect(statusCode).toBe(200);
+      expect(logLines.join('')).toContain('Failed to recompute the statistics');
+    });
+
+    it('retries a failed automation event and stamps its run once', async () => {
+      const workflow = await db
+        .insertInto('workflows')
+        .values({
+          tenant_id: tenantId,
+          name: 'Welcome',
+          trigger_type: 'manual',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const run = await db
+        .insertInto('workflow_runs')
+        .values({ tenant_id: tenantId, workflow_id: workflow.id, step_kind: 'send_email', status: 'success' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const automationEvent = (overrides: EventOverrides): EventOverrides =>
+        makeEvent({ newsletter_id: undefined, workflow_run_id: String(run.id), ...overrides });
+      const batch = [
+        automationEvent({ event: 'open', timestamp: 1752700000 }),
+        automationEvent({ event: 'bounce', type: 'bounce', email: 'dead@example.com', timestamp: 1752700100 }),
+      ];
+      vi.spyOn(db, 'insertInto').mockImplementationOnce(() => {
+        throw retryable();
+      });
+
+      expect((await post(batch)).statusCode).toBe(503);
+      expect((await post(batch)).statusCode).toBe(200);
+      expect((await post(batch)).statusCode).toBe(200);
+
+      const stamped = await db.selectFrom('workflow_runs').selectAll().where('id', '=', run.id).executeTakeFirst();
+      expect(new Date(stamped.opened_at).getTime()).toBe(1752700000 * 1000);
+      expect(new Date(stamped.bounced_at).getTime()).toBe(1752700100 * 1000);
+      const suppressions = await db
+        .selectFrom('email_suppressions')
+        .select('email')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(suppressions).toEqual([{ email: 'dead@example.com' }]);
+    });
+  });
+
+  it('accepts a signed batch above the server-wide 1 MiB and refuses one above 5 MiB', async () => {
+    const MIB = 1024 * 1024;
+    const padded = makeEvent({ useragent: 'x'.repeat(2 * MIB) });
+    expect((await post([padded])).statusCode).toBe(200);
+    const stored = await db
+      .selectFrom('newsletter_events')
+      .select('sg_event_id')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    expect(stored).toEqual([{ sg_event_id: padded['sg_event_id'] }]);
+
+    expect((await post([makeEvent({ useragent: 'x'.repeat(5 * MIB) })])).statusCode).toBe(413);
   });
 });
