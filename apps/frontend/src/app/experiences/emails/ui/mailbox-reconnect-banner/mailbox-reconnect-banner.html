@@ -1,0 +1,15 @@
+<div role="status">
+  @for (mailbox of mailboxes(); track mailbox.provider) {
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-warning/30 bg-warning/10 px-4 py-3 text-sm">
+    <pc-icon name="exclamation-triangle" class="shrink-0 text-warning" [size]="5"></pc-icon>
+    <p class="min-w-0 flex-1 basis-60 break-words">
+      <span class="font-semibold">New email is not arriving.</span>
+      {{ mailbox.provider }} no longer gives pplCRM access to {{ mailbox.address || 'this mailbox' }}. @if
+      (!canReconnect()) { Ask an Admin or Owner of this workspace to reconnect it. }
+    </p>
+    @if (canReconnect()) {
+    <a routerLink="/workspace/email-sync" class="btn btn-primary btn-sm">Reconnect</a>
+    }
+  </div>
+  }
+</div>

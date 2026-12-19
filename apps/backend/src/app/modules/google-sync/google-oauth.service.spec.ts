@@ -422,6 +422,49 @@ describe('GoogleOAuthService (integration)', () => {
       expect(captureMessage).toHaveBeenCalledTimes(1);
     });
 
+    it('tells each Admin and Owner once, and nobody else', async () => {
+      const addUser = async (role: string, verified: boolean): Promise<string> => {
+        const row = await ctx.trx
+          .insertInto('authusers')
+          .values({
+            tenant_id: tenantId,
+            role,
+            verified,
+            first_name: '<b>Ann</b>',
+            last_name: 'Test',
+            email: `${role}-${rand()}@example.com`,
+            password: 'x',
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return String(row.id);
+      };
+      await ctx.trx.updateTable('authusers').set({ role: 'user' }).where('id', '=', userId).execute();
+      const told = [await addUser('admin', true), await addUser('owner', true)].sort();
+      await addUser('viewer', true);
+      await addUser('admin', false);
+      const service = await expiredMailbox();
+      stubGoogleFetch({ tokenError: REVOKED });
+
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/reconnect/i);
+
+      const bells = await ctx.trx
+        .selectFrom('notifications')
+        .select(['user_id', 'link'])
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(bells.map((bell) => String(bell.user_id)).sort()).toEqual(told);
+      expect(bells[0]?.link).toBe('/workspace/email-sync');
+      const mails = await ctx.trx
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      expect(mails).toHaveLength(2);
+      expect(JSON.stringify(mails)).toContain('&lt;b&gt;Ann');
+    });
+
     it.each([
       ['a server error', JSON.stringify({ error: 'invalid_grant' }), 503],
       ['a rate limit', JSON.stringify({ error: 'rate_limit_exceeded' }), 429],

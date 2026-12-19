@@ -203,6 +203,9 @@ apps/
               email-person-rail/
                 email-person-rail.html
                 email-person-rail.ts
+              mailbox-reconnect-banner/
+                mailbox-reconnect-banner.html
+                mailbox-reconnect-banner.ts
           events/
             services/
               events-frontend-service.ts

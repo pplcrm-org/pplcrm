@@ -344,8 +344,11 @@ export class MsOAuthService {
       .where('campaign_id', '=', campaignId)
       .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED);
     if (refreshToken !== undefined) query = query.where('refresh_token', '=', refreshToken);
-    const marked = await query.returning('id').executeTakeFirst();
-    if (marked) reportReconnectRequired({ provider: 'ms', tenantId, campaignId, reason });
+    const marked = await query.returning('ms_email').executeTakeFirst();
+    if (marked) {
+      const address = marked.ms_email;
+      await reportReconnectRequired(this.db, { provider: 'ms', tenantId, campaignId, reason, address });
+    }
   }
 
   /** Keeps {@link RECONNECT_REQUIRED}: another failure does not make the mailbox usable again. */

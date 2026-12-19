@@ -411,7 +411,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'When a mailbox must be reconnected',
-        text: 'Google or Microsoft can stop giving pplCRM access to a mailbox, for example after a password change or when someone removes the access. Syncing then stops and the mailbox settings show **Reconnect this mailbox**. Mail already in your inbox here is kept. Press **Reconnect** and sign in to the same account. Syncing starts again with the last 48 hours of mail, so messages that arrived earlier while the mailbox was disconnected stay only in your mail client. A short outage at Google or Microsoft does not need this: pplCRM tries again by itself.',
+        text: 'Google or Microsoft can stop giving pplCRM access to a mailbox, for example after a password change or when someone removes the access. Syncing then stops. Every Admin and Owner gets an email and an alert in the bell menu, the Inbox shows a notice to everyone who uses it, and the mailbox settings show **Reconnect this mailbox**. Only an Admin or Owner can reconnect it. Mail already in your inbox here is kept. Press **Reconnect** and sign in to the same account. Syncing starts again with the last 48 hours of mail, so messages that arrived earlier while the mailbox was disconnected stay only in your mail client. A short outage at Google or Microsoft does not need this: pplCRM tries again by itself.',
       },
     ],
   },
