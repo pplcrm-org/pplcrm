@@ -10,7 +10,7 @@ import {
 
 import z from 'zod';
 
-import { authProcedure, adminOrOwnerProcedure, publicProcedure, router } from '../../../trpc';
+import { authProcedure, adminOrOwnerProcedure, ownerProcedure, publicProcedure, router } from '../../../trpc';
 import { TourStateObj } from '../../../../../../libs/common/src';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
@@ -157,7 +157,9 @@ function cancelTenantDeletionByToken() {
 }
 
 function scheduleTenantDeletion() {
-  return adminOrOwnerProcedure.mutation(({ ctx }) => controller.scheduleTenantDeletion(ctx.auth));
+  return ownerProcedure('Only the workspace owner can delete this workspace.').mutation(({ ctx }) =>
+    controller.scheduleTenantDeletion(ctx.auth),
+  );
 }
 
 function cancelTenantDeletion() {
@@ -165,7 +167,9 @@ function cancelTenantDeletion() {
 }
 
 function pauseTenant() {
-  return adminOrOwnerProcedure.mutation(({ ctx }) => controller.pauseTenant(ctx.auth));
+  return ownerProcedure('Only the workspace owner can pause this workspace.').mutation(({ ctx }) =>
+    controller.pauseTenant(ctx.auth),
+  );
 }
 
 function resumeTenant() {

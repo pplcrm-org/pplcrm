@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { TeamsService } from '../services/teams-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
@@ -31,8 +32,23 @@ export class TeamsGridComponent implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly teams = signal<TeamCard[]>([]);
 
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'teams',
+    changed: () => this.teamsSvc.refreshCount(),
+    fetch: () => this.teamsSvc.getAll({ startRow: 0, endRow: 200 }),
+    apply: (res) => {
+      this.teams.set((res.rows ?? []).map((row) => this.toCard(row)));
+      this.loaded.set(true);
+    },
+    onError: () => {
+      this.alerts.showError('Could not load teams');
+      this.loaded.set(true);
+    },
+  });
+
   public ngOnInit(): void {
-    void this.load();
+    void this.loader.load();
   }
 
   protected initialsOf(name: string): string {
@@ -44,19 +60,6 @@ export class TeamsGridComponent implements OnInit {
     const first = parts[0]?.charAt(0) ?? '';
     const last = parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? '') : '';
     return (first + last).toUpperCase() || '?';
-  }
-
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const res = await this.teamsSvc.getAll({ startRow: 0, endRow: 200 });
-      this.teams.set((res.rows ?? []).map((row) => this.toCard(row)));
-    } catch {
-      this.alerts.showError('Could not load teams');
-    } finally {
-      this.loaded.set(true);
-      end();
-    }
   }
 
   private toCard(row: Record<string, unknown>): TeamCard {

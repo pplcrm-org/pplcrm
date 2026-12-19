@@ -105,6 +105,10 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Look for **Export CSV** on supported grids such as People, Households and Lists. Where available, select specific rows before exporting. With filters on, the file holds only the rows that match them. Review the columns in your file. A CSV is not a complete workspace backup.',
       },
+      {
+        kind: 'p',
+        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula.',
+      },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
         kind: 'p',

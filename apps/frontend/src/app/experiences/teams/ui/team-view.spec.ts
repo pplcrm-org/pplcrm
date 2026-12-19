@@ -167,6 +167,17 @@ describe('TeamViewComponent', () => {
     expect(tabs.find((t) => t.id === 'tasks')?.badge).toBe(2);
   });
 
+  it('counts linked lists from other campaigns and says they cannot be opened', async () => {
+    await fixture.whenStable();
+    component['team'].set({ ...mockTeamData, lists: [], other_campaign_list_count: 2 } as any);
+    component['activeTab'].set('lists');
+    fixture.detectChanges();
+
+    expect(component['teamTabs']().find((t) => t.id === 'lists')?.badge).toBe(2);
+    expect(fixture.nativeElement.textContent).toMatch(/2 lists from other campaigns\. You can’t open\s+them\./);
+    expect(fixture.nativeElement.textContent).not.toContain('No target constituent lists assigned yet');
+  });
+
   it('should resolve the team captain name from the volunteers list', async () => {
     await fixture.whenStable();
     fixture.detectChanges();

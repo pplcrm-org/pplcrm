@@ -5,6 +5,8 @@ import type { Selectable, Transaction } from 'kysely';
 
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
+import { pinnedCampaignId } from '../../lib/tenant-context';
+import { ListsRepo } from '../lists/repositories/lists.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 import { MapTeamsPersonsRepo } from './repositories/map-teams-persons.repo';
 import { MapTeamsListsRepo } from './repositories/map-teams-lists.repo';
@@ -15,6 +17,7 @@ import type { QueryParams } from '../../lib/base.repo';
 export class TeamsController extends BaseController<'teams', TeamsRepo> {
   private readonly mapRepo = new MapTeamsPersonsRepo();
   private readonly mapListsRepo = new MapTeamsListsRepo();
+  private readonly listsRepo = new ListsRepo();
   private readonly personsRepo = new PersonsRepo();
 
   constructor() {
@@ -63,6 +66,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
       }
 
       if (input.list_ids) {
+        await this.listsRepo.assertWithinPin({ tenant_id: auth.tenant_id, ids: input.list_ids }, trx);
         await this.mapListsRepo.replaceLists(
           {
             tenant_id: auth.tenant_id,
@@ -79,29 +83,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
         ? await this.resolveLeadUserName(auth.tenant_id, String(input.team_lead_user_id), trx)
         : undefined;
 
-      const finalListIds = input.list_ids ?? [];
-      let lists: Array<{
-        id: string;
-        name: string;
-        description: string | null;
-        object: string | null;
-        is_dynamic: boolean | null;
-      }> = [];
-      if (finalListIds.length > 0) {
-        const rawLists = await trx
-          .selectFrom('lists')
-          .select(['id', 'name', 'description', 'object', 'is_dynamic'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', 'in', finalListIds)
-          .execute();
-        lists = rawLists.map((l) => ({
-          id: String(l.id),
-          name: l.name,
-          description: l.description,
-          object: l.object,
-          is_dynamic: l.is_dynamic,
-        }));
-      }
+      const teamLists = await this.loadTeamLists(auth.tenant_id, String(created.id), trx);
 
       return {
         ...this.sanitizeTeam(created, captainName ?? undefined, leadUserName ?? undefined),
@@ -111,8 +93,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
           last_name: person.last_name,
           email: person.email,
         })),
-        list_ids: finalListIds,
-        lists,
+        ...teamLists,
       };
     });
   }
@@ -142,21 +123,8 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
   }
 
   public async getAssignedLists(auth: IAuthKeyPayload, teamId: string) {
-    const listIds = await this.mapListsRepo.getListIds({ tenant_id: auth.tenant_id, team_id: teamId });
-    if (!listIds.length) return [];
-    const lists = await this.getRepo()
-      .db.selectFrom('lists')
-      .select(['id', 'name', 'description', 'object', 'is_dynamic'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', 'in', listIds)
-      .execute();
-    return lists.map((l) => ({
-      id: String(l.id),
-      name: l.name,
-      description: l.description,
-      object: l.object,
-      is_dynamic: l.is_dynamic,
-    }));
+    const { lists } = await this.loadTeamLists(auth.tenant_id, teamId);
+    return lists;
   }
 
   public async getById(auth: IAuthKeyPayload, id: string) {
@@ -174,29 +142,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
     const teamWithUsers = await this.resolveCreatorAndUpdater(auth.tenant_id, team);
     const sanitized = this.sanitizeTeam(teamWithUsers, captainName ?? undefined, leadUserName ?? undefined);
 
-    const listIds = await this.mapListsRepo.getListIds({ tenant_id: auth.tenant_id, team_id: id });
-    let lists: Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      object: string | null;
-      is_dynamic: boolean | null;
-    }> = [];
-    if (listIds.length > 0) {
-      const rawLists = await this.getRepo()
-        .db.selectFrom('lists')
-        .select(['id', 'name', 'description', 'object', 'is_dynamic'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', 'in', listIds)
-        .execute();
-      lists = rawLists.map((l) => ({
-        id: String(l.id),
-        name: l.name,
-        description: l.description,
-        object: l.object,
-        is_dynamic: l.is_dynamic,
-      }));
-    }
+    const teamLists = await this.loadTeamLists(auth.tenant_id, id);
 
     const captainStillVolunteer = sanitized.team_captain_id
       ? volunteers.some((v) => v.id === sanitized.team_captain_id)
@@ -210,8 +156,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
         last_name: person.last_name,
         email: person.email,
       })),
-      list_ids: listIds,
-      lists,
+      ...teamLists,
     };
   }
 
@@ -282,11 +227,15 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
       }
 
       if (input.list_ids !== undefined) {
+        await this.listsRepo.assertWithinPin({ tenant_id: auth.tenant_id, ids: input.list_ids }, trx);
+        // The saved selection replaces the team's lists, and a caller limited to one campaign was
+        // never shown the others. Keep those links instead of reading their absence as a removal.
+        const { hidden } = await this.splitTeamLists(auth.tenant_id, id, trx);
         await this.mapListsRepo.replaceLists(
           {
             tenant_id: auth.tenant_id,
             team_id: id,
-            list_ids: input.list_ids,
+            list_ids: [...input.list_ids, ...hidden.map((list) => String(list.id))],
             user_id: auth.user_id,
           },
           trx,
@@ -304,33 +253,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
             : null;
       const leadUserName = await this.resolveLeadUserName(auth.tenant_id, targetLeadUserId, trx);
 
-      const finalListIds =
-        input.list_ids !== undefined
-          ? input.list_ids
-          : await this.mapListsRepo.getListIds({ tenant_id: auth.tenant_id, team_id: id }, trx);
-
-      let lists: Array<{
-        id: string;
-        name: string;
-        description: string | null;
-        object: string | null;
-        is_dynamic: boolean | null;
-      }> = [];
-      if (finalListIds.length > 0) {
-        const rawLists = await trx
-          .selectFrom('lists')
-          .select(['id', 'name', 'description', 'object', 'is_dynamic'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', 'in', finalListIds)
-          .execute();
-        lists = rawLists.map((l) => ({
-          id: String(l.id),
-          name: l.name,
-          description: l.description,
-          object: l.object,
-          is_dynamic: l.is_dynamic,
-        }));
-      }
+      const teamLists = await this.loadTeamLists(auth.tenant_id, id, trx);
 
       const resultWithUsers = await this.resolveCreatorAndUpdater(auth.tenant_id, result, trx);
       return {
@@ -341,10 +264,46 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
           last_name: person.last_name,
           email: person.email,
         })),
-        list_ids: finalListIds,
-        lists,
+        ...teamLists,
       };
     });
+  }
+
+  /**
+   * A team's lists, split by whether the caller may see them. Teams are shared by the whole
+   * workspace but each list belongs to one campaign (§15), so a caller limited to one campaign can
+   * open a team that is linked to lists they may not see.
+   */
+  private async splitTeamLists(tenant_id: string, team_id: string, trx?: Transaction<Models>) {
+    const ids = await this.mapListsRepo.getListIds({ tenant_id, team_id }, trx);
+    const rows = ids.length
+      ? await (trx ?? this.getRepo().db)
+          .selectFrom('lists')
+          .select(['id', 'name', 'description', 'object', 'is_dynamic', 'campaign_id'])
+          .where('tenant_id', '=', tenant_id)
+          .where('id', 'in', ids)
+          .orderBy('id')
+          .execute()
+      : [];
+    const pin = pinnedCampaignId();
+    const isVisible = (row: (typeof rows)[number]): boolean => pin === null || String(row.campaign_id) === pin;
+    return { visible: rows.filter(isVisible), hidden: rows.filter((row) => !isVisible(row)) };
+  }
+
+  /** The list part of a team response. Lists of other campaigns are counted, never named. */
+  private async loadTeamLists(tenant_id: string, team_id: string, trx?: Transaction<Models>) {
+    const { visible, hidden } = await this.splitTeamLists(tenant_id, team_id, trx);
+    return {
+      list_ids: visible.map((l) => String(l.id)),
+      lists: visible.map((l) => ({
+        id: String(l.id),
+        name: l.name,
+        description: l.description,
+        object: l.object,
+        is_dynamic: l.is_dynamic,
+      })),
+      other_campaign_list_count: hidden.length,
+    };
   }
 
   private async fetchVolunteers(tenant_id: string, ids: string[], trx?: Transaction<Models>) {

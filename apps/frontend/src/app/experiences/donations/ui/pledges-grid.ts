@@ -6,6 +6,8 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { Table } from '@uxcommon/components/table/table';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
+import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DONATION_TABS } from './donation-tabs';
@@ -23,6 +25,7 @@ export class PledgesGridComponent implements OnInit {
   private readonly alertSvc = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly donationsChanged = inject(DonationsChangedService);
 
   /** All / One-time / Monthly pledges are sibling pages — route-linked pills, same bar on each. */
   protected readonly donationTabs = DONATION_TABS;
@@ -35,6 +38,22 @@ export class PledgesGridComponent implements OnInit {
    * "No pledges yet" — a confident statement about the data that nobody had actually read.
    */
   protected readonly loadFailed = signal(false);
+
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'monthly pledges',
+    changed: () => this.donationsChanged.version(),
+    fetch: () => this.donationsSvc.listPledges(),
+    apply: (data) => {
+      this.pledges.set(data || []);
+      this.loadFailed.set(false);
+    },
+    onError: () => {
+      this.loadFailed.set(true);
+      if (this.pledges().length > 0)
+        this.alertSvc.showError('We couldn’t refresh monthly pledges. The list may be out of date.');
+    },
+  });
 
   protected readonly activePledgeCount = computed(() => this.pledges().filter((p) => p.status === 'active').length);
 
@@ -63,6 +82,7 @@ export class PledgesGridComponent implements OnInit {
     });
     if (!confirmed) return;
 
+    const release = this.loader.hold();
     this.cancelling.set(String(pledge.id));
     try {
       await this.donationsSvc.cancelPledge(String(pledge.id));
@@ -72,6 +92,7 @@ export class PledgesGridComponent implements OnInit {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to cancel pledge.');
     } finally {
       this.cancelling.set(null);
+      release();
     }
   }
 
@@ -123,18 +144,7 @@ export class PledgesGridComponent implements OnInit {
     void this.load();
   }
 
-  private async load() {
-    const end = this._loading.begin();
-    try {
-      const data = await this.donationsSvc.listPledges();
-      this.pledges.set(data || []);
-      this.loadFailed.set(false);
-    } catch {
-      this.loadFailed.set(true);
-      if (this.pledges().length > 0)
-        this.alertSvc.showError('We couldn’t refresh monthly pledges. The list may be out of date.');
-    } finally {
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 }

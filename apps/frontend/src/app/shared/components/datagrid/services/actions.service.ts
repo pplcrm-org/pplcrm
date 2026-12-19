@@ -3,8 +3,26 @@ import type { ConfirmDialogService } from '@frontend/services/shared-dialog.serv
 import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { loadingGate } from '@uxcommon/loading-gate';
 
+import { downloadCsv } from '../../../csv-download';
 import { DataGridConfig, deleteConfirmTitleFor, deleteSuccessMessageFor } from '../datagrid.tokens';
 import type { GridRow } from '../types';
+
+/** What a direct grid download holds: the visible column fields, and one value per column per row. */
+export interface GridExportTable {
+  columns: string[];
+  rows: unknown[][];
+}
+
+/** A list cell (tags, household members) is written as its names, the way the grid shows it. */
+function exportCellValue(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value
+    .map((item: unknown) =>
+      typeof item === 'object' && item !== null && 'name' in item ? String(item.name ?? '') : String(item ?? ''),
+    )
+    .filter((text) => text.length > 0)
+    .join(', ');
+}
 
 @Injectable({ providedIn: 'root' })
 export class DataGridActionsService {
@@ -70,7 +88,7 @@ export class DataGridActionsService {
     dialogs: ConfirmDialogService;
     alertSvc: AlertService;
     config: DataGridConfig;
-    getRowsForExport?: () => GridRow[];
+    getTableForExport?: () => GridExportTable;
     requestFullExport?: () => Promise<{ csv: string; fileName?: string; rowCount?: number }>;
     queueFullExport?: () => Promise<void>;
     logInstantExport?: (rowCount: number) => void;
@@ -127,32 +145,16 @@ export class DataGridActionsService {
     }
 
     // --- "Displayed rows" path: synchronous, in-memory, direct download ---
-    if (!deps.getRowsForExport) return;
+    if (!deps.getTableForExport) return;
 
     try {
-      const rows = deps.getRowsForExport();
+      const { columns, rows } = deps.getTableForExport();
       if (!rows.length) {
         deps.alertSvc.showInfo('No rows to export.');
         return;
       }
       const rowCount = rows.length;
-      const headers = Object.keys(rows[0]!);
-      const escape = (v: unknown) => {
-        const s = v == null ? '' : String(v);
-        return s.includes(',') || s.includes('"') || s.includes('\n') ? '"' + s.replace(/"/g, '""') + '"' : s;
-      };
-      const csv = [headers.join(',')].concat(rows.map((r) => headers.map((h) => escape(r[h])).join(','))).join('\n');
-
-      const fileName = messages.exportFileName || 'export.csv';
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadCsv(messages.exportFileName || 'export.csv', [columns, ...rows.map((row) => row.map(exportCellValue))]);
       deps.logInstantExport?.(rowCount);
       deps.alertSvc.showSuccess(`${messages.exportReady} (${rowCount} rows)`);
     } catch {

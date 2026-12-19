@@ -70,11 +70,9 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'auth.getSeatUsage',
   'auth.getTenantAccountStatus',
   'auth.invite',
-  'auth.pauseTenant',
   'auth.reactivateUser',
   'auth.resendInvite',
   'auth.resumeTenant',
-  'auth.scheduleTenantDeletion',
   'authusers.adminTriggerPasswordReset',
   'authusers.cancelTenantDeletion',
   'authusers.count',
@@ -84,11 +82,9 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'authusers.getSeatUsage',
   'authusers.getTenantAccountStatus',
   'authusers.invite',
-  'authusers.pauseTenant',
   'authusers.reactivateUser',
   'authusers.resendInvite',
   'authusers.resumeTenant',
-  'authusers.scheduleTenantDeletion',
   'billing.activateMockPlan',
   'billing.cancelMockPlan',
   'billing.cancelSubscription',
@@ -169,12 +165,20 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'settings.verifyVerifiedDomain',
 ];
 
+/** Signed in AND role `owner` (built from `ownerProcedure`). Admins are refused too. */
+const OWNER_PROCEDURES: readonly string[] = [
+  'auth.pauseTenant',
+  'auth.scheduleTenantDeletion',
+  'authusers.pauseTenant',
+  'authusers.scheduleTenantDeletion',
+];
+
 // ── Router introspection ──────────────────────────────────────────────────────────────────────
 
 interface ProcedureInfo {
   _def: { type: 'query' | 'mutation' | 'subscription'; middlewares: unknown[] };
 }
-type Gate = 'public' | 'auth' | 'admin';
+type Gate = 'public' | 'auth' | 'admin' | 'owner';
 
 const PROCEDURES = (trpcRouter as unknown as { _def: { procedures: Record<string, ProcedureInfo> } })._def.procedures;
 const ALL_PATHS = Object.keys(PROCEDURES).sort();
@@ -189,11 +193,12 @@ const IS_ADMIN_OR_OWNER = lastMiddleware(adminOrOwnerProcedure);
 
 function gateOf(path: string): Gate {
   const mws = PROCEDURES[path]._def.middlewares;
+  if (hasMiddlewareSource(path, 'requireOwner')) return 'owner';
   if (mws.includes(IS_ADMIN_OR_OWNER)) return 'admin';
   if (mws.includes(IS_AUTHED)) return 'auth';
   return 'public';
 }
-/** Plan gates are closures made per call, so they cannot be matched by reference; match their source. */
+/** Plan gates and the owner gate are closures made per call, so they cannot be matched by reference; match their source. */
 function hasMiddlewareSource(path: string, needle: string): boolean {
   return PROCEDURES[path]._def.middlewares.some((m) => typeof m === 'function' && String(m).includes(needle));
 }
@@ -366,6 +371,7 @@ describe('trpcRouter permission matrix', () => {
       for (const [label, table] of [
         ['PUBLIC_PROCEDURES', PUBLIC_PROCEDURES],
         ['ADMIN_OR_OWNER_PROCEDURES', ADMIN_OR_OWNER_PROCEDURES],
+        ['OWNER_PROCEDURES', OWNER_PROCEDURES],
       ] as const) {
         const sorted = [...table].sort();
         if (JSON.stringify(sorted) !== JSON.stringify(table)) problems.push(`${label} is not sorted`);
@@ -424,6 +430,10 @@ describe('trpcRouter permission matrix', () => {
         notAdminInRouter: ADMIN_OR_OWNER_PROCEDURES.filter((p) => !derived.includes(p)),
       }).toEqual({ missingFromTable: [], notAdminInRouter: [] });
     });
+
+    it('OWNER_PROCEDURES equals the procedures with the owner middleware', () => {
+      expect(ALL_PATHS.filter((p) => gateOf(p) === 'owner')).toEqual(OWNER_PROCEDURES);
+    });
   });
 
   describe('denials (only denied calls are ever made)', () => {
@@ -471,6 +481,21 @@ describe('trpcRouter permission matrix', () => {
         });
         expect(results.flat().filter((r) => r !== null)).toEqual([]);
         expect(ADMIN_OR_OWNER_PROCEDURES.length).toBeGreaterThan(50);
+      },
+      SPEC_TIMEOUT_MS,
+    );
+
+    it(
+      'rejects every owner-only procedure with FORBIDDEN for an admin, a user and a viewer',
+      async () => {
+        const results = await mapLimit(OWNER_PROCEDURES, (p) =>
+          Promise.all(
+            (['admin', 'user', 'viewer'] as const).map((role) =>
+              expectDenied(callerFor(main.identities[role]), p, 'FORBIDDEN', gateOf(p) !== 'owner', role),
+            ),
+          ),
+        );
+        expect(results.flat().filter((r) => r !== null)).toEqual([]);
       },
       SPEC_TIMEOUT_MS,
     );

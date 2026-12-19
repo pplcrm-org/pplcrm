@@ -89,6 +89,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
       .where('form_submissions.tenant_id', '=', tenantId)
       .where('form_submissions.form_id', '=', formId)
       .orderBy('form_submissions.created_at', 'desc')
+      .orderBy('form_submissions.id', 'desc')
       .limit(limit)
       .offset(offset)
       .execute();
@@ -158,6 +159,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
           qb,
         ),
       )
+      .orderBy('web_forms.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

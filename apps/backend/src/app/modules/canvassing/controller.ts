@@ -63,6 +63,7 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app
 import { BaseController } from '../../lib/base.controller';
 import { volunteerMayRoam } from '../../lib/canvass-roam-policy';
 import { chunk } from '../../lib/chunk';
+import { escapeCsvCell } from '../../lib/csv';
 import { notifyVolunteerOfLink, type VolunteerLinkSendResult } from '../../lib/mail/volunteer-link-notify';
 import { publicMessageOf } from '../../lib/public-route-errors';
 import { publicOrgName } from '../../lib/public-tenant';
@@ -1251,28 +1252,26 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     input: FieldReportRangeType,
   ): Promise<{ filename: string; content: string }> {
     const report = await this.getFieldReport(auth, input);
-    const esc = (v: string | number): string => {
-      const s = String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
     const lines: string[] = [];
     lines.push('Section,Key,Doors,Conversations,Support IDs');
-    lines.push(['Totals', 'all', report.doors, report.conversations, report.supportIds].map(esc).join(','));
+    lines.push(['Totals', 'all', report.doors, report.conversations, report.supportIds].map(escapeCsvCell).join(','));
     for (const t of report.byTeam) {
-      lines.push(['By team', t.team_name, t.doors, t.conversations, t.supportIds].map(esc).join(','));
+      lines.push(['By team', t.team_name, t.doors, t.conversations, t.supportIds].map(escapeCsvCell).join(','));
     }
     // Only worth a section when more than one kind of outing happened — a single-mode
     // export would just repeat the Totals row under another name.
     if (report.byMode.length > 1) {
       for (const m of report.byMode) {
-        lines.push(['By mode', TURF_MODE_LABELS[m.mode], m.doors, m.conversations, m.supporter].map(esc).join(','));
+        lines.push(
+          ['By mode', TURF_MODE_LABELS[m.mode], m.doors, m.conversations, m.supporter].map(escapeCsvCell).join(','),
+        );
         if (m.mode === 'gotv') {
-          lines.push(['By mode', 'GOTV — already voted', m.already_voted, '', ''].map(esc).join(','));
+          lines.push(['By mode', 'GOTV — already voted', m.already_voted, '', ''].map(escapeCsvCell).join(','));
         }
       }
     }
     for (const d of report.perDay) {
-      lines.push(['By day', d.day, d.conversations + d.no_answer, d.conversations, ''].map(esc).join(','));
+      lines.push(['By day', d.day, d.conversations + d.no_answer, d.conversations, ''].map(escapeCsvCell).join(','));
     }
     return { filename: `canvass-field-report-${input.range}.csv`, content: lines.join('\n') };
   }

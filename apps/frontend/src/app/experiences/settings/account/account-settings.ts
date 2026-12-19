@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -26,6 +26,8 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected readonly actionPending = signal(false);
+  /** The server lets only the owner pause or delete the workspace. Undoing either is open to admins. */
+  protected readonly isOwner = computed(() => this.auth.getUserSignal()()?.role === 'owner');
   protected readonly status = signal<TenantAccountStatus | null>(null);
 
   ngOnInit(): void {

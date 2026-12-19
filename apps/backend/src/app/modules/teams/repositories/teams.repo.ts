@@ -126,6 +126,7 @@ export class TeamsRepo extends BaseRepository<'teams'> {
           }
         }, builder),
       )
+      .orderBy('teams.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

@@ -105,6 +105,20 @@ describe('TeamFormComponent', () => {
     expect(component['selectedVolunteerIds']()).toEqual(['1']);
   });
 
+  it('says that saving keeps the lists of other campaigns', async () => {
+    mockTeamsSvc.getById.mockResolvedValue({ id: 'team-123', name: 'North', other_campaign_list_count: 1 });
+
+    await createComponent();
+    fixture.componentRef.setInput('id', 'team-123');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain(
+      'This team also has 1 list from another campaign. Saving keeps it on the team.',
+    );
+  });
+
   it('should reflect a freshly picked volunteer in the selection immediately', async () => {
     const mockTeam = {
       id: 'team-123',

@@ -133,6 +133,8 @@ export class TeamFormComponent implements OnInit {
   // ignored volunteers you had just ticked.
   protected readonly selectedVolunteerIds = computed(() => this.payload().volunteer_ids ?? []);
   protected readonly selectedListIds = computed(() => this.payload().list_ids ?? []);
+  /** Linked lists of campaigns this person may not open. They are not in the picker, and saving keeps them. */
+  protected readonly otherCampaignListCount = computed(() => this.detail()?.other_campaign_list_count ?? 0);
 
   protected readonly volunteerOptions = computed<PcPickerOption[]>(() => {
     const captainId = this.payload().team_captain_id;

@@ -10,6 +10,8 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { RECEIPT_KIND_LABELS, type ReceiptKind } from '@common';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
+import { DonationsChangedService } from '../../../services/api/donations-changed.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { DonationReceiptsService } from '../../../services/api/donation-receipts-service';
 import { downloadWithAuthHeader } from '../../../services/api/http-download';
@@ -47,6 +49,7 @@ export class DonationReceiptsPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly tokenSvc = inject(TokenService);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly donationsChanged = inject(DonationsChangedService);
 
   protected readonly donationTabs = DONATION_TABS;
   protected readonly _loading = createLoadingGate();
@@ -62,6 +65,31 @@ export class DonationReceiptsPageComponent implements OnInit {
   protected readonly showAcknowledgements = signal(false);
   protected readonly running = signal(false);
   protected readonly retrying = signal(false);
+
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'receipts',
+    changed: () => this.donationsChanged.version(),
+    fetch: () =>
+      Promise.all([
+        this.receiptsSvc.listReceipts({
+          limit: RECEIPT_ROW_CAP,
+          needsAttention: this.needsAttentionOnly() || undefined,
+          kinds: this.showAcknowledgements()
+            ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
+            : ['per_gift', 'cumulative', 'statement'],
+        }),
+        this.receiptsSvc.listStatementRuns(),
+        this.receiptsSvc.getSettingsStatus(),
+      ]),
+    apply: ([receipts, runs, status]) => {
+      this.receipts.set(receipts);
+      this.runs.set(runs);
+      this.settingsStatus.set(status);
+    },
+    onError: (err) =>
+      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to load receipts'),
+  });
 
   protected readonly isAdmin = computed(() => {
     const role = this.auth.getUser()?.role;
@@ -187,27 +215,7 @@ export class DonationReceiptsPageComponent implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const [receipts, runs, status] = await Promise.all([
-        this.receiptsSvc.listReceipts({
-          limit: RECEIPT_ROW_CAP,
-          needsAttention: this.needsAttentionOnly() || undefined,
-          kinds: this.showAcknowledgements()
-            ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
-            : ['per_gift', 'cumulative', 'statement'],
-        }),
-        this.receiptsSvc.listStatementRuns(),
-        this.receiptsSvc.getSettingsStatus(),
-      ]);
-      this.receipts.set(receipts);
-      this.runs.set(runs);
-      this.settingsStatus.set(status);
-    } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to load receipts');
-    } finally {
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 }

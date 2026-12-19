@@ -127,7 +127,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
     if (type) {
       query = query.where('type', '=', type);
     }
-    return query.execute();
+    return this.withStableOrder(query, input.options).execute();
   }
 
   public override async deleteMany(input: { tenant_id: TypeTenantId<'tags'>; ids: TypeId<'tags'>[] }) {
@@ -196,8 +196,6 @@ export class TagsRepo extends BaseRepository<'tags'> {
     // Shared filter/search logic for both queries
     const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
-        .leftJoin('map_peoples_tags', 'map_peoples_tags.tag_id', 'tags.id')
-        .leftJoin('map_households_tags', 'map_households_tags.tag_id', 'tags.id')
         .where('tags.tenant_id', '=', tenantId)
         .$if(!!type, (qb) => qb.where('tags.type', '=', type ?? 'tag'))
         .$if(!!searchStr, (qb) => {
@@ -225,30 +223,42 @@ export class TagsRepo extends BaseRepository<'tags'> {
 
     // Count query (with filters/search)
     const countResult = await applyFilters(this.getSelect(trx))
-      .select(({ fn }) => [fn.count(sql`DISTINCT tags.id`).as('total')])
+      .select(({ fn }) => [fn.countAll().as('total')])
       .execute();
 
     const count = Number(countResult[0]?.['total'] || 0);
 
-    // Data query (with filters/search, sorting, pagination)
+    // Data query (with filters/search, sorting, pagination). Each use count is its own correlated
+    // subquery: joining both mapping tables pairs every tagged person with every tagged household,
+    // and both counts then come out as the product of the two.
     const rows = await applyFilters(this.getSelect(trx))
-      .select(({ fn }) => [
+      .select((eb) => [
         'tags.id',
         'tags.name',
         'tags.description',
         'tags.color',
         'tags.deletable',
         'tags.type',
-        fn.count('map_peoples_tags.person_id').as('use_count_people'),
-        fn.count('map_households_tags.household_id').as('use_count_households'),
+        eb
+          .selectFrom('map_peoples_tags')
+          .select((e) => e.fn.countAll().as('cnt'))
+          .whereRef('map_peoples_tags.tag_id', '=', 'tags.id')
+          .where('map_peoples_tags.tenant_id', '=', tenantId)
+          .as('use_count_people'),
+        eb
+          .selectFrom('map_households_tags')
+          .select((e) => e.fn.countAll().as('cnt'))
+          .whereRef('map_households_tags.tag_id', '=', 'tags.id')
+          .where('map_households_tags.tenant_id', '=', tenantId)
+          .as('use_count_households'),
       ])
-      .groupBy(['tags.id', 'tags.name', 'tags.description', 'tags.color', 'tags.deletable', 'tags.type'])
       .$if(!!options.sortModel?.length, (qb) =>
         (options.sortModel ?? []).reduce(
           (acc, sort) => acc.orderBy(sort.colId as ReferenceExpression<any, any>, sort.sort),
           qb,
         ),
       )
+      .orderBy('tags.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

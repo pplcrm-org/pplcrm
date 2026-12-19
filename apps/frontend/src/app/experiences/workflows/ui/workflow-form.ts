@@ -119,7 +119,6 @@ interface EnrollmentRow {
   ],
   templateUrl: './workflow-form.html',
   providers: [
-    WorkflowsService,
     ShiftsService,
     TagsService,
     FormsService,

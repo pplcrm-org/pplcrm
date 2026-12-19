@@ -1,4 +1,5 @@
 import { Injectable, inject, Injector } from '@angular/core';
+import { CachedPageShownService } from './cached-page-shown.service';
 import {
   ActivatedRouteSnapshot,
   destroyDetachedRouteHandle,
@@ -15,6 +16,7 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
   private readonly maxCacheSize = 5;
 
   private injector = inject(Injector);
+  private readonly shown = inject(CachedPageShownService);
   private _router: Router | null = null;
   private isSubscribedToRouterEvents = false;
 
@@ -86,7 +88,7 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
     if (!handle) {
       // store(route, null) is the router saying the handle was just re-attached
       // and is live in an outlet again — forget it WITHOUT destroying it.
-      this.handlers.delete(key);
+      if (this.handlers.delete(key)) this.shown.notify();
       return;
     }
 

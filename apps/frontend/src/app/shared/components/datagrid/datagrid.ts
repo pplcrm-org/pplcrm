@@ -63,7 +63,7 @@ import { PinningController } from './controllers/pinning.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
 import type { GridRow, HeaderRef } from './types';
-import { DataGridActionsService } from './services/actions.service';
+import { DataGridActionsService, type GridExportTable } from './services/actions.service';
 import { DataGridColumnsService } from './services/columns.service';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
@@ -1680,7 +1680,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       config: this.config,
       displayedCount: this.displayedCount(),
       totalCount: this.totalCountAll(),
-      getRowsForExport: () => this.rows().map((r) => ({ ...r })),
+      getTableForExport: () => this.visibleTableForExport(),
       queueFullExport: () => this.queueFullExport(),
       logInstantExport: (rowCount) => this.logInstantExport(rowCount),
     });
@@ -2937,6 +2937,19 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return this.colDefsWithEdit
       .map((col) => (typeof col.field === 'string' ? col.field : null))
       .filter((field): field is string => !!field && visibility[field] !== false);
+  }
+
+  /** The rows on screen and the columns that are not hidden. Reads through valueGetter, because a
+   * column such as a person's Name is computed and is not a property of the row. */
+  private visibleTableForExport(): GridExportTable {
+    const columns = this.visibleColumnFields();
+    const rows = this.rows().map((row) =>
+      columns.map((field) => {
+        const col = this.getColDefById(field);
+        return col ? this.getCellValue(row, col) : row[field];
+      }),
+    );
+    return { columns, rows };
   }
 
   // Persistence handled by GridStoreService

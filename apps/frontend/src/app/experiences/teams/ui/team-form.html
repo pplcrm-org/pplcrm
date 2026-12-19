@@ -110,6 +110,12 @@
       >
         <a pc-picker-empty-action class="btn btn-outline btn-primary btn-xs" [routerLink]="['/lists']"> Go to lists </a>
       </pc-entity-picker>
+      @if (otherCampaignListCount(); as count) {
+      <p class="mt-3 text-sm text-base-content/60">
+        This team also has {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}.
+        Saving keeps {{ count === 1 ? 'it' : 'them' }} on the team.
+      </p>
+      }
     </pc-card>
 
     <!-- Team Tasks Section -->

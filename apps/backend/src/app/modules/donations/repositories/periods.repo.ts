@@ -8,11 +8,14 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
     super('donation_periods');
   }
 
+  /** The periods the caller may see: all of them, or only their own campaign's (Campaigns §15). */
   public async getAllForTenant(tenantId: string): Promise<Selectable<Models['donation_periods']>[]> {
+    const campaignId = this.campaignPin();
     return this.db
       .selectFrom('donation_periods')
       .selectAll()
       .where('tenant_id', '=', tenantId)
+      .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
       .orderBy('start_date', 'desc')
       .execute();
   }

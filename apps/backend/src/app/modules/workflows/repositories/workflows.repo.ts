@@ -85,6 +85,7 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
           qb,
         ),
       )
+      .orderBy('workflows.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

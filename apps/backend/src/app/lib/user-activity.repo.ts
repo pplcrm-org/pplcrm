@@ -111,7 +111,8 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
       .where('user_activity.tenant_id', '=', tenant_id)
       .where('user_activity.entity', 'in', entities)
       .where('user_activity.entity_id', '=', entity_id)
-      .orderBy('user_activity.created_at', 'desc');
+      .orderBy('user_activity.created_at', 'desc')
+      .orderBy('user_activity.id', 'desc');
 
     const countQuery = this.db
       .selectFrom('user_activity')
@@ -172,7 +173,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
       );
     }
 
-    query = query.orderBy('user_activity.created_at', 'desc');
+    query = query.orderBy('user_activity.created_at', 'desc').orderBy('user_activity.id', 'desc');
     // Always paged, for the same reason as getForEntity above.
     const page = resolvePageWindow(options, ACTIVITY_PAGE_SIZE);
     query = query.offset(page.offset).limit(page.limit);

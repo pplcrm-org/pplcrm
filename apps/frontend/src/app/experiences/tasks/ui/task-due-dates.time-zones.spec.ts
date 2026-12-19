@@ -1,5 +1,5 @@
 import type { ComponentFixture } from '@angular/core/testing';
-import type { Type } from '@angular/core';
+import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +46,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
       add: vi.fn().mockResolvedValue({ id: 'new' }),
       update: vi.fn().mockResolvedValue({}),
       triggerRefresh: vi.fn(),
+      refreshCount: signal(0),
       api: {
         tasks: {
           getComments: { query: vi.fn().mockResolvedValue([]) },

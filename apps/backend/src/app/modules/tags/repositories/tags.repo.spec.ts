@@ -105,6 +105,66 @@ describe('TagsRepo Integration', () => {
     await cleanTenant(db, tenantId);
   });
 
+  // DATA-3: both counts used to be people x households.
+  it('counts people and households separately, whatever else uses the tag', async () => {
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    const addTag = async (name: string): Promise<string> =>
+      String((await repo.add({ row: { ...audit, name, deletable: true } })).id);
+    const both = await addTag('both');
+    const peopleOnly = await addTag('people only');
+    const unused = await addTag('unused');
+
+    const people: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const person = await db
+        .insertInto('persons')
+        .values({ ...audit, household_id: householdId, campaign_id: campaignId, first_name: `P${i}` })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      people.push(String(person.id));
+    }
+    const second = await db.insertInto('households').values(audit).returning('id').executeTakeFirstOrThrow();
+    for (const person_id of people) {
+      for (const tag_id of [both, peopleOnly]) {
+        await db
+          .insertInto('map_peoples_tags')
+          .values({ ...audit, person_id, tag_id })
+          .execute();
+      }
+    }
+    for (const household_id of [householdId, String(second.id)]) {
+      await db
+        .insertInto('map_households_tags')
+        .values({ ...audit, household_id, tag_id: both })
+        .execute();
+    }
+    // Imports also point at tags.
+    for (let i = 0; i < 2; i++) {
+      await db
+        .insertInto('data_imports')
+        .values({ ...audit, tag_id: both, file_name: `i${i}.csv`, source: 'persons' })
+        .execute();
+    }
+
+    const counts = (rows: Record<string, unknown>[]) =>
+      rows.map((r) => [String(r['id']), Number(r['use_count_people']), Number(r['use_count_households'])]);
+    const all = await repo.getAllWithCounts({ tenant_id: tenantId });
+    expect(all.count).toBe(3);
+    expect(counts(all.rows)).toEqual([
+      [both, 3, 2],
+      [peopleOnly, 3, 0],
+      [unused, 0, 0],
+    ]);
+    const sorted = await repo.getAllWithCounts({
+      tenant_id: tenantId,
+      options: { sortModel: [{ colId: 'use_count_people', sort: 'asc' }] },
+    });
+    // Equal counts fall back to the id.
+    expect(counts(sorted.rows).map(([id]) => id)).toEqual([unused, both, peopleOnly]);
+
+    await db.deleteFrom('data_imports').where('tenant_id', '=', tenantId).execute();
+  });
+
   it('should delete tags and their mapping associations', async () => {
     const tag = await repo.add({
       row: {

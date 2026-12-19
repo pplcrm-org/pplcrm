@@ -49,6 +49,8 @@
           [class.animate-saved-flash]="isFlashed(t.id)"
           cdkDrag
           [cdkDragData]="t"
+          (cdkDragStarted)="onDragStarted()"
+          (cdkDragEnded)="onDragEnded()"
           (click)="openTask(t)"
         >
           <div class="pc-drop-slot" *cdkDragPlaceholder></div>

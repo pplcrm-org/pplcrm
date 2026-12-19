@@ -23,6 +23,7 @@ export class NotificationsRepo extends BaseRepository<'notifications'> {
       .where('tenant_id', '=', tenant_id)
       .where('user_id', '=', user_id)
       .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .limit(limit);
 
     if (offset > 0) {

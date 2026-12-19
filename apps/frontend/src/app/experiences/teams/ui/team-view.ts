@@ -67,9 +67,15 @@ export class TeamViewComponent {
   // Active tab state
   protected activeTab = signal<string>('volunteers');
 
+  /** Linked lists of campaigns this person may not open. The server counts them without naming them. */
+  protected readonly otherCampaignListCount = computed<number>(() => this.team()?.other_campaign_list_count ?? 0);
+  protected readonly listCount = computed<number>(
+    () => (this.team()?.lists?.length ?? 0) + this.otherCampaignListCount(),
+  );
+
   protected readonly teamTabs = computed<PcTabOption[]>(() => [
     { id: 'volunteers', label: 'Volunteers', badge: this.volunteers().length },
-    { id: 'lists', label: 'Target lists', badge: this.team()?.lists?.length || 0 },
+    { id: 'lists', label: 'Target lists', badge: this.listCount() },
     { id: 'tasks', label: 'Team tasks', badge: this.teamTasks().length },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },

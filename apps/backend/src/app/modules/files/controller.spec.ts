@@ -347,10 +347,16 @@ describe('FilesController', () => {
       auth,
     );
 
+    await db
+      .insertInto('files')
+      .values({ tenant_id: tenantId, filename: 'no-size.txt', storage_key: `uploads/${tenantId}/no-size.txt` })
+      .execute();
+
     const summary = await controller.getUsageSummary(auth);
     expect(summary.usedBytes).toBe(5010);
     expect(summary.quotaBytes).toBeGreaterThan(0);
-    expect(summary.largestFiles[0]?.filename).toBe('gala-photos.zip');
+    // A file with no recorded size comes last, not first.
+    expect(summary.largestFiles.map((f) => f.filename)).toEqual(['gala-photos.zip', 'small.txt', 'no-size.txt']);
     expect(summary.largestFiles[0]?.attachedToLabel).toBe('"Spring gala follow-up" newsletter');
 
     await db.deleteFrom('newsletters').where('id', '=', newsletter.id).execute();

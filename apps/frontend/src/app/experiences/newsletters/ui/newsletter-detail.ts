@@ -19,6 +19,7 @@ import { peopleLeftToMail, remainingAudienceSentence, resumeSendingDialog } from
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { downloadCsv } from '../../../shared/csv-download';
 
 const STATUS_TONE: Record<string, PcStatusType> = {
   archived: 'ghost',
@@ -632,7 +633,7 @@ export class NewsletterDetailComponent {
         lines.push([link.url, String(link.clicks), link.people != null ? String(link.people) : '']);
       }
     }
-    this.downloadCsv(this.csvFileName('report'), lines);
+    downloadCsv(this.csvFileName('report'), lines);
   }
 
   protected exportBouncesCsv(): void {
@@ -648,7 +649,7 @@ export class NewsletterDetailComponent {
         bounce.person?.name ?? '',
       ]);
     }
-    this.downloadCsv(this.csvFileName('bounces'), lines);
+    downloadCsv(this.csvFileName('bounces'), lines);
   }
 
   protected async onAttachmentSelected(event: Event): Promise<void> {
@@ -749,18 +750,6 @@ export class NewsletterDetailComponent {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
     return `${name || 'newsletter'}-${kind}.csv`;
-  }
-
-  private downloadCsv(filename: string, rows: string[][]): void {
-    const escapeCell = (cell: string) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
-    const csv = rows.map((row) => row.map(escapeCell).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
   }
 
   private async load(id: string): Promise<void> {

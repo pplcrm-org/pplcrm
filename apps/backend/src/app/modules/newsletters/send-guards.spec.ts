@@ -241,6 +241,7 @@ describe('needsPhoneVerification', () => {
  */
 function makeTripwireDb(opts: { sent: number; hardBounces: number; spamReports: number }) {
   const updates: { table: string; values: Record<string, unknown> }[] = [];
+  const deletedFrom: string[] = [];
   const selectBuilder = (table: string): Record<string, unknown> => {
     const b: Record<string, unknown> = {};
     b['select'] = vi.fn(() => b);
@@ -253,7 +254,16 @@ function makeTripwireDb(opts: { sent: number; hardBounces: number; spamReports: 
     return b;
   };
   const db = {
+    // suspendTenant then writes through this object instead of opening a transaction of its own.
+    isTransaction: true,
     selectFrom: vi.fn(selectBuilder),
+    deleteFrom: vi.fn((table: string) => {
+      deletedFrom.push(table);
+      const d: Record<string, unknown> = {};
+      d['where'] = vi.fn(() => d);
+      d['execute'] = vi.fn(async () => []);
+      return d;
+    }),
     updateTable: vi.fn((table: string) => {
       const u: Record<string, unknown> = {};
       u['set'] = vi.fn((values: Record<string, unknown>): Record<string, unknown> => {
@@ -265,7 +275,7 @@ function makeTripwireDb(opts: { sent: number; hardBounces: number; spamReports: 
       return u;
     }),
   };
-  return { db, updates };
+  return { db, updates, deletedFrom };
 }
 
 describe('applyAutomationTripwires', () => {
@@ -279,12 +289,13 @@ describe('applyAutomationTripwires', () => {
   });
 
   it('suspends the tenant when the automation spam-complaint rate exceeds 1%', async () => {
-    const { db, updates } = makeTripwireDb({ sent: 100, hardBounces: 0, spamReports: 2 });
+    const { db, updates, deletedFrom } = makeTripwireDb({ sent: 100, hardBounces: 0, spamReports: 2 });
     await applyAutomationTripwires(db as any, '1');
     // suspendTenant sets suspended_at, then also pauses sending.
     expect(updates.map((u) => u.table)).toEqual(['tenants', 'tenants']);
     expect(updates[0].values['suspended_at']).toBeInstanceOf(Date);
     expect(updates[1].values['sending_paused_reason']).toBe('automation_spam_complaint_rate');
+    expect(deletedFrom).toEqual(['sessions']);
   });
 
   it('does nothing below the minimum sample, however bad the rates', async () => {

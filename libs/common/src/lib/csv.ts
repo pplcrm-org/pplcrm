@@ -1,0 +1,29 @@
+/**
+ * Escape a single value for one CSV cell.
+ *
+ * 1. Quoting: a value that contains a comma, quote or line break is wrapped in double quotes, with
+ *    embedded quotes doubled (RFC 4180).
+ * 2. Formula guard: a *string* that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
+ *    leading apostrophe, so a spreadsheet shows it as text instead of running it as a formula. Names
+ *    and notes can come from public forms, so this applies to every text cell. It therefore also
+ *    applies to text such as "+1 416 555 0100" and "-5".
+ *
+ * Numbers, booleans, bigints and dates are written as they are, so the number -5 stays -5.
+ *
+ * Files built in the browser and files built on the server both use this function.
+ */
+export function escapeCsvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+
+  const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const guarded = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+
+  return /[",\n\r]/.test(guarded) ? '"' + guarded.replace(/"/g, '""') + '"' : guarded;
+}
+
+/** Build CSV text from rows of cells. Include the header as the first row. */
+export function csvFromCells(rows: ReadonlyArray<readonly unknown[]>): string {
+  return rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
+}

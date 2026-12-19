@@ -132,7 +132,7 @@ export class DashboardController {
         AND e.detached_at IS NULL
         AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
         AND e.created_at <= ${cutoff}
-      ORDER BY e.created_at ASC
+      ORDER BY e.created_at ASC, e.id ASC
       LIMIT ${BREACH_CANDIDATE_CAP}
     `.execute(this.db);
     return res.rows;
@@ -194,6 +194,8 @@ export class DashboardController {
       .where('status', 'in', [...TASK_OPEN_STATUSES])
       .where('created_at', '<=', cutoff)
       .orderBy('created_at', 'asc')
+      // The result is cut into pages afterwards, so equal times need a fixed order too.
+      .orderBy('id', 'asc')
       .limit(BREACH_CANDIDATE_CAP)
       .execute();
 

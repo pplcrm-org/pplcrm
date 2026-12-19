@@ -676,7 +676,9 @@ export class HouseholdRepo extends BaseRepository<'households'> {
           return acc.orderBy(col as ReferenceExpression<Models, 'households'>, sort.sort);
         }, qb),
       )
-      .$if(isFullScan, (qb) => qb.orderBy('households.id'))
+      // Last sort column on every path: the full scan's cursor needs it, and an ordinary page boundary
+      // among rows with equal sort values would otherwise repeat or skip one.
+      .orderBy('households.id')
       .$if(scanCursorId !== '', (qb) => qb.where('households.id', '>', scanCursorId))
       // Always bounded. This row carries two correlated subqueries and a jsonb_agg of members,
       // so an unpaged request (the old behaviour when startRow/endRow were absent) built that

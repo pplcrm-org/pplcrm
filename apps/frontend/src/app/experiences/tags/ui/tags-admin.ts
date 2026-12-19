@@ -9,6 +9,7 @@ import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { AddTagDialog } from './add-tag';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
 import { TagsIssuesNav } from './tags-issues-nav';
@@ -40,6 +41,16 @@ export class TagsAdmin implements OnInit {
 
   protected readonly rows = signal<TagAdminRow[]>([]);
   protected readonly showUnusedOnly = signal(false);
+
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'tags',
+    changed: () => this.tagsSvc.refreshCount(),
+    fetch: () => this.tagsSvc.getAdminList('tag'),
+    apply: (rows) => this.rows.set(rows),
+    onError: (err) =>
+      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load tags."),
+  });
 
   protected readonly unusedRows = computed(() => this.rows().filter((r) => this.isUnused(r)));
 
@@ -101,21 +112,36 @@ export class TagsAdmin implements OnInit {
 
   protected async rename(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const updated = await this.actions.rename(row, 'tag');
-    if (updated) this.rows.update((rows) => rows.map((r) => (r.id === row.id ? { ...r, name: updated.name } : r)));
+    const release = this.loader.hold();
+    try {
+      const updated = await this.actions.rename(row, 'tag');
+      if (updated) this.rows.update((rows) => rows.map((r) => (r.id === row.id ? { ...r, name: updated.name } : r)));
+    } finally {
+      release();
+    }
   }
 
   protected async merge(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const others = this.rows().filter((r) => r.id !== row.id);
-    const target = await this.actions.merge(row, others, 'tag');
-    if (target) await this.load();
+    const release = this.loader.hold();
+    try {
+      const others = this.rows().filter((r) => r.id !== row.id);
+      const target = await this.actions.merge(row, others, 'tag');
+      if (target) await this.load();
+    } finally {
+      release();
+    }
   }
 
   protected async delete(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const deleted = await this.actions.delete(row, 'tag');
-    if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
+    const release = this.loader.hold();
+    try {
+      const deleted = await this.actions.delete(row, 'tag');
+      if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
+    } finally {
+      release();
+    }
   }
 
   /** DaisyUI's CSS-only dropdown opens/closes on focus — blur the trigger so it closes before
@@ -126,14 +152,7 @@ export class TagsAdmin implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      this.rows.set(await this.tagsSvc.getAdminList('tag'));
-    } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load tags.");
-    } finally {
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 }

@@ -1234,6 +1234,10 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
         throw new UnauthorizedError();
       }
 
+      // suspendTenant deletes the sessions, but a renewal that read its session row just before
+      // that would otherwise write a new one just after.
+      await assertTenantApprovedForSignIn(String(session.tenant_id));
+
       // Rotate: mint a new session/refresh pair (preserving the original absolute expiry). The old
       // session is marked rotated rather than deleted: the auth gates stop accepting it
       // immediately, but its refresh token remains replayable within ROTATION_REUSE_GRACE_MS (see
@@ -1643,23 +1647,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       });
     }
 
-    if (user.tenant_id) {
-      const tenant = await this.getRepo()
-        .db.selectFrom('tenants')
-        .select(['suspended_at', 'paused_at'])
-        .where('id', '=', user.tenant_id)
-        .executeTakeFirst();
-
-      if (tenant?.suspended_at) {
-        throw new ForbiddenError(
-          'This account has been suspended. Please contact support if you believe this is an error.',
-        );
-      }
-      // Paused accounts (user-initiated) allow login so the owner can reactivate from settings
-    }
-
-    // Closed beta: last check before a session exists, so an unapproved workspace never holds
-    // a token. Runs after the credential checks so it cannot be used to probe which
+    // Suspension and closed beta: last check before a session exists, so a refused workspace never
+    // holds a token. Runs after the credential checks so it cannot be used to probe which
     // organizations have signed up.
     await assertTenantApprovedForSignIn(user.tenant_id ? String(user.tenant_id) : null);
 
@@ -2374,23 +2363,8 @@ ${waitlistNote}
       });
     }
 
-    if (user.tenant_id) {
-      const tenant = await this.getRepo()
-        .db.selectFrom('tenants')
-        .select(['suspended_at', 'paused_at'])
-        .where('id', '=', user.tenant_id)
-        .executeTakeFirst();
-
-      if (tenant?.suspended_at) {
-        throw new ForbiddenError(
-          'This account has been suspended. Please contact support if you believe this is an error.',
-        );
-      }
-      // Paused accounts (user-initiated) allow login so the owner can reactivate from settings
-    }
-
-    // Same beta gate as signIn — 2FA is the second half of a sign-in, and this is where that
-    // path actually mints the session.
+    // Same suspension and beta gate as signIn — 2FA is the second half of a sign-in, and this is
+    // where that path actually mints the session.
     await assertTenantApprovedForSignIn(user.tenant_id ? String(user.tenant_id) : null);
 
     return this.createTokens({

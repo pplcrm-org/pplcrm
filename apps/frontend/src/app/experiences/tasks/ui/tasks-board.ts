@@ -12,7 +12,9 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
+import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthService } from '../../../auth/auth-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
 import { type DueDateValue, dueDateKey } from '../services/task-due-date';
@@ -70,6 +72,63 @@ export class TasksBoard implements OnInit {
     unassigned: number;
   } | null>(null);
 
+  private readonly loader = createCachedPageLoader({
+    gate: createLoadingGate(),
+    noun: 'tasks',
+    changed: () => this.svc.refreshCount(),
+    fetch: () =>
+      Promise.all([
+        this.svc.getAll({
+          limit: 1000,
+          columns: [
+            'id',
+            'name',
+            'status',
+            'priority',
+            'assigned_to',
+            'due_at',
+            'created_at',
+            'details',
+            'team_name',
+            'position',
+          ],
+          // Deterministic board order: manual drag order first, oldest-first tiebreak.
+          sortModel: [
+            { colId: 'position', sort: 'asc' },
+            { colId: 'created_at', sort: 'asc' },
+          ],
+        }),
+        this.userService.getUsers(),
+        this.svc.getSummaryCounts(),
+      ]),
+    apply: ([res, users, counts]) => {
+      this.usersById.set(new Map(users.map((u) => [String(u.id), `${u.first_name} ${u.last_name || ''}`.trim()])));
+      this.counts.set(counts);
+
+      const rows = (res.rows || []) as unknown as Record<string, unknown>[];
+      const items: BoardTask[] = rows.map((r) => this.toBoardTask(r)).filter((t): t is BoardTask => t !== null);
+      this.tasks.set(items);
+      this.serverTotal.set(Number(res.count ?? rows.length));
+      this.loaded.set(true);
+    },
+    onError: (err) => {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load the task board. Please try again.'));
+      this.loaded.set(true);
+    },
+  });
+
+  /** Set while a card is being dragged. A refresh then would move cards under the pointer. */
+  private releaseDrag: (() => void) | null = null;
+
+  protected onDragStarted(): void {
+    this.releaseDrag ??= this.loader.hold();
+  }
+
+  protected onDragEnded(): void {
+    this.releaseDrag?.();
+    this.releaseDrag = null;
+  }
+
   protected readonly grouped = computed(() => {
     const map = new Map<TaskBoardStatus, BoardTask[]>(this.columns.map((c) => [c, []]));
     for (const t of this.tasks()) {
@@ -107,47 +166,7 @@ export class TasksBoard implements OnInit {
 
   public ngOnInit(): void {
     void this.settingsSvc.loadOptional();
-    void this.loadOnInit();
-  }
-
-  private async loadOnInit(): Promise<void> {
-    try {
-      const [res, users, counts] = await Promise.all([
-        this.svc.getAll({
-          limit: 1000,
-          columns: [
-            'id',
-            'name',
-            'status',
-            'priority',
-            'assigned_to',
-            'due_at',
-            'created_at',
-            'details',
-            'team_name',
-            'position',
-          ],
-          // Deterministic board order: manual drag order first, oldest-first tiebreak.
-          sortModel: [
-            { colId: 'position', sort: 'asc' },
-            { colId: 'created_at', sort: 'asc' },
-          ],
-        }),
-        this.userService.getUsers(),
-        this.svc.getSummaryCounts(),
-      ]);
-      this.usersById.set(new Map(users.map((u) => [String(u.id), `${u.first_name} ${u.last_name || ''}`.trim()])));
-      this.counts.set(counts);
-
-      const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      const items: BoardTask[] = rows.map((r) => this.toBoardTask(r)).filter((t): t is BoardTask => t !== null);
-      this.tasks.set(items);
-      this.serverTotal.set(Number(res.count ?? rows.length));
-    } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load the task board. Please try again.'));
-    } finally {
-      this.loaded.set(true);
-    }
+    void this.loader.load();
   }
 
   private toBoardTask(r: Record<string, unknown>): BoardTask | null {
@@ -245,6 +264,7 @@ export class TasksBoard implements OnInit {
 
   private async setStatus(task: BoardTask, next: TaskBoardStatus): Promise<void> {
     const prevStatus = task.status;
+    const release = this.loader.hold();
     this.tasks.update((list) => list.map((t) => (t.id === task.id ? { ...t, status: next } : t)));
     try {
       await this.svc.update(task.id, { status: next } as UpdateTaskType);
@@ -253,6 +273,8 @@ export class TasksBoard implements OnInit {
     } catch (err) {
       this.tasks.update((list) => list.map((t) => (t.id === task.id ? { ...t, status: prevStatus } : t)));
       this.alerts.showError(getUserErrorMessage(err, 'Could not move the task. Please try again.'));
+    } finally {
+      release();
     }
   }
 
@@ -286,6 +308,7 @@ export class TasksBoard implements OnInit {
       if (sourceIds.length > 0) columnsPayload.push({ status: sourceCol, ids: sourceIds });
     }
 
+    const release = this.loader.hold();
     this.applyReorder(columnsPayload);
 
     try {
@@ -295,6 +318,8 @@ export class TasksBoard implements OnInit {
     } catch (err) {
       this.tasks.set(snapshot);
       this.alerts.showError(getUserErrorMessage(err, 'Could not move the task. Please try again.'));
+    } finally {
+      release();
     }
   }
 
@@ -316,6 +341,7 @@ export class TasksBoard implements OnInit {
   protected async takeTask(task: BoardTask): Promise<void> {
     const me = this.auth.getUser();
     if (!me?.id) return;
+    const release = this.loader.hold();
     try {
       await this.svc.update(task.id, { assigned_to: me.id } as UpdateTaskType);
       this.svc.triggerRefresh();
@@ -324,6 +350,8 @@ export class TasksBoard implements OnInit {
       this.alerts.showSuccess(`You're now assigned to "${task.name}"`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not take the task. Please try again.'));
+    } finally {
+      release();
     }
   }
 

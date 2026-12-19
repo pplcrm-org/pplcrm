@@ -112,7 +112,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Viewer**: read-only. Sees the data, changes nothing. Right for stakeholders and observers.',
           '**Editor**: the working role. Manages contacts, sends newsletters, runs the daily work.',
           '**Admin**: everything, plus the Admin area, which holds users, workspace configuration, and the workspace-wide activity log.',
-          '**Owner**: everything an admin can do, plus billing and workspace lifecycle. Every workspace keeps at least one owner, and only an owner can change another owner’s role.',
+          '**Owner**: everything an admin can do, plus pausing the workspace or scheduling its deletion. Every workspace keeps at least one owner, and only an owner can change another owner’s role.',
         ],
       },
       {
@@ -192,7 +192,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
-          '**Account** lets you pause your organization account or request deletion. Export the records you need first.',
+          '**Account** lets the workspace owner pause the workspace or schedule its deletion. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
@@ -388,7 +388,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'assignment', text: 'Who works in which campaign' },
       {
         kind: 'p',
-        text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Editors and viewers see and change only their own campaign’s turfs, deliveries, events, lists, forms and inbox. People and households are shared across campaigns. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
+        text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Editors and viewers see and change only their own campaign’s turfs, deliveries, events, lists, forms and inbox. Where a shared team or file, or one of their own lists, is linked to another campaign, they see that it is, without the name. People and households are shared across campaigns. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
       },
       { kind: 'h2', id: 'separate', text: 'What is separate per campaign' },
       {

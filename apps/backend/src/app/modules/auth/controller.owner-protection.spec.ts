@@ -1,12 +1,14 @@
 import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
-import { ForbiddenError } from '../../errors/app-errors';
+import { TENANT_PENDING_APPROVAL_REASON, type IAuthKeyPayload } from '../../../../../../libs/common/src';
+import { ForbiddenError, UnauthorizedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
+import { hashToken } from '../../lib/token-hash';
 import { storeChallenge } from '../../lib/webauthn-challenges';
+import { suspendTenant } from '../newsletters/send-guards';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
 
@@ -428,18 +430,89 @@ describe('suspended workspace on credential sign-in', () => {
       expect(await sessionCount(tenantId)).toBe(1);
     });
 
-    // KNOWN DEFECT AUTH-6 (REVIEW9.md / REVIEW10.md) - PasskeyController.verifyAuthentication checks
-    // the closed-beta approval but not tenants.suspended_at, so a workspace the send guard suspended
-    // can still mint a session with a passkey. Asserts the correct behaviour (refusal, no session
-    // row); expected to fail until fixed. When this starts failing because the code now passes,
-    // change it.fails to it.
-    // Observed as a normal `it`: "promise resolved ... instead of rejecting" (a session was issued).
-    it.fails('refuses a suspended workspace and writes no session row', async () => {
+    // AUTH-6 (REVIEW9.md): this path used to check the closed-beta approval only.
+    it('refuses a suspended workspace and writes no session row', async () => {
       const { tenantId, credentialId } = await seedSignIn(true);
       await expect(
         passkeys.verifyAuthentication(assertion(credentialId), nonceFor(tenantId), '127.0.0.1', 'Vitest'),
       ).rejects.toThrow(ForbiddenError);
       expect(await sessionCount(tenantId)).toBe(0);
+    });
+  });
+
+  describe('suspendTenant', () => {
+    /** A signed-in workspace: one password session, whose refresh token is returned. */
+    async function signedIn(): Promise<{ tenantId: string; email: string; credentialId: string; refresh: string }> {
+      const seeded = await seedSignIn(false);
+      const tokens = await controller.signIn({ email: seeded.email, password: PASSWORD });
+      if (!('refresh_token' in tokens)) throw new Error('expected tokens');
+      return { ...seeded, refresh: tokens.refresh_token };
+    }
+    const row = (tenantId: string) =>
+      db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirstOrThrow();
+    const suspended = { status: 403, message: expect.stringContaining('has been suspended') };
+
+    it("ends the workspace's sessions and refuses renewal and all three kinds of sign-in", async () => {
+      const target = await signedIn();
+      const other = await signedIn();
+
+      await suspendTenant(db, target.tenantId, 'test');
+
+      expect((await row(target.tenantId)).suspended_at).not.toBeNull();
+      expect(await sessionCount(target.tenantId)).toBe(0);
+      await expect(controller.renewAuthToken(target.refresh)).rejects.toThrow(UnauthorizedError);
+
+      await expect(controller.signIn({ email: target.email, password: PASSWORD })).rejects.toMatchObject(suspended);
+      await db
+        .updateTable('authusers')
+        .set({ two_factor_code: hashToken('123456'), two_factor_expires_at: new Date(Date.now() + 60_000) })
+        .where('tenant_id', '=', target.tenantId)
+        .execute();
+      await expect(controller.verify2FA(target.email, '123456')).rejects.toMatchObject(suspended);
+      await expect(
+        passkeys.verifyAuthentication(assertion(target.credentialId), nonceFor(target.tenantId), '127.0.0.1', 'Vitest'),
+      ).rejects.toMatchObject(suspended);
+      expect(await sessionCount(target.tenantId)).toBe(0);
+
+      // Another workspace keeps its session, and can renew it.
+      expect(await sessionCount(other.tenantId)).toBe(1);
+      expect((await controller.renewAuthToken(other.refresh)).auth_token).toBeTypeOf('string');
+    });
+
+    it('ends the sessions of a workspace that was suspended before, and keeps its first suspension time', async () => {
+      const { tenantId, refresh } = await signedIn();
+      const before = new Date('2026-01-01T00:00:00Z');
+      await db.updateTable('tenants').set({ suspended_at: before }).where('id', '=', tenantId).execute();
+      // A session row that outlived the suspension is refused as suspended, not renewed.
+      await expect(controller.renewAuthToken(refresh)).rejects.toMatchObject(suspended);
+      expect(await sessionCount(tenantId)).toBe(1);
+
+      await suspendTenant(db, tenantId, 'test');
+      expect(await sessionCount(tenantId)).toBe(0);
+      expect((await row(tenantId)).suspended_at).toEqual(before);
+    });
+
+    it('is undone with the transaction it was called in', async () => {
+      const { tenantId } = await signedIn();
+      await expect(
+        BaseRepository.dbInstance.transaction().execute(async (trx) => {
+          await suspendTenant(trx, tenantId, 'test');
+          throw new Error('roll back');
+        }),
+      ).rejects.toThrow('roll back');
+      expect((await row(tenantId)).suspended_at).toBeNull();
+      expect(await sessionCount(tenantId)).toBe(1);
+    });
+
+    it('gives a suspended workspace and a waiting one their own message, suspension first', async () => {
+      const { tenantId, email } = await seedSignIn(false);
+      await db.updateTable('tenants').set({ approval_status: 'pending' }).where('id', '=', tenantId).execute();
+      await expect(controller.signIn({ email, password: PASSWORD })).rejects.toMatchObject({
+        status: 403,
+        data: { reason: TENANT_PENDING_APPROVAL_REASON },
+      });
+      await db.updateTable('tenants').set({ suspended_at: new Date() }).where('id', '=', tenantId).execute();
+      await expect(controller.signIn({ email, password: PASSWORD })).rejects.toMatchObject(suspended);
     });
   });
 

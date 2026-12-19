@@ -402,6 +402,7 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
 
     return query
       .orderBy('issued_at', 'desc')
+      .orderBy('id', 'desc')
       .limit(Math.min(filters.limit ?? 50, 200))
       .offset(filters.offset ?? 0)
       .execute();

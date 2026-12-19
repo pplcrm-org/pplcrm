@@ -1,5 +1,6 @@
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { pinnedCampaignId } from '../../../lib/tenant-context';
 import type { Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -51,6 +52,7 @@ export class FilesRepo extends BaseRepository<'files'> {
         'creator.first_name as creator_first_name',
         'creator.last_name as creator_last_name',
       ])
+      .orderBy('files.id', 'desc')
       .execute();
 
     const mappedRows = rows.map((row: any) => {
@@ -94,13 +96,25 @@ export class FilesRepo extends BaseRepository<'files'> {
   }
 
   public async getLargestFiles(tenantId: string, limit: number) {
+    // Campaigns §15. The file stays in the list for every caller, because it counts towards the
+    // storage total shown above it; only the other campaign's subject line is withheld.
+    const campaignId = pinnedCampaignId();
+    const isHidden = (newsletterCampaign: unknown): boolean =>
+      campaignId !== null && newsletterCampaign != null && String(newsletterCampaign) !== campaignId;
     const rows = await this.db
       .selectFrom('files')
       .leftJoin('newsletters', (join) =>
-        join.onRef('newsletters.id', '=', 'files.entity_id' as any).on('files.entity_type', '=', 'newsletter'),
+        join
+          .onRef('newsletters.id', '=', 'files.entity_id' as any)
+          // entity_id is what the uploader sent, so it must not be able to name another workspace's record.
+          .onRef('newsletters.tenant_id', '=', 'files.tenant_id')
+          .on('files.entity_type', '=', 'newsletter'),
       )
       .leftJoin('teams', (join) =>
-        join.onRef('teams.id', '=', 'files.entity_id' as any).on('files.entity_type', '=', 'team'),
+        join
+          .onRef('teams.id', '=', 'files.entity_id' as any)
+          .onRef('teams.tenant_id', '=', 'files.tenant_id')
+          .on('files.entity_type', '=', 'team'),
       )
       .where('files.tenant_id', '=', tenantId)
       .select([
@@ -110,9 +124,12 @@ export class FilesRepo extends BaseRepository<'files'> {
         'files.entity_type',
         'files.entity_id',
         'newsletters.subject as newsletter_subject',
+        'newsletters.campaign_id as newsletter_campaign_id',
         'teams.name as team_name',
       ])
-      .orderBy('files.size_bytes', 'desc')
+      // Descending order puts NULL first, so a file with no recorded size would head the list.
+      .orderBy('files.size_bytes', (ob) => ob.desc().nullsLast())
+      .orderBy('files.id', 'desc')
       .limit(limit)
       .execute();
 
@@ -123,11 +140,13 @@ export class FilesRepo extends BaseRepository<'files'> {
       entity_type: row.entity_type,
       entity_id: row.entity_id,
       attachedToLabel:
-        row.entity_type === 'newsletter' && row.newsletter_subject
-          ? `"${row.newsletter_subject}" newsletter`
-          : row.entity_type === 'team' && row.team_name
-            ? `the ${row.team_name} team`
-            : null,
+        row.entity_type === 'newsletter' && isHidden(row.newsletter_campaign_id)
+          ? 'a newsletter in another campaign'
+          : row.entity_type === 'newsletter' && row.newsletter_subject
+            ? `"${row.newsletter_subject}" newsletter`
+            : row.entity_type === 'team' && row.team_name
+              ? `the ${row.team_name} team`
+              : null,
     }));
   }
 }

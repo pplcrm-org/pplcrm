@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -58,6 +59,7 @@ describe('TasksList', () => {
       getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 2, slaBreaches: 0, assignedToMe: 1, unassigned: 1 }),
       update: vi.fn().mockResolvedValue({}),
       triggerRefresh: vi.fn(),
+      refreshCount: signal(0),
       import: vi.fn(),
     };
     mockRouter = { navigate: vi.fn() };

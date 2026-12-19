@@ -10,7 +10,11 @@ export async function downloadWithAuthHeader(url: string, token: string | null, 
   if (!res.ok) {
     throw new Error(`Download failed with status ${res.status}`);
   }
-  const blob = await res.blob();
+  saveBlob(await res.blob(), filename);
+}
+
+/** Save a blob to the person's device under `filename`. */
+export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;

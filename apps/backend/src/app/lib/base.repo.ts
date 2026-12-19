@@ -330,7 +330,24 @@ export class BaseRepository<T extends keyof Models> {
     if (campaignId) {
       query = query.where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId);
     }
-    return query.execute();
+    return this.withStableOrder(query, input.options).execute();
+  }
+
+  /**
+   * Sort by primary key after whatever the caller asked for. Pages are cut with OFFSET, and Postgres
+   * may return rows with equal sort values in a different order for each page, so without a unique
+   * last sort column a page boundary among them can repeat one row and skip another.
+   *
+   * Every paged list query needs this; overrides that build their own query add the column
+   * themselves. Skipped for a grouped query, where `id` may not be a grouped column. Call it last:
+   * a sort column added after it has no effect.
+   */
+  protected withStableOrder<O>(
+    query: SelectQueryBuilder<Models, T, O>,
+    options?: QueryParams<T>,
+  ): SelectQueryBuilder<Models, T, O> {
+    if (options?.groupBy) return query;
+    return query.orderBy(`${String(this.table)}.id` as ReferenceExpression<Models, T>);
   }
 
   /**

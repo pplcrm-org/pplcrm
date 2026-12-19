@@ -176,6 +176,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
           }
         }, qb),
       )
+      .orderBy('authusers.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

@@ -760,7 +760,9 @@ export class PersonsRepo extends BaseRepository<'persons'> {
           return acc.orderBy(col, sort.sort);
         }, qb),
       )
-      .$if(isFullScan, (qb) => qb.orderBy('persons.id'))
+      // Last sort column on every path: the full scan's cursor needs it, and an ordinary page boundary
+      // among rows with equal sort values would otherwise repeat or skip one.
+      .orderBy('persons.id')
       .$if(scanCursorId !== '', (qb) => qb.where('persons.id', '>', scanCursorId))
       // Always paged. This used to be a `$if` on both fields being present, so a call with no
       // paging at all — which `persons.getAllWithAddress` accepts directly from any signed-in
@@ -780,6 +782,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return this.getSelectWithColumns(input.options, trx)
       .where('household_id', '=', input.id)
       .where('tenant_id', '=', input.tenant_id)
+      .orderBy('persons.id')
       .execute();
   }
 
@@ -790,6 +793,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return this.getSelectWithColumns(input.options, trx)
       .where('company_id', '=', input.id)
       .where('tenant_id', '=', input.tenant_id)
+      .orderBy('persons.id')
       .execute();
   }
 

@@ -93,10 +93,9 @@ export function resolvePageWindow(
  * list then failed to exclude the people past row 5000 — it mailed people who had unsubscribed.
  *
  * A caller that needs the whole result reads it in batches ordered by primary key, passing back
- * the last id it saw. Keyset rather than a growing `OFFSET`, because these queries have no
- * default `ORDER BY`: repeated `OFFSET` pages over an unordered result can both repeat and skip
- * rows. Batching also keeps peak memory at one batch of wide joined rows instead of the whole
- * table.
+ * the last id it saw. Keyset rather than a growing `OFFSET`, because rows added or removed between
+ * two batches shift every later `OFFSET` page, which can both repeat and skip rows. Batching also
+ * keeps peak memory at one batch of wide joined rows instead of the whole table.
  *
  * This is deliberately NOT a field of the `getAllOptions` object the tRPC routers validate. It is
  * a separate argument to the repository method, set only by backend code. A request cannot carry

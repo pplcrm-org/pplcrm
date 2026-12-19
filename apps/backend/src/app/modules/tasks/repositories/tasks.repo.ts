@@ -219,7 +219,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
           pri?.sort,
         ),
       )
-      .$if(!!ass, (qb) => qb.orderBy(sql`COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '')`, ass?.sort));
+      .$if(!!ass, (qb) => qb.orderBy(sql`COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '')`, ass?.sort))
+      .orderBy('tasks.id');
   }
 
   public async getAllArchived(tenant_id: string, options?: QueryParams<'tasks'>) {

@@ -326,6 +326,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .$if(!options.sortModel || options.sortModel.length === 0, (builder: AnyQB) =>
         builder.orderBy('donations.created_at', 'desc'),
       )
+      .orderBy('donations.id', 'desc')
       .offset(startRow)
       .limit(limit)
       .execute()) as ({ id: string } & Record<string, unknown>)[];

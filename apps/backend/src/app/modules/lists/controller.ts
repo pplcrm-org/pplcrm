@@ -56,11 +56,16 @@ export interface ListConsumer {
   kind: 'newsletter' | 'form' | 'team';
 }
 
-/** Everything that references a list, grouped by kind. `total` is the flat count. */
+/**
+ * Everything that references a list, grouped by kind. A caller limited to one campaign gets no name
+ * for what other campaigns use it in, only `other_campaign_count`. `total` counts everything, so
+ * `total === 0` always means the list really is unused.
+ */
 export interface ListConsumers {
   newsletters: ListConsumer[];
   forms: ListConsumer[];
   teams: ListConsumer[];
+  other_campaign_count: number;
   total: number;
 }
 
@@ -534,6 +539,9 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     // Sent newsletters that targeted this list — an indexed join on
     // map_newsletters_lists (FK-backed), instead of the old fetch-everything
     // JS filter over the legacy JSONB target_lists document.
+    // Campaigns §15 — a caller limited to one campaign gets that campaign's newsletters, and
+    // averages computed from those alone.
+    const pin = pinnedCampaignId();
     const targetedNewsletters = await this.getRepo()
       .db.selectFrom('newsletters')
       .innerJoin('map_newsletters_lists', 'map_newsletters_lists.newsletter_id', 'newsletters.id')
@@ -543,6 +551,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       .where('map_newsletters_lists.tenant_id', '=', auth.tenant_id)
       .where('map_newsletters_lists.list_id', '=', id)
       .where('map_newsletters_lists.mode', '=', 'include')
+      .$if(pin !== null, (qb) => qb.where('newsletters.campaign_id', '=', pin))
       .execute();
 
     // Compute aggregated metrics
@@ -686,7 +695,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     const newsletterRows = await this.getRepo()
       .db.selectFrom('newsletters')
       .innerJoin('map_newsletters_lists', 'map_newsletters_lists.newsletter_id', 'newsletters.id')
-      .select(['newsletters.id as id', 'newsletters.name as name'])
+      .select(['newsletters.id as id', 'newsletters.name as name', 'newsletters.campaign_id as campaign_id'])
       .where('map_newsletters_lists.tenant_id', '=', tenant_id)
       .where('map_newsletters_lists.list_id', '=', id)
       .execute();
@@ -694,7 +703,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     const formRows = await this.getRepo()
       .db.selectFrom('web_forms')
       .innerJoin('map_web_forms_lists', 'map_web_forms_lists.web_form_id', 'web_forms.id')
-      .select(['web_forms.id as id', 'web_forms.name as name'])
+      .select(['web_forms.id as id', 'web_forms.name as name', 'web_forms.campaign_id as campaign_id'])
       .where('map_web_forms_lists.tenant_id', '=', tenant_id)
       .where('map_web_forms_lists.list_id', '=', id)
       .execute();
@@ -707,19 +716,27 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       .where('map_teams_lists.list_id', '=', id)
       .execute();
 
-    const newsletters: ListConsumer[] = newsletterRows.map((r) => ({
+    // Teams belong to the whole workspace, so only newsletters and forms can be another campaign's.
+    const pin = pinnedCampaignId();
+    const isVisible = (r: { campaign_id: unknown }): boolean => pin === null || String(r.campaign_id) === pin;
+    const total = newsletterRows.length + formRows.length + teamRows.length;
+
+    const newsletters: ListConsumer[] = newsletterRows.filter(isVisible).map((r) => ({
       id: String(r.id),
       name: r.name,
       kind: 'newsletter' as const,
     }));
-    const forms: ListConsumer[] = formRows.map((r) => ({ id: String(r.id), name: r.name, kind: 'form' as const }));
+    const forms: ListConsumer[] = formRows
+      .filter(isVisible)
+      .map((r) => ({ id: String(r.id), name: r.name, kind: 'form' as const }));
     const teams: ListConsumer[] = teamRows.map((r) => ({ id: String(r.id), name: r.name, kind: 'team' as const }));
 
     return {
       newsletters,
       forms,
       teams,
-      total: newsletters.length + forms.length + teams.length,
+      other_campaign_count: total - newsletters.length - forms.length - teams.length,
+      total,
     };
   }
 

@@ -168,6 +168,8 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       query = opts.sortModel.reduce((acc: typeof query, sort) => acc.orderBy(sql.ref(sort.colId), sort.sort), query);
     }
 
+    query = query.orderBy('newsletters.id');
+
     if (startRow > 0) {
       query = query.offset(startRow);
     }

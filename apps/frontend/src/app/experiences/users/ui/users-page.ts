@@ -15,6 +15,7 @@ import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-heade
 import { UserService } from '@frontend/services/user.service';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { authRoleLabel } from '../../../../../../../libs/common/src';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { UserAdminService } from '../services/useradmin-service';
 import {
@@ -77,6 +78,24 @@ export class UsersPageComponent implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly rows = signal<UserRow[]>([]);
   protected readonly seatUsage = signal<SeatUsage | null>(null);
+
+  private readonly loader = createCachedPageLoader({
+    gate: this.loading,
+    noun: 'users',
+    changed: () => this.users.refreshCount(),
+    fetch: () =>
+      Promise.all([
+        this.users.getAll({ startRow: 0, endRow: 500 }),
+        this.users.getSeatUsage(),
+        this.campaignContext.ensureLoaded(),
+      ]),
+    apply: ([list, seats]) => {
+      this.rows.set(list.rows.map((raw) => this.toRow(raw)));
+      this.seatUsage.set(seats);
+      this.loaded.set(true);
+    },
+    onError: () => this.alerts.showError('Unable to load users. Try refreshing the page'),
+  });
 
   /** Row that just saved a role change — drives the one-shot saved flash. */
   protected readonly flashedId = signal<string | null>(null);
@@ -235,6 +254,7 @@ export class UsersPageComponent implements OnInit {
     const campaignId = select.value || null;
     if (campaignId === row.campaign_id) return;
 
+    const release = this.loader.hold();
     this.savingIds.update((ids) => new Set(ids).add(row.id));
     try {
       await this.users.update(row.id, { campaign_id: campaignId });
@@ -251,6 +271,7 @@ export class UsersPageComponent implements OnInit {
         next.delete(row.id);
         return next;
       });
+      release();
     }
   }
 
@@ -261,6 +282,7 @@ export class UsersPageComponent implements OnInit {
     // server takes AUTH_ROLES only, and an unknown role in authusers.role fails every check.
     if (!isAuthRole(role) || role === row.role) return;
 
+    const release = this.loader.hold();
     this.savingIds.update((ids) => new Set(ids).add(row.id));
     try {
       await this.users.update(row.id, { role });
@@ -277,6 +299,7 @@ export class UsersPageComponent implements OnInit {
         next.delete(row.id);
         return next;
       });
+      release();
     }
   }
 
@@ -290,22 +313,8 @@ export class UsersPageComponent implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
-    const end = this.loading.begin();
-    try {
-      const [list, seats] = await Promise.all([
-        this.users.getAll({ startRow: 0, endRow: 500 }),
-        this.users.getSeatUsage(),
-        this.campaignContext.ensureLoaded(),
-      ]);
-      this.rows.set(list.rows.map((raw) => this.toRow(raw)));
-      this.seatUsage.set(seats);
-      this.loaded.set(true);
-    } catch {
-      this.alerts.showError('Unable to load users. Try refreshing the page');
-    } finally {
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 
   private toRow(raw: Record<string, unknown>): UserRow {

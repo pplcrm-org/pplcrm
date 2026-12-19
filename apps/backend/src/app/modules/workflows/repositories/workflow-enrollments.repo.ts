@@ -40,6 +40,7 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
       .where('workflow_enrollments.tenant_id', '=', input.tenant_id)
       .where('workflow_enrollments.workflow_id', '=', input.workflow_id)
       .orderBy('workflow_enrollments.enrolled_at', 'desc')
+      .orderBy('workflow_enrollments.id', 'desc')
       .offset(page.offset)
       .limit(page.limit);
 

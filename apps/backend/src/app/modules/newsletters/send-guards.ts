@@ -489,15 +489,24 @@ export async function pauseTenantSending(db: Db, tenantId: string, reason: strin
     .execute();
 }
 
-/** Tripwire suspension: blocks sign-in (auth checks suspended_at) AND sending. Idempotent. */
+/**
+ * Tripwire suspension: blocks sign-in (`assertTenantApprovedForSignIn` checks suspended_at), ends
+ * every open session, AND stops sending. Idempotent. The sessions are deleted even when the tenant
+ * was already suspended, so one suspended before sessions were ended here loses them too.
+ */
 export async function suspendTenant(db: Db, tenantId: string, reason: string): Promise<void> {
-  await db
-    .updateTable('tenants')
-    .set({ suspended_at: new Date() })
-    .where('id', '=', tenantId)
-    .where('suspended_at', 'is', null)
-    .execute();
-  await pauseTenantSending(db, tenantId, reason);
+  const suspend = async (trx: Db): Promise<void> => {
+    await trx
+      .updateTable('tenants')
+      .set({ suspended_at: new Date() })
+      .where('id', '=', tenantId)
+      .where('suspended_at', 'is', null)
+      .execute();
+    await trx.deleteFrom('sessions').where('tenant_id', '=', tenantId).execute();
+    await pauseTenantSending(trx, tenantId, reason);
+  };
+  // Kysely refuses to open a transaction inside one, so a caller's own transaction is used as is.
+  await (db.isTransaction ? suspend(db) : db.transaction().execute(suspend));
 }
 
 /**

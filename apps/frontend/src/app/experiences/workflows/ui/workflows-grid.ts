@@ -5,6 +5,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import type { QueryBuilderGroupNode } from '@common';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
 
@@ -36,7 +37,6 @@ interface ListRow {
   selector: 'pc-workflows-grid',
   imports: [RouterModule, Icon, GridHeaderComponent],
   templateUrl: './workflows-grid.html',
-  providers: [WorkflowsService],
 })
 export class WorkflowsGridComponent implements OnInit {
   private readonly router = inject(Router);
@@ -55,6 +55,22 @@ export class WorkflowsGridComponent implements OnInit {
     total: 0,
     active: 0,
     runs30d: 0,
+  });
+
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'automations',
+    changed: () => this.workflowsSvc.refreshCount(),
+    fetch: () => this.workflowsSvc.list(),
+    apply: (result) => {
+      this.rows.set((result?.rows ?? []) as ListRow[]);
+      this.summary.set(result?.summary ?? { total: 0, active: 0, runs30d: 0 });
+      this.loaded.set(true);
+    },
+    onError: () => {
+      this.alertSvc.showError('Could not load your automations. Please try again.');
+      this.loaded.set(true);
+    },
   });
 
   // Spec copy: "6 automations · 4 active · 1,847 runs in the last 30 days".
@@ -89,6 +105,7 @@ export class WorkflowsGridComponent implements OnInit {
   protected async toggleStatus(row: ListRow, event: Event): Promise<void> {
     event.stopPropagation();
     const next = row.status === 'active' ? 'paused' : 'active';
+    const release = this.loader.hold();
     // Optimistic flip; revert on failure.
     this.patchRow(row.id, { status: next });
     try {
@@ -102,6 +119,8 @@ export class WorkflowsGridComponent implements OnInit {
     } catch {
       this.patchRow(row.id, { status: row.status });
       this.alertSvc.showError('Could not change the automation status. Please try again.');
+    } finally {
+      release();
     }
   }
 
@@ -113,18 +132,8 @@ export class WorkflowsGridComponent implements OnInit {
     this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const result = await this.workflowsSvc.list();
-      this.rows.set((result?.rows ?? []) as ListRow[]);
-      this.summary.set(result?.summary ?? { total: 0, active: 0, runs30d: 0 });
-    } catch {
-      this.alertSvc.showError('Could not load your automations. Please try again.');
-    } finally {
-      this.loaded.set(true);
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 }
 

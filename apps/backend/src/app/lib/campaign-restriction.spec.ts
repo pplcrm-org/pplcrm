@@ -12,6 +12,9 @@ import { EmailsRouter } from '../modules/emails/trpc.router';
 import emailsApiRoute from '../modules/emails/routes/emails-api.route';
 import { EventsRouter } from '../modules/events/trpc.router';
 import { HouseholdsRouter } from '../modules/households/trpc.router';
+import { FilesRouter } from '../modules/files/trpc.router';
+import { ListsRouter } from '../modules/lists/trpc.router';
+import { TeamsRouter } from '../modules/teams/trpc.router';
 import { PersonsRouter } from '../modules/persons/trpc.router';
 import { BaseRepository } from './base.repo';
 import { signedEmailAttachmentUrl } from './signed-download';
@@ -228,7 +231,12 @@ async function seedSide(side: Side, campaign: string, by: string): Promise<Recor
     subject,
     created_at: new Date(Date.now() - 30 * 86_400_000),
   });
-  const file = await insert('files', { filename: 'plan.txt', mime_type: 'text/plain', storage_key: mark('key') });
+  const file = await insert('files', {
+    filename: 'plan.txt',
+    mime_type: 'text/plain',
+    size_bytes: 1,
+    storage_key: mark('key'),
+  });
   const cid = mark('cid');
   const attachmentRow = { ...audit, email_id: email, content_type: 'text/plain', size_bytes: 16, file_id: file };
   const attachment = await insert('email_attachments', { ...attachmentRow, filename: 'plan.txt' });
@@ -312,6 +320,12 @@ async function purge(): Promise<void> {
     'events',
     'donation_pledges',
     'delivery_requests',
+    'map_teams_lists',
+    'map_newsletters_lists',
+    'map_web_forms_lists',
+    'newsletters',
+    'web_forms',
+    'donation_periods',
     'canvass_shifts',
     'turf_knocks',
     'turf_assignments',
@@ -462,6 +476,169 @@ describe('campaign restriction', () => {
     const full = await CanvassingRouter.createCaller(ctx(admin)).previewCut(input);
     const own = await CanvassingRouter.createCaller(ctx(assigned)).previewCut(input);
     expect(own).toEqual(full);
+  });
+
+  // ── Names of other campaigns' records shown next to shared ones ───────────────────────────────
+  describe("other campaigns' names", () => {
+    interface Linked {
+      list: string;
+      listName: string;
+      newsletterName: string;
+      newsletterSubject: string;
+      formName: string;
+      periodName: string;
+    }
+    const linked = {} as Record<Side, Linked>;
+    /** A team of the whole workspace, linked to one list of every campaign. */
+    let team: string;
+    const FILE_SIZE = 100;
+
+    beforeAll(async () => {
+      const audit = { createdby_id: admin.userId, updatedby_id: admin.userId };
+      const link = (table: string, values: Record<string, unknown>): Promise<unknown> =>
+        db
+          .insertInto(table)
+          .values({ tenant_id: tenantId, ...audit, ...values })
+          .execute();
+      team = await insert('teams', { ...audit, name: 'Shared team' });
+      for (const side of SIDES) {
+        const campaign_id = rec[side].campaign;
+        const mark = (kind: string): string => `${kind}-${side}-${rand()}`;
+        const names = {
+          listName: mark('List'),
+          newsletterName: mark('Newsletter'),
+          newsletterSubject: mark('NewsletterSubject'),
+          formName: mark('Form'),
+          periodName: mark('Period'),
+        };
+        const list = await insert('lists', { ...audit, campaign_id, name: names.listName, object: 'people' });
+        linked[side] = { ...names, list };
+        await link('map_teams_lists', { team_id: team, list_id: list });
+        await insert('donation_periods', {
+          ...audit,
+          campaign_id,
+          name: names.periodName,
+          start_date: '2026-01-01',
+          limit_amount: 1000,
+        });
+      }
+      for (const side of SIDES) {
+        const campaign_id = rec[side].campaign;
+        const { newsletterName, newsletterSubject, formName } = linked[side];
+        const newsletter = await insert('newsletters', {
+          ...audit,
+          campaign_id,
+          name: newsletterName,
+          subject: newsletterSubject,
+          status: 'sent',
+        });
+        const form = await insert('web_forms', { ...audit, campaign_id, name: formName, slug: `form-${rand()}` });
+        // Every campaign's newsletter and form uses every campaign's list.
+        for (const target of SIDES) {
+          await link('map_newsletters_lists', { newsletter_id: newsletter, list_id: linked[target].list });
+          await link('map_web_forms_lists', { web_form_id: form, list_id: linked[target].list });
+        }
+        await insert('files', {
+          filename: `image-${side}.png`,
+          storage_key: `restriction-${rand()}`,
+          size_bytes: FILE_SIZE,
+          entity_type: 'newsletter',
+          entity_id: newsletter,
+        });
+      }
+    }, 60_000);
+
+    const linkedLists = async (): Promise<string[]> => {
+      const rows = await db.selectFrom('map_teams_lists').select('list_id').where('team_id', '=', team).execute();
+      return rows.map((r: { list_id: unknown }) => String(r.list_id)).sort();
+    };
+    const listsOf = (sides: Side[]): string[] => sides.map((s) => linked[s].list).sort();
+    function expectNames(value: unknown, c: Caller, name: (l: Linked) => string): void {
+      const text = JSON.stringify(value);
+      for (const side of SIDES) {
+        expect(text.includes(name(linked[side])), `${c.label} and ${side}`).toBe(c.sees.includes(side));
+      }
+    }
+    /** A list this caller may open. */
+    const ownList = (c: Caller): string => listsOf(c.sees)[0] ?? '';
+
+    it.each(callers)('shows %s only their own', async (_label, who) => {
+      const c = who();
+      const hidden = SIDES.length - c.sees.length;
+
+      expectNames(await DonationsRouter.createCaller(ctx(c)).getDonationPeriods(), c, (l) => l.periodName);
+
+      const teams = TeamsRouter.createCaller(ctx(c));
+      const detail = await teams.getById(team);
+      expectNames(detail.lists, c, (l) => l.listName);
+      expect([...detail.list_ids].sort()).toEqual(listsOf(c.sees));
+      expect(detail.other_campaign_list_count).toBe(hidden);
+      expectNames(await teams.getAssignedLists(team), c, (l) => l.listName);
+
+      const lists = ListsRouter.createCaller(ctx(c));
+      const used = await lists.getConsumers(ownList(c));
+      expectNames(used, c, (l) => l.newsletterName);
+      expectNames(used, c, (l) => l.formName);
+      // The team belongs to the whole workspace, so it is named for everyone.
+      expect(used.teams.map((t) => t.name)).toEqual(['Shared team']);
+      expect(used.other_campaign_count).toBe(hidden * 2);
+      expect(used.total).toBe(SIDES.length * 2 + 1);
+      expectNames(await lists.getListStats(ownList(c)), c, (l) => l.newsletterName);
+
+      const usage = await FilesRouter.createCaller(ctx(c)).getUsageSummary();
+      expectNames(usage.largestFiles, c, (l) => l.newsletterSubject);
+      const labels = usage.largestFiles.map((f) => f.attachedToLabel);
+      expect(labels.filter((l) => l === 'a newsletter in another campaign')).toHaveLength(hidden);
+      // Each campaign has this image and the one-byte email attachment.
+      expect(usage.usedBytes).toBe((FILE_SIZE + 1) * SIDES.length);
+    });
+
+    it('says a list was last used in another campaign, without a name', async () => {
+      // Nothing but campaign Y uses this list of campaign X.
+      const audit = { createdby_id: admin.userId, updatedby_id: admin.userId };
+      const list = await insert('lists', { ...audit, campaign_id: rec.x.campaign, name: 'Borrowed', object: 'people' });
+      const name = `Borrower-${rand()}`;
+      const newsletter = await insert('newsletters', { ...audit, campaign_id: rec.y.campaign, name });
+      await db
+        .insertInto('map_newsletters_lists')
+        .values({ tenant_id: tenantId, ...audit, newsletter_id: newsletter, list_id: list })
+        .execute();
+      const lastUsed = async (c: Caller): Promise<unknown> => {
+        const { rows } = await ListsRouter.createCaller(ctx(c)).getAllWithCounts({});
+        return rows.find((r: Record<string, unknown>) => String(r['id']) === list)?.['last_used_in'];
+      };
+      expect(await lastUsed(admin)).toBe(name);
+      expect(await lastUsed(assigned)).toBe('Another campaign');
+    });
+
+    it.each(callers.slice(1))("keeps other campaigns' lists on a team that %s saves", async (_label, who) => {
+      const c = who();
+      const teams = TeamsRouter.createCaller(ctx(c));
+      const others = SIDES.filter((s) => !c.sees.includes(s));
+
+      const cleared = await teams.update({ id: team, data: { name: 'Shared team', list_ids: [] } });
+      expect(cleared.list_ids).toEqual([]);
+      expect(cleared.other_campaign_list_count).toBe(others.length);
+      expect(await linkedLists()).toEqual(listsOf(others));
+
+      await teams.update({ id: team, data: { name: 'Shared team', list_ids: listsOf(c.sees) } });
+      expect(await linkedLists()).toEqual(listsOf(SIDES));
+
+      // They cannot add one either, on a saved team or a new one, and the refusal saves nothing.
+      const foreign = { list_ids: [linked.y.list] };
+      const refused = { code: 'NOT_FOUND' };
+      await expect(teams.update({ id: team, data: { name: 'CHANGED', ...foreign } })).rejects.toMatchObject(refused);
+      await expect(teams.add({ name: 'Refused team', ...foreign })).rejects.toMatchObject(refused);
+      expect((await readRow('teams', team))?.['name']).toBe('Shared team');
+      expect(await linkedLists()).toEqual(listsOf(SIDES));
+    });
+
+    it('lets an Admin remove the lists of any campaign from a team', async () => {
+      const teams = TeamsRouter.createCaller(ctx(admin));
+      await teams.update({ id: team, data: { name: 'Shared team', list_ids: [linked.x.list] } });
+      expect(await linkedLists()).toEqual([linked.x.list]);
+      await teams.update({ id: team, data: { name: 'Shared team', list_ids: listsOf(SIDES) } });
+    });
   });
 
   // ── Changes to another campaign's records ────────────────────────────────────────────────────

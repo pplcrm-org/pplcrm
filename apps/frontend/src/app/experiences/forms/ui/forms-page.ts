@@ -37,6 +37,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { AuthService } from '../../../auth/auth-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
@@ -169,6 +170,18 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected readonly forms = signal<FormDetail[]>([]);
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'forms',
+    changed: () => this.formsSvc.refreshCount(),
+    fetch: () => this.formsSvc.listForms(),
+    apply: (rows, background) => {
+      this.forms.set(rows.map((row) => this.withUnsavedEdits(row)));
+      if (background) this.afterBackgroundRefresh(rows);
+      else void this.reconcileUrlWithLoadedForms(rows);
+    },
+    onError: () => this.alerts.showError('Could not load your forms. Please try again.'),
+  });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
   protected readonly tab = signal<'form' | 'responses'>('form');
@@ -321,7 +334,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   public ngOnInit(): void {
-    void Promise.all([this.loadForms(), this.loadOrg(), this.loadLists()]);
+    void Promise.all([this.loader.load(), this.loadOrg(), this.loadLists()]);
   }
 
   public ngOnDestroy(): void {
@@ -331,17 +344,21 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Loading ────────────────────────────────────────────────────────────
 
-  private async loadForms(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const rows = await this.formsSvc.listForms();
-      this.forms.set(rows);
-      await this.reconcileUrlWithLoadedForms(rows);
-    } catch {
-      this.alerts.showError('Could not load your forms. Please try again.');
-    } finally {
-      end();
-    }
+  /** Edits that are not saved yet stay on top of what the server returned. */
+  private withUnsavedEdits(row: FormDetail): FormDetail {
+    const unsaved = {
+      ...this.retryQueue.get(row.id),
+      ...(this.pendingPatchId === row.id ? this.pendingPatch : {}),
+    };
+    return { ...row, ...(unsaved as Partial<FormDetail>) };
+  }
+
+  /** The parts of a background refresh beyond the list of forms itself. */
+  private afterBackgroundRefresh(rows: FormDetail[]): void {
+    void this.loadLists();
+    if (this.tab() === 'responses' && this.submissionsLoaded()) void this.refreshSubmissions();
+    // Keep the open form. Move only if it is gone, and never after the person has left this page.
+    if (!this.selected() && this.router.url.startsWith('/forms')) void this.reconcileUrlWithLoadedForms(rows);
   }
 
   /**
@@ -478,6 +495,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const id = this.selectedId();
     if (!id || this.mutating()) return;
     this.mutating.set(true);
+    const release = this.loader.hold();
     try {
       const updated = await action(id);
       this.replaceForm(updated);
@@ -486,6 +504,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.alerts.showError('That action didn’t go through. Please try again.');
     } finally {
       this.mutating.set(false);
+      release();
     }
   }
 
@@ -521,6 +540,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     }
     if (this.creating()) return;
     this.creating.set(true);
+    const release = this.loader.hold();
     try {
       const type = this.newFormType();
       const created = await this.formsSvc.createForm({ name, type });
@@ -537,6 +557,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.newFormError.set('Could not create the form. Please try again.');
     } finally {
       this.creating.set(false);
+      release();
     }
   }
 
@@ -669,6 +690,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     this.pendingPatch = {};
     this.pendingPatchId = null;
     if (!id || Object.keys(patch).length === 0) return;
+    const release = this.loader.hold();
     try {
       const updated = await this.formsSvc.updateLive(id, patch);
       this.replaceForm(updated);
@@ -688,6 +710,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         this.retryQueue.set(id, existing ? { ...existing, ...patch } : patch);
       }
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Please try again.'));
+    } finally {
+      release();
     }
   }
 
@@ -706,6 +730,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       variant: 'danger',
     });
     if (!ok) return;
+    const release = this.loader.hold();
     try {
       await this.formsSvc.deleteDraft(form.id);
       this.forms.update((list) => list.filter((f) => f.id !== form.id));
@@ -716,6 +741,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.alerts.showSuccess(`Deleted “${form.name}”.`);
     } catch {
       this.alerts.showError('Could not delete the form. Please try again.');
+    } finally {
+      release();
     }
   }
 
@@ -833,12 +860,40 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Responses ──────────────────────────────────────────────────────────
 
+  /** The newest responses request. A reply to an older one is ignored. */
+  private submissionsRequest = 0;
+
+  /** Read the newest responses without clearing the rows or the ones added by "Load more". */
+  private async refreshSubmissions(): Promise<void> {
+    const id = this.selectedId();
+    if (!id || this.submissionsLoading() || this.submissionsLoadingMore()) return;
+    const request = ++this.submissionsRequest;
+    try {
+      const res = await this.formsSvc.getSubmissions(id);
+      if (request !== this.submissionsRequest || this.selectedId() !== id) return;
+      const newest = new Set(res.items.map((row) => row.id));
+      const current = this.submissions();
+      // Some known row in the reply means nothing is missing between it and the rows on screen.
+      const older = current.some((row) => newest.has(row.id)) ? current.filter((row) => !newest.has(row.id)) : [];
+      const items = [...res.items, ...older];
+      this.submissions.set(items);
+      this.submissionsTotal.set(res.total);
+      // The cursor is the number of responses already read.
+      this.submissionsCursor.set(items.length < res.total ? items.length : null);
+    } catch {
+      if (request !== this.submissionsRequest || this.selectedId() !== id) return;
+      this.alerts.showError('We couldn’t refresh responses. The list may be out of date.');
+    }
+  }
+
   private async loadSubmissions(): Promise<void> {
     const id = this.selectedId();
     if (!id) return;
+    const request = ++this.submissionsRequest;
     this.submissionsLoading.set(true);
     try {
       const res = await this.formsSvc.getSubmissions(id);
+      if (request !== this.submissionsRequest || this.selectedId() !== id) return;
       this.submissions.set(res.items);
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);
@@ -854,9 +909,11 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const id = this.selectedId();
     const cursor = this.submissionsCursor();
     if (!id || cursor == null) return;
+    const request = ++this.submissionsRequest;
     this.submissionsLoadingMore.set(true);
     try {
       const res = await this.formsSvc.getSubmissions(id, cursor);
+      if (request !== this.submissionsRequest || this.selectedId() !== id) return;
       this.submissions.update((items) => [...items, ...res.items]);
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);

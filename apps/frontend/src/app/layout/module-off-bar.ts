@@ -4,8 +4,9 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Icon } from '@icons/icon';
 
-import type { ModuleId } from '@common';
+import { isPrivilegedRole, type ModuleId } from '@common';
 
+import { AuthService } from '../auth/auth-service';
 import { OrgModeService } from '../services/org-mode.service';
 import { SidebarItems, sidebarLabel, type ISidebarItem } from './sidebar/sidebar-items';
 
@@ -43,7 +44,11 @@ const MODULE_ITEMS: readonly ModuleNavItem[] = SidebarItems.flatMap((item) => [i
             works.
           </span>
         </div>
-        <a routerLink="/workspace/modules" class="btn btn-xs shrink-0 sm:btn-sm"> Turn it back on </a>
+        @if (canOpenWorkspace()) {
+          <a routerLink="/workspace/modules" class="btn btn-xs shrink-0 sm:btn-sm"> Turn it back on </a>
+        } @else {
+          <span class="shrink-0 text-base-content/80">Ask a workspace admin to turn it on.</span>
+        }
       </div>
     }
   `,
@@ -51,6 +56,10 @@ const MODULE_ITEMS: readonly ModuleNavItem[] = SidebarItems.flatMap((item) => [i
 export class ModuleOffBar {
   private readonly router = inject(Router);
   private readonly orgMode = inject(OrgModeService);
+  private readonly auth = inject(AuthService);
+
+  /** Workspace pages admit admins and owners only (`roleGuard`), so nobody else is sent there. */
+  protected readonly canOpenWorkspace = computed(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(

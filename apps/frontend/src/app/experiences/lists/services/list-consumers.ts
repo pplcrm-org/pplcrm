@@ -1,6 +1,6 @@
 /**
  * Builds the delete-confirm body for a list. §8 requires that deleting a list
- * in use names its consumers (newsletters / forms / turfs) so the user knows
+ * in use names its consumers (newsletters / forms / teams) so the user knows
  * what the deletion touches before they commit.
  */
 
@@ -12,6 +12,8 @@ interface ConsumersShape {
   newsletters: NamedConsumer[];
   forms: NamedConsumer[];
   teams: NamedConsumer[];
+  /** Newsletters and forms of campaigns the person may not open: counted, never named. */
+  otherCampaignCount: number;
   total: number;
 }
 
@@ -26,11 +28,13 @@ function namedList(value: unknown): NamedConsumer[] {
 
 /** Narrow the tRPC consumers payload to the shape this helper needs. */
 export function toConsumers(value: unknown): ConsumersShape {
-  if (!isRecord(value)) return { newsletters: [], forms: [], teams: [], total: 0 };
+  if (!isRecord(value)) return { newsletters: [], forms: [], teams: [], otherCampaignCount: 0, total: 0 };
   const newsletters = namedList(value['newsletters']);
   const forms = namedList(value['forms']);
   const teams = namedList(value['teams']);
-  return { newsletters, forms, teams, total: newsletters.length + forms.length + teams.length };
+  const otherCampaignCount = Number(value['other_campaign_count'] ?? 0);
+  const total = newsletters.length + forms.length + teams.length + otherCampaignCount;
+  return { newsletters, forms, teams, otherCampaignCount, total };
 }
 
 function joinNames(items: NamedConsumer[]): string {
@@ -42,7 +46,7 @@ function joinNames(items: NamedConsumer[]): string {
  * consumer group is named; otherwise a short reassurance that records are safe.
  */
 export function buildDeleteConfirmMessage(listName: string, value: unknown): string {
-  const { newsletters, forms, teams, total } = toConsumers(value);
+  const { newsletters, forms, teams, otherCampaignCount, total } = toConsumers(value);
   const name = listName.trim() || 'this list';
   if (total === 0) {
     return `Delete ${name}? The people and households in it are not affected. Only the list is removed.`;
@@ -50,7 +54,9 @@ export function buildDeleteConfirmMessage(listName: string, value: unknown): str
   const clauses: string[] = [];
   if (newsletters.length) clauses.push(`newsletters (${joinNames(newsletters)})`);
   if (forms.length) clauses.push(`forms (${joinNames(forms)})`);
-  if (teams.length) clauses.push(`turfs (${joinNames(teams)})`);
+  if (teams.length) clauses.push(`teams (${joinNames(teams)})`);
+  if (otherCampaignCount === 1) clauses.push('1 item in another campaign');
+  else if (otherCampaignCount > 1) clauses.push(`${otherCampaignCount} items in other campaigns`);
   const used = clauses.join('; ');
   return `${name} is used by ${used}. Deleting it removes the list from those places; the people and households stay. This cannot be undone.`;
 }

@@ -104,6 +104,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         sql<string>`NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), '')`.as('person_name'),
       ])
       .orderBy('dr.created_at', 'desc')
+      .orderBy('dr.id', 'desc')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

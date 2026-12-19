@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -10,6 +11,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import type { FormDetail } from '../services/forms-service';
 import { FormsService } from '../services/forms-service';
+import { CachedPageShownService } from '../../../routing/cached-page-shown.service';
 import { FormsPageComponent } from './forms-page';
 
 function field(key: string, overrides: Partial<FormField> = {}): FormField {
@@ -56,6 +58,8 @@ describe('FormsPageComponent — field reorder', () => {
 
   beforeEach(async () => {
     mockFormsSvc = {
+      refreshCount: signal(0),
+      getSubmissions: vi.fn(),
       listForms: vi.fn().mockResolvedValue([]),
       updateLive: vi.fn().mockImplementation((_id: string, patch: unknown): Promise<unknown> => Promise.resolve(patch)),
     };
@@ -69,7 +73,7 @@ describe('FormsPageComponent — field reorder', () => {
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: AuthService, useValue: { getUser: vi.fn().mockReturnValue({ tenant_slug: 'acme' }) } },
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: Router, useValue: { navigate: vi.fn(), url: '/forms' } },
       ],
     }).compileComponents();
 
@@ -136,6 +140,61 @@ describe('FormsPageComponent — field reorder', () => {
 
     expect((component as any).selected().fields.map((f: FormField) => f.key)).toEqual(['full_name', 'email', 'mobile']);
     expect(Object.keys((component as any).pendingPatch)).toHaveLength(0);
+  });
+
+  describe('shown again from the cache', () => {
+    const email = field('email', { required: true });
+    const other = { ...formDetail([email]), id: 'form-2', name: 'Other form' };
+
+    async function openThenShowAgain(rows: FormDetail[]): Promise<void> {
+      mockFormsSvc.listForms.mockResolvedValue(rows);
+      TestBed.inject(CachedPageShownService).notify();
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(mockFormsSvc.listForms).toHaveBeenCalledTimes(2));
+      await fixture.whenStable();
+    }
+
+    it('shows forms added elsewhere and keeps the open form and its unsaved edit', async () => {
+      mockFormsSvc.listForms.mockResolvedValue([formDetail([email])]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      (component as any).selectedId.set('form-1');
+      const navigate = TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
+      navigate.mockClear();
+      (component as any).editName('Unsaved name');
+
+      await openThenShowAgain([other, formDetail([email])]);
+
+      expect((component as any).forms().map((f: FormDetail) => f.id)).toEqual(['form-2', 'form-1']);
+      expect((component as any).selected().name).toBe('Unsaved name');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('moves to another form and says so only when the open form is gone', async () => {
+      mockFormsSvc.listForms.mockResolvedValue([formDetail([email])]);
+      fixture.componentRef.setInput('formId', 'form-1');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      await openThenShowAgain([other]);
+
+      const alerts = TestBed.inject(AlertService) as any;
+      expect(alerts.showInfo).toHaveBeenCalledWith('That form no longer exists. Showing your forms instead.');
+      expect((component as any).selectedId()).toBe('form-2');
+    });
+
+    it('adds new responses without dropping the ones "Load more" added', async () => {
+      const c = component as any;
+      seed([email]);
+      c.submissions.set([{ id: '3' }, { id: '2' }, { id: '1' }]);
+      mockFormsSvc.getSubmissions.mockResolvedValue({ items: [{ id: '4' }, { id: '3' }], total: 6, nextCursor: 2 });
+
+      await c.refreshSubmissions();
+
+      expect(c.submissions().map((s: { id: string }) => s.id)).toEqual(['4', '3', '2', '1']);
+      expect(c.submissionsCursor()).toBe(4);
+      expect(c.submissionsTotal()).toBe(6);
+    });
   });
 
   describe('live-edit patch targeting', () => {

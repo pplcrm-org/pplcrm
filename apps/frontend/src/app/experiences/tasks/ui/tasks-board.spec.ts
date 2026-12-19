@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -38,6 +39,7 @@ describe('TasksBoard', () => {
       update: vi.fn().mockResolvedValue({}),
       reorder: vi.fn().mockResolvedValue({ ok: true }),
       triggerRefresh: vi.fn(),
+      refreshCount: signal(0),
     };
 
     mockRouter = { navigate: vi.fn() };

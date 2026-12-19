@@ -26,13 +26,12 @@ describe('WorkflowsGridComponent', () => {
     svc = new MockWorkflowsService();
     await TestBed.configureTestingModule({
       imports: [WorkflowsGridComponent],
-      providers: [provideRouter([]), { provide: AlertService, useValue: alertStub }],
-    })
-      // The list component provides its own WorkflowsService — override it with the mock.
-      .overrideComponent(WorkflowsGridComponent, {
-        set: { providers: [{ provide: WorkflowsService, useValue: svc }] },
-      })
-      .compileComponents();
+      providers: [
+        provideRouter([]),
+        { provide: AlertService, useValue: alertStub },
+        { provide: WorkflowsService, useValue: svc },
+      ],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(WorkflowsGridComponent);
     component = fixture.componentInstance;

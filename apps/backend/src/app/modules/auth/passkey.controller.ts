@@ -206,8 +206,8 @@ export class PasskeyController {
     const tenantId = String(user.tenant_id);
     const userId = String(user.id);
 
-    // Closed beta: passkeys are a third way to mint a session, so the gate has to be here too
-    // or an unapproved workspace could simply register one and walk in.
+    // Suspension and closed beta: passkeys are a third way to mint a session, so the gate has to be
+    // here too or a refused workspace could walk in with one.
     await assertTenantApprovedForSignIn(tenantId);
 
     return createTokens({

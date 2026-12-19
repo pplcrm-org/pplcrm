@@ -8,6 +8,8 @@ import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
 
+const IN_ANOTHER_CAMPAIGN = 'Another campaign';
+
 export class ListsRepo extends BaseRepository<'lists'> {
   constructor() {
     super('lists');
@@ -27,6 +29,13 @@ export class ListsRepo extends BaseRepository<'lists'> {
 
     const page = resolvePageWindow(options, 100);
     const campaignId = this.campaignScope(options);
+    // A caller limited to one campaign sees that another campaign uses the list, not what it is
+    // called. Leaving the row out instead would make a used list read "Not used yet".
+    const pin = this.campaignPin();
+    const usedInLabel = (alias: 'nl' | 'wf') =>
+      pin === null
+        ? sql`${sql.ref(`${alias}.name`)}`
+        : sql`CASE WHEN ${sql.ref(`${alias}.campaign_id`)} = ${pin} THEN ${sql.ref(`${alias}.name`)} ELSE ${IN_ANOTHER_CAMPAIGN} END`;
 
     const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
@@ -115,12 +124,12 @@ export class ListsRepo extends BaseRepository<'lists'> {
         // the outer query is already filtered to this tenant.
         sql<string | null>`(
           SELECT c.label FROM (
-            SELECT nl.name AS label, nl.created_at AS ts
+            SELECT ${usedInLabel('nl')} AS label, nl.created_at AS ts
               FROM public.map_newsletters_lists mnl
               JOIN public.newsletters nl ON nl.id = mnl.newsletter_id
               WHERE mnl.list_id = lists.id AND mnl.tenant_id = lists.tenant_id
             UNION ALL
-            SELECT wf.name AS label, wf.created_at AS ts
+            SELECT ${usedInLabel('wf')} AS label, wf.created_at AS ts
               FROM public.map_web_forms_lists mwl
               JOIN public.web_forms wf ON wf.id = mwl.web_form_id
               WHERE mwl.list_id = lists.id AND mwl.tenant_id = lists.tenant_id
@@ -178,6 +187,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
         for (const s of others) acc = acc.orderBy(s.colId, s.sort);
         return acc;
       })
+      .orderBy('lists.id')
       .offset(page.offset)
       .limit(page.limit)
       .execute();

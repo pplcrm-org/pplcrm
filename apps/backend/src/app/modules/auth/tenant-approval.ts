@@ -14,9 +14,9 @@ import { generateToken, hashToken } from '../../lib/token-hash';
  * every path that mints a session refuses.
  *
  * Enforced at session issuance rather than per-request because that is the one choke point
- * all three sign-in paths (password, 2FA, passkey) already pass through, and refusing there
- * means an unapproved workspace never holds a token at all — there is nothing to leak and
- * nothing to revoke.
+ * all three sign-in paths (password, 2FA, passkey) and session renewal pass through, and refusing
+ * there means an unapproved workspace never holds a token at all — there is nothing to leak and
+ * nothing to revoke. A suspended workspace did hold sessions; `suspendTenant` deletes them.
  *
  * The tenants table is on the tenant-safety allow-list: these lookups are keyed by the
  * tenant's own id (or by an unguessable token that names exactly one tenant), which is the
@@ -54,8 +54,13 @@ export function mintApprovalToken(): { token: string; tokenHash: string } {
   return { token, tokenHash: hashToken(token) };
 }
 
+const TENANT_SUSPENDED_MESSAGE =
+  'This account has been suspended. Please contact support if you believe this is an error.';
+
 /**
- * Refuse to issue a session for a workspace that has not been let into the beta.
+ * Refuse to issue a session for a workspace that is suspended, or that has not been let into the
+ * beta. Suspension is checked first, so a workspace that is both gets the suspension message.
+ * Paused workspaces (user-initiated) pass: someone has to sign in to reactivate them.
  *
  * Call this on every path that mints tokens, immediately before it does. Throws the shared
  * 403 carrying `reason: TENANT_PENDING_APPROVAL` so the sign-in page can show the waitlist
@@ -69,7 +74,13 @@ export async function assertTenantApprovedForSignIn(tenantId: string | null | un
     throw new ForbiddenError(TENANT_PENDING_APPROVAL_MESSAGE, { reason: TENANT_PENDING_APPROVAL_REASON });
   }
 
-  const tenant = await db.selectFrom('tenants').select('approval_status').where('id', '=', tenantId).executeTakeFirst();
+  const tenant = await db
+    .selectFrom('tenants')
+    .select(['approval_status', 'suspended_at'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+
+  if (tenant?.suspended_at) throw new ForbiddenError(TENANT_SUSPENDED_MESSAGE);
 
   if (tenant?.approval_status !== 'approved') {
     throw new ForbiddenError(TENANT_PENDING_APPROVAL_MESSAGE, { reason: TENANT_PENDING_APPROVAL_REASON });

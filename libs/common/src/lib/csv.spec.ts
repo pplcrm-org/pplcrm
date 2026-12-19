@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+
+import { csvFromCells, escapeCsvCell } from './csv';
+
+describe('escapeCsvCell', () => {
+  it.each([
+    ['=1+1', "'=1+1"],
+    ['+1 416 555 0100', "'+1 416 555 0100"],
+    ['-5', "'-5"],
+    ['@SUM(A1:A9)', "'@SUM(A1:A9)"],
+    ['\tcmd', "'\tcmd"],
+    ['\rcmd', '"\'\rcmd"'],
+  ])('puts an apostrophe before text that starts with a formula character: %j', (input, expected) => {
+    expect(escapeCsvCell(input)).toBe(expected);
+  });
+
+  it('quotes a guarded cell that also holds quotes and commas', () => {
+    expect(escapeCsvCell('=HYPERLINK("http://x","y")')).toBe('"\'=HYPERLINK(""http://x"",""y"")"');
+  });
+
+  it.each([
+    ['Doe, Jane', '"Doe, Jane"'],
+    ['say "hi"', '"say ""hi"""'],
+    ['one\ntwo', '"one\ntwo"'],
+    ['one\r\ntwo', '"one\r\ntwo"'],
+    ['Jane Doe', 'Jane Doe'],
+    ['a=b', 'a=b'],
+  ])('quotes only where CSV needs it: %j', (input, expected) => {
+    expect(escapeCsvCell(input)).toBe(expected);
+  });
+
+  it('writes numbers, booleans, dates and empty values without a guard', () => {
+    expect(escapeCsvCell(-5)).toBe('-5');
+    expect(escapeCsvCell(10n)).toBe('10');
+    expect(escapeCsvCell(true)).toBe('true');
+    expect(escapeCsvCell(new Date('2026-01-02T03:04:05.000Z'))).toBe('2026-01-02T03:04:05.000Z');
+    expect(escapeCsvCell(null)).toBe('');
+    expect(escapeCsvCell(undefined)).toBe('');
+  });
+
+  it('writes objects as JSON', () => {
+    expect(escapeCsvCell({ a: 1 })).toBe('"{""a"":1}"');
+  });
+});
+
+describe('csvFromCells', () => {
+  it('joins rows with line breaks and escapes every cell, header included', () => {
+    expect(csvFromCells([['Name', 'Notes, etc'], ['=cmd', -5], []])).toBe('Name,"Notes, etc"\n\'=cmd,-5\n');
+  });
+});

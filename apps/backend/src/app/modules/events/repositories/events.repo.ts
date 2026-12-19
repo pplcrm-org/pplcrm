@@ -87,6 +87,7 @@ export class EventsRepo extends BaseRepository<'events'> {
         ),
       )
       .$if(!options.sortModel?.length, (qb) => qb.orderBy('events.start_time', 'asc'))
+      .orderBy('events.id')
       // Always paged. This was a `$if` on both paging fields being present, so a call with no
       // paging emitted no LIMIT clause and read every event in the workspace.
       .offset(page.offset)

@@ -15,6 +15,7 @@ import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AuthService } from '../../../auth/auth-service';
+import { downloadCsv } from '../../../shared/csv-download';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
@@ -291,16 +292,7 @@ export class EventViewComponent {
       r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '',
     ]);
 
-    const csv = [headers, ...rows]
-      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${this.event()?.slug || 'event'}-attendees.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`${this.event()?.slug || 'event'}-attendees.csv`, [headers, ...rows]);
   }
 
   protected getStatusType(status: string | null | undefined): any {

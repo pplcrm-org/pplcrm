@@ -70,7 +70,7 @@
 
         <pc-stat-card
           [title]="'Target Lists'"
-          [value]="team().lists?.length || 0"
+          [value]="listCount()"
           [description]="'Assigned lists'"
           [icon]="'queue-list'"
           [valueColorClass]="'text-base-content'"
@@ -124,7 +124,7 @@
 
         <pc-tab-panel id="lists" [activeTab]="activeTab()">
           <div class="flex flex-col gap-3">
-            @if (!team().lists?.length) {
+            @if (!listCount()) {
             <pc-empty-state
               icon="queue-list"
               [bordered]="false"
@@ -145,7 +145,12 @@
               </li>
               }
             </ul>
-            }
+            @if (otherCampaignListCount(); as count) {
+            <p class="text-sm text-base-content/60">
+              {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}. You can’t open
+              {{ count === 1 ? 'it' : 'them' }}.
+            </p>
+            } }
           </div>
         </pc-tab-panel>
 

@@ -4,11 +4,9 @@ import { escapeCsvCell } from '../../lib/csv';
 import { CanvassingController } from './controller';
 
 /**
- * The canvassing field-report CSV export builds its cells with a local `esc` function. The shared
- * helper `lib/csv.ts` neutralises spreadsheet formulas (a cell starting `=`, `+`, `-`, `@` gets a
- * leading single quote); this export is opened by staff in a spreadsheet and team names are
- * user-typed, so it needs the same guard. The report itself is stubbed — only the CSV assembly is
- * under test.
+ * Staff open the canvassing field-report CSV in a spreadsheet and team names are typed by users, so
+ * its cells must use the shared `escapeCsvCell` guard. The report itself is stubbed: only the CSV
+ * assembly is under test.
  */
 
 const auth = { tenant_id: '1', user_id: '1', session_id: 's1' } as any;
@@ -41,12 +39,9 @@ describe('canvassing field-report CSV export', () => {
     expect(content.split('\n')[2]).toBe('By team,"Ward 4, ""North"" crew",3,2,1');
   });
 
-  // KNOWN DEFECT (field-report export audit) — the export's local `esc` has no spreadsheet-formula
-  // guard, so a team name starting with = + - @ is written verbatim and runs as a formula when the
-  // CSV is opened. Asserts the correct behaviour (same neutralising as lib/csv.ts); expected to
-  // fail until fixed. When this starts failing because the code now passes, change it.fails to it.
+  // Team names are typed by users, so a name that starts like a formula must be written as text.
   for (const name of ['=HYPERLINK("http://x","y")', '+SUM(1,1)', '-2+3', '@SUM(A1)']) {
-    it.fails(`neutralises a team name that begins with a formula character: ${name}`, async () => {
+    it(`neutralises a team name that begins with a formula character: ${name}`, async () => {
       const { content } = await exportWithTeams([name]);
       expect(content.split('\n')[2]).toBe(`By team,${escapeCsvCell(name)},3,2,1`);
     });

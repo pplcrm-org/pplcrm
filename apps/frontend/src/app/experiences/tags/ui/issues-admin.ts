@@ -9,6 +9,7 @@ import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { AddIssueDialog } from './add-issue';
 import { TagAdminActions, type TagAdminRow } from './tag-admin-actions';
@@ -54,6 +55,23 @@ export class IssuesAdmin implements OnInit {
 
   protected readonly rows = signal<TagAdminRow[]>([]);
   protected readonly peopleSharedCount = signal(0);
+
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'issues',
+    changed: () => this.tagsSvc.refreshCount(),
+    fetch: () =>
+      Promise.all([
+        this.tagsSvc.getAdminList('issue', this.campaignCtx.activeCampaignId()),
+        this.tagsSvc.countDistinctPeople('issue'),
+      ]),
+    apply: ([rows, peopleSharedCount]) => {
+      this.rows.set(rows);
+      this.peopleSharedCount.set(peopleSharedCount);
+    },
+    onError: (err) =>
+      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load issues."),
+  });
 
   /** Ranked by PEOPLE INTERESTED, descending — `getAdminList` already returns this order. */
   protected readonly ranked = computed(() => this.rows().map((row, i) => ({ rank: i + 1, row })));
@@ -103,21 +121,36 @@ export class IssuesAdmin implements OnInit {
 
   protected async rename(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const updated = await this.actions.rename(row, 'issue');
-    if (updated) this.rows.update((rows) => rows.map((r) => (r.id === row.id ? { ...r, name: updated.name } : r)));
+    const release = this.loader.hold();
+    try {
+      const updated = await this.actions.rename(row, 'issue');
+      if (updated) this.rows.update((rows) => rows.map((r) => (r.id === row.id ? { ...r, name: updated.name } : r)));
+    } finally {
+      release();
+    }
   }
 
   protected async merge(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const others = this.rows().filter((r) => r.id !== row.id);
-    const target = await this.actions.merge(row, others, 'issue');
-    if (target) await this.load();
+    const release = this.loader.hold();
+    try {
+      const others = this.rows().filter((r) => r.id !== row.id);
+      const target = await this.actions.merge(row, others, 'issue');
+      if (target) await this.load();
+    } finally {
+      release();
+    }
   }
 
   protected async delete(row: TagAdminRow): Promise<void> {
     this.blurActiveElement();
-    const deleted = await this.actions.delete(row, 'issue');
-    if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
+    const release = this.loader.hold();
+    try {
+      const deleted = await this.actions.delete(row, 'issue');
+      if (deleted) this.rows.update((rows) => rows.filter((r) => r.id !== row.id));
+    } finally {
+      release();
+    }
   }
 
   private blurActiveElement(): void {
@@ -126,19 +159,7 @@ export class IssuesAdmin implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const [rows, peopleSharedCount] = await Promise.all([
-        this.tagsSvc.getAdminList('issue', this.campaignCtx.activeCampaignId()),
-        this.tagsSvc.countDistinctPeople('issue'),
-      ]);
-      this.rows.set(rows);
-      this.peopleSharedCount.set(peopleSharedCount);
-    } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't load issues.");
-    } finally {
-      end();
-    }
+  private load(): Promise<void> {
+    return this.loader.load();
   }
 }

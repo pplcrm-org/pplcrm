@@ -9,6 +9,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
+import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
 import {
@@ -80,6 +81,34 @@ export class TasksList implements OnInit {
     unassigned: number;
   } | null>(null);
 
+  private readonly loader = createCachedPageLoader({
+    gate: this._loading,
+    noun: 'tasks',
+    changed: () => this.svc.refreshCount(),
+    fetch: () =>
+      Promise.all([
+        this.svc.getAll({
+          limit: 1000,
+          columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
+        }),
+        this.userService.getUsers(),
+        this.svc.getSummaryCounts(),
+      ]),
+    apply: ([res, users, counts]) => {
+      this.usersById.set(new Map(users.map((u) => [String(u.id), `${u.first_name} ${u.last_name || ''}`.trim()])));
+      this.counts.set(counts);
+
+      const rows = (res.rows || []) as unknown as Record<string, unknown>[];
+      this.tasks.set(rows.map((r) => this.toListTask(r)));
+      this.serverTotal.set(Number(res.count ?? rows.length));
+      this.flashNewTask();
+    },
+    onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load tasks. Please try again.')),
+  });
+
+  /** The new task already highlighted, so a later refresh does not highlight it again. */
+  private flashedNewId: string | null = null;
+
   private readonly myId = computed(() => this.auth.getUser()?.id ?? null);
 
   /** "12 open tasks · 2 breaching SLA · 4 assigned to you" (spec §4). */
@@ -143,34 +172,15 @@ export class TasksList implements OnInit {
 
   public ngOnInit(): void {
     void this.settingsSvc.loadOptional();
-    void this.loadOnInit();
+    void this.loader.load();
   }
 
-  private async loadOnInit(): Promise<void> {
-    const end = this._loading.begin();
-    try {
-      const [res, users, counts] = await Promise.all([
-        this.svc.getAll({
-          limit: 1000,
-          columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
-        }),
-        this.userService.getUsers(),
-        this.svc.getSummaryCounts(),
-      ]);
-      this.usersById.set(new Map(users.map((u) => [String(u.id), `${u.first_name} ${u.last_name || ''}`.trim()])));
-      this.counts.set(counts);
-
-      const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      this.tasks.set(rows.map((r) => this.toListTask(r)));
-      this.serverTotal.set(Number(res.count ?? rows.length));
-
-      const flashId = (window.history.state as { flashId?: unknown } | undefined)?.flashId;
-      if (typeof flashId === 'string' && flashId) this.flashCard(flashId);
-    } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load tasks. Please try again.'));
-    } finally {
-      end();
-    }
+  /** The "new task" page passes the id of the task it created, to highlight it here. */
+  private flashNewTask(): void {
+    const flashId = (window.history.state as { flashId?: unknown } | undefined)?.flashId;
+    if (typeof flashId !== 'string' || !flashId || flashId === this.flashedNewId) return;
+    this.flashedNewId = flashId;
+    this.flashCard(flashId);
   }
 
   private toListTask(r: Record<string, unknown>): ListTask {
@@ -265,6 +275,7 @@ export class TasksList implements OnInit {
   /** Check-circle toggle: complete (-> done) or reopen (-> todo) a task in place. */
   protected async toggleDone(t: ListTask): Promise<void> {
     const next = t.status === 'done' ? 'todo' : 'done';
+    const release = this.loader.hold();
     this.tasks.update((list) => list.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
     try {
       await this.svc.update(t.id, { status: next } as UpdateTaskType);
@@ -273,12 +284,15 @@ export class TasksList implements OnInit {
     } catch (err) {
       this.tasks.update((list) => list.map((x) => (x.id === t.id ? { ...x, status: t.status } : x)));
       this.alerts.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
+    } finally {
+      release();
     }
   }
 
   protected async takeTask(t: ListTask): Promise<void> {
     const me = this.auth.getUser();
     if (!me?.id) return;
+    const release = this.loader.hold();
     try {
       await this.svc.update(t.id, { assigned_to: me.id } as UpdateTaskType);
       this.svc.triggerRefresh();
@@ -287,6 +301,8 @@ export class TasksList implements OnInit {
       this.alerts.showSuccess(`You're now assigned to "${t.name}"`);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not take the task. Please try again.'));
+    } finally {
+      release();
     }
   }
 

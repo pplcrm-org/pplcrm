@@ -288,6 +288,16 @@ const isAuthed = middleware(async (opts) => {
 
 export const authProcedure = publicProcedure.use(isAuthed);
 
+/**
+ * For actions only the workspace owner may take. `message` is what everyone else is told. The role
+ * is the one `isAuthed` read from the database for this request, never a claim in the token.
+ */
+export const ownerProcedure = (message: string) =>
+  authProcedure.use(async function requireOwner(opts) {
+    if (opts.ctx.auth.role !== 'owner') throw new TRPCError({ code: 'FORBIDDEN', message });
+    return opts.next({ ctx: opts.ctx });
+  });
+
 export const adminOrOwnerProcedure = authProcedure.use(async (opts) => {
   const { ctx } = opts;
   if (ctx.auth.role !== 'admin' && ctx.auth.role !== 'owner') {

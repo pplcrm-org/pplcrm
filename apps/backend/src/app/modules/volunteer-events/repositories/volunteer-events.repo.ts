@@ -101,6 +101,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
         (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sort.colId, sort.sort), qb),
       )
       .$if(!options.sortModel?.length, (qb) => qb.orderBy('volunteer_events.start_time', 'desc'))
+      .orderBy('volunteer_events.id')
       // Always paged. This was a `$if` on both paging fields being present, so a call with no
       // paging emitted no LIMIT clause and read every volunteer event in the workspace.
       .offset(page.offset)
