@@ -69,7 +69,10 @@ describe('FormsPageComponent — field reorder', () => {
       providers: [
         { provide: FormsService, useValue: mockFormsSvc },
         { provide: ListsService, useValue: { getAllWithCounts: vi.fn().mockResolvedValue({ rows: [] }) } },
-        { provide: SettingsService, useValue: { load: vi.fn().mockResolvedValue(undefined), getValue: vi.fn() } },
+        {
+          provide: SettingsService,
+          useValue: { load: vi.fn().mockResolvedValue(undefined), getValue: vi.fn(), snapshotSignal: signal({}) },
+        },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: AuthService, useValue: { getUser: vi.fn().mockReturnValue({ tenant_slug: 'acme' }) } },

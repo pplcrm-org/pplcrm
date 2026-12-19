@@ -12,7 +12,10 @@ import {
   emailSchema,
   fieldsForTemplate,
   isSafeRedirectUrl,
+  isWithinOnlineDonationLimits,
   normForm,
+  onlineDonationAmountMessage,
+  parseDonationAmountCents,
   safeRedirectUrl,
   slugifyRecordName,
 } from '../../../../../../libs/common/src';
@@ -35,6 +38,7 @@ import { logger } from '../../logger';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
 import { assertPlanFeature } from '../billing/plan-gate';
+import { assertTurnstilePassed, splitTurnstileToken } from './turnstile';
 
 // Sliding-window per-IP submission limit. Counters live in the shared limiter (lib/rate-limiter),
 // which sweeps stale keys; see the single-instance caveat documented there.
@@ -49,6 +53,11 @@ const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 // exactly why the in-memory window is kept in front of it rather than replaced by it.
 const DURABLE_RATE_LIMIT_MAX = 30;
 const DURABLE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+// Donation checkouts a workspace's public forms may start, whatever address they come from. Bounds how
+// many cards can be tried through one workspace. Same durable limiter, so it also fails open.
+const DONATION_CHECKOUT_LIMIT_MAX = 30;
+const DONATION_CHECKOUT_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 /** Bot trap. Never a real answer, never stored, never counted as a configured field. */
 const HONEYPOT_FIELD = '_hp';
@@ -76,7 +85,7 @@ const PAYLOAD_KEY_ALIASES: Record<string, readonly string[]> = {
 /**
  * Fields the server-rendered donation page always renders regardless of the form's stored
  * `fields`, so they must be accepted even though they are not in that list. Kept in step with
- * `alwaysEnabled` in routes/web-forms-public.route.ts.
+ * `DONATION_REQUIRED_FIELDS` in routes/web-forms-public.route.ts.
  */
 const DONATION_ALWAYS_FIELDS = [
   'first_name',
@@ -309,7 +318,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     slug: string,
     rawBody: unknown,
     clientIp: string,
-    opts?: { skipIpRateLimit?: boolean },
+    opts?: { skipIpRateLimit?: boolean; skipBotCheck?: boolean },
   ): Promise<{ redirect_url?: string | null }> {
     // 1. Rate limiting check. Keyed (workspace-API-key) submissions skip the per-IP window —
     // they come from one integration server and are rate-limited per tenant by the route.
@@ -329,7 +338,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     // TypeScript generic only, so until now nothing checked any of that at runtime. Deliberately
     // ahead of every person lookup: an oversized or malformed body is refused identically whether
     // or not its email matches an existing contact.
-    const parsedBody = FormSubmissionPayloadObj.safeParse(rawBody ?? {});
+    const { token: turnstileToken, answers } = splitTurnstileToken(rawBody ?? {});
+    const parsedBody = FormSubmissionPayloadObj.safeParse(answers);
     if (!parsedBody.success) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -462,8 +472,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     }
 
     // Parse and validate donation fields if form is a donation or recurring_donation form
-    let amountCents = 0;
-    let monthlyAmountCents = 0;
+    const isRecurring = form.form_type === 'recurring_donation';
+    let donationCents = 0;
     let country = '';
     let state = '';
     if (form.form_type === 'donation' || form.form_type === 'recurring_donation') {
@@ -490,6 +500,19 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         });
       }
 
+      const donationsController = new DonationsController();
+      const currency = await donationsController.getWorkspaceCurrency(tenantId);
+      const amountText =
+        (isRecurring && payload['monthly_amount']) || payload['amount'] || payload['donation_amount'] || '';
+      const parsedCents = parseDonationAmountCents(amountText, currency);
+      if (parsedCents === null || !isWithinOnlineDonationLimits(parsedCents)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: onlineDonationAmountMessage(currency) });
+      }
+      donationCents = parsedCents;
+
+      // Before the lookup below: its answer can state what the person with this email already gave.
+      if (!opts?.skipBotCheck) await assertTurnstilePassed(turnstileToken, clientIp);
+
       // Check if email already exists to run eligibility checks
       const existing = await this.getRepo()
         .db.selectFrom('persons')
@@ -498,45 +521,24 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         .where(sql`lower(email)`, '=', email.toLowerCase())
         .executeTakeFirst();
 
-      const donationsController = new DonationsController();
-
-      if (form.form_type === 'donation') {
-        const amountStr = payload['amount'] || payload['donation_amount'] || '';
-        const amountDollars = parseFloat(amountStr);
-        if (isNaN(amountDollars) || amountDollars <= 0) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'A valid donation amount is required.' });
-        }
-        amountCents = Math.round(amountDollars * 100);
-
-        const check = await donationsController.checkEligibility(
-          tenantId,
-          existing ? String(existing.id) : '0',
-          amountCents,
-          { country, state },
-        );
-        if (!check.eligible) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: check.reason });
-        }
-      } else {
-        // recurring_donation
-        const amountStr = payload['monthly_amount'] || payload['amount'] || '';
-        const amountDollars = parseFloat(amountStr);
-        if (isNaN(amountDollars) || amountDollars <= 0) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'A valid monthly donation amount is required.' });
-        }
-        monthlyAmountCents = Math.round(amountDollars * 100);
-
-        const check = await donationsController.checkEligibility(
-          tenantId,
-          existing ? String(existing.id) : '0',
-          monthlyAmountCents,
-          { country, state },
-          { isRecurring: true },
-        );
-        if (!check.eligible) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: check.reason });
-        }
+      const check = await donationsController.checkEligibility(
+        tenantId,
+        existing ? String(existing.id) : '0',
+        donationCents,
+        { country, state },
+        { isRecurring },
+      );
+      if (!check.eligible) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: check.reason });
       }
+
+      // Last check before anything is written, so that a refused submission is not counted.
+      await checkDurableRateLimit(
+        `donation-checkout:${tenantId}`,
+        DONATION_CHECKOUT_LIMIT_MAX,
+        DONATION_CHECKOUT_LIMIT_WINDOW_MS,
+        'This organization has reached its limit for online donations this hour. Your donation was not submitted and you have not been charged. Please try again later.',
+      );
     }
 
     // 6. Gather submission fields. New-model forms collect a single `full_name`; split it on the
@@ -985,7 +987,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         const checkoutInit = await donationsController.createCheckoutSession(
           { tenant_id: tenantId, user_id: resolvedCreatorId },
           resolvedPersonId,
-          amountCents,
+          donationCents,
           { country, state },
           { successUrl, cancelUrl },
         );
@@ -994,7 +996,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         const checkoutSession = await donationsController.createRecurringCheckoutSession(
           { tenant_id: tenantId, user_id: resolvedCreatorId },
           resolvedPersonId,
-          monthlyAmountCents,
+          donationCents,
           { country, state },
           { successUrl, cancelUrl },
         );

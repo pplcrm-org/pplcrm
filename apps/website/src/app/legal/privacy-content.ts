@@ -11,7 +11,7 @@ export const PRIVACY_DOC: LegalDoc = {
   title: 'Privacy policy',
   intro:
     'What we collect, why, where it lives, and the things we will never do with it. Written to be read, not skimmed past.',
-  updated: 'December 18, 2026',
+  updated: 'December 19, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -91,6 +91,10 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
+      text: 'Donation pages can run a security check from Cloudflare, called Turnstile, that tells people from automated programs. When it runs, Cloudflare receives the visitor’s IP address and technical details of the browser and connection, and may process them outside Canada. We do not send Cloudflare’s check the answers typed into the form. Cloudflare also uses these technical details to improve its bot detection; its Turnstile privacy addendum (cloudflare.com/turnstile-privacy-policy) explains this. We do not store the result code the check produces. Our other public forms do not run this check.',
+    },
+    {
+      kind: 'p',
       text: 'Donors can be sent a personal giving-page link. That page shows only that donor’s own information — their gifts, receipts, monthly pledge, mailing address and email preferences — and lets them manage it themselves. The link token is stored hashed, expires automatically, and can be revoked by the organization at any time; card changes happen on Stripe’s own pages, never ours. The page sets no cookies. A donor can also request their link by email; that request page answers the same way whether or not the address matches anyone on file, so it cannot be used to learn who has donated to an organization.',
     },
     {
@@ -118,7 +122,7 @@ export const PRIVACY_DOC: LegalDoc = {
       items: [
         'We never sell, share, rent or trade personal information, yours or your organization’s. To anyone.',
         'We never use workspace data for advertising, profiling, or building products for other customers, and we do not use it to train machine-learning models.',
-        'We run no third-party analytics, advertising pixels or fingerprinting scripts on the website or in the product.',
+        'We run no third-party analytics, advertising pixels or fingerprinting scripts on the website or in the product. The security check on donation pages reads technical details of the browser to stop automated programs, not to track or advertise.',
         'We never read workspace content out of curiosity. Access by our team is limited to what a specific support request or safety issue requires.',
       ],
     },
@@ -135,7 +139,7 @@ export const PRIVACY_DOC: LegalDoc = {
       kind: 'list',
       items: [
         '**Microsoft Azure.** Hosts the application, database and file storage in Canada.',
-        '**Cloudflare.** Serves the marketing site and the public form, donation and companion pages at the network edge, and runs the availability probe that checks our servers from outside.',
+        '**Cloudflare.** Serves the marketing site and the public form, donation and companion pages at the network edge, runs the availability probe that checks our servers from outside, and provides the security check (Turnstile) on donation pages.',
         '**Stripe.** Subscription billing, tax calculation, and card donation processing. Stripe stores payment and donor data in the United States.',
         '**Postmark.** Delivers transactional email such as verification links, security codes and account notices.',
         '**SendGrid.** Delivers newsletters and automation emails from your organization’s own verified domain and reports delivery and engagement events.',
@@ -209,7 +213,7 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'There are no advertising cookies, no analytics cookies, and no third-party cookies. That is the whole list.',
+      text: 'We set no advertising cookies, no analytics cookies, and no third-party cookies. That is the whole list. The security check on donation pages runs in a frame served by Cloudflare. We do not use its option that stores a Cloudflare cookie for our pages. Cloudflare’s own cookie policy covers anything stored by its frame.',
     },
     {
       kind: 'h2',

@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { onlineDonationLimitsLabel } from '@common';
 
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { FormDetail } from '../services/forms-service';
 
 /**
@@ -45,6 +47,7 @@ import { FormDetail } from '../services/forms-service';
               <span class="text-base-content/50">$</span>
               <input class="grow" placeholder="50" disabled />
             </label>
+            <span class="text-xs text-base-content/50">Give {{ limitsLabel() }}.</span>
             @if (recurring()) {
               <span class="text-xs text-base-content/50">Billed to the donor every month until they cancel.</span>
             }
@@ -80,6 +83,8 @@ import { FormDetail } from '../services/forms-service';
   `,
 })
 export class DonationFormRenderComponent {
+  private readonly money = inject(WorkspaceCurrencyService);
+
   public readonly form = input.required<FormDetail>();
   public readonly orgName = input<string>('Your organization');
   /** When true, render the "closed" card instead of the form (archived/unpublished public page). */
@@ -96,6 +101,8 @@ export class DonationFormRenderComponent {
     { key: 'state', label: 'State / province', required: true, placeholder: 'ON or NY' },
     { key: 'zip', label: 'Zip / postal code', required: true, placeholder: 'M5V 2T6' },
   ] as const;
+
+  protected readonly limitsLabel = computed(() => onlineDonationLimitsLabel(this.money.currency()));
 
   protected readonly recurring = computed(() => this.form().form_type === 'recurring_donation');
 

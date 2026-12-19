@@ -757,6 +757,15 @@ export {
   toWorkspaceCurrency,
 } from './lib/money';
 export type { WorkspaceCurrency } from './lib/money';
+export {
+  ONLINE_DONATION_MAX_CENTS,
+  ONLINE_DONATION_MIN_CENTS,
+  donationAmountPattern,
+  isWithinOnlineDonationLimits,
+  onlineDonationAmountMessage,
+  onlineDonationLimitsLabel,
+  parseDonationAmountCents,
+} from './lib/donation-amount';
 
 export {
   AddNewsletterTemplateObj,

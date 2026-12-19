@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 17, 2026',
+  updated: 'December 19, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -93,6 +93,10 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'p',
       text: 'Stripe processes subscriptions and card donations. We store donation records while Stripe handles card details. A personal giving link shows one donor’s giving history. The server stores a hash of the link, which expires after 365 days and can be revoked earlier. Donors update payment details on Stripe’s hosted pages. Anyone with the link can open the donor page until it expires or is revoked. If a link was forwarded by mistake, ask the organization to revoke it.',
+    },
+    {
+      kind: 'p',
+      text: 'Public donation forms accept gifts from 5.00 to 10,000.00 in the organization’s currency and can start at most 30 payments per hour for each workspace. They can also require Cloudflare’s Turnstile check, which tells people from automated programs. If Cloudflare cannot be reached, a donation goes ahead without that check and the other limits still apply. Donations sent by an organization’s own server with its API key skip the check.',
     },
     {
       kind: 'h2',

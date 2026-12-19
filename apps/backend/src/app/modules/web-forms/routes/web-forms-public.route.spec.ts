@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 import webFormsPublicRoute from './web-forms-public.route';
@@ -7,6 +8,8 @@ import { generateApiKey, getKeyPreview, hashApiKey } from '../../../lib/api-key'
 import { DonationsController } from '../../donations/controller';
 import { WebFormsController } from '../controller';
 import { env } from '../../../../env';
+import { helmetOptions } from '../../../plugins/security-headers';
+import { onlineDonationAmountMessage } from '../../../../../../../libs/common/src';
 
 /**
  * Regression spec for the public forms REST surface (mounted at /api/forms in routes.ts):
@@ -52,6 +55,7 @@ interface Seed {
   publishedSlug: string;
   draftSlug: string;
   donationSlug: string;
+  monthlySlug: string;
 }
 
 async function createSeed(): Promise<Seed> {
@@ -127,6 +131,7 @@ async function createSeed(): Promise<Seed> {
   const publishedSlug = 'join-us';
   const draftSlug = 'draft-form';
   const donationSlug = 'donate';
+  const monthlySlug = 'donate-monthly';
 
   const published = await db
     .insertInto('web_forms')
@@ -180,6 +185,21 @@ async function createSeed(): Promise<Seed> {
     })
     .execute();
 
+  await db
+    .insertInto('web_forms')
+    .values({
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      name: 'Give monthly',
+      slug: monthlySlug,
+      status: 'published',
+      form_type: 'recurring_donation',
+      target_tags: JSON.stringify([]),
+      createdby_id: userId,
+      updatedby_id: userId,
+    })
+    .execute();
+
   return {
     tenantId,
     tenantSlug,
@@ -192,6 +212,7 @@ async function createSeed(): Promise<Seed> {
     publishedSlug,
     draftSlug,
     donationSlug,
+    monthlySlug,
   };
 }
 
@@ -201,6 +222,7 @@ async function cleanTenant(tenantId: string): Promise<void> {
     .set({ admin_id: null, createdby_id: null, placeholder_household_id: null })
     .where('id', '=', tenantId)
     .execute();
+  await db.deleteFrom('rate_limits').where('key', 'like', `%${tenantId}%`).execute();
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('workspace_api_keys').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('form_submissions').where('tenant_id', '=', tenantId).execute();
@@ -230,6 +252,7 @@ describe('web-forms public route (/api/forms)', () => {
   beforeAll(async () => {
     // Mirror routes.ts: fastify.register(webFormsPublicRoute, { prefix: '/api/forms' })
     app = Fastify();
+    await app.register(helmet, helmetOptions);
     await app.register(webFormsPublicRoute, { prefix: '/api/forms' });
     await app.ready();
   });
@@ -400,6 +423,277 @@ describe('web-forms public route (/api/forms)', () => {
         remoteAddress: nextIp(),
       });
       expect(res.statusCode).toBe(404);
+    });
+  });
+
+  // Donation submissions ------------------------------------------------------------------------
+
+  describe('public donations', () => {
+    const originalKeys = { site: env.turnstileSiteKey, secret: env.turnstileSecretKey };
+    const TOKEN = 't'.repeat(2048);
+    const DONOR = {
+      first_name: 'Dana',
+      last_name: 'Donor',
+      email: 'dana@example.com',
+      street1: '1 Main St',
+      city: 'Toronto',
+      state: 'ON',
+      zip: 'M5V 2T6',
+      country: 'CA',
+    };
+    const siteverify = vi.fn();
+    let oneTime: ReturnType<typeof vi.spyOn>;
+    let monthly: ReturnType<typeof vi.spyOn>;
+
+    const cloudflareSays = (body: Record<string, unknown>): void => {
+      siteverify.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })));
+    };
+    const turnOnCheck = (): void => {
+      env.turnstileSiteKey = 'site-key';
+      env.turnstileSecretKey = 'secret-key';
+    };
+    const postHtml = (slug: string, payload: Record<string, string>) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/forms/submit/${slug}?t=${seed.tenantSlug}`,
+        remoteAddress: nextIp(),
+        headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html' },
+        payload: new URLSearchParams(payload).toString(),
+      });
+    const getPage = (slug: string) =>
+      app.inject({ method: 'GET', url: `/api/forms/d/${slug}?t=${seed.tenantSlug}`, remoteAddress: nextIp() });
+    const checkoutsCounted = async (tenantId: string): Promise<number> => {
+      const rows = await db
+        .selectFrom('rate_limits')
+        .select('count')
+        .where('key', '=', `donation-checkout:${tenantId}`)
+        .execute();
+      return rows.reduce((sum: number, row: { count: number }) => sum + Number(row.count), 0);
+    };
+    const expectNothingHappened = async (): Promise<void> => {
+      expect(await persons()).toHaveLength(0);
+      expect(await checkoutsCounted(seed.tenantId)).toBe(0);
+      expect(oneTime).not.toHaveBeenCalled();
+      expect(monthly).not.toHaveBeenCalled();
+    };
+
+    beforeEach(async () => {
+      env.turnstileSiteKey = undefined;
+      env.turnstileSecretKey = undefined;
+      siteverify.mockReset();
+      vi.stubGlobal('fetch', siteverify);
+      vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(true as any);
+      oneTime = vi
+        .spyOn(DonationsController.prototype, 'createCheckoutSession')
+        .mockResolvedValue({ url: 'https://checkout.example/one-time' });
+      monthly = vi
+        .spyOn(DonationsController.prototype, 'createRecurringCheckoutSession')
+        .mockResolvedValue({ url: 'https://checkout.example/monthly' });
+      // Above the largest online gift, so the workspace's own limit does not decide these tests.
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key: 'donations.limit', value: JSON.stringify(50_000) })
+        .execute();
+    });
+
+    afterEach(() => {
+      env.turnstileSiteKey = originalKeys.site;
+      env.turnstileSecretKey = originalKeys.secret;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it.each(['4.99', '10000.01', '0.001', '1e3', '12abc', '-5', ''])(
+      'refuses %j on both forms, states the limits and writes nothing',
+      async (amount) => {
+        for (const [slug, field] of [
+          [seed.donationSlug, 'amount'],
+          [seed.monthlySlug, 'monthly_amount'],
+        ] as const) {
+          const res = await postJson(slug, seed.tenantSlug, { ...DONOR, [field]: amount });
+          expect(res.statusCode).toBe(400);
+          expect(res.json().error).toBe(onlineDonationAmountMessage('CAD'));
+        }
+        await expectNothingHappened();
+      },
+    );
+
+    it.each([
+      ['5', 500],
+      ['10000', 1_000_000],
+      ['$10,000.00', 1_000_000],
+    ])('accepts %j on both forms', async (amount, cents) => {
+      const single = await postJson(seed.donationSlug, seed.tenantSlug, { ...DONOR, amount });
+      expect(single.json()).toEqual({ success: true, redirect_url: 'https://checkout.example/one-time' });
+      expect(oneTime.mock.calls[0]?.[2]).toBe(cents);
+
+      const recurring = await postJson(seed.monthlySlug, seed.tenantSlug, { ...DONOR, monthly_amount: amount });
+      expect(recurring.json()).toEqual({ success: true, redirect_url: 'https://checkout.example/monthly' });
+      expect(monthly.mock.calls[0]?.[2]).toBe(cents);
+    });
+
+    it('starts 30 checkouts an hour for a workspace, refuses the 31st and leaves other workspaces alone', async () => {
+      // Ten minutes into an hour, so the window cannot end during the test.
+      const hour = 60 * 60 * 1000;
+      const now = Math.floor(Date.now() / hour) * hour + hour / 6;
+      vi.useFakeTimers({ toFake: ['Date'], now });
+      await db
+        .insertInto('rate_limits')
+        .values([
+          { key: `donation-checkout:${seed.tenantId}`, window_start: new Date(now - hour / 6), count: 29 },
+          { key: `donation-checkout:${seed.otherTenantId}`, window_start: new Date(now - hour / 6), count: 0 },
+        ])
+        .execute();
+
+      const thirtieth = await postJson(seed.donationSlug, seed.tenantSlug, { ...DONOR, amount: '50' });
+      expect(thirtieth.statusCode).toBe(200);
+
+      const next = await postJson(seed.monthlySlug, seed.tenantSlug, {
+        ...DONOR,
+        email: 'late@example.com',
+        monthly_amount: '50',
+      });
+      expect(next.statusCode).toBe(429);
+      expect(next.json().error).toContain('you have not been charged. Please try again later.');
+      expect(monthly).not.toHaveBeenCalled();
+      expect((await persons()).map((p: { email: string }) => p.email)).toEqual(['dana@example.com']);
+      expect(await checkoutsCounted(seed.otherTenantId)).toBe(0);
+    });
+
+    it('counts a checkout only for the workspace it belongs to', async () => {
+      await postJson(seed.donationSlug, seed.tenantSlug, { ...DONOR, amount: '50' });
+      expect(await checkoutsCounted(seed.tenantId)).toBe(1);
+      expect(await checkoutsCounted(seed.otherTenantId)).toBe(0);
+    });
+
+    it('with no keys, shows no check and asks Cloudflare nothing', async () => {
+      const page = await getPage(seed.donationSlug);
+      expect(page.body).not.toContain('security-check"');
+      const res = await postHtml(seed.donationSlug, { ...DONOR, amount: '50' });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers['location']).toBe('https://checkout.example/one-time');
+      expect(siteverify).not.toHaveBeenCalled();
+    });
+
+    it('renders the check and the policy it needs on both donation pages, with the amount limits', async () => {
+      turnOnCheck();
+      for (const [slug, field] of [
+        [seed.donationSlug, 'amount'],
+        [seed.monthlySlug, 'monthly_amount'],
+      ] as const) {
+        const page = await getPage(slug);
+        expect(page.body).toContain('data-sitekey="site-key"');
+        expect(page.body).not.toContain('secret-key');
+        expect(page.body).toContain(`name="${field}"`);
+        expect(page.body).toContain('name="street1"');
+        expect(page.body).toContain('Give between $5.00 and $10,000.00 CAD.');
+        const csp = String(page.headers['content-security-policy']);
+        expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+        expect(csp).toContain('frame-src https://challenges.cloudflare.com');
+        expect(csp).toContain("frame-ancestors 'none'");
+      }
+      const script = await app.inject({ method: 'GET', url: '/api/forms/donation-page.js' });
+      expect(script.headers['content-type']).toContain('text/javascript');
+      expect(String(script.headers['content-security-policy'])).not.toContain('cloudflare');
+    });
+
+    it('refuses a JSON submission without a token, or with one Cloudflare rejects, and writes nothing', async () => {
+      turnOnCheck();
+      const missing = await postJson(seed.donationSlug, seed.tenantSlug, { ...DONOR, amount: '50' });
+      expect(missing.statusCode).toBe(400);
+      expect(missing.json().error).toContain('the security check was not completed');
+
+      cloudflareSays({ success: false, 'error-codes': ['invalid-input-response'] });
+      const invalid = await postJson(seed.donationSlug, seed.tenantSlug, {
+        ...DONOR,
+        amount: '50',
+        'cf-turnstile-response': 'forged',
+      });
+      expect(invalid.statusCode).toBe(400);
+      expect(invalid.json().error).toContain('the security check failed or expired');
+      await expectNothingHappened();
+    });
+
+    it('accepts a confirmed token of the greatest length and stores it nowhere', async () => {
+      turnOnCheck();
+      cloudflareSays({ success: true, action: 'donation', hostname: `${seed.tenantSlug}.localhost` });
+      const res = await postJson(seed.donationSlug, seed.tenantSlug, {
+        ...DONOR,
+        amount: '50',
+        'cf-turnstile-response': TOKEN,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(siteverify).toHaveBeenCalledOnce();
+
+      const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', seed.tenantId).execute();
+      const activity = await db
+        .selectFrom('user_activity')
+        .selectAll()
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      expect(await submissions()).toHaveLength(0);
+      expect(JSON.stringify([await persons(), jobs, activity])).not.toContain(TOKEN.slice(0, 100));
+    });
+
+    it('accepts the submission when Cloudflare cannot be reached', async () => {
+      turnOnCheck();
+      siteverify.mockRejectedValue(new TypeError('fetch failed'));
+      const res = await postJson(seed.donationSlug, seed.tenantSlug, {
+        ...DONOR,
+        amount: '50',
+        'cf-turnstile-response': 'token',
+      });
+      expect(res.statusCode).toBe(200);
+    });
+
+    it('answers a form pasted into another website with a page that runs the check and keeps the answers', async () => {
+      turnOnCheck();
+      const res = await postHtml(seed.donationSlug, { ...DONOR, first_name: '"><b>Dana', amount: '50', _hp: '' });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('One more step');
+      expect(res.body).toContain('data-sitekey="site-key"');
+      expect(res.body).toContain('<input type="hidden" name="amount" value="50" />');
+      expect(res.body).toContain('value="&quot;&gt;&lt;b&gt;Dana"');
+      expect(res.body).toContain(`action="/api/forms/submit/${seed.donationSlug}?t=${seed.tenantSlug}"`);
+      expect(String(res.headers['content-security-policy'])).toContain('frame-src https://challenges.cloudflare.com');
+      await expectNothingHappened();
+    });
+
+    it('never asks for the check on another kind of form', async () => {
+      turnOnCheck();
+      const res = await postJson(seed.publishedSlug, seed.tenantSlug, {
+        full_name: 'Ada Lovelace',
+        email: 'ada@example.com',
+        'cf-turnstile-response': 'stray-token',
+      });
+      expect(res.statusCode).toBe(200);
+      expect(siteverify).not.toHaveBeenCalled();
+      expect(JSON.stringify(await submissions())).not.toContain('stray-token');
+    });
+
+    it('skips the check, but not the limits, for a workspace API key', async () => {
+      turnOnCheck();
+      const key = generateApiKey();
+      await db
+        .insertInto('workspace_api_keys')
+        .values({
+          tenant_id: seed.tenantId,
+          key_hash: hashApiKey(key),
+          key_preview: getKeyPreview(key),
+        })
+        .execute();
+      const submit = (amount: string) =>
+        app.inject({
+          method: 'POST',
+          url: `/api/forms/submit/${seed.donationSlug}`,
+          remoteAddress: nextIp(),
+          headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
+          payload: { ...DONOR, amount },
+        });
+      expect((await submit('4.99')).statusCode).toBe(400);
+      expect((await submit('50')).statusCode).toBe(200);
+      expect(siteverify).not.toHaveBeenCalled();
+      expect(await checkoutsCounted(seed.tenantId)).toBe(1);
     });
   });
 

@@ -8,8 +8,20 @@ import { resolveTenantById, resolveTenantFromRequest } from '../../../lib/public
 import { checkKeyedSubmissionRateLimit, tenantIdFromOptionalApiKey } from '../../../lib/validate-api-key';
 import { env } from '../../../../env';
 import { checkRateLimit } from '../../../lib/rate-limiter';
-import { safeRedirectUrl } from '../../../../../../../libs/common/src';
+import {
+  FormSubmissionPayloadObj,
+  ONLINE_DONATION_MAX_CENTS,
+  ONLINE_DONATION_MIN_CENTS,
+  donationAmountPattern,
+  onlineDonationAmountMessage,
+  onlineDonationLimitsLabel,
+  safeRedirectUrl,
+  type WorkspaceCurrency,
+} from '../../../../../../../libs/common/src';
 import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
+import { donationPageHelmetOptions } from '../../../plugins/security-headers';
+import { DonationCheckError, splitTurnstileToken, turnstileSiteKey } from '../turnstile';
+import { DONATION_PAGE_SCRIPT } from './donation-page-script';
 
 /** Per-IP ceiling on the read-only public pages (form config, donation page). Generous:
  *  a refresh or a slow page with several assets must never trip it. */
@@ -539,10 +551,15 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
     }
   });
 
+  fastify.get('/donation-page.js', async (_req, reply) => {
+    reply.type('text/javascript; charset=utf-8').header('Cache-Control', 'public, max-age=300');
+    return reply.send(DONATION_PAGE_SCRIPT);
+  });
+
   // Server-rendered public donation page. Donation forms deliberately stay off the /f/:slug SPA
   // page (they carry the amount field + Stripe checkout); the lookup is tenant-scoped by slug like
   // every other public surface.
-  fastify.get<{ Params: { slug: string } }>('/d/:slug', async (req, reply) => {
+  fastify.get<{ Params: { slug: string } }>('/d/:slug', { helmet: donationPageHelmetOptions }, async (req, reply) => {
     const { slug } = req.params;
     try {
       checkRateLimit(`public-donation-page:${req.ip}`, PUBLIC_PAGE_MAX, PUBLIC_PAGE_WINDOW_MS);
@@ -573,7 +590,9 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       const submitAction = `/api/forms/submit/${encodeURIComponent(String(slug))}?t=${encodeURIComponent(tenant.slug)}`;
       reply.type('text/html');
-      return reply.send(renderFormHtml(submitAction, formName, formDescription, fields, form.form_type));
+      const isMonthly = form.form_type === 'recurring_donation';
+      const currency = await donationsController.getWorkspaceCurrency(tenant.id);
+      return reply.send(renderFormHtml(submitAction, formName, formDescription, fields, isMonthly, currency));
     } catch (err) {
       // Never surface internal error detail to an unauthenticated visitor — log it, show generic
       // copy (SECURITY-REVIEW 5.2, consistent with the tRPC sanitization boundary).
@@ -593,7 +612,8 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
   // being buffered and parsed before validation ever runs.
   fastify.post<{ Params: { slug: string }; Body: unknown }>(
     '/submit/:slug',
-    { bodyLimit: SUBMIT_BODY_LIMIT_BYTES },
+    // The policy of the donation page, because the answer can be the page with the bot check.
+    { bodyLimit: SUBMIT_BODY_LIMIT_BYTES, helmet: donationPageHelmetOptions },
     async (req, reply) => {
       const { slug } = req.params;
       // req.ip is derived from X-Forwarded-For per the trusted-proxy config; never
@@ -617,6 +637,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         }
         const result = await webFormsController.submitFormPublic(tenant, String(slug), req.body, clientIp, {
           skipIpRateLimit: keyTenantId != null,
+          skipBotCheck: keyTenantId != null,
         });
 
         if (isJsonExpected) {
@@ -644,6 +665,10 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
         return reply.redirect('/api/forms/success');
       } catch (err) {
+        if (err instanceof DonationCheckError && !isJsonExpected) {
+          reply.type('text/html');
+          return reply.send(renderSecurityCheckHtml(req.url, req.body));
+        }
         fastify.log.error(err);
         const statusCode = httpStatusOf(err) ?? 500;
         // Client errors (4xx: validation, rate limit) carry user-actionable copy; anything 5xx is an
@@ -670,36 +695,22 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
 export default webFormsPublicRoute;
 
-const renderFormHtml = (
-  submitAction: string,
-  formName: string,
-  formDescription: string,
-  fields: string[],
-  formType: string,
-) => {
-  const isFieldEnabled = (name: string): boolean => {
-    if (formType === 'donation') {
-      const alwaysEnabled = ['first_name', 'last_name', 'street1', 'city', 'state', 'zip', 'country'];
-      if (alwaysEnabled.includes(name)) return true;
-    }
-    return fields.includes(name) || fields.includes(`${name}:required`);
-  };
-
-  const isFieldRequired = (name: string): boolean => {
-    if (formType === 'donation') {
-      const alwaysRequired = ['first_name', 'last_name', 'street1', 'city', 'state', 'zip', 'country'];
-      if (alwaysRequired.includes(name)) return true;
-    }
-    return fields.includes(`${name}:required`);
-  };
-
+/** The card every donation page shares: the form itself, and the bot check that follows an embedded form. */
+const renderDonationPage = (page: {
+  title: string;
+  description: string;
+  submitAction: string;
+  fieldsHtml: string;
+  buttonLabel: string;
+  siteKey: string | undefined;
+}): string => {
   return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(formName)}</title>
+  <title>${escapeHtml(page.title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">
@@ -720,6 +731,7 @@ const renderFormHtml = (
       --input-focus-ring: rgba(14, 165, 233, 0.15);
       --label-color: #374151;
       --placeholder-color: #9ca3af;
+      --error: #b91c1c;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -739,6 +751,7 @@ const renderFormHtml = (
         --input-focus-ring: rgba(62, 166, 255, 0.25);
         --label-color: #cbd5e1;
         --placeholder-color: #4b5563;
+        --error: #fca5a5;
       }
     }
 
@@ -897,8 +910,28 @@ const renderFormHtml = (
       transform: translateY(0);
     }
 
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+      transform: none;
+    }
+
     .hp-field {
       display: none !important;
+    }
+
+    .hint {
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .error {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--error);
     }
 
     .footer-note {
@@ -934,23 +967,65 @@ const renderFormHtml = (
 <body>
   <div class="card">
     <div class="header">
-      <h1>${escapeHtml(formName)}</h1>
-      <p class="description">${escapeHtml(formDescription)}</p>
+      <h1>${escapeHtml(page.title)}</h1>
+      <p class="description">${escapeHtml(page.description)}</p>
     </div>
 
-    <form action="${escapeHtml(submitAction)}" method="POST">
+    <form id="donation-form" action="${escapeHtml(page.submitAction)}" method="POST">
       <!-- Honeypot Bot Field (leave empty!) -->
       <input type="text" name="_hp" class="hp-field" tabindex="-1" autocomplete="off" />
-
+${page.fieldsHtml}
       ${
-        formType === 'donation'
+        page.siteKey
           ? `
       <div class="form-group">
-        <label for="amount">Donation Amount ($ CAD) *</label>
-        <input type="number" id="amount" name="amount" min="1" step="any" placeholder="E.g. 50.00" required />
+        <div id="security-check" data-sitekey="${escapeHtml(page.siteKey)}"></div>
+        <p id="security-check-status" class="hint" role="status"></p>
+        <noscript><p class="error">This form needs JavaScript for a security check. Turn on JavaScript, then reload the page.</p></noscript>
       </div>`
           : ''
       }
+
+      <p id="form-error" class="error" role="alert"></p>
+      <button type="submit" id="donation-submit">${escapeHtml(page.buttonLabel)}</button>
+    </form>
+
+    <div class="footer-note">
+      Powered by <a href="#" target="_blank">pplCRM</a>
+    </div>
+  </div>
+  <script src="/api/forms/donation-page.js" defer></script>
+</body>
+</html>
+`;
+};
+
+/** A donation form always collects these, whatever its stored field list says. */
+const DONATION_REQUIRED_FIELDS = ['first_name', 'last_name', 'street1', 'city', 'state', 'zip', 'country'];
+
+const renderFormHtml = (
+  submitAction: string,
+  formName: string,
+  formDescription: string,
+  fields: string[],
+  isMonthly: boolean,
+  currency: WorkspaceCurrency,
+): string => {
+  const isFieldRequired = (name: string): boolean =>
+    DONATION_REQUIRED_FIELDS.includes(name) || fields.includes(`${name}:required`);
+  const isFieldEnabled = (name: string): boolean => isFieldRequired(name) || fields.includes(name);
+
+  const fieldsHtml = `
+      <div class="form-group">
+        <label for="amount">${isMonthly ? 'Monthly Amount' : 'Donation Amount'} (${currency}) *</label>
+        <input type="text" inputmode="decimal" autocomplete="off" id="amount" name="${isMonthly ? 'monthly_amount' : 'amount'}" placeholder="E.g. 50.00" required
+          aria-describedby="amount-hint amount-error"
+          data-pattern="${escapeHtml(donationAmountPattern(currency))}"
+          data-min-cents="${ONLINE_DONATION_MIN_CENTS}" data-max-cents="${ONLINE_DONATION_MAX_CENTS}"
+          data-message="${escapeHtml(onlineDonationAmountMessage(currency))}" />
+        <p id="amount-hint" class="hint">Give ${onlineDonationLimitsLabel(currency)}.${isMonthly ? ' You will be charged this amount every month.' : ''}</p>
+        <p id="amount-error" class="error" role="alert"></p>
+      </div>
 
       ${
         isFieldEnabled('first_name')
@@ -1051,15 +1126,36 @@ const renderFormHtml = (
       </div>`
           : ''
       }
-
-      <button type="submit">${formType === 'donation' ? 'Next' : 'Submit'}</button>
-    </form>
-
-    <div class="footer-note">
-      Powered by <a href="#" target="_blank">pplCRM</a>
-    </div>
-  </div>
-</body>
-</html>
 `;
+  return renderDonationPage({
+    title: formName,
+    description: formDescription,
+    submitAction,
+    fieldsHtml,
+    buttonLabel: 'Next',
+    siteKey: turnstileSiteKey(),
+  });
+};
+
+/**
+ * Shown when a donation form on an organization's own website posts here. Cloudflare's check works
+ * only on our own hostnames, so it cannot be part of that form. This page carries the donor's answers,
+ * runs the check and submits them again.
+ */
+const renderSecurityCheckHtml = (submitAction: string, body: unknown): string => {
+  const parsed = FormSubmissionPayloadObj.safeParse(splitTurnstileToken(body).answers);
+  const answers = parsed.success ? parsed.data : {};
+  const fieldsHtml = Object.entries(answers)
+    .filter(([name]) => name !== '_hp')
+    .map(([name, value]) => `      <input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}" />`)
+    .join('\n');
+  return renderDonationPage({
+    title: 'One more step',
+    description:
+      'Complete the security check, then continue to payment. Your donation has not been submitted yet and you have not been charged.',
+    submitAction,
+    fieldsHtml,
+    buttonLabel: 'Continue to payment',
+    siteKey: turnstileSiteKey(),
+  });
 };

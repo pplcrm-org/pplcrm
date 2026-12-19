@@ -131,6 +131,36 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
       in `settings`), NOT here. Donations stay **fail-closed** until a tenant sets
       `donations.residency_acknowledged`.
 
+**Bot check on public donation forms (Cloudflare Turnstile).** It is off until both keys are set; the
+backend logs one warning at startup while it is off.
+
+- [ ] In the Cloudflare dashboard open **Turnstile** → **Add widget**:
+  - **Widget name**: `pplCRM donations`.
+  - **Hostname management**: add **two** hostnames, `pplforms.com` and `api.pplcrm.com`. A hostname also
+    covers its subdomains, so `pplforms.com` covers every `<org>.pplforms.com`. `api.pplcrm.com` is needed
+    because donation forms pasted into an organization's own website post there, and a donor who cancels
+    at Stripe returns there. Without it those donors cannot pass the check.
+  - **Widget mode**: **Managed**. Leave **Pre-clearance support** off: turning it on stores a Cloudflare
+    cookie for our pages, and the privacy policy says that we do not use it.
+  - Select **Create** and copy the site key and the secret key.
+- [ ] Set both values on the Container App:
+
+```bash
+az containerapp secret set -n pplcrm-api -g pplcrm-cad-prod --output none \
+  --secrets "turnstile-site-key=<site key>" "turnstile-secret-key=<secret key>"
+az containerapp update -n pplcrm-api -g pplcrm-cad-prod --output none \
+  --set-env-vars TURNSTILE_SITE_KEY=secretref:turnstile-site-key \
+  TURNSTILE_SECRET_KEY=secretref:turnstile-secret-key "TURNSTILE_SET_AT=$(date +%s)"
+```
+
+`TURNSTILE_SET_AT` is not read by the app. It makes Azure start a new revision, which loads the values.
+
+- [ ] Make a test gift at `<org>.pplforms.com/d/<slug>` and one from a pasted HTML form. Both must reach
+      Stripe. If every gift is refused, look in the backend log for `Cloudflare rejected`: it means that the
+      secret key is wrong.
+- To turn the check off again, remove one variable:
+  `az containerapp update -n pplcrm-api -g pplcrm-cad-prod --remove-env-vars TURNSTILE_SITE_KEY`.
+
 ## 3. Email — Postmark (transactional: verification, resets, invites)
 
 Currently the Postmark account is **pending approval** → it can ONLY send to `@pplcrm.com` recipients.
@@ -281,6 +311,11 @@ Re-verified against the live Container App: all expected env vars present (incl.
   - [ ] Update the website in the same change: `apps/website/src/app/legal/security-content.ts` says backups use
         a single region with geo-redundant backup disabled. Bump that document's updated date.
   - [ ] Delete the old server only after the new one has been checked and has its own backups.
+- [ ] **Buy a GitHub plan and make the repository private** (operator decision 2026-12-19: before production).
+      Until then anyone can read the code, the review files that list defects not yet corrected, and old commits
+      that contain a personal name. Private repositories have a monthly limit on free GitHub Actions minutes, so
+      check the minutes used by a normal week of deploys first. Afterwards, run one Deploy and check that it
+      can still download the API image.
 - [ ] **Switch Cloudflare Workers to the paid plan** (operator decision 2026-12-19: before production). From
       US$5 a month for the account, with 10 million requests a month included, then US$0.30 per extra million
       (checked 2026-12-19). The free plan stops at 100,000 requests a day, shared by `go.pplcrm.com` and

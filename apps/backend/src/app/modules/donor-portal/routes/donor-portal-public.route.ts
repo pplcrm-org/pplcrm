@@ -127,7 +127,8 @@ const donorPortalPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => 
       const link = await resolveOr404(req, reply, req.params.token);
       if (!link) return reply;
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const amount = Number(body['monthly_amount_cents']);
+      // A number only: Number() would read the text "1e3" as 1000. Anything else fails the limits.
+      const amount = typeof body['monthly_amount_cents'] === 'number' ? body['monthly_amount_cents'] : Number.NaN;
       try {
         await checkDurableRateLimit(moneyLimitKey(link.tenant_id, link.person_id), MONEY_LIMIT, HOUR_MS);
         const result = await controller.changePledgeAmount(link, String(req.params.pledgeId), amount);

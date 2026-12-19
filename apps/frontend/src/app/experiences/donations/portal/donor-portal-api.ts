@@ -30,6 +30,7 @@ export interface DonorPortalDonation {
 export interface DonorPortalPledge {
   id: string;
   monthly_amount_cents: number;
+  currency: string;
   status: DonorPortalPledgeStatus;
   started_at: string;
   next_billing_date: string | null;

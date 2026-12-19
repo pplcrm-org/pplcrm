@@ -462,8 +462,10 @@ describe('DonorPortalController (integration)', () => {
   it('changePledgeAmount refuses out-of-bounds amounts before touching anything', async () => {
     const pledge = await addPledge();
 
-    await expect(controller.changePledgeAmount(link, pledge.id, 99)).rejects.toBeInstanceOf(BadRequestError);
-    await expect(controller.changePledgeAmount(link, pledge.id, 10_000_001)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(controller.changePledgeAmount(link, pledge.id, 499)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(controller.changePledgeAmount(link, pledge.id, 1_000_001)).rejects.toThrow(
+      'Enter an amount between $5.00 and $10,000.00 CAD, such as 50 or 50.00.',
+    );
     await expect(controller.changePledgeAmount(link, pledge.id, 2500.5)).rejects.toBeInstanceOf(BadRequestError);
 
     const row = await db
@@ -488,6 +490,18 @@ describe('DonorPortalController (integration)', () => {
       .where('id', '=', pledge.id)
       .executeTakeFirstOrThrow();
     expect(Number(row.monthly_amount)).toBe(2000);
+  });
+
+  it.each([500, 1_000_000])('changePledgeAmount accepts the limit itself: %d cents', async (cents) => {
+    await db
+      .insertInto('settings')
+      .values({ tenant_id: seed.tenantId, key: 'donations.limit', value: JSON.stringify(200_000) })
+      .execute();
+    const pledge = await addPledge();
+    await expect(controller.changePledgeAmount(link, pledge.id, cents)).resolves.toEqual({
+      status: 'ok',
+      monthly_amount_cents: cents,
+    });
   });
 
   // ── updateAddress ───────────────────────────────────────────────────────────

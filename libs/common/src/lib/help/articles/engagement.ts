@@ -23,6 +23,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       'processor',
       'residency',
       'paused',
+      'minimum',
+      'maximum',
+      'security check',
+      'turnstile',
     ],
     related: ['donation-receipts', 'person-profile', 'forms', 'export', 'grid-basics'],
     blocks: [
@@ -107,6 +111,28 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
             title: 'Watch gifts arrive',
             detail: 'Donations made through the page land in the CRM attached to the right people. No retyping.',
           },
+        ],
+      },
+      { kind: 'h2', id: 'online-limits', text: 'Limits on online gifts' },
+      {
+        kind: 'list',
+        items: [
+          'An online gift, one-time or monthly, must be between **5.00 and 10,000.00** in your workspace’s currency. The same limits apply when a donor changes a monthly amount on their giving page. Gifts you enter with **Record donation** are not held to these limits.',
+          'Your donation pages together can start at most **30 payments per hour**. After that, a donor is told that nothing was charged and to try again later.',
+          'Your own contribution limit and residency rules still apply, so a gift inside these limits can still be refused.',
+        ],
+      },
+      { kind: 'h2', id: 'security-check', text: 'The security check on donation pages' },
+      {
+        kind: 'p',
+        text: 'A donation page can show a security check from Cloudflare, called Turnstile, that tells people from automated programs. Most donors do nothing or tick one box. Signup, RSVP and other forms do not show it.',
+      },
+      {
+        kind: 'list',
+        items: [
+          'If you pasted a donation form’s HTML into your own website, it keeps working. After the donor presses the button, a page on our site runs the check and then continues to payment.',
+          'If a donor says the check will not load, ask them to turn off any ad or script blocker for the page and reload it, or to use another browser. The check needs JavaScript.',
+          'Donations your own server submits with a workspace API key skip the check. A script that submits without a key is refused while the check is on.',
         ],
       },
       {
@@ -405,7 +431,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Donation forms show here too',
-        text: 'Donation pages appear in the [Forms](/forms) list with a **Donation** chip, and selecting one previews it right beside the list like any other form. Because they collect card payments through your connected Stripe account, they aren’t edited in the live editor. **Edit donation form** opens the [Donations](/donations) fundraising builder, where the amount and payment settings live, and their responses arrive as gifts in the Donations ledger rather than a form responses tab.',
+        text: 'Donation pages appear in the [Forms](/forms) list with a **Donation** chip, and selecting one previews it right beside the list like any other form. Because they collect card payments through your connected Stripe account, they aren’t edited in the live editor. **Edit donation form** opens the [Donations](/donations) fundraising builder, where the giving type and settings live, and their responses arrive as gifts in the Donations ledger rather than a form responses tab.',
       },
     ],
   },

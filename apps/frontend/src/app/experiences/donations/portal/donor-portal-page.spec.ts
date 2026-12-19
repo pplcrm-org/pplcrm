@@ -6,7 +6,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DonorPortalApiError, DonorPortalApiService, DonorPortalSummary } from './donor-portal-api';
+import type { DonorPortalSummary } from './donor-portal-api';
+import { DonorPortalApiError, DonorPortalApiService } from './donor-portal-api';
 import { DonorPortalPage } from './donor-portal-page';
 
 /**
@@ -39,6 +40,7 @@ const SUMMARY: DonorPortalSummary = {
     {
       id: 'pl1',
       monthly_amount_cents: 2500,
+      currency: 'CAD',
       status: 'active',
       started_at: '2026-01-05',
       next_billing_date: '2026-09-05',
@@ -67,6 +69,7 @@ describe('DonorPortalPage', () => {
     confirmCardUpdate: ReturnType<typeof vi.fn>;
     cancelPledge: ReturnType<typeof vi.fn>;
     startCardUpdate: ReturnType<typeof vi.fn>;
+    setPledgeAmount: ReturnType<typeof vi.fn>;
   };
   let dialogMock: { confirm: ReturnType<typeof vi.fn>; prompt: ReturnType<typeof vi.fn> };
   let cardSessionId: string | null;
@@ -78,6 +81,7 @@ describe('DonorPortalPage', () => {
       confirmCardUpdate: vi.fn().mockResolvedValue({ status: 'ok' }),
       cancelPledge: vi.fn().mockResolvedValue({ status: 'cancelled' }),
       startCardUpdate: vi.fn().mockResolvedValue({ url: 'javascript:alert(document.domain)' }),
+      setPledgeAmount: vi.fn().mockResolvedValue({ status: 'ok', monthly_amount_cents: 500 }),
     };
     dialogMock = { confirm: vi.fn().mockResolvedValue(false), prompt: vi.fn().mockResolvedValue(null) };
 
@@ -183,6 +187,28 @@ describe('DonorPortalPage', () => {
     buttonByText('Cancel monthly gift').click();
     await flushMicrotasks();
     expect(apiMock.cancelPledge).toHaveBeenCalledWith('tok1', 'pl1');
+  });
+
+  it('changes a monthly amount only inside the online limits, and states them', async () => {
+    await render();
+    const showError = vi.spyOn(TestBed.inject(AlertService), 'showError');
+
+    for (const raw of ['4.99', '10000.01', '1e3']) {
+      dialogMock.prompt.mockResolvedValue(raw);
+      buttonByText('Change amount').click();
+      await flushMicrotasks();
+      expect(showError).toHaveBeenLastCalledWith(
+        'Enter an amount between $5.00 and $10,000.00 CAD, such as 50 or 50.00.',
+      );
+    }
+    expect(showError).toHaveBeenCalledTimes(3);
+    expect(dialogMock.prompt.mock.calls[0][0].message).toContain('between $5.00 and $10,000.00 CAD');
+    expect(apiMock.setPledgeAmount).not.toHaveBeenCalled();
+
+    dialogMock.prompt.mockResolvedValue('$5');
+    buttonByText('Change amount').click();
+    await flushMicrotasks();
+    expect(apiMock.setPledgeAmount).toHaveBeenCalledWith('tok1', 'pl1', 500);
   });
 
   it('refuses a javascript: card-update URL at the window.location.href sink', async () => {

@@ -2,7 +2,12 @@ import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { form, FormField, validateStandardSchema, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { AddWebFormObj } from '../../../../../../../libs/common/src';
+import {
+  AddWebFormObj,
+  ONLINE_DONATION_MAX_CENTS,
+  ONLINE_DONATION_MIN_CENTS,
+  onlineDonationLimitsLabel,
+} from '../../../../../../../libs/common/src';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -42,6 +47,9 @@ export class FundraisingFormComponent implements OnInit {
    */
   protected readonly amountLabel = computed(() => `Donation Amount (${this.money.currency()})`);
   protected readonly monthlyAmountLabel = computed(() => `Monthly Pledge Amount (${this.money.currency()})`);
+
+  /** What the donation page accepts, for example "between $5.00 and $10,000.00 CAD". */
+  protected readonly limitsLabel = computed(() => onlineDonationLimitsLabel(this.money.currency()));
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
@@ -108,18 +116,19 @@ export class FundraisingFormComponent implements OnInit {
     const apiOrigin = environment.apiUrl.replace(/\/$/, '');
     const tenantSlug = this.auth.getUser()?.tenant_slug ?? '';
     const recurring = this.isRecurring();
+    const limits = `min="${ONLINE_DONATION_MIN_CENTS / 100}" max="${ONLINE_DONATION_MAX_CENTS / 100}" step="0.01"`;
 
     const amountField = recurring
       ? `
   <div style="margin-bottom: 16px;">
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">${this.monthlyAmountLabel()} *</label>
-    <input type="number" name="monthly_amount" min="1" step="1" placeholder="25" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <input type="number" name="monthly_amount" ${limits} placeholder="25" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     <small style="font-size: 12px; color: #666;">You will be billed this amount every month.</small>
   </div>`
       : `
   <div style="margin-bottom: 12px;">
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">${this.amountLabel()} *</label>
-    <input type="number" name="amount" min="1" step="any" placeholder="E.g. 50.00" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <input type="number" name="amount" ${limits} placeholder="E.g. 50.00" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`;
 
     const submitLabel = recurring ? 'Start Monthly Pledge' : 'Donate Now';

@@ -105,7 +105,7 @@ const BUILDER_CARDS: readonly BuilderCard[] = [
   {
     icon: 'document-currency-dollar',
     title: 'Fundraising form',
-    description: 'A public giving page with preset amounts. Donations create donor records.',
+    description: 'A public giving page for one-time or monthly gifts. Donations create donor records.',
     cta: 'Create a fundraising form',
     route: '/donation-pages/add',
   },

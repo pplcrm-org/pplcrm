@@ -7,7 +7,7 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { FormsService } from '../services/forms-service';
 import { ListsService } from '../../lists/services/lists-service';
 import { UserService } from '../../../services/user.service';
-import type { IAuthUser } from '@common';
+import { ONLINE_DONATION_MAX_CENTS, ONLINE_DONATION_MIN_CENTS, type IAuthUser } from '@common';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
@@ -145,13 +145,13 @@ export class FormViewComponent {
       ? `
   <div style="margin-bottom: 16px;">
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Donation Amount ($) *</label>
-    <input type="number" name="amount" min="1" step="1" placeholder="50" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <input type="number" name="amount" min="${ONLINE_DONATION_MIN_CENTS / 100}" max="${ONLINE_DONATION_MAX_CENTS / 100}" step="0.01" placeholder="50" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`
       : isRecurring
         ? `
   <div style="margin-bottom: 16px;">
     <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Monthly Pledge Amount ($) *</label>
-    <input type="number" name="monthly_amount" min="1" step="1" placeholder="25" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <input type="number" name="monthly_amount" min="${ONLINE_DONATION_MIN_CENTS / 100}" max="${ONLINE_DONATION_MAX_CENTS / 100}" step="0.01" placeholder="25" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     <small style="font-size: 12px; color: #666;">You will be billed this amount every month.</small>
   </div>`
         : '';

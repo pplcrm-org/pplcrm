@@ -277,6 +277,7 @@ describe('FundraisingFormComponent', () => {
     // under one currency and then charged in another.
     expect(snippet).toContain('Monthly Pledge Amount (CAD)');
     expect(snippet).toContain('Start Monthly Pledge');
+    expect(snippet).toContain('name="monthly_amount" min="5" max="10000" step="0.01"');
     expect(snippet).toContain(`/api/forms/submit/monthly-giving?t=testorg`);
   });
 
@@ -296,6 +297,8 @@ describe('FundraisingFormComponent', () => {
     const snippet = component['embedSnippet']();
     expect(snippet).toContain('Donation Amount (CAD)');
     expect(snippet).toContain('Donate Now');
+    expect(snippet).toContain('name="amount" min="5" max="10000" step="0.01"');
+    expect(fixture.nativeElement.textContent).toContain('Give between $5.00 and $10,000.00 CAD.');
   });
 
   it('should add and remove target lists', async () => {

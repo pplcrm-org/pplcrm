@@ -6,6 +6,7 @@ import {
   toStripeCurrency,
   toWorkspaceCurrency,
   type DonationAddressType,
+  type WorkspaceCurrency,
 } from '@common';
 import { env } from '../../../env';
 import { BadRequestError, ForbiddenError, PreconditionFailedError } from '../../errors/app-errors';
@@ -483,13 +484,18 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     return row?.value;
   }
 
+  /** The currency donors are charged in. Also shown on the public donation page. */
+  public async getWorkspaceCurrency(tenantId: string): Promise<WorkspaceCurrency> {
+    return toWorkspaceCurrency(await this.getSettingVal(tenantId, 'organization.currency'));
+  }
+
   /**
    * The workspace's transaction currency, lowercased for Stripe. Falls back to the default
    * rather than throwing: a workspace that never opened Settings still has to be able to
    * take a gift, and CAD is what every charge was hardcoded to before this setting existed.
    */
   private async resolveStripeCurrency(tenantId: string): Promise<string> {
-    return toStripeCurrency(toWorkspaceCurrency(await this.getSettingVal(tenantId, 'organization.currency')));
+    return toStripeCurrency(await this.getWorkspaceCurrency(tenantId));
   }
 
   /**

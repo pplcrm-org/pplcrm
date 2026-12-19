@@ -30,6 +30,7 @@ apps/
           2026-12-19-f-keep-door-knocks.ts
           2026-12-19-g-workspace-scoped-foreign-keys.ts
           2026-12-19-h-volunteer-link-limits.ts
+          2026-12-19-i-drop-covered-indexes.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -481,9 +482,11 @@ apps/
             repositories/
               web-forms.repo.ts
             routes/
+              donation-page-script.ts
               web-forms-public.route.ts
             controller.ts
             trpc.router.ts
+            turnstile.ts
           workflows/
             repositories/
               workflow-enrollments.repo.ts

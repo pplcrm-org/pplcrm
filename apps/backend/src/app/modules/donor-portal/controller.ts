@@ -12,7 +12,12 @@ import { signedFileDownloadUrl } from '../../lib/signed-download';
 import { assertPlanFeature } from '../billing/plan-gate';
 import { logger } from '../../logger';
 import { donorPortalUrl, withParam } from './portal-url';
-import type { IAuthKeyPayload } from '@common';
+import {
+  isWithinOnlineDonationLimits,
+  onlineDonationAmountMessage,
+  toWorkspaceCurrency,
+  type IAuthKeyPayload,
+} from '@common';
 
 /** What the /g/:token page renders. Everything in here is the donor's OWN data only. */
 export interface DonorPortalSummary {
@@ -29,6 +34,7 @@ export interface DonorPortalSummary {
   pledges: Array<{
     id: string;
     monthly_amount_cents: number;
+    currency: string;
     status: string;
     started_at: string;
     next_billing_date: string | null;
@@ -118,6 +124,7 @@ export class DonorPortalController {
         .select([
           'id',
           'monthly_amount',
+          'currency',
           'status',
           'started_at',
           'next_billing_date',
@@ -227,6 +234,7 @@ export class DonorPortalController {
       pledges: pledges.map((p) => ({
         id: String(p.id),
         monthly_amount_cents: Number(p.monthly_amount),
+        currency: p.currency,
         status: String(p.status),
         started_at: new Date(p.started_at as unknown as string).toISOString(),
         next_billing_date: p.next_billing_date ? String(p.next_billing_date) : null,
@@ -366,11 +374,11 @@ export class DonorPortalController {
     pledgeId: string,
     monthlyAmountCents: number,
   ): Promise<{ status: 'ok'; monthly_amount_cents: number } | null> {
-    if (!Number.isInteger(monthlyAmountCents) || monthlyAmountCents < 100 || monthlyAmountCents > 100_000_00) {
-      throw new BadRequestError('Enter an amount between $1 and $100,000.');
-    }
     const pledge = await this.ownedPledge(link, pledgeId);
     if (!pledge) return null;
+    if (!isWithinOnlineDonationLimits(monthlyAmountCents)) {
+      throw new BadRequestError(onlineDonationAmountMessage(toWorkspaceCurrency(pledge.currency)));
+    }
     if (pledge.status !== 'active' && pledge.status !== 'past_due') {
       throw new PreconditionFailedError('This monthly gift is no longer active, so its amount cannot change.');
     }

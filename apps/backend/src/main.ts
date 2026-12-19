@@ -7,8 +7,11 @@ import { migrateToLatest } from './app/kyselyinit';
 import { WebhookEventWorker } from './app/lib/jobs/webhook-worker';
 import { BackgroundJobWorker } from './app/lib/jobs/worker';
 import { logger } from './app/logger';
+import { warnIfTurnstileIsOff } from './app/modules/web-forms/turnstile';
 import { FastifyServer } from './fastify.server';
 import { onShutdown } from './shutdown';
+
+warnIfTurnstileIsOff();
 
 const worker = new BackgroundJobWorker();
 const webhookWorker = new WebhookEventWorker();

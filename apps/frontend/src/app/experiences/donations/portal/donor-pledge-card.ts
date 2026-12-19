@@ -1,6 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { safeRedirectUrl } from '@common';
+import {
+  isWithinOnlineDonationLimits,
+  onlineDonationAmountMessage,
+  onlineDonationLimitsLabel,
+  parseDonationAmountCents,
+  safeRedirectUrl,
+  toWorkspaceCurrency,
+} from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { StatusBadge, PcStatusType } from '@uxcommon/components/status-badge/status-badge';
@@ -117,18 +124,19 @@ export class DonorPledgeCard {
   }
 
   protected async changeAmount(): Promise<void> {
+    const currency = toWorkspaceCurrency(this.pledge().currency);
     const raw = await this.dialogs.prompt({
       title: 'Change your monthly amount',
-      message: `The new monthly amount for your gift to ${this.orgName()}.`,
+      message: `The new monthly amount for your gift to ${this.orgName()}, ${onlineDonationLimitsLabel(currency)}.`,
       inputPlaceholder: '25.00',
       defaultValue: (this.amountCents() / 100).toFixed(2),
       confirmText: 'Save amount',
     });
     if (raw == null) return;
 
-    const cents = parseAmountToCents(raw);
-    if (cents == null) {
-      this.alerts.showError('Enter an amount like 25 or 25.00.');
+    const cents = parseDonationAmountCents(raw, currency);
+    if (cents == null || !isWithinOnlineDonationLimits(cents)) {
+      this.alerts.showError(onlineDonationAmountMessage(currency));
       return;
     }
 
@@ -171,12 +179,4 @@ export class DonorPledgeCard {
     }
     this.alerts.showError(message);
   }
-}
-
-/** "25", "25.00", "$25" → 2500; anything unparseable or non-positive → null. */
-function parseAmountToCents(raw: string): number | null {
-  const cleaned = raw.trim().replace(/^\$/, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
-  const cents = Math.round(Number(cleaned) * 100);
-  return cents > 0 ? cents : null;
 }
