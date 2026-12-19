@@ -13,7 +13,10 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'steps',
         items: [
-          { title: 'Open [People](/people)', detail: 'Select **People** under **Work** in the sidebar.', detail: 'On the **Campaign standing** card, check which campaign is selected before you enter a **support level**, **voting status** or **email subscription**. These settings apply only to that campaign. **Do-not-contact** applies across all campaigns. You can leave the fields as “Unknown” and update them later on the person’s profile.',
+          { title: 'Open [People](/people)', detail: 'Select **People** under **Work** in the sidebar.' },
+          { title: 'Click the + button in the toolbar', detail: 'The new-person form opens.' },
+          {
+            title: 'Fill in what you know',
             detail:
               'Fields validate as you type. Problems are explained right under the field, so you can fix them before saving.',
           },
@@ -22,7 +25,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The new-person form also carries the **Campaign standing** card, so you can set a **support level**, **voting status**, **email subscription**, and the global **do-not-contact** flag right as you create the person. Support, voting, and the subscription apply to the campaign context you are working in (shown on the card); do-not-contact is global. You do not have to. Leave them alone and the person is created with everything “Unknown”, then set standing later from their profile.',
+        text: 'On the **Campaign standing** card, check which campaign is selected before you enter a **support level**, **voting status** or **email subscription**. These settings apply only to that campaign. **Do-not-contact** applies across all campaigns. You can leave the fields as “Unknown” and update them later on the person’s profile.',
       },
       {
         kind: 'callout',

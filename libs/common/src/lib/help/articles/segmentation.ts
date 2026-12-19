@@ -57,7 +57,8 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
     id: 'lists',
     category: 'segmentation',
     title: 'Smart and static lists',
-    summary: 'Smart lists update automatically when contacts match your rules. With a static list, you choose who to add or remove.',
+    summary:
+      'Smart lists update automatically when contacts match your rules. With a static list, you choose who to add or remove.',
     keywords: [
       'list',
       'audience',

@@ -295,7 +295,8 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
     id: 'search',
     category: 'getting-started',
     title: 'Search with ⌘K or Ctrl K',
-    summary: 'Press ⌘K on Mac or Ctrl K on Windows and Linux to filter the current grid. On other pages, the same shortcut opens search.',
+    summary:
+      'Press ⌘K on Mac or Ctrl K on Windows and Linux to filter the current grid. On other pages, the same shortcut opens search.',
     keywords: ['search', 'find', 'command k', 'cmd k', 'ctrl k', 'quick find', 'filter text', 'palette', 'address'],
     related: ['filters', 'shortcuts', 'grid-basics'],
     blocks: [

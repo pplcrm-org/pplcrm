@@ -188,7 +188,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'importing-districts',
     category: 'data',
     title: 'Import district, ward and precinct columns',
-    summary: 'Use the electoral areas already listed in your voter file to assign districts without paying for address lookups.',
+    summary:
+      'Use the electoral areas already listed in your voter file to assign districts without paying for address lookups.',
     keywords: [
       'district column',
       'ward column',
@@ -263,7 +264,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
     id: 'geocoding-and-costs',
     category: 'data',
     title: 'Geocoding, boundary matching, and what each costs',
-    summary: 'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary is free.',
+    summary:
+      'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary is free.',
     keywords: [
       'geocode',
       'geocoding',
