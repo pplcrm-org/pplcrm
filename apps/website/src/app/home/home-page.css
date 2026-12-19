@@ -2,16 +2,16 @@
   background: #1d466b;
 }
 [data-audience='office'] {
-  --audience-accent: #83d2ff;
+  --audience-accent: #0984e3;
 }
 [data-audience='campaign'] {
-  --audience-accent: #ff9fbc;
+  --audience-accent: #fab1a0;
 }
 [data-audience='nonprofit'] {
-  --audience-accent: #2ce3c0;
+  --audience-accent: #00b894;
 }
 [data-audience='church'] {
-  --audience-accent: #c8b2ff;
+  --audience-accent: #a29bfe;
 }
 .audience-bar a {
   color: #fff;
@@ -22,7 +22,7 @@
 .audience-bar a[aria-current='page'],
 .btn-primary[data-audience] {
   background: var(--audience-accent);
-  color: #092842;
+  color: #021223;
 }
 .btn-primary[data-audience] {
   border-color: transparent;
