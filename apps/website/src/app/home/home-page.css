@@ -40,6 +40,27 @@
   background-size: var(--night-wide) auto;
   background-repeat: no-repeat;
 }
+/* Keep all five headings on two balanced lines, including “managing spreadsheets” on phones. */
+.network-hero h1 {
+  font-size: clamp(1.5rem, 7.5vw, 3.125rem);
+  min-block-size: 2lh;
+}
+/* Reserve the longest summary's line count so switching audiences doesn't move the links.
+   Let enlarged text grow rather than clipping it. */
+.hero-summary {
+  min-block-size: 3lh;
+  align-content: center;
+}
+@media (max-width: 32rem) {
+  .hero-summary {
+    min-block-size: 4lh;
+  }
+}
+@media (max-width: 25rem) {
+  .hero-summary {
+    min-block-size: 5lh;
+  }
+}
 .network-hero .hero-copy > p {
   color: #deefff;
 }
@@ -131,10 +152,7 @@
     --night-top-space: clamp(5.7rem, 28vw, 7.65rem);
     padding-inline: clamp(1rem, 5vw, 1.5rem);
   }
-  .network-hero h1 {
-    font-size: clamp(1.8rem, 8.4vw, 2.25rem);
-  }
-  .network-hero .hero-copy > p:first-of-type {
+  .hero-summary {
     font-size: 1rem;
     line-height: 1.55;
   }
