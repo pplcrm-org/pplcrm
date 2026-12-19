@@ -282,6 +282,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
               'On the event’s edit page, add ticket types under **Ticket types** (leave it empty for a free RSVP). Drag a ticket by its handle to set the order; the order you set is the order attendees see on the public page.',
           },
           {
+            title: 'Set a capacity if seats are limited',
+            detail:
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept.',
+          },
+          {
             title: 'Review turnout',
             detail: 'Registrations and attendance appear on the event, and on each person’s **Events** tab.',
           },
@@ -295,7 +300,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'shifts', text: 'Volunteer shifts' },
       {
         kind: 'p',
-        text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy.',
+        text: 'Create shifts from [Forms](/forms) (click **New form**, then **Create a volunteer shift**) with a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer events** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
       },
       {
         kind: 'callout',
@@ -507,7 +512,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Confirm',
             detail:
-              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Review the route for physical obstacles before assigning it.',
+              'pplCRM groups nearby mapped households into turfs, using available electoral boundaries. Doors already in a turf for the same campaign and the same kind of outing are left out, and the preview says how many. To cut those doors again, retire the turf they are in first. Review the route for physical obstacles before assigning it.',
           },
         ],
       },
@@ -527,7 +532,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
         kind: 'p',
-        text: 'A turf cut in **delivery** mode takes its doors from the approved [delivery requests](/deliveries) pool rather than a list. Cutting one claims those requests — they leave the pool and the planning screens, so a request belongs to only one outing at a time — and each request shows which outing is carrying it. Declining a request mid-outing takes its door off the volunteer’s list and frees nothing else; retiring the outing returns its undelivered requests to the pool. **Refresh doors from the request pool** (in the turf’s row menu) pulls in requests approved after the cut and drops doors whose requests were pulled back; doors already delivered stay put. Delivery outings default to **by car**, so the doors come in a driving order. On the volunteer’s phone each door offers **Delivered**, **Couldn’t deliver** (with a reason the office sees on the request), and **Navigate**; a signs-and-flyers outing serves both requests at a door in one tap, and everything works offline like any other turf.',
+        text: 'A turf cut in **delivery** mode takes its doors from the approved [delivery requests](/deliveries) pool rather than a list. Cutting one claims those requests — they leave the pool and the planning screens, so a request belongs to only one outing at a time — and each request shows which outing is carrying it. Declining a request mid-outing takes its door off the volunteer’s list and frees nothing else; retiring the outing returns its undelivered requests to the pool. **Refresh doors from the request pool** (in the turf’s row menu) pulls in nearby requests approved after the cut and drops doors whose requests were pulled back; doors already delivered stay put. Delivery outings default to **by car**, so the doors come in a driving order. On the volunteer’s phone each door offers **Delivered**, **Couldn’t deliver** (with a reason the office sees on the request), and **Navigate**; a signs-and-flyers outing serves both requests at a door in one tap, and everything works offline like any other turf.',
       },
       { kind: 'h2', id: 'statuses', text: 'What the badge on a turf means' },
       {
@@ -577,7 +582,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'refresh', text: 'Keeping a turf in step with its list' },
       {
         kind: 'p',
-        text: 'A list keeps moving after you cut from it: people are added, people move away, a smart list re-decides who belongs. **Refresh doors from list**, in a turf’s ⋯ menu or on the turf page, re-reads the list and brings the turf back in line. Doors still in the list are left exactly as they are, new addresses in the list that fall inside the turf’s own boundary are added, and doors that have left the list come off the turf. Knocks already logged are kept either way, so nothing disappears from the field report. The app tells you the count both ways before and after.',
+        text: 'A list keeps moving after you cut from it: people are added, people move away, a smart list re-decides who belongs. **Refresh doors from list**, in a turf’s ⋯ menu or on the turf page, re-reads the list and brings the turf back in line. Doors still in the list are left exactly as they are, new addresses in the list that fall inside the turf’s own boundary are added, and doors that have left the list come off the turf. Knocks already logged are kept either way, so nothing disappears from the field report. The app tells you how many doors were added and removed.',
+      },
+      {
+        kind: 'p',
+        text: 'A refresh never adds doors past one and a half times the number the turf was cut for; the nearest doors are added first. A turf labelled unbounded has no boundary of its own, so it only takes doors as close as the ones it already has, or within 500 metres on foot and 5 kilometres by car. The message afterwards says how many matching doors were left out. Cut turfs from the same list again to put those into turfs of their own.',
       },
       {
         kind: 'callout',
@@ -733,7 +742,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'The **Field report** tab turns those knocks into the picture of the operation: doors, conversations, contact rate and support IDs; what voters said at the door; doors knocked per day; performance by team; when doors answer best; and your top canvassers. Change the range or **Export CSV** for the raw numbers by team and by day. Every figure flows in from synced Companions. Nothing is entered by hand. Deleting a household keeps its past visits in these figures, but erases the notes, phone number and email address recorded at that door.',
+        text: 'The **Field report** tab turns those knocks into the picture of the operation: doors, conversations, contact rate and support IDs; what voters said at the door; doors knocked per day; performance by team; when doors answer best; and your top canvassers. Change the range or **Export CSV** for the raw numbers by team and by day. Days and hours follow the time zone set under **Settings → Organization**, so an evening knock counts under the day it happened for you. Every figure flows in from synced Companions. Nothing is entered by hand. Deleting a household keeps its past visits in these figures, but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',
@@ -817,7 +826,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls them in and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
+        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
       },
       {
         kind: 'p',

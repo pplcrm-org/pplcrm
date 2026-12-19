@@ -25,6 +25,8 @@ export type InFieldToday = RouterOutputs['canvassing']['getInFieldToday'];
 export type FieldReport = RouterOutputs['canvassing']['getFieldReport'];
 export type Coverage = RouterOutputs['canvassing']['getCoverage'];
 export type CutPreview = RouterOutputs['canvassing']['previewCut'];
+export type CutResult = RouterOutputs['canvassing']['cutTurfs'];
+export type TurfRefreshResult = RouterOutputs['canvassing']['refreshFromList'];
 export type CanvassLive = RouterOutputs['canvassing']['getLive'];
 export type LiveCanvasser = CanvassLive['canvassers'][number];
 export type LiveWrappedShift = CanvassLive['wrapped'][number];
@@ -98,7 +100,7 @@ export class CanvassingService extends TRPCService<unknown> {
     return this.api.canvassing.previewCut.query(input);
   }
 
-  public cutTurfs(input: CutTurfsType): Promise<{ created: number; unplaced: number }> {
+  public cutTurfs(input: CutTurfsType): Promise<CutResult> {
     return this.api.canvassing.cutTurfs.mutate(input);
   }
 
@@ -146,8 +148,9 @@ export class CanvassingService extends TRPCService<unknown> {
    * `boundary_map_missing` is true when the turf names an area but the map it came from is gone
    * (deleted, or the turf predates boundary maps): doors that left the list were still removed,
    * but none could be added, because the area name can no longer be resolved against any map.
+   * `left_out` counts matching doors in no turf that would have made this one too large or too spread out.
    */
-  public refreshFromList(turfId: string): Promise<{ added: number; removed: number; boundary_map_missing: boolean }> {
+  public refreshFromList(turfId: string): Promise<TurfRefreshResult> {
     return this.api.canvassing.refreshFromList.mutate(turfId);
   }
 

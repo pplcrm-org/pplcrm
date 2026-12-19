@@ -172,6 +172,10 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
     boundary_name: string | null;
     boundary_set_id: string | null;
     campaign_id: string | null;
+    /** The doors-per-turf number it was cut with; null on a turf made by hand. */
+    target_doors: number | null;
+    centroid_lat: number | null;
+    centroid_lng: number | null;
     /** Staff account that cut the turf — the responsible actor for volunteer-driven
      *  activity, which has no CRM user of its own (§22.7: never a fabricated user). */
     createdby_id: string;
@@ -189,6 +193,9 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
         'boundary_name',
         'boundary_set_id',
         'campaign_id',
+        'target_doors',
+        'centroid_lat',
+        'centroid_lng',
         'createdby_id',
       ])
       .where('tenant_id', '=', input.tenant_id)
@@ -210,6 +217,9 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
       boundary_name: row.boundary_name == null ? null : String(row.boundary_name),
       boundary_set_id: row.boundary_set_id == null ? null : String(row.boundary_set_id),
       campaign_id: row.campaign_id == null ? null : String(row.campaign_id),
+      target_doors: row.target_doors == null ? null : Number(row.target_doors),
+      centroid_lat: row.centroid_lat == null ? null : Number(row.centroid_lat),
+      centroid_lng: row.centroid_lng == null ? null : Number(row.centroid_lng),
       createdby_id: String(row.createdby_id),
     };
   }

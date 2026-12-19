@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { CoverageRequestType, IAuthKeyPayload } from '@common';
@@ -9,6 +10,7 @@ import { hashToken } from '../../lib/token-hash';
 import { DeliveriesController } from '../deliveries/controller';
 import { CanvassingController, type CoverageFull } from './controller';
 import { resolveTurfBoundary } from './lib/turf-boundary';
+import { TurfKnocksRepo } from './repositories/turf-knocks.repo';
 
 type Db = typeof BaseRepository.dbInstance;
 
@@ -238,7 +240,11 @@ async function seed(db: Db, opts: { geocoded: number; ungeocoded: number }): Pro
  * refresh test needs. `area` files it in a named area of the seeded map; null leaves it with no
  * `household_districts` row, which is what "outside every area" means to the matcher.
  */
-async function addListedHousehold(db: Db, s: Seed, opts: { area: string | null }): Promise<string> {
+async function addListedHousehold(
+  db: Db,
+  s: Seed,
+  opts: { area: string | null; at?: { lat: number; lng: number } },
+): Promise<string> {
   const hid = rand();
   await db
     .insertInto('households')
@@ -253,8 +259,9 @@ async function addListedHousehold(db: Db, s: Seed, opts: { area: string | null }
       city: 'Springfield',
       state: 'IL',
       zip: '62701',
-      lat: 41.86,
-      lng: -87.7,
+      // Beside the seeded doors unless the test says otherwise.
+      lat: opts.at?.lat ?? 41.853,
+      lng: opts.at?.lng ?? -87.6905,
       geocoding_status: 'success',
     })
     .execute();
@@ -1765,7 +1772,7 @@ describe('CanvassingController', () => {
     // Before the map id was stored, this turf read as "no map", every unassigned door matched,
     // and it permanently swallowed doors that belonged inside named areas.
     const leftoverRes = await controller.refreshFromList(auth, leftover.id);
-    expect(leftoverRes).toEqual({ added: 1, removed: 0, boundary_map_missing: false });
+    expect(leftoverRes).toEqual({ added: 1, removed: 0, boundary_map_missing: false, left_out: 0 });
     const leftoverDoors = await doorsOf(db, s.tenantId, leftover.id);
     expect(leftoverDoors).toContain(outsideNew);
     expect(leftoverDoors).not.toContain(insideNew);
@@ -1776,7 +1783,7 @@ describe('CanvassingController', () => {
     expect(await doorsOf(db, s.tenantId, w1.id)).toContain(insideNew);
   });
 
-  it('a turf cut with no map at all matches any unassigned door on refresh, and the preview owns up to it', async () => {
+  it('a turf cut with no map at all takes the unassigned doors near it on refresh, and says how many it left', async () => {
     // The workspace loses its map entirely before the cut.
     await db.deleteFrom('household_districts').where('tenant_id', '=', s.tenantId).execute();
     await db.deleteFrom('boundary_sets').where('tenant_id', '=', s.tenantId).execute();
@@ -1796,11 +1803,201 @@ describe('CanvassingController', () => {
     expect(stored.boundary_set_id).toBeNull();
     expect(stored.boundary_name).toBeNull();
 
-    // One bucket, so any unassigned list member joins — the same rule the cutter used.
+    // One door beside the turf, and thirty new members across town. No map says the thirty belong
+    // anywhere else, but they are not this turf's streets.
     const newDoor = await addListedHousehold(db, s, { area: null });
+    for (let i = 0; i < 30; i++) {
+      await addListedHousehold(db, s, { area: null, at: { lat: 42.1 + i * 0.001, lng: -87.9 } });
+    }
     const res = await controller.refreshFromList(auth, turf.id);
-    expect(res).toEqual({ added: 1, removed: 0, boundary_map_missing: false });
+    expect(res).toEqual({ added: 1, removed: 0, boundary_map_missing: false, left_out: 30 });
     expect(await doorsOf(db, s.tenantId, turf.id)).toContain(newDoor);
+
+    // The doors left out are exactly what the next cut of the same list picks up.
+    const again = await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 40 });
+    expect(again).toMatchObject({ created: 1, already_in_turf: 41 });
+  });
+
+  it('keeps a refreshed turf to one and a half times the size it was cut for', async () => {
+    await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 20 });
+    const w1 = (await controller.getTurfs(auth)).find((t) => t.boundary_name === 'W1');
+    if (!w1) throw new Error('expected a W1 turf');
+    for (let i = 0; i < 25; i++) await addListedHousehold(db, s, { area: 'W1' });
+
+    const res = await controller.refreshFromList(auth, w1.id);
+    expect(w1.door_count + res.added).toBe(30);
+    expect(res.left_out).toBe(25 - res.added);
+  });
+
+  describe('cutting the same doors again', () => {
+    const cut = { doors_per_turf: 20 };
+    /** How many turfs each household is in. */
+    async function turfsPerDoor(): Promise<number[]> {
+      const rows = await db
+        .selectFrom('turf_households')
+        .select(({ fn }) => ['household_id', fn.countAll<number>().as('turfs')])
+        .where('tenant_id', '=', s.tenantId)
+        .groupBy('household_id')
+        .execute();
+      return rows.map((r) => Number(r.turfs));
+    }
+
+    it('makes turfs only for the doors no turf covers, and says how many it left out', async () => {
+      await controller.cutTurfs(auth, { ...cut, list_id: s.listId });
+      const before = (await controller.getTurfs(auth)).length;
+      const added = await addListedHousehold(db, s, { area: null });
+
+      const preview = await controller.previewCut(auth, { ...cut, list_id: s.listId });
+      expect(preview).toMatchObject({ doors: 1, turfCount: 1, already_in_turf: 40 });
+      const res = await controller.cutTurfs(auth, { ...cut, list_id: s.listId });
+      expect(res).toEqual({ created: 1, unplaced: 3, already_in_turf: 40 });
+
+      const turfs = await controller.getTurfs(auth);
+      expect(turfs).toHaveLength(before + 1);
+      const last = turfs.at(-1);
+      expect(await doorsOf(db, s.tenantId, String(last?.id))).toEqual([added]);
+    });
+
+    it('refuses in words when every door is covered, and changes nothing', async () => {
+      await controller.cutTurfs(auth, cut);
+      const before = await controller.getTurfs(auth);
+      await expect(controller.cutTurfs(auth, cut)).rejects.toThrow(
+        'All 40 located doors in the workspace are already in a turf',
+      );
+      await expect(controller.cutTurfs(auth, { ...cut, list_id: s.listId })).rejects.toThrow('in that list');
+      expect(await controller.previewCut(auth, cut)).toMatchObject({ doors: 0, turfCount: 0, already_in_turf: 40 });
+      expect(await controller.getTurfs(auth)).toHaveLength(before.length);
+    });
+
+    it('frees the doors of a retired turf, which cannot then be put back into use', async () => {
+      await controller.cutTurfs(auth, cut);
+      const [turf] = await controller.getTurfs(auth);
+      if (!turf) throw new Error('expected a turf');
+      const doors = await doorsOf(db, s.tenantId, turf.id);
+      await controller.retireTurf(auth, turf.id);
+
+      const res = await controller.cutTurfs(auth, cut);
+      expect(res.already_in_turf).toBe(40 - doors.length);
+      await expect(controller.updateTurf(auth, turf.id, { status: 'draft' })).rejects.toThrow('retired turf');
+    });
+
+    it('does not count turfs of another mode or another campaign', async () => {
+      await controller.cutTurfs(auth, cut);
+      expect(await controller.cutTurfs(auth, { ...cut, mode: 'gotv' })).toMatchObject({ already_in_turf: 0 });
+
+      const otherCampaign = rand();
+      await db
+        .insertInto('campaigns')
+        .values({
+          id: otherCampaign,
+          tenant_id: s.tenantId,
+          admin_id: s.userId,
+          name: 'Another campaign',
+          createdby_id: s.userId,
+          updatedby_id: s.userId,
+        })
+        .execute();
+      await db
+        .updateTable('turfs')
+        .set({ campaign_id: otherCampaign })
+        .where('tenant_id', '=', s.tenantId)
+        .where('mode', '=', 'canvass')
+        .execute();
+      expect(await controller.cutTurfs(auth, cut)).toMatchObject({ already_in_turf: 0 });
+    });
+
+    it('gives each door to one turf when several people cut at the same time', async () => {
+      const results = await Promise.allSettled(Array.from({ length: 4 }, () => controller.cutTurfs(auth, cut)));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      for (const r of results) {
+        if (r.status === 'rejected') expect(String(r.reason)).toContain('already in a turf');
+      }
+      expect(await turfsPerDoor()).toEqual(Array.from({ length: 40 }, () => 1));
+      const names = (await controller.getTurfs(auth)).map((t) => t.name);
+      expect(new Set(names).size).toBe(names.length);
+    });
+
+    it('gives a new door to one turf when a cut and two refreshes run at the same time', async () => {
+      await db.deleteFrom('household_districts').where('tenant_id', '=', s.tenantId).execute();
+      await db.deleteFrom('boundary_sets').where('tenant_id', '=', s.tenantId).execute();
+      await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 20 });
+      const turfs = await controller.getTurfs(auth);
+      await addListedHousehold(db, s, { area: null });
+      await Promise.allSettled([
+        ...turfs.map((t) => controller.refreshFromList(auth, t.id)),
+        controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 20 }),
+      ]);
+      expect(await turfsPerDoor()).toEqual(Array.from({ length: 41 }, () => 1));
+    });
+  });
+
+  it('files knocks under the day and hour of the workspace, not of UTC', async () => {
+    await controller.cutTurfs(auth, { doors_per_turf: 40 });
+    const [turf] = await controller.getTurfs(auth);
+    if (!turf) throw new Error('expected a turf');
+    // Toronto changed its clocks at 2 AM on Sunday 9 March 2025.
+    const knocked = [
+      '2025-03-08T23:30:00Z', // Saturday 6:30 PM
+      '2025-03-09T03:30:00Z', // Saturday 10:30 PM, Sunday in UTC
+      '2025-03-09T22:30:00Z', // Sunday 6:30 PM
+      '2025-03-10T01:30:00Z', // Sunday 9:30 PM, Monday in UTC
+    ];
+    await db
+      .insertInto('turf_knocks')
+      .values(
+        knocked.map((knocked_at, i) => ({
+          tenant_id: s.tenantId,
+          turf_id: turf.id,
+          household_id: String(s.householdIds[i]),
+          outcome: 'no_answer' as const,
+          client_knock_id: `zone-${s.tenantId}-${i}`,
+          knocked_at: new Date(knocked_at),
+          createdby_id: s.userId,
+          updatedby_id: s.userId,
+        })),
+      )
+      .execute();
+    const report = (time_zone: string) =>
+      new TurfKnocksRepo().getFieldReport({
+        tenant_id: s.tenantId,
+        from: new Date('2025-03-01T00:00:00Z'),
+        to: new Date('2025-04-01T00:00:00Z'),
+        time_zone,
+      });
+
+    const toronto = await report('America/Toronto');
+    expect(toronto.perDay.map((d) => [d.day, d.no_answer])).toEqual([
+      ['2025-03-08', 2],
+      ['2025-03-09', 2],
+    ]);
+    expect(toronto.byHour.map((h) => h.hour)).toEqual([18, 21, 22]);
+    const kathmandu = await report('Asia/Kathmandu');
+    expect(kathmandu.perDay.map((d) => [d.day, d.no_answer])).toEqual([
+      ['2025-03-09', 2],
+      ['2025-03-10', 2],
+    ]);
+    expect(kathmandu.byHour.map((h) => h.hour)).toEqual([4, 5, 7, 9]);
+
+    // The setting is what picks the zone.
+    await db
+      .insertInto('settings')
+      .values({
+        tenant_id: s.tenantId,
+        key: 'organization.timezone',
+        value: JSON.stringify('Asia/Kathmandu'),
+        createdby_id: s.userId,
+        updatedby_id: s.userId,
+      })
+      .execute();
+    const { content } = await controller.exportFieldReportCsv(auth, { range: 'campaign' });
+    expect(content).toContain('By day,2025-03-10,2,0,');
+    expect(content).not.toContain('2025-03-08');
+  });
+
+  it('offers no time zone that Postgres does not know', async () => {
+    const known = await sql<{ name: string }>`SELECT name FROM pg_timezone_names`.execute(db);
+    const names = new Set(known.rows.map((r) => r.name));
+    expect(Intl.supportedValuesOf('timeZone').filter((zone) => !names.has(zone))).toEqual([]);
   });
 
   it('is honest about a turf whose boundary map is gone: doors still leave, none are added, and the response says why', async () => {
@@ -1832,7 +2029,7 @@ describe('CanvassingController', () => {
     // The removal is work the refresh still does; the add phase is skipped because 'W1' can no
     // longer be resolved against any map — and the flag says so instead of the response reading
     // as "this turf already matches its list".
-    expect(res).toEqual({ added: 0, removed: 1, boundary_map_missing: true });
+    expect(res).toEqual({ added: 0, removed: 1, boundary_map_missing: true, left_out: 0 });
     const doors = await doorsOf(db, s.tenantId, w1.id);
     expect(doors).not.toContain(leaving);
     expect(doors).not.toContain(joining);
@@ -2259,7 +2456,7 @@ describe('CanvassingController', () => {
       const first = turfs[0];
       if (!first) throw new Error('expected a turf');
       const refresh = await controller.refreshFromList(auth, first.id);
-      expect(refresh).toEqual({ added: 0, removed: 0, boundary_map_missing: false });
+      expect(refresh).toEqual({ added: 0, removed: 0, boundary_map_missing: false, left_out: 0 });
     });
   });
 
@@ -2337,6 +2534,38 @@ describe('CanvassingController', () => {
       await expect(controller.cutTurfs(auth, { doors_per_turf: 20, mode: 'delivery' })).rejects.toThrow(
         /No approved requests/,
       );
+    });
+
+    it('sends a house out again for a new request, but not while its first one is still out', async () => {
+      const house = s.householdIds[0];
+      if (!house) throw new Error('expected seeded households');
+      const cutDeliveries = () => controller.cutTurfs(auth, { doors_per_turf: 20, mode: 'delivery' });
+      await seedApproved([house], 'yard_sign');
+      await cutDeliveries();
+
+      // A flyer for the same house while its sign is still on the way.
+      await seedApproved([house], 'flyer');
+      await expect(cutDeliveries()).rejects.toThrow('with a waiting request is already in a turf');
+
+      // The sign is handed over; the door stays on that turf as a record.
+      await db
+        .updateTable('delivery_requests')
+        .set({ status: 'delivered' })
+        .where('tenant_id', '=', s.tenantId)
+        .where('turf_id', 'is not', null)
+        .execute();
+      expect(await cutDeliveries()).toEqual({ created: 1, unplaced: 0, already_in_turf: 0 });
+    });
+
+    it('puts each request on one outing when two people cut at the same time', async () => {
+      await seedApproved(s.householdIds.slice(0, 6));
+      const results = await Promise.allSettled(
+        Array.from({ length: 3 }, () => controller.cutTurfs(auth, { doors_per_turf: 20, mode: 'delivery' })),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const turfs = await controller.getTurfs(auth);
+      expect(turfs.reduce((n, t) => n + t.door_count, 0)).toBe(6);
+      expect(turfs.every((t) => t.door_count > 0)).toBe(true);
     });
 
     it('a purpose-filtered cut leaves the other kind in the pool', async () => {

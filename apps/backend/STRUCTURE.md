@@ -33,6 +33,7 @@ apps/
           2026-12-19-i-drop-covered-indexes.ts
           2026-12-19-j-donation-partial-refunds.ts
           2026-12-19-k-email-image-senders.ts
+          2026-12-19-m-one-shift-per-volunteer.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -50,6 +51,9 @@ apps/
             boundary-store.ts
             geocode-address.ts
             geocode-cache.ts
+            geocode-errors.ts
+            geocode-limits.ts
+            geocode-provider-state.ts
             geocode-queue.ts
             geocoding.ts
             point-in-polygon.ts
@@ -78,6 +82,7 @@ apps/
               workflows.handlers.ts
             cron-registry.ts
             job-claim.ts
+            job-errors.ts
             job-handlers.ts
             job-payloads.ts
             newsletter-send-state.ts
@@ -125,6 +130,7 @@ apps/
             stripe-invoice-fixtures.ts
           address-normalize.ts
           api-key.ts
+          append-note.ts
           auth-util.ts
           base.controller.ts
           base.repo.ts
@@ -234,6 +240,8 @@ apps/
           canvassing/
             lib/
               cutting-engine.ts
+              refresh-bounds.ts
+              report-window.ts
               turf-boundary.ts
               turf-pin.ts
             repositories/

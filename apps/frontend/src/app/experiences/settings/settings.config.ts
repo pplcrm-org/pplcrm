@@ -111,7 +111,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         defaultValue: DEFAULT_TIMEZONE,
         options: TIMEZONE_OPTIONS,
         helper:
-          'Decides what “9am” means for service levels, working hours, and dates shown across the app. Without it the server’s clock is used, which is rarely yours.',
+          'Decides what “9am” means for service levels, working hours, and dates shown across the app, and which day a door knock counts under in canvassing figures.',
       },
       {
         key: 'organization.currency',

@@ -188,7 +188,10 @@ export class EventViewComponent {
   protected onStatusChange(reg: any, event: Event): void {
     const select = event.target as HTMLSelectElement | null;
     if (!select) return;
-    void this.updateStatus(reg, select.value);
+    void this.updateStatus(reg, select.value).then((saved) => {
+      // Refused, for example because the event is full: show the status the person still has.
+      if (!saved) select.value = reg.status;
+    });
   }
 
   protected async onPersonSearch(query: string) {
@@ -250,13 +253,16 @@ export class EventViewComponent {
     }
   }
 
-  protected async updateStatus(reg: any, status: string) {
+  /** True when the change was saved. */
+  protected async updateStatus(reg: any, status: string): Promise<boolean> {
     try {
       await this.eventsSvc.updateRegistration(String(reg.id), { status: status as any });
       const regs = await this.eventsSvc.getRegistrations(this.id());
       this.registrations.set(regs || []);
+      return true;
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to update status');
+      return false;
     }
   }
 

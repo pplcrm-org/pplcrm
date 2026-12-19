@@ -59,6 +59,84 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
     super('turf_households');
   }
 
+  /**
+   * Serialise everything that puts doors into turfs in one workspace, until `trx` ends. Cutting and
+   * refreshing both read which doors are free and then write; without this, two people doing it at
+   * once each see the same doors as free. Call it before that read: under READ COMMITTED the next
+   * statement sees whatever the previous holder committed.
+   */
+  public async lockDoorAssignment(trx: Transaction<Models>, tenant_id: string): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`turf-doors:${tenant_id}`}))`.execute(trx);
+  }
+
+  /**
+   * Which of these households a turf of the same campaign and the same mode already covers. Retired
+   * turfs do not count: their doors are free to be cut again.
+   *
+   * A delivery turf covers a door only while it still carries an undelivered request for it. Once the
+   * sign is handed over the door stays on that turf as a record, and a later request from the same
+   * house has to be able to go out with another outing.
+   */
+  public async getCoveredHouseholdIds(
+    input: {
+      tenant_id: string;
+      campaign_id: string;
+      mode: 'canvass' | 'gotv' | 'delivery';
+      household_ids: readonly string[];
+    },
+    trx?: Transaction<Models>,
+  ): Promise<Set<string>> {
+    const covered = new Set<string>();
+    for (const ids of chunk(input.household_ids)) {
+      const rows = await this.getSelect(trx)
+        .innerJoin('turfs', 'turfs.id', 'turf_households.turf_id')
+        .where('turf_households.tenant_id', '=', input.tenant_id)
+        .where('turfs.tenant_id', '=', input.tenant_id)
+        .where('turfs.campaign_id', '=', input.campaign_id)
+        .where('turfs.mode', '=', input.mode)
+        .where('turfs.status', '!=', 'retired')
+        .where('turf_households.household_id', 'in', ids)
+        .$if(input.mode === 'delivery', (qb) =>
+          qb.where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('delivery_requests as dr')
+                .select('dr.id')
+                .where('dr.tenant_id', '=', input.tenant_id)
+                .whereRef('dr.turf_id', '=', 'turfs.id')
+                .whereRef('dr.household_id', '=', 'turf_households.household_id')
+                .where('dr.status', 'in', ['new', 'approved']),
+            ),
+          ),
+        )
+        .select('turf_households.household_id')
+        .distinct()
+        .execute();
+      for (const r of rows) covered.add(String(r.household_id));
+    }
+    return covered;
+  }
+
+  /** Which of these households sit in any turf at all: any campaign, any mode, retired included. */
+  public async getAssignedHouseholdIds(
+    input: { tenant_id: string; household_ids: readonly string[] },
+    trx?: Transaction<Models>,
+  ): Promise<Set<string>> {
+    // Chunked: the candidates are a whole list membership, and one IN-list of 100k ids would
+    // exceed the statement's bind-parameter cap. See chunk.ts.
+    const assigned = new Set<string>();
+    for (const ids of chunk(input.household_ids)) {
+      const rows = await this.getSelect(trx)
+        .where('tenant_id', '=', input.tenant_id)
+        .where('household_id', 'in', ids)
+        .select('household_id')
+        .distinct()
+        .execute();
+      for (const r of rows) assigned.add(String(r.household_id));
+    }
+    return assigned;
+  }
+
   public async getHouseholdIds(
     input: { tenant_id: string; turf_id: string },
     trx?: Transaction<Models>,

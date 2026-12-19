@@ -9,7 +9,7 @@ import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { WorkflowsController } from '../workflows/controller';
-import { EventsRepo } from './repositories/events.repo';
+import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
@@ -17,6 +17,22 @@ const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 // public endpoint don't accumulate in-process for the life of the server.
 const RSVP_RATE_LIMIT_MAX = 5;
 const RSVP_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
+/** The reminder goes out this long before the event starts. */
+const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
+
+/** The emails queued for one registration. */
+const REGISTRATION_JOBS = ['send-event-registration-confirmation', 'send-event-reminder'] as const;
+type RegistrationJob = (typeof REGISTRATION_JOBS)[number];
+
+type LockedEvent = Awaited<ReturnType<EventsRepo['lockEvent']>>;
+
+interface RegistrationUpdate {
+  ticket_type_id?: string | null;
+  status?: RegistrationStatus;
+  checked_in_at?: Date | null;
+  notes?: string | null;
+}
 
 export class EventsController extends BaseController<'events', EventsRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
@@ -373,173 +389,180 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         id: String(payload.ticket_type_id),
       });
     }
-    // Capacity check across the whole event
-    const event = await this.getRepo()
-      .db.selectFrom('events')
-      .select(['capacity', 'send_reminder', 'send_registration_confirmation', 'start_time', 'name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', payload.event_id)
-      .executeTakeFirst();
-
-    if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
-    }
-
-    if (event.capacity !== null) {
-      const countRow = await this.getRepo()
-        .db.selectFrom('event_registrations')
-        .select(({ fn }) => [fn.count<number>('id').as('cnt')])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('event_id', '=', payload.event_id)
-        .where('status', '!=', 'cancelled')
-        .executeTakeFirst();
-      if (Number(countRow?.cnt || 0) >= event.capacity) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event is at full capacity.' });
-      }
-    }
-
-    // Per-ticket-type capacity check
-    if (payload.ticket_type_id) {
-      const ticketType = await this.getRepo()
-        .db.selectFrom('event_ticket_types')
-        .select(['capacity'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', '=', payload.ticket_type_id)
-        .executeTakeFirst();
-
-      if (ticketType && ticketType.capacity !== null) {
-        const ticketCountRow = await this.getRepo()
-          .db.selectFrom('event_registrations')
-          .select(({ fn }) => [fn.count<number>('id').as('cnt')])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('ticket_type_id', '=', payload.ticket_type_id)
-          .where('status', '!=', 'cancelled')
-          .executeTakeFirst();
-        if (Number(ticketCountRow?.cnt || 0) >= ticketType.capacity) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'This ticket type is sold out.' });
-        }
-      }
-    }
-
-    const result = await this.getRepo().addRegistration({
-      tenant_id: auth.tenant_id,
-      event_id: payload.event_id,
-      person_id: payload.person_id,
-      ticket_type_id: payload.ticket_type_id ?? null,
-      status: payload.status ?? 'registered',
-      notes: payload.notes ?? null,
-      user_id: auth.user_id,
-    });
-
-    if (result) {
-      // Queue registration confirmation email
-      if (event.send_registration_confirmation !== false) {
-        try {
-          await this.getRepo()
-            .db.insertInto('background_jobs')
-            .values({
-              tenant_id: auth.tenant_id,
-              queue: 'default',
-              status: 'pending',
-              payload: JSON.stringify({
-                type: 'send-event-registration-confirmation',
-                registrationId: String(result.id),
-                eventId: String(payload.event_id),
-                personId: String(payload.person_id),
-                tenantId: auth.tenant_id,
-              }),
-              run_at: new Date(),
-            })
-            .execute();
-        } catch (err) {
-          logger.error({ err }, 'Failed to queue registration confirmation');
-        }
-      }
-
-      // Queue 24h reminder
-      if (event.send_reminder !== false) {
-        try {
-          const startMs = new Date(event.start_time).getTime();
-          const nowMs = Date.now();
-          if (startMs > nowMs) {
-            const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            await this.getRepo()
-              .db.insertInto('background_jobs')
-              .values({
-                tenant_id: auth.tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'send-event-reminder',
-                  registrationId: String(result.id),
-                  eventId: String(payload.event_id),
-                  personId: String(payload.person_id),
-                  tenantId: auth.tenant_id,
-                }),
-                run_at: runAt,
-              })
-              .execute();
-          }
-        } catch (err) {
-          logger.error({ err }, 'Failed to queue event reminder');
-        }
-      }
-
-      // Staff-recorded registrations fire the same trigger as public RSVPs. A row created
-      // straight into 'cancelled' is not a registration, so it fires nothing.
-      if ((payload.status ?? 'registered') !== 'cancelled') {
-        try {
-          const workflowsCtrl = new WorkflowsController();
-          await workflowsCtrl.triggerWorkflow(
-            auth.tenant_id,
-            String(payload.person_id),
-            'event_registered',
-            String(payload.event_id),
-          );
-        } catch (err) {
-          logger.error({ err }, 'Failed to trigger event_registered workflow in addRegistration');
-        }
-      }
-
-      try {
-        await this.userActivity.log({
+    const status: RegistrationStatus = payload.status ?? 'registered';
+    const result = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const event = await this.getRepo().lockEvent(trx, {
           tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'assign',
-          entity: 'event_registrations',
-          entity_id: String(result.id),
-          quantity: 1,
-          metadata: { id: result.id, event_id: payload.event_id, person_id: payload.person_id },
+          event_id: String(payload.event_id),
         });
-      } catch (e) {
-        logger.error({ err: e }, 'Failed to log registration activity');
+        return this.register(trx, event, {
+          tenant_id: auth.tenant_id,
+          person_id: String(payload.person_id),
+          ticket_type_id: payload.ticket_type_id ? String(payload.ticket_type_id) : null,
+          status,
+          notes: payload.notes ?? null,
+          user_id: auth.user_id,
+          already_registered_message: 'This person is already registered for this event.',
+        });
+      });
+
+    // Staff-recorded registrations fire the same trigger as public RSVPs. A row created
+    // straight into 'cancelled' is not a registration, so it fires nothing.
+    if (status !== 'cancelled') {
+      try {
+        const workflowsCtrl = new WorkflowsController();
+        await workflowsCtrl.triggerWorkflow(
+          auth.tenant_id,
+          String(payload.person_id),
+          'event_registered',
+          String(payload.event_id),
+        );
+      } catch (err) {
+        logger.error({ err }, 'Failed to trigger event_registered workflow in addRegistration');
       }
+    }
+
+    try {
+      await this.userActivity.log({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'assign',
+        entity: 'event_registrations',
+        entity_id: String(result.id),
+        quantity: 1,
+        metadata: { id: result.id, event_id: payload.event_id, person_id: payload.person_id },
+      });
+    } catch (e) {
+      logger.error({ err: e }, 'Failed to log registration activity');
     }
 
     return result;
   }
 
+  /**
+   * Give one person a seat at an event that `lockEvent` has locked in this transaction, and queue
+   * their emails with it. The public form and the staff screen both come through here.
+   */
+  private async register(
+    trx: Transaction<Models>,
+    event: LockedEvent,
+    input: {
+      tenant_id: string;
+      person_id: string;
+      ticket_type_id: string | null;
+      status: RegistrationStatus;
+      notes: string | null;
+      user_id: string;
+      already_registered_message: string;
+    },
+  ) {
+    const { registration, previous } = await this.getRepo().addRegistration(
+      { ...input, event_id: event.id, capacity: event.capacity },
+      trx,
+    );
+    const target = {
+      tenant_id: input.tenant_id,
+      event_id: event.id,
+      person_id: input.person_id,
+      registration_id: String(registration.id),
+    };
+    if (previous) await this.logRegisteredAgain(trx, target, previous, registration.status, input.user_id);
+    if (registration.status === 'cancelled') return registration;
+
+    // Emails left over from before the cancellation would go out a second time beside the new ones.
+    if (previous) await this.clearRegistrationJobs(trx, target, REGISTRATION_JOBS);
+    if (event.send_registration_confirmation !== false) {
+      await this.queueRegistrationJob(trx, target, 'send-event-registration-confirmation', new Date());
+    }
+    await this.queueReminder(trx, event, target);
+    return registration;
+  }
+
+  /** Keep what the cancelled registration said; its row now holds the new one. */
+  private async logRegisteredAgain(
+    trx: Transaction<Models>,
+    target: { tenant_id: string; event_id: string; person_id: string; registration_id: string },
+    previous: PreviousRegistration,
+    status: string,
+    user_id: string,
+  ): Promise<void> {
+    await this.userActivity.log(
+      {
+        tenant_id: target.tenant_id,
+        user_id,
+        activity: 'update',
+        entity: 'event_registrations',
+        entity_id: target.registration_id,
+        quantity: 1,
+        metadata: {
+          id: target.registration_id,
+          event_id: target.event_id,
+          person_id: target.person_id,
+          registered_again: true,
+          changes: { status: { from: previous.status, to: status } },
+          previous,
+        },
+      },
+      trx,
+    );
+  }
+
+  private async queueReminder(
+    trx: Transaction<Models>,
+    event: LockedEvent,
+    target: { tenant_id: string; event_id: string; person_id: string; registration_id: string },
+  ): Promise<void> {
+    const startMs = new Date(event.start_time).getTime();
+    const nowMs = Date.now();
+    if (event.send_reminder === false || startMs <= nowMs) return;
+    const runAt = new Date(Math.max(nowMs, startMs - REMINDER_LEAD_MS));
+    await this.queueRegistrationJob(trx, target, 'send-event-reminder', runAt);
+  }
+
+  private async queueRegistrationJob(
+    trx: Transaction<Models>,
+    target: { tenant_id: string; event_id: string; person_id: string; registration_id: string },
+    type: RegistrationJob,
+    run_at: Date,
+  ): Promise<void> {
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: target.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type,
+          registrationId: target.registration_id,
+          eventId: target.event_id,
+          personId: target.person_id,
+          tenantId: target.tenant_id,
+        }),
+        run_at,
+      })
+      .execute();
+  }
+
+  private async clearRegistrationJobs(
+    trx: Transaction<Models>,
+    target: { tenant_id: string; registration_id: string },
+    types: readonly RegistrationJob[],
+  ): Promise<void> {
+    await trx
+      .deleteFrom('background_jobs')
+      .where('tenant_id', '=', target.tenant_id)
+      .where('status', '=', 'pending')
+      .where(sql<string>`payload->>'type'`, 'in', types)
+      .where(sql`payload->>'registrationId'`, '=', target.registration_id)
+      .execute();
+  }
+
   public async checkIn(id: string, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
-    const result = await this.getRepo().updateRegistration({
-      tenant_id: auth.tenant_id,
-      id,
-      row: { status: 'attended', checked_in_at: new Date() },
-      user_id: auth.user_id,
-    });
-
-    // Cancel pending reminder — they've already arrived
-    try {
-      await this.getRepo()
-        .db.deleteFrom('background_jobs')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('status', '=', 'pending')
-        .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-        .where(sql`payload->>'registrationId'`, '=', String(id))
-        .execute();
-    } catch (err) {
-      logger.error({ err }, 'Failed to cancel event reminder on check-in');
-    }
+    const checked_in_at = new Date();
+    const result = await this.changeRegistration(id, { status: 'attended', checked_in_at }, auth);
 
     try {
       await this.userActivity.log({
@@ -549,7 +572,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         entity: 'event_registrations',
         entity_id: id,
         quantity: 1,
-        metadata: { id, status: 'attended', checked_in_at: new Date().toISOString() },
+        metadata: { id, status: 'attended', checked_in_at: checked_in_at.toISOString() },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log check-in activity');
@@ -558,7 +581,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return result;
   }
 
-  public async updateRegistration(id: string, payload: any, auth: IAuthKeyPayload) {
+  public async updateRegistration(id: string, payload: RegistrationUpdate, auth: IAuthKeyPayload) {
     await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
     if (payload.ticket_type_id) {
       await this.getRepo().assertChildWithinPin('event_ticket_types', {
@@ -566,27 +589,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         id: String(payload.ticket_type_id),
       });
     }
-    const result = await this.getRepo().updateRegistration({
-      tenant_id: auth.tenant_id,
-      id,
-      row: payload,
-      user_id: auth.user_id,
-    });
-
-    // Cancel reminder if status moves away from 'registered'
-    if (payload.status && payload.status !== 'registered') {
-      try {
-        await this.getRepo()
-          .db.deleteFrom('background_jobs')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'pending')
-          .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-          .where(sql`payload->>'registrationId'`, '=', String(id))
-          .execute();
-      } catch (err) {
-        logger.error({ err }, 'Failed to cancel event reminder on status change');
-      }
-    }
+    const result = await this.changeRegistration(id, payload, auth);
 
     try {
       await this.userActivity.log({
@@ -603,6 +606,60 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     }
 
     return result;
+  }
+
+  /**
+   * Change a registration. Moving a cancelled one to any other status takes a seat, and so does moving
+   * to another ticket type, so both are refused when there is none. The reminder follows the status:
+   * removed when the person is no longer due to come, queued again when they are back.
+   */
+  private async changeRegistration(id: string, payload: RegistrationUpdate, auth: IAuthKeyPayload) {
+    const repo = this.getRepo();
+    return repo.transaction().execute(async (trx) => {
+      const read = () =>
+        trx
+          .selectFrom('event_registrations')
+          .select(['event_id', 'person_id', 'status', 'ticket_type_id'])
+          .where('tenant_id', '=', auth.tenant_id)
+          .where('id', '=', id)
+          .executeTakeFirst();
+      const found = await read();
+      if (!found) return undefined;
+      const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
+      // Read again now that nobody else can change who is coming.
+      const before = await read();
+      if (!before) return undefined;
+
+      const status = payload.status ?? before.status;
+      const ticketBefore = before.ticket_type_id == null ? null : String(before.ticket_type_id);
+      const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
+      const comingBack = before.status === 'cancelled' && status !== 'cancelled';
+      const seat = { tenant_id: auth.tenant_id, event_id: event.id };
+      if (comingBack) {
+        await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
+      } else if (status !== 'cancelled' && ticket !== null && ticket !== ticketBefore) {
+        await repo.assertTicketFree(trx, { ...seat, ticket_type_id: ticket });
+      }
+
+      const result = await repo.updateRegistration(
+        {
+          tenant_id: auth.tenant_id,
+          id,
+          row: { ...(comingBack && status === 'registered' ? { checked_in_at: null } : {}), ...payload },
+          user_id: auth.user_id,
+        },
+        trx,
+      );
+
+      const target = { ...seat, person_id: String(before.person_id), registration_id: String(id) };
+      if (payload.status && payload.status !== 'registered') {
+        await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
+      } else if (comingBack) {
+        await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
+        await this.queueReminder(trx, event, target);
+      }
+      return result;
+    });
   }
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {
@@ -706,19 +763,8 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           throw new Error('Tenant configuration is incomplete.');
         }
 
-        // Check overall capacity
-        if (event.capacity !== null) {
-          const countRow = await trx
-            .selectFrom('event_registrations')
-            .select(({ fn }) => [fn.count<number>('id').as('cnt')])
-            .where('tenant_id', '=', tenantId)
-            .where('event_id', '=', String(event.id))
-            .where('status', '!=', 'cancelled')
-            .executeTakeFirst();
-          if (Number(countRow?.cnt || 0) >= event.capacity) {
-            throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event is at full capacity.' });
-          }
-        }
+        // Before anything else, so that people going for the last seat take turns.
+        const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
 
         // Find or create person
         const existing = await trx
@@ -789,35 +835,16 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           }
         }
 
-        // Check duplicate registration
-        const existingReg = await trx
-          .selectFrom('event_registrations')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('event_id', '=', String(event.id))
-          .where('person_id', '=', personId)
-          .where('status', '!=', 'cancelled')
-          .executeTakeFirst();
-
-        if (existingReg) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'You are already registered for this event.' });
-        }
-
-        // Insert registration
-        const reg = await trx
-          .insertInto('event_registrations')
-          .values({
-            tenant_id: tenantId,
-            event_id: String(event.id),
-            person_id: personId,
-            ticket_type_id: null,
-            status: 'registered',
-            notes: notes ?? null,
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow();
+        // Refuses a second registration and a full event; brings back one they cancelled.
+        await this.register(trx, lockedEvent, {
+          tenant_id: tenantId,
+          person_id: personId,
+          ticket_type_id: null,
+          status: 'registered',
+          notes,
+          user_id: String(creatorId),
+          already_registered_message: 'You are already registered for this event.',
+        });
 
         // Unlike contact_created above (new people only), this fires for EVERY registrant —
         // an existing supporter registering is exactly the moment an event follow-up
@@ -827,59 +854,6 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           await workflowsCtrl.triggerWorkflow(tenantId, personId, 'event_registered', String(event.id), trx);
         } catch (err) {
           logger.error({ err }, 'Failed to trigger event_registered workflow in rsvpPublic');
-        }
-
-        // Queue confirmation email
-        if (event.send_registration_confirmation !== false) {
-          try {
-            await trx
-              .insertInto('background_jobs')
-              .values({
-                tenant_id: tenantId,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'send-event-registration-confirmation',
-                  registrationId: String(reg.id),
-                  eventId: String(event.id),
-                  personId,
-                  tenantId,
-                }),
-                run_at: new Date(),
-              })
-              .execute();
-          } catch (err) {
-            logger.error({ err }, 'Failed to queue RSVP confirmation');
-          }
-        }
-
-        // Queue 24h reminder
-        if (event.send_reminder !== false) {
-          try {
-            const startMs = new Date(event.start_time).getTime();
-            const nowMs = Date.now();
-            if (startMs > nowMs) {
-              const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-              await trx
-                .insertInto('background_jobs')
-                .values({
-                  tenant_id: tenantId,
-                  queue: 'default',
-                  status: 'pending',
-                  payload: JSON.stringify({
-                    type: 'send-event-reminder',
-                    registrationId: String(reg.id),
-                    eventId: String(event.id),
-                    personId,
-                    tenantId,
-                  }),
-                  run_at: runAt,
-                })
-                .execute();
-            }
-          } catch (err) {
-            logger.error({ err }, 'Failed to queue event reminder in rsvpPublic');
-          }
         }
       });
 

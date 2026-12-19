@@ -43,22 +43,43 @@ function wallClockIn(instant: Date, timeZone: string): WallClock {
   };
 }
 
+/**
+ * A named zone, or the default one. A bare offset such as "+05:30" is refused although Intl accepts
+ * it: Postgres reads the sign of an offset the other way round in `AT TIME ZONE`, so a query grouped
+ * by day would disagree with the dates computed here. The settings page only offers named zones.
+ */
 function safeZone(timeZone: string | null | undefined): string {
-  return isValidTimeZone(timeZone) ? String(timeZone) : DEFAULT_TIMEZONE;
+  const named = isValidTimeZone(timeZone) && !/^[+-]/.test(String(timeZone));
+  return named ? String(timeZone) : DEFAULT_TIMEZONE;
 }
 
-/** The UTC instant of `hour`:00 today (local calendar date of `now`) in `timeZone`. */
+/**
+ * The UTC instant at which the wall clock in `timeZone` reads `hour`:00 on the local calendar date of
+ * `now`. Right on the days the clocks change too: the offset is looked up at the answer, not at `now`.
+ */
 export function localHourTodayUtc(now: Date, timeZone: string | null | undefined, hour: number): Date {
-  const zone = safeZone(timeZone);
-  const wall = wallClockIn(now, zone);
-  const asIfUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
-  const offsetMs = asIfUtc - Math.floor(now.getTime() / 1000) * 1000;
-  return new Date(Date.UTC(wall.year, wall.month - 1, wall.day, hour) - offsetMs);
+  const { year, month, day } = localDateIn(now, timeZone);
+  return hour === 0
+    ? localDateStartUtc(year, month, day, timeZone)
+    : wallClockToUtc(Date.UTC(year, month - 1, day, hour), safeZone(timeZone));
 }
 
-/** The UTC instant of the most recent local midnight in `timeZone`. */
+/** The UTC instant at which today began in `timeZone`. */
 export function localMidnightUtc(now: Date, timeZone: string | null | undefined): Date {
   return localHourTodayUtc(now, timeZone, 0);
+}
+
+/** A calendar date on some wall clock. `month` is 1-12. */
+export interface LocalDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** The calendar date it is in `timeZone` at `instant`. */
+export function localDateIn(instant: Date, timeZone: string | null | undefined): LocalDate {
+  const { year, month, day } = wallClockIn(instant, safeZone(timeZone));
+  return { year, month, day };
 }
 
 /** How far `timeZone`'s wall clock is ahead of UTC at `instant`, in milliseconds (negative when behind). */
@@ -76,15 +97,24 @@ function offsetMsAt(instant: Date, zone: string): number {
  * Does not read the process time zone. The offset is looked up twice: once at the wall-clock
  * reading taken as if it were UTC, then again at the instant that first lookup produces. The second
  * lookup is what makes the answer right on a day the clocks change, where the first reading can
- * land on the other side of the change. (A zone that changes its clocks exactly at midnight has no
- * 00:00 on that date; the result is then the first instant of the date. America/Toronto changes at
- * 02:00, so this does not arise there.)
+ * land on the other side of the change. (A zone that moves its clocks forward exactly at midnight,
+ * such as America/Santiago, has no 00:00 on that date; the result is then the first instant of the
+ * date.)
  */
 export function localDateStartUtc(year: number, month: number, day: number, timeZone: string | null | undefined): Date {
-  const zone = safeZone(timeZone);
-  const wallAsUtc = Date.UTC(year, month - 1, day);
+  return wallClockToUtc(Date.UTC(year, month - 1, day), safeZone(timeZone));
+}
+
+/**
+ * The instant at which `zone`'s wall clock shows `wallAsUtc` (a wall-clock reading written as if it
+ * were UTC). Where the clocks skip that reading, the first instant after the skip.
+ */
+function wallClockToUtc(wallAsUtc: number, zone: string): Date {
   const firstGuess = wallAsUtc - offsetMsAt(new Date(wallAsUtc), zone);
-  return new Date(wallAsUtc - offsetMsAt(new Date(firstGuess), zone));
+  const secondGuess = wallAsUtc - offsetMsAt(new Date(firstGuess), zone);
+  // A skipped reading: the second guess shows an earlier time than the one asked for.
+  const showsEarlier = secondGuess + offsetMsAt(new Date(secondGuess), zone) < wallAsUtc;
+  return new Date(showsEarlier ? Math.max(firstGuess, secondGuess) : secondGuess);
 }
 
 /** The settings key that holds a workspace's IANA zone. */

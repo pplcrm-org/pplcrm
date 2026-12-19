@@ -55,7 +55,45 @@ describe('CutTurfsDialog', () => {
   });
 
   describe('the three-step wizard', () => {
-    const enginePreview = { doors: 12, unplaced: 0, turfCount: 2, avgDoorsPerTurf: 6, bounded: true };
+    const enginePreview = {
+      doors: 12,
+      unplaced: 0,
+      turfCount: 2,
+      avgDoorsPerTurf: 6,
+      bounded: true,
+      already_in_turf: 0,
+    };
+
+    async function previewText(preview: Record<string, unknown>): Promise<string> {
+      mockCanvassing.previewCut.mockResolvedValue({ ...enginePreview, ...preview });
+      component['chooseMode']('canvass');
+      component['choosePreset']('everyone');
+      await component['continueToSize']();
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    }
+
+    it('says how many doors are left out because a turf already has them', async () => {
+      expect(await previewText({ already_in_turf: 40 })).toContain(
+        '40 more doors are left out, because they are already in a turf',
+      );
+    });
+
+    it('says that everything is covered, instead of that nobody has an address', async () => {
+      const text = await previewText({ doors: 0, turfCount: 0, already_in_turf: 40 });
+      expect(text).toContain('All 40 located doors here are already in a turf');
+      expect(text).not.toContain('Nobody in this universe');
+    });
+
+    it('hands the result of the cut to the page, and nothing when it is cancelled', async () => {
+      const emitted: unknown[] = [];
+      component.done.subscribe((result) => emitted.push(result));
+      const result = { created: 2, unplaced: 0, already_in_turf: 5 };
+      mockCanvassing.cutTurfs.mockResolvedValue(result);
+      await component['cut']();
+      component['cancel']();
+      expect(emitted).toEqual([result, null]);
+    });
 
     it('choosing GOTV pre-selects the All supporters universe, still changeable', () => {
       component['chooseMode']('gotv');
@@ -105,7 +143,7 @@ describe('CutTurfsDialog', () => {
 
     it('a delivery cut skips list resolution: the pool is the universe, the purpose rides along', async () => {
       mockCanvassing.previewCut.mockResolvedValue(enginePreview);
-      mockCanvassing.cutTurfs.mockResolvedValue({ created: 1, unplaced: 0 });
+      mockCanvassing.cutTurfs.mockResolvedValue({ created: 1, unplaced: 0, already_in_turf: 0 });
       component['chooseMode']('delivery');
       expect(component['travel']()).toBe('drive');
       component['choosePurpose']('yard_sign');
@@ -132,7 +170,7 @@ describe('CutTurfsDialog', () => {
     });
 
     it('cutting sends the chosen mode and travel with the resolved universe', async () => {
-      mockCanvassing.cutTurfs.mockResolvedValue({ created: 2, unplaced: 0 });
+      mockCanvassing.cutTurfs.mockResolvedValue({ created: 2, unplaced: 0, already_in_turf: 0 });
       component['mode'].set('gotv');
       component['travel'].set('drive');
       component['resolvedListId'].set('9');
@@ -193,7 +231,7 @@ describe('CutTurfsDialog', () => {
   });
 
   describe('what the preview promises about boundary lines', () => {
-    const enginePreview = { doors: 12, unplaced: 0, turfCount: 2, avgDoorsPerTurf: 6 };
+    const enginePreview = { doors: 12, unplaced: 0, turfCount: 2, avgDoorsPerTurf: 6, already_in_turf: 0 };
 
     /**
      * Render the preview with the server's per-cut `bounded` answer and the workspace map

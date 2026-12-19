@@ -512,11 +512,14 @@ describe('campaign restriction', () => {
     expect(other.statusCode).toBe(401);
   });
 
-  it("reports the same cut to a restricted Editor as to an Admin, whoever's turfs the doors are in", async () => {
+  it("counts the same doors for a restricted Editor as for an Admin, whoever's turfs the doors are in", async () => {
     const input = { doors_per_turf: 5 };
     const full = await CanvassingRouter.createCaller(ctx(admin)).previewCut(input);
     const own = await CanvassingRouter.createCaller(ctx(assigned)).previewCut(input);
-    expect(own).toEqual(full);
+    // Each cuts for their own campaign, so each leaves out the doors that campaign's turfs cover. The
+    // doors of the workspace they start from are the same.
+    expect(own.already_in_turf).toBe(doorsFor(assigned));
+    expect(own.doors + own.already_in_turf).toBe(full.doors + full.already_in_turf);
   });
 
   // ── Names of other campaigns' records shown next to shared ones ───────────────────────────────

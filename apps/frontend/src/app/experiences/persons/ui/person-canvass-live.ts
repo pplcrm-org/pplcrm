@@ -6,6 +6,7 @@ import { formatWalkDistance } from '@common';
 import { PcMap } from '@uxcommon/components/map/map';
 
 import { AuthService } from '../../../auth/auth-service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingService, type PersonCanvassLive } from '../../canvassing/services/canvassing-service';
 
 import type { PcMapMarker, PcMapPolyline } from '@uxcommon/components/map/map-types';
@@ -89,6 +90,7 @@ export class PersonCanvassLiveCard {
   public readonly personId = input.required<string>();
 
   private readonly svc = inject(CanvassingService);
+  private readonly dates = inject(DateFormatService);
   private readonly auth = inject(AuthService);
 
   protected readonly data = signal<PersonCanvassLive | null>(null);
@@ -135,7 +137,7 @@ export class PersonCanvassLiveCard {
   }
 
   protected sinceLabel(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return this.dates.format(iso, 'h:mm a');
   }
 
   protected lastPingLabel(iso: string | null): string {

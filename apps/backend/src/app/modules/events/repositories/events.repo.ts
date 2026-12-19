@@ -3,10 +3,24 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository, OUTSIDE_CAMPAIGN_MESSAGE } from '../../../lib/base.repo';
-import { NotFoundError } from '../../../errors/app-errors';
+import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { appendNote } from '../../../lib/append-note';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
+
+export type RegistrationStatus = 'registered' | 'attended' | 'no_show' | 'cancelled';
+
+/** What a registration said before a cancelled person was registered again. */
+export interface PreviousRegistration {
+  status: RegistrationStatus;
+  ticket_type_id: string | null;
+  checked_in_at: Date | null;
+  notes: string | null;
+}
+
+const EVENT_FULL_MESSAGE = 'This event is at full capacity.';
+const TICKET_SOLD_OUT_MESSAGE = 'This ticket type is sold out.';
 
 export class EventsRepo extends BaseRepository<'events'> {
   constructor() {
@@ -249,33 +263,147 @@ export class EventsRepo extends BaseRepository<'events'> {
       .execute();
   }
 
+  /**
+   * Lock an event's row until `trx` ends, and read what registering for it depends on.
+   *
+   * Every path that can take a seat starts here, so two people going for the last one are handled one
+   * after the other and the second sees the first. The lock is NO KEY UPDATE: it also waits for an
+   * edit of the event's capacity, and does not block unrelated rows that only refer to the event.
+   */
+  public async lockEvent(trx: Transaction<Models>, input: { tenant_id: string; event_id: string }) {
+    const event = await trx
+      .selectFrom('events')
+      .select(['id', 'capacity', 'send_reminder', 'send_registration_confirmation', 'start_time'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.event_id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    if (!event) throw new NotFoundError('Event not found.');
+    return { ...event, id: String(event.id) };
+  }
+
+  /**
+   * Refuse when the event, or the chosen ticket type, has no seat left. Cancelled registrations do
+   * not hold a seat. Only meaningful inside a transaction that called `lockEvent` first.
+   */
+  public async assertSeatFree(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; event_id: string; capacity: number | null; ticket_type_id: string | null },
+  ): Promise<void> {
+    if (input.capacity !== null) {
+      const taken = await this.countSeatsTaken(trx, input, null);
+      if (taken >= input.capacity) throw new BadRequestError(EVENT_FULL_MESSAGE);
+    }
+    if (input.ticket_type_id !== null) {
+      await this.assertTicketFree(trx, { ...input, ticket_type_id: input.ticket_type_id });
+    }
+  }
+
+  /** Refuse a ticket type that belongs to another event or is sold out. Needs `lockEvent` first. */
+  public async assertTicketFree(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; event_id: string; ticket_type_id: string },
+  ): Promise<void> {
+    const ticket = await trx
+      .selectFrom('event_ticket_types')
+      .select('capacity')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('id', '=', input.ticket_type_id)
+      .executeTakeFirst();
+    if (!ticket) throw new BadRequestError('That ticket type does not belong to this event.');
+    if (ticket.capacity === null) return;
+    const taken = await this.countSeatsTaken(trx, input, input.ticket_type_id);
+    if (taken >= ticket.capacity) throw new BadRequestError(TICKET_SOLD_OUT_MESSAGE);
+  }
+
+  private async countSeatsTaken(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; event_id: string },
+    ticket_type_id: string | null,
+  ): Promise<number> {
+    const row = await trx
+      .selectFrom('event_registrations')
+      .select(({ fn }) => fn.count<number>('id').as('taken'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('status', '!=', 'cancelled')
+      .$if(ticket_type_id !== null, (qb) => qb.where('ticket_type_id', '=', ticket_type_id))
+      .executeTakeFirst();
+    return Number(row?.taken ?? 0);
+  }
+
+  /**
+   * Register one person, or register them again if they cancelled. Needs `lockEvent` first.
+   *
+   * There is one row per person and event, so registering again brings the cancelled row back with
+   * the new ticket. Earlier notes are kept with the new ones added, the date they first registered
+   * stays, and `previous` hands the caller what is being replaced so it can be logged.
+   */
   public async addRegistration(
     input: {
       tenant_id: string;
       event_id: string;
       person_id: string;
-      ticket_type_id?: string | null;
-      status?: 'registered' | 'attended' | 'no_show' | 'cancelled';
-      notes?: string | null;
+      capacity: number | null;
+      ticket_type_id: string | null;
+      status: RegistrationStatus;
+      notes: string | null;
       user_id: string;
+      already_registered_message: string;
     },
-    trx?: Transaction<Models>,
+    trx: Transaction<Models>,
   ) {
-    const db = trx || this.db;
-    return db
+    const existing = await trx
+      .selectFrom('event_registrations')
+      .select(['id', 'status', 'ticket_type_id', 'checked_in_at', 'notes'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('person_id', '=', input.person_id)
+      .executeTakeFirst();
+    // Checked before the seats: someone who is already coming should hear that, not "full".
+    if (existing && existing.status !== 'cancelled') throw new BadRequestError(input.already_registered_message);
+    if (input.status !== 'cancelled') await this.assertSeatFree(trx, input);
+
+    if (existing) {
+      const registration = await trx
+        .updateTable('event_registrations')
+        .set({
+          ticket_type_id: input.ticket_type_id,
+          status: input.status,
+          checked_in_at: null,
+          notes: appendNote(existing.notes, input.notes),
+          updatedby_id: input.user_id,
+          updated_at: sql`now()`,
+        })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', existing.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const previous: PreviousRegistration = {
+        status: existing.status,
+        ticket_type_id: existing.ticket_type_id == null ? null : String(existing.ticket_type_id),
+        checked_in_at: existing.checked_in_at == null ? null : new Date(existing.checked_in_at),
+        notes: existing.notes,
+      };
+      return { registration, previous };
+    }
+
+    const registration = await trx
       .insertInto('event_registrations')
       .values({
         tenant_id: input.tenant_id,
         event_id: input.event_id,
         person_id: input.person_id,
-        ticket_type_id: input.ticket_type_id ?? null,
-        status: input.status ?? 'registered',
-        notes: input.notes ?? null,
+        ticket_type_id: input.ticket_type_id,
+        status: input.status,
+        notes: input.notes,
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })
       .returningAll()
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
+    return { registration, previous: null };
   }
 
   public async updateRegistration(
