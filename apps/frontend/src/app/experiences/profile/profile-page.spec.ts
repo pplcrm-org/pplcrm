@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../auth/auth-service';
+import { ReauthService } from '../../auth/reauth/reauth.service';
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { UserService } from '../../services/user.service';
 import { ProfilePage } from './profile-page';
@@ -156,6 +157,31 @@ describe('ProfilePage', () => {
     );
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Profile updated.');
     expect(component['saving']()).toBe(false);
+  });
+
+  it('asks for a proof before it saves a new email, and sends the proof with it', async () => {
+    fixture.detectChanges();
+    await flush();
+    const reauth = TestBed.inject(ReauthService);
+    component['payload'].update((p) => ({ ...p, email: 'new@example.com' }));
+
+    // Closing the dialog saves nothing and keeps what was typed.
+    const cancelled = component['save']();
+    expect(reauth.request()?.message).toContain('new@example.com');
+    reauth.request()?.cancel();
+    await expect(cancelled).resolves.toBe(false);
+    expect(mockUserSvc.updateUserProfile).not.toHaveBeenCalled();
+    expect(component['payload']().email).toBe('new@example.com');
+
+    const proof = { method: 'password', password: 'pw' } as const;
+    const saved = component['save']();
+    await reauth.request()?.attempt(proof);
+    await expect(saved).resolves.toBe(true);
+    expect(mockUserSvc.updateUserProfile).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({ email: 'new@example.com' }),
+      proof,
+    );
   });
 
   it('should load an existing mobile into the form and send an edited one on save', async () => {

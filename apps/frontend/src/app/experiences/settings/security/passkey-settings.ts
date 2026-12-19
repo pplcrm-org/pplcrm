@@ -5,6 +5,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { Icon } from '@icons/icon';
 import { AuthService } from '../../../auth/auth-service';
+import { ReauthService } from '../../../auth/reauth/reauth.service';
 
 interface PasskeyRow {
   id: string;
@@ -25,6 +26,7 @@ export class PasskeySettingsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);
+  private readonly reauth = inject(ReauthService);
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
@@ -60,8 +62,8 @@ export class PasskeySettingsComponent implements OnInit {
   protected async addPasskey() {
     this.adding.set(true);
     try {
-      const result = await this.authService.registerPasskey();
-      if (result.verified) {
+      const result = await this.reauth.confirmAddPasskey((proof) => this.authService.registerPasskey(proof));
+      if (result?.verified) {
         this.alerts.showSuccess('Passkey added.');
         await this.loadPasskeys();
       }

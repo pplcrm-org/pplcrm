@@ -36,5 +36,6 @@ describe('AppComponent', () => {
 
   it('renders the dialog host', () => {
     expect(fixture.nativeElement.querySelector('pc-dialog-host')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('pc-reauth-dialog')).toBeTruthy();
   });
 });

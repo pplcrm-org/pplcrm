@@ -1,4 +1,4 @@
-/* global self, caches, fetch, Response, URL */
+/* global self, caches, fetch, Response, URL, setTimeout, clearTimeout */
 /**
  * Companion service worker.
  *
@@ -6,30 +6,44 @@
  * which is how a flat ESLint config learns about `self`/`caches`/`fetch` here. It is plain JS on
  * purpose: it is copied verbatim to the output root as an asset, never bundled.
  *
- * The problem this solves: canvassers and delivery drivers work in dead zones. `canvass-store.ts`
- * already queues their actions in localStorage so a shift survives losing signal — but if the tab
- * was reloaded or reopened with no connection, the app shell itself never loaded, so they could
- * not reach that queue at all. The offline machinery was there; the page to run it in was not.
+ * Its one job: the app's own files load with no signal, so that a volunteer who reloads in a dead
+ * zone gets the app back. What the app then shows (the turf copy, the unsent results) is the app's
+ * business — nothing from `/api/` and no page address is ever stored here.
  *
  * Deliberately hand-written rather than @angular/service-worker: ngsw needs a build-time asset
- * manifest, and this app's need is narrower — keep the shell reachable, never interfere with data.
+ * manifest, and this app's need is narrower.
  *
- * Strategy, in short: the shell is cache-first so it boots with no network; navigations are
- * network-first so a deploy is picked up as soon as there is signal; API calls are never touched,
- * because a stale answer about who has been canvassed is worse than an honest failure the store
- * already knows how to queue around.
+ * How it stays correct across releases:
+ * - A page load asks the network first, so a new release is used as soon as there is signal. The
+ *   stored page is used only when the network fails or takes longer than NAVIGATION_WAIT_MS.
+ * - File names contain a hash of their content, so a stored file is never out of date.
+ * - A release is stored as a whole: all its files first, the page last. A download that breaks off
+ *   leaves the previous release in place, complete.
  */
 
-// Bump to evict everything from older builds. Hashed filenames make collisions unlikely, but this
-// is the escape hatch if a bad asset is ever cached.
-const CACHE = 'pplcrm-companion-v2';
+// Bump to evict everything from older builds.
+const CACHE = 'pplcrm-companion-v3';
+/** The one stored page. Every route of the app is this same page. */
+const PAGE_KEY = '/index.html';
+/** The file list of the stored release, so the next one can delete what is no longer used. */
+const FILES_KEY = '/__release-files';
+/** How long a page load may take before the stored page is shown instead. */
+const NAVIGATION_WAIT_MS = 4000;
 
-/** Requests that must always hit the network — see the note about stale canvass data above. */
+/**
+ * The names the build gives its files: `chunk-HASH.js`, `styles-HASH.css`, and fonts under
+ * `media/`. Only these, because a name that is not a real file would keep a release from storing.
+ */
+const BUILD_FILE = /(?:media\/[\w-]+|chunk|main|polyfills|styles)-[\w-]{8}\.(?:js|css|woff2)/g;
+/** Icons are separate files, named in the scripts. */
+const ICON_FILE = /assets\/icons\/[\w-]+\.svg/g;
+
+/** Requests that must always reach the network. A stored answer could be out of date or private. */
 function isApiRequest(url) {
   return url.pathname.startsWith('/api/');
 }
 
-/** Build output we are willing to serve from cache: same-origin static assets. */
+/** Same-origin static files. */
 function isCacheableAsset(url) {
   return (
     url.origin === self.location.origin &&
@@ -37,13 +51,126 @@ function isCacheableAsset(url) {
   );
 }
 
+function isPage(response) {
+  return (response.headers.get('content-type') ?? '').includes('text/html');
+}
+
+/**
+ * Whether an answer for a file is really that file. The server answers an unknown address with the
+ * app page and status 200, so during a release a script can come back as HTML. Storing that would
+ * break the app until the cache is cleared.
+ */
+function isRealFile(response) {
+  return response.ok && response.type === 'basic' && !isPage(response);
+}
+
+/** Store every file the page leads to, following the names found in each script and stylesheet. */
+async function storeFiles(cache, html) {
+  const done = new Set();
+  let next = [...new Set(html.match(BUILD_FILE) ?? [])];
+  while (next.length > 0) {
+    const found = new Set();
+    await Promise.all(
+      next.map(async (file) => {
+        done.add(file);
+        const path = `/${file}`;
+        let response = await cache.match(path);
+        if (!response) {
+          response = await fetch(path);
+          if (!isRealFile(response)) throw new Error(`Could not store ${path}`);
+          await cache.put(path, response.clone());
+        }
+        if (!/\.(?:js|css)$/.test(file)) return;
+        const text = await response.text();
+        for (const name of text.match(BUILD_FILE) ?? []) found.add(name);
+      }),
+    );
+    next = [...found].filter((file) => !done.has(file));
+  }
+  return [...done].map((file) => `/${file}`);
+}
+
+/** Store a release: its files, then the page. Throws, leaving the old page in place, if any is missing. */
+async function storeRelease(response) {
+  const cache = await caches.open(CACHE);
+  const html = await response.clone().text();
+  const stored = await cache.match(PAGE_KEY);
+  if (stored && (await stored.text()) === html) return;
+  const files = await storeFiles(cache, html);
+  const previous = (await (await cache.match(FILES_KEY))?.json()) ?? [];
+  await cache.put(FILES_KEY, new Response(JSON.stringify(files)));
+  await cache.put(PAGE_KEY, response);
+  // The previous release's files stay for one release more: a page opened before may need them.
+  const keep = new Set([...files, ...previous]);
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (/-[\w-]{8}\.(?:js|css|woff2)$/.test(path) && !keep.has(path)) await cache.delete(request);
+  }
+}
+
+/** Icons the scripts name. One that is missing is not a reason to refuse the release. */
+async function storeIcons() {
+  const cache = await caches.open(CACHE);
+  const files = (await (await cache.match(FILES_KEY))?.json()) ?? [];
+  const icons = new Set();
+  for (const file of files.filter((path) => path.endsWith('.js'))) {
+    const script = await cache.match(file);
+    for (const icon of (await script?.text())?.match(ICON_FILE) ?? []) icons.add(`/${icon}`);
+  }
+  for (const icon of icons) {
+    if (await cache.match(icon)) continue;
+    const response = await fetch(icon);
+    if (isRealFile(response)) await cache.put(icon, response);
+  }
+}
+
+async function update(response) {
+  try {
+    await storeRelease(response);
+    await storeIcons();
+  } catch {
+    // Not complete. The next page load tries again.
+  }
+}
+
+/** Network first, then the stored page when the network fails or is slow. */
+async function openPage(event) {
+  const network = fetch(event.request).then((response) => {
+    if (response.ok && response.type === 'basic' && !response.redirected && isPage(response)) {
+      event.waitUntil(update(response.clone()));
+    }
+    return response;
+  });
+  // Keeps the worker alive, so that a slow answer still updates the stored release.
+  event.waitUntil(network.catch(() => undefined));
+  let timer;
+  const slow = new Promise((resolve) => {
+    timer = setTimeout(resolve, NAVIGATION_WAIT_MS);
+  });
+  const first = await Promise.race([network.catch(() => undefined), slow]);
+  clearTimeout(timer);
+  // A failing server (5xx) is no better than no answer: the app can still open what it has.
+  if (first && first.status < 500) return first;
+  return (await caches.match(PAGE_KEY)) ?? first ?? network;
+}
+
+async function openFile(request) {
+  const stored = await caches.match(request);
+  if (stored) return stored;
+  const response = await fetch(request);
+  if (isRealFile(response)) {
+    const cache = await caches.open(CACHE);
+    await cache.put(request, response.clone()).catch(() => undefined);
+  }
+  return response;
+}
+
 self.addEventListener('install', (event) => {
-  // Cache the shell up front so the very first offline reload works, even if the volunteer never
-  // navigated anywhere else. Failure is non-fatal: runtime caching below still fills in.
+  // The page that registers this worker loaded its files before the worker existed, so they are
+  // all fetched here. '/' rather than '/index.html', which the server redirects.
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(['/', '/index.html']))
+    fetch('/')
+      .then((response) => (response.ok && isPage(response) ? update(response) : undefined))
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -65,39 +192,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (isApiRequest(url)) return; // straight to the network, always
 
-  // Navigations: network-first, falling back to the cached shell. Angular routes are client-side,
-  // so any path resolves to index.html — which is what makes /t/:token and /r/:token work offline.
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches
-              .open(CACHE)
-              .then((cache) => cache.put('/index.html', copy))
-              .catch(() => undefined);
-          }
-          return response;
-        })
-        .catch(() => caches.match('/index.html').then((cached) => cached ?? Response.error())),
-    );
-    return;
-  }
-
-  if (!isCacheableAsset(url)) return;
-
-  // Assets: cache-first. Filenames are content-hashed by the build, so a hit is always correct.
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok && response.type === 'basic') {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      });
-    }),
-  );
+  if (request.mode === 'navigate') event.respondWith(openPage(event));
+  else if (isCacheableAsset(url)) event.respondWith(openFile(request));
 });

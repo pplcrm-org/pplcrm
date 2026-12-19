@@ -13,6 +13,9 @@ import type {
   CompanionVerifyKind,
 } from '@common';
 
+import { SIGN_OFF_TIMEOUT_MS, request } from '../offline/request';
+import { deleteTurfCopy, purgeTurfCopy } from '../offline/turf-copy';
+
 /**
  * The companion device session + access-gate API client. All calls are
  * relative `/api` REST (dev proxy / same-domain prod) — this app never uses
@@ -64,12 +67,12 @@ function readStoredSession(): StoredSession | null {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const payload: unknown = await res.json().catch(() => ({}));
+  const payload = res.body;
   if (!res.ok) {
     const message =
       payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
@@ -85,37 +88,52 @@ export class CompanionSessionService {
   /** Current device-session token (null until verified on this device). */
   public readonly sessionToken = signal<string | null>(readStoredSession()?.token ?? null);
 
+  constructor() {
+    // Runs whenever the app opens, on any of its pages: a turf copy never outlives its session
+    // or its 24 hours just because nobody reopened the turf itself.
+    if (this.sessionToken() == null) deleteTurfCopy();
+    else purgeTurfCopy();
+  }
+
   /**
-   * Forget the session on THIS browser. Does not revoke it — see `endSession`.
+   * Forget the session on THIS browser, and the turf copy that came with it. Unsent results
+   * stay. Does not revoke the session — see `endSession`.
    *
    * This is the right call when the server has already told us the session is dead
    * (a 401/403 on a data request), where asking it to revoke would be noise.
    */
   public clearSession(): void {
-    localStorage.removeItem(SESSION_KEY);
+    deleteTurfCopy();
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Storage is blocked, so the session was never stored.
+    }
     this.sessionToken.set(null);
   }
 
   /**
-   * End the shift on this device: revoke the session server-side, then forget it here.
+   * End the shift on this device: forget the session here, then revoke it server-side.
    *
-   * Both halves matter, and the order is deliberate. Dropping the localStorage key alone
-   * leaves the token valid for its full 30-day life, so a copied token — or a restored
-   * browser profile — is back inside the turf. The local clear happens even when the
-   * revoke call fails, because a volunteer handing a phone back cannot wait on a network
-   * round-trip and the local half is the part they can see.
+   * Both halves matter. Dropping the localStorage key alone leaves the token valid for its
+   * full 30-day life, so a copied token — or a restored browser profile — is back inside the
+   * turf. The local half comes first, because a volunteer handing a phone back cannot wait on
+   * a weak signal.
+   *
+   * `first` is anything that still needs the session on the server; it is revoked after that.
    */
-  public async endSession(): Promise<void> {
+  public async endSession(first?: Promise<unknown>): Promise<void> {
     const token = this.sessionToken();
-    if (token) {
-      try {
-        await fetch('/api/companion/session/end', { method: 'POST', headers: this.headers() });
-      } catch {
-        // Offline or unreachable — the session still expires on its own, and the local
-        // clear below is what this device can honestly promise right now.
-      }
-    }
+    const headers = this.headers();
     this.clearSession();
+    if (!token) return;
+    try {
+      await first;
+      await request('/api/companion/session/end', { method: 'POST', headers }, SIGN_OFF_TIMEOUT_MS);
+    } catch {
+      // Offline or unreachable — the session still expires on its own, and the local clear
+      // above is what this device can honestly promise right now.
+    }
   }
 
   /**
@@ -128,9 +146,9 @@ export class CompanionSessionService {
     // 'session' carries no token — the X-Companion-Session header is the whole request.
     const params = new URLSearchParams(token ? { kind, token } : { kind });
     try {
-      const res = await fetch(`/api/companion/access?${params}`, { headers: this.headers() });
+      const res = await request(`/api/companion/access?${params}`, { headers: this.headers() });
       if (!res.ok) return { state: 'unreachable' };
-      return (await res.json()) as CompanionAccessPayload;
+      return res.body as CompanionAccessPayload;
     } catch {
       return { state: 'unreachable' };
     }
@@ -155,13 +173,13 @@ export class CompanionSessionService {
    */
   public async joinAttach(code: string): Promise<string | null> {
     try {
-      const res = await fetch('/api/companion/join/attach', {
+      const res = await request('/api/companion/join/attach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.headers() },
         body: JSON.stringify({ code }),
       });
       if (!res.ok) return null;
-      const payload = (await res.json()) as CompanionJoinAttachResult;
+      const payload = res.body as CompanionJoinAttachResult;
       return payload.turf_id;
     } catch {
       return null;
@@ -170,9 +188,9 @@ export class CompanionSessionService {
 
   /** What an admin sees before tapping approve, straight from an SMS with no session. */
   public async getApproval(token: string): Promise<CompanionApprovalPayload> {
-    const res = await fetch(`/api/companion/approve/${encodeURIComponent(token)}`);
+    const res = await request(`/api/companion/approve/${encodeURIComponent(token)}`);
     if (!res.ok) return { state: 'dead' };
-    return (await res.json()) as CompanionApprovalPayload;
+    return res.body as CompanionApprovalPayload;
   }
 
   public actOnApproval(token: string, decision: 'approve' | 'decline'): Promise<CompanionApprovalPayload> {
@@ -187,9 +205,9 @@ export class CompanionSessionService {
    * about this link. The page polls, so a transient blip corrects itself on the next tick.
    */
   public async getOrganizerPage(token: string): Promise<CompanionOrganizerPayload> {
-    const res = await fetch(`/api/companion/organizer/${encodeURIComponent(token)}`);
+    const res = await request(`/api/companion/organizer/${encodeURIComponent(token)}`);
     if (!res.ok) return { state: 'dead' };
-    return (await res.json()) as CompanionOrganizerPayload;
+    return res.body as CompanionOrganizerPayload;
   }
 
   public decideOnOrganizerPage(
@@ -210,7 +228,13 @@ export class CompanionSessionService {
   }
 
   public saveSession(token: string, expiresAt: string): void {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt } satisfies StoredSession));
+    // A copy saved under an earlier session belongs to whoever held that one.
+    if (token !== this.sessionToken()) deleteTurfCopy();
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt } satisfies StoredSession));
+    } catch {
+      // Full or blocked storage: the volunteer is signed in until this page closes.
+    }
     this.sessionToken.set(token);
   }
 

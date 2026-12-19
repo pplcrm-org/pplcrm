@@ -49,7 +49,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
+        text: 'We recommend refunding the entire gift and asking the donor to make a new, smaller donation. If only part of a gift is refunded, the gift stays in the list and counts for the **amount kept** in totals, contribution limits and reports. The refunded part is shown beside it. Its receipt states the old amount, so it is cancelled and the gift is marked **Reissue required**. An administrator opens the gift and presses **Reissue** to send the donor a receipt for the amount kept. To find these gifts, filter the **Receipt** column by **Reissue required**.',
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {
@@ -58,7 +58,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned.',
+        text: 'Click **Connect with Stripe** and choose your organization’s country. Follow Stripe’s verification steps. Stripe charges gifts to your connected account. The standard pplCRM platform fee is **1%** of each card donation, plus Stripe’s processing fees. On a full refund, pplCRM requests a refund of the platform fee. On a partial refund, the fee is not returned. If a donor wants part of a gift back, refund the entire gift, then ask them to make a new, smaller donation. Stripe keeps its processing fee on the refunded gift and charges one on the new donation.',
       },
       {
         kind: 'p',
@@ -645,7 +645,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion is a web app, nothing to install. After verifying, the volunteer lands on their assignment, taps **Start walking**, and works the door list in the suggested walk order (any order works). Each row shows who lives there by full name — with a shared surname said once, so “Heather & Ross Gagnon” rather than the surname twice — plus a small people count, so a full house reads as one before the knock even when the names are cut short on a narrow screen. Tapping a row unfolds the common outcomes as one-tap buttons — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — with an **Open this door** link to the full door screen, so a walk list stays compact until a door needs attention. On the door screen they survey the people on file (support level, top issues, follow-up flags, and notes) or record a one-tap result like not home or moved. There is no save button — every answer is saved the moment it is tapped, and the visit syncs as one record when the volunteer moves on. No answer is required: a visit with only a note, an issue, a phone number or a yard-sign request is saved without a support level. Door-level outcomes (nobody home, inaccessible, refused, moved out) close a door with one tap and can be cleared just as fast, and “+ Add someone at this door” captures a new name on the spot. One recorded answer resolves the door — canvassers talk to whoever answers, so nobody has to survey every name on file before moving on. A conversation marks the door **Canvassed**; a one-tap result for one person (not home, moved, refused) marks it **Visited**. Either way the door counts as attempted and leaves the **Remaining** filter, and the other residents keep their open state on the door screen for a later pass. Results sync to the CRM when connected. Offline results stay in browser storage until they sync. Review blocked results before clearing the device.',
+        text: 'The Companion is a web app, nothing to install. After verifying, the volunteer lands on their assignment, taps **Start walking**, and works the door list in the suggested walk order (any order works). Each row shows who lives there by full name — with a shared surname said once, so “Heather & Ross Gagnon” rather than the surname twice — plus a small people count, so a full house reads as one before the knock even when the names are cut short on a narrow screen. Tapping a row unfolds the common outcomes as one-tap buttons — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — with an **Open this door** link to the full door screen, so a walk list stays compact until a door needs attention. On the door screen they survey the people on file (support level, top issues, follow-up flags, and notes) or record a one-tap result like not home or moved. There is no save button — every answer is saved the moment it is tapped, and the visit syncs as one record when the volunteer moves on. No answer is required: a visit with only a note, an issue, a phone number or a yard-sign request is saved without a support level. Door-level outcomes (nobody home, inaccessible, refused, moved out) close a door with one tap and can be cleared just as fast, and “+ Add someone at this door” captures a new name on the spot. One recorded answer resolves the door — canvassers talk to whoever answers, so nobody has to survey every name on file before moving on. A conversation marks the door **Canvassed**; a one-tap result for one person (not home, moved, refused) marks it **Visited**. Either way the door counts as attempted and leaves the **Remaining** filter, and the other residents keep their open state on the door screen for a later pass. Results sync to the CRM when connected. With no signal, the app says how many results are waiting and keeps them on the phone until they are sent.',
       },
       {
         kind: 'p',
@@ -677,7 +677,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first, and if something genuinely cannot be sent it says how much will be lost before you confirm. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
+        text: 'The Companion keeps working with no signal, even after the page is reloaded. Open the turf once with a signal first. The phone keeps one copy of the open turf, including the names and addresses in it, and replaces it each time it syncs. It deletes the copy when the volunteer ends the shift or loses access to the turf. It never opens a copy that is 24 hours old: it deletes that copy then, or the next time the app is opened. Unsent results are kept separately and are not deleted with the turf. The map needs a signal. Use one browser tab at a time; a second tab takes over from the first.',
+      },
+      {
+        kind: 'p',
+        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
       },
       {
         kind: 'p',
@@ -807,7 +811,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Volunteers deliver from their phone',
             detail:
-              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Load the outing online. You can record results offline and sync later. Navigation may need a connection.',
+              'Each door offers **Delivered**, **Couldn’t deliver** (with a reason you see back on the request), and **Navigate**; the list is ordered for driving, with the next stop ringed and an “open the next stops in Google Maps” button for turn-by-turn. Open the outing once with a signal. After that the app works with no signal and sends the results later. Navigation may need a connection.',
           },
         ],
       },

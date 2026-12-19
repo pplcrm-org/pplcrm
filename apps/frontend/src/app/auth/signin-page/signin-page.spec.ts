@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { SignInPage } from './signin-page';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
+import { ReauthService } from 'apps/frontend/src/app/auth/reauth/reauth.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TokenService } from '../../services/api/token-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
@@ -375,10 +376,26 @@ describe('SignInPage', () => {
     it('setting up the passkey registers it and confirms', async () => {
       mockAuthSvc.registerPasskey.mockResolvedValue({ verified: true });
 
-      await component.setupPasskey();
+      const proof = { method: 'password', password: 'validPassword123' } as const;
+      const setup = component.setupPasskey();
+      expect(mockAuthSvc.registerPasskey).not.toHaveBeenCalled();
+      await TestBed.inject(ReauthService).request()?.attempt(proof);
+      await setup;
 
-      expect(mockAuthSvc.registerPasskey).toHaveBeenCalled();
+      expect(mockAuthSvc.registerPasskey).toHaveBeenCalledWith(proof);
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Passkey added.');
+    });
+
+    it('closing the password dialog stays on the step and adds nothing', async () => {
+      component['step'].set('passkey-setup');
+      component['suppressNavigation'].set(true);
+      const setup = component.setupPasskey();
+      TestBed.inject(ReauthService).request()?.cancel();
+      await setup;
+
+      expect(mockAuthSvc.registerPasskey).not.toHaveBeenCalled();
+      expect(component['suppressNavigation']()).toBe(true);
+      expect(component['settingUpPasskey']()).toBe(false);
     });
 
     it('skipping the prompt dismisses it and releases navigation into the app', async () => {

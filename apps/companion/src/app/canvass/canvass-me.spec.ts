@@ -12,7 +12,7 @@ import type { CompanionOpAck, CompanionTurfPayload } from '@common';
 
 /**
  * "End shift on this device" is a destructive button with two jobs the Me tab owns:
- * it must not become a new way to lose doors somebody knocked, and it must say what it
+ * it must never lose doors somebody knocked, and it must say what it
  * actually does now that it signs the phone out rather than only clearing storage.
  */
 
@@ -56,7 +56,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 }
 
 describe('CanvassMe end shift', () => {
@@ -123,14 +123,30 @@ describe('CanvassMe end shift', () => {
     expect(messageShown()).not.toContain('will be lost');
   });
 
-  it('warns, by count, about work that still could not be synced', async () => {
-    store.online.set(false);
+  it('says, by count, what was not sent and that it stays on this phone', async () => {
+    fetchMock.mockRejectedValue(new TypeError('no connection'));
     store.doorOutcome('10', 'no_answer');
     await flushMicrotasks();
 
     await endShift();
 
-    expect(messageShown()).toContain('1 result has not reached pplCRM yet and will be lost');
+    expect(messageShown()).toContain(
+      '1 result has not reached pplCRM. It stays on this phone. To send it, sign in here again.',
+    );
+  });
+
+  it('warns that work will be lost only when the browser refused to store it', async () => {
+    fetchMock.mockRejectedValue(new TypeError('no connection'));
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    store.doorOutcome('10', 'no_answer');
+    await flushMicrotasks();
+
+    await endShift();
+    setItem.mockRestore();
+
+    expect(messageShown()).toContain('You will lose it if you end your shift now.');
   });
 
   it('says the phone is being signed out, because that is what happens now', async () => {
@@ -143,7 +159,7 @@ describe('CanvassMe end shift', () => {
 
   it('does nothing at all when the volunteer cancels', async () => {
     confirmSpy.mockResolvedValue(false);
-    store.online.set(false);
+    fetchMock.mockRejectedValue(new TypeError('no connection'));
     store.doorOutcome('10', 'no_answer');
     await flushMicrotasks();
 

@@ -160,8 +160,9 @@ export class CanvassTurfPicker {
       return;
     }
     this.busy.set(t.turf_id);
+    this.error.set(null);
     try {
-      await this.store.switchTurf(t.turf_id);
+      if (!(await this.store.switchTurf(t.turf_id))) this.error.set(this.store.loadError());
     } finally {
       this.busy.set(null);
     }

@@ -1,5 +1,5 @@
 import { inject, Service } from '@angular/core';
-import { IAuthUser, UpdateAuthUserType } from '../../../../../libs/common/src';
+import { IAuthUser, ReauthProofType, UpdateAuthUserType } from '../../../../../libs/common/src';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth-service';
 import { TRPCService } from './api/trpc-service';
@@ -16,8 +16,12 @@ export class UserService extends TRPCService<any> {
     return this.api.users.getProfileById.query(id);
   }
 
-  public async updateUserProfile(id: string, data: UpdateAuthUserType) {
-    const updated = await this.api.users.updateUserProfile.mutate({ id, data });
+  /** `reauth` is needed to change your own email; see ReauthService, which also shows a refusal. */
+  public async updateUserProfile(id: string, data: UpdateAuthUserType, reauth?: ReauthProofType) {
+    const updated = await this.api.users.updateUserProfile.mutate(
+      { id, data, reauth },
+      { context: { skipErrorHandler: !!reauth } },
+    );
     // If the updated user is the current user, update our local signal
     const current = this.authService.getUser();
     if (current && current.id === id) {

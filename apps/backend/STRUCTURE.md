@@ -195,8 +195,10 @@ apps/
             controller.ts
             onboarding-seed.ts
             passkey.controller.ts
+            reauth.ts
             tenant-approval.ts
             trpc.router.ts
+            webauthn.ts
           billing/
             repositories/
               webhook-events.repo.ts

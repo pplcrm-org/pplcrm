@@ -1,0 +1,46 @@
+<pc-modal-shell
+  [title]="request()?.title ?? 'Confirm it’s you'"
+  icon="lock-closed"
+  [boxClass]="'max-w-md'"
+  [dismissible]="!busy()"
+  [open]="open()"
+  (closed)="onClosed()"
+>
+  <!-- Both blocks exist only while open: a hidden password field on every page confuses password managers. -->
+  @if (open()) {
+  <form id="reauth-form" class="flex flex-col gap-4" (submit)="submitPassword($event)" novalidate>
+    <p class="text-sm">{{ request()?.message }}</p>
+
+    <div class="flex flex-col gap-1.5">
+      <label class="text-sm font-semibold text-base-content/80" for="reauth-password">Password</label>
+      <input
+        id="reauth-password"
+        type="password"
+        class="input w-full"
+        autocomplete="current-password"
+        aria-describedby="reauth-error"
+        [formField]="form.password"
+      />
+      <p id="reauth-error" class="text-xs text-error" role="alert">
+        @if (error(); as message) { {{ message }} } @else if (form.password().touched() && form.password().invalid()) {
+        Enter your password. }
+      </p>
+      <p class="text-xs text-base-content/60">
+        Forgot it? Sign out, then choose “Forgot your password?” on the sign-in page.
+      </p>
+    </div>
+  </form>
+  } @if (open()) {
+  <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn btn-outline btn-accent" (click)="onClosed()" [disabled]="busy()">Cancel</button>
+    @if (canUsePasskey()) {
+    <button type="button" class="btn btn-outline" (click)="usePasskey()" [disabled]="busy()">Use a passkey</button>
+    }
+    <button type="submit" form="reauth-form" class="btn btn-primary" [disabled]="busy()">
+      @if (busy()) {
+      <span class="loading loading-spinner loading-sm"></span>
+      } {{ request()?.confirmText ?? 'Continue' }}
+    </button>
+  </div>
+  }
+</pc-modal-shell>

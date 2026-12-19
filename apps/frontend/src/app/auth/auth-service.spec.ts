@@ -92,7 +92,8 @@ describe('AuthService', () => {
         checkEmail: { query: vi.fn() },
         passkeyAuthenticationOptions: { query: vi.fn() },
         verifyPasskeyAuthentication: { mutate: vi.fn() },
-        passkeyRegistrationOptions: { query: vi.fn() },
+        passkeyRegistrationOptions: { mutate: vi.fn() },
+        reauthPasskeyOptions: { mutate: vi.fn() },
         verifyPasskeyRegistration: { mutate: vi.fn() },
         listPasskeys: { query: vi.fn() },
         deletePasskey: { mutate: vi.fn() },
@@ -651,16 +652,36 @@ describe('AuthService', () => {
     });
 
     it('registerPasskey completes the registration ceremony', async () => {
-      mockApi.auth.passkeyRegistrationOptions.query.mockResolvedValue({ challenge: 'c1' });
+      mockApi.auth.passkeyRegistrationOptions.mutate.mockResolvedValue({ challenge: 'c1' });
       vi.mocked(startRegistration).mockResolvedValue({ id: 'cred-1' } as any);
       mockApi.auth.verifyPasskeyRegistration.mutate.mockResolvedValue({ verified: true });
 
-      const result = await service.registerPasskey('My phone');
+      const reauth = { method: 'password', password: 'pw' } as const;
+      const result = await service.registerPasskey(reauth, 'My phone');
 
+      expect(mockApi.auth.passkeyRegistrationOptions.mutate).toHaveBeenCalledWith(
+        { reauth },
+        { context: { skipErrorHandler: true } },
+      );
       expect(mockApi.auth.verifyPasskeyRegistration.mutate).toHaveBeenCalledWith(
         expect.objectContaining({ friendlyName: 'My phone' }),
+        { context: { skipErrorHandler: true } },
       );
       expect(result).toEqual({ verified: true });
+    });
+
+    it('getPasskeyProof answers a challenge issued for that one change', async () => {
+      mockApi.auth.reauthPasskeyOptions.mutate.mockResolvedValue({ challenge: 'c1' });
+      const answer = { id: 'cred-1', response: { signature: 's' }, clientExtensionResults: {} };
+      vi.mocked(startAuthentication).mockResolvedValue(answer as any);
+
+      await expect(service.getPasskeyProof('change-email')).resolves.toEqual({ method: 'passkey', response: answer });
+
+      expect(mockApi.auth.reauthPasskeyOptions.mutate).toHaveBeenCalledWith(
+        { purpose: 'change-email' },
+        { context: { skipErrorHandler: true } },
+      );
+      expect(startAuthentication).toHaveBeenCalledWith({ optionsJSON: { challenge: 'c1' } });
     });
 
     it('listPasskeys / deletePasskey / dismissPasskeyPrompt / updatePasskeyName delegate to the api', async () => {

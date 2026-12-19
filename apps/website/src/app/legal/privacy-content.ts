@@ -181,6 +181,7 @@ export const PRIVACY_DOC: LegalDoc = {
         '**Export files** are downloadable for 30 days, then removed. **Import source files** are kept for 90 days so you can audit an import, then removed.',
         '**Donation receipts and giving statements** (the PDF documents) are kept for as long as the workspace exists — receipt rules require even cancelled receipts to be retained — and count toward the workspace storage quota. They are permanently deleted with the workspace.',
         '**Sessions** expire after 24 hours, or 30 days if you chose “remember me”. Volunteer device sessions expire after 30 days.',
+        '**Turf copies on volunteers’ phones.** While a volunteer canvasses or delivers, their phone’s browser stores one copy of the open turf, with names, addresses and door history, so the app works with no signal. The app deletes it when the shift ends or access is refused. It does not open a copy that is 24 hours old, and deletes it then or the next time the app is opened. Results that have not been sent stay on the phone until they are sent or the volunteer discards them.',
         '**Donor giving-page links** expire 365 days after they are sent and are stored hashed. An organization can revoke a donor’s links at any time; expired and revoked link records are purged 90 days later.',
         '**Suppression records** (unsubscribes, bounces, complaints) are kept while a workspace is active, because keeping them is what honors the opt-out.',
         '**Billing records** are kept as long as tax and accounting law requires.',

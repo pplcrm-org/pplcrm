@@ -36,6 +36,7 @@ import type {
   ModuleId,
   OrgMode,
   PlanKey,
+  ReauthProofType,
   SeatType,
   UpdateAuthUserType,
   getAllOptionsType,
@@ -104,6 +105,7 @@ import { seedDemoData } from '../demo/demo-seed';
 import { demoDatasetFor } from '../demo/demo-datasets';
 import { AuthUsersRepo, authCodeLookupForms } from './repositories/authusers.repo';
 import type { AuthCodePurpose } from './repositories/authusers.repo';
+import { assertReauthenticated } from './reauth';
 import type { ActiveSessionRow } from './repositories/sessions.repo';
 import { SessionsRepo } from './repositories/sessions.repo';
 import { TenantsRepo } from './repositories/tenants.repo';
@@ -111,6 +113,10 @@ import { TenantsRepo } from './repositories/tenants.repo';
 /** How long a scheduled-deletion cancellation link stays valid. Comfortably longer than
  *  the deletion grace period, so the link never dies before the window it belongs to. */
 const DELETION_CANCEL_TOKEN_TTL_MS = 45 * 24 * 60 * 60 * 1000;
+
+/** In the emails that carry a reset link. */
+const RESET_EFFECT_NOTE =
+  'Choosing a new password signs you out on every device and removes the passkeys saved on your account.';
 
 /** Trimmed text, or null when the value is absent, empty or only whitespace. */
 function trimmedOrNull(value: string | null | undefined): string | null {
@@ -411,13 +417,14 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
             to: authUser.email,
             tenant_id: auth.tenant_id,
             subject: 'Reset your pplCRM password',
-            text: `Hi ${authUser.first_name},\n\nAn administrator has requested a password reset for your pplCRM account.\n\nReset your password using this link:\n${env.appUrl}/new-password?code=${code}\n\nThis link is valid for 15 minutes.`,
+            text: `Hi ${authUser.first_name},\n\nAn administrator has requested a password reset for your pplCRM account.\n\nReset your password using this link:\n${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}\n\nThis link is valid for 15 minutes.`,
             html: `<h2>Reset your password</h2>
 <p>Hi ${authUser.first_name},</p>
 <p>An administrator has requested a password reset for your pplCRM account. Click the button below to choose a new password:</p>
 <div class="btn-container">
   <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
 </div>
+<p>${RESET_EFFECT_NOTE}</p>
 <p class="warning">For security, this reset link is single-use and expires in 15 minutes.</p>`,
           },
           trx,
@@ -1314,9 +1321,6 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
    * BadRequestError before the code is used, so the same link still works for another password.
    */
   public async resetPassword(plaintextPassword: string, code: string) {
-    await this.validateNewPassword(plaintextPassword);
-    const password = await hashPassword(plaintextPassword);
-
     const user = await this.getRepo()
       .db.selectFrom('authusers')
       .select(['email', 'first_name', 'tenant_id', 'verified'])
@@ -1340,17 +1344,31 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
       throw new PreconditionFailedError('This invitation has expired. Ask an administrator to send a new one.');
     }
 
+    // Only now: the breach lookup and the hash are expensive, and anybody can call this (AUTH-4).
+    await this.validateNewPassword(plaintextPassword);
+    const password = await hashPassword(plaintextPassword);
+
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
         // Invalidate all active sessions for this user
         const u = await trx
           .selectFrom('authusers')
-          .select('id')
+          .select(['id', 'tenant_id'])
           .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
           .executeTakeFirst();
+        let passkeysRemoved = false;
         if (u) {
           await trx.deleteFrom('sessions').where('user_id', '=', u.id).execute();
+
+          // A passkey signs in without the password, so one added by somebody else would survive the
+          // reset meant to lock them out (AUTH-2).
+          const removed = await trx
+            .deleteFrom('passkeys')
+            .where('user_id', '=', String(u.id))
+            .where('tenant_id', '=', String(u.tenant_id))
+            .executeTakeFirst();
+          passkeysRemoved = Number(removed.numDeletedRows) > 0;
         }
 
         const result = await this.getRepo().updatePassword(password, code, trx);
@@ -1359,15 +1377,19 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
           throw new PreconditionFailedError('Invalid or expired password reset link.');
         }
 
+        const passkeyNote = passkeysRemoved
+          ? 'The passkeys saved on your account were removed. You can add them again in Settings after you sign in.'
+          : '';
         await this.mailService.enqueueMail(
           {
             to: user.email,
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
             subject: 'Your pplCRM password was changed',
-            text: `Hi ${user.first_name},\n\nThis is a confirmation that the password for your pplCRM account was recently changed. If you did not make this change, please contact support immediately.`,
+            text: `Hi ${user.first_name},\n\nThis is a confirmation that the password for your pplCRM account was recently changed.${passkeyNote ? ` ${passkeyNote}` : ''} If you did not make this change, please contact support immediately.`,
             html: `<h2>Password changed</h2>
 <p>Hi ${user.first_name},</p>
 <p>This is a confirmation that the password for your pplCRM account was recently changed.</p>
+${passkeyNote ? `<p>${passkeyNote}</p>` : ''}
 <p class="warning">If you did not make this change, please contact support immediately.</p>`,
           },
           trx,
@@ -1456,7 +1478,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return { success: true, deletion_scheduled_at: deletionDate };
   }
 
-  public async scheduleTenantDeletion(auth: IAuthKeyPayload) {
+  public async scheduleTenantDeletion(auth: IAuthKeyPayload, reauth?: ReauthProofType) {
     const db = this.getRepo().db;
 
     const tenant = await db
@@ -1467,6 +1489,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
     if (!tenant) throw new NotFoundError('Tenant not found');
     if (tenant.deletion_scheduled_at) throw new BadRequestError('Account deletion is already scheduled.');
+
+    await assertReauthenticated(auth, 'delete-workspace', reauth);
 
     const ownerEmail = await db
       .selectFrom('authusers')
@@ -1540,12 +1564,13 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
             to: email,
             tenant_id: user.tenant_id ? String(user.tenant_id) : null,
             subject: 'Reset your pplCRM password',
-            text: `We received a request to reset the password for your pplCRM account. Reset it using this link: ${env.appUrl}/new-password?code=${code}`,
+            text: `We received a request to reset the password for your pplCRM account. Reset it using this link: ${env.appUrl}/new-password?code=${code}\n\n${RESET_EFFECT_NOTE}`,
             html: `<h2>Reset your password</h2>
 <p>We received a request to reset the password for your pplCRM account. Click the button below to choose a new password:</p>
 <div class="btn-container">
   <a href="${env.appUrl}/new-password?code=${code}" class="btn">Reset password</a>
 </div>
+<p>${RESET_EFFECT_NOTE}</p>
 <p>If you did not request a password reset, no further action is required.</p>
 <p class="warning">This reset link is single-use and expires in 15 minutes.</p>`,
           },
@@ -1947,19 +1972,26 @@ ${waitlistNote}
     }
   }
 
-  public async updateUser(auth: IAuthKeyPayload, id: string, data: UpdateAuthUserType) {
-    const userId = String(id);
+  /**
+   * `reauth` is needed only when the caller changes their own email or turns off their own two-factor
+   * (AUTH-2). This method is the only place either is written on a person's request; both the `auth`
+   * and the `users` routers call it.
+   */
+  public async updateUser(auth: IAuthKeyPayload, id: string, data: UpdateAuthUserType, reauth?: ReauthProofType) {
     const callerRole = auth.role;
 
     // Deny by default — anyone who is not an admin/owner may only edit themselves.
     // This previously tested `=== 'user'`, so a null-role account could edit anyone.
-    if (!isPrivilegedRole(callerRole) && userId !== auth.user_id) {
+    if (!isPrivilegedRole(callerRole) && String(id) !== auth.user_id) {
       throw new ForbiddenError('You do not have permission to update other users.');
     }
 
-    const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: userId });
+    const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: String(id) });
     if (!existing) throw new NotFoundError('User not found');
     const existingUser = existing as AuthUsersType;
+    // The stored id, not the submitted one: "007" finds user 7 but would not compare equal to it, and
+    // the rules about your own account below depend on that comparison.
+    const userId = String(existingUser.id);
 
     const isRoleChange = data.role !== undefined && data.role !== existingUser.role;
 
@@ -2015,11 +2047,10 @@ ${waitlistNote}
     // The per-account two-factor flag belongs to the account holder. There is no separate
     // procedure for it, so this update is the only place it is written; nobody else may switch
     // it, in either direction (AUTH-1: an admin could turn the owner's two-factor off).
-    if (
+    const isTwoFactorChange =
       data.two_factor_enabled !== undefined &&
-      userId !== auth.user_id &&
-      Boolean(data.two_factor_enabled) !== Boolean(existingUser.two_factor_enabled)
-    ) {
+      Boolean(data.two_factor_enabled) !== Boolean(existingUser.two_factor_enabled);
+    if (isTwoFactorChange && userId !== auth.user_id) {
       throw new ForbiddenError('Only the account holder can change their own two-factor setting.');
     }
 
@@ -2043,6 +2074,14 @@ ${waitlistNote}
     const row: Record<string, unknown> = {};
 
     const isOwnEmailChange = isEmailChange && userId === auth.user_id;
+    const turnsOffTwoFactor = isTwoFactorChange && data.two_factor_enabled === false;
+
+    // One proof allows one change.
+    if (isOwnEmailChange && turnsOffTwoFactor) {
+      throw new BadRequestError('Change your email and turn off two-factor in two separate steps.');
+    }
+    if (isOwnEmailChange) await assertReauthenticated(auth, 'change-email', reauth);
+    if (turnsOffTwoFactor) await assertReauthenticated(auth, 'turn-off-two-factor', reauth);
 
     if (data.email) {
       const nextEmail = data.email.toLowerCase();
@@ -2079,8 +2118,9 @@ ${waitlistNote}
       }
     }
     if (data.verified !== undefined) row['verified'] = data.verified;
-    // Own account only — refused above for anybody else.
-    if (data.two_factor_enabled !== undefined && userId === auth.user_id) {
+    // Own account only (refused above for anybody else), and only when it differs from the value the
+    // proof was decided on.
+    if (isTwoFactorChange) {
       row['two_factor_enabled'] = data.two_factor_enabled;
     }
     if (Object.keys(row).length > 0) {

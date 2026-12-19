@@ -132,7 +132,7 @@ export const VOLUNTEER_POINTS: readonly Feature[] = [
   {
     icon: 'cloud-arrow-up',
     title: 'Offline updates',
-    body: 'Open the assignment online. Results queue on the phone until it reconnects. Use Undo to correct a mistake.',
+    body: 'Open the assignment online. The phone can then open it with no signal for up to 24 hours after its last sync, and sends results when it reconnects. Use Undo to correct a mistake.',
   },
   {
     icon: 'lock-closed',

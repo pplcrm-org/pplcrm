@@ -15,6 +15,9 @@ vi.mock('../../lib/hibp', () => ({
 // insert their own rows in a high priority band, so `claimNextPendingJob` never prefers a row
 // this file left behind. Everything this file reads back is scoped to its own tenant_id.
 
+/** Proof for the protected changes below; every test here signs up with this password. */
+const PASSWORD_PROOF = { method: 'password', password: 'StrongPassword123!' } as const;
+
 beforeEach(() => {
   vi.restoreAllMocks();
 });
@@ -992,7 +995,7 @@ describe('AuthController Integration', () => {
 
     // 2. Change own email
     const newEmail = `self-new-${Date.now()}@example.com`;
-    const updateResult = await controller.updateUser(authPayload, user.id, { email: newEmail });
+    const updateResult = await controller.updateUser(authPayload, user.id, { email: newEmail }, PASSWORD_PROOF);
 
     expect(updateResult.email).toBe(newEmail);
     expect(updateResult.role).toBe('viewer');
@@ -1036,7 +1039,7 @@ describe('AuthController Integration', () => {
       return result;
     });
 
-    await controller.updateUser(authPayload, user.id, { email: newEmail2 });
+    await controller.updateUser(authPayload, user.id, { email: newEmail2 }, PASSWORD_PROOF);
     spy.mockRestore();
 
     expect(plaintextCode).toBeDefined();

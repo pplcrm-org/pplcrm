@@ -7,6 +7,7 @@ import { Icon } from '@icons/icon';
 import { WORKSPACE_DELETION_GRACE_DAYS } from '@common';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { AuthService } from '../../../auth/auth-service';
+import { ReauthService } from '../../../auth/reauth/reauth.service';
 
 export interface TenantAccountStatus {
   deletion_scheduled_at: Date | null;
@@ -23,6 +24,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
   private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
+  private readonly reauth = inject(ReauthService);
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
@@ -120,7 +122,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
         `If you have a paid plan, its invoices are stopped during this time and start again if you cancel the deletion.\n\nType DELETE to proceed.`,
       variant: 'danger',
       inputPlaceholder: 'DELETE',
-      confirmText: 'Schedule Deletion',
+      confirmText: 'Continue',
       cancelText: 'Cancel',
     });
     if (!typed || typed.trim() !== 'DELETE') {
@@ -132,7 +134,19 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
 
     this.actionPending.set(true);
     try {
-      await this.api.auth.scheduleTenantDeletion.mutate();
+      const scheduled = await this.reauth.confirm(
+        {
+          purpose: 'delete-workspace',
+          title: 'Confirm it’s you',
+          message: 'You are scheduling this entire organization for deletion.',
+          confirmText: 'Schedule deletion',
+        },
+        (reauth) => this.api.auth.scheduleTenantDeletion.mutate({ reauth }, { context: { skipErrorHandler: true } }),
+      );
+      if (!scheduled) {
+        this.actionPending.set(false);
+        return;
+      }
       // All sessions are wiped server-side; this closes the one in this browser and redirects to
       // the sign-in page. If it cannot reach the server it says so and the user stays here, so
       // give them the buttons back.

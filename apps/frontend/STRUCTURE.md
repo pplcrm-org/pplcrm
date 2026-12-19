@@ -32,6 +32,10 @@ apps/
           new-password-page/
             new-password-page.html
             new-password-page.ts
+          reauth/
+            reauth-dialog.html
+            reauth-dialog.ts
+            reauth.service.ts
           reset-password-page/
             reset-password-page.html
             reset-password-page.ts

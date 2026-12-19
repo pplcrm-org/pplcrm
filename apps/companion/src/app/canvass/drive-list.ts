@@ -380,6 +380,6 @@ export class DriveList {
   }
 
   protected refreshNow(): void {
-    void this.store.refresh();
+    void this.store.refresh(true);
   }
 }

@@ -100,4 +100,26 @@ describe('CompanionSessionService join + approve', () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: 'nope' }, 500));
     await expect(service.getApproval('tok')).resolves.toEqual({ state: 'dead' });
   });
+
+  it('names the turf a join link leads to, and gives null when it cannot', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ turf_id: '4' }));
+    await expect(service.joinAttach('MAPLE4KQ')).resolves.toBe('4');
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'No.' }, 403));
+    await expect(service.joinAttach('MAPLE4KQ')).resolves.toBeNull();
+    fetchMock.mockRejectedValue(new TypeError('no connection'));
+    await expect(service.joinAttach('MAPLE4KQ')).resolves.toBeNull();
+  });
+
+  it('sends an approval or organizer decision to the link it was made on', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ state: 'decided' })));
+    await service.actOnApproval('a/b', 'approve');
+    await service.decideOnOrganizerPage('org', '7', 'decline');
+    await service.getOrganizerPage('org');
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual([
+      '/api/companion/approve/a%2Fb',
+      '/api/companion/organizer/org/decide',
+      '/api/companion/organizer/org',
+    ]);
+    expect(String(fetchMock.mock.calls[1]?.[1]?.body)).toBe('{"volunteer_id":"7","decision":"decline"}');
+  });
 });

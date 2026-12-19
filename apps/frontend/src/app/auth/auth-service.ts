@@ -1,11 +1,17 @@
 import { inject, signal, Service } from '@angular/core';
-import { IAuthUser, signInInputType, signUpInputType } from '../../../../../libs/common/src';
+import {
+  IAuthUser,
+  ReauthProofType,
+  ReauthPurpose,
+  signInInputType,
+  signUpInputType,
+} from '../../../../../libs/common/src';
 import { AreaColumnsService } from '../services/area-columns.service';
 import { TRPCService } from '../services/api/trpc-service';
 import { silentRefresh } from '../services/api/trpc-refreshlink';
 import { TRPCError } from '@trpc/server';
 import { TRPCClientError } from '@trpc/client';
-import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { ApiError } from '../services/api/api-error';
 import { claimStorageForUser } from '../services/account-scoped-storage';
@@ -428,11 +434,44 @@ export class AuthService extends TRPCService<'authusers'> {
     return { user, cancelled: false };
   }
 
-  public async registerPasskey(friendlyName?: string): Promise<{ verified: boolean }> {
-    const options = await this.api.auth.passkeyRegistrationOptions.query();
+  /** Add a passkey. The server refuses unless `reauth` proves the account holder is present. */
+  public async registerPasskey(reauth: ReauthProofType, friendlyName?: string): Promise<{ verified: boolean }> {
+    const options = await this.api.auth.passkeyRegistrationOptions.mutate(
+      { reauth },
+      { context: { skipErrorHandler: true } },
+    );
     const response = await startRegistration({ optionsJSON: options as any });
-    return (await this.api.auth.verifyPasskeyRegistration.mutate({ response: response as any, friendlyName })) as {
-      verified: boolean;
+    return (await this.api.auth.verifyPasskeyRegistration.mutate(
+      { response: response as any, friendlyName },
+      { context: { skipErrorHandler: true } },
+    )) as { verified: boolean };
+  }
+
+  /** Whether this browser can use passkeys and this account has one. False when that can't be found out. */
+  public async canUsePasskey(): Promise<boolean> {
+    if (!browserSupportsWebAuthn()) return false;
+    try {
+      const passkeys = await this.api.auth.listPasskeys.query(undefined, { context: { skipErrorHandler: true } });
+      return passkeys.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Ask for a passkey as proof for one protected change. */
+  public async getPasskeyProof(purpose: ReauthPurpose): Promise<ReauthProofType> {
+    const options = await this.api.auth.reauthPasskeyOptions.mutate(
+      { purpose },
+      { context: { skipErrorHandler: true } },
+    );
+    const response = await startAuthentication({ optionsJSON: options as any });
+    return {
+      method: 'passkey',
+      response: {
+        ...response,
+        response: { ...response.response },
+        clientExtensionResults: { ...response.clientExtensionResults },
+      },
     };
   }
 

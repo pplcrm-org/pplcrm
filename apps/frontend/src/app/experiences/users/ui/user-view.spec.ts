@@ -7,6 +7,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { UserAdminService } from '../services/useradmin-service';
 import { AuthService } from '@frontend/auth/auth-service';
+import { ReauthService } from '@frontend/auth/reauth/reauth.service';
 import { UserViewComponent } from './user-view';
 
 const STATS = {
@@ -196,12 +197,16 @@ describe('UserViewComponent (merged view + edit)', () => {
       expect(emailInput().disabled).toBe(false);
 
       component['payload'].set({ email: 'mine@example.com', first_name: 'John', last_name: 'Doe' });
-      await component['save']();
-      expect(mockUsersSvc.update).toHaveBeenCalledWith('user-123', {
-        email: 'mine@example.com',
-        first_name: 'John',
-        last_name: 'Doe',
-      });
+      const saved = component['save']();
+      const proof = { method: 'password', password: 'pw' } as const;
+      expect(mockUsersSvc.update).not.toHaveBeenCalled();
+      await TestBed.inject(ReauthService).request()?.attempt(proof);
+      await saved;
+      expect(mockUsersSvc.update).toHaveBeenCalledWith(
+        'user-123',
+        { email: 'mine@example.com', first_name: 'John', last_name: 'Doe' },
+        proof,
+      );
     });
   });
 

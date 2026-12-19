@@ -5,6 +5,7 @@ import {
   IAuthUserDetail,
   IAuthUserRecord,
   InviteAuthUserType,
+  ReauthProofType,
   UpdateAuthUserType,
   getAllOptionsType,
 } from '../../../../../../../libs/common/src';
@@ -56,8 +57,11 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
     return Promise.resolve([]);
   }
 
-  public update(id: string, data: UpdateAuthUserType) {
-    return this.api.authusers.update.mutate({ id, data }) as Promise<IAuthUserRecord>;
+  public update(id: string, data: UpdateAuthUserType, reauth?: ReauthProofType) {
+    return this.api.authusers.update.mutate(
+      { id, data, reauth },
+      { context: { skipErrorHandler: !!reauth } },
+    ) as Promise<IAuthUserRecord>;
   }
 
   public adminTriggerPasswordReset(id: string): Promise<{ success: boolean }> {

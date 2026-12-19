@@ -1,7 +1,6 @@
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
-  verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import type {
@@ -12,13 +11,18 @@ import type {
 
 import { randomBytes } from 'crypto';
 
-import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
-import { env } from '../../../env';
+import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { consumeChallenge, storeChallenge } from '../../lib/webauthn-challenges';
+import { hashToken } from '../../lib/token-hash';
 import { createTokens } from './auth-tokens';
+import { assertReauthenticated } from './reauth';
 import { assertTenantApprovedForSignIn } from './tenant-approval';
+import { checkPasskeyResponse, getExpectedOrigins, rpID, rpName } from './webauthn';
+
+/** Bound to the session, so only the session that gave its proof can finish adding the passkey. */
+const registrationKey = (auth: IAuthKeyPayload): string => `reg:${auth.user_id}:${hashToken(auth.session_id)}`;
 
 export class PasskeyController {
   private get db() {
@@ -74,7 +78,14 @@ export class PasskeyController {
   }
 
   // ── Registration ─────────────────────────────────────────────────────────
-  public async getRegistrationOptions(auth: IAuthKeyPayload) {
+  /**
+   * Adding a passkey needs the password or an existing passkey first (AUTH-2): a new passkey is a way
+   * to sign in that outlives the session. The proof is checked here, and `verifyRegistration` accepts
+   * only the single-use challenge this stores, so it cannot be reached without one.
+   */
+  public async getRegistrationOptions(auth: IAuthKeyPayload, reauth?: ReauthProofType) {
+    await assertReauthenticated(auth, 'add-passkey', reauth);
+
     const user = await this.db
       .selectFrom('authusers')
       .select(['id', 'email', 'first_name', 'last_name'])
@@ -107,7 +118,7 @@ export class PasskeyController {
       },
     });
 
-    storeChallenge(`reg:${auth.user_id}`, options.challenge);
+    storeChallenge(registrationKey(auth), options.challenge);
     return options;
   }
 
@@ -157,28 +168,9 @@ export class PasskeyController {
 
     if (!passkey) throw new UnauthorizedError('Passkey not recognized.');
 
-    const verification = await verifyAuthenticationResponse({
-      response,
-      expectedChallenge: challenge,
-      expectedOrigin: getExpectedOrigins(),
-      expectedRPID: rpID,
-      credential: {
-        id: passkey.credential_id,
-        publicKey: Buffer.from(passkey.public_key, 'base64url'),
-        counter: Number(passkey.counter),
-        transports: (passkey.transports as AuthenticatorTransportFuture[] | null) ?? undefined,
-      },
-      requireUserVerification: false,
-    });
-
-    if (!verification.verified) throw new UnauthorizedError('Passkey authentication failed.');
-
-    await this.db
-      .updateTable('passkeys')
-      .set({ counter: verification.authenticationInfo.newCounter })
-      .where('credential_id', '=', passkey.credential_id)
-      .where('tenant_id', '=', passkey.tenant_id)
-      .execute();
+    if (!(await checkPasskeyResponse(passkey, response, challenge, false))) {
+      throw new UnauthorizedError('Passkey authentication failed.');
+    }
 
     // Fetch the user
     const user = await this.db
@@ -221,7 +213,7 @@ export class PasskeyController {
   }
 
   public async verifyRegistration(auth: IAuthKeyPayload, response: RegistrationResponseJSON, friendlyName?: string) {
-    const challenge = consumeChallenge(`reg:${auth.user_id}`);
+    const challenge = consumeChallenge(registrationKey(auth));
     if (!challenge) throw new BadRequestError('Registration challenge expired or not found. Please try again.');
 
     const verification = await verifyRegistrationResponse({
@@ -264,16 +256,3 @@ export class PasskeyController {
     return { verified: true };
   }
 }
-
-function getExpectedOrigins(): string[] {
-  const origins: string[] = [env.appUrl];
-  if (env.apiUrl !== env.appUrl) {
-    try {
-      origins.push(new URL(env.apiUrl).origin);
-    } catch {}
-  }
-  return origins;
-}
-
-const rpID = env.webAuthnRpId;
-const rpName = env.webAuthnRpName;

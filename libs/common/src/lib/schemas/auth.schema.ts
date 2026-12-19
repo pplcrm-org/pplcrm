@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AUTH_ROLES } from '../auth';
-import { emailSchema, nameSchema, phoneSchema } from './core.schema';
+import { emailSchema, idSchema, nameSchema, phoneSchema } from './core.schema';
 
 /**
  * A role arriving from a client. Constrained to AUTH_ROLES because an unrecognised role is
@@ -107,6 +107,55 @@ export const UpdateAuthUserObj = z.object({
   notification_preferences: NotificationPreferencesObj.optional(),
   /** Campaigns §15 — admin-assigned campaign; null = the office context. Admin/owner callers only. */
   campaign_id: z.string().nullable().optional(),
+});
+
+/** One base64url-encoded WebAuthn field. Bounded so a hostile payload cannot be megabytes. */
+export const base64UrlField = z
+  .string()
+  .min(1)
+  .max(50_000)
+  .regex(/^[A-Za-z0-9_=-]+$/);
+
+/**
+ * The browser's answer to a passkey prompt. Loose on purpose: the WebAuthn spec grows fields, and
+ * @simplewebauthn/server checks the contents. This checks only names, types and sizes.
+ */
+export const WebAuthnAuthenticationResponseObj = z.looseObject({
+  id: base64UrlField,
+  rawId: base64UrlField,
+  type: z.literal('public-key'),
+  response: z.looseObject({
+    clientDataJSON: base64UrlField,
+    authenticatorData: base64UrlField,
+    signature: base64UrlField,
+    userHandle: base64UrlField.optional(),
+  }),
+  authenticatorAttachment: z.enum(['cross-platform', 'platform']).optional(),
+  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** The changes that ask a signed-in person for their password or a passkey again. */
+export const ReauthPurposeObj = z.enum(['change-email', 'turn-off-two-factor', 'add-passkey', 'delete-workspace']);
+export type ReauthPurpose = z.infer<typeof ReauthPurposeObj>;
+
+/**
+ * Proof that the account holder is present, sent in the same request as the change it allows. A
+ * passkey proof answers a challenge issued for one user, session and purpose.
+ */
+export const ReauthProofObj = z.discriminatedUnion('method', [
+  z.object({ method: z.literal('password'), password: z.string().min(1).max(1000) }),
+  z.object({ method: z.literal('passkey'), response: WebAuthnAuthenticationResponseObj }),
+]);
+export type ReauthProofType = z.infer<typeof ReauthProofObj>;
+
+/** On `data.reason` of a refused proof, so the dialog can stay open and ask again. */
+export const REAUTH_FAILED_REASON = 'REAUTH_FAILED';
+
+/** Input of both procedures that save a user. `reauth` is needed for your own email and for turning off two-factor. */
+export const UpdateAuthUserInputObj = z.object({
+  id: idSchema,
+  data: UpdateAuthUserObj,
+  reauth: ReauthProofObj.optional(),
 });
 
 export const Verify2FAObj = z.object({

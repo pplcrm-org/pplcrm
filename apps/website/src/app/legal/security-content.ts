@@ -40,7 +40,8 @@ export const SECURITY_DOC: LegalDoc = {
       kind: 'list',
       items: [
         '**Passwords** are hashed with Argon2id using 64 MiB of memory. At signup, pplCRM checks proposed passwords against known breaches using a hash prefix. The lookup sends only the first five characters of the hash. If the breach service is unavailable, signup can continue.',
-        '**Passkeys** use WebAuthn for phishing-resistant sign-in.',
+        '**Passkeys** use WebAuthn for phishing-resistant sign-in. Resetting your password ends every session and removes the passkeys saved on your account.',
+        '**Protected changes.** pplCRM asks for your password or a passkey again before it changes your sign-in email, turns off two-factor authentication on your account, adds a passkey or schedules a workspace for deletion.',
         '**Two-factor authentication** can require a short-lived code on a new device or from a new location. Administrators can require two-factor authentication across the workspace.',
         '**Sessions** use a short-lived access token and a refresh token in a Secure, HttpOnly cookie. Page scripts cannot read that cookie. The server stores SHA-256 hashes of session and refresh tokens. Sessions last up to 24 hours, or 30 days with “remember me”. Inactivity for 14 days also ends a session. You can review and revoke active sessions.',
         '**Token rotation.** Refreshing a session issues a new token without extending the original expiry. The previous refresh token remains valid for 60 seconds so simultaneous requests from different tabs can finish.',
@@ -75,7 +76,7 @@ export const SECURITY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'The companion app saves pending results in local browser storage so volunteers can work offline. Protect devices with a screen lock. If a phone goes missing, revoke access promptly. Revocation cannot remotely erase data already on the device.',
+      text: 'So that volunteers can work with no signal, the companion app stores one copy of the open turf or delivery outing in the phone’s browser, including names, addresses and door history. The app deletes the copy when the volunteer ends the shift or when the server refuses access. It does not open a copy that is 24 hours old, and deletes it then or the next time the app is opened. Unsent results are stored separately and stay on the phone until they are sent or the volunteer discards them. Protect devices with a screen lock. If a phone goes missing, revoke access promptly. Revocation takes effect on the phone when it next connects.',
     },
     {
       kind: 'p',

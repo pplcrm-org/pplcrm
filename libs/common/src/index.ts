@@ -24,6 +24,7 @@ export {
   signUpInputObj,
 } from './lib/auth';
 export type { AuthRole, EmailChangeTarget } from './lib/auth';
+export type { ReauthProofType, ReauthPurpose } from './lib/schemas/auth.schema';
 
 export type {
   INow,
@@ -175,6 +176,12 @@ export {
   UpdateListObj,
   UpdateTeamObj,
   UpdateAuthUserObj,
+  UpdateAuthUserInputObj,
+  ReauthProofObj,
+  ReauthPurposeObj,
+  REAUTH_FAILED_REASON,
+  WebAuthnAuthenticationResponseObj,
+  base64UrlField,
   NotificationPreferencesObj,
   ProfilePreferencesObj,
   TourStateObj,

@@ -14,6 +14,9 @@ import { FormsModule } from '@angular/forms';
 import type { CompanionAccessKind, CompanionAccessPayload, CompanionVerifyChannel, CompanionVerifyKind } from '@common';
 import { Icon } from '@icons/icon';
 
+import { noSignalText } from '../offline/offline-text';
+import { retryDelayMs } from '../offline/request';
+import { deleteTurfCopy } from '../offline/turf-copy';
 import { CompanionApiError, CompanionSessionService } from './companion-api';
 
 const POLL_MS = 20_000;
@@ -35,6 +38,11 @@ type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pen
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, Icon],
   template: `
+    <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
+         the turf says they are still here. -->
+    @if (waitingText(); as text) {
+      <p class="bg-warning px-4 py-2 text-center text-xs font-medium text-warning-content" role="status">{{ text }}</p>
+    }
     @switch (view()) {
       @case ('ready') {
         <ng-content></ng-content>
@@ -265,6 +273,13 @@ export class CompanionGate implements OnInit {
   public readonly kind = input.required<CompanionAccessKind>();
   /** Absent for kind 'session', where the device session is the whole credential. */
   public readonly token = input<string | null>(null);
+  /** Results stored on this phone that have not been sent. */
+  public readonly waiting = input(0);
+  /**
+   * Asked when the server cannot be reached: may the app open with what is on the phone?
+   * Access itself is still the server's decision — the app asks again at its first request.
+   */
+  public readonly openOffline = input<(() => boolean) | null>(null);
   /** Fires when the gate opens — the app behind it can start loading data. */
   public readonly ready = output<void>();
 
@@ -291,6 +306,16 @@ export class CompanionGate implements OnInit {
     return 'dead';
   });
 
+  protected readonly waitingText = computed<string | null>(() => {
+    const waiting = this.waiting();
+    const view = this.view();
+    if (waiting === 0 || view === 'ready' || view === 'loading') return null;
+    if (view === 'unreachable') return noSignalText(waiting);
+    return waiting === 1
+      ? '1 result is waiting on this phone. To send it, sign in here and open your turf.'
+      : `${waiting} results are waiting on this phone. To send them, sign in here and open your turf.`;
+  });
+
   protected codeValue = '';
   protected joinName = '';
   protected joinContact = '';
@@ -310,9 +335,15 @@ export class CompanionGate implements OnInit {
   private readonly session = inject(CompanionSessionService);
   private cooldownTimer: ReturnType<typeof setInterval> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private failures = 0;
 
   public ngOnInit(): void {
+    const onOnline = (): void => {
+      if (this.state() === 'unreachable') void this.refresh();
+    };
+    window.addEventListener('online', onOnline);
     this.destroyRef.onDestroy(() => {
+      window.removeEventListener('online', onOnline);
       this.stopPolling();
       if (this.cooldownTimer) clearInterval(this.cooldownTimer);
     });
@@ -428,10 +459,27 @@ export class CompanionGate implements OnInit {
       // pending through an offline poll tick). Keep polling so the gate
       // recovers on its own once the connection returns.
       const current = this.state();
-      if (current === 'loading' || current === 'unreachable') this.state.set('unreachable');
-      this.startPolling();
+      if (current !== 'loading' && current !== 'unreachable') {
+        this.startPolling();
+        return;
+      }
+      this.stopPolling();
+      if (this.openOffline()?.()) {
+        this.state.set('ready');
+        this.ready.emit();
+        return;
+      }
+      this.state.set('unreachable');
+      this.failures++;
+      this.pollTimer = setTimeout(() => {
+        this.pollTimer = null;
+        void this.refresh();
+      }, retryDelayMs(this.failures));
       return;
     }
+    this.failures = 0;
+    // The server refused this phone or this link, so the turf must not stay on it.
+    if (access.state !== 'ready' && this.kind() !== 'join') deleteTurfCopy();
     this.access.set(access);
     const wasReady = this.state() === 'ready';
     this.state.set(access.state);
