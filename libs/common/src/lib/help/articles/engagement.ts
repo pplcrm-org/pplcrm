@@ -5,8 +5,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'donations',
     category: 'engagement',
     title: 'Donations, pledges, and fundraising pages',
-    summary:
-      'Record gifts, track promised money separately from received money, and raise online with shareable pages.',
+    summary: 'Record donations, track unpaid pledges and create a fundraising page.',
     keywords: [
       'donation',
       'gift',
@@ -122,8 +121,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'donation-receipts',
     category: 'engagement',
     title: 'Donation receipts and giving statements',
-    summary:
-      'Every gift is receipted by email the moment it arrives. Official tax receipts are issued at year end, or one at a time on request.',
+    summary: 'Donors get an email when they give. You can issue official tax receipts at year end or on request.',
     keywords: [
       'receipt',
       'acknowledgement',
@@ -143,7 +141,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     ],
     related: ['donations', 'person-profile', 'settings'],
     blocks: [
-      { kind: 'h2', id: 'every-gift', text: 'Every gift is receipted straight away' },
+      { kind: 'h2', id: 'every-gift', text: 'Email confirmations for donations' },
       {
         kind: 'p',
         text: 'When a donation is recorded — through a fundraising page, a monthly pledge charge, or the **Record donation** dialog — pplCRM emails the donor a **donation receipt** within moments, with a PDF attached. It shows your organization, the donor, the amount, the date and the payment method, and it carries a numbered reference beginning with **A-**. There is nothing to set up and nothing to turn on: it works in a brand-new workspace, and it works for organizations that issue no tax receipts at all.',
@@ -215,13 +213,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'events-shifts',
     category: 'engagement',
     title: 'Events and volunteer shifts',
-    summary: 'Publish event pages people can register for, then staff the work with scheduled volunteer shifts.',
+    summary: 'Set up event registration and schedule volunteer shifts.',
     keywords: ['event', 'shift', 'volunteer', 'schedule', 'signup', 'registration', 'attendance', 'rsvp'],
     related: ['teams', 'automations', 'forms', 'person-profile'],
     blocks: [
       {
         kind: 'p',
-        text: 'Two tools cover the in-person world: **Events** are the occasions people attend; **Shifts** are the volunteer slots that make them run. Both are created from [Forms](/forms). Click **New form**, then choose the event or shift option instead of a standard template.',
+        text: 'Open [Forms](/forms) and click **New form**. Choose **Events** for people attending an event or **Shifts** for volunteers signing up to work at it.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
@@ -269,8 +267,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'forms',
     category: 'engagement',
     title: 'Web forms',
-    summary:
-      'Signups, RSVPs, pledges and surveys as living pages: draft → publish → archive, edited live beside a preview, with responses that are people.',
+    summary: 'Create a signup form, RSVP, pledge form or survey and review the responses.',
     keywords: [
       'form',
       'web form',
@@ -293,7 +290,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A form under [Forms](/forms) is a living page with a lifecycle: **draft**, **published**, **archived**. You pick a type when you create it (Signup, Pledge, RSVP, Request, Survey), edit it live beside a preview, and share one public link. Every response creates or updates a person, so submissions arrive as records, never a spreadsheet to import on Friday.',
+        text: 'In [Forms](/forms), choose Signup, Pledge, RSVP, Request or Survey. Preview your draft as you edit it, then publish it and share the public link. Each response creates or updates a person’s record. Archive the form when you’re finished.',
       },
       { kind: 'h2', id: 'create', text: 'Create from a template' },
       {
@@ -416,8 +413,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'canvassing',
     category: 'engagement',
     title: 'Canvassing: turfs, the Companion, and the field report',
-    summary:
-      'Cut a smart list into walkable turfs, send them to volunteers on the Canvass Companion, and watch every knock sync back live.',
+    summary: 'Divide addresses into routes, assign volunteers and track visits in the Canvass Companion.',
     keywords: [
       'canvass',
       'canvassing',
@@ -445,7 +441,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A **turf** is one walkable batch of doors, cut from a list you already have. You hand a turf to volunteers, they knock with the Canvass Companion on their phone, and every answer lands back in the CRM. Open [Canvassing](/canvassing) under **Field** in the sidebar. The sentence under the title sums the operation up: how many turfs exist, how many are being knocked right now, how many doors have been tried, and how many turfs still have nobody on them.',
+        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried.',
       },
       { kind: 'h2', id: 'cut', text: 'Cut new turfs' },
       {
@@ -459,12 +455,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Pick whose doors',
             detail:
-              'Named choices, spelled out so nothing is hidden: **Everyone** (every located household in the workspace — no list), **All supporters**, **All untouched** (never knocked), or **Not canvassed in X days** — each of those is a smart list the app creates for you the first time and reuses after that. You can also pick any [list](/lists) you already built.',
+              'Choose **Everyone** for all households with a known location, **All supporters**, **All untouched** for doors nobody has tried, or **Not canvassed in X days**. pplCRM saves each preset as a smart list the first time you use it. You can also choose an existing [list](/lists).',
           },
           {
             title: 'Choose doors per turf, and on foot or by car',
             detail:
-              '30 for a short shift, 40 recommended, 50 for experienced canvassers, 60 for pairs. The preview does the math in the open and estimates the walk time. Walking turfs group by street; driving turfs get an ordered stop list with navigation.',
+              'Start with 40 doors per turf. Try 30 for a short shift, 50 for experienced canvassers or 60 for pairs. The preview estimates walking time. Walking routes group addresses by street. Driving routes include directions and a list of stops in order.',
           },
           {
             title: 'Confirm',
@@ -703,8 +699,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'deliveries',
     category: 'engagement',
     title: 'Yard signs, flyers and delivery outings',
-    summary:
-      'Collect yard-sign and flyer requests, approve them on the Requests tab of the Canvassing page, and send them out as delivery outings volunteers drive with the companion app.',
+    summary: 'Review requests for yard signs and flyers, then assign deliveries to volunteers.',
     keywords: ['yard sign', 'delivery', 'flyer', 'requests', 'outing', 'volunteer', 'sign', 'drive', 'canvass drop'],
     related: ['canvassing', 'events-shifts', 'teams', 'forms', 'households'],
     blocks: [
