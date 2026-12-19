@@ -5,7 +5,7 @@
   --audience-accent: #83d2ff;
 }
 [data-audience='campaign'] {
-  --audience-accent: #ffb580;
+  --audience-accent: #ff9fbc;
 }
 [data-audience='nonprofit'] {
   --audience-accent: #2ce3c0;
