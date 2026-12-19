@@ -77,7 +77,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'pledges', text: 'Pledges: money promised' },
       {
         kind: 'p',
-        text: 'Pledges live in their own view beside donations. Keeping promised and received money separate keeps reports honest, and gives you a follow-up queue of pledges yet to convert.',
+        text: 'Open the pledges view beside donations to see which gifts have been promised but haven’t arrived. Donation totals include money you’ve received.',
       },
       { kind: 'h2', id: 'donor-portal', text: 'The giving portal: donors help themselves' },
       {
@@ -86,11 +86,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The link travels three ways. Every receipt and acknowledgement email now carries it automatically. You can send one by hand from the **Giving** band on the person’s record under [People](/people) — the band appears for anyone with recorded giving and also shows their totals at a glance; for a person with no giving yet, the same panel sits on their Donations tab instead. The panel also offers **Copy link**, which is the way in when the donor has no email on file or your workspace still holds demo data (demo workspaces never email real contacts). And donors themselves can request one: the public request page asks only for an email address and answers the same way whether or not it matches anyone, so nobody can use it to learn who has donated.',
+        text: 'Receipt and acknowledgement emails include the donor’s personal link. To send it again, open the donor’s record under [People](/people). Look for **Giving** beside their totals. If they haven’t made a gift yet, open their Donations tab.',
       },
       {
         kind: 'p',
-        text: 'Links expire on their own after a year, and sending a new one never breaks the old one — the link in last month’s receipt email keeps working. **Revoke link** on the same panel stops every live link for that donor at once. When a donor cancels their monthly pledge from the portal, administrators are told by bell and email; the toggle for that notice lives in personal settings under “Donor cancelled a monthly pledge”.',
+        text: 'Use **Copy link** if the donor has no email address on file or you’re using demo data. Demo workspaces don’t email real contacts. Donors can also enter their email on the public request page. The page gives the same response for every address to protect donor privacy.',
+      },
+      {
+        kind: 'p',
+        text: 'Each link expires after one year. Sending a new link leaves older links active. To disable all current links for that donor, select **Revoke link**. If a donor cancels a monthly pledge in the portal, admins receive an email and a notification in the bell menu. Change this in personal settings under “Donor cancelled a monthly pledge”.',
       },
       {
         kind: 'callout',
@@ -106,10 +110,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
             title: 'Open [Forms](/forms), click **New form**, then **Create a fundraising form**',
             detail: 'Build the giving page: your appeal, your branding.',
           },
-          { title: 'Share the link', detail: 'The page stands on its own for email, social, or QR codes.' },
+          { title: 'Share the link', detail: 'Copy the page link into an email or social post, or use it to create a QR code.' },
           {
             title: 'Watch gifts arrive',
-            detail: 'Donations made through the page land in the CRM attached to the right people. No retyping.',
+            detail: 'Donations made through the page appear on the donor’s record.',
           },
         ],
       },
@@ -125,7 +129,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'security-check', text: 'The security check on donation pages' },
       {
         kind: 'p',
-        text: 'A donation page can show a security check from Cloudflare, called Turnstile, that tells people from automated programs. Most donors do nothing or tick one box. Signup, RSVP and other forms do not show it.',
+        text: 'Donation pages may use Cloudflare Turnstile to check for automated submissions. Most donors either pass automatically or tick a box. Signup, RSVP and other forms don’t show this check.',
       },
       {
         kind: 'list',
@@ -138,8 +142,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Thank fast',
-        text: 'Gratitude is a retention strategy. Pair a page with an automation that thanks donors the moment a gift lands. See [Automations](/help/automations).',
+        title: 'Send an automatic thank-you email',
+        text: 'To thank donors after each gift, set up an email that runs when a donation is recorded. See [Automations](/help/automations).',
       },
     ],
   },
@@ -174,7 +178,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Donors do not have to keep those emails. The receipt email also carries a link to the donor’s personal giving page, where every current receipt, acknowledgement, and year-end statement of theirs can be downloaded again — see the giving-portal section of [Donations](/help/donations). A donor asking you to re-send a receipt usually just needs that link.',
+        text: 'If a donor needs another copy, send them the link to their personal giving page. The link also appears in their receipt email. They can download current receipts, acknowledgements and year-end statements there. See [Donations](/help/donations).',
       },
       {
         kind: 'p',
@@ -245,7 +249,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Open [Forms](/forms) and click **New form**. Choose **Events** for people attending an event or **Shifts** for volunteers signing up to work at it.',
+        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
@@ -258,7 +262,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Share the page',
             detail:
-              'Every event gets a public link on your organization’s own web address. Copy it from the event’s **Public link** panel. Registrations flow straight into the CRM as people sign up.',
+              'Copy the registration URL from the event’s **Public link** panel. The page uses your organization’s web address. Registrations appear in pplCRM as guests sign up.',
           },
           {
             title: 'Add ticket tiers and set their order',
@@ -348,9 +352,9 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Every form has its own address',
-        text: 'Selecting a form puts it in the address bar, and editing it adds `/edit`. So you can bookmark a form, send a colleague a link straight to the one you mean, refresh without losing your place, and use the browser’s Back button to step back through the forms you looked at.',
+        text: 'Open a form to copy or bookmark its address. The edit link ends in `/edit`. Use your browser’s Back button to return to the previous form.',
       },
-      { kind: 'h2', id: 'responses', text: 'Responses are people' },
+      { kind: 'h2', id: 'responses', text: 'How form responses update contacts' },
       {
         kind: 'p',
         text: 'The **Responses** tab lists each submission and links straight to the person it created or updated. Every response also applies the form’s tags, including an automatic `Source: <form name>` tag, and joins the lists you chose under **Audience**, so your segmentation stays effortless. Export the responses to CSV anytime.',
@@ -358,7 +362,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'What a response may change on someone you already have',
+        title: 'Which fields can change on an existing contact',
         text: 'A form is public, so anybody can submit one. When the email matches a person already in your workspace, the response is **linked** to them rather than allowed to rewrite them: it can fill a first name, last name or mobile that is currently blank, and nothing else. It never overwrites a value you already have, never changes their household or address, and never edits their notes. The full answers — address and message included — are kept on the response itself, where you can read them and apply anything worth keeping by hand. A brand-new person is created in full, address and all.',
       },
       {
@@ -373,19 +377,19 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           'Copy the public link or open the standalone page from the link row.',
           'Use the `</>` embed to drop the form into any site: an auto-updating iframe, or a raw HTML form that reflects your currently enabled fields.',
-          'Turn on a confirmation email to thank people automatically, or notify your team when a response lands (both under **After submit**).',
+          'Under **After submit**, choose whether to send a confirmation to the person who filled out the form and whether to notify your team.',
         ],
       },
-      { kind: 'h2', id: 'api', text: 'Bring your own form (API)' },
+      { kind: 'h2', id: 'api', text: 'Connect a form on your website' },
       {
         kind: 'p',
-        text: 'Already have a form that matches your website’s design? Keep it. Point its submit action at your form’s public endpoint — `POST /api/forms/submit/<slug>?t=<workspace>` on the API domain (the same URL the raw-HTML embed uses) — with your enabled field names, and every submission still becomes a person, applies your tags and lists, and respects double opt-in. Include the hidden `_hp` field and leave it empty; it’s the spam trap.',
+        text: 'To use a form on your own website, submit the enabled field names to `POST /api/forms/submit/<slug>?t=<workspace>` on the API domain. The HTML embed uses the same URL. Include an empty hidden `_hp` field for spam detection. Submissions create or update contacts, apply tags and lists and follow your double opt-in settings.',
       },
       {
         kind: 'p',
         text: 'Submitting from your own server or backend instead? Create a **workspace API key** (Workspace settings → **API keys**) and send it as an `Authorization: Bearer` header. The key identifies your workspace on its own — no `?t=` needed — and lifts the anonymous per-visitor rate limit in favor of a per-workspace one built for batch traffic. The same key authenticates Zapier and the event RSVP and volunteer signup endpoints. API access is available on **Grassroots** and above.',
       },
-      { kind: 'h2', id: 'api-endpoints', text: 'What the key unlocks (endpoint reference)' },
+      { kind: 'h2', id: 'api-endpoints', text: 'API endpoints' },
       {
         kind: 'list',
         items: [
@@ -431,7 +435,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Donation forms show here too',
-        text: 'Donation pages appear in the [Forms](/forms) list with a **Donation** chip, and selecting one previews it right beside the list like any other form. Because they collect card payments through your connected Stripe account, they aren’t edited in the live editor. **Edit donation form** opens the [Donations](/donations) fundraising builder, where the giving type and settings live, and their responses arrive as gifts in the Donations ledger rather than a form responses tab.',
+        text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation form** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
       },
     ],
   },
@@ -474,12 +478,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'steps',
         items: [
           {
-            title: 'Pick what the outing is for',
+            title: 'Choose the type of outing',
             detail:
               '**Every door** is the classic persuasion canvass: survey, issues, follow-ups. **GOTV** sends volunteers to remind identified supporters to vote — quick taps instead of a survey. **Sign & flyer delivery** cuts an outing from the approved request pool instead of a list: pick whether it carries yard signs, flyers, or both, and every waiting request of that kind with a located address becomes a door.',
           },
           {
-            title: 'Pick whose doors',
+            title: 'Choose which households to visit',
             detail:
               'Choose **Everyone** for all households with a known location, **All supporters**, **All untouched** for doors nobody has tried, or **Not canvassed in X days**. pplCRM saves each preset as a smart list the first time you use it. You can also choose an existing [list](/lists).',
           },
@@ -511,9 +515,17 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
         kind: 'p',
-        text: 'A turf cut in **delivery** mode takes its doors from the approved [delivery requests](/deliveries) pool rather than a list. Cutting one claims those requests — they leave the pool and the planning screens, so a request belongs to only one outing at a time — and each request shows which outing is carrying it. Declining a request mid-outing takes its door off the volunteer’s list and frees nothing else; retiring the outing returns its undelivered requests to the pool. **Refresh doors from the request pool** (in the turf’s row menu) pulls in requests approved after the cut and drops doors whose requests were pulled back; doors already delivered stay put. Delivery outings default to **by car**, so the doors come in a driving order. On the volunteer’s phone each door offers **Delivered**, **Couldn’t deliver** (with a reason the office sees on the request), and **Navigate**; a signs-and-flyers outing serves both requests at a door in one tap, and everything works offline like any other turf.',
+        text: 'In **delivery** mode, stops come from approved [delivery requests](/deliveries). Each request is reserved for one outing and shows the outing name. The default **by car** option puts stops in driving order.',
       },
-      { kind: 'h2', id: 'statuses', text: 'What the badge on a turf means' },
+      {
+        kind: 'list',
+        items: [
+          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests, removes withdrawn requests and keeps completed stops.',
+          'Declining a request removes that stop from the volunteer’s list. Retiring the outing returns outstanding requests to the pool.',
+          'On the phone, tap **Navigate**, **Delivered** or **Couldn’t deliver**. Staff can see the reason for a missed delivery. One tap records both items at a combined sign and flyer stop. Drivers can record results offline.',
+        ],
+      },
+      { kind: 'h2', id: 'statuses', text: 'Turf status' },
       {
         kind: 'list',
         items: [
@@ -526,24 +538,32 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Nothing here is a setting you switch. Each badge is worked out from the knocks that have actually come in, so a turf tells you the truth about itself without anyone remembering to update it.',
+        text: 'Turf badges update automatically as volunteers sync their visits.',
       },
       {
         kind: 'callout',
         tone: 'info',
         title: 'Only located doors get cut',
-        text: 'A turf is built from households the app has geocoded. Addresses still being located are reported in the preview, never silently dropped — and once they resolve, **Refresh doors from list** brings them into the turf (see “Keeping a turf in step with its list” below).',
+        text: 'The preview lists households that are still waiting for coordinates. Once they appear on the map, use **Refresh doors from list** to add them to the turf.',
       },
       { kind: 'h2', id: 'open-turf', text: 'Open a turf' },
       {
         kind: 'p',
-        text: 'Click a turf’s name — in the list, or its pin on the map — to open it. The turf page is where you see what is actually happening on the ground: a map of its doors (green where a volunteer had a conversation, amber where they knocked and nobody answered, grey where nobody has been yet) inside the turf’s dashed boundary, everyone walking it with the doors and conversations credited to each of them, and then every door in walk order with who lives there, what the last visit recorded, which canvasser recorded it, and when. The door list and map now follow the same suggested walking order, with numbered pins marking the route up one side of the street and back down the other. Filter the door list to talked, knocked-no-answer, or not-yet to see what is left. Addresses link to the household and names to the person, so a doorstep note is one click from the record it belongs to. Managing canvassers, the join QR, refreshing from the list, and retiring the turf are all here too, alongside the turf’s activity log.',
+        text: 'Open a turf by clicking its name or map pin. The dashed outline marks the boundary. Green pins show conversations, amber pins show visits with no answer and grey pins show unvisited doors.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter by conversation, no answer or unvisited doors.',
+          '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record.',
+          '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf.',
+        ],
       },
       {
         kind: 'p',
-        text: 'Turfs arrive from the cutter with generated names, and the first thing worth doing is calling them what your organizers call them. **Rename turf** — in a turf’s ⋯ menu on the list, or the pencil beside the name on the turf page — changes it everywhere at once: canvassers already walking it see the new name the next time their Companion refreshes, and the field report files it under the new name too. Nothing else moves. Its doors, the knocks already logged and every link you have handed out all keep working, and the rename itself is recorded in the turf’s activity log with who did it.',
+        text: 'To change a generated name, open the turf’s ⋯ menu and select **Rename turf**, or click the pencil beside its name. The field report uses the new name, and volunteers see it when the Companion refreshes. Existing links, doors and visits stay intact. The activity log records who renamed the turf.',
       },
-      { kind: 'h2', id: 'assign', text: 'Put canvassers on a turf' },
+      { kind: 'h2', id: 'assign', text: 'Assign volunteers to a turf' },
       {
         kind: 'p',
         text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
@@ -558,16 +578,16 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         title: 'Before you assign',
         text: 'Make sure the volunteer’s person record has an email or mobile number. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app shows you the link so you can share it once you’ve added one to their record.',
       },
-      { kind: 'h2', id: 'refresh', text: 'Keeping a turf in step with its list' },
+      { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
         kind: 'p',
-        text: 'A list keeps moving after you cut from it: people are added, people move away, a smart list re-decides who belongs. **Refresh doors from list**, in a turf’s ⋯ menu or on the turf page, re-reads the list and brings the turf back in line. Doors still in the list are left exactly as they are, new addresses in the list that fall inside the turf’s own boundary are added, and doors that have left the list come off the turf. Knocks already logged are kept either way, so nothing disappears from the field report. The app tells you the count both ways before and after.',
+        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. Review the counts before and after the refresh. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded.',
       },
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Greyed out? The turf has no list behind it',
-        text: 'Only a cut turf can be re-read from its universe, because that is where the doors came from. A turf cut from **Everyone** re-reads the whole workspace the same way. A turf built by hand has nothing to compare against, so the action is offered but disabled and says why.',
+        title: 'When refresh is unavailable',
+        text: 'Turfs created from **Everyone** check the entire workspace for changes. If you built a turf by hand, the refresh option is disabled because there’s no source list.',
       },
       { kind: 'h2', id: 'print-walk-map', text: 'Print a paper walk map' },
       {
@@ -624,24 +644,56 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Approving from the Volunteer access page always works. But when you are the one who invited someone — you assigned them a turf, or you created the join link they scanned — we can also text you a link that approves them in one tap. It shows who is asking and what they’d be joining before you decide, and it expires after three days. It’s on by default — an unapproved volunteer is standing at a door unable to work, and a text is the fastest way to unblock them — but it only ever reaches you if your profile has a mobile number (**Mobile number** on [your profile](/profile)), and you can switch it off from the **Volunteer waiting for approval** row in your notification settings. Email and in-app alerts go out either way.',
+        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion is a web app, nothing to install. After verifying, the volunteer lands on their assignment, taps **Start walking**, and works the door list in the suggested walk order (any order works). Each row shows who lives there by full name — with a shared surname said once, so “Heather & Ross Gagnon” rather than the surname twice — plus a small people count, so a full house reads as one before the knock even when the names are cut short on a narrow screen. Tapping a row unfolds the common outcomes as one-tap buttons — **Supporter**, **Undecided**, **Non-supporter**, **Not home** — with an **Open this door** link to the full door screen, so a walk list stays compact until a door needs attention. On the door screen they survey the people on file (support level, top issues, follow-up flags, and notes) or record a one-tap result like not home or moved. There is no save button — every answer is saved the moment it is tapped, and the visit syncs as one record when the volunteer moves on. No answer is required: a visit with only a note, an issue, a phone number or a yard-sign request is saved without a support level. Door-level outcomes (nobody home, inaccessible, refused, moved out) close a door with one tap and can be cleared just as fast, and “+ Add someone at this door” captures a new name on the spot. One recorded answer resolves the door — canvassers talk to whoever answers, so nobody has to survey every name on file before moving on. A conversation marks the door **Canvassed**; a one-tap result for one person (not home, moved, refused) marks it **Visited**. Either way the door counts as attempted and leaves the **Remaining** filter, and the other residents keep their open state on the door screen for a later pass. Results sync to the CRM when connected. Offline results stay in browser storage until they sync. Review blocked results before clearing the device.',
+        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**. You can follow the suggested route or visit homes in another order.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Find the address.** Each row shows the residents and a headcount. People who share a surname are grouped, for example “Heather & Ross Gagnon”.',
+          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Not home**. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
+          '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
+        ],
       },
       {
         kind: 'p',
-        text: 'The Companion works **one street at a time**. A turf is a neighbourhood; a shift is a street. It opens already narrowed to the street holding the volunteer’s next unknocked door, and the bar above the door list names it. Tapping that bar opens the street picker: every street in the turf, nearest first once the phone shares its location and in walk order otherwise, each with its own progress. There is no “all doors” option — nothing is hidden by that, because every street is in the list (including one bucket for doors with no street on file) and the whole turf’s total is stated underneath. Within a street, an **Odd / Even** toggle under the filters narrows the list to one side of the street — house numbers are odd on one side and even on the other, and that is how streets are actually walked. It appears only when the street genuinely has two numbered sides, doors whose numbers can’t be read stay visible on both, and when one side is finished the list offers **Switch to the other side** before suggesting the next street. The progress bar tracks exactly what is in view — “6 of 9 doors attempted on the odd side of James Street” — with the turf’s own count on the line below, so a finished street never reads as a finished turf.',
+        text: 'A conversation marks the door **Canvassed**. A result such as “not home”, “moved” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
       },
       {
         kind: 'p',
-        text: 'Rows carry what a canvasser needs before they knock. A coloured left edge and a thumb say where the door stands — green thumbs-up for a supporter, red thumbs-down for someone against, an amber question mark for undecided, and an amber group icon when the people at one door disagree. That reading comes from whatever the CRM already knows, from any source, so a turf is useful on its first morning rather than only after your own team has knocked it. A yard-sign icon means somebody there is already owed a sign, and a green check means somebody there has already voted. Doors nobody has ever ID’d carry no mark at all — an icon on every row would say nothing while competing with the ones that do.',
+        text: 'Each answer saves as you tap. When you move on, the visit syncs as one record. Offline results stay in the browser until they sync. Check for blocked results before clearing browser data.',
       },
       {
         kind: 'p',
-        text: 'The **Map** tab opens a walking view of the street. Yellow pins are doors still to walk, green is done, blue is knocked with nobody home, and red is do not contact; one pin is highlighted as the next door. Yellow pins carry a number, following a suggested order that walks up one side of the street by house number and back down the other, and a dashed line runs through the remaining doors, shrinking as each one is finished. **Find me on the map** shows the volunteer’s own position as a blue dot; it asks for location only when tapped, never on its own, and **Center on me** re-frames the map on that position afterward. A **Results** toggle switches the pins to the same support-reading colors the walk list rows use: green for a supporter, red for someone against, amber for undecided. The map shows the same doors the list does — narrowing to the odd or even side narrows the pins and the dashed line too. Once every door in view is done, the map says so and offers the other side of the street if it still has doors, or **Pick the next street**.',
+        text: 'The list opens on the street with your next unvisited door. Tap the street name to switch streets and see progress on each one. Streets appear in walking order or, if you share your location, nearest first. Addresses without a street name are grouped separately. You can view one street at a time.',
+      },
+      {
+        kind: 'p',
+        text: 'If the street has odd and even house numbers, use **Odd / Even** to walk one side at a time. Addresses with unreadable numbers appear on both sides. When you finish one side, tap **Switch to the other side**. The progress bar counts the doors in view. The total below it covers the whole turf.',
+      },
+      {
+        kind: 'p',
+        text: 'Check the icon beside an address before you knock. A green thumb means supporter, a red thumb means opposed and an amber question mark means undecided. An amber group means residents have different views. These icons use existing contact records. If nobody has a recorded position, there’s no support icon. A yard sign means a delivery is due. A green check means someone at the address has already voted.',
+      },
+      {
+        kind: 'p',
+        text: 'Open **Map** to see the same addresses and filters as the list. Follow the numbered yellow pins up one side of the street and back down the other. The next door is highlighted. The dashed line connects the remaining stops.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Visit status**. Yellow means unvisited, green means completed, blue means nobody was home and red means do not contact.',
+          '**Results** changes the colours to show support. Green means supporter, red means opposed and amber means undecided.',
+          '**Find me on the map** asks for your location and shows it as a blue dot. Use **Center on me** to return to that position.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'After the last stop in view, switch to the other side if doors remain or select **Pick the next street**.',
       },
       {
         kind: 'p',
@@ -665,11 +717,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Occasionally a result cannot be sent — the turf’s door list changed while the phone was offline, for instance, so the household it names is no longer part of the turf. The Companion never deletes that result. A red bar appears at the top of every screen saying how many results couldn’t sync, and the **Me** tab lists each one by name with the reason. The same list holds the results for a turf the volunteer was taken off, or that was retired, while they were still on the phone — and results recorded on their other turfs still sync. **Try again** re-sends the ones a retry could still fix (useful right after you refresh a turf’s doors from its list, or put the volunteer back on the turf), and **Discard this one** removes a result the volunteer decides is not worth keeping. Nothing on that list has reached the CRM, so it is worth clearing before the phone is put away.',
+        text: 'A red bar shows how many results haven’t reached the CRM. Open **Me** to see the names and reasons. For example, an address may have been removed while you were offline, your assignment may have changed or the turf may have been retired. Other turfs still sync.',
       },
       {
         kind: 'p',
-        text: 'Survey answers do real work: a support level updates the person’s support reading for the turf’s [campaign](/workspace/campaigns), **Wants a yard sign** drops a request straight into the delivery [Requests tab](/deliveries), **Wants to volunteer** sets their volunteer status to Prospective on the person record, **65 or older** records their age band on the person record so you can build a seniors list, contact details fill in blanks on the person record, and **Do not contact** suppresses them everywhere, immediately.',
+        text: 'After staff refresh the door list or restore your assignment, tap **Try again** to resend eligible results. **Discard this one** deletes the local copy. Only discard a result you no longer need.',
+      },
+      {
+        kind: 'p',
+        text: 'A support level applies to the turf’s [campaign](/workspace/campaigns). **Wants a yard sign** adds a request to the [Requests tab](/deliveries). **Wants to volunteer** sets the person’s volunteer status to Prospective. **65 or older** records an age band you can use in lists. New contact details fill blank fields. **Do not contact** takes effect immediately across all campaigns.',
       },
       {
         kind: 'p',
@@ -691,10 +747,14 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: '**Survey settings** (top of the Canvassing page) controls what canvassers see: the top-issues chips they can tag and the door script that opens every survey, both scoped to the campaign the turf was cut for. The same dialog holds **Live location detail** — whether the Live tab shows street-level dots and paths, or only who is on which turf.',
       },
-      { kind: 'h2', id: 'live', text: 'The Live tab: where the crew is right now' },
+      { kind: 'h2', id: 'live', text: 'Track active shifts on the Live tab' },
       {
         kind: 'p',
-        text: 'The **Live** tab (admins and owners only) answers where the crew is right now. While a volunteer walks a turf, their Companion shares its position with the campaign once a minute. The tab shows one pin per turf coloured by status, a violet dot for each canvasser out now, and a **shift board**: one row per canvasser with their turf, when they were last heard from, doors so far, and a knock tape — a strip showing when their knocks landed, so steady work and a forty-minute gap both read at a glance. Selecting a row rings that canvasser on the map and opens a street-level panel with their path so far today against the turf’s doors, which is how “did the route actually get walked” gets answered. Canvassers who finished earlier appear under **Wrapped up today** with their end times, so an absent volunteer reads as finished rather than missing.',
+        text: 'Only admins and owners can open **Live**. During a walk, the Companion shares a volunteer’s location with the campaign once a minute. A coloured pin shows each turf’s status. Violet dots show active canvassers.',
+      },
+      {
+        kind: 'p',
+        text: 'The **shift board** lists each canvasser’s turf, last update, door count and a timeline of knocks. Select a row to highlight the volunteer and compare today’s route with the addresses on the map. **Wrapped up today** lists completed shifts and end times.',
       },
       {
         kind: 'list',
@@ -708,12 +768,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The tab is deliberately read-only: it reports and links out to the canvasser’s record and their turf, and nothing more. Turfs with nobody on them are named in the amber block beside the map along with who is nearest — the acting happens in **Turfs & assignments**, where the assignment tools live. The same live picture appears in two more places: a person record shows an **OUT NOW** pill with today’s map and figures while that person’s shift is open, and a turf page shows **SOMEONE ON IT NOW** with each walker’s last-seen time.',
+        text: 'The **Live** tab is read-only. The amber panel lists unassigned turfs and the nearest canvassers. Use **Turfs & assignments** to assign someone. Open a volunteer’s record for **OUT NOW** and today’s route, or check **SOMEONE ON IT NOW** on a turf for the last update from each canvasser.',
       },
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'The **Field report** tab turns those knocks into the picture of the operation: doors, conversations, contact rate and support IDs; what voters said at the door; doors knocked per day; performance by team; when doors answer best; and your top canvassers. Change the range or **Export CSV** for the raw numbers by team and by day. Every figure flows in from synced Companions. Nothing is entered by hand. Deleting a household keeps its past visits in these figures, but erases the notes, phone number and email address recorded at that door.',
+        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. The report uses synced visits. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',
@@ -755,7 +815,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Deliveries live inside [Canvassing](/canvassing): the **Requests** tab holds every yard-sign and flyer request, and approved requests go out as **delivery outings** — batches of doors cut and handed to volunteers exactly like canvassing turfs, in the same phone app. There is one flow to learn: requests come in, you approve the good ones, you press **Cut into outings**, and you put a volunteer on each outing. The tab wears a badge with how many approved, located requests are ready to go out, and the same number sits on the Canvassing entry in the sidebar.',
       },
-      { kind: 'h2', id: 'requests', text: 'Requests: approve what comes in' },
+      { kind: 'h2', id: 'requests', text: 'Review delivery requests' },
       {
         kind: 'p',
         text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, or **Address problem**), and a request must be approved and located before it can go out. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
@@ -803,7 +863,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Delivery is also an [automation](/help/automations) trigger: the moment a request reaches **Delivered** — by a delivery volunteer, a canvasser at the door, or a staff flip — the person who asked for the sign can enter a sequence on the **Yard sign delivered** trigger, so the thank-you goes out while the sign is still news. A request with no named requester enrolls nobody.',
       },
-      { kind: 'h2', id: 'standing', text: 'Yard sign standing on profiles' },
+      { kind: 'h2', id: 'standing', text: 'Check yard sign requests on a profile' },
       {
         kind: 'p',
         text: 'You don’t have to open the Requests tab to check a sign. Every household page carries a **Yard sign** card, and every person page shows the same control inside the **Campaign standing** card, right next to support level and voting status. It reads straight from the request pool for the campaign you are working in: **None requested**, **Requested**, **Approved**, **Declined**, or **Delivered**, with who asked, where it came from, and a link to the outing carrying it.',

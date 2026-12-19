@@ -18,9 +18,9 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Fill in what you know',
             detail:
-              'Fields validate as you type. Problems are explained right under the field, so you can fix them before saving.',
+              'If there’s a problem with an entry, a message appears below the field as you type.',
           },
-          { title: 'Save', detail: 'You land on the new profile, ready for tags, a household, or a follow-up task.' },
+          { title: 'Save', detail: 'The new profile opens. You can now add tags, assign a household or create a follow-up task.' },
         ],
       },
       {
@@ -36,7 +36,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'editing', text: 'Edit an existing person' },
       {
         kind: 'p',
-        text: 'Open the profile and use its edit action for the full form, or edit simple fields straight in the grid. Double-click a cell, change the value, and it saves on the spot with a brief green flash to confirm. Grid edits can be undone with the undo arrow in the toolbar.',
+        text: 'Open the person’s profile and select Edit to use the full form. To change a single value in the grid, double-click the cell. It flashes green when saved. Click the undo arrow in the toolbar to reverse a grid edit.',
       },
       {
         kind: 'p',
@@ -44,12 +44,12 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If you try to leave a form with unsaved changes, pplCRM asks before discarding them. It names exactly which fields would be lost, so nothing disappears silently.',
+        text: 'If you leave the form before saving, pplCRM lists the fields you’ve changed and asks whether to discard those changes.',
       },
       { kind: 'h2', id: 'deleting', text: 'Delete with care' },
       {
         kind: 'p',
-        text: 'Delete lives in the record menu (and in the grid, appears once you select rows). You will always be asked to confirm, because deleting a person also removes them from the lists and histories that reference them.',
+        text: 'Choose Delete from the record menu or select rows in the grid. Before you confirm, check the selection. Deleting someone also removes them from lists and histories that reference them.',
       },
     ],
   },
@@ -63,7 +63,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Open any person from the [People](/people) grid by clicking their name in the first column. The header answers the essentials (who this is and their status) and the tabs below collect their entire history. Tab labels carry counts, so you can see at a glance where the substance is before you click.',
+        text: 'In [People](/people), click a name in the first column. The profile header shows the person’s name and status. The count on each tab tells you how many entries it contains.',
       },
       {
         kind: 'p',
@@ -75,9 +75,9 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Use **Log an interaction** in the header to record a real-world touch (a **call**, **door knock**, **email or note**, or **meeting**) with an optional note. It is saved to this person’s history and shows up in the Activity tab immediately. The same button lives in the header on household and company pages, which carry the identical Activity tab.',
+        text: 'Select **Log an interaction** in the header. Choose **call**, **door knock**, **email or note**, or **meeting** and add a note if needed. The entry appears in **Activity**. You can log interactions the same way on household and company records.',
       },
-      { kind: 'h2', id: 'tabs', text: 'What each tab holds' },
+      { kind: 'h2', id: 'tabs', text: 'Profile tabs' },
       {
         kind: 'list',
         items: [
@@ -90,7 +90,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           '**Activity**: the running history of this record, pairing the interactions you log (calls, door knocks, notes, meetings) with the audit trail of edits, newest first. It sits last, as it does on every record.',
         ],
       },
-      { kind: 'h2', id: 'navigating', text: 'Working through many profiles' },
+      { kind: 'h2', id: 'navigating', text: 'Move between profiles' },
       {
         kind: 'p',
         text: 'Arriving from a filtered grid, the header shows “N of M filtered” with previous/next arrows. Use `J` and `K` to walk the whole set hands-on-keyboard. See [Finding your way around](/help/getting-around).',
@@ -98,8 +98,8 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Empty tab? That is a prompt, not a dead end',
-        text: 'Empty states name the cause and offer the next step. For example, a person with no household shows an assign action right there.',
+        title: 'Assign a household from the profile',
+        text: 'If the person doesn’t belong to a household yet, open the Household tab and use the option to assign one.',
       },
     ],
   },
@@ -139,7 +139,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Open [Households](/households)',
             detail:
-              'From [People](/people), click the **Households** tab under the header. People, Households, and Companies are three views of the same contacts. The grid lists every household with its members.',
+              'In [People](/people), select the **Households** tab. Each row lists a household and its members.',
           },
           { title: 'Click the + button', detail: 'Name the household and give it an address.' },
           { title: 'Add members', detail: 'Assign people from their profiles, or from the household page itself.' },
@@ -256,12 +256,12 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Add volunteers',
             detail:
-              'Search the volunteer picker and tick everyone on the crew. Each pick becomes a chip you can remove, and the team captain is badged in the list. If you name a captain who is not on the roster, the form offers to add them.',
+              'Search for volunteers and select each team member. You can remove a name from the selection. A badge identifies the captain. If the captain isn’t on the roster, the form asks whether to add them.',
           },
           {
-            title: 'Give it work',
+            title: 'Assign lists and tasks',
             detail:
-              'Pick the target lists this team will contact the same way, then attach tasks to complete. The team page tracks both.',
+              'Select the lists the team will contact and attach the tasks you’ve assigned. Both appear on the team page.',
           },
         ],
       },

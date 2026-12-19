@@ -34,8 +34,8 @@
       </div>
 
       <p class="mt-2 text-[13px] text-base-content/70">
-        We count contacts with a primary email address, excluding suppressed addresses and records marked “Do not
-        contact”. Duplicate records and contacts without newsletter consent can count.
+        We count each contact with a primary email address, even if two contacts share it or haven’t subscribed to
+        newsletters. We exclude suppressed addresses and contacts marked “Do not contact”.
       </p>
 
       <!-- Monthly / Annual billing toggle, and the currency these numbers are shown in -->
@@ -114,8 +114,9 @@
     </div>
 
     <p class="site-wrap mt-3 text-center text-[13px] text-base-content/70">
-      @if (interval() === 'year') { Annual plans are prepaid. Monthly equivalents are rounded. } On paid plans, moving
-      up a subscriber bracket triggers an immediate prorated charge. A lower bracket takes effect at renewal.
+      @if (interval() === 'year') { Annual plans are prepaid. Monthly equivalents are rounded. } If you move to a higher
+      subscriber bracket on a paid plan, we charge the difference for the rest of the billing period right away.
+      If you move to a lower bracket, your price changes at renewal.
     </p>
     <p class="site-wrap mt-2 text-center text-[13px] text-base-content/70">
       Card donations carry a 1% platform fee plus Stripe processing fees.

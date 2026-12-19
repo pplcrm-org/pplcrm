@@ -35,12 +35,20 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'mobile', text: 'Mobile number' },
       {
         kind: 'p',
-        text: 'The **Profile** card holds your name, the email you sign in with, and an optional **mobile number**. The mobile is only ever used to text *you*: a volunteer waiting for your approval (the one text alert in [Settings](/help/settings)), and the **Send to my phone** button that texts you a QR sign-up page to hold up at a launch. It is never shown to volunteers or contacts, and it is never a sending number for the workspace — that is a separate, verified number under **Workspace → Communications**. Include the area code; a number we could not text is refused rather than saved, because a saved-but-unreachable number would leave you wondering why nothing arrived. Clear the field to stop being texted entirely. Name, email, and mobile save together with **Save changes**; the email change takes effect only after you confirm it from the new address.',
+        text: 'On your **Profile** card, edit your name, sign-in email or optional **mobile number**. Select **Save changes**. To finish changing your email, confirm it from the new address.',
+      },
+      {
+        kind: 'p',
+        text: 'Include the area code. If pplCRM can’t text the number, it won’t save it. Clear the number to stop texts. You can receive volunteer approval alerts (see [Settings](/help/settings)) or use **Send to my phone** to get a QR signup page to show volunteers.',
+      },
+      {
+        kind: 'p',
+        text: 'Contacts and volunteers can’t see this number. Your workspace uses a separate verified number under **Workspace → Communications** to send texts.',
       },
       { kind: 'h2', id: 'notifications', text: 'Notification preferences' },
       {
         kind: 'p',
-        text: 'Notification preferences live in **Settings** (avatar menu → Settings), not on the Profile page. Choose, per event, whether you are alerted by email and in-app: mentions in comments, tasks assigned to you, tasks due, contacts assigned to you, emails assigned to you, finished exports, and import summaries. Every switch applies instantly — there is nothing to save. These are yours alone; there is no workspace-wide notification default. See [Settings and configuration](/help/settings).',
+        text: 'Open **Settings** from the avatar menu. Choose email or in-app alerts for mentions, assigned or due tasks, assigned contacts and messages, completed exports and import summaries. Each change takes effect immediately for your account. See [Settings and configuration](/help/settings).',
       },
       {
         kind: 'callout',
@@ -51,7 +59,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'signing-out', text: 'Signing out' },
       {
         kind: 'p',
-        text: 'Sign out from the avatar menu in the top-right corner. Closing a session is something only the server can do, so the app waits for the server to confirm before it takes you to the sign-in page. If your connection drops at that moment you are told the sign-out did not go through and offered a retry, rather than being shown a sign-in page while your session is quietly still open. Save your work first: signing out closes the page straight away, and edits you have not saved are lost.',
+        text: 'Save your changes before signing out. Open the avatar menu in the top-right corner and select Sign out. Wait for the sign-in page. If your connection drops before the server confirms, your session may still be open. Use the retry option to finish signing out.',
       },
       {
         kind: 'callout',
@@ -89,16 +97,30 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'User management lives under [Users](/users) in the Admin section, visible to administrators only. Every teammate gets their own account; shared logins defeat both security and the activity log.',
+        text: 'Administrators can open [Users](/users) under **Admin**. Give each teammate a separate account so you can control their access and see who made each change in the activity log.',
       },
       {
         kind: 'p',
-        text: 'The page opens with a one-line summary: how many users, how many are active or invited, and how many plan seats are in use. Each row shows a **Status** chip: **Active**, **Invited** (account created, not yet signed in), or **Deactivated**. It also has an **MFA** column showing who has multi-factor sign-in turned on and a **Last active** column based on real sign-in sessions. Change someone’s role right in the row with the role dropdown; your own role is locked, which prevents an accidental self-lockout. Once an election campaign exists, a **Campaign** column appears too: pick which campaign each Editor or Viewer works in (admins and owners always have every campaign, so their cell reads “All campaigns”). The **⋯** menu on each row opens the profile or sends a password reset email.',
+        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet) or **Deactivated**. **MFA** shows who uses multi-factor authentication. **Last active** reflects sign-in sessions.',
+      },
+      {
+        kind: 'p',
+        text: 'To change a role, use the dropdown in that person’s row. You can’t change your own role. Once you create an election campaign, the **Campaign** column lets you assign each Editor or Viewer. Admins and owners have access to all campaigns. Open **⋯** to view a profile or send a password reset.',
       },
       { kind: 'h2', id: 'user-page', text: 'The user page' },
       {
         kind: 'p',
-        text: 'Click a name to open the user’s page. Everything is managed right there, with no separate edit screen. The **Profile** card edits their name in place with an explicit **Save user**. A sign-in email can only be changed by the person who uses it, from their own [Profile](/help/profile), so on anyone else’s page the email field is locked and says why. The exception is an invitation that has not been accepted: if you invited an Editor or Viewer at a mistyped address, correct the email here, then use **Resend invite** to send the invitation to the right address. The email on an Admin or Owner invitation cannot be edited; delete that user and invite them again. The **Access** card changes the role (it applies immediately, and locked roles say why), assigns the user’s campaign once an election campaign exists (see [Campaigns and contexts](/help/campaigns-contexts)), and shows two-factor status, last activity, and email verification. **Send password reset** sits in the header; for an **Invited** user who hasn’t signed in yet, the Access card offers **Resend invite** with a fresh activation link. **Deactivate user** and **Delete user** live in the **⋯** menu.',
+        text: 'Click a user’s name to open their account.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Name**. Edit the name under **Profile** and select **Save user**.',
+          '**Sign-in email**. Once the invitation is accepted, only the account holder can change their email from their [Profile](/help/profile).',
+          '**Pending invitations**. For an Editor or Viewer, correct the address and select **Resend invite** under **Access** to send a new activation link. If an Admin or Owner invitation has the wrong address, delete the invited user and invite them again.',
+          '**Access**. Role changes take effect immediately. If a role is locked, the card explains why. You can also check two-factor authentication, last activity and email verification, or assign a campaign. See [Campaigns and contexts](/help/campaigns-contexts).',
+          '**Account actions**. Select **Send password reset** in the header. Open **⋯** for **Deactivate user** or **Delete user**.',
+        ],
       },
       { kind: 'h2', id: 'invite', text: 'Inviting someone' },
       {
@@ -156,9 +178,9 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'pplCRM separates what affects **you** from what affects **everyone**. **Settings** (avatar menu → Settings) opens a compact popup for your personal preferences and applies every change instantly. There is nothing to save. The [Workspace](/workspace) settings (administrators only, under **Admin** in the sidebar) set policy for everyone and use a deliberate **Save** with a leave-guard.',
+        text: 'For personal preferences, open the avatar menu and select **Settings**. Changes take effect immediately. To make changes for everyone, an administrator can open **Admin → [Workspace](/workspace)** and select **Save** after editing. You’ll see a warning if you try to leave with unsaved changes.',
       },
-      { kind: 'h2', id: 'personal', text: 'What lives in your Settings popup' },
+      { kind: 'h2', id: 'personal', text: 'Personal settings' },
       {
         kind: 'list',
         items: [
@@ -168,7 +190,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Where you’re signed in**: every browser and phone currently signed in to your account, showing the browser, the IP address it signed in from, when it signed in, and when it was last active. Sign out any one of them, or use **Sign out N other devices** to end them all at once. The browser you are reading this in is marked **This device** and has no button of its own; **Sign out** in the avatar menu is how you end that one. This is what to reach for if you lose a phone, or if a sign-out failed because you were offline at the time. Closing a browser does not end a session on its own: sessions last 24 hours, or 30 days if you chose “remember me”, and signing a device out here takes effect immediately.',
         ],
       },
-      { kind: 'h2', id: 'configuration', text: 'What lives in the Workspace settings' },
+      { kind: 'h2', id: 'configuration', text: 'Workspace settings for administrators' },
       {
         kind: 'p',
         text: 'The sidebar clusters the sections into four groups: **Workspace**, **Email**, **Features**, and **Plan & account**.',
@@ -232,7 +254,15 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'cancel-downgrade', text: 'Canceling a paid plan (moving to Free)' },
       {
         kind: 'p',
-        text: 'To cancel, use **Downgrade to Free** on the [Billing](/workspace/billing) page — the button appears both next to your current plan and on the Free plan card, and both start the same thing. It first shows exactly what will change in your workspace, then schedules the cancellation for the end of the period you have already paid for — and you can **Resume subscription** any time before that date. When the downgrade lands, Grassroots and Movement features turn off: published forms stop accepting submissions, API keys stop working, automations stop processing, and the shared inbox locks. If your workspace has more than **1,000 emailable subscribers**, newsletter sending is blocked until the list is reduced to the Free limit or you upgrade again. You keep your contacts. Synced mailbox messages are scheduled for deletion **30 days** after the downgrade. Once purged, they cannot be restored by upgrading.',
+        text: 'On [Billing](/workspace/billing), choose **Downgrade to Free** beside your current plan or on the Free plan card. Review the changes before confirming. Your paid plan continues until the end of the billing period. You can select **Resume subscription** before that date.',
+      },
+      {
+        kind: 'p',
+        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting submissions, API keys and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+      },
+      {
+        kind: 'p',
+        text: '**Synced mailbox messages are scheduled for deletion 30 days after the downgrade.** Upgrading after deletion won’t restore them.',
       },
       {
         kind: 'callout',
@@ -283,13 +313,21 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'approve', text: 'Approving a volunteer' },
       {
         kind: 'p',
-        text: 'When someone verifies for the first time, every admin gets an email, an in-app notification in the bell menu, and a badge on [Volunteer access](/volunteer-access) in the Admin section. Opening the notification takes you straight there. Each row shows the volunteer, their contact on file, and a status chip: **Invited** (added, not yet verified), **Awaiting approval**, **Approved**, or **Revoked**. Click **Approve** and their open Companion page unlocks by itself within seconds. New devices can require another code. Someone you did not expect — a stranger who scanned a QR code on a poster — can be turned away with **Decline** on the same row, which stops their link and clears them off the waiting list. Declining is not permanent: approve them later if you change your mind.',
+        text: 'When a volunteer first verifies their contact details, all admins get an email and a notification in the bell menu. Open the notification or follow the badge on [Volunteer access](/volunteer-access) under Admin.',
+      },
+      {
+        kind: 'p',
+        text: 'Check the contact details and status. **Invited** means the volunteer hasn’t verified yet. The other statuses are **Awaiting approval**, **Approved** and **Revoked**.',
+      },
+      {
+        kind: 'p',
+        text: 'Select **Approve** to unlock the volunteer’s open Companion page within seconds. A new device may require another code. If you don’t recognize the request, select **Decline** to disable the link and remove the request from the queue. You can approve it later.',
       },
       {
         kind: 'p',
         text: 'If you are sitting on the page while volunteers verify on their phones, **Refresh** at the top re-reads the list and the join link counts. New arrivals do not appear on their own.',
       },
-      { kind: 'h2', id: 'turf-access', text: 'How much a volunteer can pick for themselves' },
+      { kind: 'h2', id: 'turf-access', text: 'Which assignments volunteers can choose' },
       {
         kind: 'p',
         text: '**Turf access** overrides Workspace → Companion apps for one approved volunteer. **Workspace default** inherits the workspace policy, which initially allows roaming. **Any turf in campaign** permits self-assignment to eligible turfs. **Only assigned turfs** restricts the volunteer to assignments.',
@@ -573,9 +611,9 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Meaning lives in that declared role, never in the name. It is what lets a Toronto ward and a Boston ward both be represented correctly even though one elects a councillor and the other elects nobody. See [What office a campaign is running for](/help/campaign-jurisdictions) for why that matters.',
+        text: 'In Toronto, a ward elects a councillor. In Boston, a ward groups precincts for election administration. Set the role according to how the area is used locally. See [What office a campaign is running for](/help/campaign-jurisdictions).',
       },
-      { kind: 'h2', id: 'many', text: 'Why a household holds several at once' },
+      { kind: 'h2', id: 'many', text: 'How a household can belong to several districts' },
       {
         kind: 'p',
         text: 'One American address sits inside a congressional district **and** a state senate district **and** a state house district **and** a city council district **and** a precinct, all at the same time: five different lines drawn over one house. pplCRM keeps one answer per map, so no level ever overwrites another, and a household page lists every area it belongs to rather than the last one that happened to be worked out.',
@@ -597,7 +635,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Select a published map.** The fastest option when one covers your seat. pplCRM keeps ready-made maps for Canadian federal ridings, Ontario and Alberta provincial ridings, and US congressional, state senate and state house districts. Pick it from a list and it is downloaded and matched for you — nothing to find, convert or upload, and no cost. Municipal wards and precincts are not among them.',
           '**Import the names you already have.** Cheapest and fastest when no published map covers you. If your rows already carry a district, ward or precinct column — a purchased voter file almost always does — the import wizard writes those names straight onto each household. No shapes to find, no lookups, no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
           '**Upload a map file.** A GeoJSON file from whoever publishes it: an elections body, a provincial commission, a city open-data portal. You name the set, declare its role, and say which property in the file holds each area’s name.',
-          '**Draw it yourself.** For the many municipalities that publish nothing usable, draw the areas on the map with your own household pins visible underneath. See [Drawing boundaries on the map](/help/drawing-boundaries).',
+          '**Draw it yourself.** If your municipality doesn’t publish a usable map, draw boundaries around the household pins. See [Drawing boundaries on the map](/help/drawing-boundaries).',
         ],
       },
       {
@@ -645,7 +683,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Uploads have limits, and a file that breaks one is refused with a message naming the limit rather than failing quietly: **20 MB** per file, **5,000** areas in one set, **50,000** points in one area’s outline, and **50** sets per workspace. A national file that is too large usually fits comfortably once split per province or state, which is also faster to match against.',
+        text: 'Each file can be up to **20 MB**. A set can contain up to **5,000** areas, and each outline can have up to **50,000** points. You can have **50** sets per workspace. If an upload exceeds a limit, the error message identifies which one. Try splitting a large national file by province or state.',
       },
       { kind: 'h2', id: 'matching', text: 'How a household gets its areas' },
       {
@@ -664,7 +702,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'warning',
-        title: 'A map here is for organizing work, not for compliance',
+        title: 'When to check an official map',
         text: 'An uploaded map is exactly as accurate as the file you uploaded, and a drawn map is approximate by nature. Neither is a legal source. In particular, the electoral district printed on a donation receipt is a value you enter yourself in the receipting settings and on the campaign — it is never read off one of these maps. See [Donation receipts and giving statements](/help/donation-receipts).',
       },
       { kind: 'h2', id: 'housekeeping', text: 'Renaming, replacing and deleting' },
@@ -739,7 +777,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           },
         ],
       },
-      { kind: 'h2', id: 'counts', text: 'What the two counts are telling you' },
+      { kind: 'h2', id: 'counts', text: 'Check for gaps and overlaps' },
       {
         kind: 'list',
         items: [
@@ -782,10 +820,10 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Drawing never costs anything',
+        title: 'Cost of drawing boundaries',
         text: 'Drawing, reshaping, renaming, deleting and re-matching call no paid service at all. They only re-read coordinates that are already on file for your households. The one thing that does cost money is turning a brand-new address into coordinates in the first place — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
       },
-      { kind: 'h2', id: 'tips', text: 'Three habits that make it quicker' },
+      { kind: 'h2', id: 'tips', text: 'Tips for drawing boundaries' },
       {
         kind: 'list',
         items: [

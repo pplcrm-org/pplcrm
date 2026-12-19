@@ -188,7 +188,7 @@ export const COMPANION_POINTS: readonly Feature[] = [
   {
     icon: 'cloud-arrow-up',
     title: 'Offline canvassing',
-    body: 'Open the turf while connected. The phone queues results offline and syncs on reconnection. Review blocked results and retry them in the app.',
+    body: 'Open the turf while connected. The phone saves visits offline and syncs them when you’re back online. Review blocked results and retry them in the app.',
   },
   {
     icon: 'clipboard-document-list',
