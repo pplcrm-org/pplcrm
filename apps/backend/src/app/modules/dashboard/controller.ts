@@ -95,9 +95,11 @@ export class DashboardController {
   /**
    * Open inbox emails older (calendar) than the SLA, each with its first-response probes resolved
    * in the same query. The two laterals are index probes (idx_email_recipients_to_address /
-   * email_comments PK path), not scans.
+   * email_comments PK path), not scans. These rows carry a subject and a sender, so someone
+   * limited to one campaign gets that campaign's mail only, as in the inbox (§15).
    */
   private async breachedEmailCandidates(tenant_id: string, emailSlaMs: number): Promise<BreachedEmailCandidate[]> {
+    const pin = pinnedCampaignId();
     const cutoff = new Date(Date.now() - emailSlaMs);
     const res = await sql<BreachedEmailCandidate>`
       SELECT
@@ -128,6 +130,7 @@ export class DashboardController {
         AND e.folder_id = ${INBOX_FOLDER_ID}
         AND e.status = 'open'
         AND e.detached_at IS NULL
+        AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
         AND e.created_at <= ${cutoff}
       ORDER BY e.created_at ASC
       LIMIT ${BREACH_CANDIDATE_CAP}
@@ -237,6 +240,7 @@ export class DashboardController {
     const sla = await this.loadSla(tenant_id);
     const { taskSlaHours, emailSlaHours } = sla;
     const emailSlaMs = emailSlaHours * MS_PER_HOUR;
+    const campaignPin = pinnedCampaignId();
 
     const { users, userMap } = await this.loadUserMap(tenant_id);
 
@@ -252,6 +256,7 @@ export class DashboardController {
       .where('folder_id', '=', INBOX_FOLDER_ID)
       .where('status', '=', 'open')
       .where('detached_at', 'is', null)
+      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
       .groupBy('assigned_to')
       .execute();
 
@@ -325,6 +330,7 @@ export class DashboardController {
       .select(['id', 'name', 'total_recipients'])
       .where('tenant_id', '=', tenant_id)
       .where('status', '=', 'pending')
+      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
       .orderBy('updated_at', 'desc')
       .limit(1)
       .executeTakeFirst();
@@ -362,7 +368,6 @@ export class DashboardController {
     // campaign's numbers, matching what the canvassing page will show on click-through
     // (REVIEW7 A5).
     const inFieldHours = IN_FIELD_WINDOW_MS / MS_PER_HOUR;
-    const campaignPin = pinnedCampaignId();
     const knockRow = await this.db
       .selectFrom('turf_knocks')
       .innerJoin('turfs', (join) =>

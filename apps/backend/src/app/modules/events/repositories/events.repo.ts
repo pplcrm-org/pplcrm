@@ -2,7 +2,8 @@ import type { Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
-import { BaseRepository } from '../../../lib/base.repo';
+import { BaseRepository, OUTSIDE_CAMPAIGN_MESSAGE } from '../../../lib/base.repo';
+import { NotFoundError } from '../../../errors/app-errors';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
@@ -21,6 +22,7 @@ export class EventsRepo extends BaseRepository<'events'> {
     const searchStr = this.normalizeSearch(options.searchStr);
     const filterModel = (options.filterModel ?? {}) as GridFilterModel;
     const page = resolvePageWindow(options);
+    const campaignId = this.campaignPin();
 
     const applyFilters = <QB extends AnyQB>(qb: QB) => {
       let q = qb.where('events.tenant_id', '=', tenantId).$if(!!searchStr, (qb2) => {
@@ -33,6 +35,7 @@ export class EventsRepo extends BaseRepository<'events'> {
           )`,
         );
       });
+      if (campaignId !== null) q = q.where('events.campaign_id', '=', campaignId);
 
       const includeArchived = (options as { includeArchived?: boolean }).includeArchived === true;
       if (includeArchived) {
@@ -91,6 +94,26 @@ export class EventsRepo extends BaseRepository<'events'> {
       .execute();
 
     return { rows, count };
+  }
+
+  /**
+   * Refuse a ticket type or registration whose event is in another campaign (§15). Both belong to a
+   * campaign only through their event, so nothing else stops a change made by id. Does nothing for
+   * callers who are not limited to one campaign.
+   */
+  public async assertChildWithinPin(
+    table: 'event_ticket_types' | 'event_registrations',
+    input: { tenant_id: string; id: string },
+  ): Promise<void> {
+    if (this.campaignPin() === null) return;
+    const child = await this.db
+      .selectFrom(table)
+      .select('event_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+    if (!child) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
+    await this.assertWithinPin({ tenant_id: input.tenant_id, ids: [String(child.event_id)] });
   }
 
   public async getTicketTypesForEvent(input: { tenant_id: string; event_id: string }, trx?: Transaction<Models>) {
@@ -290,6 +313,7 @@ export class EventsRepo extends BaseRepository<'events'> {
 
   public async getHistoryForPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
     const db = trx || this.db;
+    const campaignId = this.campaignPin();
     return db
       .selectFrom('event_registrations')
       .innerJoin('events', 'events.id', 'event_registrations.event_id')
@@ -309,18 +333,29 @@ export class EventsRepo extends BaseRepository<'events'> {
       ])
       .where('event_registrations.tenant_id', '=', input.tenant_id)
       .where('event_registrations.person_id', '=', input.person_id)
+      .$if(campaignId !== null, (qb) => qb.where('events.campaign_id', '=', campaignId))
       .orderBy('events.start_time', 'desc')
       .execute();
   }
 
   public async getEventStats(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
     const db = trx || this.db;
+    const campaignId = this.campaignPin();
     const result = await db
       .selectFrom('event_registrations')
       .select(({ fn }) => [fn.count<number>('id').as('events_count')])
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'attended')
+      .$if(campaignId !== null, (qb) =>
+        qb.where('event_id', 'in', (eb) =>
+          eb
+            .selectFrom('events')
+            .select('events.id')
+            .where('events.tenant_id', '=', input.tenant_id)
+            .where('events.campaign_id', '=', campaignId),
+        ),
+      )
       .executeTakeFirst();
     return { events_count: Number(result?.events_count ?? 0) };
   }

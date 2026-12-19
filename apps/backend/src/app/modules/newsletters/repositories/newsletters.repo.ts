@@ -56,7 +56,11 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     // Same campaign pin the base update applies to a by-id write (§15).
     const campaignId = this.campaignPin();
     if (campaignId) query = query.where('campaign_id', '=', campaignId);
-    return query.returningAll().executeTakeFirst();
+    const updated = await query.returningAll().executeTakeFirst();
+    // No row means either "another campaign's newsletter", refused here as in the base update, or
+    // "its status moved on", which the controller explains.
+    if (!updated && campaignId) await this.assertWithinPin({ tenant_id: input.tenant_id, ids: [input.id] }, trx);
+    return updated;
   }
 
   public async getAllWithCount(

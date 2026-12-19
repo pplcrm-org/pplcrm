@@ -10,6 +10,7 @@ import { TRPCError } from '@trpc/server';
 import { BaseController } from '../../lib/base.controller';
 import type { QueryParams } from '../../lib/base.repo';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout, withStatementTimeout } from '../../lib/statement-timeout';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { HouseholdsController } from '../households/controller';
@@ -226,10 +227,16 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     // Enforce unique list names per tenant. This check is the friendly path; two concurrent
     // creates can both pass it, so uq_lists_tenant_campaign_name is the real guarantee and the
     // 23505 below turns the loser of that race into the same CONFLICT rather than a 500.
-    const existing = await this.getRepo().getOneBy('name', {
-      tenant_id: auth.tenant_id,
-      value: payload.name,
-    });
+    // Someone limited to one campaign is checked against that campaign's lists only (§15): they
+    // cannot see another campaign's list of the same name, and the index allows it.
+    const pin = pinnedCampaignId();
+    const existing = await this.getRepo()
+      .db.selectFrom('lists')
+      .select('id')
+      .where('tenant_id', '=', auth.tenant_id)
+      .where('name', '=', payload.name)
+      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
+      .executeTakeFirst();
     if (existing) throw new TRPCError({ code: 'CONFLICT', message: 'A list with this name already exists.' });
 
     const row = {
@@ -671,6 +678,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
    */
   public async getConsumers(auth: IAuthKeyPayload, id: string): Promise<ListConsumers> {
     const tenant_id = auth.tenant_id;
+    await this.getRepo().assertWithinPin({ tenant_id, ids: [id] });
 
     // Newsletters, forms and teams each link to lists through their own
     // FK-backed junction table (the source of truth after the schema
@@ -716,6 +724,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   }
 
   public async updateList(id: string, row: UpdateListType, auth: IAuthKeyPayload) {
+    await this.getRepo().assertWithinPin({ tenant_id: auth.tenant_id, ids: [id] });
     // Built-ins (§8) own their name and their rules — those are what make them
     // recognisable and re-creatable. The description stays editable.
     const existing = await this.getRepo()
@@ -789,6 +798,8 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
    */
   private async assertDeletable(tenant_id: string, ids: string[]): Promise<void> {
     if (!ids.length) return;
+    // The deletes below are hand-written, so the campaign check is made here, before any of them.
+    await this.getRepo().assertWithinPin({ tenant_id, ids });
     const systemRows = await this.getRepo()
       .db.selectFrom('lists')
       .select(['name'])

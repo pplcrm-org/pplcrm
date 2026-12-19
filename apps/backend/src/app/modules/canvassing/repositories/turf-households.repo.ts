@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { MapViewportType } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -196,6 +197,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
           .on('k.knocked_at', '<', input.to),
       )
       .where('turf_households.tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
       // The null check is repeated inside the callback because `$if` does not carry the outer one
@@ -261,6 +263,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
           .on('k.knocked_at', '<', input.to),
       )
       .where('turf_households.tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
       .groupBy(['t.id', 't.name', 't.boundary_name'])
@@ -306,6 +309,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
     const rows = await this.getSelect(trx)
       .innerJoin('households as h', 'h.id', 'turf_households.household_id')
       .where('turf_households.tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
       .select(['turf_households.turf_id as turf_id', 'h.lat as lat', 'h.lng as lng'])
@@ -326,6 +330,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
     const row = await this.getSelect(trx)
       .innerJoin('households as h', 'h.id', 'turf_households.household_id')
       .where('turf_households.tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
       // Same repeated null check as getCoverageRows: `$if` does not narrow the outer variable.

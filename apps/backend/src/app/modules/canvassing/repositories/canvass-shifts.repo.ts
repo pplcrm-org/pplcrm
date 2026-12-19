@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { turfInCallersCampaign } from '../lib/turf-pin';
 import {
   POSITION_MAX_ACCURACY_M,
   SHIFT_STALE_CLOSE_MS,
@@ -237,11 +238,12 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
       .execute();
   }
 
-  /** Every open shift in the workspace (call `closeStale` first). Newest ping first. */
+  /** Every open shift the caller may see (call `closeStale` first). Newest ping first. */
   public async openShifts(tenant_id: string, trx?: Transaction<Models>): Promise<ShiftRow[]> {
     const rows = await this.getSelect(trx)
       .selectAll()
       .where('tenant_id', '=', tenant_id)
+      .where(turfInCallersCampaign(tenant_id, 'turf_id'))
       .where('ended_at', 'is', null)
       .orderBy(sql`last_ping_at DESC NULLS LAST`)
       .execute();

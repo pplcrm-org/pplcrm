@@ -18,6 +18,7 @@ import { TagsRepo } from '../../tags/repositories/tags.repo';
 import { MapPersonsTagRepo } from '../repositories/map-persons-tags.repo';
 import { PersonsRepo } from '../repositories/persons.repo';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
+import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { CompaniesRepo } from '../../companies/repositories/companies.repo';
 import { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
 import { TeamsRepo } from '../../teams/repositories/teams.repo';
@@ -449,6 +450,8 @@ export class PersonsService {
     }
 
     const db = this.personsRepo.db;
+    // The person is shared by every campaign, but mail and newsletters belong to one (§15).
+    const pin = pinnedCampaignId();
 
     // 1. Fetch email conversations (sent and received)
     const conversations = await db
@@ -457,6 +460,7 @@ export class PersonsService {
       .selectAll('emails')
       .select('email_bodies.body_html as body_html')
       .where('emails.tenant_id', '=', auth.tenant_id)
+      .$if(pin !== null, (qb) => qb.where('emails.campaign_id', '=', pin))
       // Recipient match goes through email_recipients — the source of truth.
       // emails.to_email is a display-only cache holding a joined "a, b" string,
       // so an exact IN match would miss multi-recipient emails (D-10).
@@ -491,6 +495,7 @@ export class PersonsService {
       ])
       .where('newsletter_events.tenant_id', '=', auth.tenant_id)
       .where('newsletter_events.email', 'in', emails)
+      .$if(pin !== null, (qb) => qb.where('newsletters.campaign_id', '=', pin))
       .orderBy('newsletter_events.timestamp', 'desc')
       .limit(100)
       .execute();

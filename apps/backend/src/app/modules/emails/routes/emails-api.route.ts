@@ -6,8 +6,10 @@ import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import type { Insertable, Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
-import { BadRequestError } from '../../../errors/app-errors';
+import { isPrivilegedRole } from '../../../../../../../libs/common/src';
+import { BadRequestError, ForbiddenError } from '../../../errors/app-errors';
 import { authenticateRest } from '../../../lib/rest-auth';
+import { assertMailInCampaign } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../billing/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -413,6 +415,40 @@ export async function saveLocalEmail(
   });
 }
 
+type AttachmentAccess = { ok: true; tenantId: string } | { ok: false; status: 401 | 403; error: string };
+
+/**
+ * Who may download files of this email. Two ways in:
+ *  - a short-lived token for this one email (links and inline images in the rendered body, which
+ *    cannot send a header). `getEmailHeader` issues it only after its own campaign check.
+ *  - the app's Authorization header, where the caller's campaign is checked here, with the same rule
+ *    as the tRPC email procedures (§15).
+ */
+async function authorizeAttachmentRead(
+  req: FastifyRequest,
+  emailId: string,
+  signedToken: string | undefined,
+): Promise<AttachmentAccess> {
+  if (signedToken) {
+    try {
+      return { ok: true, tenantId: verifyEmailAttachmentToken(signedToken, String(emailId)).tenant_id };
+    } catch (_err) {
+      return { ok: false, status: 401, error: 'Unauthorized: Invalid token' };
+    }
+  }
+
+  const authResult = await authenticateRest(req);
+  if (!authResult.ok) return authResult;
+  const { tenant_id, campaign_pin } = authResult.auth;
+  try {
+    await assertMailInCampaign(BaseRepository.dbInstance, { tenant_id, pin: campaign_pin, id: emailId });
+  } catch (err) {
+    if (err instanceof ForbiddenError) return { ok: false, status: 403, error: err.message };
+    throw err;
+  }
+  return { ok: true, tenantId: tenant_id };
+}
+
 const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
   /** REST mirror of the tRPC `inboxAccessGate`: the shared inbox is Grassroots+ (demo exempt). */
   async function inboxLocked(tenantId: string): Promise<boolean> {
@@ -442,7 +478,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     // Retrieve sender user details
     const user = await db
       .selectFrom('authusers')
-      .select(['email', 'first_name', 'last_name', 'role', 'campaign_id'])
+      .select(['email', 'first_name', 'last_name'])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', userId)
       .executeTakeFirst();
@@ -494,21 +530,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
     // Campaigns §15 — Editors/Viewers are pinned to their admin-assigned campaign
     // (office when unassigned); only admins/owners may dispatch mail through
-    // another campaign's mailbox. Mirrors the tRPC isAuthed campaign-scope check.
-    if (user.role !== 'admin' && user.role !== 'owner') {
-      let allowed = user.campaign_id != null ? String(user.campaign_id) : null;
-      if (allowed === null) {
-        const office = await db
-          .selectFrom('campaigns')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('kind', '=', 'office')
-          .executeTakeFirst();
-        allowed = office ? String(office.id) : null;
-      }
-      if (campaignId !== allowed) {
-        return reply.status(403).send({ status: 'error', message: 'You can only send from your assigned campaign.' });
-      }
+    // another campaign's mailbox.
+    if (!isPrivilegedRole(authResult.auth.role) && campaignId !== authResult.auth.campaign_pin) {
+      return reply.status(403).send({ status: 'error', message: 'You can only send from your assigned campaign.' });
     }
 
     // Parse recipient lists and content fields. These are the only user-supplied values that
@@ -847,22 +871,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     async (req, reply) => {
       const { id, attachmentId } = req.params;
 
-      // Auth: a short-lived token scoped to this one email (embeddable link, no
-      // session JWT in the URL) or the app's Authorization header (session-gated).
-      let tenantId: string;
-      if (req.query.st) {
-        try {
-          tenantId = verifyEmailAttachmentToken(req.query.st, String(id)).tenant_id;
-        } catch (_err) {
-          return reply.status(401).send({ error: 'Unauthorized: Invalid token' });
-        }
-      } else {
-        const authResult = await authenticateRest(req);
-        if (!authResult.ok) {
-          return reply.status(authResult.status).send({ error: authResult.error });
-        }
-        tenantId = authResult.auth.tenant_id;
-      }
+      const access = await authorizeAttachmentRead(req, id, req.query.st);
+      if (!access.ok) return reply.status(access.status).send({ error: access.error });
+      const { tenantId } = access;
       const db = BaseRepository.dbInstance;
       if (await inboxLocked(tenantId)) {
         return reply.status(403).send({ error: planGateMessage('inbox') });
@@ -920,22 +931,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     async (req, reply) => {
       const { id, cid } = req.params;
 
-      // Auth: a short-lived token scoped to this one email (for inline <img> in the
-      // rendered body) or the app's Authorization header (session-gated).
-      let tenantId: string;
-      if (req.query.st) {
-        try {
-          tenantId = verifyEmailAttachmentToken(req.query.st, String(id)).tenant_id;
-        } catch (_err) {
-          return reply.status(401).send({ error: 'Unauthorized: Invalid token' });
-        }
-      } else {
-        const authResult = await authenticateRest(req);
-        if (!authResult.ok) {
-          return reply.status(authResult.status).send({ error: authResult.error });
-        }
-        tenantId = authResult.auth.tenant_id;
-      }
+      const access = await authorizeAttachmentRead(req, id, req.query.st);
+      if (!access.ok) return reply.status(access.status).send({ error: access.error });
+      const { tenantId } = access;
       const db = BaseRepository.dbInstance;
       if (await inboxLocked(tenantId)) {
         return reply.status(403).send({ error: planGateMessage('inbox') });

@@ -116,6 +116,7 @@ apps/
           auth-util.ts
           base.controller.ts
           base.repo.ts
+          campaign-pin.ts
           canvass-roam-policy.ts
           chunk.ts
           common-passwords.ts
@@ -218,6 +219,7 @@ apps/
             lib/
               cutting-engine.ts
               turf-boundary.ts
+              turf-pin.ts
             repositories/
               canvass-shifts.repo.ts
               turf-assignments.repo.ts
@@ -321,6 +323,7 @@ apps/
               email-body-text.ts
               email-ingester.service.ts
             controller.ts
+            inbox-campaign-scope.ts
             trpc.router.ts
           events/
             repositories/

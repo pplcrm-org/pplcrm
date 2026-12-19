@@ -116,6 +116,7 @@ export const publicProcedure = trpc.procedure.use(errorMappingMiddleware);
 export const router = trpc.router;
 
 import { BaseRepository } from './app/lib/base.repo';
+import { resolveCampaignPin } from './app/lib/campaign-pin';
 import { runWithTenant } from './app/lib/tenant-context';
 import { hashToken } from './app/lib/token-hash';
 
@@ -257,16 +258,11 @@ const isAuthed = middleware(async (opts) => {
     // cross-campaign attempt and is refused here.
     let pinnedCampaign: string | null = null;
     if (!isPrivilegedRole(user.role)) {
-      pinnedCampaign = user.campaign_id;
-      if (pinnedCampaign === null) {
-        const office = await BaseRepository.dbInstance
-          .selectFrom('campaigns')
-          .select('id')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('kind', '=', 'office')
-          .executeTakeFirst();
-        pinnedCampaign = office ? String(office.id) : null;
-      }
+      pinnedCampaign = await resolveCampaignPin(BaseRepository.dbInstance, {
+        tenant_id: auth.tenant_id,
+        role: user.role,
+        campaign_id: user.campaign_id,
+      });
 
       for (const id of collectCampaignIds(await opts.getRawInput())) {
         if (id !== pinnedCampaign) {

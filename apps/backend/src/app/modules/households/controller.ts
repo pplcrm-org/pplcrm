@@ -20,6 +20,7 @@ import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { StorageService } from '../../lib/storage.service';
 import { HouseholdRepo } from './repositories/households.repo';
 import { MapHouseholdsTagsRepo } from './repositories/map-households-tags.repo';
+import { turfInCallersCampaign } from '../canvassing/lib/turf-pin';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { TagsRepo } from '../tags/repositories/tags.repo';
@@ -540,6 +541,8 @@ export class HouseholdsController extends BaseController<'households', Household
       .select(['knocked_at', 'canvasser_name', 'outcome'])
       .where('tenant_id', '=', auth.tenant_id)
       .where('household_id', '=', id)
+      // The household is shared by every campaign, but the visit belongs to one (§15).
+      .where(turfInCallersCampaign(auth.tenant_id, 'turf_id'))
       .orderBy('knocked_at', 'desc')
       .limit(1)
       .executeTakeFirst();

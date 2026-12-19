@@ -28,7 +28,7 @@ import {
   type ElectoralExportColumn,
 } from '../../../modules/exports/export-tables';
 import { exportFilterProblem } from '../../../modules/exports/export-filters';
-import { isPrivilegedRole } from '../../../../../../../libs/common/src';
+import { resolveCampaignPin } from '../../campaign-pin';
 import { FULL_SCAN_BATCH_SIZE } from '../../paging';
 import { PersonsRepo } from '../../../modules/persons/repositories/persons.repo';
 import { HouseholdRepo } from '../../../modules/households/repositories/households.repo';
@@ -248,17 +248,8 @@ async function resolveExportCampaignPin(
     .where('id', '=', userId)
     .executeTakeFirst();
 
-  if (!user || isPrivilegedRole(user.role)) return null;
-  if (user.campaign_id) return String(user.campaign_id);
-
-  const office = await db
-    .selectFrom('campaigns')
-    .select('id')
-    .where('tenant_id', '=', tenantId)
-    .where('kind', '=', 'office')
-    .executeTakeFirst();
-
-  return office ? String(office.id) : null;
+  if (!user) return null;
+  return resolveCampaignPin(db, { tenant_id: tenantId, role: user.role, campaign_id: user.campaign_id });
 }
 
 /**

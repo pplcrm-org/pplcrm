@@ -19,6 +19,7 @@ import { sql } from 'kysely';
 import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { ListsController } from '../lists/controller';
 import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
@@ -144,7 +145,9 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       this.assertSchedulable(pending['send_date'], true);
     }
     // Every newsletter belongs to a campaign (§15). Callers that predate the
-    // context switcher fall back to the tenant's office context.
+    // context switcher fall back to the caller's own campaign when they are limited
+    // to one, else to the tenant's office context.
+    pending['campaign_id'] ||= pinnedCampaignId();
     if (!pending['campaign_id']) {
       const campaigns = await this.campaignsRepo.getSwitcherList({ tenant_id: String(pending['tenant_id']) });
       const office = campaigns.find((c) => c.kind === 'office');

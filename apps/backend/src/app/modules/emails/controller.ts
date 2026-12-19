@@ -1,6 +1,6 @@
 import { env } from '../../../env';
 import { getAllEmailFolders } from '../../config/email-folders.config';
-import { AppError, BadRequestError, ForbiddenError, InternalError, NotFoundError } from '../../errors/app-errors';
+import { AppError, BadRequestError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { EmailAttachmentsRepo } from './repositories/email-attachments.repo';
 import { EmailBodiesRepo } from './repositories/email-body.repo';
 import { EmailCommentsRepo } from './repositories/email-comments.repo';
@@ -22,6 +22,9 @@ import { StorageService } from '../../lib/storage.service';
 import { signedEmailAttachmentUrl } from '../../lib/signed-download';
 import { sql } from 'kysely';
 import { logger } from '../../logger';
+import { resolveCampaignPin } from '../../lib/campaign-pin';
+import { pinnedCampaignId } from '../../lib/tenant-context';
+import { assertDraftInCampaign, assertMailInCampaign, assertManyMailInCampaign } from './inbox-campaign-scope';
 
 export class EmailsController extends BaseController<'emails', EmailRepo> {
   private attachmentsRepo = new EmailAttachmentsRepo();
@@ -55,57 +58,18 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', user_id)
       .executeTakeFirst();
-    if (user?.campaign_id != null) return String(user.campaign_id);
-    const office = await this.getRepo()
-      .db.selectFrom('campaigns')
-      .select('id')
-      .where('tenant_id', '=', tenant_id)
-      .where('kind', '=', 'office')
-      .executeTakeFirst();
-    return office ? String(office.id) : null;
+    return resolveCampaignPin(this.getRepo().db, { tenant_id, role, campaign_id: user?.campaign_id });
   }
 
-  /**
-   * Campaign isolation for the by-id inbox reads (§15). `emails`/`email_drafts`
-   * carry `campaign_id NOT NULL` and Editors/Viewers are pinned to one campaign,
-   * but these reads key only on (tenant_id, id) — so without this a pinned user
-   * could read a record from a campaign they are not in (the `isAuthed` guard
-   * can't help: these inputs carry no `campaignId` key). `value` may name an
-   * email OR a draft (several reads fall back to drafts), so both are checked.
-   * A cross-campaign record → FORBIDDEN; a genuinely missing id falls through to
-   * the caller's own not-found handling.
-   */
+  /** Refuse an email or draft of another campaign. See {@link assertMailInCampaign}. */
   private async assertInboxCampaignScope(
     tenant_id: string,
     user_id: string,
     role: string | null | undefined,
     value: string,
   ): Promise<void> {
-    const scope = await this.resolveCampaignScope(tenant_id, user_id, role);
-    if (scope === null) return; // admin/owner — cross-campaign access retained
-
-    const email = await this.getRepo()
-      .db.selectFrom('emails')
-      .select('campaign_id')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', value)
-      .executeTakeFirst();
-    if (email) {
-      if (String(email.campaign_id) !== scope) {
-        throw new ForbiddenError('You can only access mail in your assigned campaign.');
-      }
-      return;
-    }
-
-    const draft = await this.getRepo()
-      .db.selectFrom('email_drafts')
-      .select('campaign_id')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', value)
-      .executeTakeFirst();
-    if (draft && String(draft.campaign_id) !== scope) {
-      throw new ForbiddenError('You can only access mail in your assigned campaign.');
-    }
+    const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
+    await assertMailInCampaign(this.getRepo().db, { tenant_id, pin, id: value });
   }
 
   /**
@@ -120,19 +84,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     email_ids: string[],
   ): Promise<void> {
     if (email_ids.length === 0) return;
-    const scope = await this.resolveCampaignScope(tenant_id, user_id, role);
-    if (scope === null) return; // admin/owner — cross-campaign access retained
-
-    const rows = await this.getRepo()
-      .db.selectFrom('emails')
-      .select('campaign_id')
-      .distinct()
-      .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', email_ids)
-      .execute();
-    if (rows.some((r) => String(r.campaign_id) !== scope)) {
-      throw new ForbiddenError('You can only access mail in your assigned campaign.');
-    }
+    const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
+    await assertManyMailInCampaign(this.getRepo().db, { tenant_id, pin, ids: email_ids });
   }
 
   public async addComment(
@@ -298,6 +251,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   }
 
   public async getActivitiesForEmail(tenant_id: string, email_id: string) {
+    await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: email_id });
     try {
       const res = await this.activityRepo.getForEntity(tenant_id, 'email', email_id);
       return res.rows;
@@ -341,7 +295,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   }
 
   public async deleteDraft(tenant_id: string, user_id: string, id: string, role?: string | null) {
-    await this.assertInboxCampaignScope(tenant_id, user_id, role, id);
+    const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
+    await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id });
     try {
       const deleted = await this.draftsRepo.delete({ tenant_id, id });
       if (!deleted) throw new NotFoundError('Draft not found');
@@ -474,7 +429,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     value: string,
     role: string | null | undefined,
   ): Promise<EmailDraftType> {
-    await this.assertInboxCampaignScope(tenant_id, user_id, role, value);
+    const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
+    await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id: value });
     try {
       const draft = await this.draftsRepo.getByIdForTenant(tenant_id, value);
       if (!draft) throw new NotFoundError('Draft not found');
@@ -750,6 +706,9 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       body_html?: string;
     },
   ) {
+    if (draft.id) {
+      await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: draft.id });
+    }
     try {
       if (draft.body_html) {
         draft.body_html = sanitizeHtml(draft.body_html);
@@ -776,6 +735,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   }
 
   public async setStatus(tenant_id: string, id: string, status: EmailStatus, actor_id?: string) {
+    await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id });
     try {
       const updated = await this.getRepo().setStatus(tenant_id, id, status);
       if (!updated) throw new NotFoundError('Email not found');
@@ -803,6 +763,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   }
 
   public async setEmailReadStatus(tenant_id: string, user_id: string, email_id: string, is_read: boolean) {
+    await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: email_id });
     try {
       const email = await this.getRepo().getOneBy('id', { tenant_id, value: email_id });
       if (!email) throw new NotFoundError('Email not found');

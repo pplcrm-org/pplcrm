@@ -36,6 +36,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
    * /donation-pages (Stripe) editor rather than the living-funnel inline editor.
    */
   public async listForms(tenantId: string): Promise<Record<string, unknown>[]> {
+    const campaignId = this.campaignPin();
     return (
       this.getSelect()
         .selectAll('web_forms')
@@ -48,6 +49,7 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
             .as('submission_count'),
         )
         .where('web_forms.tenant_id', '=', tenantId)
+        .$if(campaignId !== null, (qb) => qb.where('web_forms.campaign_id', '=', campaignId))
         // Donation forms are surfaced in the unified Forms list too; the frontend routes clicks on
         // them to the Stripe-backed fundraising editor rather than the living-funnel inline editor.
         .orderBy('web_forms.updated_at', 'desc')
@@ -105,14 +107,13 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
     const filterModel = (options.filterModel ?? {}) as Record<string, { value: string } | undefined>;
 
     const page = resolvePageWindow(options, 100);
+    const campaignId = this.campaignScope(options);
 
     const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
         .where('web_forms.tenant_id', '=', tenantId)
         // Campaigns §15 — the forms page shows the active context's forms.
-        .$if(!!(options as { campaignId?: string }).campaignId, (qb: any) =>
-          qb.where('web_forms.campaign_id', '=', (options as { campaignId?: string }).campaignId as string),
-        )
+        .$if(campaignId !== null, (qb: any) => qb.where('web_forms.campaign_id', '=', campaignId))
         .$if(!!searchStr, (qb) => {
           const text = searchStr;
           return qb.where(

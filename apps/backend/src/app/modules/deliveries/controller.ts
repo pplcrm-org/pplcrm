@@ -230,7 +230,7 @@ export class DeliveriesController {
     // The open-request guard is per-household across ALL campaigns, but this read is
     // campaign-scoped — so when another campaign holds the open request, say so instead of
     // leaving the UI to offer a create that can only 409 (disclosure over suppression).
-    let open_in_other_campaign: { campaign_id: string; campaign_name: string; status: string } | null = null;
+    let open_in_other_campaign: { campaign_id: string | null; campaign_name: string; status: string } | null = null;
     if (!request || request.status === 'declined' || request.status === 'delivered') {
       const open = await this.requestsRepo.getOpenForHousehold(auth.tenant_id, input.household_id, 'yard_sign');
       if (open && open.campaign_id !== String(input.campaign_id)) {
@@ -265,7 +265,7 @@ export class DeliveriesController {
     const personId = input.person_id ? String(input.person_id) : null;
     const row = {
       tenant_id: auth.tenant_id,
-      // The context this request belongs to (§15); defaults to the office.
+      // The context this request belongs to (§15).
       campaign_id: await this.campaignsRepo.resolveForWrite({
         tenant_id: auth.tenant_id,
         campaign_id: input.campaign_id,
@@ -513,6 +513,9 @@ export class DeliveriesController {
     return this.requestsRepo.transaction().execute(async (trx) => {
       const directIds = input.ids;
       if (directIds.length > 0) {
+        // One request of another campaign refuses the whole batch (§15): the statements below match
+        // by id alone and would otherwise change it, or report it as updated.
+        await this.requestsRepo.assertWithinPin({ tenant_id: auth.tenant_id, ids: directIds }, trx);
         // The sign_delivered trigger fires only on a genuine transition, so capture which of
         // these rows were not already delivered before the blanket update below.
         let newlyDelivered: string[] = [];

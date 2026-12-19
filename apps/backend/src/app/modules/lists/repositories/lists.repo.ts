@@ -26,6 +26,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
     const filterModel = ((options as JoinedQueryParams)?.filterModel ?? {}) as GridFilterModel;
 
     const page = resolvePageWindow(options, 100);
+    const campaignId = this.campaignScope(options);
 
     const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
@@ -34,9 +35,7 @@ export class ListsRepo extends BaseRepository<'lists'> {
         .leftJoin('authusers', 'authusers.id', 'lists.createdby_id')
         .where('lists.tenant_id', '=', tenantId)
         // Campaigns §15 — the lists page shows the active context's segments.
-        .$if(!!(options as { campaignId?: string }).campaignId, (qb) =>
-          qb.where('lists.campaign_id', '=', (options as { campaignId?: string }).campaignId as string),
-        )
+        .$if(campaignId !== null, (qb) => qb.where('lists.campaign_id', '=', campaignId))
         .$if(!!searchStr, (qb) => {
           const text = searchStr;
           return qb.where(
@@ -212,11 +211,13 @@ export class ListsRepo extends BaseRepository<'lists'> {
     input: { tenant_id: string; list_id: string },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
+    const campaignId = this.campaignPin();
     const qb = this.getSelect(trx)
       .innerJoin('map_lists_households as mlh', 'mlh.list_id', 'lists.id')
       .innerJoin('households', 'households.id', 'mlh.household_id')
       .where('lists.tenant_id', '=', input.tenant_id)
-      .where('lists.id', '=', input.list_id);
+      .where('lists.id', '=', input.list_id)
+      .$if(campaignId !== null, (b) => b.where('lists.campaign_id', '=', campaignId));
 
     const countResult = await qb
       .select(({ fn }) => [fn.count(sql`DISTINCT households.id`).as('total')])
@@ -255,12 +256,14 @@ export class ListsRepo extends BaseRepository<'lists'> {
     input: { tenant_id: string; list_id: string },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
+    const campaignId = this.campaignPin();
     const qb = this.getSelect(trx)
       .innerJoin('map_lists_persons as mlp', 'mlp.list_id', 'lists.id')
       .innerJoin('persons', 'persons.id', 'mlp.person_id')
       .leftJoin('households', 'households.id', 'persons.household_id')
       .where('lists.tenant_id', '=', input.tenant_id)
-      .where('lists.id', '=', input.list_id);
+      .where('lists.id', '=', input.list_id)
+      .$if(campaignId !== null, (b) => b.where('lists.campaign_id', '=', campaignId));
 
     const countResult2 = await qb
       .select(({ fn }) => [fn.count(sql`DISTINCT persons.id`).as('total')])

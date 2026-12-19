@@ -424,6 +424,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   }
 
   public async cancelPledge(tenantId: string, pledgeId: string, userId: string) {
+    // Checked before Stripe is called, so another campaign's monthly gift is never stopped (§15).
+    await this.pledgesRepo.assertWithinPin({ tenant_id: tenantId, ids: [pledgeId] });
     const pledge = await this.pledgesRepo.db
       .selectFrom('donation_pledges')
       .selectAll()

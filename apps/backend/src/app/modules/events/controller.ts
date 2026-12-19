@@ -45,7 +45,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
     const row = {
       tenant_id: auth.tenant_id,
-      // The context this event belongs to (§15); defaults to the office.
+      // The context this event belongs to (§15).
       campaign_id: await this.campaignsRepo.resolveForWrite({
         tenant_id: auth.tenant_id,
         campaign_id: payload.campaign_id,
@@ -290,13 +290,20 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return result;
   }
 
-  // Ticket types
+  // Ticket types and registrations. They carry no campaign of their own, so each staff method below
+  // first checks the event they belong to (§15).
+
+  private assertEventWithinPin(event_id: string, auth: IAuthKeyPayload): Promise<void> {
+    return this.getRepo().assertWithinPin({ tenant_id: auth.tenant_id, ids: [event_id] });
+  }
 
   public async getTicketTypesForEvent(event_id: string, auth: IAuthKeyPayload) {
+    await this.assertEventWithinPin(event_id, auth);
     return this.getRepo().getTicketTypesForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
   public async addTicketType(payload: any, auth: IAuthKeyPayload) {
+    await this.assertEventWithinPin(String(payload.event_id), auth);
     return this.getRepo().addTicketType({
       tenant_id: auth.tenant_id,
       event_id: payload.event_id,
@@ -310,10 +317,12 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async updateTicketType(id: string, payload: any, auth: IAuthKeyPayload) {
+    await this.getRepo().assertChildWithinPin('event_ticket_types', { tenant_id: auth.tenant_id, id });
     return this.getRepo().updateTicketType({ tenant_id: auth.tenant_id, id, row: payload, user_id: auth.user_id });
   }
 
   public async deleteTicketType(id: string, auth: IAuthKeyPayload) {
+    await this.getRepo().assertChildWithinPin('event_ticket_types', { tenant_id: auth.tenant_id, id });
     return this.getRepo().deleteTicketType({ tenant_id: auth.tenant_id, id });
   }
 
@@ -323,6 +332,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
    * written to its index so the public /e/:slug page shows tickets in the same order as the form.
    */
   public async reorderTicketTypes(payload: { event_id: string; ordered_ids: string[] }, auth: IAuthKeyPayload) {
+    await this.assertEventWithinPin(payload.event_id, auth);
     const existing = await this.getRepo().getTicketTypesForEvent({
       tenant_id: auth.tenant_id,
       event_id: payload.event_id,
@@ -351,10 +361,18 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   // Registrations
 
   public async getRegistrationsForEvent(event_id: string, auth: IAuthKeyPayload) {
+    await this.assertEventWithinPin(event_id, auth);
     return this.getRepo().getRegistrationsForEvent({ tenant_id: auth.tenant_id, event_id });
   }
 
   public async addRegistration(payload: any, auth: IAuthKeyPayload) {
+    await this.assertEventWithinPin(String(payload.event_id), auth);
+    if (payload.ticket_type_id) {
+      await this.getRepo().assertChildWithinPin('event_ticket_types', {
+        tenant_id: auth.tenant_id,
+        id: String(payload.ticket_type_id),
+      });
+    }
     // Capacity check across the whole event
     const event = await this.getRepo()
       .db.selectFrom('events')
@@ -502,6 +520,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async checkIn(id: string, auth: IAuthKeyPayload) {
+    await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
     const result = await this.getRepo().updateRegistration({
       tenant_id: auth.tenant_id,
       id,
@@ -540,6 +559,13 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async updateRegistration(id: string, payload: any, auth: IAuthKeyPayload) {
+    await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
+    if (payload.ticket_type_id) {
+      await this.getRepo().assertChildWithinPin('event_ticket_types', {
+        tenant_id: auth.tenant_id,
+        id: String(payload.ticket_type_id),
+      });
+    }
     const result = await this.getRepo().updateRegistration({
       tenant_id: auth.tenant_id,
       id,
@@ -580,6 +606,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {
+    await this.getRepo().assertChildWithinPin('event_registrations', { tenant_id: auth.tenant_id, id });
     const result = await this.getRepo().deleteRegistration({ tenant_id: auth.tenant_id, id });
 
     if (result) {

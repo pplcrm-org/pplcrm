@@ -42,6 +42,7 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { SmsService } from '../../lib/sms/sms.service';
 import { maskEmail, maskPhone, normalizeE164 } from '../../lib/sms/phone';
 import { smsSafeName } from '../../lib/sms/sms-safe-name';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { generateToken, hashToken } from '../../lib/token-hash';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { turfAssignmentExpiry } from '../../lib/volunteer-link-policy';
@@ -792,8 +793,27 @@ export class CompanionAccessController {
   // ------------------------------------------------------- join code admin --
 
   public async getJoinCodes(auth: IAuthKeyPayload, campaignId: string | null): Promise<JoinCodeRow[]> {
-    const rows = await this.joinCodesRepo.getForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId });
-    return rows.map((r) => ({ ...r, url: joinUrl(r.code) }));
+    const scopes = (await this.joinCodeScopes(auth.tenant_id)) ?? [campaignId];
+    const rows = await Promise.all(
+      scopes.map((campaign_id) => this.joinCodesRepo.getForCampaign({ tenant_id: auth.tenant_id, campaign_id })),
+    );
+    return rows.flat().map((r) => ({ ...r, url: joinUrl(r.code) }));
+  }
+
+  /**
+   * Which campaigns' codes someone limited to one campaign may see (§15), or null for no limit.
+   * A code with no campaign is the workspace's own, so it belongs to the office campaign.
+   */
+  private async joinCodeScopes(tenant_id: string): Promise<(string | null)[] | null> {
+    const pin = pinnedCampaignId();
+    if (pin === null) return null;
+    const campaign = await this.joinCodesRepo.db
+      .selectFrom('campaigns')
+      .select('kind')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', pin)
+      .executeTakeFirst();
+    return campaign?.kind === 'office' ? [pin, null] : [pin];
   }
 
   public async createJoinCode(auth: IAuthKeyPayload, input: AddJoinCodeType): Promise<JoinCodeRow> {
@@ -929,7 +949,10 @@ export class CompanionAccessController {
    */
   public async joinCodeQr(auth: IAuthKeyPayload, id: string): Promise<JoinCodeQr> {
     const existing = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!existing) throw new NotFoundError('Join code not found.');
+    const scopes = await this.joinCodeScopes(auth.tenant_id);
+    if (!existing || (scopes !== null && !scopes.includes(existing.campaign_id))) {
+      throw new NotFoundError('Join code not found.');
+    }
     const url = joinUrl(existing.code);
     return { code: existing.code, url, matrix: qrMatrix(url) };
   }

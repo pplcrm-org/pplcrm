@@ -17,13 +17,13 @@ import { hashToken } from './token-hash';
  * context. The question: can that user see or change campaign A's rows?
  *
  * Two kinds of test live here:
- *  - guards expected to hold today, for entities read through the generic repository
+ *  - guards for entities read through the generic repository
  *    (lib/base.repo.ts applies the pin in getAll / getOneById / update / deleteMany): newsletters,
  *    lists, web forms and donations. As in the tenant spec, these assert that A's DATA NEVER COMES
  *    BACK and that A's row is unchanged afterwards — not a specific error code. Each entity also
  *    has a control: the same user CAN read a row of campaign B, so a broken fixture or caller
  *    cannot make the denials pass vacuously.
- *  - known-defect tests (GEO-3): canvassing turfs are filtered by tenant only.
+ *  - canvassing turfs (GEO-3). campaign-restriction.spec.ts covers turfs, deliveries, events and mail in depth.
  */
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 const db = BaseRepository.dbInstance;
@@ -300,12 +300,7 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
     raw: (id: string) => Promise<Record<string, unknown> | undefined>;
     /** The column holding the marker string. */
     nameColumn: string;
-    /** Probes that currently fail because of a real defect; see the comment block at each entry. */
-    defects?: { list?: true; remove?: true };
   }
-
-  /** `it.fails` for a probe flagged as a known defect, a normal `it` otherwise. */
-  const caseFor = (flagged: true | undefined): typeof it => (flagged ? it.fails : it);
 
   const PWNED = 'PWNED-BY-CAMPAIGN-B';
 
@@ -329,15 +324,6 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
       remove: (id) => ListsRouter.createCaller(ctx()).delete(id),
       raw: (id) => db.selectFrom('lists').selectAll().where('id', '=', id).executeTakeFirst(),
       nameColumn: 'name',
-      // NEW FINDING NEW-LISTS-1 (not in REVIEW8/9/10.md) - ListsRepo.getAllWithCounts filters by campaign
-      // only when the request names `campaignId`, ignoring the caller's pin, so a pinned user who omits
-      // the key lists every campaign's lists. Asserts the correct behaviour; expected to fail until
-      // fixed. When this starts failing because the code now passes, change it.fails to it.
-      // NEW FINDING NEW-LISTS-2 (not in REVIEW8/9/10.md) - ListsController.delete / deleteMany delete by
-      // tenant and id only (deleteListsWithMemberships), so a pinned user deletes another campaign's
-      // list and its memberships. Same instruction as above. Observed as a normal `it`: the list read
-      // failed with "expected true to be false" and the delete with "expected undefined to be truthy".
-      defects: { list: true, remove: true },
     },
     {
       label: 'web forms',
@@ -348,12 +334,6 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
       remove: (id) => WebFormsRouter.createCaller(ctx()).delete(id),
       raw: (id) => db.selectFrom('web_forms').selectAll().where('id', '=', id).executeTakeFirst(),
       nameColumn: 'name',
-      // NEW FINDING NEW-FORMS-1 (not in REVIEW8/9/10.md) - WebFormsRepo.getAllWithCounts filters by
-      // campaign only when the request names `campaignId`, ignoring the caller's pin, so a pinned user
-      // who omits the key lists every campaign's forms. Asserts the correct behaviour; expected to fail
-      // until fixed. When this starts failing because the code now passes, change it.fails to it.
-      // Observed as a normal `it`: "expected true to be false".
-      defects: { list: true },
     },
     {
       // The donations router exposes no generic update/delete of a gift (receipts and pledges have
@@ -381,7 +361,7 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
         if (opened.ok) expect(payloadContains(opened.value, probe.ids().nameB)).toBe(true);
       });
 
-      caseFor(probe.defects?.list)("never returns campaign A's row in a list read", async () => {
+      it("never returns campaign A's row in a list read", async () => {
         const listed = await settle(probe.list());
         expect(listed.ok).toBe(true);
         if (listed.ok) expect(payloadContains(listed.value, probe.ids().nameA)).toBe(false);
@@ -405,7 +385,7 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
 
       if (probe.remove) {
         const remove = probe.remove;
-        caseFor(probe.defects?.remove)("never deletes campaign A's row", async () => {
+        it("never deletes campaign A's row", async () => {
           await settle(remove(probe.ids().a));
           const after = await probe.raw(probe.ids().a);
           expect(after).toBeTruthy();
@@ -442,33 +422,18 @@ describe('In-tenant campaign isolation (user pinned to campaign B)', () => {
       if (opened.ok) expect(payloadContains(opened.value, turfB.name)).toBe(true);
     });
 
-    // KNOWN DEFECT GEO-3 (REVIEW9.md / REVIEW10.md) - TurfsRepo.getTurfs filters by tenant only, so a
-    // user pinned to campaign B lists campaign A's turfs. Asserts the correct behaviour; expected to
-    // fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-    // Observed as a normal `it`: "expected true to be false" on the turf-name check.
-    it.fails("lists only the pinned campaign's turfs (getTurfs)", async () => {
+    it("lists only the pinned campaign's turfs (getTurfs)", async () => {
       const listed = await settle(CanvassingRouter.createCaller(ctx()).getTurfs());
       expect(listed.ok).toBe(true);
       if (listed.ok) expect(payloadContains(listed.value, turfA.name)).toBe(false);
     });
 
-    // KNOWN DEFECT GEO-3 (REVIEW9.md / REVIEW10.md) - getTurfDetail reads through getTurfRow, which
-    // filters by tenant only, so the pinned user opens campaign A's turf (doors and residents).
-    // Asserts the correct behaviour; expected to fail until fixed. When this starts failing because
-    // the code now passes, change it.fails to it.
-    // Observed as a normal `it`: "expected true to be false" on the turf-name check.
-    it.fails("refuses to open another campaign's turf (getTurfDetail)", async () => {
+    it("refuses to open another campaign's turf (getTurfDetail)", async () => {
       const opened = await settle(CanvassingRouter.createCaller(ctx()).getTurfDetail(turfA.id));
       if (opened.ok) expect(payloadContains(opened.value, turfA.name)).toBe(false);
     });
 
-    // KNOWN DEFECT GEO-3 (REVIEW9.md / REVIEW10.md) - retireTurf revokes the turf's volunteer links
-    // before the generic update (which the campaign pin makes match no row), and the transaction
-    // commits, so the pinned user kills campaign A's links. Asserts the correct behaviour; expected
-    // to fail until fixed. When this starts failing because the code now passes, change it.fails to it.
-    // Observed as a normal `it`: "expected 'revoked' to be 'active'". The control above and the
-    // precondition inside this test (the link starts 'active') guard against a broken fixture.
-    it.fails("leaves another campaign's volunteer links alone when retiring its turf (retire)", async () => {
+    it("leaves another campaign's volunteer links alone when retiring its turf (retire)", async () => {
       const before = await db
         .selectFrom('turf_assignments')
         .select('status')

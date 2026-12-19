@@ -41,8 +41,13 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
   /**
    * All turfs with universe-list name and current (single active) assignment.
    * Door counts are merged from a separate grouped query to keep this row-per-turf.
+   *
+   * This and the two single-turf reads below apply the caller's campaign (§15). Every turf
+   * procedure starts from one of them, so a turf of another campaign reads as "not found" before
+   * anything is changed.
    */
   public async getTurfs(tenant_id: string, trx?: Transaction<Models>): Promise<TurfRow[]> {
+    const pin = this.campaignPin();
     // NOTE: deliberately does NOT join turf_assignments. A turf can hold several
     // active assignments (a group walking it together), and joining them here fans
     // each turf out into one row per volunteer, silently multiplying door counts.
@@ -50,6 +55,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
     const rows = await this.getSelect(trx)
       .leftJoin('lists', 'lists.id', 'turfs.list_id')
       .where('turfs.tenant_id', '=', tenant_id)
+      .$if(pin !== null, (qb) => qb.where('turfs.campaign_id', '=', pin))
       .orderBy('turfs.id')
       .select([
         'turfs.id as id',
@@ -82,10 +88,12 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
     input: { tenant_id: string; id: string },
     trx?: Transaction<Models>,
   ): Promise<TurfRow | null> {
+    const pin = this.campaignPin();
     const row = await this.getSelect(trx)
       .leftJoin('lists', 'lists.id', 'turfs.list_id')
       .where('turfs.tenant_id', '=', input.tenant_id)
       .where('turfs.id', '=', input.id)
+      .$if(pin !== null, (qb) => qb.where('turfs.campaign_id', '=', pin))
       .select([
         'turfs.id as id',
         'turfs.name as name',
@@ -168,6 +176,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
      *  activity, which has no CRM user of its own (§22.7: never a fabricated user). */
     createdby_id: string;
   } | null> {
+    const pin = this.campaignPin();
     const row = await this.getSelect(trx)
       .select([
         'id',
@@ -184,6 +193,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
       ])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
       .executeTakeFirst();
     if (!row) return null;
     return {

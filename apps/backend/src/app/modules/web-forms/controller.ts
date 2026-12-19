@@ -1158,6 +1158,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   }
 
   public async getSubmissionsCount(formId: string, tenantId: string): Promise<number> {
+    await this.getRepo().assertWithinPin({ tenant_id: tenantId, ids: [formId] });
     return this.getRepo().countSubmissions(tenantId, formId);
   }
 
@@ -1389,6 +1390,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   }
 
   public async getFormSubmissions(id: string, tenantId: string, cursor?: number) {
+    await this.getRepo().assertWithinPin({ tenant_id: tenantId, ids: [id] });
     const limit = 25;
     const offset = cursor ?? 0;
     const rows = await this.getRepo().getFormSubmissions(tenantId, id, limit + 1, offset);

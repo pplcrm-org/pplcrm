@@ -57,7 +57,10 @@ describe('authenticateRest', () => {
   it('allows a valid token with an active session', async () => {
     mockDb({ user: { role: 'owner', verified: true }, session: ACTIVE_SESSION });
     const result = await authenticateRest(req({ authorization: 'Bearer x' }), { requireWrite: true });
-    expect(result).toEqual({ ok: true, auth: { tenant_id: '1', user_id: '2', role: 'owner', verified: true } });
+    expect(result).toEqual({
+      ok: true,
+      auth: { tenant_id: '1', user_id: '2', role: 'owner', verified: true, campaign_pin: null },
+    });
   });
 
   it('blocks a viewer on a write endpoint (403)', async () => {

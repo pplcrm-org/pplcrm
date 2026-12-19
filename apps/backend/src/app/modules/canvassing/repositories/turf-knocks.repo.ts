@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface TurfProgress {
@@ -147,6 +148,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
   ): Promise<{ doors: number; conversations: number; responseMix: ResponseMix }> {
     const row = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_id'))
       .where('knocked_at', '>=', input.from)
       .where('knocked_at', '<', input.to)
       .select(() => [
@@ -402,8 +404,12 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     trx?: Transaction<Models>,
   ): Promise<FieldReport> {
     const tenant_id = input.tenant_id;
+    // Someone limited to one campaign gets that campaign's knocks only (§15). All three queries
+    // below need it: the totals, the split by team and the split by mode.
+    const inCampaign = turfInCallersCampaign(tenant_id, 'turf_knocks.turf_id');
     const base = this.getSelect(trx)
       .where('turf_knocks.tenant_id', '=', tenant_id)
+      .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to);
 
@@ -460,6 +466,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       )
       .leftJoin('teams', 'teams.id', 'ta.team_id')
       .where('turf_knocks.tenant_id', '=', tenant_id)
+      .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
       .groupBy(['ta.team_id', 'teams.name'])
@@ -487,6 +494,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .innerJoin('turfs', 'turfs.id', 'turf_knocks.turf_id')
       .where('turf_knocks.tenant_id', '=', tenant_id)
       .where('turfs.tenant_id', '=', tenant_id)
+      .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
       .groupBy('turfs.mode')

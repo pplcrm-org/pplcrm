@@ -284,7 +284,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'approve', text: 'Approving a volunteer' },
       {
         kind: 'p',
-        text: 'When someone verifies for the first time, every admin gets an email, an in-app notification in the bell menu, and a badge on [Volunteer access](/volunteer-access) in the Admin section. Opening the notification takes you straight there. Each row shows the volunteer, their contact on file, and a status chip: **Invited** (link sent, not yet verified), **Awaiting approval**, **Approved**, or **Revoked**. Click **Approve** and their open Companion page unlocks by itself within seconds. New devices can require another code. Someone you did not expect — a stranger who scanned a QR code on a poster — can be turned away with **Decline** on the same row, which stops their link and clears them off the waiting list. Declining is not permanent: approve them later if you change your mind.',
+        text: 'When someone verifies for the first time, every admin gets an email, an in-app notification in the bell menu, and a badge on [Volunteer access](/volunteer-access) in the Admin section. Opening the notification takes you straight there. Each row shows the volunteer, their contact on file, and a status chip: **Invited** (added, not yet verified), **Awaiting approval**, **Approved**, or **Revoked**. Click **Approve** and their open Companion page unlocks by itself within seconds. New devices can require another code. Someone you did not expect — a stranger who scanned a QR code on a poster — can be turned away with **Decline** on the same row, which stops their link and clears them off the waiting list. Declining is not permanent: approve them later if you change your mind.',
       },
       {
         kind: 'p',
@@ -388,7 +388,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'assignment', text: 'Who works in which campaign' },
       {
         kind: 'p',
-        text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
+        text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Editors and viewers see and change only their own campaign’s turfs, deliveries, events, lists, forms and inbox. People and households are shared across campaigns. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
       },
       { kind: 'h2', id: 'separate', text: 'What is separate per campaign' },
       {

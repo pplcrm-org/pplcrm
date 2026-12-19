@@ -83,6 +83,8 @@ import {
   type DoorPoint,
 } from './lib/cutting-engine';
 import { localMidnightUtc } from '../../lib/local-time';
+import { pinnedCampaignId } from '../../lib/tenant-context';
+import { ListsRepo } from '../lists/repositories/lists.repo';
 import { resolveTurfBoundary, type TurfBoundaryContext } from './lib/turf-boundary';
 import { CanvassShiftsRepo, type ShiftRow } from './repositories/canvass-shifts.repo';
 import { TurfHouseholdsRepo, type CoverageDoorRow } from './repositories/turf-households.repo';
@@ -1117,8 +1119,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     // doors themselves will be drawn (the cap check below).
     const [stats, boundary] = await Promise.all([
       this.turfHouseholds.getCoverageTurfStats({ tenant_id: auth.tenant_id, from, to }),
-      // This report spans every campaign in the workspace, so there is no one campaign to read the
-      // word from. The caller's pinned campaign is used when they have one, and the workspace's
+      // For an admin this report spans every campaign in the workspace, so there is no one campaign
+      // to read the word from. The caller's pinned campaign is used when they have one, and the workspace's
       // permanent office context otherwise — the same default every campaign-scoped write takes.
       resolveTurfBoundary(this.turfsRepo().db, {
         tenant_id: auth.tenant_id,
@@ -1297,12 +1299,16 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     const days = input.days ?? DEFAULT_NOT_RECENT_DAYS;
     const name = universeListName(input.preset, days);
 
+    // Someone limited to one campaign reuses that campaign's list only (§15): a list of the same
+    // name in another campaign is not theirs to cut from.
+    const pin = pinnedCampaignId();
     const findByName = async (): Promise<string | null> => {
       const row = await this.getRepo()
         .db.selectFrom('lists')
         .select('id')
         .where('tenant_id', '=', auth.tenant_id)
         .where('name', '=', name)
+        .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
         .executeTakeFirst();
       return row ? String(row.id) : null;
     };
@@ -1368,7 +1374,8 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   }
 
   public async cutTurfs(auth: IAuthKeyPayload, input: CutTurfsType): Promise<{ created: number; unplaced: number }> {
-    // Turfs are cut FOR a campaign (§15); defaults to the office context.
+    // Turfs are cut FOR a campaign (§15): the caller's own when they are limited to one, else the
+    // office context.
     const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id });
     const boundary = await resolveTurfBoundary(this.turfsRepo().db, {
       tenant_id: auth.tenant_id,
@@ -1393,9 +1400,9 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     }
 
     const repo = this.turfsRepo();
-    // Continue turf numbering from the current count.
-    const existing = await repo.getTurfs(auth.tenant_id);
-    let n = existing.length;
+    // Continue turf numbering from the workspace-wide count, so two campaigns' new turfs do not
+    // share a name even when the caller can see only one campaign's.
+    let n = await repo.count(auth.tenant_id);
 
     const travel = input.travel ?? 'walk';
     // Drive turfs store a driving sequence, so the ordering below needs each door's
@@ -1843,9 +1850,12 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
   }
 
   public async addTurf(auth: IAuthKeyPayload, input: AddTurfType): Promise<{ id: string }> {
+    if (input.list_id != null) {
+      await new ListsRepo().assertWithinPin({ tenant_id: auth.tenant_id, ids: [String(input.list_id)] });
+    }
     const row = {
       tenant_id: auth.tenant_id,
-      // The context this turf is knocked for (§15); defaults to the office.
+      // The context this turf is knocked for (§15).
       campaign_id: await this.campaignsRepo.resolveForWrite({
         tenant_id: auth.tenant_id,
         campaign_id: input.campaign_id,
@@ -3317,7 +3327,13 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     delivery_script: string;
     location_precision: LocationPrecision;
   }> {
-    const resolved = await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id, campaign_id });
+    // This is a read, so a caller limited to one campaign gets its settings even when it is
+    // archived; resolveForWrite would refuse that.
+    const pin = pinnedCampaignId();
+    const resolved =
+      !campaign_id && pin !== null
+        ? pin
+        : await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id, campaign_id });
     const [campaign, precisions] = await Promise.all([
       this.companionCampaign(auth.tenant_id, String(resolved)),
       this.locationPrecisionByCampaign(auth.tenant_id),
@@ -3422,12 +3438,15 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
    * The boundary map a cut started right now would use.
    *
    * `previewCut` has no campaign in its input, so it resolves the same campaign the cut will:
-   * `CampaignsRepo.resolveForWrite` with no explicit id, which is the workspace's office context.
+   * the caller's own when they are limited to one, else the workspace's office context (null here).
    * A workspace with no office campaign has nothing to cut for either, so the resolver's own
    * fallback (no map, purely geographic clustering) is the honest preview.
    */
   private async turfBoundaryForCut(auth: IAuthKeyPayload): Promise<TurfBoundaryContext> {
-    return resolveTurfBoundary(this.turfsRepo().db, { tenant_id: auth.tenant_id, campaign_id: null });
+    return resolveTurfBoundary(this.turfsRepo().db, {
+      tenant_id: auth.tenant_id,
+      campaign_id: pinnedCampaignId(),
+    });
   }
 
   private async resolveUniverseDoors(

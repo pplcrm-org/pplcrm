@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import type { IAuthKeyPayload } from '../../../../../libs/common/src';
 import { verifyAuthToken } from './auth-util';
 import { BaseRepository } from './base.repo';
+import { resolveCampaignPin } from './campaign-pin';
 import { hashToken } from './token-hash';
 
 /**
@@ -24,6 +25,12 @@ export interface RestAuthContext {
   user_id: string;
   role: string | null;
   verified: boolean;
+  /**
+   * The one campaign this caller is limited to, or null when they may work in all of them. REST
+   * routes do not pass through the tRPC middleware, so a route that serves campaign records must
+   * apply this itself.
+   */
+  campaign_pin: string | null;
 }
 
 export type RestAuthResult = { ok: true; auth: RestAuthContext } | { ok: false; status: 401 | 403; error: string };
@@ -73,7 +80,7 @@ export async function authenticateRest(
   // Confirm the user still exists and read the current role/verified flags.
   const user = await db
     .selectFrom('authusers')
-    .select(['role', 'verified'])
+    .select(['role', 'verified', 'campaign_id'])
     .where('id', '=', payload.user_id)
     .where('tenant_id', '=', payload.tenant_id)
     .executeTakeFirst();
@@ -104,5 +111,11 @@ export async function authenticateRest(
     return { ok: false, status: 403, error: 'Viewers are not allowed to make changes.' };
   }
 
-  return { ok: true, auth: { tenant_id: payload.tenant_id, user_id: payload.user_id, role, verified } };
+  const campaign_pin = await resolveCampaignPin(db, {
+    tenant_id: payload.tenant_id,
+    role,
+    campaign_id: user.campaign_id,
+  });
+
+  return { ok: true, auth: { tenant_id: payload.tenant_id, user_id: payload.user_id, role, verified, campaign_pin } };
 }

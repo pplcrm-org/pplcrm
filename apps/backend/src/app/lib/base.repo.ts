@@ -36,6 +36,7 @@ import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-poo
 import { DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Pool } from 'pg';
 import { env } from '../../env';
+import { NotFoundError } from '../errors/app-errors';
 import { currentTenantId, pinnedCampaignId } from './tenant-context';
 import Cursor from 'pg-cursor';
 
@@ -54,6 +55,9 @@ const MAX_FILTER_DEPTH = 10;
  * row before hitting it, which no table here approaches.
  */
 const INSERT_CHUNK_SIZE = 1000;
+
+/** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
+export const OUTSIDE_CAMPAIGN_MESSAGE = 'We could not find that record in your campaign.';
 
 /**
  * Tables whose rows belong to exactly one campaign context (Campaigns §15).
@@ -241,6 +245,9 @@ export class BaseRepository<T extends keyof Models> {
 
     if (numericIds.length === 0) return false;
 
+    // One record of another campaign refuses the whole request, so nothing is half deleted.
+    await this.assertWithinPin(input, trx);
+
     const deleteQuery = this.getDelete(trx);
     let query = deleteQuery.where('id' as ReferenceExpression<Models, T>, 'in', numericIds);
     if (this.table !== 'tenants') {
@@ -251,8 +258,30 @@ export class BaseRepository<T extends keyof Models> {
       query = query.where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId);
     }
     const result = await query.executeTakeFirst();
+    const deleted = Number(result?.numDeletedRows ?? 0) > 0;
+    if (campaignId && !deleted) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
+    return deleted;
+  }
 
-    return Number(result?.numDeletedRows ?? 0) > 0;
+  /**
+   * Refuse the request when any of `ids` belongs to a campaign other than the caller's. Does
+   * nothing for callers who are not limited to one campaign, and ignores ids that do not exist.
+   * NOT_FOUND, not FORBIDDEN: the answer is the same as for an id that does not exist, so it does
+   * not confirm that another campaign has the record.
+   */
+  public async assertWithinPin(
+    input: { tenant_id: TypeTenantId<T>; ids: TypeId<T>[] },
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    const campaignId = this.campaignPin();
+    if (!campaignId || input.ids.length === 0) return;
+    const outside = await this.getSelect(trx)
+      .select(({ fn }) => [fn.countAll<number>().as('count')])
+      .where('id' as ReferenceExpression<Models, T>, 'in', input.ids)
+      .where('tenant_id' as ReferenceExpression<Models, T>, '=', input.tenant_id)
+      .where('campaign_id' as ReferenceExpression<Models, T>, 'is distinct from', campaignId)
+      .executeTakeFirst();
+    if (Number(outside?.count ?? 0) > 0) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
   }
 
   public async exists(input: { key: string; column: keyof Models[T] }, trx?: Transaction<Models>): Promise<boolean> {
@@ -315,7 +344,7 @@ export class BaseRepository<T extends keyof Models> {
    * their assignment; an unpinned one (admin/owner, background job) may still narrow
    * by passing the option. A disagreeing option is rejected upstream in `isAuthed`.
    */
-  protected campaignScope(options?: QueryParams<T>): string | null {
+  protected campaignScope(options?: object): string | null {
     if (!CAMPAIGN_SCOPED_TABLES.has(String(this.table))) return null;
     const requested = (options as { campaignId?: string } | undefined)?.campaignId;
     const campaignId = pinnedCampaignId() ?? (requested ? String(requested) : null);
@@ -460,7 +489,10 @@ export class BaseRepository<T extends keyof Models> {
     if (campaignId) {
       query = query.where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId);
     }
-    return query.returningAll().executeTakeFirst();
+    const updated = await query.returningAll().executeTakeFirst();
+    // A caller limited to one campaign must not be told "saved" about a record of another one.
+    if (campaignId && !updated) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
+    return updated;
   }
 
   protected applyOptions(query: SelectQueryBuilder<Models, T, unknown>, options?: QueryParams<T>) {

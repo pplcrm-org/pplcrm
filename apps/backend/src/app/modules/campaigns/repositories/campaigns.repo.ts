@@ -4,6 +4,7 @@ import type { Transaction } from 'kysely';
 
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { BaseRepository } from '../../../lib/base.repo';
+import { pinnedCampaignId } from '../../../lib/tenant-context';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export class CampaignsRepo extends BaseRepository<'campaigns'> {
@@ -46,16 +47,19 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
 
   /**
    * Resolve the campaign a new campaign-scoped row belongs to (§15): an explicit
-   * id is validated (exists, tenant-owned, active); otherwise fall back to the
-   * tenant's office context, which always exists.
+   * id is validated (exists, tenant-owned, active). With no id, a caller limited to
+   * one campaign writes into that campaign — writing into the office instead would
+   * create a record they cannot see. Everyone else falls back to the tenant's office
+   * context, which always exists.
    */
   public async resolveForWrite(
     input: { tenant_id: string; campaign_id?: string | null },
     trx?: Transaction<Models>,
   ): Promise<string> {
-    if (input.campaign_id) {
-      await this.assertWritable({ tenant_id: input.tenant_id, campaign_id: String(input.campaign_id) }, trx);
-      return String(input.campaign_id);
+    const campaignId = input.campaign_id || pinnedCampaignId();
+    if (campaignId) {
+      await this.assertWritable({ tenant_id: input.tenant_id, campaign_id: String(campaignId) }, trx);
+      return String(campaignId);
     }
     const office = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)

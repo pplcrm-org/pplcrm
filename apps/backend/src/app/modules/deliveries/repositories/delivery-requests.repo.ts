@@ -49,6 +49,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
   ): Promise<{ rows: DeliveryRequestGridRow[]; count: number }> {
     const options: JoinedQueryParams = (input.options as JoinedQueryParams) ?? {};
     const tenantId = input.tenant_id;
+    const campaignId = this.campaignPin();
     const searchStr = this.normalizeSearch(options.searchStr);
     const filterModel = (options.filterModel ?? {}) as Record<string, { value?: string }>;
     const statusFilter = filterModel['status']?.value;
@@ -67,6 +68,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
           join.onRef('tf.id', '=', 'dr.turf_id').on('tf.tenant_id', '=', tenantId).on('tf.status', '!=', 'retired'),
         )
         .where('dr.tenant_id', '=', tenantId)
+        .$if(campaignId !== null, (qb) => qb.where('dr.campaign_id', '=', campaignId))
         .$if(!!statusFilter && statusFilter !== 'open', (qb) =>
           qb.where('dr.status', '=', statusFilter as 'new' | 'approved' | 'declined' | 'delivered'),
         )
@@ -198,13 +200,16 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
    * of campaign — the per-purpose open-per-household unique index guarantees at most one
    * tenant-wide per kind. Backs the conflict message when another campaign holds the open
    * request, and the cross-campaign note in the yard-sign standing control.
+   *
+   * Someone limited to one campaign is told that another campaign holds the request, because they
+   * cannot create one until it closes, but not which campaign (§15).
    */
   public async getOpenForHousehold(
     tenantId: string,
     householdId: string,
     purpose: 'yard_sign' | 'flyer',
     trx?: Transaction<Models>,
-  ): Promise<{ id: string; status: string; campaign_id: string; campaign_name: string } | null> {
+  ): Promise<{ id: string; status: string; campaign_id: string | null; campaign_name: string } | null> {
     const db = trx ?? this.db;
     const row = await db
       .selectFrom('delivery_requests as dr')
@@ -217,6 +222,10 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .limit(1)
       .executeTakeFirst();
     if (!row) return null;
+    const pin = this.campaignPin();
+    if (pin !== null && String(row.campaign_id) !== pin) {
+      return { id: String(row.id), status: String(row.status), campaign_id: null, campaign_name: 'another campaign' };
+    }
     return {
       id: String(row.id),
       status: String(row.status),
@@ -306,10 +315,12 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
   /** Tab counts for the requests grid (spec §4.1): Open = new + approved. */
   public async getStatusCounts(tenantId: string, trx?: Transaction<Models>): Promise<Record<string, number>> {
     const db = trx ?? this.db;
+    const campaignId = this.campaignPin();
     const rows = await db
       .selectFrom('delivery_requests')
       .select(['status', ({ fn }) => fn.count<number>('id').as('n')])
       .where('tenant_id', '=', tenantId)
+      .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
       .groupBy('status')
       .execute();
     const counts: Record<string, number> = { new: 0, approved: 0, declined: 0, delivered: 0, open: 0 };
@@ -327,10 +338,12 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
    */
   public async getReadyCount(tenantId: string, trx?: Transaction<Models>): Promise<number> {
     const db = trx ?? this.db;
+    const campaignId = this.campaignPin();
     const row = await db
       .selectFrom('delivery_requests as dr')
       .innerJoin('households as h', 'h.id', 'dr.household_id')
       .where('dr.tenant_id', '=', tenantId)
+      .$if(campaignId !== null, (qb) => qb.where('dr.campaign_id', '=', campaignId))
       .where('dr.status', '=', 'approved')
       // Out with a delivery turf — spoken for, exactly like a pending stop.
       .where('dr.turf_id', 'is', null)
@@ -348,10 +361,12 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
     trx?: Transaction<Models>,
   ): Promise<{ awaiting_geocode: number; geocode_failed: number; not_approved: number }> {
     const db = trx ?? this.db;
+    const campaignId = this.campaignPin();
     const openRows = await db
       .selectFrom('delivery_requests as dr')
       .innerJoin('households as h', 'h.id', 'dr.household_id')
       .where('dr.tenant_id', '=', tenantId)
+      .$if(campaignId !== null, (qb) => qb.where('dr.campaign_id', '=', campaignId))
       .where('dr.status', 'in', ['new', 'approved'])
       .select(['dr.status as status', 'h.geocoding_status as geo'])
       .execute();
