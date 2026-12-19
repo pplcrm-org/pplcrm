@@ -5,7 +5,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'profile',
     category: 'admin',
     title: 'Your profile',
-    summary: 'Your photo, your details, and your account facts, plus a snapshot of your own activity.',
+    summary: 'Update your photo and contact details or review your recent activity.',
     keywords: [
       'profile',
       'avatar',
@@ -70,7 +70,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'users-roles',
     category: 'admin',
     title: 'Users and roles',
-    summary: 'Invite teammates, understand viewer / editor / admin, and enforce sign-in security like MFA.',
+    summary: 'Invite users, choose their permissions and require multi-factor authentication.',
     keywords: [
       'users',
       'roles',
@@ -140,8 +140,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'settings',
     category: 'admin',
     title: 'Settings and configuration',
-    summary:
-      'Two front doors: Settings for personal preferences, Workspace for policy that affects everyone (administrators).',
+    summary: 'Change your preferences in Settings. Administrators can change settings for everyone under Workspace.',
     keywords: [
       'settings',
       'configuration',
@@ -259,8 +258,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'volunteer-access',
     category: 'admin',
     title: 'Volunteer access approvals',
-    summary:
-      'Companion links are personal. Volunteers verify a code sent to their contact on file, and new volunteers need a one-time admin approval.',
+    summary: 'Volunteers verify their identity with a code. An administrator must approve each new volunteer before they can use the Companion.',
     keywords: [
       'volunteer',
       'access',
@@ -322,7 +320,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'activity-log',
     category: 'admin',
     title: 'The activity log',
-    summary: 'Who changed what and when, on every record page and workspace-wide for administrators.',
+    summary: 'Check who changed a record and when. Administrators can also review activity across the workspace.',
     keywords: ['activity', 'audit', 'history', 'log', 'changes', 'who changed', 'accountability'],
     related: ['users-roles', 'person-profile'],
     blocks: [
@@ -356,8 +354,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'campaigns-contexts',
     category: 'admin',
     title: 'Campaigns and contexts',
-    summary:
-      'How campaign contexts affect access and why constituency work and election campaigns need separate workspaces.',
+    summary: 'Check who can access each campaign and when you need a separate workspace for constituency work.',
     keywords: [
       'campaigns',
       'campaign',
@@ -429,8 +426,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'campaign-jurisdictions',
     category: 'admin',
     title: 'What office a campaign is running for',
-    summary:
-      'Tell a campaign its country, level of government and seat, and every screen starts using the right word: riding, ward, constituency, congressional district.',
+    summary: 'Set the country, level of government and seat so pplCRM uses the local term for your electoral district.',
     keywords: [
       'jurisdiction',
       'riding',
@@ -549,8 +545,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'district-boundaries',
     category: 'admin',
     title: 'Boundary maps: wards, ridings, districts and precincts',
-    summary:
-      'A boundary map tells pplCRM which electoral areas each household sits in. There are four ways to get one: select a published map, import the names, upload a file, or draw it yourself.',
+    summary: 'Assign households to electoral areas using published maps, imported district names, uploaded files or boundaries you draw.',
     keywords: [
       'boundary',
       'boundaries',
@@ -681,8 +676,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     id: 'drawing-boundaries',
     category: 'admin',
     title: 'Drawing boundaries on the map',
-    summary:
-      'Draw ward, precinct or organizing areas by hand, over your own household pins. Free, quick, approximate — and fine for canvassing but not for anything legal.',
+    summary: 'Draw approximate boundaries to plan canvassing routes. Use official maps for legal purposes.',
     keywords: [
       'draw',
       'drawing',
@@ -703,7 +697,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Thousands of municipalities publish no usable ward or precinct map. Rather than hunt for a file that may not exist, draw the areas yourself. It usually takes a few minutes, it costs nothing, and you do it with your own geocoded household pins visible underneath — so you can see exactly which doors fall where while you are still drawing, which is the whole reason to do it here rather than in external mapping software.',
+        text: 'If your municipality doesn’t publish a usable ward or precinct map, you can draw approximate boundaries for free. The map shows your geocoded households as pins so you can see which addresses fall inside each area as you draw.',
       },
       {
         kind: 'callout',
