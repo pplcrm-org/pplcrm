@@ -11,6 +11,50 @@ Cloudflare, wrangler, or the maps-key build).
 
 ---
 
+## Owner's launch list (2026-12-19)
+
+The tasks only the owner can do, or must decide, in the suggested order. The sections below hold the details.
+
+**Does not work until done**
+
+- [ ] 1. **Enable billing in Google Cloud** for the project that owns the browser maps key. Until then, maps in the
+      live app show "This page can't load Google Maps correctly" (`BillingNotEnabledMapError`). See §6.
+- [x] 2. **Set the passkey domain** to `pplcrm.com`. Done 2026-12-19 (§9).
+- [x] 3. **Set the two yearly price IDs.** Done 2026-12-19 with the Stripe **test** prices. The live ones are part of
+      item 15.
+- [ ] 4. **Set `ANTHROPIC_API_KEY`** on the Container App if AI review of newsletters is wanted. Optional.
+- [ ] 5. **Confirm that the six ready-made electoral maps are uploaded** to production storage, or upload them. See §8.
+
+**Accounts and protection**
+
+- [ ] 6. **Make the GitHub repository private**, with a payment method and a monthly budget for GitHub Actions. Then
+      have an agent check that a release works and that production can still download its server image. See §10.
+- [ ] 7. **Create the Cloudflare Turnstile widget** (bot check) and set its two keys. See §2.
+- [ ] 8. **Switch Cloudflare Workers to the paid plan.** See §10.
+- [ ] 9. **Move the database** to a larger server with second-region backups. See §10.
+- [ ] 10. **Set a daily quota on the Google key** and spending alerts at each provider.
+- [ ] 11. **Publish the Google sign-in consent screen**, so that people other than test users can connect Gmail. See §6.
+- [ ] 12. **Change the password of the MacBook** that runs the website checks.
+- [ ] 13. Optional: sign in the `pplcrm` GitHub account on the Mac, so that releases do not show a personal username.
+
+**Payments**
+
+- [ ] 14. **Run donations and subscriptions in the Stripe sandbox** together with an agent, and check what Stripe is set
+      to do when a subscription payment keeps failing.
+- [ ] 15. **Switch Stripe to live**: keys, monthly and yearly prices, webhooks and the Stripe Tax address. See §2 and §7.
+
+**Final checks**
+
+- [ ] 16. **Try the volunteer app on real phones**, including an iPhone (Safari).
+- [ ] 17. **Read the privacy policy's wording** on Turnstile and on visit counting.
+- [ ] 18. **Decide whether to delete the test data** in production. See §8.
+- [ ] 19. **Send a test alert from the uptime checker** and confirm that one text and one email arrive. See §10.
+- [ ] 20. **Publish the Zapier app.**
+
+**Not decided:** whether to limit releases to two a day once the repository is private.
+
+---
+
 ## 0. Current production topology (what's already live)
 
 | Surface                         | Platform                 | Name / notes                                                                         |
@@ -120,7 +164,10 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
 - [ ] Also the **annual** price IDs `stripe-plan-grassroots-annual-price-id` /
       `stripe-plan-movement-annual-price-id` (unit amounts exactly 10× the monthly — "2 months
       free"). The yearly billing toggle fails without them. Both modes' prices were created
-      2026-07-18; verify the live pair.
+      2026-07-18; verify the live pair. Since 2026-12-19 production has the **test** pair, set as plain
+      environment variables `STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID` and
+      `STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID` (not secrets). Replace both with the live IDs when the live
+      key goes in, using `az containerapp update --set-env-vars`.
 - [ ] **Stripe Tax needs a head-office/origin address** on the **live** account
       (dashboard → Settings → Tax). Without it, `checkout.sessions.create` 500s — this exact error hit us in
       test mode. (Billing uses automatic tax; see the `stripe-tax-and-connect-decisions` memory.)
@@ -289,12 +336,9 @@ Re-verified against the live Container App: all expected env vars present (incl.
   `129.222.193.0/24`, added 2026-07-23). If a manual connection ETIMEDOUTs, check
   `curl https://api.ipify.org` against the rules and widen/add accordingly.
 
-- [ ] **Set the passkey relying-party domain**: Container App secret `webauthn-rp-id` (env
-      `WEBAUTHN_RP_ID`; companion secret `webauthn-rp-name`). The code **defaults to `localhost`**,
-      so with it unset, passkey registration and sign-in are broken on the real domain — the
-      passkey UI is live on the sign-in page and settings. Decide the value once (`pplcrm.com`, or
-      the app host): **changing it later invalidates every passkey already registered.** Documented
-      in `.env.production.example`.
+- [x] **Set the passkey relying-party domain** — **done 2026-12-19**: `WEBAUTHN_RP_ID=pplcrm.com` and
+      `WEBAUTHN_RP_NAME=pplCRM`, set as plain environment variables on the Container App. Do not change the
+      domain: **every passkey already registered would stop working.**
 
 ## 10. Scaling & hardening for real traffic (currently sized for a pipeline test)
 
@@ -325,9 +369,9 @@ Re-verified against the live Container App: all expected env vars present (incl.
       (checked 2026-12-19). The free plan stops at 100,000 requests a day, shared by `go.pplcrm.com` and
       `*.pplforms.com`; about 100 volunteers canvassing for 8 hours would use nearly all of it. After switching,
       decide on a Workers spending limit: reaching it can stop every Worker on the account.
-- [ ] **Release the deny-by-default database rule after the code that needs it** (2026-12-19). Deploys run
+- [x] **Release the deny-by-default database rule after the code that needs it** — **done 2026-12-19**. Deploys run
       migrations before the new code starts. `2026-12-19-o-deny-without-workspace.ts` makes the previous version
-      of the app see no rows on public pages, at sign-in and in background jobs. So deploy twice: first the code
+      of the app see no rows on public pages, at sign-in and in background jobs. So it was deployed in two steps: first the code
       without that file, then that file alone. The code works with the old and the new rule. If a release after
       it must be undone, do not go back to a version from before 2026-12-19 without reversing that migration.
 - [ ] **Container App is min 1 / max 1.** `PROCESS_ROLE` decides what a container does: `all` (default), `api`,
