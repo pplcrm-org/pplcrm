@@ -272,7 +272,7 @@ the full registry.
 `X-Postmark-Webhook-Token` header matching `POSTMARK_WEBHOOK_TOKEN`) writes hard bounces /
 complaints into `email_suppressions`.
 
-**Signup:** disposable-email domains are rejected in `auth/controller.ts signUp` via
+**Signup:** disposable-email domains are rejected in `auth/services/sign-up.service.ts signUp` via
 `lib/mail/disposable-email-domains.ts` (curated Set — extend it, don't replace with a huge list).
 
 **Automation emails obey the same layer (2026-07-18; tightened 2026-07-19):** the drip worker

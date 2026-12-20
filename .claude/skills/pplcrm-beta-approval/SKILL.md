@@ -23,8 +23,8 @@ verification) is created normally while it waits.
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Helpers, the assert, the token mint       | `apps/backend/src/app/modules/auth/tenant-approval.ts`                                                      |
 | Shared user-facing copy + `reason` marker | `libs/common/src/lib/auth.ts` (`TENANT_PENDING_APPROVAL_*`)                                                 |
-| Held at signup + ops mail                 | `modules/auth/controller.ts` → `signUp`, `createTenant`, `enqueueTenantApprovalRequest`                     |
-| The three refusals                        | `controller.ts` → `signIn`, `verify2FA`; `passkey.controller.ts` → `verifyAuthentication`                   |
+| Held at signup + ops mail                 | `modules/auth/services/sign-up.service.ts` → `signUp`, `createTenant`, `enqueueTenantApprovalRequest`       |
+| The three refusals                        | `services/session.service.ts` → `signIn`, `verify2FA`; `passkey.controller.ts` → `verifyAuthentication`     |
 | Ops approve/decline page                  | `modules/auth/routes/tenant-approval.route.ts`, mounted at `/api/tenant-approval`                           |
 | Columns                                   | `tenants.approval_status` / `approval_requested_at` / `approved_at` / `declined_at` / `approval_token_hash` |
 | Waitlist UI                               | `apps/frontend/src/app/auth/signin-page/*` (the `approvalPending` panel)                                    |

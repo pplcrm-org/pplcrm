@@ -213,6 +213,15 @@ apps/
               tenants.repo.ts
             routes/
               tenant-approval.route.ts
+            services/
+              auth-service-base.ts
+              lifecycle.service.ts
+              profile.service.ts
+              session.service.ts
+              sign-up.service.ts
+              user-admin.service.ts
+              verification.service.ts
+            auth-constants.ts
             auth-cookie.ts
             auth-tokens.ts
             controller.ts
@@ -254,6 +263,7 @@ apps/
             trpc.router.ts
           canvassing/
             lib/
+              convex-hull.ts
               cutting-engine.ts
               refresh-bounds.ts
               report-window.ts
@@ -268,8 +278,22 @@ apps/
               turfs.repo.ts
             routes/
               canvass-public.route.ts
+            services/
+              canvassing-service.base.ts
+              companion-results.service.ts
+              companion-settings.service.ts
+              companion-side-effects.service.ts
+              companion-turf.service.ts
+              coverage.service.ts
+              field-report.service.ts
+              live.service.ts
+              turf-assignment.service.ts
+              turf-cutting.service.ts
+              turf-lookups.service.ts
+              turf-reads.service.ts
             controller.ts
             trpc.router.ts
+            types.ts
           companies/
             repositories/
               companies.repo.ts

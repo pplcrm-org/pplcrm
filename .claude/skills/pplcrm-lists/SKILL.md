@@ -132,7 +132,7 @@ Every campaign context always has **All Subscribers** and **All Volunteers**
 
 - `modules/lists/system-lists.ts` — `ensureSystemLists()` (idempotent insert, absorbed by
   the partial unique index `uq_lists_system_key`) and `queueSystemListRefreshes()`.
-- Seeded at **signup** (`auth/controller.ts`, inside the tenant transaction) and lazily on
+- Seeded at **signup** (`auth/services/sign-up.service.ts`, inside the tenant transaction) and lazily on
   every Lists read (`ListsController.getAllForContext`), which backfills older tenants and
   campaigns created later. Seeding into an **archived** campaign is skipped by design.
 - Deliberately **not** in the demo manifest — that is what makes them survive exit-demo.

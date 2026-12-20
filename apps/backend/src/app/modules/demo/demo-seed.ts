@@ -238,7 +238,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     .returning('id')
     .execute();
   const userIdByKey = new Map(dataset.users.map((u, i) => [u.key, String(userRows[i]?.id)]));
-  // Mirrors AuthController.createProfile: profile id == authuser id.
+  // Mirrors AuthSignUpService.createProfile: profile id == authuser id.
   await trx
     .insertInto('profiles')
     .values(

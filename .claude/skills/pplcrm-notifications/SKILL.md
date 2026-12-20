@@ -32,7 +32,7 @@ try/catch — a notification failure must never fail the business mutation.
 ## Adding a new preference key — ALL of these, or the build/tests break
 
 1. `libs/common/src/lib/schemas/auth.schema.ts` — `NotificationPreferencesObj` (the source type).
-2. `apps/backend/src/app/modules/auth/controller.ts` → `sanitizeUser()` defaults object (frontend build fails on the missing property otherwise).
+2. `apps/backend/src/app/modules/auth/services/auth-service-base.ts` → `sanitizeUser()` defaults object (frontend build fails on the missing property otherwise).
 3. `apps/frontend/.../settings/personal-settings-dialog/personal-settings-dialog.ts` — `NOTIF_ROWS` entry + `persistNotifications()` payload. This dialog (opened from the avatar menu) is now the ONLY frontend surface for notification preferences — the old `settings.config.ts` / `settings-page.ts` notification section and its group-count spec assertion were removed when preferences moved here (verified 2026-08-22; `settings.config.ts:57` documents the move). `loadUserPrefs` iterates `NOTIF_ROWS` generically, so no separate load-side edit exists.
 4. Help Center prose if the feature is user-visible (`libs/common/src/lib/help/articles/*`).
 

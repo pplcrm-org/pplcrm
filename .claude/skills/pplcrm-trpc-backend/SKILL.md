@@ -132,7 +132,7 @@ Throwing an `AppError` inside the callback rolls the whole transaction back. `up
 
 Heavy/async work (email, syncs) is not done inline — it's queued into the `background_jobs` table **inside the business transaction**, so a rollback also discards the job (no ghost jobs). `TransactionalMailService.enqueueMail(options, trx)` does the insert (`lib/mail/transactional-mail.service.ts`); pass it the same `trx`.
 
-Real call site, `cancelAccountDeletion` in `modules/auth/controller.ts` (clears a column on `authusers` AND queues the confirmation email in one transaction):
+Real call site, `cancelAccountDeletion` in `modules/auth/services/lifecycle.service.ts` (clears a column on `authusers` AND queues the confirmation email in one transaction):
 
 ```ts
 await this.getRepo()
