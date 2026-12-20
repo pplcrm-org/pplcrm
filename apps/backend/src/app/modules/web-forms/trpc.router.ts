@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 
 import { authProcedure as baseAuthProcedure, publicProcedure, router } from '../../../trpc';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { WebFormsController } from './controller';
 
 const webForms = new WebFormsController();

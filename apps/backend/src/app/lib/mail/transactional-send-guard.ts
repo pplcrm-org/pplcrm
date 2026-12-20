@@ -119,7 +119,7 @@ export async function assertTenantMaySendTransactional(
       'sending_paused',
     );
   }
-  // Demo workspaces gate as the top tier for FEATURES (billing/plan-gate.ts), which reaches
+  // Demo workspaces gate as the top tier for FEATURES (lib/plan-gate.ts), which reaches
   // audience-facing mail paths a free workspace never could — form confirmations, donation
   // documents, volunteer-event mail. None of it may go out during the demo: the seeded
   // contacts are reserved example.com addresses that can only bounce, and "nothing you do in

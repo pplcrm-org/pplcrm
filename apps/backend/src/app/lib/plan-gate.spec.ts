@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DEMO_EXCLUDED_FEATURES, GATED_FEATURES, type GatedFeature } from '@common';
-import { BaseRepository } from '../../lib/base.repo';
-import { ForbiddenError } from '../../errors/app-errors';
+import { BaseRepository } from './base.repo';
+import { ForbiddenError } from '../errors/app-errors';
 import { assertInboxAccess, assertPlanFeature } from './plan-gate';
 
 /**

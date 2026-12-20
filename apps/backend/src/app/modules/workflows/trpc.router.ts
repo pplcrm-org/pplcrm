@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { WorkflowsController } from './controller';
 import { createCrudRouter } from '../../lib/crud-router';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 
 const workflows = new WorkflowsController();
 

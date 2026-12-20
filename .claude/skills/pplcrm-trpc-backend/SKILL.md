@@ -229,8 +229,7 @@ only go down: after converting a call site to an `AppError` subclass run
 `node tools/eslint-rules/trpc-error-counts.cjs --write`; `modules/trpc-error-baseline.spec.ts`
 fails if a number is left higher than the file's real count. Never raise a number or add a file.
 Not checked, by path: `src/trpc.ts`, `errors/**` and `lib/**` (they are the tRPC layer or shared
-code below it) and specs. `modules/billing/plan-gate.ts` is middleware but is checked like any
-module file: an `AppError` thrown there is converted too.
+code below it, including the plan check in `lib/plan-gate.ts`) and specs.
 
 ## Non-goals — owned by other skills
 

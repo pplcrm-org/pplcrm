@@ -12,7 +12,7 @@ import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledg
 import { PortalLinksRepo, type MintedPortalLink, type ResolvedPortalLink } from './repositories/portal-links.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
-import { assertPlanFeature } from '../billing/plan-gate';
+import { assertPlanFeature } from '../../lib/plan-gate';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { donorPortalUrl, withParam } from './portal-url';

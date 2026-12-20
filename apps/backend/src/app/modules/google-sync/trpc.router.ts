@@ -8,7 +8,7 @@ import { idSchema } from '@common';
 import { sql } from 'kysely';
 import { encodeOAuthState } from '../../lib/oauth-state';
 import { assertNotDemoMode } from '../demo/demo-guard';
-import { assertPlanFeature } from '../billing/plan-gate';
+import { assertPlanFeature } from '../../lib/plan-gate';
 import { BadRequestError } from '../../errors/app-errors';
 
 let _oauthSvc: GoogleOAuthService | null = null;

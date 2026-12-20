@@ -18,7 +18,7 @@ import {
   authProcedure as baseAuthProcedure,
   router,
 } from '../../../trpc';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { CanvassingController } from './controller';
 
 const controller = new CanvassingController();

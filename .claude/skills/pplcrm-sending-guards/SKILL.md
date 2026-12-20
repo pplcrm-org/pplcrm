@@ -326,7 +326,7 @@ must differ) and sends through the normal guarded path; `buildRecipientQuery` ex
 with an open/click event on the original at send time. Apple MPP asymmetry: machine-opens make
 Apple users look like openers, so the resend under-reaches rather than over-reaches.
 
-## Plan gates — `apps/backend/src/app/modules/billing/plan-gate.ts`
+## Plan gates — `apps/backend/src/app/lib/plan-gate.ts`
 
 `GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` is the machine-readable core of
 FEATURE_MATRIX (keep both in sync): **inbox** (shared inbox / mailbox sync, added
@@ -338,7 +338,7 @@ gated routers rebind locally:
 
 ```ts
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 const authProcedure = baseAuthProcedure.use(planFeatureGate('forms'));
 ```
 

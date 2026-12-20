@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { AddJoinCodeObj, RaiseJoinCodeLimitObj, UpdateJoinCodeObj, idSchema } from '../../../../../../libs/common/src';
 import { adminOrOwnerProcedure as baseAdminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { CompanionAccessController } from './controller';
 
 const controller = new CompanionAccessController();

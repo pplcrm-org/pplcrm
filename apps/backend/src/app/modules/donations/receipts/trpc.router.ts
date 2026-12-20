@@ -9,7 +9,7 @@ import {
   StatementRunIdObj,
 } from '@common';
 import { adminOrOwnerProcedure, router } from '../../../../trpc';
-import { planFeatureGate } from '../../billing/plan-gate';
+import { planFeatureGate } from '../../../lib/plan-gate';
 import { DonationReceiptsController } from './controller';
 
 const controller = new DonationReceiptsController();

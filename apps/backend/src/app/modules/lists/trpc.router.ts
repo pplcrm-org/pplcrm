@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { ListsController } from './controller';
 import { createCrudRouter } from '../../lib/crud-router';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 
 const lists = new ListsController();
 
