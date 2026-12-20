@@ -18,8 +18,6 @@ import { IAuthUser, TASK_BOARD_STATUSES, TASK_STATUS_LABELS, isTaskStatus } from
 import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { type DueDateValue, dueDateKey } from '@experiences/tasks/services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
-import { ContentChange, QuillModule } from 'ngx-quill';
-import type Quill from 'quill';
 
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -29,6 +27,7 @@ import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { Icon } from '@icons/icon';
 import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
+import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { MentionifyPipe } from '@uxcommon/pipes/mention.pipe';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
 import { MentionController, userDisplay } from '@uxcommon/mentions/mention-controller';
@@ -49,7 +48,7 @@ import { MOD_KEY_WORD } from '../../../shared/platform-keys';
     SlicePipe,
     DetailLayout,
     RouterModule,
-    QuillModule,
+    RichTextEditor,
     Icon,
     SanitizeHtmlPipe,
     MentionifyPipe,
@@ -285,7 +284,7 @@ export class TaskView {
     }
   }
 
-  // Inline details (Quill description) editing trigger & save
+  // Inline details (rich-text description) editing trigger & save
   protected startEditingDetails() {
     this.tempDetails.set(this.task()?.details || '');
     this.isEditingDetails.set(true);
@@ -302,15 +301,6 @@ export class TaskView {
     } finally {
       this.isSavingDetails.set(false);
     }
-  }
-
-  /** The editor is created fresh on each edit session; seed it with the buffered details. */
-  protected onDetailsEditorCreated(editor: Quill): void {
-    editor.setContents(editor.clipboard.convert({ html: this.tempDetails() }), 'silent');
-  }
-
-  protected onDetailsContentChanged(event: ContentChange): void {
-    this.tempDetails.set(event.html ?? '');
   }
 
   protected cancelEditingDetails() {

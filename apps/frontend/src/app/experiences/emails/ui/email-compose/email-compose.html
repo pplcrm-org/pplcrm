@@ -91,81 +91,28 @@
     }
   </div>
 
-  <!-- Editor card: ONE ROW toolbar + scrollable editor -->
-  <div class="rounded-lg border border-base-300 flex flex-col h-full">
-    <!-- Custom Quill toolbar (single row, no wrap, horizontal scroll) -->
-    <div [id]="toolbarId" class="ql-toolbar ql-snow border-b">
-      <!-- Undo / Redo -->
-      <span class="ql-formats">
-        <button class="ql-undo tooltip" data-tip="Undo" type="button" aria-label="Undo">
-          <pc-icon name="undo-fat" [size]="4"></pc-icon>
-        </button>
-        <button class="ql-redo tooltip" data-tip="Redo" type="button" aria-label="Redo">
-          <pc-icon name="redo-fat" [size]="4"></pc-icon>
-        </button>
-      </span>
-
-      <!-- Font / Size -->
-      @if (showHeader()) {
-      <span class="ql-formats">
-        <select class="ql-font" aria-label="Font">
-          <option selected></option>
-          <option value="serif"></option>
-          <option value="monospace"></option>
-        </select>
-        <select class="ql-size" aria-label="Size">
-          <option value="small"></option>
-          <option selected></option>
-          <option value="large"></option>
-          <option value="huge"></option>
-        </select>
-      </span>
-      }
-
-      <!-- Bold / Italic / Underline / Strike -->
-      <span class="ql-formats">
-        <button class="ql-bold tooltip" data-tip="Bold" aria-label="Bold"></button>
-        <button class="ql-italic tooltip" data-tip="Italic" aria-label="Italic"></button>
-        <button class="ql-underline tooltip" data-tip="Underline" aria-label="Underline"></button>
-        <button class="ql-strike tooltip" data-tip="Strikethrough" aria-label="Strikethrough"></button>
-        <button class="ql-blockquote tooltip" data-tip="quote" aria-label="Blockquote"></button>
-      </span>
-
-      <!-- Align (dropdown) -->
-      <span class="ql-formats">
-        <select class="ql-color tooltip" data-tip="text color" aria-label="Text color"></select>
-        <select class="ql-align" aria-label="Align">
-          <option selected></option>
-          <option value="center"></option>
-          <option value="right"></option>
-          <option value="justify"></option>
-        </select>
-        <button class="ql-list tooltip" data-tip="Numbered list" value="ordered" aria-label="Numbered list"></button>
-        <button class="ql-list tooltip" data-tip="Bulleted list" value="bullet" aria-label="Bulleted list"></button>
-      </span>
-
-      <!-- Link / Attach / Image -->
-      <span class="ql-formats">
-        <button class="ql-attach tooltip" data-tip="Attach files" type="button" aria-label="Attach files">
-          <pc-icon name="attach-fat" [size]="4"></pc-icon></button
-        ><button class="ql-link tooltip" data-tip="Insert link" aria-label="Insert link"></button>
-        <button class="ql-image tooltip" data-tip="Insert image" aria-label="Insert image"></button>
-      </span>
-
-      <!-- Remove formatting -->
-      <span class="ql-formats">
-        <button class="ql-clean tooltip" data-tip="Clear formatting" aria-label="Clear formatting"></button>
-      </span>
-    </div>
-
-    <!-- Quill editor (scrolls when content grows) -->
-    <quill-editor
-      class="compose-quill flex-1"
-      [modules]="modules"
-      [placeholder]="'Write your message…'"
-      (onEditorCreated)="onEditorCreated($event)"
-      (onContentChanged)="onContentChanged($event)"
-    ></quill-editor>
+  <!-- Editor card: one-row toolbar + scrollable editor -->
+  <div class="rounded-lg border border-base-300 flex flex-col h-full min-h-0 overflow-hidden">
+    <pc-rich-text-editor
+      class="flex-1"
+      toolbar="email"
+      label="Message"
+      placeholder="Write your message…"
+      [showFontControls]="showHeader()"
+      [value]="payload().html"
+      (valueChange)="onBodyChanged($event)"
+    >
+      <button
+        pcRteToolbarExtra
+        type="button"
+        class="pc-rte-btn tooltip"
+        data-tip="Attach files"
+        aria-label="Attach files"
+        (click)="triggerAttach()"
+      >
+        <pc-icon name="attach-fat" [size]="4"></pc-icon>
+      </button>
+    </pc-rich-text-editor>
   </div>
   <input #fileInput type="file" class="hidden" multiple (change)="onFileChoose($event)" />
 

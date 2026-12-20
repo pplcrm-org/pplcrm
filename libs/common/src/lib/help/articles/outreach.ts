@@ -335,6 +335,9 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       'images blocked',
       'show images',
       'tracking',
+      'compose',
+      'formatting',
+      'write email',
     ],
     related: ['dashboard', 'person-profile', 'shortcuts', 'settings'],
     blocks: [
@@ -372,6 +375,11 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         tone: 'tip',
         title: 'Inbox keyboard shortcuts',
         text: 'Press `c` to compose, `r` to reply, `e` to mark done, `s` to star or `#` to delete. Use `j` and `k` to move between messages. Press `?` in the inbox or see [Keyboard shortcuts](/help/shortcuts) for the full list.',
+      },
+      { kind: 'h2', id: 'write', text: 'Write a message' },
+      {
+        kind: 'p',
+        text: 'The composer has a formatting toolbar: undo and redo, font and size, bold, italic, underline, strikethrough, quote, text color, alignment, numbered and bulleted lists, attachments, links and images. Press `Ctrl+K` (`⌘K` on a Mac) to add a link to the selected text. Paste or drop a PNG or JPEG image to put it in the message itself. Alignment, font, size and color are written into the message as inline styles, which most email programs show. On a phone the toolbar is hidden and you write plain text.',
       },
       {
         kind: 'callout',

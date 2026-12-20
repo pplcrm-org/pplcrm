@@ -98,9 +98,12 @@ libs/
           csv-parser-fixtures.ts
         auth.ts
         canvass-universes.ts
+        csv.ts
         data-residency.ts
         dns-label.ts
+        donation-amount.ts
         emails.ts
+        grid-filter-fields.ts
         jsend.ts
         kysely.models.ts
         models.ts
@@ -113,6 +116,7 @@ libs/
         sla.ts
         system-lists.ts
         utils.ts
+        workspace-deletion.ts
       index.ts
   uxcommon/
     src/
@@ -182,6 +186,13 @@ libs/
           public-link-panel.ts
         qr/
           qr.ts
+        rich-text-editor/
+          legacy-quill-html.ts
+          rich-text-editor.css
+          rich-text-editor.html
+          rich-text-editor.ts
+          rich-text-extensions.ts
+          rte-glyph.ts
         row-actions/
           row-actions.ts
         select/

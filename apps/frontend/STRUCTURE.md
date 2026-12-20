@@ -185,7 +185,6 @@ apps/
                 email-comments.html
                 email-comments.ts
               email-compose/
-                email-compose.css
                 email-compose.html
                 email-compose.ts
               email-create-task-dialog/

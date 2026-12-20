@@ -8,9 +8,7 @@ import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
-
-import { ContentChange, QuillModule } from 'ngx-quill';
-import Quill from 'quill';
+import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 
 import { EmailActionsStore } from '../../services/store/email-actions.store';
 
@@ -50,32 +48,16 @@ function addressFieldError(raw: string): { kind: string; message: string } | nul
   return { kind: 'invalid-address', message: `${lead}: ${invalid.join(', ')}` };
 }
 
-/** Narrows Quill's untyped history module to the undo/redo surface we call. */
-function isHistoryModule(value: unknown): value is { redo(): void; undo(): void } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'undo' in value &&
-    typeof value.undo === 'function' &&
-    'redo' in value &&
-    typeof value.redo === 'function'
-  );
-}
-
 @Component({
   selector: 'pc-compose-email',
-  imports: [FormField, QuillModule, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap],
+  imports: [FormField, RichTextEditor, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap],
   host: { ngSkipHydration: 'true' }, // avoids hydration mismatches with rich editors
   templateUrl: './email-compose.html',
-  styleUrls: ['./email-compose.css'],
 })
 export class ComposeEmailComponent {
   private actions = inject(EmailActionsStore);
   private dialogs = inject(ConfirmDialogService);
   private draftIdSignal = signal<string | null>(null);
-  private quill = signal<Quill | null>(null);
-  /** Last HTML applied to or read from the editor; breaks the payload↔editor sync loop. */
-  private lastEditorHtml: string | null = null;
 
   public readonly finished = output<void>();
 
@@ -95,20 +77,8 @@ export class ComposeEmailComponent {
     }
   });
 
-  public toolbarId = `compose-toolbar-${Math.random().toString(36).slice(2)}`;
   /** Id of the line that says why Send is unavailable; the Send button points at it for screen readers. */
-  public sendBlockId = `${this.toolbarId}-send-block`;
-  public modules = {
-    toolbar: {
-      container: `#${this.toolbarId}`,
-      handlers: {
-        undo: () => this.historyUndo(),
-        redo: () => this.historyRedo(),
-        attach: () => this.triggerAttach(),
-      },
-    },
-    history: { delay: 500, maxStack: 200, userOnly: true },
-  };
+  public sendBlockId = `compose-${Math.random().toString(36).slice(2)}-send-block`;
   public sending = signal(false);
   public showHeader = signal(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
   public showMore = signal(false);
@@ -169,17 +139,6 @@ export class ComposeEmailComponent {
         subject: value.subject ?? '',
         html: value.html ?? '',
       });
-    });
-
-    // Push programmatic payload changes (draft load, reset, reply prefill) into Quill.
-    // User edits arrive via onContentChanged, which records lastEditorHtml first, so
-    // this only writes when the change did not originate in the editor.
-    effect(() => {
-      const html = this.payload().html;
-      const editor = this.quill();
-      if (!editor || html === this.lastEditorHtml) return;
-      this.lastEditorHtml = html;
-      editor.setContents(editor.clipboard.convert({ html }), 'silent');
     });
   }
 
@@ -314,26 +273,14 @@ export class ComposeEmailComponent {
     this.showMore.update((v) => !v);
   }
 
-  protected onContentChanged(event: ContentChange): void {
-    const html = event.html ?? '';
-    this.lastEditorHtml = html;
+  /**
+   * The editor reports the user's edits here. A draft load, reset or reply prefill reaches the
+   * editor through its `value` binding instead, and the editor does not report those back.
+   */
+  protected onBodyChanged(html: string): void {
     if (this.payload().html === html) return;
     this.form.html().value.set(html);
     this.form.html().markAsDirty();
-  }
-
-  protected onEditorCreated(q: Quill): void {
-    this.quill.set(q);
-  }
-
-  private historyRedo(): void {
-    const history = this.quill()?.getModule('history');
-    if (isHistoryModule(history)) history.redo();
-  }
-
-  private historyUndo(): void {
-    const history = this.quill()?.getModule('history');
-    if (isHistoryModule(history)) history.undo();
   }
 
   private mergeFiles(list: FileList): void {
@@ -344,7 +291,7 @@ export class ComposeEmailComponent {
     return splitAddresses(raw);
   }
 
-  private triggerAttach(): void {
+  protected triggerAttach(): void {
     this.fileInput()?.nativeElement.click();
   }
 }
@@ -361,7 +308,7 @@ export type ComposePayload = {
   attachments: File[];
   bcc: string[];
   cc: string[];
-  html: string; // keep HTML for simplicity; switch to Delta if you prefer
+  html: string;
   subject: string;
   to: string[];
 };

@@ -30,6 +30,10 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Open a task to see its subtasks, discussion, attachments and activity. Drag the handle on the left to reorder subtasks. Use **Archive** in the header or open the ⋯ menu to **Rename task**, **Open task board** or **Delete task**. If you came from a filtered list, use the arrows or `J` and `K` to move through those tasks. The breadcrumb returns you to the list.',
       },
+      {
+        kind: 'p',
+        text: 'Click the description, or **Edit Description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save Description** to keep your changes, or **Cancel** to discard them.',
+      },
       { kind: 'h2', id: 'accountability', text: 'Assignment, due dates, and SLAs' },
       {
         kind: 'list',

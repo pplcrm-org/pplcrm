@@ -1,0 +1,472 @@
+<div
+  class="pc-rte-toolbar flex items-center gap-x-1 gap-y-1 border-b border-base-300 bg-base-100 px-2 py-1"
+  [class.flex-wrap]="!isEmailToolbar()"
+  [class.pc-rte-toolbar-row]="isEmailToolbar()"
+  role="toolbar"
+  aria-label="Formatting"
+>
+  @if (isEmailToolbar()) {
+  <span class="pc-rte-group">
+    <button type="button" class="pc-rte-btn tooltip" data-tip="Undo" aria-label="Undo" (click)="undo()">
+      <pc-icon name="undo-fat" [size]="4"></pc-icon>
+    </button>
+    <button type="button" class="pc-rte-btn tooltip" data-tip="Redo" aria-label="Redo" (click)="redo()">
+      <pc-icon name="redo-fat" [size]="4"></pc-icon>
+    </button>
+  </span>
+  @if (showFontControls()) {
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="fontSelect"></ng-container>
+    <ng-container *ngTemplateOutlet="sizeSelect"></ng-container>
+  </span>
+  }
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="marks"></ng-container>
+    <ng-container *ngTemplateOutlet="quoteButton"></ng-container>
+  </span>
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="colorPicker; context: { $implicit: 'color' }"></ng-container>
+    <ng-container *ngTemplateOutlet="alignSelect"></ng-container>
+    <ng-container *ngTemplateOutlet="listButtons"></ng-container>
+  </span>
+  <span class="pc-rte-group">
+    <ng-content select="[pcRteToolbarExtra]"></ng-content>
+    <ng-container *ngTemplateOutlet="linkButton"></ng-container>
+    <ng-container *ngTemplateOutlet="imageButton"></ng-container>
+  </span>
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="clearButton"></ng-container>
+  </span>
+  } @else {
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="marks"></ng-container></span>
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="quoteButton"></ng-container>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Code block"
+      aria-label="Code block"
+      [attr.aria-pressed]="format().codeBlock"
+      [class.btn-active]="format().codeBlock"
+      (click)="run(toggleCodeBlock)"
+    >
+      <pc-rte-glyph name="code"></pc-rte-glyph>
+    </button>
+  </span>
+  <span class="pc-rte-group">
+    @for (level of [1, 2]; track level) {
+    <button
+      type="button"
+      class="pc-rte-btn tooltip font-semibold"
+      [attr.data-tip]="'Heading ' + level"
+      [attr.aria-label]="'Heading ' + level"
+      [attr.aria-pressed]="format().heading === level"
+      [class.btn-active]="format().heading === level"
+      (click)="toggleHeading(level === 1 ? 1 : 2)"
+    >
+      H{{ level }}
+    </button>
+    }
+  </span>
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="listButtons"></ng-container></span>
+  <span class="pc-rte-group">
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Subscript"
+      aria-label="Subscript"
+      [attr.aria-pressed]="format().subscript"
+      [class.btn-active]="format().subscript"
+      (click)="run(toggleSubscript)"
+    >
+      x<sub>2</sub>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Superscript"
+      aria-label="Superscript"
+      [attr.aria-pressed]="format().superscript"
+      [class.btn-active]="format().superscript"
+      (click)="run(toggleSuperscript)"
+    >
+      x<sup>2</sup>
+    </button>
+  </span>
+  <span class="pc-rte-group">
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Decrease indent"
+      aria-label="Decrease indent"
+      (click)="run(outdent)"
+    >
+      <pc-rte-glyph name="outdent"></pc-rte-glyph>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Increase indent"
+      aria-label="Increase indent"
+      (click)="run(indent)"
+    >
+      <pc-rte-glyph name="indent"></pc-rte-glyph>
+    </button>
+  </span>
+  <span class="pc-rte-group">
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Right-to-left text"
+      aria-label="Right-to-left text"
+      [attr.aria-pressed]="format().rtl"
+      [class.btn-active]="format().rtl"
+      (click)="toggleRtl()"
+    >
+      <pc-rte-glyph name="rtl"></pc-rte-glyph>
+    </button>
+  </span>
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="sizeSelect"></ng-container></span>
+  <span class="pc-rte-group">
+    <select
+      class="select select-xs w-28"
+      aria-label="Paragraph style"
+      [value]="'' + format().heading"
+      (change)="setHeading($any($event.target).value)"
+    >
+      <option value="0">Normal</option>
+      @for (level of headingLevels; track level) {
+      <option [value]="'' + level">Heading {{ level }}</option>
+      }
+    </select>
+  </span>
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="colorPicker; context: { $implicit: 'color' }"></ng-container>
+    <ng-container *ngTemplateOutlet="colorPicker; context: { $implicit: 'background' }"></ng-container>
+  </span>
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="fontSelect"></ng-container></span>
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="alignSelect"></ng-container></span>
+  <span class="pc-rte-group"><ng-container *ngTemplateOutlet="clearButton"></ng-container></span>
+  <span class="pc-rte-group">
+    <ng-container *ngTemplateOutlet="linkButton"></ng-container>
+    <ng-container *ngTemplateOutlet="imageButton"></ng-container>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Insert video"
+      aria-label="Insert video"
+      (click)="openVideoPrompt()"
+    >
+      <pc-rte-glyph name="video"></pc-rte-glyph>
+    </button>
+  </span>
+  <span class="pc-rte-group">
+    @if (format().inTable) {
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Add row below"
+      aria-label="Add row below"
+      (click)="run(addRow)"
+    >
+      <pc-rte-glyph name="rowAdd"></pc-rte-glyph>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Add column right"
+      aria-label="Add column right"
+      (click)="run(addColumn)"
+    >
+      <pc-rte-glyph name="columnAdd"></pc-rte-glyph>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Delete row"
+      aria-label="Delete row"
+      (click)="run(deleteRow)"
+    >
+      <pc-rte-glyph name="rowDelete"></pc-rte-glyph>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Delete column"
+      aria-label="Delete column"
+      (click)="run(deleteColumn)"
+    >
+      <pc-rte-glyph name="columnDelete"></pc-rte-glyph>
+    </button>
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Delete table"
+      aria-label="Delete table"
+      (click)="run(deleteTable)"
+    >
+      <pc-rte-glyph name="tableDelete"></pc-rte-glyph>
+    </button>
+    } @else {
+    <button
+      type="button"
+      class="pc-rte-btn tooltip"
+      data-tip="Insert table"
+      aria-label="Insert table"
+      (click)="insertTable()"
+    >
+      <pc-rte-glyph name="table"></pc-rte-glyph>
+    </button>
+    }
+  </span>
+  }
+</div>
+
+@if (urlPrompt(); as prompt) {
+<div class="flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-200 px-2 py-1.5">
+  <label class="text-xs font-medium" [for]="'pc-rte-url'"
+    >{{ prompt.kind === 'link' ? 'Link address' : 'Video address' }}</label
+  >
+  <input
+    #urlInput
+    id="pc-rte-url"
+    type="url"
+    class="input input-xs min-w-0 flex-1"
+    [class.input-error]="prompt.error"
+    [placeholder]="prompt.kind === 'link' ? 'https://example.org' : 'https://www.youtube.com/watch?v=…'"
+    [value]="prompt.value"
+    [attr.aria-invalid]="prompt.error ? 'true' : null"
+    [attr.aria-describedby]="prompt.error ? 'pc-rte-url-error' : null"
+    (input)="onUrlInput($any($event.target).value)"
+    (keydown)="onUrlKeydown($event)"
+  />
+  <button type="button" class="btn btn-primary btn-xs" (click)="saveUrl()">Save</button>
+  @if (prompt.kind === 'link' && format().link) {
+  <button type="button" class="btn btn-ghost btn-xs" (click)="removeLink()">Remove link</button>
+  }
+  <button type="button" class="btn btn-ghost btn-xs" (click)="closeUrlPrompt()">Cancel</button>
+  @if (prompt.error) {
+  <p id="pc-rte-url-error" class="w-full text-xs text-error">{{ prompt.error }}</p>
+  }
+</div>
+}
+
+<div
+  #content
+  class="pc-rte-content prose prose-sm max-w-none min-h-0 flex-1 overflow-y-auto"
+  [style.height]="height() ?? null"
+></div>
+<input #imageInput type="file" class="hidden" multiple [accept]="imageAccept" (change)="onImageChosen($event)" />
+
+<!-- Controls shared by both toolbars -->
+<ng-template #marks>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip font-bold"
+    data-tip="Bold"
+    aria-label="Bold"
+    [attr.aria-pressed]="format().bold"
+    [class.btn-active]="format().bold"
+    (click)="run(toggleBold)"
+  >
+    B
+  </button>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip italic font-serif"
+    data-tip="Italic"
+    aria-label="Italic"
+    [attr.aria-pressed]="format().italic"
+    [class.btn-active]="format().italic"
+    (click)="run(toggleItalic)"
+  >
+    I
+  </button>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip underline"
+    data-tip="Underline"
+    aria-label="Underline"
+    [attr.aria-pressed]="format().underline"
+    [class.btn-active]="format().underline"
+    (click)="run(toggleUnderline)"
+  >
+    U
+  </button>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip line-through"
+    data-tip="Strikethrough"
+    aria-label="Strikethrough"
+    [attr.aria-pressed]="format().strike"
+    [class.btn-active]="format().strike"
+    (click)="run(toggleStrike)"
+  >
+    S
+  </button>
+</ng-template>
+
+<ng-template #quoteButton>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Quote"
+    aria-label="Quote"
+    [attr.aria-pressed]="format().blockquote"
+    [class.btn-active]="format().blockquote"
+    (click)="run(toggleBlockquote)"
+  >
+    <pc-rte-glyph name="quote"></pc-rte-glyph>
+  </button>
+</ng-template>
+
+<ng-template #listButtons>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Numbered list"
+    aria-label="Numbered list"
+    [attr.aria-pressed]="format().orderedList"
+    [class.btn-active]="format().orderedList"
+    (click)="run(toggleOrderedList)"
+  >
+    <pc-rte-glyph name="orderedList"></pc-rte-glyph>
+  </button>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Bulleted list"
+    aria-label="Bulleted list"
+    [attr.aria-pressed]="format().bulletList"
+    [class.btn-active]="format().bulletList"
+    (click)="run(toggleBulletList)"
+  >
+    <pc-rte-glyph name="bulletList"></pc-rte-glyph>
+  </button>
+</ng-template>
+
+<ng-template #fontSelect>
+  <select
+    class="select select-xs w-28"
+    aria-label="Font"
+    [value]="format().font"
+    (change)="setFont($any($event.target).value)"
+  >
+    <option value="">Sans serif</option>
+    <option value="serif">Serif</option>
+    <option value="monospace">Monospace</option>
+  </select>
+</ng-template>
+
+<ng-template #sizeSelect>
+  <select
+    class="select select-xs w-24"
+    aria-label="Size"
+    [value]="format().size"
+    (change)="setSize($any($event.target).value)"
+  >
+    <option value="small">Small</option>
+    <option value="">Normal</option>
+    <option value="large">Large</option>
+    <option value="huge">Huge</option>
+  </select>
+</ng-template>
+
+<ng-template #alignSelect>
+  <select
+    class="select select-xs w-24"
+    aria-label="Align"
+    [value]="format().align"
+    (change)="setAlign($any($event.target).value)"
+  >
+    <option value="left">Left</option>
+    <option value="center">Center</option>
+    <option value="right">Right</option>
+    <option value="justify">Justify</option>
+  </select>
+</ng-template>
+
+<ng-template #colorPicker let-kind>
+  <div class="dropdown">
+    <button
+      type="button"
+      tabindex="0"
+      class="pc-rte-btn tooltip"
+      [attr.data-tip]="colorLabel(kind)"
+      [attr.aria-label]="colorLabel(kind)"
+    >
+      <span class="flex flex-col items-center leading-none">
+        <span
+          class="text-sm font-semibold"
+          [class.px-0.5]="kind !== 'color'"
+          [style.background-color]="kind === 'color' ? null : colorValue(kind)"
+          >A</span
+        >
+        <span
+          class="mt-0.5 h-1 w-4 rounded-sm border border-base-300"
+          [style.background-color]="colorValue(kind) ?? (kind === 'color' ? 'currentColor' : 'transparent')"
+        ></span>
+      </span>
+    </button>
+    <div class="dropdown-content z-30 mt-1 w-max rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+      <div class="grid grid-cols-7 gap-1">
+        @for (c of colors; track c) {
+        <button
+          type="button"
+          class="size-5 rounded-sm border border-base-300 cursor-pointer"
+          [class.ring-2]="colorValue(kind) === c"
+          [class.ring-primary]="colorValue(kind) === c"
+          [style.background-color]="c"
+          [attr.aria-label]="colorLabel(kind) + ' ' + c"
+          (click)="kind === 'color' ? setColor(c) : setBackground(c)"
+        ></button>
+        }
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs mt-1 w-full"
+        (click)="kind === 'color' ? setColor(null) : setBackground(null)"
+      >
+        {{ kind === 'color' ? 'Default color' : 'No highlight' }}
+      </button>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #linkButton>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Insert link"
+    aria-label="Insert link"
+    [attr.aria-pressed]="format().link"
+    [class.btn-active]="format().link"
+    (click)="openLinkPrompt()"
+  >
+    <pc-rte-glyph name="link"></pc-rte-glyph>
+  </button>
+</ng-template>
+
+<ng-template #imageButton>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Insert image"
+    aria-label="Insert image"
+    (click)="chooseImage()"
+  >
+    <pc-rte-glyph name="image"></pc-rte-glyph>
+  </button>
+</ng-template>
+
+<ng-template #clearButton>
+  <button
+    type="button"
+    class="pc-rte-btn tooltip"
+    data-tip="Clear formatting"
+    aria-label="Clear formatting"
+    (click)="clearFormatting()"
+  >
+    <pc-rte-glyph name="clear"></pc-rte-glyph>
+  </button>
+</ng-template>

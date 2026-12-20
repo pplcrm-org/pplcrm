@@ -2,7 +2,7 @@ import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { QuillModule } from 'ngx-quill';
+import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -16,7 +16,7 @@ import { ComposeEmailComponent } from './email-compose';
 /**
  * onSend must not lose the user's message: the composer closes only after the
  * send actually succeeded, and stays open (content intact) when it fails.
- * The Quill editor is irrelevant to that logic, so the template is stubbed out.
+ * The rich-text editor is irrelevant to that logic, so the template is stubbed out.
  */
 describe('ComposeEmailComponent.onSend', () => {
   let actions: {
@@ -50,7 +50,7 @@ describe('ComposeEmailComponent.onSend', () => {
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
     });
-    // The real template mounts Quill; onSend never touches the DOM.
+    // The real template mounts the rich-text editor; onSend never touches the DOM.
     TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
     const fixture = TestBed.createComponent(ComposeEmailComponent);
     fixture.detectChanges();
@@ -162,8 +162,8 @@ describe('ComposeEmailComponent.onSend', () => {
 });
 
 /**
- * The compose window as the user meets it: the real template, with only the Quill
- * editor element left unrendered (it needs a real browser and plays no part here).
+ * The compose window as the user meets it: the real template, with only the rich-text
+ * editor element left unrendered (it plays no part here).
  *
  * Two rules are pinned down:
  *   1. Enter in To, Cc, Bcc or Subject never sends. Sending takes a press of Send.
@@ -254,7 +254,7 @@ describe('ComposeEmailComponent: sending from the rendered window', () => {
       ],
     });
     TestBed.overrideComponent(ComposeEmailComponent, {
-      remove: { imports: [QuillModule] },
+      remove: { imports: [RichTextEditor] },
       add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] },
     });
     fixture = TestBed.createComponent(ComposeEmailComponent);
@@ -414,7 +414,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
         { provide: EmailsService, useValue: svc },
       ],
     });
-    // The real template mounts Quill; onSend never touches the DOM.
+    // The real template mounts the rich-text editor; onSend never touches the DOM.
     TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
     const fixture = TestBed.createComponent(ComposeEmailComponent);
     fixture.detectChanges();

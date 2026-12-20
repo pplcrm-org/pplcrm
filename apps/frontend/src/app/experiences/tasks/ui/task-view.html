@@ -80,12 +80,15 @@
 
             @if (isEditingDetails()) {
             <div class="grid gap-2">
-              <quill-editor
-                [styles]="{ height: '220px' }"
-                (onEditorCreated)="onDetailsEditorCreated($event)"
-                (onContentChanged)="onDetailsContentChanged($event)"
+              <!-- Created fresh for each edit session, so it opens with the buffered details. -->
+              <pc-rich-text-editor
+                class="rounded-lg border border-base-300 overflow-hidden"
+                height="220px"
+                label="Task description"
                 placeholder="Describe this task..."
-              ></quill-editor>
+                [value]="tempDetails()"
+                (valueChange)="tempDetails.set($event)"
+              ></pc-rich-text-editor>
               <div class="flex justify-end gap-2 mt-2">
                 <button
                   (click)="cancelEditingDetails()"
