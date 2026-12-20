@@ -148,7 +148,6 @@
     "jiti": "2.7.0",
     "jsonc-eslint-parser": "^3.3.2",
     "lint-staged": "^17.7.0",
-    "npm-force-resolutions": "^0.0.10",
     "nx": "24.1.1",
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
@@ -164,7 +163,6 @@
     "vitest": "5.1.2",
     "zone.js": "0.16.3"
   },
-  "resolutions": {},
   "overrides": {
     "stylus": "github:stylus/stylus#0.54.4",
     "axios": "^1.18.0",
