@@ -79,6 +79,9 @@ export class EmailList {
 
   constructor() {
     let lastFolderId: string | null = null;
+    // The selected email, once it has appeared in the list. An email opened from a link is selected
+    // before its folder has loaded, and may be older than the first page; neither means "removed".
+    let listedSelection: string | null = null;
 
     // Auto-select the first email when the folder changes or the current selection is removed.
     effect(() => {
@@ -96,7 +99,7 @@ export class EmailList {
 
       // If the list is empty, clear any existing selection and bail out.
       if (emails.length === 0) {
-        if (selectedId) {
+        if (selectedId && selectedId === listedSelection) {
           // The selected email was removed; clear selection so parent can react.
           this.store.selectEmail(null);
         }
@@ -105,11 +108,13 @@ export class EmailList {
 
       if (folderId) {
         // Auto-select the first email only if:
-        // 1. The folder has changed, OR
+        // 1. The folder has changed and no email was chosen in it, OR
         // 2. The previously selected email is no longer in the list (e.g., deleted or moved).
         const currentSelectionStillExists = selectedId ? emails.some((e) => e.id === selectedId) : false;
 
-        if (folderChanged || (selectedId && !currentSelectionStillExists)) {
+        if (currentSelectionStillExists) {
+          listedSelection = selectedId;
+        } else if (selectedId ? selectedId === listedSelection : folderChanged) {
           // Update the store directly — do NOT emit through emailSelected output, which would
           // trigger the parent's onEmail() and reset mobileView to 'detail' on every init.
           this.store.selectEmail(emails[0]!);

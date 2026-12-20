@@ -137,6 +137,7 @@ export class EmailClient {
           // Select the folder and email
           this.store.selectFolder(folder);
           this.store.selectEmail(emailObj);
+          this.mobileView.set('detail');
         }
       }
     } catch (err) {

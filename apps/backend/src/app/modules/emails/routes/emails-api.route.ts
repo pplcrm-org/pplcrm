@@ -2,7 +2,7 @@ import { Client } from '@microsoft/microsoft-graph-client';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
-import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyPluginCallback, FastifyRequest } from 'fastify';
 import type { Insertable, Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
@@ -55,8 +55,71 @@ function isDeadlineAbort(err: unknown): boolean {
   return names(err).some((n) => n === 'TimeoutError' || n === 'AbortError');
 }
 
-const TIMED_OUT_SEND_MESSAGE =
-  'The send timed out. It may still have gone through — check your Sent folder before trying again. The message was kept in Drafts.';
+const UNCONFIRMED_SEND_MESSAGE =
+  'We could not confirm that your email was sent. It may have gone through. Check your Sent folder before trying again. The message was kept in Drafts.';
+
+/**
+ * Once the send request has left, only a clear refusal means "not sent". A dropped connection or a
+ * provider-side (5xx) error leaves the outcome unknown. So does a 404: the Graph client repeats a
+ * send that answered 504, and the draft is gone once the first attempt went through.
+ */
+function isClearRefusal(err: unknown): boolean {
+  const status = err instanceof Error && 'statusCode' in err ? err.statusCode : undefined;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 404;
+}
+
+type SavedEmail = Awaited<ReturnType<typeof saveLocalEmail>>;
+
+/** Waits before each attempt to record an accepted email as sent. */
+const RECORD_SENT_WAITS_MS = [0, 500, 2_000] as const;
+
+/**
+ * Move our copy to Sent after the provider accepted the email. This never throws: the email is on
+ * its way, so a database failure here must not be reported as a failed send, or the person sends it
+ * again.
+ */
+async function recordAsSent(
+  db: Kysely<Models>,
+  log: FastifyBaseLogger,
+  email: SavedEmail,
+  providerMessageId: string | null,
+): Promise<SavedEmail> {
+  const sent = {
+    folder_id: ALL_FOLDERS.SENT,
+    updated_at: new Date(),
+    ...(providerMessageId ? { provider_message_id: providerMessageId } : {}),
+  };
+  for (const wait of RECORD_SENT_WAITS_MS) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      const row = await db
+        .updateTable('emails')
+        .set(sent)
+        .where('tenant_id', '=', email.tenant_id)
+        .where('id', '=', email.id)
+        .returningAll()
+        .executeTakeFirst();
+      return row ?? { ...email, ...sent };
+    } catch (err) {
+      log.error(err, `Email ${email.id} was sent, but could not be recorded as sent`);
+    }
+  }
+  return { ...email, ...sent };
+}
+
+/** Keep the message for another try. A failure here must not replace the answer about the send. */
+async function keepInDrafts(db: Kysely<Models>, log: FastifyBaseLogger, email: SavedEmail): Promise<void> {
+  try {
+    await db
+      .updateTable('emails')
+      .set({ folder_id: ALL_FOLDERS.DRAFTS, updated_at: new Date() })
+      .where('tenant_id', '=', email.tenant_id)
+      .where('id', '=', email.id)
+      .execute();
+  } catch (err) {
+    log.error(err, `Could not move email ${email.id} to Drafts`);
+  }
+}
 
 /** Recipient lists arrive as JSON strings in a multipart form, so they get parsed, not bound. */
 const recipientListSchema = z.array(z.string().trim().email()).max(MAX_RECIPIENTS_PER_FIELD);
@@ -637,6 +700,10 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       sendMethod = 'google';
     }
 
+    // Set just before the request that sends the email.
+    let sendRequested = false;
+    const outcomeUnknown = (err: unknown) => isDeadlineAbort(err) || (sendRequested && !isClearRefusal(err));
+
     // Dispatch the email synchronously
     try {
       if (sendMethod === 'ms') {
@@ -705,16 +772,10 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           }
 
           // Send draft
+          sendRequested = true;
           await client.api(`/me/messages/${msDraftId}/send`).options(sendTimeout()).post({});
 
-          // Move local email to Sent on success
-          const finalEmail = await db
-            .updateTable('emails')
-            .set({ folder_id: ALL_FOLDERS.SENT, updated_at: new Date() })
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
-            .returningAll()
-            .executeTakeFirstOrThrow();
+          const finalEmail = await recordAsSent(db, fastify.log, emailRow, null);
 
           // Sync folders/Sent items through the outbox so the work survives a deploy.
           try {
@@ -733,17 +794,11 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           return reply.jsendSuccess(finalEmail);
         } catch (err) {
           fastify.log.error(err, `Failed to send email via Microsoft Graph for email ${emailRow.id}`);
-          if (isDeadlineAbort(err)) {
-            // Our deadline fired mid-flight: Graph may have already accepted the send. Deleting
-            // the local row here told the user "failed", inviting a duplicate — keep the message
-            // in Drafts and say the outcome is unknown instead.
-            await db
-              .updateTable('emails')
-              .set({ folder_id: ALL_FOLDERS.DRAFTS, updated_at: new Date() })
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', String(emailRow.id))
-              .execute();
-            return reply.jsendError(TIMED_OUT_SEND_MESSAGE, 400);
+          if (outcomeUnknown(err)) {
+            // Graph may have accepted the send. Deleting the local row and saying "failed" would
+            // invite a duplicate, so keep the message in Drafts and say the outcome is unknown.
+            await keepInDrafts(db, fastify.log, emailRow);
+            return reply.jsendError(UNCONFIRMED_SEND_MESSAGE, 400);
           }
           // A definite provider refusal — clean up the local email.
           await db
@@ -786,6 +841,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           // whole message.
           const rawBase64Url = rawMessageBuffer.toString('base64url');
 
+          sendRequested = true;
           const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
             method: 'POST',
             headers: {
@@ -800,26 +856,17 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
           if (!gmailRes.ok) {
             const errText = await gmailRes.text();
-            throw new Error(`Gmail API send failed: ${errText}`);
+            throw Object.assign(new Error(`Gmail API send failed: ${errText}`), { statusCode: gmailRes.status });
           }
 
-          const gmailData = (await gmailRes.json()) as { id?: string };
-          const googleMsgId = gmailData.id;
-
-          await db
-            .updateTable('emails')
-            .set({ provider_message_id: `google:${googleMsgId}`, updated_at: new Date() })
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
-            .execute();
-
-          const finalEmail = await db
-            .updateTable('emails')
-            .set({ folder_id: ALL_FOLDERS.SENT, updated_at: new Date() })
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
-            .returningAll()
-            .executeTakeFirstOrThrow();
+          // Gmail accepted the email. An unreadable answer only costs us its ID.
+          const gmailData = (await gmailRes.json().catch(() => ({}))) as { id?: string };
+          const finalEmail = await recordAsSent(
+            db,
+            fastify.log,
+            emailRow,
+            gmailData.id ? `google:${gmailData.id}` : null,
+          );
 
           try {
             await queueMailboxSync(db, 'google_sync', tenantId, campaignId, userId);
@@ -837,20 +884,11 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           return reply.jsendSuccess(finalEmail);
         } catch (err) {
           fastify.log.error(err, `Failed to send email via Google for email ${emailRow.id}`);
-          await db
-            .updateTable('emails')
-            .set({
-              // Revert to Drafts so the user can retry (was '4' = Spam, a bug)
-              folder_id: ALL_FOLDERS.DRAFTS,
-              updated_at: new Date(),
-            })
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
-            .execute();
+          await keepInDrafts(db, fastify.log, emailRow);
 
           return reply.jsendError(
-            isDeadlineAbort(err)
-              ? TIMED_OUT_SEND_MESSAGE
+            outcomeUnknown(err)
+              ? UNCONFIRMED_SEND_MESSAGE
               : requestFailureText(err, 'Your email could not be sent through Google. It is saved in Drafts.'),
             400,
           );
