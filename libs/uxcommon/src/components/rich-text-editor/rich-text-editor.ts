@@ -63,7 +63,21 @@ export const EDITOR_COLORS = [
 ] as const; // prettier-ignore
 
 /** Image types the Insert-image button and paste/drop accept (the types Quill accepted). */
-const IMAGE_TYPES = ['image/png', 'image/gif', 'image/jpeg', 'image/bmp', 'image/x-icon'];
+const IMAGE_TYPES: readonly string[] = ['image/png', 'image/gif', 'image/jpeg', 'image/bmp', 'image/x-icon'];
+
+/** True when the editor puts this file into the text itself when it is dropped or pasted there. */
+export function isInlineImageFile(file: File): boolean {
+  return IMAGE_TYPES.includes(file.type);
+}
+
+/**
+ * True when a drag event happened over the editable text area of a rich-text editor. A drop
+ * there is handled by the editor first: it inserts the files {@link isInlineImageFile} accepts.
+ * The toolbar is not part of the text area.
+ */
+export function isOverEditorBody(event: Event): boolean {
+  return event.target instanceof Element && event.target.closest('.ProseMirror') !== null;
+}
 const UNDO_DEPTH = 200;
 const UNDO_GROUP_DELAY_MS = 500;
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
@@ -452,14 +466,14 @@ export class RichTextEditor {
 
   /** Inserts dropped or pasted image files inline (as Quill did). Returns true when it handled the event. */
   private takeImageFiles(files: File[]): boolean {
-    const images = files.filter((f) => IMAGE_TYPES.includes(f.type));
+    const images = files.filter(isInlineImageFile);
     if (images.length === 0) return false;
     void this.insertImages(images);
     return true;
   }
 
   private async insertImages(files: File[]): Promise<void> {
-    for (const file of files.filter((f) => IMAGE_TYPES.includes(f.type))) {
+    for (const file of files.filter(isInlineImageFile)) {
       try {
         const src = await readAsDataUrl(file);
         this.run((c) => c.setImage({ src, alt: file.name }));

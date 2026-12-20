@@ -484,3 +484,120 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     expect(alerts.showSuccess).not.toHaveBeenCalled();
   });
 });
+
+describe('ComposeEmailComponent: drag-and-drop attachments', () => {
+  let fixture: ComponentFixture<ComposeEmailComponent>;
+  let host: HTMLElement;
+  let editorBody: HTMLElement;
+
+  const pdf = new File(['%PDF'], 'agenda.pdf', { type: 'application/pdf' });
+  const png = new File(['png'], 'photo.png', { type: 'image/png' });
+
+  /** The element the drag handlers are bound to: the compose window's outer element. */
+  function panel(): HTMLElement {
+    const el = host.firstElementChild;
+    if (!(el instanceof HTMLElement)) throw new Error('No compose window');
+    return el;
+  }
+
+  function dropArea(): Element | null {
+    return host.querySelector('[data-testid="compose-drop-area"]');
+  }
+
+  /** jsdom has no DataTransfer, so a drag event is a plain bubbling event carrying a stand-in. */
+  async function fire(
+    target: Element,
+    type: 'dragenter' | 'dragleave' | 'dragover' | 'drop',
+    files: File[] = [],
+    types: string[] = ['Files'],
+  ): Promise<Event> {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types, files, dropEffect: 'none' } });
+    target.dispatchEvent(event);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return event;
+  }
+
+  beforeEach(async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: EmailActionsStore, useValue: { getDraft: vi.fn(), saveDraft: vi.fn(), sendEmail: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+      ],
+    });
+    TestBed.overrideComponent(ComposeEmailComponent, {
+      remove: { imports: [RichTextEditor] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+    });
+    fixture = TestBed.createComponent(ComposeEmailComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // The editor is stubbed out; give it the editable text element the real editor renders.
+    const editor = host.querySelector('pc-rich-text-editor');
+    if (!editor) throw new Error('No editor in the compose window');
+    editorBody = document.createElement('div');
+    editorBody.className = 'tiptap ProseMirror';
+    editorBody.innerHTML = '<p>Hello <strong>there</strong></p>';
+    editor.appendChild(editorBody);
+  });
+
+  it('adds files dropped on the compose window as attachments', async () => {
+    const subject = host.querySelector('input[placeholder="Subject"]');
+    if (!subject) throw new Error('No Subject field');
+
+    const drop = await fire(subject, 'drop', [pdf, png]);
+
+    expect(fixture.componentInstance.attachments()).toEqual([pdf, png]);
+    expect(drop.defaultPrevented).toBe(true); // the browser does not open the file
+  });
+
+  it('attaches a non-image file dropped on the message text', async () => {
+    await fire(editorBody, 'drop', [pdf]);
+
+    expect(fixture.componentInstance.attachments()).toEqual([pdf]);
+  });
+
+  it('leaves an image dropped on the message text to the editor, so it is not also attached', async () => {
+    await fire(editorBody.querySelector('strong') ?? editorBody, 'drop', [png, pdf]);
+
+    expect(fixture.componentInstance.attachments()).toEqual([pdf]);
+  });
+
+  it('shows the drop area while files are dragged over, without flickering across child elements', async () => {
+    expect(dropArea()).toBeNull();
+
+    await fire(panel(), 'dragenter');
+    const over = await fire(panel(), 'dragover');
+    expect(over.defaultPrevented).toBe(true); // required for the browser to allow the drop
+    expect(dropArea()).not.toBeNull();
+
+    // Moving onto a child: the child's dragenter fires before the parent's dragleave.
+    await fire(editorBody, 'dragenter');
+    await fire(panel(), 'dragleave');
+    expect(dropArea()).not.toBeNull();
+
+    await fire(editorBody, 'dragleave');
+    expect(dropArea()).toBeNull();
+  });
+
+  it('hides the drop area after a drop', async () => {
+    await fire(panel(), 'dragenter');
+    await fire(editorBody, 'dragenter');
+
+    await fire(editorBody, 'drop', [pdf]);
+
+    expect(dropArea()).toBeNull();
+  });
+
+  it('ignores drags that carry no files, such as selected text', async () => {
+    await fire(editorBody, 'dragenter', [], ['text/plain']);
+    const drop = await fire(editorBody, 'drop', [], ['text/plain']);
+
+    expect(dropArea()).toBeNull();
+    expect(drop.defaultPrevented).toBe(false); // the editor still moves the text
+    expect(fixture.componentInstance.attachments()).toEqual([]);
+  });
+});

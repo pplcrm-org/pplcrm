@@ -8,7 +8,11 @@ import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
-import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
+import {
+  RichTextEditor,
+  isInlineImageFile,
+  isOverEditorBody,
+} from '@uxcommon/components/rich-text-editor/rich-text-editor';
 
 import { EmailActionsStore } from '../../services/store/email-actions.store';
 
@@ -48,6 +52,11 @@ function addressFieldError(raw: string): { kind: string; message: string } | nul
   return { kind: 'invalid-address', message: `${lead}: ${invalid.join(', ')}` };
 }
 
+/** True when a drag carries files (as opposed to selected text or a link). */
+function carriesFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files');
+}
+
 @Component({
   selector: 'pc-compose-email',
   imports: [FormField, RichTextEditor, Icon, AttachmentIconComponent, DecimalPipe, FileSizePipe, Swap],
@@ -66,6 +75,8 @@ export class ComposeEmailComponent {
 
   public attachments = signal<File[]>([]);
   public dragOver = signal(false);
+  /** How many elements inside the compose window the current file drag has entered and not left. */
+  private dragDepth = 0;
   public readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   /** Raw compose payload; the signal form wraps this. */
@@ -187,20 +198,46 @@ export class ComposeEmailComponent {
     this.form().reset(); // clears dirty/touched (was markAsPristine)
   }
 
-  public onDragLeave(e: DragEvent): void {
+  /*
+   * Drag-and-drop attachments. Files dropped anywhere on the compose window become
+   * attachments, except an image dropped on the message text: the editor inserts that into
+   * the body itself (its own drop handler runs first), so it is left out here and one file
+   * never lands in both places.
+   *
+   * `dragenter`/`dragleave` fire for every child element the pointer crosses, so the drop
+   * area stays up while the count of entered elements is above zero rather than flickering
+   * off at each `dragleave`. Only drags that carry files count: dragging selected text
+   * inside the editor shows nothing.
+   */
+  public onDragEnter(e: DragEvent): void {
+    if (!carriesFiles(e)) return;
     e.preventDefault();
-    this.dragOver.set(false);
-  }
-
-  public onDragOver(e: DragEvent): void {
-    e.preventDefault();
+    this.dragDepth++;
     this.dragOver.set(true);
   }
 
-  public onDrop(e: DragEvent): void {
+  public onDragLeave(e: DragEvent): void {
+    if (!carriesFiles(e)) return;
+    this.dragDepth = Math.max(0, this.dragDepth - 1);
+    if (this.dragDepth === 0) this.dragOver.set(false);
+  }
+
+  public onDragOver(e: DragEvent): void {
+    if (!carriesFiles(e)) return;
+    // Required for the element to accept a drop at all.
     e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  public onDrop(e: DragEvent): void {
+    this.dragDepth = 0;
     this.dragOver.set(false);
-    if (e.dataTransfer?.files?.length) this.mergeFiles(e.dataTransfer.files);
+    if (!carriesFiles(e)) return;
+    // Stops the browser from opening a dropped file that nothing else took.
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    const toAttach = isOverEditorBody(e) ? files.filter((f) => !isInlineImageFile(f)) : files;
+    if (toAttach.length) this.mergeFiles(toAttach);
   }
 
   // attachments
@@ -283,7 +320,7 @@ export class ComposeEmailComponent {
     this.form.html().markAsDirty();
   }
 
-  private mergeFiles(list: FileList): void {
+  private mergeFiles(list: FileList | readonly File[]): void {
     this.attachments.set([...this.attachments(), ...Array.from(list)]);
   }
 
