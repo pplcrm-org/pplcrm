@@ -11,7 +11,7 @@ vi.mock('../stripe-platform-client', () => ({
 }));
 
 import { BaseRepository } from '../base.repo';
-import { BillingController } from '../../modules/billing/controller';
+import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { STRIPE_ACCOUNT_STATUS_KEY } from '../../modules/donations/stripe-connect';
 import { WebhookEventWorker } from './webhook-worker';
 
@@ -126,7 +126,7 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
     vi.restoreAllMocks();
     platform.isMockMode = false;
     platform.applicationFeeRefund.mockReset();
-    billingSpy = vi.spyOn(BillingController.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
+    billingSpy = vi.spyOn(BillingWebhookService.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
     ({ tenantId, userId: adminId } = await seedTenantWithAdmin());
   });
 

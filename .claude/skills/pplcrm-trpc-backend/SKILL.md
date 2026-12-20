@@ -208,6 +208,26 @@ await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web
   `src/test-setup/domain-events.ts`). A new entry point that announces events must call it, or
   `emitDomainEvent` throws.
 
+## Where queries and cross-module calls go
+
+- **Queries live in repositories.** No `controller.ts` builds a Kysely query (`selectFrom`,
+  `insertInto`, `updateTable`, `deleteFrom`). Add a named method to a repository in the same
+  module's `repositories/` folder and call it, passing the transaction when there is one. A query
+  on a table another module owns still goes in your own module's repository (several modules have
+  a `*-related-records.repo.ts` for this).
+- **Another module calls a service, never a controller.** Do not write `new XController()` inside
+  `modules/` or `lib/`. Modules that others call expose a class under `services/` that is built
+  with no arguments: `DonationsService`, `BillingWebhookService`, `ListsService`,
+  `PersonsReadService`, `CurrentCampaignService`, `HouseholdsService`, `DeliveryRequestsService`,
+  `CompanionSessionService`. The controller keeps the same public methods and delegates to its
+  service, so routers are unchanged. To expose another method, move its body into the service and
+  leave a delegating method on the controller.
+- Job handlers under `app/jobs/` may still construct controllers; that folder is where modules are
+  wired together.
+- A spec that needs to replace such a method spies on the service prototype
+  (`vi.spyOn(DonationsService.prototype, 'createCheckoutSession')`), which intercepts calls made
+  through the controller as well.
+
 ## Module boundaries: `local/no-new-cross-module-import`
 
 `nx lint backend` rejects an import from one `modules/<a>/` into another `modules/<b>/`, and from

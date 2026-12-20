@@ -4,8 +4,9 @@ import { env } from '../../../env';
 import { BadRequestError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { getConnectedAccountId } from '../donations/stripe-connect';
-import { DonationsController, isAlreadyCancelledInStripe } from '../donations/controller';
-import { HouseholdsController } from '../households/controller';
+import { isAlreadyCancelledInStripe } from '../donations/controller';
+import { DonationsService } from '../donations/services/donations.service';
+import { HouseholdsService } from '../households/services/households.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledge-change-mail';
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
@@ -69,7 +70,7 @@ export interface DonorPortalSummary {
 export class DonorPortalController {
   private readonly linksRepo = new PortalLinksRepo();
   private readonly repo = new DonorPortalRepo();
-  private readonly donationsController = new DonationsController();
+  private readonly donations = new DonationsService();
 
   public resolveToken(token: string): Promise<ResolvedPortalLink | null> {
     return this.linksRepo.resolveByToken(token);
@@ -340,7 +341,7 @@ export class DonorPortalController {
 
     // Contribution-limit + residency gate, exactly as a new recurring gift would be checked.
     if (monthlyAmountCents > Number(pledge.monthly_amount)) {
-      const eligibility = await this.donationsController.checkEligibility(
+      const eligibility = await this.donations.checkEligibility(
         link.tenant_id,
         link.person_id,
         monthlyAmountCents - Number(pledge.monthly_amount),
@@ -564,7 +565,7 @@ export class DonorPortalController {
     }
 
     const actor = await this.adminUserId(link.tenant_id);
-    const householdsController = new HouseholdsController();
+    const households = new HouseholdsService();
     const auth: IAuthKeyPayload = { tenant_id: link.tenant_id, user_id: actor, session_id: 'donor-portal' };
     // The whole street line lands in street1 — the same shape the public web-form path writes;
     // fingerprintFull normalizes both spellings to one key.
@@ -577,7 +578,7 @@ export class DonorPortalController {
     }
 
     if (soleMember && householdId) {
-      await householdsController.update({
+      await households.update({
         tenant_id: link.tenant_id,
         id: householdId,
         row: { ...payload, street_num: null, updatedby_id: actor } as never,
@@ -585,7 +586,7 @@ export class DonorPortalController {
     } else {
       // addHousehold dedupes by address fingerprint, so "moving in with an existing
       // household" naturally reuses that household's row.
-      const created = (await householdsController.addHousehold(payload as never, auth)) as { id?: unknown };
+      const created = (await households.addHousehold(payload as never, auth)) as { id?: unknown };
       const newId = created?.id ? String(created.id) : null;
       if (!newId) throw new BadRequestError('The address could not be saved.');
       await this.repo.movePersonToHousehold({

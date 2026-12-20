@@ -23,6 +23,7 @@ import { HouseholdRepo } from '../households/repositories/households.repo';
 import { MapListsPersonsRepo } from '../lists/repositories/map-lists-persons.repo';
 import { MapPersonsTagRepo } from './repositories/map-persons-tags.repo';
 import { PersonsRepo } from './repositories/persons.repo';
+import { PersonsReadService } from './services/persons-read.service';
 import { MapTeamsPersonsRepo } from '../teams/repositories/map-teams-persons.repo';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
@@ -62,9 +63,11 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
   private mapListsPersonsRepo = new MapListsPersonsRepo();
   private mapTeamsPersonsRepo = new MapTeamsPersonsRepo();
   private householdRepo = new HouseholdRepo();
+  private readonly readService: PersonsReadService;
 
   constructor() {
     super(new PersonsRepo());
+    this.readService = new PersonsReadService(this.getRepo());
   }
 
   /**
@@ -93,12 +96,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
     auth: IAuthKeyPayload,
     options?: getAllOptionsType,
   ): Promise<{ rows: { [x: string]: unknown }[]; count: number }> {
-    const { tags, ...queryParams } = options || {};
-    return this.getRepo().getAllWithAddress({
-      tenant_id: auth.tenant_id,
-      options: queryParams as QueryParams<'persons' | 'households' | 'tags' | 'map_peoples_tags'>,
-      tags,
-    });
+    return this.readService.getAllWithAddress(auth, options);
   }
 
   /**

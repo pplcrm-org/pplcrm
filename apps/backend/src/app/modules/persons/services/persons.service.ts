@@ -13,7 +13,7 @@ import { notificationEnabled } from '../../../lib/profile-preferences';
 import { assertAssigneeInTenant, findAssigneeForNotification } from '../../../lib/tenant-members';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { ensureImportedBoundarySets, readImportedAreas, writeImportedAreas } from '../../households/electoral-areas';
-import { SettingsController } from '../../settings/controller';
+import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import { TagsRepo } from '../../tags/repositories/tags.repo';
 import { MapPersonsTagRepo } from '../repositories/map-persons-tags.repo';
 import { PersonsRepo } from '../repositories/persons.repo';
@@ -87,7 +87,7 @@ export interface PersonsUploadImportInput {
 
 export class PersonsService {
   private mapPersonsTagRepo = new MapPersonsTagRepo();
-  private settingsController = new SettingsController();
+  private currentCampaign = new CurrentCampaignService();
   private tagsRepo = new TagsRepo();
   private mapTeamsPersonsRepo = new MapTeamsPersonsRepo();
   private teamsRepo = new TeamsRepo();
@@ -153,7 +153,7 @@ export class PersonsService {
       }
     }
 
-    const campaign_id = await this.settingsController.getCurrentCampaignId(auth);
+    const campaign_id = await this.currentCampaign.getCurrentCampaignId(auth);
     const households = new HouseholdRepo();
 
     let household_id = payload.household_id as string | undefined;
@@ -787,7 +787,7 @@ export class PersonsService {
    */
   private async importFromUpload(input: PersonsUploadImportInput, auth: IAuthKeyPayload) {
     // An Editor's import belongs to the campaign they work in, so the list it creates is one they can open.
-    const campaign_id = pinnedCampaignId() ?? ((await this.settingsController.getCurrentCampaignId(auth)) as string);
+    const campaign_id = pinnedCampaignId() ?? ((await this.currentCampaign.getCurrentCampaignId(auth)) as string);
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
     const autoTag = `Imported-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -1818,7 +1818,7 @@ export class PersonsService {
   }
 
   public async removeHousehold(person_id: string, auth: IAuthKeyPayload) {
-    const campaign_id = (await this.settingsController.getCurrentCampaignId(auth)) as string;
+    const campaign_id = (await this.currentCampaign.getCurrentCampaignId(auth)) as string;
     return this.personsRepo.moveToNewHousehold({
       tenant_id: auth.tenant_id,
       person_id,

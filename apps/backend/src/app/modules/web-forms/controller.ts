@@ -31,7 +31,7 @@ import { publicOrgName, type PublicTenant } from '../../lib/public-tenant';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 
-import { DonationsController } from '../donations/controller';
+import { DonationsService } from '../donations/services/donations.service';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { mayThankSubmitter, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
@@ -473,8 +473,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         });
       }
 
-      const donationsController = new DonationsController();
-      const currency = await donationsController.getWorkspaceCurrency(tenantId);
+      const donations = new DonationsService();
+      const currency = await donations.getWorkspaceCurrency(tenantId);
       const amountText =
         (isRecurring && payload['monthly_amount']) || payload['amount'] || payload['donation_amount'] || '';
       const parsedCents = parseDonationAmountCents(amountText, currency);
@@ -492,7 +492,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         lowercase_email: email.toLowerCase(),
       });
 
-      const check = await donationsController.checkEligibility(
+      const check = await donations.checkEligibility(
         tenantId,
         existing ? String(existing.id) : '0',
         donationCents,
@@ -908,12 +908,12 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
     // 8. If donation/recurring form, initialize checkout session after transactional writes commit
     if (form.form_type === 'donation' || form.form_type === 'recurring_donation') {
-      const donationsController = new DonationsController();
+      const donations = new DonationsService();
       const successUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/success?checkout_session_id={CHECKOUT_SESSION_ID}`;
       const cancelUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/d/${form.slug}?t=${encodeURIComponent(tenant.slug)}&checkout_cancel=true`;
 
       if (form.form_type === 'donation') {
-        const checkoutInit = await donationsController.createCheckoutSession(
+        const checkoutInit = await donations.createCheckoutSession(
           { tenant_id: tenantId, user_id: resolvedCreatorId },
           resolvedPersonId,
           donationCents,
@@ -922,7 +922,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         );
         return { redirect_url: checkoutInit.url };
       } else {
-        const checkoutSession = await donationsController.createRecurringCheckoutSession(
+        const checkoutSession = await donations.createRecurringCheckoutSession(
           { tenant_id: tenantId, user_id: resolvedCreatorId },
           resolvedPersonId,
           donationCents,

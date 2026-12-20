@@ -15,7 +15,7 @@ vi.mock('../stripe-platform-client', () => ({
 }));
 
 import { BaseRepository } from '../base.repo';
-import { BillingController } from '../../modules/billing/controller';
+import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { DonationsController } from '../../modules/donations/controller';
 import {
   NEW_LAYOUT_API_VERSION,
@@ -133,7 +133,7 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     vi.restoreAllMocks();
     platform.isMockMode = false;
     platform.invoicePaymentsList.mockReset();
-    billingSpy = vi.spyOn(BillingController.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
+    billingSpy = vi.spyOn(BillingWebhookService.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
     ({ tenantId, userId: adminId } = await seedTenantWithAdmin());
     personId = await seedPerson(tenantId, adminId);
     // recordNewPledge / recordSuccessfulDonation resolve the tenant's office campaign (kind defaults to 'office').

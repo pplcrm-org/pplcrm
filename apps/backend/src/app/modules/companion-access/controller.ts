@@ -68,6 +68,9 @@ import { CompanionSessionsRepo } from './repositories/companion-sessions.repo';
 import { JoinCodesRepo, type ResolvedJoinCode } from './repositories/join-codes.repo';
 import { OrganizerTokensRepo, type ResolvedOrganizerToken } from './repositories/organizer-tokens.repo';
 import { CompanionVolunteersRepo, type CompanionVolunteer } from './repositories/companion-volunteers.repo';
+import { CompanionSessionService, type ResolvedCompanionSession } from './services/companion-session.service';
+
+export type { ResolvedCompanionSession } from './services/companion-session.service';
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
@@ -181,21 +184,6 @@ interface ResolvedLink {
   organizer_id: string;
 }
 
-/** Who a device session belongs to, resolved without any capability link. */
-export interface ResolvedCompanionSession {
-  tenant_id: string;
-  volunteer_id: string;
-  person_id: string;
-  /** Per-volunteer roam override; null = inherit the workspace setting. */
-  can_roam: boolean | null;
-  /**
-   * The campaign of the join code they came in through, when it named one — provenance,
-   * not authorization. It is what a roaming volunteer with no assignment yet is scoped
-   * to, so a poster for one campaign doesn't open the whole workspace.
-   */
-  join_campaign_id: string | null;
-}
-
 interface PersonContacts {
   first_name: string | null;
   email: string | null;
@@ -223,6 +211,13 @@ export class CompanionAccessController {
   private smsService = new SmsService();
   private turfAssignmentsRepo = new TurfAssignmentsRepo();
   private volunteersRepo = new CompanionVolunteersRepo();
+
+  // The session checks other modules call live in the service; it shares this controller's repositories.
+  private readonly sessionService = new CompanionSessionService({
+    joinCodesRepo: this.joinCodesRepo,
+    sessionsRepo: this.sessionsRepo,
+    volunteersRepo: this.volunteersRepo,
+  });
 
   /** GET /api/companion/access — tell the gate UI what to render. */
   public async getAccess(
@@ -465,29 +460,15 @@ export class CompanionAccessController {
   }
 
   /**
-   * The guard every companion data endpoint calls: validates the device
-   * session, that it belongs to the link's volunteer, and that the volunteer
-   * is approved. Throws UnauthorizedError (no/invalid session — the gate
-   * re-verifies) or ForbiddenError (valid session, not approved).
+   * The guard every companion data endpoint calls: validates the device session, that it belongs
+   * to the link's volunteer, and that the volunteer is approved. The checks are in
+   * `services/companion-session.service.ts`.
    */
   public async requireSession(
     sessionToken: string | null | undefined,
     link: { tenant_id: string; volunteer_person_id: string | null },
   ): Promise<void> {
-    if (!link.volunteer_person_id) throw new UnauthorizedError('This link needs to be re-sent by your organizer.');
-    if (!sessionToken) throw new UnauthorizedError('Verification required.');
-
-    const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
-    if (!session || session.tenant_id !== link.tenant_id) throw new UnauthorizedError('Verification required.');
-    if (session.revoked_at || session.expires_at < new Date()) throw new UnauthorizedError('Verification required.');
-
-    const volunteer = await this.volunteersRepo.findById({ tenant_id: link.tenant_id, id: session.volunteer_id });
-    if (!volunteer || volunteer.person_id !== link.volunteer_person_id) {
-      throw new UnauthorizedError('Verification required.');
-    }
-    if (volunteer.status !== 'approved') throw new ForbiddenError('Waiting for organizer approval.');
-
-    await this.sessionsRepo.touchLastUsed({ tenant_id: link.tenant_id, id: session.id });
+    return this.sessionService.requireSession(sessionToken, link);
   }
 
   /**
@@ -516,47 +497,11 @@ export class CompanionAccessController {
   }
 
   /**
-   * Identify the volunteer from their device session alone, with no capability link.
-   *
-   * `requireSession` answers "may the holder of this session open THIS link?" — it
-   * needs a link to check against. Surfaces that exist before a link does (picking a
-   * turf, switching turfs) need the other direction: "who is this, and what tenant
-   * are they in?" The session row already carries `tenant_id` and `volunteer_id`, so
-   * this is a lookup, not a new trust model — approval remains the trust decision and
-   * an unapproved volunteer is still refused.
-   *
-   * Deliberately a sibling rather than a change to `requireSession`: every existing
-   * `/t/:token` and `/r/:token` caller keeps its link-first check untouched.
+   * Identify the volunteer from their device session alone, with no capability link. The checks
+   * are in `services/companion-session.service.ts`.
    */
   public async resolveSession(sessionToken: string | null | undefined): Promise<ResolvedCompanionSession> {
-    if (!sessionToken) throw new UnauthorizedError('Verification required.');
-
-    const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
-    if (!session) throw new UnauthorizedError('Verification required.');
-    if (session.revoked_at || session.expires_at < new Date()) throw new UnauthorizedError('Verification required.');
-    bindRequestTenant(session.tenant_id);
-
-    const volunteer = await this.volunteersRepo.findById({
-      tenant_id: session.tenant_id,
-      id: session.volunteer_id,
-    });
-    if (!volunteer) throw new UnauthorizedError('Verification required.');
-    if (volunteer.status !== 'approved') throw new ForbiddenError('Waiting for organizer approval.');
-
-    await this.sessionsRepo.touchLastUsed({ tenant_id: session.tenant_id, id: session.id });
-
-    // Only the QR path leaves a join code behind, so most sessions skip this read.
-    const joinCode = volunteer.join_code_id
-      ? await this.joinCodesRepo.findById({ tenant_id: session.tenant_id, id: volunteer.join_code_id })
-      : null;
-
-    return {
-      tenant_id: session.tenant_id,
-      volunteer_id: volunteer.id,
-      person_id: volunteer.person_id,
-      can_roam: volunteer.can_roam ?? null,
-      join_campaign_id: joinCode?.campaign_id ?? null,
-    };
+    return this.sessionService.resolveSession(sessionToken);
   }
 
   // ----------------------------------------------------------- QR join path --

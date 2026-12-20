@@ -6,7 +6,7 @@ import type {
   UpdateHouseholdsType,
   getAllOptionsType,
 } from '../../../../../../libs/common/src';
-import { MAX_SELECT_ALL_IDS, slugifyRecordName } from '../../../../../../libs/common/src';
+import { MAX_SELECT_ALL_IDS } from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
 import type { QueryParams } from '../../lib/base.repo';
@@ -20,21 +20,16 @@ import {
 import { forgetFailedGeocode } from '../../lib/gis/geocode-cache';
 import { enqueueGeocodeJobs, hasWaitingGeocodeJob, isWaitingForGeocodeLimit } from '../../lib/gis/geocode-queue';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
-import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
+import { backfillMissingSlugs } from '../../lib/slug';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { StorageService } from '../../lib/storage.service';
 import { HouseholdRelatedRecordsRepo } from './repositories/household-related-records.repo';
 import { HouseholdRepo } from './repositories/households.repo';
+import { HouseholdsService } from './services/households.service';
 import { MapHouseholdsTagsRepo } from './repositories/map-households-tags.repo';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { TagsRepo } from '../tags/repositories/tags.repo';
-import {
-  applyHouseholdMatchesBatch,
-  loadBoundarySets,
-  matchPointToLoadedSets,
-  requiredSetIdsForTenant,
-} from '../../lib/gis/boundary-match';
 import {
   ensureImportedBoundarySets,
   readImportedAreas,
@@ -43,7 +38,7 @@ import {
 } from './electoral-areas';
 import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controller';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
-import { SettingsController } from '../settings/controller';
+import { CurrentCampaignService } from '../settings/services/current-campaign.service';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { importRowsFailureText } from '../../lib/failure-text';
 import { logger } from '../../logger';
@@ -94,12 +89,25 @@ export class HouseholdsController extends BaseController<'households', Household
   private importsRepo = new ImportsRepo();
   private mapHouseholdsTagRepo = new MapHouseholdsTagsRepo();
   private relatedRepo = new HouseholdRelatedRecordsRepo();
-  private settingsController = new SettingsController();
+  private currentCampaign = new CurrentCampaignService();
   private storageService = new StorageService();
   private tagsRepo = new TagsRepo();
 
+  // The operations other modules call live in the service; it shares this controller's repositories.
+  private readonly householdsService: HouseholdsService;
+
   constructor() {
     super(new HouseholdRepo());
+
+    this.householdsService = new HouseholdsService({
+      repo: this.getRepo(),
+      relatedRepo: this.relatedRepo,
+      // The settings lookup stays here, so the service does not construct the settings controller.
+      getCurrentCampaignId: (auth) => this.currentCampaign.getCurrentCampaignId(auth),
+      // Through this controller's own member, so that replacing it on the controller (specs do)
+      // also replaces what the service's `update` calls.
+      getOneById: (input) => this.getOneById(input),
+    });
   }
 
   /**
@@ -168,80 +176,13 @@ export class HouseholdsController extends BaseController<'households', Household
   }
 
   public async addHousehold(payload: UpdateHouseholdsType, auth: IAuthKeyPayload) {
-    const campaign_id = await this.settingsController.getCurrentCampaignId(auth);
-
-    const fp_street = fingerprintStreet({
-      street_num: payload.street_num,
-      street1: payload.street1,
-      street2: payload.street2,
-    });
-    const fp_full = fingerprintFull({
-      apt: payload.apt,
-      street_num: payload.street_num,
-      street1: payload.street1,
-      street2: payload.street2,
-      city: payload.city,
-      state: payload.state,
-      zip: payload.zip,
-      country: payload.country,
-    });
-
-    // Try to dedupe: find existing by fingerprint
-    if (fp_street || fp_full) {
-      const existing = await this.getRepo().findByFingerprint({
-        tenant_id: auth.tenant_id,
-        fp_street: fp_street,
-        fp_full: fp_full,
-      });
-      if (existing?.id) return { id: String(existing.id) } as any;
-    }
-
-    // Record slug for /households/:slug URLs (spec §1) — shared strategy in lib/slug.ts.
-    const slug = await uniqueSlug(
-      slugifyRecordName(`${payload.street_num ?? ''} ${payload.street1 ?? ''}`, 'household'),
-      (candidate) => this.getRepo().slugExists(auth.tenant_id, candidate),
-    );
-
-    const row = {
-      ...payload,
-      slug,
-      address_fp_street: fp_street,
-      address_fp_full: fp_full,
-      campaign_id,
-      tenant_id: auth.tenant_id,
-      createdby_id: auth.user_id,
-      updatedby_id: auth.user_id,
-    };
-    return this.add(row as OperationDataType<'households', 'insert'>);
+    // The declared result stays untyped, as it was before the code moved to the service.
+    return (await this.householdsService.addHousehold(payload, auth)) as any;
   }
 
   public override async getOneById(input: { tenant_id: string; id: string }) {
-    const household = await super.getOneById(input);
-    if (!household) return undefined;
-
-    const tenantRow = await this.relatedRepo.findPlaceholderHousehold(input.tenant_id);
-
-    const is_placeholder = tenantRow?.placeholder_household_id
-      ? String(tenantRow.placeholder_household_id) === String((household as any).id)
-      : false;
-
-    // Every boundary this address falls inside — a federal riding AND a municipal ward AND a
-    // precinct can all be true at the same time, which is why this is a list and not three fields.
-    // The detail page renders one row per entry and needs the map's name next to the area's, since
-    // "Ward 4" on its own does not say which map drew it.
-    const electoral_areas = await this.getRepo().getElectoralAreas(input.tenant_id, input.id);
-
-    // True while this address waits because a daily limit on paid lookups is used up.
-    const geocoding_over_limit =
-      (household as { geocoding_status?: string | null }).geocoding_status === 'pending' &&
-      (await isWaitingForGeocodeLimit(this.getRepo().db, input.tenant_id));
-
-    return {
-      ...household,
-      is_placeholder,
-      electoral_areas,
-      geocoding_over_limit,
-    } as any;
+    // The declared result stays untyped, as it was before the code moved to the service.
+    return (await this.householdsService.getOneById(input)) as any;
   }
 
   /**
@@ -294,108 +235,7 @@ export class HouseholdsController extends BaseController<'households', Household
     id: string;
     row: OperationDataType<'households', 'update'>;
   }) {
-    const placeholders = await this.getRepo().getPlaceholderIds(input.tenant_id, [input.id]);
-    if (placeholders.has(input.id)) {
-      throw new TRPCError({
-        code: 'FORBIDDEN',
-        message: 'The placeholder household cannot be edited.',
-      });
-    }
-
-    const keys = Object.keys(input.row || {});
-    const affectsAddress = keys.some((k) =>
-      ['apt', 'street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'].includes(k),
-    );
-
-    // Perform the main update without fingerprint columns first
-    const result = await super.update(input);
-
-    // Attempt fingerprint recompute in a separate, non-fatal step
-    if (affectsAddress) {
-      try {
-        const current = await this.getOneById({ tenant_id: input.tenant_id, id: input.id });
-        const merged = { ...current, ...input.row };
-
-        let geocoding_status = isBlankAddress(merged) || isIncompleteAddress(merged) ? 'failed' : 'pending';
-
-        // Autocomplete supplied coordinates with the edit, so the address is already located and
-        // there is nothing to look up. Match it against the workspace's boundary sets right here:
-        // point-in-polygon is pure processor work with no external call and nothing billed, so it
-        // is safe on the request path the moment coordinates exist. The paid half — turning an
-        // address into coordinates — is only ever queued, below.
-        const lat = Number(input.row.lat);
-        const lng = Number(input.row.lng);
-        if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
-          geocoding_status = 'success';
-          try {
-            const db = this.getRepo().db;
-            const setIds = await requiredSetIdsForTenant(db, input.tenant_id);
-            // Replace only the layers this edit re-matched, exactly as the batch job does. A set
-            // outside the required list — an archived campaign's map — was never looked at, so
-            // its rows are not an answer this pass may overwrite. No required layers: nothing
-            // matched, so nothing to replace either.
-            //
-            // The scope is the LOADED list, not the required one. A published layer whose file
-            // could not be downloaded or failed its checksum is absent from `sets`, and "we could
-            // not open that map" is not the same answer as "that map places this household
-            // nowhere" — storing the second would erase the household's riding over a storage
-            // hiccup.
-            if (setIds.length > 0) {
-              const sets = await loadBoundarySets(db, input.tenant_id, setIds);
-              if (sets.length > 0) {
-                const matches = matchPointToLoadedSets(lat, lng, sets);
-                await applyHouseholdMatchesBatch(
-                  db,
-                  input.tenant_id,
-                  [{ householdId: input.id, matches }],
-                  sets.map((set) => set.id),
-                );
-              }
-            }
-          } catch (err) {
-            logger.error({ err }, 'Failed to match household coordinates to boundary sets during update');
-          }
-        }
-
-        // Address change is a household "rename" — regenerate the record slug (spec §1).
-        const slug = await uniqueSlug(
-          slugifyRecordName(`${merged.street_num ?? ''} ${merged.street1 ?? ''}`, 'household'),
-          (candidate) => this.getRepo().slugExists(input.tenant_id, candidate, input.id),
-        );
-
-        const fpRow: Record<string, unknown> = {
-          slug,
-          address_fp_street: fingerprintStreet({
-            street_num: merged.street_num,
-            street1: merged.street1,
-            street2: merged.street2,
-          }),
-          address_fp_full: fingerprintFull({
-            apt: merged.apt,
-            street_num: merged.street_num,
-            street1: merged.street1,
-            street2: merged.street2,
-            city: merged.city,
-            state: merged.state,
-            zip: merged.zip,
-            country: merged.country,
-          }),
-          geocoding_status,
-        };
-        await super.update({ ...input, row: fpRow as unknown as OperationDataType<'households', 'update'> });
-
-        // Queue geocoding (plan-gated + limited per day — see lib/gis/geocode-queue.ts) when the
-        // address changed into a geocodable state.
-        if (geocoding_status === 'pending') {
-          await enqueueGeocodeJobs(this.getRepo().db, input.tenant_id, [input.id]);
-        }
-        // Duplicate maintenance is only calculated nightly
-      } catch (err) {
-        logger.error({ err }, 'Failed to update address fingerprint and queue duplicates maintenance');
-      }
-    }
-
-    return result;
+    return this.householdsService.update(input);
   }
 
   public async attachTag(household_id: string, name: string, type: 'tag' | 'issue' = 'tag', auth: IAuthKeyPayload) {
@@ -520,12 +360,7 @@ export class HouseholdsController extends BaseController<'households', Household
   }
 
   public getAllWithPeopleCount(auth: IAuthKeyPayload, options?: getAllOptionsType) {
-    const { tags, ...queryParams } = options || {};
-    return this.getRepo().getAllWithPeopleCount({
-      tenant_id: auth.tenant_id,
-      options: queryParams as QueryParams<'households' | 'tags' | 'map_households_tags' | 'persons'>,
-      tags,
-    });
+    return this.householdsService.getAllWithPeopleCount(auth, options);
   }
 
   /**
@@ -757,7 +592,7 @@ export class HouseholdsController extends BaseController<'households', Household
     },
     auth: IAuthKeyPayload,
   ) {
-    const campaign_id = await this.settingsController.getCurrentCampaignId(auth);
+    const campaign_id = await this.currentCampaign.getCurrentCampaignId(auth);
 
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');

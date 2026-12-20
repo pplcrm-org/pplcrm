@@ -3,9 +3,10 @@ import { Client } from 'pg';
 import type { Transaction, Updateable } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
-import { BillingController } from '../../modules/billing/controller';
+import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { WebhookEventsRepo } from '../../modules/billing/repositories/webhook-events.repo';
-import { DonationsController, mapStripeBillingAddress } from '../../modules/donations/controller';
+import { mapStripeBillingAddress } from '../../modules/donations/controller';
+import { DonationsService } from '../../modules/donations/services/donations.service';
 import { updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
 import { sql } from 'kysely';
 import { isMockMode } from '../stripe-platform-client';
@@ -471,7 +472,7 @@ export class WebhookEventWorker {
             });
           } else if (isOneTimeDonation) {
             // Standard one-time donation via checkout.session.completed
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const tenantId = donationTenantId();
             const personId = await assertPersonInTenant(tenantId, String(stripeObj.metadata.personId));
             const amountCents = Number(stripeObj.metadata.amount);
@@ -481,7 +482,7 @@ export class WebhookEventWorker {
             const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
             const createdBy = await resolveUserId(tenantId, stripeObj.metadata.createdBy || null);
 
-            await donationsController.recordSuccessfulDonation(
+            await donations.recordSuccessfulDonation(
               tenantId,
               personId,
               amountCents,
@@ -500,7 +501,7 @@ export class WebhookEventWorker {
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
             // The first invoice payment is handled separately by invoice.payment_succeeded.
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const tenantId = donationTenantId();
             const personId = await assertPersonInTenant(tenantId, String(stripeObj.metadata.personId));
             const monthlyAmountCents = Number(stripeObj.metadata.monthlyAmount);
@@ -511,7 +512,7 @@ export class WebhookEventWorker {
             const customerId = stripeObj.customer ? String(stripeObj.customer) : null;
 
             if (subscriptionId) {
-              await donationsController.recordNewPledge(
+              await donations.recordNewPledge(
                 tenantId,
                 personId,
                 monthlyAmountCents,
@@ -526,7 +527,7 @@ export class WebhookEventWorker {
             }
           } else if (isInvoicePaid) {
             // A subscription invoice was paid — record it as a donation installment.
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const subscriptionId = invoiceSubscription;
             const invoiceId = String(stripeObj.id);
             const amountPaidCents = Number(stripeObj.amount_paid || 0);
@@ -569,7 +570,7 @@ export class WebhookEventWorker {
                 } else if (isConnectEvent && !isMockMode) {
                   invoicePaymentIntentId = await fetchInvoicePaymentIntentId(invoiceId, String(payload.account));
                 }
-                await donationsController.recordSuccessfulDonation(
+                await donations.recordSuccessfulDonation(
                   String(pledge.tenant_id),
                   String(pledge.person_id),
                   amountPaidCents,
@@ -670,7 +671,7 @@ export class WebhookEventWorker {
             const amount = Number(stripeObj.amount || 0);
             const amountRefunded = Number(stripeObj.amount_refunded || 0);
             const fullyRefunded = stripeObj.refunded === true || (amount > 0 && amountRefunded >= amount);
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const userId = await resolveUserId(tenantId, null);
             const charge = {
               paymentIntentId: stripeObj.payment_intent ? String(stripeObj.payment_intent) : null,
@@ -679,8 +680,8 @@ export class WebhookEventWorker {
               invoiceId: chargeInvoiceId(stripeObj),
             };
             const matched = fullyRefunded
-              ? await donationsController.reverseDonation(tenantId, userId, { ...charge, status: 'refunded' })
-              : await donationsController.recordPartialRefund(tenantId, userId, {
+              ? await donations.reverseDonation(tenantId, userId, { ...charge, status: 'refunded' })
+              : await donations.recordPartialRefund(tenantId, userId, {
                   ...charge,
                   refundedCents: amountRefunded,
                 });
@@ -706,10 +707,10 @@ export class WebhookEventWorker {
           } else if (isDisputeCreated && eventRecord.tenant_id) {
             // Chargeback opened — funds are withheld, so stop counting the gift toward totals.
             const tenantId = String(eventRecord.tenant_id);
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const userId = await resolveUserId(tenantId, null);
             const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
-            const matched = await donationsController.reverseDonation(tenantId, userId, {
+            const matched = await donations.reverseDonation(tenantId, userId, {
               paymentIntentId,
               invoiceId: null,
               status: 'disputed',
@@ -718,17 +719,17 @@ export class WebhookEventWorker {
           } else if (isDisputeClosed && eventRecord.tenant_id) {
             // Chargeback resolved: 'won' restores the gift; 'lost' makes the reversal permanent.
             const tenantId = String(eventRecord.tenant_id);
-            const donationsController = new DonationsController();
+            const donations = new DonationsService();
             const userId = await resolveUserId(tenantId, null);
             const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
             let matched = true;
             if (stripeObj.status === 'won') {
-              matched = await donationsController.restoreDisputedDonation(tenantId, userId, {
+              matched = await donations.restoreDisputedDonation(tenantId, userId, {
                 paymentIntentId,
                 invoiceId: null,
               });
             } else if (stripeObj.status === 'lost') {
-              matched = await donationsController.reverseDonation(tenantId, userId, {
+              matched = await donations.reverseDonation(tenantId, userId, {
                 paymentIntentId,
                 invoiceId: null,
                 status: 'refunded',
@@ -743,8 +744,8 @@ export class WebhookEventWorker {
               'Unhandled Connect webhook event; acknowledged without action',
             );
           } else {
-            const billingController = new BillingController();
-            await billingController.processWebhookEvent(payload);
+            const billingWebhooks = new BillingWebhookService();
+            await billingWebhooks.processWebhookEvent(payload);
           }
 
           if (unmatched && !isLastAttempt) {
