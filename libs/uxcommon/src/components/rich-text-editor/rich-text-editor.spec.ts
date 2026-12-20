@@ -478,11 +478,18 @@ describe('RichTextEditor toolbar controls', () => {
     expect(fixture.componentInstance.emitted).toEqual([]);
   });
 
-  it('opens the link field with Ctrl+K', async () => {
+  it('opens the link field with Ctrl+K, and the key does not reach the app’s own Ctrl+K', async () => {
     await load('<p>Text</p>');
+    let reachedWindow = false;
+    const onWindow = (): void => {
+      reachedWindow = true;
+    };
+    window.addEventListener('keydown', onWindow);
     content().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    window.removeEventListener('keydown', onWindow);
     await settle();
     expect(host.querySelector('#pc-rte-url')).not.toBeNull();
+    expect(reachedWindow).toBe(false);
   });
 
   it('embeds a YouTube video from its page address, and refuses an address that is not a web address', async () => {
@@ -560,5 +567,26 @@ describe('RichTextEditor toolbar controls', () => {
     await settle();
     expect(host.querySelector('button[aria-label="Bold"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('button[aria-label="Italic"]')?.getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('RichTextEditor focus', () => {
+  it('keeps focus in the editor when a toolbar button is pressed, but lets a color menu button take it', async () => {
+    TestBed.resetTestingModule();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const mousedown = (el: Element | null): boolean => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      // Press on the button's inner content when it has some, as a real click would.
+      const target = el?.querySelector('*') ?? el;
+      target?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(mousedown(host.querySelector('button[aria-label="Insert link"]'))).toBe(true);
+    expect(mousedown(host.querySelector('button[aria-label="Text color"]'))).toBe(false);
+    expect(mousedown(host.querySelector('select[aria-label="Font"]'))).toBe(false);
   });
 });

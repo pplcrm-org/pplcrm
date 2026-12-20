@@ -210,6 +210,19 @@ export class RichTextEditor {
     });
   }
 
+  /**
+   * A toolbar button pressed with the mouse would take focus from the editor, and Tiptap gives
+   * it back a frame later, so keys typed in between were lost. Cancelling the mouse-down keeps
+   * focus (and the selection) in the editor. Selects, and the buttons that open a color menu
+   * (the menu opens while its button has focus), still take focus.
+   */
+  protected keepEditorFocus(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest('button');
+    if (button && !button.hasAttribute('data-rte-menu')) event.preventDefault();
+  }
+
   protected colorLabel(kind: 'color' | 'background'): string {
     return kind === 'color' ? 'Text color' : 'Highlight color';
   }
@@ -412,8 +425,11 @@ export class RichTextEditor {
       editorProps: {
         attributes: { 'aria-label': this.label(), 'aria-multiline': 'true', role: 'textbox' },
         handleKeyDown: (_view: EditorView, event: KeyboardEvent) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+          if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
+            // Inside the editor Ctrl/Cmd+K adds a link; it must not also reach the app's
+            // window-level Ctrl/Cmd+K (search).
             event.preventDefault();
+            event.stopPropagation();
             this.openLinkPrompt();
             return true;
           }

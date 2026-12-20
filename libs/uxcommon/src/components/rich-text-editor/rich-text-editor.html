@@ -4,6 +4,7 @@
   [class.pc-rte-toolbar-row]="isEmailToolbar()"
   role="toolbar"
   aria-label="Formatting"
+  (mousedown)="keepEditorFocus($event)"
 >
   @if (isEmailToolbar()) {
   <span class="pc-rte-group">
@@ -391,6 +392,7 @@
     <button
       type="button"
       tabindex="0"
+      data-rte-menu
       class="pc-rte-btn tooltip"
       [attr.data-tip]="colorLabel(kind)"
       [attr.aria-label]="colorLabel(kind)"
