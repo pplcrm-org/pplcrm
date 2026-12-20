@@ -73,7 +73,8 @@ Set `showDelete=true` + `deleteText` and handle `(delete)` — don't add your ow
 
 The pattern lives in `apps/frontend/src/app/services/record-navigation.service.ts`. Two halves:
 
-1. **The grid captures the filtered id set** on record open. `datagrid.ts` calls
+1. **The grid captures the filtered id set** on record open. `datagrid/controllers/record-links.controller.ts`
+   (`captureRecordNavContext`, reached through `datagrid.ts`) calls
    `selectAllMatching()` then `recordNav.setContext(entityKey, ids, count)`, keyed by the grid's
    own stripped list path (e.g. `/teams`). It is persisted to
    `sessionStorage` so a deep-link/refresh survives.

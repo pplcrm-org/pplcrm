@@ -17,7 +17,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tags } from '@experiences/tags/ui/tags';
 import { AbstractAPIService } from '@frontend/services/api/abstract-api.service';
@@ -42,12 +41,9 @@ import {
   type GridFilterMenu,
   type GridFilterOption,
   QueryBuilderGroupNode,
-  QueueExportInputType,
   cloneQueryBuilderNode,
   getAllOptionsType,
-  gridFilterField,
   isOfferedGridFilter,
-  isValuelessFilterOperator,
 } from '../../../../../../../libs/common/src';
 // Virtualizer handled via controller
 // Context available for future slices/controllers (not yet used here)
@@ -63,11 +59,10 @@ import { ListsService } from '@experiences/lists/services/lists-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { QueryBuilderComponent, QueryBuilderField } from '../query-builder/query-builder';
 import { PinningController } from './controllers/pinning.controller';
+import { RecordLinksController } from './controllers/record-links.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
-import type { GridRow, HeaderRef } from './types';
-import { DataGridActionsService, type GridExportTable } from './services/actions.service';
-import { DataGridColumnsService } from './services/columns.service';
+import type { GridRow } from './types';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
 import { GridAdvancedFilterService } from './services/grid-advanced-filter.service';
@@ -79,23 +74,9 @@ import { TagOptionsService } from './services/tag-options.service';
 import { DataGridUtilsService } from './services/utils.service';
 import { DataGridFilterPanelComponent } from './ui/datagrid-filter-panel';
 import { DataGridToolbarComponent } from './ui/datagrid-toolbar';
-import { DataGridFilterDropdownComponent } from './ui/datagrid-filter-dropdown';
-import { MultiselectFilterComponent } from './ui/multiselect-filter';
-import { SingleselectFilterComponent, type SingleSelectOption } from './ui/singleselect-filter';
-
-interface MergeableService {
-  merge?(target: string, source: string): Promise<unknown>;
-  mergePersons?(target: string, source: string): Promise<unknown>;
-  mergeCompanies?(target: string, source: string): Promise<unknown>;
-  mergeHouseholds?(target: string, source: string): Promise<unknown>;
-  /**
-   * Optional: a consequence of THIS pair's merge that the confirmation must state, or null when
-   * there is none. Keeps entity-specific knowledge in the entity's own service; the grid only
-   * asks and shows the answer. PersonsService implements it because merging two people who both
-   * hold a companion volunteer record revokes one of them.
-   */
-  mergeWarning?(target: string, source: string, names: { target: string; source: string }): Promise<string | null>;
-}
+import { DataGridFilterChipsComponent } from './ui/datagrid-filter-chips';
+import { DataGridBulkBarComponent } from './ui/datagrid-bulk-bar';
+import type { SingleSelectOption } from './ui/singleselect-filter';
 
 /** One removable chip in the active-filters row above the grid. */
 export interface GridFilterChip {
@@ -108,16 +89,20 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import DOMPurify from 'dompurify';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { BulkActionsController } from './controllers/bulk-actions.controller';
+import { ColumnWidthController } from './controllers/column-width.controller';
 import { EditingController } from './controllers/editing.controller';
 import { FetchController } from './controllers/fetch.controller';
+import { FilterChipsController } from './controllers/filter-chips.controller';
 import { KeyboardController } from './controllers/keyboard.controller';
 import { ReorderController } from './controllers/reorder.controller';
 import { ResizingController } from './controllers/resizing.controller';
 import { EditableCellDirective } from './directives/editable-cell.directive';
 import { HeaderResizeDirective } from './directives/header-resize.directive';
 import { GridStoreService } from './services/grid-store.service';
+import { isRecord } from './is-record';
+import { TagCellController } from './controllers/tag-cell.controller';
 import { UndoManager } from './undo-redo-mgr';
-import { RecordNavigationService } from '@frontend/services/record-navigation.service';
 
 @Component({
   selector: 'pc-datagrid',
@@ -131,9 +116,8 @@ import { RecordNavigationService } from '@frontend/services/record-navigation.se
     HeaderResizeDirective,
     QueryBuilderComponent,
     GridHeaderComponent,
-    DataGridFilterDropdownComponent,
-    MultiselectFilterComponent,
-    SingleselectFilterComponent,
+    DataGridFilterChipsComponent,
+    DataGridBulkBarComponent,
     ModalShell,
   ],
   templateUrl: './datagrid.html',
@@ -147,13 +131,17 @@ import { RecordNavigationService } from '@frontend/services/record-navigation.se
     KeyboardController,
     EditingController,
     FetchController,
+    ColumnWidthController,
+    RecordLinksController,
+    BulkActionsController,
+    TagCellController,
+    FilterChipsController,
   ],
 })
 export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewInit, OnDestroy {
   public readonly config = inject<DataGridConfig>(DATA_GRID_CONFIG, { optional: true }) ?? DEFAULT_DATA_GRID_CONFIG;
   protected readonly dialogs = inject(ConfirmDialogService);
-  private readonly route = inject(ActivatedRoute);
-  private readonly location = inject(Location);
+  public readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
   private readonly searchSvc = inject(SearchService);
   /** Host element handed to the grid-presence registry — see SearchService (REVIEW7 D4). */
@@ -170,7 +158,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Selection resize handled by ResizingController
   // dragColId handled in ReorderController
   // Infinite append state handled by controller
-  private readonly gridTable = viewChild<ElementRef<HTMLTableElement>>('gridTable');
+  public readonly gridTable = viewChild<ElementRef<HTMLTableElement>>('gridTable');
 
   // Sticky pin offsets
   // header widths tracked by PinningController
@@ -183,9 +171,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Optional cache placeholder removed (unused in current implementation)
   private readonly scrollerRef = viewChild<ElementRef<HTMLDivElement>>('scroller');
   private tsColumns: TSColumnDef<GridRow, unknown>[] = [];
-  private tsTable: Table<GridRow> | undefined;
+  public tsTable: Table<GridRow> | undefined;
   private readonly pctrl = inject(PinningController);
-  private updateHeaderWidths = () => {
+  public updateHeaderWidths = () => {
     const table = this.gridTable()?.nativeElement;
     if (!table) return;
     requestAnimationFrame(() => {
@@ -203,12 +191,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // Injected Services
   public readonly alertSvc = inject(AlertService);
   private readonly dateFormatSvc = inject(DateFormatService);
-  private readonly columnsSvc = inject(DataGridColumnsService);
   private readonly dataSvc = inject(DataGridDataService);
   private readonly filtersSvc = inject(DataGridFiltersService);
   private readonly selSvc = inject(DataGridSelectionService);
   private readonly tableSvc = inject(DataGridTableService);
-  private readonly actionsSvc = inject(DataGridActionsService);
   private readonly navSvc = inject(DataGridNavService);
   private readonly utilsSvc = inject(DataGridUtilsService);
   public readonly store = inject(GridStoreService);
@@ -216,14 +202,18 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private readonly kctrl = inject(KeyboardController);
   private readonly editingCtrl = inject(EditingController);
   private readonly fetchCtrl = inject(FetchController);
+  private readonly widthCtrl = inject(ColumnWidthController);
+  private readonly recordLinksCtrl = inject(RecordLinksController);
+  private readonly bulkCtrl = inject(BulkActionsController);
+  private readonly tagCellCtrl = inject(TagCellController);
+  private readonly filterChipsCtrl = inject(FilterChipsController);
   private readonly reorder = inject(ReorderController);
-  private readonly recordNav = inject(RecordNavigationService);
   public readonly searchTerm = this.searchSvc.searchSignal;
   private readonly hasEditableColumns = signal(false);
   // A "door" column (e.g. the People Name cell) opens the record on click and
   // replaces the hover open-icon; when present the selection column narrows to 36px.
   protected readonly hasDoorColumn = signal(false);
-  private readonly headerMinWidths = signal<Record<string, number>>({});
+  public readonly headerMinWidths = signal<Record<string, number>>({});
   private readonly dgListsSvc = inject(ListsService, { optional: true });
   public readonly flashedCells = signal<Set<string>>(new Set());
   protected readonly countRowSelected = computed(() =>
@@ -231,73 +221,14 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   );
 
   private readonly selectionColumnWidthPx = 72;
-  private readonly headerAutoSizeBufferPx = 8;
+  public readonly headerAutoSizeBufferPx = 8;
 
-  /** Fields that should elastically absorb leftover width when visible, highest priority first. */
-  private static readonly GROW_TEXT_FIELDS = ['description', 'notes'] as const;
-
-  /**
-   * Under {@link fitColumns}, exactly one visible column stretches to fill the leftover width so
-   * short columns stay content-sized and the row still spans full width. Preference: a visible
-   * description/notes column, else a column the grid flagged with `flex: true`, else the last
-   * visible column. Returns `null` when content-fit sizing is off (legacy proportional stretch).
-   */
-  protected growColumnId(): string | null {
-    if (!this.fitColumns()) return null;
-    const headers = this.leafHeaders();
-    if (!headers.length) return null;
-    const textCol = headers.find((h) => DataGrid.GROW_TEXT_FIELDS.includes(h.column.id as never));
-    if (textCol) return textCol.column.id;
-    const flagged = headers.find((h) => this.getColDefById(h.column.id)?.flex === true);
-    if (flagged) return flagged.column.id;
-    return headers[headers.length - 1]?.column.id ?? null;
-  }
-
-  /**
-   * The fixed width to pin a header/cell to, or `null` to leave it elastic (`width:auto`). The
-   * single {@link growColumnId} returns `null` so it soaks up the table's leftover width.
-   */
   protected fixedWidthPx(colId: string | null | undefined): number | null {
-    if (colId && this.growColumnId() === colId) return null;
-    return this.columnWidthPx(colId);
-  }
-
-  protected columnWidthPx(colId: string | null | undefined): number {
-    if (!colId) return this.columnMinWidthPx(colId);
-    return this.getColWidth(colId) ?? this.columnMinWidthPx(colId);
+    return this.widthCtrl.fixedWidthPx(colId);
   }
 
   protected columnMinWidthPx(colId: string | null | undefined): number {
-    if (!colId) return 40;
-    const colDef = this.getColDefById(colId);
-    const typeFloor = this.typeMinWidthPx(colDef);
-    const configuredMin = colDef?.minWidth;
-    if (typeof configuredMin === 'number' && configuredMin > 0) {
-      return Math.max(configuredMin, typeFloor);
-    }
-    const minMap = this.headerMinWidths();
-    const measured = minMap[colId];
-    if (typeof measured === 'number' && measured > 0) {
-      return Math.max(40, Math.ceil(measured), typeFloor);
-    }
-    return Math.max(40, typeFloor);
-  }
-
-  /**
-   * A presentation floor for column kinds whose content reads badly when squeezed: tag/issue
-   * chips wrap a letter per line, and free text collapses to "[…". Keeps them legible even when
-   * a column has no explicit width and its header is short.
-   */
-  private typeMinWidthPx(colDef: ColDef | undefined): number {
-    if (!colDef) return 0;
-    if (colDef.tagColumn) return 120;
-    if (colDef.field === 'notes' || colDef.field === 'description') return 200;
-    return 0;
-  }
-
-  private clampColumnWidth(id: string, px: number): number {
-    const base = Math.max(40, Math.floor(px));
-    return Math.max(this.columnMinWidthPx(id), base);
+    return this.widthCtrl.columnMinWidthPx(colId);
   }
 
   // Computed derivations
@@ -311,7 +242,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly totalPages = computed(() => this.dataSvc.computeTotalPages(this.totalCountAll(), this.pageSize()));
   protected readonly canNext = computed(() => this.pageIndex() + 1 < this.totalPages());
   protected readonly canPrev = computed(() => this.pageIndex() > 0);
-  protected readonly displayedCount = computed(() => this.rows().length);
+  public readonly displayedCount = computed(() => this.rows().length);
   protected readonly isEmptyState = computed(
     () =>
       this.hasLoaded() &&
@@ -347,7 +278,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   );
 
   /** Every active filter as a named, individually removable chip. */
-  protected readonly filterChips = computed<GridFilterChip[]>(() => {
+  public readonly filterChips = computed<GridFilterChip[]>(() => {
     const chips: GridFilterChip[] = [];
 
     // An active search is filter truth too — surface it as a removable chip (§2), so it lives
@@ -395,82 +326,27 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return chips;
   });
 
-  protected removeFilterChip(chip: GridFilterChip): void {
-    switch (chip.kind) {
-      case 'narrow':
-        this.selectNarrowType(null);
-        break;
-      case 'tag':
-        // One chip represents all OR-ed tags — clear them together.
-        this.clearTagsFilter();
-        break;
-      case 'issue':
-        this.clearIssuesFilter();
-        break;
-      case 'list':
-        this.clearListFilter();
-        break;
-      case 'column':
-        this.clearHeaderFilter(chip.key);
-        break;
-      case 'advanced':
-        this.clearAdvancedFilter();
-        break;
-      case 'search':
-        this.searchSvc.clearSearch();
-        break;
-      default: {
-        const _exhaustive: never = chip.kind;
-        void _exhaustive;
-      }
-    }
+  public removeFilterChip(chip: GridFilterChip): void {
+    return this.filterChipsCtrl.removeFilterChip(chip);
   }
 
-  /** Reset every filter domain at once, then reload from the first page. */
-  protected clearAllFilters(): void {
-    this.selectedNarrowType.set(null);
-    this.selectedTags.set([]);
-    this.selectedIssues.set([]);
-    this.selectedListId.set(null);
-    this.filterValues.set({});
-    this.panelFilters.set({});
-    this.searchSvc.clearSearch();
-    this.store?.requestPersist();
-    if (this.hasActiveAdvancedFilters()) {
-      // clearAdvancedFilter triggers its own refresh.
-      this.clearAdvancedFilter();
-    } else {
-      void this.loadPage(0);
-    }
+  public clearAllFilters(): void {
+    return this.filterChipsCtrl.clearAllFilters();
   }
 
-  /**
-   * The chip text of a filter on a column the page declares in `filterFields`: the menu's own words
-   * for the operator and the value ("does not contain Ottawa"). Null for other grids.
-   */
   private describeDeclaredFilter(field: string, filter: unknown): string | null {
-    const declared = this.declaredFilter(field, 'columns');
-    if (!declared || !isRecord(filter)) return null;
-    const op = String(filter['op'] ?? 'contains');
-    const value = String(filter['value'] ?? '');
-    const words = GRID_FILTER_OPERATORS[declared.kind].find((offered) => offered.value === op)?.label ?? op;
-    if (isValuelessFilterOperator(op)) return words;
-    return `${words} ${declared.choices?.find((choice) => choice.value === value)?.label ?? value}`;
+    return this.filterChipsCtrl.describeDeclaredFilter(field, filter);
   }
 
-  // ── Which columns can be filtered ─────────────────────────────────────────
-  /** How this page filters a column, or null when it does not offer it or declares no columns. */
   public declaredFilter(field: string, menu: GridFilterMenu): GridFilterField | null {
-    const declared = this.filterFields();
-    return declared ? gridFilterField(declared, field, menu) : null;
+    return this.filterChipsCtrl.declaredFilter(field, menu);
   }
 
-  /** Whether a menu offers this column. A page that declares no columns offers them all. */
   public offersFilter(field: string, menu: GridFilterMenu): boolean {
-    return this.filterFields() === null || this.declaredFilter(field, menu) !== null;
+    return this.filterChipsCtrl.offersFilter(field, menu);
   }
 
-  protected readonly filterOperatorsFor = (field: string): readonly GridFilterOption[] =>
+  public readonly filterOperatorsFor = (field: string): readonly GridFilterOption[] =>
     GRID_FILTER_OPERATORS[this.declaredFilter(field, 'columns')?.kind ?? 'text'];
 
   /**
@@ -485,45 +361,23 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   };
 
   /** The kind of box a typed filter value goes in. */
-  protected readonly filterInputTypeFor = (field: string): 'number' | 'text' =>
+  public readonly filterInputTypeFor = (field: string): 'number' | 'text' =>
     this.declaredFilter(field, 'columns')?.kind === 'number' ? 'number' : 'text';
 
-  /** Whether a filter is complete enough to send. On other grids any value will do. */
   private isUsableFilter(field: string, op: string, value: string): boolean {
-    const declared = this.declaredFilter(field, 'columns');
-    if (declared) return isOfferedGridFilter(declared, { op, value });
-    return isValuelessFilterOperator(op) || value !== '';
+    return this.filterChipsCtrl.isUsableFilter(field, op, value);
   }
 
-  /** The column header menu's select on a page with declared columns: one value, or any. */
   public onHeaderFilterChoice(field: string, value: string): void {
-    if (!value) return this.clearHeaderFilter(field);
-    this.filterValues.set({ ...this.filterValues(), [field]: { op: 'equals', value } });
-    void this.loadPage(0);
-    this.store?.requestPersist();
+    return this.filterChipsCtrl.onHeaderFilterChoice(field, value);
   }
 
-  /** The rule builder's filter as the server reads it. */
   public buildAdvancedFilterModel(): QueryBuilderGroupNode | undefined {
-    return this.advFilter.buildModel((field) => this.declaredFilter(field, 'rules')?.kind === 'text');
+    return this.filterChipsCtrl.buildAdvancedFilterModel();
   }
 
-  /** Human-readable value text for a column-filter chip, from the stored `{op,value}` /
-   * array / plain-string shapes. Returns '' when the filter carries nothing to show. */
   private describeFilterValue(value: unknown): string {
-    if (value === undefined || value === null) return '';
-    if (Array.isArray(value)) return value.length ? value.join(', ') : '';
-    if (typeof value === 'object' && 'value' in value) {
-      const rec = value as { op?: unknown; value?: unknown };
-      const op = String(rec.op ?? 'contains');
-      if (op === 'isEmpty') return 'is empty';
-      if (op === 'isNotEmpty') return 'is not empty';
-      const v = rec.value;
-      if (Array.isArray(v)) return v.length ? v.join(', ') : '';
-      const s = v == null ? '' : String(v);
-      return s;
-    }
-    return String(value);
+    return this.filterChipsCtrl.describeFilterValue(value);
   }
 
   // ── "+ Add filter" quick pill — a single field → operator → value entry that lands as one
@@ -539,11 +393,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return field ? (this.declaredFilter(field, 'columns')?.choices ?? null) : null;
   });
 
-  /** Choose the Add-filter field. The operator and value start again: they may not suit it. */
   public selectAddFilterField(field: string): void {
-    this.addFilterField.set(field);
-    this.addFilterOp.set(this.filterOperatorsFor(field)[0]?.value ?? 'contains');
-    this.addFilterValue.set('');
+    return this.filterChipsCtrl.selectAddFilterField(field);
   }
 
   /** Fields offered in the Add-filter pill — every column the page can filter except the tag/issue
@@ -574,21 +425,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.isUsableFilter(this.addFilterField(), this.addFilterOp(), this.addFilterValue().trim()),
   );
 
-  /** Commit the Add-filter pill selection as a column chip, then reload from page 1. */
   public applyAddFilter(): void {
-    if (!this.addFilterReady()) return;
-    const field = this.addFilterField();
-    const op = this.addFilterOp();
-    const needsValue = this.addFilterNeedsValue();
-    const value = this.addFilterValue().trim();
-    const next = { ...this.filterValues() };
-    next[field] = { op, value: needsValue ? value : '' };
-    this.filterValues.set(next);
-    this.addFilterField.set('');
-    this.addFilterOp.set('contains');
-    this.addFilterValue.set('');
-    void this.loadPage(0);
-    this.store?.requestPersist();
+    return this.filterChipsCtrl.applyAddFilter();
   }
 
   /** Saved-list options for the dashed "Lists" pill (mirrors the toolbar's mapping). */
@@ -597,12 +435,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   );
 
   public isColFiltered(field: string): boolean {
-    const fv = this.filterValues();
-    const val = fv[field];
-    if (Array.isArray(val)) {
-      return val.length > 0;
-    }
-    return val !== undefined && val !== null && val !== '';
+    return this.filterChipsCtrl.isColFiltered(field);
   }
   // "The first load has finished" comes straight from the loading gate's ungated
   // `loaded` signal — set when a fetch completes (so totalCountAll is already in
@@ -649,34 +482,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly bulkTagOpen = signal(false);
   public readonly bulkTagValue = signal('');
   public openBulkTag(): void {
-    this.bulkTagValue.set('');
-    this.bulkTagOpen.set(true);
+    return this.tagCellCtrl.openBulkTag();
   }
   public cancelBulkTag(): void {
-    this.bulkTagOpen.set(false);
-    this.bulkTagValue.set('');
+    return this.tagCellCtrl.cancelBulkTag();
   }
-  public async applyBulkTag(): Promise<void> {
-    const tag = this.bulkTagValue().trim();
-    if (!tag) return;
-    const ids = this.getSelectedRows()
-      .map((r) => String((r as { id?: unknown }).id ?? ''))
-      .filter(Boolean);
-    if (!ids.length) return;
-    try {
-      // One bulk call (chunked in the service) — this used to await one attachTag mutation per
-      // selected row, so tagging a "select all matching" selection was thousands of sequential
-      // round trips with partial state left behind on a mid-loop failure.
-      await this.gridSvc.attachTagToMany(ids, tag, 'tag');
-      // Toast repeats the scale (§2 / §7.5).
-      this.alertSvc.showSuccess(`Added ${tag} to ${ids.length} ${this.nounFor(ids.length)}.`);
-      this.cancelBulkTag();
-      void this.dgTagOptionsSvc.invalidate('tag');
-      await this.loadPage(this.pageIndex());
-    } catch (err) {
-      console.error('Bulk tag failed', err);
-      this.alertSvc.showError(`Could not add "${tag}" to all selected ${this.entityNounPlural}.`);
-    }
+  public applyBulkTag(): Promise<void> {
+    return this.tagCellCtrl.applyBulkTag();
   }
 
   // Display range helpers (1-based)
@@ -731,15 +543,15 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly helpDoor = computed<string>(() => this.helpArticle() ?? this.sectionHelp());
 
   // Select-all-across-results state
-  protected readonly allSelected = this.store?.allSelected ?? signal(false);
-  protected readonly allSelectedCount = this.store?.allSelectedCount ?? signal(0);
-  protected readonly allSelectedIdSet = this.store?.allSelectedIdSet ?? signal(new Set());
-  protected readonly allSelectedIds = this.store?.allSelectedIds ?? signal([]);
-  protected readonly allSelectedMatched = this.store?.allSelectedMatched ?? signal(0);
-  protected readonly allSelectedCapped = this.store?.allSelectedCapped ?? signal(false);
+  public readonly allSelected = this.store?.allSelected ?? signal(false);
+  public readonly allSelectedCount = this.store?.allSelectedCount ?? signal(0);
+  public readonly allSelectedIdSet = this.store?.allSelectedIdSet ?? signal(new Set());
+  public readonly allSelectedIds = this.store?.allSelectedIds ?? signal([]);
+  public readonly allSelectedMatched = this.store?.allSelectedMatched ?? signal(0);
+  public readonly allSelectedCapped = this.store?.allSelectedCapped ?? signal(false);
   public archiveMode = signal(false);
-  protected colDefsWithEdit: ColDef[] = [SELECTION_COLUMN];
-  protected colVisibility = this.store?.colVisibility ?? signal({});
+  public colDefsWithEdit: ColDef[] = [SELECTION_COLUMN];
+  public colVisibility = this.store?.colVisibility ?? signal({});
   public readonly colWidths = this.store?.colWidths ?? signal({});
 
   // Inline edit state
@@ -747,25 +559,25 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly focusedCell = signal<{ rowId: string; colId: string } | null>(null);
   /** The column whose options menu is open. */
   protected readonly openColumnMenu = signal<string | null>(null);
-  protected editingCell = signal<{ id: string; field: string } | null>(null);
-  protected editingValue = signal<unknown>('');
-  protected tagSearch = signal('');
-  protected filterValues = this.store?.filterValues ?? signal({});
+  public editingCell = signal<{ id: string; field: string } | null>(null);
+  public editingValue = signal<unknown>('');
+  public tagSearch = signal('');
+  public filterValues = this.store?.filterValues ?? signal({});
   protected isLoading = this._loading.visible;
   public readonly isRefreshing = signal(false);
-  protected pageIndex = this.store?.pageIndex ?? signal(0);
-  protected panelFilters = this.store?.panelFilters ?? signal({});
+  public pageIndex = this.store?.pageIndex ?? signal(0);
+  public panelFilters = this.store?.panelFilters ?? signal({});
   protected rowHeight = 36;
 
   // Table state (TanStack-like minimal state)
   public readonly rows = this.store?.rows ?? signal<GridRow[]>([]);
   protected selectedIdSet = this.store?.selectedIdSet ?? signal(new Set());
-  protected selectionStickyWidth = this.store?.selectionStickyWidth ?? signal(48);
+  public selectionStickyWidth = this.store?.selectionStickyWidth ?? signal(48);
   protected showFilterPanel = signal(false);
   protected showFilters = signal(false);
   /** The one sort signal, owned by the store (see `GridStoreService.sorting`). */
-  protected sorting = this.store?.sorting ?? signal<SortingState>([]);
-  protected suppressHeaderDrag = false;
+  public sorting = this.store?.sorting ?? signal<SortingState>([]);
+  public suppressHeaderDrag = false;
   public totalCountAll = signal(0);
   // viewport handled by controller
 
@@ -1444,15 +1256,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return entry.desc ? 'desc' : 'asc';
   }
 
-  // Auto-size column based on header and currently visible cells
   public autoSizeColumn(h: Header<GridRow, unknown>) {
-    const id = this.getFieldFromHeader(h);
-    if (!id) return;
-    const table = this.gridTable()?.nativeElement;
-    if (!table) return;
-    const px = this.columnsSvc.computeAutoSizeWidth(table, id);
-    if (px > 0) this.setColWidth(id, px);
-    this.store?.requestPersist();
+    return this.widthCtrl.autoSizeColumn(h);
   }
 
   // Virtualizer padding not used in paginated mode
@@ -1574,164 +1379,22 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.editingCell.set(null);
   }
 
-  private getRowDisplayName(row: unknown): string {
-    if (!isRecord(row)) return 'Unnamed Record';
-    if (row['first_name'] !== undefined || row['last_name'] !== undefined) {
-      const parts = [row['first_name'], row['last_name']].filter(Boolean);
-      return parts.length ? parts.join(' ') : 'Unnamed Person';
-    }
-    if (row['street1'] !== undefined || row['street_num'] !== undefined) {
-      const parts = [row['street_num'], row['street1'], row['apt'], row['city']].filter(Boolean);
-      return parts.length ? parts.join(' ') : 'Unnamed Household';
-    }
-    if (row['name']) return String(row['name']);
-    if (row['display_name']) return String(row['display_name']);
-    if (row['id']) return `Record #${String(row['id'])}`;
-    return 'Unnamed Record';
+  protected confirmMerge() {
+    return this.bulkCtrl.confirmMerge();
   }
 
-  protected async confirmMerge() {
-    const svc = this.gridSvc as unknown as MergeableService;
-    const mergeFn = svc.merge || svc.mergePersons || svc.mergeCompanies || svc.mergeHouseholds;
-
-    if (!mergeFn) {
-      this.alertSvc.showError('Merging is not supported for this data grid.');
-      return;
-    }
-
-    const selectedRows = this.getSelectedRows();
-    if (selectedRows.length !== 2) {
-      this.alertSvc.showError('Please select exactly 2 rows to merge.');
-      return;
-    }
-
-    const [row1, row2] = selectedRows;
-    if (!row1 || !row2) return;
-    const name1 = this.getRowDisplayName(row1);
-    const name2 = this.getRowDisplayName(row2);
-
-    const primaryChoice = await this.dialogs.choose({
-      title: 'Select Primary Record',
-      message:
-        'Choose which record you want to keep as the primary record. The other record will be merged into this one and permanently deleted.',
-      variant: 'info',
-      choices: [
-        {
-          label: `${name1} (Keep this, merge the other into this)`,
-          value: { target: row1, source: row2 },
-        },
-        {
-          label: `${name2} (Keep this, merge the other into this)`,
-          value: { target: row2, source: row1 },
-        },
-      ],
-    });
-
-    if (!primaryChoice) return;
-
-    const targetName = this.getRowDisplayName(primaryChoice.target);
-    const sourceName = this.getRowDisplayName(primaryChoice.source);
-
-    const base = `Are you sure you want to merge "${sourceName}" into "${targetName}"? This action will permanently delete "${sourceName}" and cannot be undone.`;
-    const extra = svc.mergeWarning
-      ? await svc.mergeWarning(primaryChoice.target.id, primaryChoice.source.id, {
-          target: targetName,
-          source: sourceName,
-        })
-      : null;
-
-    const confirmed = await this.dialogs.confirm({
-      title: 'Confirm Merge',
-      message: extra ? `${base}\n\n${extra}` : base,
-      variant: 'warning',
-      confirmText: 'Merge',
-      cancelText: 'Cancel',
-    });
-
-    if (!confirmed) return;
-
-    const end = this._loading.begin();
-    try {
-      if (typeof svc.merge === 'function') {
-        await svc.merge(primaryChoice.target.id, primaryChoice.source.id);
-      } else if (typeof svc.mergePersons === 'function') {
-        await svc.mergePersons(primaryChoice.target.id, primaryChoice.source.id);
-      } else if (typeof svc.mergeCompanies === 'function') {
-        await svc.mergeCompanies(primaryChoice.target.id, primaryChoice.source.id);
-      } else if (typeof svc.mergeHouseholds === 'function') {
-        await svc.mergeHouseholds(primaryChoice.target.id, primaryChoice.source.id);
-      } else {
-        throw new Error('No merge service method available');
-      }
-
-      this.alertSvc.showSuccess(`Merged into "${targetName}"`);
-      this.clearAllSelection();
-      await this.refresh();
-    } catch (err) {
-      console.error(err);
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Merge failed');
-    } finally {
-      end();
-    }
-  }
-
-  protected async confirmDelete(selectedRows?: (Partial<RowOf<T>> & { id: string })[]): Promise<boolean | void> {
-    if (this.disableDelete()) {
-      this.alertSvc.showError(this.config.messages.noDeletePermission);
-      return true;
-    }
-
-    const overrideFn = this.confirmDeleteOverride();
-    if (overrideFn) {
-      const selected = selectedRows || this.getSelectedRows();
-      const handled = await overrideFn(selected);
-      if (handled === 'cancelled') return true;
-      if (handled !== false) {
-        this.clearAllSelection();
-        await this.refresh();
-        this.rowsDeleted.emit();
-        return true;
-      }
-    }
-
-    const sent = await this.actionsSvc.confirmDeleteAndRun({
-      _loading: this._loading,
-      dialogs: this.dialogs,
-      alertSvc: this.alertSvc,
-      getSelectedRows: () => selectedRows || this.getSelectedRows(),
-      gridSvc: this.gridSvc,
-      config: this.config,
-    });
-
-    if (!sent) return true; // Cancelled or refused: the same rows are still selected.
-
-    // Also after a failure: some of the rows may be deleted, and their ids must not be sent again.
-    this.clearAllSelection();
-    await this.refresh();
-    this.rowsDeleted.emit();
-    return true;
+  protected confirmDelete(selectedRows?: (Partial<RowOf<T>> & { id: string })[]): Promise<boolean | void> {
+    return this.bulkCtrl.confirmDelete(selectedRows);
   }
   public doConfirmDelete() {
-    void this.confirmDelete();
+    return this.bulkCtrl.doConfirmDelete();
   }
 
   public doConfirmMerge() {
-    void this.confirmMerge();
-  }
-  protected async confirmExport(): Promise<void> {
-    await this.actionsSvc.doExportCsv({
-      dialogs: this.dialogs,
-      alertSvc: this.alertSvc,
-      config: this.config,
-      displayedCount: this.displayedCount(),
-      totalCount: this.totalCountAll(),
-      getTableForExport: () => this.visibleTableForExport(),
-      queueFullExport: () => this.queueFullExport(),
-      logInstantExport: (rowCount) => this.logInstantExport(rowCount),
-    });
+    return this.bulkCtrl.doConfirmMerge();
   }
   public doConfirmExport() {
-    void this.confirmExport();
+    return this.bulkCtrl.doConfirmExport();
   }
 
   protected cyclePin(h: Header<GridRow, unknown>) {
@@ -1760,7 +1423,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   // Helpers for template-safe access to dynamic fields/formatters/renderers
-  protected getCellValue(row: GridRow, col: ColDef): unknown {
+  public getCellValue(row: GridRow, col: ColDef): unknown {
     const field = col.field ?? '';
     // Prefer valueGetter when provided
     const vget = col.valueGetter;
@@ -1783,24 +1446,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public getColWidth(id: string): number | null {
-    const min = this.columnMinWidthPx(id);
-    // A user-resized width always wins (persisted in colWidths, mirrored into columnSizing).
-    const stored = this.colWidths()[id];
-    if (typeof stored === 'number' && stored > 0) return Math.max(stored, min);
-    // An explicit per-column preferred width comes next.
-    const colDef = this.getColDefById(id);
-    if (typeof colDef?.width === 'number' && colDef.width > 0) return Math.max(colDef.width, min);
-    // On content-fit grids, unsized columns fall to their content/min width and the grow column
-    // soaks up the slack — so short columns stay tight instead of stretching to fill.
-    if (this.fitColumns()) return min;
-    // Legacy grids keep TanStack's default column size so existing layouts don't shift.
-    const size = this.tsTable?.getColumn?.(id)?.getSize?.();
-    if (typeof size === 'number' && size > 0) return Math.max(size, min);
-    return min;
+    return this.widthCtrl.getColWidth(id);
   }
 
   // displayedCount is computed
-  protected getFieldFromHeader(h: Header<GridRow, unknown>): string | null {
+  public getFieldFromHeader(h: Header<GridRow, unknown>): string | null {
     const id = h?.column?.id;
     return typeof id === 'string' ? id : null;
   }
@@ -1814,7 +1464,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return this.filtersSvc.getFilterOptionsForCol(col);
   }
 
-  protected selectEditorOptions(col: ColDef): SelectEditorOptions | null {
+  public selectEditorOptions(col: ColDef): SelectEditorOptions | null {
     return this.filtersSvc.getSelectEditorOptions(col);
   }
 
@@ -1856,207 +1506,35 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   protected tagsAsStrings(value: unknown): string[] {
-    if (!Array.isArray(value)) return [];
-    const tags: string[] = [];
-    for (const entry of value) {
-      const normalized = entry == null ? '' : String(entry).trim();
-      if (normalized) tags.push(normalized);
-    }
-    return tags;
+    return this.tagCellCtrl.tagsAsStrings(value);
   }
 
-  protected async handleTagRemoved(row: GridRow, col: ColDef, tagName: string) {
-    if (!col?.field || !this.isTagColumn(col)) return;
-    const trimmed = typeof tagName === 'string' ? tagName.trim() : '';
-    if (!trimmed) return;
-
-    const current = this.getCellValue(row, col);
-    const previous = this.utilsSvc.normalizeTagSelection(current);
-    if (!previous.includes(trimmed)) return;
-
-    const next = previous.filter((tag) => tag !== trimmed);
-    await this.persistTagSelection(row, col, next, {
-      successMessage: `Removed tag "${trimmed}"`,
-    });
+  protected handleTagRemoved(row: GridRow, col: ColDef, tagName: string) {
+    return this.tagCellCtrl.handleTagRemoved(row, col, tagName);
   }
 
   protected isTagColumn(col: ColDef): boolean {
-    if (!col) return false;
-    if (col.tagColumn) return true;
-    const field = (col.field ?? '').toLowerCase();
-    return field === 'tags' || field === 'issues';
+    return this.tagCellCtrl.isTagColumn(col);
   }
 
-  protected async commitTagColumn(row: GridRow, col: ColDef) {
-    try {
-      const next = this.utilsSvc.normalizeTagSelection(this.editingValue());
-      await this.persistTagSelection(row, col, next);
-    } finally {
-      this.editingCell.set(null);
-    }
-  }
-
-  protected tagEditorChoices(col: ColDef): string[] {
-    const opts = this.selectEditorOptions(col);
-    return (opts?.choices.map((c) => c.value).filter(Boolean) ?? []).sort();
+  protected commitTagColumn(row: GridRow, col: ColDef) {
+    return this.tagCellCtrl.commitTagColumn(row, col);
   }
 
   protected filteredTagChoices(col: ColDef): string[] {
-    const q = this.tagSearch().trim().toLowerCase();
-    const all = this.tagEditorChoices(col);
-    return q ? all.filter((t) => t.toLowerCase().includes(q)) : all;
+    return this.tagCellCtrl.filteredTagChoices(col);
   }
 
   protected isTagChecked(tag: string): boolean {
-    const v = this.editingValue();
-    return Array.isArray(v) && v.includes(tag);
+    return this.tagCellCtrl.isTagChecked(tag);
   }
 
   protected toggleTagInEditor(tag: string, checked: boolean) {
-    const raw = this.editingValue();
-    const current: string[] = Array.isArray(raw) ? raw.map((t) => String(t)) : [];
-    if (checked && !current.includes(tag)) {
-      this.editingValue.set([...current, tag]);
-    } else if (!checked) {
-      this.editingValue.set(current.filter((t) => t !== tag));
-    }
+    return this.tagCellCtrl.toggleTagInEditor(tag, checked);
   }
 
-  protected async persistTagSelection(
-    row: GridRow,
-    col: ColDef,
-    desired: string[],
-    opts?: { successMessage?: string },
-  ) {
-    const field = col.field;
-    if (!field) return;
-
-    const id = this.toId(row);
-    if (!id) return;
-
-    const previous = this.utilsSvc.normalizeTagSelection(this.getCellValue(row, col));
-    const next = this.utilsSvc.normalizeTagSelection(desired);
-
-    const diff = this.diffTagSelection(previous, next);
-    if (!diff.hasChanges) return;
-    const applyTags = (tags: string[], prevTags?: string[]) => {
-      const safe = Array.isArray(tags) ? [...tags] : [];
-      row[field] = safe;
-      this.updateEditedRowInCachesFn(id, field, safe, prevTags);
-      this.updateTableWindowFn(this.startIndex(), this.endIndex());
-    };
-
-    applyTags(next, previous);
-
-    try {
-      const removedTeamNames = await this.applyTagDiff(id, diff, col);
-      const finalTags = await this.refreshTagsFromServer(id, next, col);
-      applyTags(finalTags, previous);
-      this.notifyTagSuccess(opts?.successMessage, removedTeamNames, diff);
-    } catch {
-      applyTags(previous, previous);
-      const errorMsg = this.tagTypeFor(col) === 'issue' ? 'Failed to update issues' : 'Failed to update tags';
-      this.alertSvc.showError(errorMsg);
-    }
-  }
-
-  /** Resolve whether a column edits tags or issues from its renderer params. */
   protected tagTypeFor(col?: ColDef): 'tag' | 'issue' {
-    const params: unknown = col?.cellRendererParams;
-    return isRecord(params) && params['tagType'] === 'issue' ? 'issue' : 'tag';
-  }
-
-  private diffTagSelection(previous: string[], next: string[]): TagDiff {
-    const toAdd = next.filter((tag) => !previous.includes(tag));
-    const toRemove = previous.filter((tag) => !next.includes(tag));
-    return {
-      toAdd,
-      toRemove,
-      hasChanges: toAdd.length > 0 || toRemove.length > 0,
-    };
-  }
-
-  private async applyTagDiff(id: string, diff: TagDiff, col?: ColDef): Promise<string[]> {
-    const removedTeamNames: string[] = [];
-    const type = this.tagTypeFor(col);
-
-    for (const tag of diff.toRemove) {
-      const detachResult = await this.gridSvc.detachTag(id, tag, type);
-      if (detachResult === false) {
-        throw new Error('Tag removal was rejected');
-      }
-      const teams = isRecord(detachResult) ? detachResult['removed_teams'] : undefined;
-      if (Array.isArray(teams)) {
-        for (const team of teams) {
-          const name = isRecord(team) && typeof team['name'] === 'string' ? team['name'] : '';
-          removedTeamNames.push(name || 'Unnamed team');
-        }
-      }
-    }
-
-    for (const tag of diff.toAdd) {
-      await this.gridSvc.attachTag(id, tag, type);
-    }
-
-    // Bust the cache so the next tag/issue dropdown open re-fetches fresh names
-    if (diff.toAdd.length > 0 || diff.toRemove.length > 0) {
-      void this.dgTagOptionsSvc.invalidate(type);
-    }
-
-    return removedTeamNames;
-  }
-
-  private async refreshTagsFromServer(id: string, fallback: string[], col?: ColDef): Promise<string[]> {
-    try {
-      const type = this.tagTypeFor(col);
-      const refreshed = await this.gridSvc.getTags(id, type);
-      if (Array.isArray(refreshed)) {
-        return [...refreshed];
-      }
-    } catch {
-      // ignore refresh errors; fall back to optimistic state
-    }
-    return fallback;
-  }
-
-  private notifyTagSuccess(successMessage: string | undefined, removedTeamNames: string[], diff: TagDiff) {
-    const hasRemovedTeams = removedTeamNames.length > 0;
-    const message = successMessage ?? this.buildTagSuccessMessage(diff);
-    if (!message && !hasRemovedTeams) return;
-
-    if (message) {
-      if (hasRemovedTeams) {
-        this.alertSvc.showSuccess(`${message}; removed from teams: ${removedTeamNames.join(', ')}`);
-      } else {
-        this.alertSvc.showSuccess(message);
-      }
-      return;
-    }
-
-    this.alertSvc.showSuccess(`Removed from teams: ${removedTeamNames.join(', ')}`);
-  }
-
-  private buildTagSuccessMessage(diff: TagDiff): string | undefined {
-    const additions = diff.toAdd;
-    const removals = diff.toRemove;
-    if (!additions.length && !removals.length) return undefined;
-
-    if (additions.length && !removals.length) {
-      return additions.length === 1 ? `Added tag "${additions[0]}"` : `Added ${additions.length} tags`;
-    }
-
-    if (removals.length && !additions.length) {
-      return removals.length === 1 ? `Removed tag "${removals[0]}"` : `Removed ${removals.length} tags`;
-    }
-
-    const parts: string[] = [];
-    if (additions.length) {
-      parts.push(additions.length === 1 ? `added "${additions[0]}"` : `added ${additions.length} tags`);
-    }
-    if (removals.length) {
-      parts.push(removals.length === 1 ? `removed "${removals[0]}"` : `removed ${removals.length} tags`);
-    }
-    return `Tags updated (${parts.join('; ')})`;
+    return this.tagCellCtrl.tagTypeFor(col);
   }
 
   protected multiSelectHeight(options: SelectEditorOptions | null): string | null {
@@ -2283,7 +1761,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   // TanStack helpers
-  protected leafHeaders(): Header<GridRow, unknown>[] {
+  public leafHeaders(): Header<GridRow, unknown>[] {
     // Flat headers correspond to leaf columns
     return this.tsTable?.getFlatHeaders().filter((h) => h.column.getIsVisible()) ?? [];
   }
@@ -2361,34 +1839,20 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return first && cell ? this.cellKey(this.toId(first.original), cell.column.id) : null;
   }
 
-  /** Address every record link on the page starts with, or null when this grid opens no records. */
   protected recordLinkBase(): string | null {
-    if (this.disableView()) return null;
-    const vr = this.viewRoute();
-    const tree = vr?.startsWith('/')
-      ? this.router.createUrlTree([vr])
-      : this.router.createUrlTree(vr ? [vr] : [], { relativeTo: this.route });
-    return this.location.prepareExternalUrl(this.router.serializeUrl(tree)).replace(/\/$/, '');
+    return this.recordLinksCtrl.recordLinkBase();
   }
 
   protected recordHref(base: string | null, id: string): string | null {
-    return base === null || !id ? null : `${base}/${encodeURIComponent(id)}`;
+    return this.recordLinksCtrl.recordHref(base, id);
   }
 
-  /**
-   * A plain click goes on to the cell, which opens the record through view() so the detail page gets
-   * its prev/next context. A click asking for a new tab or window is left to the browser.
-   */
   protected onDoorLinkClick(ev: MouseEvent) {
-    if (opensElsewhere(ev)) ev.stopPropagation();
-    else ev.preventDefault();
+    return this.recordLinksCtrl.onDoorLinkClick(ev);
   }
 
   protected onOpenDetailClick(id: string, ev: MouseEvent) {
-    ev.stopPropagation();
-    if (opensElsewhere(ev)) return;
-    ev.preventDefault();
-    this.openEdit(id);
+    return this.recordLinksCtrl.onOpenDetailClick(id, ev);
   }
 
   protected onCellMouseOver(row: GridRow) {
@@ -2534,7 +1998,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.store?.requestPersist();
   }
 
-  protected openEdit(id: string) {
+  public openEdit(id: string) {
     return this.view(id);
   }
 
@@ -2608,10 +2072,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   protected resetAllWidths() {
-    this.colWidths.set({});
-    const sizing: Record<string, number> = {};
-    this.tsTable?.setOptions((prev) => ({ ...prev, state: { ...prev.state, columnSizing: sizing } }));
-    this.store?.requestPersist();
+    return this.widthCtrl.resetAllWidths();
   }
 
   // Resolve row background using DaisyUI tokens for zebra striping
@@ -2622,24 +2083,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.resetAllWidths();
   }
 
-  // Build header resize config for directive
   protected headerResizeConfig(h: Header<GridRow, unknown>) {
-    return {
-      header: h,
-      getColWidth: (id: string) => this.getColWidth(id),
-      setWidth: (col: HeaderRef['column'], id: string, w: number) => {
-        const width = this.clampColumnWidth(id, w);
-        try {
-          if (typeof col?.setSize === 'function') col.setSize(width);
-        } catch {}
-        this.setColWidth(id, width);
-      },
-      requestPersist: () => this.store?.requestPersist(),
-      selectionWidth: () => this.selectionStickyWidth(),
-      setSuppressHeaderDrag: (v: boolean) => {
-        this.suppressHeaderDrag = !!v;
-      },
-    } as const;
+    return this.widthCtrl.headerResizeConfig(h);
   }
 
   protected onPageSizeChange(val: string | number) {
@@ -2651,49 +2096,15 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public resetColWidth(h: Header<GridRow, unknown>) {
-    const id = this.getFieldFromHeader(h);
-    if (!id) return;
-    const sizing = { ...(this.tsTable?.getState().columnSizing ?? {}) };
-    if (id in sizing) delete sizing[id];
-    this.colWidths.update((m) => {
-      const next = { ...(m || {}) };
-      delete next[id];
-      return next;
-    });
-    this.tsTable?.setOptions((prev) => ({ ...prev, state: { ...prev.state, columnSizing: sizing } }));
+    return this.widthCtrl.resetColWidth(h);
   }
 
   public rightOffsetPx(colId: string): number {
     return this.pctrl?.rightOffsetPx(colId) ?? 0;
   }
 
-  protected async selectAllMatching() {
-    try {
-      if (!this.fetchCtrl) return;
-      const scope = this.fetchCtrl.matchScope();
-      const { ids, matched, capped } = await this.fetchCtrl.selectAllMatching();
-      // The search or a filter changed while the ids were being fetched. They answer a query
-      // whose rows are no longer on screen, so they are dropped instead of becoming the selection.
-      if (this.fetchCtrl.matchScope() !== scope) return;
-      this.allSelectedIds.set(ids);
-      this.allSelectedIdSet.set(new Set(ids));
-      // The count shown and acted on is the ids actually HELD. When the server capped the
-      // answer, saying `matched` here would promise a bulk action on rows the client does not
-      // have — the old behaviour, which silently tagged/deleted only the first page's worth.
-      this.allSelectedCount.set(ids.length);
-      this.allSelectedMatched.set(matched);
-      this.allSelectedCapped.set(capped);
-      this.allSelected.set(ids.length > 0);
-      if (capped) {
-        this.alertSvc.showWarn(
-          `Selected the first ${ids.length.toLocaleString()} of ${matched.toLocaleString()} matching rows. Narrow the filter to act on the rest.`,
-        );
-      } else {
-        this.alertSvc.showInfo(`Selected ${ids.length} row(s)`);
-      }
-    } catch {
-      this.alertSvc.showError('Failed to select all rows');
-    }
+  protected selectAllMatching() {
+    return this.bulkCtrl.selectAllMatching();
   }
 
   // reapplySelectionToVisible removed (selection handled via signals)
@@ -2702,86 +2113,12 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.gridSvc.abort();
   }
 
-  protected setColWidth(id: string, px: number) {
-    const next = { ...this.colWidths() };
-    const width = this.clampColumnWidth(id, px);
-    next[id] = width;
-    this.colWidths.set(next);
-    if (this.tsTable) {
-      try {
-        this.tsTable.setOptions((prev) => {
-          const prevState = prev?.state ?? {};
-          const sizing = { ...(prevState.columnSizing || {}) };
-          sizing[id] = width;
-          return { ...prev, state: { ...prevState, columnSizing: sizing } };
-        });
-      } catch {}
-    }
-    try {
-      this.store?.requestPersist();
-    } catch {}
-    // After width change, recompute sticky offsets
-    this.updateHeaderWidths();
-  }
-
   private computeHeaderMinWidths(table: HTMLTableElement): Record<string, number> {
-    const map: Record<string, number> = {};
-    const headers = table.querySelectorAll('thead th[data-col-id]');
-    headers.forEach((node) => {
-      const el = node as HTMLElement;
-      const id = (el.dataset?.['colId'] ?? el.getAttribute('data-col-id')) || '';
-      if (!id) return;
-      const width = this.measureHeaderPreferredWidth(el);
-      if (width > 0) map[id] = width;
-    });
-    return map;
-  }
-
-  private measureHeaderPreferredWidth(headerEl: HTMLElement): number {
-    const doc = headerEl.ownerDocument;
-    if (!doc) return 0;
-    const content = headerEl.querySelector<HTMLElement>('[data-header-content]');
-    if (!content) {
-      const rect = headerEl.getBoundingClientRect();
-      return Math.max(0, Math.ceil(rect.width));
-    }
-    const clone = content.cloneNode(true) as HTMLElement;
-    clone.style.position = 'absolute';
-    clone.style.visibility = 'hidden';
-    clone.style.pointerEvents = 'none';
-    clone.style.flex = '0 0 auto';
-    clone.style.whiteSpace = 'nowrap';
-    clone.style.width = 'auto';
-    clone.style.height = 'auto';
-    clone.style.maxWidth = 'unset';
-    clone.style.left = '-9999px';
-    clone.style.top = '0';
-    const labelClone = clone.querySelector<HTMLElement>('[data-header-label]');
-    if (labelClone) {
-      labelClone.style.flex = '0 0 auto';
-      labelClone.style.whiteSpace = 'nowrap';
-    }
-    doc.body.appendChild(clone);
-    const contentWidth = clone.getBoundingClientRect().width;
-    clone.remove();
-    if (contentWidth <= 0) return 0;
-    const view = doc.defaultView;
-    const style = view ? view.getComputedStyle(headerEl) : null;
-    const paddingLeft = style ? parseFloat(style.paddingLeft || '0') : 0;
-    const paddingRight = style ? parseFloat(style.paddingRight || '0') : 0;
-    const borderLeft = style ? parseFloat(style.borderLeftWidth || '0') : 0;
-    const borderRight = style ? parseFloat(style.borderRightWidth || '0') : 0;
-    const total = contentWidth + paddingLeft + paddingRight + borderLeft + borderRight + this.headerAutoSizeBufferPx;
-    return Math.max(0, Math.ceil(total));
+    return this.widthCtrl.computeHeaderMinWidths(table);
   }
 
   private enforceWidthMinimums(mins: Record<string, number>) {
-    for (const [id, min] of Object.entries(mins)) {
-      const current = this.colWidths()[id];
-      if (typeof current === 'number' && current > 0 && current < min) {
-        this.setColWidth(id, min);
-      }
-    }
+    return this.widthCtrl.enforceWidthMinimums(mins);
   }
 
   // Column visibility bulk actions
@@ -3025,7 +2362,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   // selection resize handled by ResizingController
 
-  private async loadPage(index: number, append = false) {
+  public async loadPage(index: number, append = false) {
     if (!this.fetchCtrl) return;
     // This request already carries a typed filter that was still waiting, so the waiting load is
     // dropped. A page number chosen before that filter applied belongs to the earlier result.
@@ -3050,66 +2387,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     clearTimeout(this.typedFilterTimer);
     this.typedFilterTimer = null;
     return true;
-  }
-
-  private async queueFullExport(): Promise<void> {
-    // No paging fields at all. The background export job (lib/jobs/handlers/export.handlers.ts)
-    // builds and streams its own query and never reads startRow/endRow, so sending a huge span
-    // here bought nothing — it just meant the request carried `endRow: 10_000_000`, which any
-    // repository that derived a LIMIT from the span would have honoured literally.
-    const options = this.dataSvc.buildGetAllOptions({
-      searchStr: this.searchSvc.getFilterText(),
-      tags: this.selectedTags(),
-      issues: this.selectedIssues(),
-      filterModel: this.buildFilterModel(),
-      sortState: this.sorting(),
-      includeArchived: this.archiveMode(),
-      advancedFilterModel: this.externalAdvancedFilterModel() || this.buildAdvancedFilterModel(),
-      listId: this.activeListId(),
-    });
-    await this.gridSvc.queueExport({
-      entity: (this.config.messages.exportEntity ||
-        this.config.messages.exportFileName.replace('.csv', '').replace(/-/g, '_')) as QueueExportInputType['entity'],
-      options,
-      columns: this.visibleColumnFields(),
-      fileName: this.config.messages.exportFileName,
-    });
-  }
-
-  /** Records a direct browser-download export in Exports history so it's consistently listed
-   * alongside queued exports — see pplcrm-datagrid. Fire-and-forget: never blocks or fails the
-   * download the user already has. */
-  private logInstantExport(rowCount: number): void {
-    void this.gridSvc
-      .logInstantExport({
-        entity: (this.config.messages.exportEntity ||
-          this.config.messages.exportFileName.replace('.csv', '').replace(/-/g, '_')) as QueueExportInputType['entity'],
-        fileName: this.config.messages.exportFileName,
-        rowCount,
-      })
-      .catch(() => {
-        // Best-effort logging only — the user already has their file.
-      });
-  }
-
-  private visibleColumnFields(): string[] {
-    const visibility = this.colVisibility();
-    return this.colDefsWithEdit
-      .map((col) => (typeof col.field === 'string' ? col.field : null))
-      .filter((field): field is string => !!field && visibility[field] !== false);
-  }
-
-  /** The rows on screen and the columns that are not hidden. Reads through valueGetter, because a
-   * column such as a person's Name is computed and is not a property of the row. */
-  private visibleTableForExport(): GridExportTable {
-    const columns = this.visibleColumnFields();
-    const rows = this.rows().map((row) =>
-      columns.map((field) => {
-        const col = this.getColDefById(field);
-        return col ? this.getCellValue(row, col) : row[field];
-      }),
-    );
-    return { columns, rows };
   }
 
   // Persistence handled by GridStoreService
@@ -3189,49 +2466,19 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
   }
 
-  /** The grid's own list route, stripped of query/fragment (e.g. "/teams") - used as the record-nav entity key when no explicit viewRoute is set. */
   private currentListPath(): string {
-    const [pathAndQuery] = this.router.url.split('#');
-    const [path] = (pathAndQuery ?? this.router.url).split('?');
-    return path ?? this.router.url;
+    return this.recordLinksCtrl.currentListPath();
   }
 
-  /**
-   * Hands the currently filtered id set to the detail page so it can walk "N of M filtered" with
-   * J/K. Cache-first: the fetch controller reuses its last answer while the grid's rows are
-   * unchanged, so opening records one after another costs one ids fetch, not one per open (the
-   * old path refetched up to a full page of COMPLETE rows on every record open). The total is the
-   * server's true matched count; a record past a capped id window simply shows no pager, exactly
-   * as records past the old 5000-row window did.
-   */
   private captureRecordNavContext(entityKey: string): void {
-    this.fetchCtrl
-      .matchingSelectionForNav()
-      .then(({ ids, matched }) => this.recordNav.setContext(entityKey, ids, matched))
-      .catch(() => void 0);
+    return this.recordLinksCtrl.captureRecordNavContext(entityKey);
   }
 }
 
-type RowOf<K extends keyof Models> = Models[K];
+export type RowOf<K extends keyof Models> = Models[K];
 
 /**
  * What a page's own delete flow did: `false` hands over to the grid's standard flow, `'cancelled'`
  * means nothing was sent and the selection stays, anything else means records may be gone.
  */
 export type DeleteOverrideResult = boolean | void | 'cancelled';
-
-type TagDiff = {
-  toAdd: string[];
-  toRemove: string[];
-  hasChanges: boolean;
-};
-
-/** True when the browser would open the link in a new tab or window, or download it. */
-function opensElsewhere(ev: MouseEvent): boolean {
-  return ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey;
-}
-
-/** Narrow an unknown value to a property-indexable record. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}

@@ -550,12 +550,17 @@ apps/
           components/
             datagrid/
               controllers/
+                bulk-actions.controller.ts
+                column-width.controller.ts
                 editing.controller.ts
                 fetch.controller.ts
+                filter-chips.controller.ts
                 keyboard.controller.ts
                 pinning.controller.ts
+                record-links.controller.ts
                 reorder.controller.ts
                 resizing.controller.ts
+                tag-cell.controller.ts
                 virtualizer.controller.ts
               directives/
                 editable-cell.directive.ts
@@ -579,7 +584,11 @@ apps/
               state/
                 grid-context.service.ts
               ui/
+                datagrid-bulk-bar.html
+                datagrid-bulk-bar.ts
                 datagrid-columns-dropdown.ts
+                datagrid-filter-chips.html
+                datagrid-filter-chips.ts
                 datagrid-filter-dropdown.ts
                 datagrid-filter-panel.html
                 datagrid-filter-panel.ts
@@ -596,6 +605,7 @@ apps/
               datagrid.tokens.ts
               datagrid.ts
               grid-defaults.ts
+              is-record.ts
               tool-button.ts
               types.ts
               undo-redo-mgr.ts

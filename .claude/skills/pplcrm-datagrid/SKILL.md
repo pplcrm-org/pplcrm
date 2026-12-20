@@ -8,8 +8,10 @@ description: "The custom DataGrid (pc-datagrid): the AbstractAPIService DI contr
 The grid is a **house-built component**, not AG Grid — `ColumnDef` mimics a slice of AG Grid's
 API for familiarity, but only what `grid-defaults.ts` declares actually works. Everything lives
 in `apps/frontend/src/app/shared/components/datagrid/`: `datagrid.ts` (the `DataGrid`
-component), `controllers/` (fetch, editing, keyboard, pinning, reorder, resizing, virtualizer),
-`services/` (data, filters, selection, columns, tag-options, …), `ui/` (toolbar, filter
+component), `controllers/` (fetch, editing, keyboard, pinning, reorder, resizing, virtualizer,
+column-width, filter-chips, tag-cell, bulk-actions, record-links — the component keeps a
+one-line method that forwards to each of these), `services/` (data, filters, selection,
+columns, tag-options, …), `ui/` (toolbar, filter chips row, bulk action bar, filter
 dropdowns/panel, row), `undo-redo-mgr.ts`, and `datagrid.tokens.ts` (config token).
 
 ## The DI contract: the grid finds its data source itself
@@ -73,7 +75,8 @@ definite-height box (list-form's `h-96` preview) it fills the box and scrolls in
 
 ## Filter entry points: the chip row, not the toolbar
 
-The filter **entry points** live in the **filter-chip row** in `datagrid.html` (rendered when
+The filter **entry points** live in the **filter-chip row** in `ui/datagrid-filter-chips.html` (the
+`<pc-dg-filter-chips />` tag in `datagrid.html`, rendered when
 `showToolbar()` and any of `allowFilter()/showTagFilter()/showIssueFilter()/showListFilter()`),
 **not** in the desktop toolbar. The row is: a muted funnel marker · the active `filterChips()`
 (soft-primary `bg-primary/10` pills with an ✕, removed via `removeFilterChip`) · `Clear all` ·

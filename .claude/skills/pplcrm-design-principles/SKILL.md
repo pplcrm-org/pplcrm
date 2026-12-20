@@ -54,7 +54,7 @@ work — it must **say so, with numbers**:
 
 - **Filters** are visible, removable chips plus a count sentence — never state hidden inside a
   dropdown. Live example: the datagrid's chips row with "Clear all"
-  (`apps/frontend/src/app/shared/components/datagrid/datagrid.html`).
+  (`apps/frontend/src/app/shared/components/datagrid/ui/datagrid-filter-chips.html`).
 - **Disabled controls explain themselves.** A greyed button with no reason is a
   confidence-killer. Either attach a state-aware tooltip that names the unmet condition
   ("Select exactly 2 people to merge — 1 selected") or hide the control if it would mislead.
