@@ -76,13 +76,21 @@ if (volunteers.length !== volunteerIds.length) throw new BadRequestError('Volunt
 if (!created) throw new NotFoundError('Failed to create team');
 ```
 
-Raw `new TRPCError({ code, message })` is also acceptable and is used directly in the auth/permission middleware (`trpc.ts`) and in some controllers (e.g. `donations/controller.ts`). Prefer the `AppError` subclass in domain code — it keeps controllers transport-agnostic and testable. `toTRPCError` passes an already-thrown `TRPCError` through untouched.
+Raw `new TRPCError({ code, message })` belongs to the tRPC layer: the auth/permission middleware in `src/trpc.ts`, `toTRPCError`, and shared code in `lib/`. In `modules/**` and `jobs/**` throw the `AppError` subclass — it keeps controllers transport-agnostic and testable. Some controllers still have older raw ones (e.g. `settings/controller.ts`); a lint rule stops new ones, see "Raw `TRPCError`" below. `toTRPCError` passes an already-thrown `TRPCError` through untouched.
 
 ### The sanitization boundary (what actually happens)
 
 `toTRPCError` is the leak guard. For an **unknown/unexpected** throw it returns the fixed message `'Something went wrong, please try again'` with `INTERNAL_SERVER_ERROR` and never exposes the raw error. Only when `NODE_ENV !== 'production'` does it append `(Cause: ...)`. Separately, the tRPC `errorFormatter` logs the full error and its cause server-side via **Pino** (`apps/backend/src/app/logger.ts`) before the sanitized shape goes out.
 
-**Honest caveat on `correlationId`:** CLAUDE.md describes a `correlationId` + Pino sanitization pattern, but in the current code a correlationId is **only** generated in the background-job worker for permanently-failed syncs, not in the tRPC request path. Real example, `lib/jobs/worker.ts`:
+**The request id (added 2026-12-19).** Every HTTP request has one id, Fastify's `req.id`, made by `requestIdFor` in `apps/backend/src/app/lib/request-id.ts` (12 characters, `0-9A-F`; an inbound `x-request-id` is kept only when it matches `^[A-Za-z0-9_-]{8,64}$`). The `errorFormatter` reads it from `ctx.req.id` and does two things with it: logs it as `reqId` on the `'tRPC Error'` / `'tRPC Error Cause'` lines, and adds it to the client error as `data.requestId`. Every response also has it in the `x-request-id` header. You do not write any code for this in a procedure. The client error shape is therefore:
+
+```ts
+{ message, code, data: { code, httpStatus, path, requestId, ...AppError.data } } // + isZodError for input errors
+```
+
+`requestId` is absent only when the context has no request (specs that call a procedure through `createCaller`). It is the **only** field the formatter adds for tracing — do not add the cause, the stack or a query to `data`. The frontend shows it as "Reference: <id>" on `INTERNAL_SERVER_ERROR` toasts only (`withSupportReference` in `apps/frontend/src/app/services/api/user-message.ts`).
+
+**Background jobs have no request**, so the worker makes its own `correlationId`. Real example, `lib/jobs/worker.ts`:
 
 ```ts
 const correlationId = Math.random().toString(36).slice(2, 10).toUpperCase();
@@ -91,7 +99,7 @@ logger.error({ err, correlationId, userId: payload.userId }, 'MS sync permanentl
 await oauthSvc.recordSyncError(payload.userId, `Sync failed — support code: ${correlationId}`);
 ```
 
-That is the pattern to copy if you need a user-facing support code: log the full error + code with Pino, surface only the code. The tRPC path today sanitizes by generic message only (no id). Don't claim a correlationId round-trips through tRPC — it doesn't yet.
+That is the pattern to copy if a job needs a user-facing support code: log the full error + code with Pino, surface only the code. Inside a request, use the request id above instead of making a second code.
 
 ## Insert/Update payload types: use `OperationDataType`, not hand-rolled interfaces
 
@@ -210,6 +218,19 @@ fails if a stale pair is left in. Never add a pair. If the rule stops you: annou
 the shared code to `lib`, or put code that needs several modules in `jobs/` or the wiring files
 (`modules/trpc.ts`, `modules/event-subscribers.ts`), which the rule does not check.
 `@nx/enforce-module-boundaries` cannot do this job: modules are folders in one Nx project.
+
+## Raw `TRPCError`: `local/no-new-raw-trpc-error`
+
+`nx lint backend` rejects `new TRPCError(...)` in a non-spec file under `modules/**` or `jobs/**`
+when the file has more of them than `apps/backend/trpc-error-baseline.json` records for it (path
+below `src/app/` -> count; about 100 in 16 files on 2026-12-19; a file that is not listed is
+allowed none). When a file is over its count, every `new TRPCError` in it is reported. The numbers
+only go down: after converting a call site to an `AppError` subclass run
+`node tools/eslint-rules/trpc-error-counts.cjs --write`; `modules/trpc-error-baseline.spec.ts`
+fails if a number is left higher than the file's real count. Never raise a number or add a file.
+Not checked, by path: `src/trpc.ts`, `errors/**` and `lib/**` (they are the tRPC layer or shared
+code below it) and specs. `modules/billing/plan-gate.ts` is middleware but is checked like any
+module file: an `AppError` thrown there is converted too.
 
 ## Non-goals — owned by other skills
 

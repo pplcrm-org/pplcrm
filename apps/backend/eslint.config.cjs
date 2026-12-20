@@ -129,6 +129,29 @@ module.exports = [
     },
   },
 
+  /* ── Raw TRPCError lint rule ───────────────────────────────────────────────
+   *
+   * Module and job code throws the AppError subclasses in errors/app-errors.ts;
+   * errorMappingMiddleware (src/trpc.ts) converts them. A file under modules/
+   * or jobs/ may contain at most the number of `new TRPCError` recorded for it
+   * in trpc-error-baseline.json (the counts that existed on 2026-12-19), and
+   * none when it is not listed. The numbers may only go down: lower them as
+   * call sites are converted, never raise one. `trpc-error-baseline.spec.ts`
+   * fails when a file has fewer than the baseline allows.
+   *
+   * Not checked, because building a TRPCError is their job or they are not
+   * module code: src/trpc.ts, errors/** (toTRPCError), lib/** and specs. The
+   * rule also decides this from the file path itself; the reasons are in its
+   * header comment.
+   * ─────────────────────────────────────────────────────────────────────── */
+  {
+    files: ['**/src/app/modules/**/*.ts', '**/src/app/jobs/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'local/no-new-raw-trpc-error': ['error', { baseline: require('./trpc-error-baseline.json') }],
+    },
+  },
+
   /* ── Relax `no-explicit-any` for non-production code ────────────────────────
    *
    * `any` in production logic is a real smell we're driving to zero, but two

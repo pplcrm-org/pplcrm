@@ -38,7 +38,7 @@ async function jsendPlugin(app: FastifyInstance) {
     },
   );
 
-  app.setErrorHandler((err: Error, _req: FastifyRequest, reply: FastifyReply) => {
+  app.setErrorHandler((err: Error, req: FastifyRequest, reply: FastifyReply) => {
     // Domain errors -> JSend
     if (err instanceof AppError) {
       if (err.status >= 500) {
@@ -57,7 +57,8 @@ async function jsendPlugin(app: FastifyInstance) {
     }
 
     // Unknown -> generic internal
-    app.log.error({ err }, 'Unhandled error');
+    // The request's own logger, so the line carries `reqId`: the id in the `x-request-id` header.
+    req.log.error({ err }, 'Unhandled error');
     return reply.code(500).send(jsend.error('Internal Server Error'));
   });
 }

@@ -66,6 +66,55 @@ describe('assembled server: request log, preflight and tRPC methods', () => {
     });
   });
 
+  describe('request id', () => {
+    const GENERATED_ID = /^[0-9A-F]{12}$/;
+
+    it.each(['/auth.currentUser', '/api/spec/no-such-route'])(
+      'the answer for %s has the id that its request log lines have',
+      async (url) => {
+        const res = await app.inject({ method: 'GET', url });
+        const id = res.headers['x-request-id'];
+        expect(id).toMatch(GENERATED_ID);
+        expect(lines.join('')).toContain(`"reqId":"${String(id)}"`);
+      },
+    );
+
+    it('a tRPC error carries the id of its response header', async () => {
+      const res = await app.inject({ method: 'GET', url: '/auth.currentUser' });
+      expect(res.statusCode).toBe(401);
+      expect(res.body).toContain(`"requestId":"${String(res.headers['x-request-id'])}"`);
+    });
+
+    it('a preflight answer has an id too', async () => {
+      const res = await app.inject({
+        method: 'OPTIONS',
+        url: '/auth.currentUser',
+        headers: { origin: env.appUrl, 'access-control-request-method': 'POST' },
+      });
+      expect(res.headers['x-request-id']).toMatch(GENERATED_ID);
+    });
+
+    it('keeps a safe inbound id and replaces a malformed one', async () => {
+      const kept = await app.inject({
+        method: 'GET',
+        url: '/auth.currentUser',
+        headers: { 'x-request-id': 'edge-1234_AB' },
+      });
+      expect(kept.headers['x-request-id']).toBe('edge-1234_AB');
+
+      lines.length = 0;
+      const forged = 'FORGED" "level":60 PRIVATE-TEXT';
+      const replaced = await app.inject({
+        method: 'GET',
+        url: '/auth.currentUser',
+        headers: { 'x-request-id': forged },
+      });
+      expect(replaced.headers['x-request-id']).toMatch(GENERATED_ID);
+      expect(replaced.body).not.toContain('FORGED');
+      expect(lines.join('')).not.toContain('FORGED');
+    });
+  });
+
   describe('CORS preflight', () => {
     it.each(['/auth.currentUser', '/api/files/download/7', '/api/exports/download/7'])(
       'the answer for %s may be reused for 7200 seconds',

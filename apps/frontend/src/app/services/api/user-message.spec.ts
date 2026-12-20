@@ -4,6 +4,7 @@ import { JSendServerError } from '../../../../../../libs/common/src';
 import { ApiError, NoReplyError } from './api-error';
 import {
   getServerErrorCode,
+  getServerRequestId,
   getUserErrorMessage,
   isServerUnreachable,
   noReplyMessage,
@@ -11,6 +12,7 @@ import {
   OFFLINE_WRITE_UNCONFIRMED_MESSAGE,
   SERVER_UNREACHABLE_MESSAGE,
   WRITE_UNCONFIRMED_MESSAGE,
+  withSupportReference,
 } from './user-message';
 
 const FALLBACK = 'Something went wrong, please try again';
@@ -45,6 +47,61 @@ describe('getServerErrorCode', () => {
     expect(getServerErrorCode(new TRPCClientError('Failed to fetch'))).toBeNull();
     expect(getServerErrorCode(null)).toBeNull();
     expect(getServerErrorCode('already exists')).toBeNull();
+  });
+});
+
+describe('withSupportReference', () => {
+  const REQUEST_ID = '3F2A9C1B7D4E';
+
+  /** A server-authored error whose data carries the id the server gave the request. */
+  function serverErrorWithId(message: string, code: string, requestId: unknown = REQUEST_ID): TRPCClientError<never> {
+    const err = new TRPCClientError(message);
+    (err as unknown as { data: unknown }).data = { code, requestId };
+    return err;
+  }
+
+  it('adds the reference to an unexpected server error', () => {
+    const err = serverErrorWithId(FALLBACK, 'INTERNAL_SERVER_ERROR');
+    expect(withSupportReference(FALLBACK, err)).toBe(`${FALLBACK}. Reference: ${REQUEST_ID}`);
+    expect(getServerRequestId(err)).toBe(REQUEST_ID);
+  });
+
+  it('does not double the full stop of a message that already ends a sentence', () => {
+    const err = serverErrorWithId('Could not load.', 'INTERNAL_SERVER_ERROR');
+    expect(withSupportReference('Could not load.', err)).toBe(`Could not load. Reference: ${REQUEST_ID}`);
+  });
+
+  it('finds the id through the ApiError wrapper and tRPC’s own re-wrap', () => {
+    const wrapped = reWrappedError(new ApiError(FALLBACK, serverErrorWithId(FALLBACK, 'INTERNAL_SERVER_ERROR')));
+    expect(withSupportReference(FALLBACK, wrapped)).toBe(`${FALLBACK}. Reference: ${REQUEST_ID}`);
+  });
+
+  it('adds the reference once when the same failure is reported twice', () => {
+    const err = serverErrorWithId(FALLBACK, 'INTERNAL_SERVER_ERROR');
+    const once = withSupportReference(FALLBACK, err);
+    expect(withSupportReference(once, err)).toBe(once);
+  });
+
+  it.each(['BAD_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'TOO_MANY_REQUESTS'])(
+    'leaves the message of an expected %s error as it is',
+    (code) => {
+      const message = 'That name is already taken.';
+      expect(withSupportReference(message, serverErrorWithId(message, code))).toBe(message);
+    },
+  );
+
+  it.each([null, 42, '', 'short', 'has space 12345', '<b>12345678</b>', 'x'.repeat(65)])(
+    'adds nothing when the id is %s',
+    (requestId) => {
+      const err = serverErrorWithId(FALLBACK, 'INTERNAL_SERVER_ERROR', requestId);
+      expect(withSupportReference(FALLBACK, err)).toBe(FALLBACK);
+      expect(getServerRequestId(err)).toBeNull();
+    },
+  );
+
+  it('adds nothing when the server never answered', () => {
+    expect(withSupportReference(FALLBACK, new TRPCClientError('Failed to fetch'))).toBe(FALLBACK);
+    expect(withSupportReference(FALLBACK, new Error('boom'))).toBe(FALLBACK);
   });
 });
 

@@ -2,6 +2,7 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 import { MsOAuthService } from '../ms-sync/ms-oauth.service';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
+import { OAUTH_CALLBACK_LIMIT_MESSAGE, oauthCallbackRetryAfterSec } from '../../lib/oauth-callback-limit';
 import { decodeOAuthState } from '../../lib/oauth-state';
 import { bindRequestTenant } from '../../lib/tenant-context';
 
@@ -51,6 +52,13 @@ const msSyncCallbackRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
     const { userId, tenantId, campaignId } = parsedState;
     bindRequestTenant(tenantId);
+
+    // The signed state is the only credential here and can be sent again until it expires, so the
+    // token exchange is limited for each person and each address.
+    const retryAfterSec = await oauthCallbackRetryAfterSec('ms', req.ip, { tenantId, userId });
+    if (retryAfterSec != null) {
+      return reply.status(429).header('Retry-After', retryAfterSec).send({ error: OAUTH_CALLBACK_LIMIT_MESSAGE });
+    }
 
     try {
       const oauthSvc = getOAuthService();

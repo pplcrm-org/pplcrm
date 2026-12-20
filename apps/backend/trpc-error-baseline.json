@@ -1,0 +1,18 @@
+{
+  "modules/activity/controller.ts": 1,
+  "modules/billing/plan-gate.ts": 2,
+  "modules/companies/controller.ts": 1,
+  "modules/donations/controller.ts": 5,
+  "modules/events/controller.ts": 9,
+  "modules/exports/controller.ts": 7,
+  "modules/households/controller.ts": 6,
+  "modules/lists/controller.ts": 7,
+  "modules/person-connections/controller.ts": 2,
+  "modules/persons/controller.ts": 1,
+  "modules/persons/services/persons.service.ts": 5,
+  "modules/settings/controller.ts": 20,
+  "modules/userprofiles/trpc.router.ts": 1,
+  "modules/volunteer-events/controller.ts": 7,
+  "modules/web-forms/controller.ts": 19,
+  "modules/workflows/controller.ts": 8
+}

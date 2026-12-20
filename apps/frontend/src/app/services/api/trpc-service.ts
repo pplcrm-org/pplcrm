@@ -18,7 +18,7 @@ import { environment } from '../../../environments/environment';
 import { TokenService } from './token-service';
 import { refreshLink } from './trpc-refreshlink';
 import { ApiError, NoReplyError } from './api-error';
-import { isServerUnreachable, noReplyMessage } from './user-message';
+import { isServerUnreachable, noReplyMessage, withSupportReference } from './user-message';
 
 // The type parameter became unused when the dead runCachedCall cache was removed (2026-08-30),
 // but every subclass still writes `extends TRPCService<'persons'>` etc. — dropping it here would
@@ -104,7 +104,7 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
               finalErr =
                 isServerUnreachable(err) && !isAbortError(err)
                   ? new NoReplyError(noReplyMessage(op.type === 'mutation' && !CREDENTIAL_CHECK_PATHS.has(path)), err)
-                  : new ApiError(msg, err);
+                  : new ApiError(withSupportReference(msg, err), err);
             }
 
             // Aborted requests (component teardown, superseded loads) are not

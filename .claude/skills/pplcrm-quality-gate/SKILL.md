@@ -253,6 +253,7 @@ The pattern: give the `void`-returning slot (Angular lifecycle hook, `setInterva
 
 - **Nx executor mechanics / caching** — owned by the global `nx-run-tasks` / `nx-workspace` skills. This skill only covers why the two lint paths differ in _rule set_.
 - **The `local/no-new-cross-module-import` rule** (also only in `nx lint backend`; blocks a new import between backend modules, or from `lib` into a module) — owned by **`pplcrm-trpc-backend`** → "Module boundaries".
+- **The `local/no-new-raw-trpc-error` rule** (also only in `nx lint backend`; blocks a new `new TRPCError` in backend module and job code, which throws `AppError` subclasses) — owned by **`pplcrm-trpc-backend`** → "Raw `TRPCError`".
 - **The `local/no-unscoped-db-query` tenant rule** (which _is_ on in `nx lint` but off for specs) — owned by **`pplcrm-tenant-safety`**.
 - **Test structure, runner, and file placement** — owned by **`pplcrm-testing`**; this skill only notes the spec-vs-lint interaction.
 - **Running the change to confirm behavior** — use `/verify` after the lint gate is green.

@@ -9,6 +9,7 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import fastify from 'fastify';
 
 import { applyEdgeVisitorAddress } from './app/lib/edge-visitor';
+import { echoRequestId, requestIdFor } from './app/lib/request-id';
 import { requestLogging } from './app/lib/request-logging';
 import { trackRequestScope } from './app/lib/request-scope';
 import { toFastifyTrustProxy } from './app/lib/trust-proxy';
@@ -35,6 +36,9 @@ export class FastifyServer {
     // Create Fastify instance with logging and common config.
     this.server = fastify({
       ...requestLogging(),
+      // One id per request, on every line of the request log (`reqId`), on the tRPC error lines, in
+      // the `x-request-id` response header and in the data of a tRPC error. See request-id.ts.
+      genReqId: requestIdFor,
       // Derive req.ip from X-Forwarded-For only for the proxy hops we actually trust
       // (configurable via TRUST_PROXY). Security decisions must use req.ip, never the
       // raw header, which any client can spoof. Fastify itself no longer honours a hop count, so
@@ -72,6 +76,7 @@ export class FastifyServer {
 
     // Before any plugin or route, so it applies to all of them.
     trackRequestScope(this.server);
+    echoRequestId(this.server);
 
     // Register core Fastify plugins.
     // Restrict cross-origin requests to the SPA origin and allow credentials so the browser sends

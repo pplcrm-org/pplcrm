@@ -81,6 +81,34 @@ export function getServerErrorReason(error: unknown): string | null {
   return findServerErrorField(error, 'reason', 0);
 }
 
+/** The server's code for a failure it did not expect. Its message is generic, so the reference is added. */
+const UNEXPECTED_SERVER_ERROR_CODE = 'INTERNAL_SERVER_ERROR';
+
+/** The ids the server issues or accepts (apps/backend/src/app/lib/request-id.ts). Nothing else is shown. */
+const SAFE_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
+/**
+ * The id the server gave the failed request, or null. The same id is on the server's log lines for
+ * that request (`reqId`) and in the `x-request-id` response header.
+ */
+export function getServerRequestId(error: unknown): string | null {
+  const id = findServerErrorField(error, 'requestId', 0);
+  return id !== null && SAFE_REQUEST_ID.test(id) ? id : null;
+}
+
+/**
+ * `message` followed by "Reference: <id>", for an unexpected server error only, so that the person
+ * can quote the id to support. Every other error keeps its message: it already says what to do.
+ */
+export function withSupportReference(message: string, error: unknown): string {
+  if (getServerErrorCode(error) !== UNEXPECTED_SERVER_ERROR_CODE) return message;
+  const id = getServerRequestId(error);
+  // Already added by the tRPC error link when the same failure is reported a second time.
+  if (id === null || message.includes(id)) return message;
+  const sentence = /[.!?]$/.test(message) ? message : `${message}.`;
+  return `${sentence} Reference: ${id}`;
+}
+
 /** The server's codes for a fault of its own, or for "slow down": neither is an answer about a link. */
 const TEMPORARY_ERROR_CODES: ReadonlySet<string> = new Set([
   'INTERNAL_SERVER_ERROR',
@@ -100,7 +128,7 @@ export function isTemporaryFailure(error: unknown): boolean {
   return code === null || TEMPORARY_ERROR_CODES.has(code);
 }
 
-function findServerErrorField(error: unknown, field: 'code' | 'reason', depth: number): string | null {
+function findServerErrorField(error: unknown, field: 'code' | 'reason' | 'requestId', depth: number): string | null {
   if (depth > MAX_CAUSE_DEPTH || error == null) return null;
   if (error instanceof TRPCClientError) {
     const value = (error.data as Partial<Record<typeof field, unknown>> | undefined)?.[field];

@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import type { FastifyRequest } from 'fastify';
 import type { Context } from './context';
 import { isAppErrorLike, toTRPCError } from './app/errors/to-trpc-errors';
+import { isSafeRequestId } from './app/lib/request-id';
 import superjson from 'superjson';
 import { logger } from './app/logger';
 import { GENERIC_SIGNIN_ERROR, isPrivilegedRole } from '../../../libs/common/src';
@@ -21,11 +22,13 @@ const HTTP_SERVER_ERROR = 500;
  * not allowed, invalid input, not found) is expected, so it gets one warn line without a stack.
  * Sentry does not read these lines; the formatter below reports to it separately.
  */
-function logTrpcError(error: TRPCError, path: string): void {
+function logTrpcError(error: TRPCError, path: string, requestId: string | undefined): void {
+  // Named `reqId` like Fastify's own request lines, so one search finds every line of a request.
+  const request = requestId === undefined ? {} : { reqId: requestId };
   if (getHTTPStatusCodeFromError(error) >= HTTP_SERVER_ERROR) {
-    logger.error({ err: error, path }, 'tRPC Error');
+    logger.error({ err: error, path, ...request }, 'tRPC Error');
     if (error.cause) {
-      logger.error({ err: error.cause, path }, 'tRPC Error Cause');
+      logger.error({ err: error.cause, path, ...request }, 'tRPC Error Cause');
     }
     return;
   }
@@ -35,6 +38,7 @@ function logTrpcError(error: TRPCError, path: string): void {
     {
       code: error.code,
       path,
+      ...request,
       message: error.message,
       ...(rootCause instanceof Error ? { cause: rootCause.message } : {}),
     },
@@ -42,9 +46,29 @@ function logTrpcError(error: TRPCError, path: string): void {
   );
 }
 
+/**
+ * The id of the HTTP request that a failed procedure belongs to (Fastify's `req.id`, see
+ * request-id.ts). Undefined when the context has no request, as in specs that call a procedure
+ * directly, and for an id that is not in the safe pattern.
+ */
+function requestIdOf(ctx: Context | undefined): string | undefined {
+  const req: FastifyRequest | undefined = ctx?.req;
+  return isSafeRequestId(req?.id) ? req.id : undefined;
+}
+
+/**
+ * Adds the request id to the error data that the client receives, so a user can quote it and it can
+ * be matched to the `reqId` of the log lines. The id is the only thing added.
+ */
+function withRequestId<S extends { data: object }>(shape: S, requestId: string | undefined): S {
+  if (requestId === undefined) return shape;
+  return { ...shape, data: { ...shape.data, requestId } };
+}
+
 const trpc = initTRPC.context<Context>().create({
   transformer: superjson,
-  errorFormatter({ shape, error }) {
+  errorFormatter({ shape, error, ctx }) {
+    const requestId = requestIdOf(ctx);
     // Path may be on error.path, or on shape.data.path (or absent)
     const errorObj = error as unknown as Record<string, unknown>;
     const pathStr: string =
@@ -52,7 +76,7 @@ const trpc = initTRPC.context<Context>().create({
       (shape.data?.path as string | undefined) ??
       '';
 
-    logTrpcError(error, pathStr);
+    logTrpcError(error, pathStr, requestId);
 
     // In production, never let an unexpected error's raw message reach the client. AppErrors are
     // mapped to explicit non-500 codes by the errorMappingMiddleware; anything still surfacing as
@@ -68,7 +92,9 @@ const trpc = initTRPC.context<Context>().create({
     // errorMappingMiddleware before this runs, so expected domain failures stay out.
     // No-op when SENTRY_DSN is unset (see instrument.ts).
     if (error.code === 'INTERNAL_SERVER_ERROR') {
-      Sentry.captureException(error.cause ?? error, { tags: { trpcPath: pathStr } });
+      Sentry.captureException(error.cause ?? error, {
+        tags: { trpcPath: pathStr, ...(requestId === undefined ? {} : { requestId }) },
+      });
     }
 
     const isSignIn = pathStr === 'signIn' || pathStr.endsWith('.signIn') || pathStr === 'auth.signIn';
@@ -101,17 +127,18 @@ const trpc = initTRPC.context<Context>().create({
     }
 
     if (isSignIn && (isZodOrBadRequest || isCredsProblem)) {
-      return { ...finalShape, message: GENERIC_SIGNIN_ERROR };
+      return withRequestId({ ...finalShape, message: GENERIC_SIGNIN_ERROR }, requestId);
     }
 
     // Forward safe metadata from AppError (e.g. retryAfterSec for rate limits)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tRPC v11 does not export error.cause's type; see pplcrm-any-exceptions
     const causeData = (error.cause as any)?.data;
     if (causeData && typeof causeData === 'object' && !Array.isArray(causeData)) {
-      return { ...finalShape, data: { ...finalShape.data, ...causeData } };
+      // The id is added last, so data on the cause cannot replace it.
+      return withRequestId({ ...finalShape, data: { ...finalShape.data, ...causeData } }, requestId);
     }
 
-    return finalShape;
+    return withRequestId(finalShape, requestId);
   },
 });
 

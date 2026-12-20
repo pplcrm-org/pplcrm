@@ -99,6 +99,18 @@ describe('ErrorService', () => {
       expect(mockTokenSvc.clearAll).not.toHaveBeenCalled();
     });
 
+    it('adds the reference to an unexpected server error, and only to that', () => {
+      const data = { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, requestId: '3F2A9C1B7D4E' };
+      service.handle(TRPCClientError.from({ error: { message: FALLBACK, code: -32603, data } } as any));
+      expect(mockAlerts.showError).toHaveBeenCalledWith(`${FALLBACK}. Reference: 3F2A9C1B7D4E`);
+
+      const refused = { code: 'BAD_REQUEST', httpStatus: 400, requestId: '3F2A9C1B7D4E' };
+      service.handle(
+        TRPCClientError.from({ error: { message: 'Name is required', code: -32600, data: refused } } as any),
+      );
+      expect(mockAlerts.showError).toHaveBeenLastCalledWith('Name is required');
+    });
+
     it('translates a data-less TRPCClientError (backend unreachable) into the outage message — no sign-out', () => {
       service.handle(new TRPCClientError('Failed to fetch'));
 

@@ -7,20 +7,31 @@ description: "Tracing a failed request through the backend error plumbing (AppEr
 
 ## The one thing that will waste your time if you don't know it
 
-**tRPC errors carry NO correlationId to the client.** CLAUDE.md §3 describes a
-`correlationId`+Pino sanitization pattern as if it's universal — it is **not** wired into the tRPC
-path. The only correlationId that ever reaches a human is the background-sync **"support code"**
-generated in `apps/backend/src/app/lib/jobs/worker.ts`
-(`Math.random().toString(36).slice(2, 10).toUpperCase()`), surfaced via
-`oauthSvc.recordSyncError(... 'Sync failed — support code: ${correlationId}')`.
+**There are two kinds of id, and they come from different places.**
 
-So there are two completely different failure paths, debugged differently:
+1. **A request id** (since 2026-12-19). Every HTTP request gets one in
+   `apps/backend/src/app/lib/request-id.ts` (`requestIdFor`, used as Fastify's `genReqId`): 12
+   characters, `0-9A-F`, e.g. `3F2A9C1B7D4E`. An inbound `x-request-id` header is kept only when it
+   matches `^[A-Za-z0-9_-]{8,64}$`; anything else is replaced. The same id is:
+   - `reqId` on Fastify's `incoming request` / `request completed` lines,
+   - `reqId` on the `'tRPC Error'` and `'tRPC Error Cause'` lines,
+   - the `x-request-id` response header of every response, tRPC and REST,
+   - `data.requestId` of a tRPC error sent to the client,
+   - the `requestId` tag of the Sentry event for an unexpected 500.
 
-1. **A user hands you a "support code" (e.g. `A1B2C3D4`)** → it's a Microsoft/Google sync job that
-   died. Grep the logs for that literal code (see below).
-2. **A tRPC toast** ("Not found", "Something went wrong, please try again", a validation message) →
-   there is no id. You correlate by **timestamp + the underlying stack trace** in the server log,
-   not by an id.
+   The user sees it only on an unexpected error (`INTERNAL_SERVER_ERROR`): the toast ends with
+   **"Reference: 3F2A9C1B7D4E"** (`withSupportReference` in
+   `apps/frontend/src/app/services/api/user-message.ts`). A validation, forbidden or not-found toast
+   shows no reference, but its response still has the header and `data.requestId`, so ask for the
+   failed call from the browser's network tab.
+
+2. **A background-job "support code" or `[ref:…]`** (e.g. `A1B2C3D4`, 8 characters) → a job has no
+   request. `apps/backend/src/app/lib/jobs/worker.ts` makes its own `correlationId`
+   (`Math.random().toString(36).slice(2, 10).toUpperCase()`), surfaced via
+   `oauthSvc.recordSyncError(... 'Sync failed — support code: ${correlationId}')` for a mailbox
+   sync, or stored as a `[ref:…]` prefix of `background_jobs.error` for any other job.
+
+Grep the logs for the literal id in both cases (see below).
 
 Since 2026-07-21, unexpected 500s (tRPC `INTERNAL_SERVER_ERROR`), unhandled Fastify route errors,
 and every background-job/webhook failure are ALSO captured to **Sentry** when `SENTRY_DSN` is set
@@ -44,24 +55,28 @@ A procedure throws → the client shows a toast. Every hop:
    (e.g. `NotFoundError`'s `'Not found'`, `InternalError`'s `'Something went wrong, please try again'`).
    This is _the_ reason a prod toast is useless while the same bug is obvious locally. The real cause
    lives only in the server log.
-4. **Log + format** — `errorFormatter` (`apps/backend/src/trpc.ts`) runs on every tRPC error:
-   `logger.error({ err: error }, 'tRPC Error')` and, if there's a cause,
-   `logger.error({ err: error.cause }, 'tRPC Error Cause')`. **The `'tRPC Error Cause'` line is
-   the gold** — its serialized stack points at the file:line that actually threw. Note it does _not_ log
-   the tRPC `path`, so you can't grep by procedure name here; match on the stack/message.
-   (`errorFormatter` also collapses all sign-in failures to a generic message, so a
-   bad-password toast is deliberately vague; that's not a bug.)
+4. **Log + format** — `errorFormatter` (`apps/backend/src/trpc.ts`) runs on every tRPC error and
+   calls `logTrpcError`. A 5xx is logged as `logger.error({ err, path, reqId }, 'tRPC Error')` and,
+   if there's a cause, `logger.error({ err: error.cause, path, reqId }, 'tRPC Error Cause')`. **The
+   `'tRPC Error Cause'` line is the gold** — its serialized stack points at the file:line that
+   actually threw. A 4xx (refused request) gets one `warn` line with `code`, `path`, `reqId` and
+   `message`, and no stack. The formatter then adds `requestId` to the `data` the client receives;
+   that is the only thing it adds. (`errorFormatter` also collapses all sign-in failures to a
+   generic message, so a bad-password toast is deliberately vague; that's not a bug.)
 5. **Client receives** — `TRPCClientError` in the frontend link (`apps/frontend/src/app/services/api/trpc-service.ts`)
-   is wrapped into `ApiError(msg, err)`, then `errorSvc.handle(finalErr)`.
+   is wrapped into `ApiError(msg, err)`, then `errorSvc.handle(finalErr)`. For an
+   `INTERNAL_SERVER_ERROR`, `msg` is the server's message followed by `Reference: <requestId>`.
 6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) calls
    `this.alerts.showError(error.message)`; sibling branches handle bare
    `TRPCClientError`s and non-tRPC originals. `UNAUTHORIZED` short-circuits into a redirect
    to `/signin` instead of a toast. So the toast text == the server's
-   `shape.message` from step 3/4.
+   `shape.message` from step 3/4, plus the reference for an unexpected error.
 
 REST routes (webhooks, file up/downloads) do **not** use this path — they hit the Fastify
 `setErrorHandler` in `apps/backend/src/app/plugins/jsend-error-handler.plugin.ts`, which logs
-unknown errors as `app.log.error({ err }, 'Unhandled error')` and returns a JSend envelope.
+unknown errors as `req.log.error({ err }, 'Unhandled error')` (the request's logger, so the line has
+`reqId`) and returns a JSend envelope. The envelope has no id in its body; the id is in the
+`x-request-id` response header.
 
 ## Grepping Pino output
 
@@ -71,6 +86,10 @@ outside production** — log lines are human-pretty in local/dev runs, plain JSO
 Log Analytics). Grep by the literal message label or the code string:
 
 ```bash
+# A user's "Reference: 3F2A9C1B7D4E" (or an x-request-id header value): every line of that request
+grep '3F2A9C1B7D4E'               # incoming request, tRPC Error, tRPC Error Cause, request completed
+                                  # (production JSON: "reqId":"3F2A9C1B7D4E")
+
 # A tRPC failure and its root cause (run against your captured server output / log file):
 grep -A20 "tRPC Error Cause"      # the stack that actually threw — start here
 grep "tRPC Error"                 # the mapped/sanitized error the client saw
@@ -84,8 +103,10 @@ grep "sync permanently failed"    # all MS/Google sync deaths (worker.ts)
 grep "Unhandled error"            # jsend-error-handler.plugin.ts
 ```
 
-There is no request-id on the `'tRPC Error'` lines (they go through the standalone `logger`, not
-Fastify's per-request logger), so correlate a tRPC failure by **timestamp + stack**, not by reqId.
+The `'tRPC Error'` lines go through the standalone `logger`, not Fastify's per-request logger, but
+`logTrpcError` writes the same `reqId` on them, so one search by id finds both. A `'tRPC Error'`
+line has no `reqId` only when the procedure was called without an HTTP request (a spec using
+`createCaller`). Pinned by `apps/backend/src/app/lib/request-id.spec.ts`.
 
 ## Silent-failure traps specific to this codebase
 

@@ -17,7 +17,10 @@ vi.mock('@azure/msal-node', () => ({
 }));
 
 import { env } from '../../../env';
+import { BaseRepository } from '../../lib/base.repo';
+import { OAUTH_CALLBACK_LIMIT_MESSAGE } from '../../lib/oauth-callback-limit';
 import { encodeOAuthState } from '../../lib/oauth-state';
+import { runAcrossTenants } from '../../lib/tenant-context';
 import msSyncCallbackRoute from './ms-callback.route';
 import { MsOAuthService } from './ms-oauth.service';
 import { trackRequestScope } from '../../lib/request-scope';
@@ -47,6 +50,10 @@ describe('microsoft OAuth callback route', () => {
 
   beforeEach(async () => {
     app = await buildApp();
+    // The counters are kept in the database, so an earlier run must not count against this one.
+    await runAcrossTenants(() =>
+      BaseRepository.dbInstance.deleteFrom('rate_limits').where('key', 'like', 'oauth-callback:ms:%').execute(),
+    );
     handleCallback = vi
       .spyOn(MsOAuthService.prototype, 'handleCallback')
       .mockResolvedValue(undefined) as unknown as ReturnType<typeof vi.spyOn>;
@@ -125,5 +132,75 @@ describe('microsoft OAuth callback route', () => {
 
     expect(location).toBe(`${FRONTEND}/settings?ms_connected=1`);
     expect(location).not.toContain('evil.example.com');
+  });
+
+  describe('limit on repeated callbacks', () => {
+    const PER_USER_LIMIT = 10;
+    const PER_ADDRESS_LIMIT = 30;
+    const randomId = (): string => String(Math.floor(Math.random() * 90000000) + 10000000);
+    const randomAddress = (): string => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.7`;
+    const stateFor = (userId: string): string =>
+      encodeOAuthState({ campaignId: '30000003', tenantId: '20000002', userId });
+
+    async function callback(
+      userId: string,
+      remoteAddress: string,
+    ): Promise<{ body: string; retryAfter: number; statusCode: number }> {
+      const res = await app.inject({
+        method: 'GET',
+        query: { code: 'auth-code', state: stateFor(userId) },
+        remoteAddress,
+        url: '/auth/ms/callback',
+      });
+      return { body: res.body, retryAfter: Number(res.headers['retry-after']), statusCode: res.statusCode };
+    }
+
+    it('refuses one person after ten callbacks, and still serves another person', async () => {
+      const userId = randomId();
+      const address = randomAddress();
+      for (let i = 0; i < PER_USER_LIMIT; i++) {
+        expect((await callback(userId, address)).statusCode).toBe(302);
+      }
+
+      const refused = await callback(userId, address);
+
+      expect(refused.statusCode).toBe(429);
+      expect(JSON.parse(refused.body)).toEqual({ error: OAUTH_CALLBACK_LIMIT_MESSAGE });
+      expect(refused.retryAfter).toBeGreaterThan(0);
+      expect(handleCallback).toHaveBeenCalledTimes(PER_USER_LIMIT);
+
+      expect((await callback(randomId(), address)).statusCode).toBe(302);
+    });
+
+    it('refuses one address after thirty callbacks, and still serves another address', async () => {
+      const address = randomAddress();
+      for (let i = 0; i < PER_ADDRESS_LIMIT; i++) {
+        expect((await callback(randomId(), address)).statusCode).toBe(302);
+      }
+
+      const userId = randomId();
+      const refused = await callback(userId, address);
+
+      expect(refused.statusCode).toBe(429);
+      expect(refused.retryAfter).toBeGreaterThan(0);
+      expect(handleCallback).toHaveBeenCalledTimes(PER_ADDRESS_LIMIT);
+
+      expect((await callback(userId, randomAddress())).statusCode).toBe(302);
+    });
+
+    it('does not count a callback whose state is forged', async () => {
+      const address = randomAddress();
+      for (let i = 0; i <= PER_ADDRESS_LIMIT; i++) {
+        const res = await app.inject({
+          method: 'GET',
+          query: { code: 'auth-code', state: 'forged.state' },
+          remoteAddress: address,
+          url: '/auth/ms/callback',
+        });
+        expect(res.statusCode).toBe(302);
+      }
+
+      expect((await callback(randomId(), address)).statusCode).toBe(302);
+    });
   });
 });

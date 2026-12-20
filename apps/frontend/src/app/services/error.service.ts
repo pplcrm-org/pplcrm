@@ -4,7 +4,12 @@ import { JSendServerError } from '../../../../../libs/common/src';
 import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ApiError } from './api/api-error';
-import { SERVER_UNREACHABLE_MESSAGE, getUserErrorMessage, isServerUnreachable } from './api/user-message';
+import {
+  SERVER_UNREACHABLE_MESSAGE,
+  getUserErrorMessage,
+  isServerUnreachable,
+  withSupportReference,
+} from './api/user-message';
 
 import { TokenService } from './api/token-service';
 import { isCurrentRoutePublic } from '../routing/public-routes';
@@ -80,7 +85,7 @@ export class ErrorService {
     if (error instanceof TRPCClientError) {
       const code = error.data?.code;
       if (!this.redirectFromCode(code)) {
-        this.alerts.showError(error.message);
+        this.alerts.showError(withSupportReference(error.message, error));
       }
       return;
     }
