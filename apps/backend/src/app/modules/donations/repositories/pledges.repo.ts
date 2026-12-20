@@ -1,4 +1,4 @@
-import type { Selectable } from 'kysely';
+import type { Insertable, Selectable, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
 
@@ -68,5 +68,81 @@ export class DonationPledgesRepo extends BaseRepository<'donation_pledges'> {
       .executeTakeFirst();
 
     return Number(result?.total || 0);
+  }
+
+  /** One pledge by id, without the campaign pin that `getOneById` applies. */
+  public findPledgeById(
+    tenantId: string,
+    pledgeId: string,
+  ): Promise<Selectable<Models['donation_pledges']> | undefined> {
+    return this.db
+      .selectFrom('donation_pledges')
+      .selectAll()
+      .where('id', '=', pledgeId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+  }
+
+  /** Mark a pledge cancelled now and return it. Throws when no row matches. */
+  public markCancelled(
+    tenantId: string,
+    pledgeId: string,
+    userId: string,
+  ): Promise<Selectable<Models['donation_pledges']>> {
+    return this.db
+      .updateTable('donation_pledges')
+      .set({
+        status: 'cancelled',
+        cancelled_at: new Date(),
+        updatedby_id: userId,
+        updated_at: new Date(),
+      })
+      .where('id', '=', pledgeId)
+      .where('tenant_id', '=', tenantId)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  public findByStripeSubscriptionId(
+    tenantId: string,
+    stripeSubscriptionId: string,
+  ): Promise<Selectable<Models['donation_pledges']> | undefined> {
+    return this.db
+      .selectFrom('donation_pledges')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_subscription_id', '=', stripeSubscriptionId)
+      .executeTakeFirst();
+  }
+
+  /** The same lookup inside a transaction, throwing when no row matches. */
+  public getByStripeSubscriptionIdOrThrow(
+    trx: Transaction<Models>,
+    tenantId: string,
+    stripeSubscriptionId: string,
+  ): Promise<Selectable<Models['donation_pledges']>> {
+    return trx
+      .selectFrom('donation_pledges')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_subscription_id', '=', stripeSubscriptionId)
+      .executeTakeFirstOrThrow();
+  }
+
+  /**
+   * Insert a pledge. Returns undefined when a row with the same `stripe_subscription_id` exists.
+   * Two workers can hold events for the same checkout at once; the unique constraint lets one
+   * insert, and the other uses that row.
+   */
+  public async insertUnlessSubscriptionRecorded(
+    trx: Transaction<Models>,
+    row: Insertable<Models['donation_pledges']>,
+  ): Promise<Selectable<Models['donation_pledges']> | undefined> {
+    return (await trx
+      .insertInto('donation_pledges')
+      .values(row)
+      .onConflict((oc) => oc.column('stripe_subscription_id').doNothing())
+      .returningAll()
+      .executeTakeFirst()) as Selectable<Models['donation_pledges']> | undefined;
   }
 }

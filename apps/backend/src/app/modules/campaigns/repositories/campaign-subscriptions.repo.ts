@@ -1,4 +1,5 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -144,5 +145,58 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
         .select(['reason', 'occurred_at'])
         .execute()
     );
+  }
+
+  /** A person's id and email address; undefined when the person is not in the tenant. */
+  public findPersonEmail(input: {
+    tenant_id: string;
+    person_id: string;
+  }): Promise<Pick<Selectable<Models['persons']>, 'id' | 'email'> | undefined> {
+    return this.db
+      .selectFrom('persons')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.person_id)
+      .select(['id', 'email'])
+      .executeTakeFirst();
+  }
+
+  /** A person's email address and do-not-contact settings; undefined when the person is not in the tenant. */
+  public findPersonContactFlags(input: {
+    tenant_id: string;
+    person_id: string;
+  }): Promise<
+    Pick<Selectable<Models['persons']>, 'id' | 'email' | 'do_not_contact' | 'do_not_contact_channels'> | undefined
+  > {
+    return this.db
+      .selectFrom('persons')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.person_id)
+      .select(['id', 'email', 'do_not_contact', 'do_not_contact_channels'])
+      .executeTakeFirst();
+  }
+
+  /**
+   * Copy every `subscribed` row from one campaign to another as `copied` consent, keeping the
+   * original consent time. A person the target campaign already has a row for is left as is.
+   * Returns the number of rows inserted.
+   */
+  public async copySubscribed(
+    input: { tenant_id: string; source_campaign_id: string; target_campaign_id: string; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<number> {
+    const inserted = await sql<{ id: string }>`
+            INSERT INTO campaign_subscriptions
+              (tenant_id, campaign_id, person_id, createdby_id, updatedby_id,
+               email, status, consent_source, consent_at)
+            SELECT tenant_id, ${input.target_campaign_id}, person_id, ${input.user_id}, ${input.user_id},
+                   email, 'subscribed', 'copied', consent_at
+            FROM campaign_subscriptions
+            WHERE tenant_id = ${input.tenant_id}
+              AND campaign_id = ${input.source_campaign_id}
+              AND status = 'subscribed'
+            ON CONFLICT (tenant_id, campaign_id, person_id) DO NOTHING
+            RETURNING id
+          `.execute(trx);
+    return inserted.rows.length;
   }
 }

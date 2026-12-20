@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import type Stripe from 'stripe';
 import {
   BILLING_INTERVALS,
@@ -22,6 +21,7 @@ import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
+import { BillingRepo } from './repositories/billing.repo';
 import { WebhookEventsRepo } from './repositories/webhook-events.repo';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
 import { syncSubscriptionQuantity } from './subscription-sync';
@@ -151,6 +151,7 @@ async function cancelSupersededSubscription(tenantId: string, subscriptionId: st
 const tenantsRepo = new TenantsRepo();
 const settingsRepo = new SettingsRepo();
 const webhookEventsRepo = new WebhookEventsRepo();
+const billingRepo = new BillingRepo();
 
 /** Dedup flag prefix shared with `usage-limits.ts`'s notify-then-adjust bracket alerts — cleared
  * here once a cycle-boundary downgrade lands, so a future re-growth past the same bracket sends
@@ -259,34 +260,13 @@ export class BillingController {
     apiKeys: number;
     publishedForms: number;
   }> {
-    const db = tenantsRepo.db;
     const countOf = async (rows: Promise<{ n: string | number | bigint } | undefined>): Promise<number> =>
       Number((await rows)?.n ?? 0);
 
     const [publishedForms, apiKeys, activeAutomations] = await Promise.all([
-      countOf(
-        db
-          .selectFrom('web_forms')
-          .select((eb) => eb.fn.countAll<string>().as('n'))
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'published')
-          .executeTakeFirst(),
-      ),
-      countOf(
-        db
-          .selectFrom('workspace_api_keys')
-          .select((eb) => eb.fn.countAll<string>().as('n'))
-          .where('tenant_id', '=', auth.tenant_id)
-          .executeTakeFirst(),
-      ),
-      countOf(
-        db
-          .selectFrom('workflows')
-          .select((eb) => eb.fn.countAll<string>().as('n'))
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'active')
-          .executeTakeFirst(),
-      ),
+      countOf(billingRepo.countPublishedForms(auth.tenant_id)),
+      countOf(billingRepo.countApiKeys(auth.tenant_id)),
+      countOf(billingRepo.countActiveWorkflows(auth.tenant_id)),
     ]);
 
     return { activeAutomations, apiKeys, publishedForms };
@@ -814,17 +794,12 @@ export class BillingController {
     // Persist event for background worker processing.
     // Handles idempotency: duplicate events will trigger unique constraint
     // violation on `stripe_event_id` and be ignored, returning 200 OK.
-    await webhookEventsRepo.db
-      .insertInto('webhook_events')
-      .values({
-        stripe_event_id: event.id,
-        type: event.type,
-        payload: JSON.stringify(event),
-        status: 'pending',
-        max_attempts: STRIPE_EVENT_MAX_ATTEMPTS,
-      })
-      .onConflict((oc) => oc.column('stripe_event_id').doNothing())
-      .execute();
+    await webhookEventsRepo.insertPendingStripeEvent({
+      stripe_event_id: event.id,
+      type: event.type,
+      payload: JSON.stringify(event),
+      max_attempts: STRIPE_EVENT_MAX_ATTEMPTS,
+    });
   }
 
   /**
@@ -1114,20 +1089,11 @@ export class BillingController {
             logger.error({ err }, 'Failed to reconcile bracket downgrade on invoice.paid');
           }
 
-          const admin = await tenantsRepo.db
-            .selectFrom('authusers')
-            .select(['email', 'first_name'])
-            .where('id', '=', dbTenant.admin_id)
-            .executeTakeFirst();
+          const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
 
           if (admin && admin.email) {
             // Find person matching admin email
-            const person = await tenantsRepo.db
-              .selectFrom('persons')
-              .select('id')
-              .where('tenant_id', '=', dbTenant.id)
-              .where(sql`lower(email)`, '=', admin.email.toLowerCase())
-              .executeTakeFirst();
+            const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
             if (person) {
               try {
                 await emitDomainEvent({
@@ -1213,20 +1179,11 @@ export class BillingController {
         })) as any;
 
         if (dbTenant) {
-          const admin = await tenantsRepo.db
-            .selectFrom('authusers')
-            .select(['email', 'first_name'])
-            .where('id', '=', dbTenant.admin_id)
-            .executeTakeFirst();
+          const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
 
           if (admin && admin.email) {
             // Find person matching admin email
-            const person = await tenantsRepo.db
-              .selectFrom('persons')
-              .select('id')
-              .where('tenant_id', '=', dbTenant.id)
-              .where(sql`lower(email)`, '=', admin.email.toLowerCase())
-              .executeTakeFirst();
+            const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
             if (person) {
               try {
                 await emitDomainEvent({
@@ -1454,19 +1411,11 @@ export class BillingController {
     if (!notify) return;
 
     // 1. Reset limit alert settings
-    await tenantsRepo.db
-      .deleteFrom('settings')
-      .where('tenant_id', '=', tenantId)
-      .where('key', '=', 'billing.limit_alerts_sent')
-      .execute();
+    await billingRepo.deleteLimitAlertsSent(tenantId);
 
     // 2. Fetch admin user (Organization Owner)
     if (!tenant.admin_id) return;
-    const admin = await tenantsRepo.db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('id', '=', String(tenant.admin_id))
-      .executeTakeFirst();
+    const admin = await billingRepo.findUserEmailById(String(tenant.admin_id));
 
     if (!admin?.email) return;
 
@@ -1528,11 +1477,7 @@ export class BillingController {
     const impact = await this.getDowngradeImpact({ tenant_id: tenantId });
     const subscribers = await countEmailableSubscribers(tenantId, db);
     const overCap = exceededSubscriberCap('free', 1, subscribers);
-    const tenantRow = await db
-      .selectFrom('tenants')
-      .select('inbox_purge_scheduled_at')
-      .where('id', '=', tenantId)
-      .executeTakeFirst();
+    const tenantRow = await billingRepo.findInboxPurgeSchedule(tenantId);
     const purgeAt = tenantRow?.inbox_purge_scheduled_at ? new Date(tenantRow.inbox_purge_scheduled_at) : null;
     const purgeDateLabel = purgeAt
       ? purgeAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })

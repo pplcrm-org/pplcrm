@@ -34,6 +34,7 @@ const OFFICIAL_KINDS: string[] = [...OFFICIAL_RECEIPT_KINDS];
 /** Fields the issue flow inserts (id/serial defaults come from the caller building the row). */
 export type NewReceiptRow = Insertable<Models['donation_receipts']>;
 export type ReceiptRow = Selectable<Models['donation_receipts']>;
+export type StatementRunRow = Selectable<Models['receipt_statement_runs']>;
 
 export interface ReceiptItemInput {
   donation_id: string;
@@ -548,6 +549,160 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       .where('created_at', '>=', start)
       .where('created_at', '<', endExclusive)
       .orderBy('created_at', 'asc')
+      .execute();
+  }
+
+  // ── Deleting a gift (see DonationsController.delete) ────────────────────────
+
+  /** One of these gifts that an official document (anything but an acknowledgement) covers, if any. */
+  public findOfficiallyReceiptedDonation(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationIds: string[],
+  ): Promise<Pick<Selectable<Models['donation_receipt_items']>, 'donation_id'> | undefined> {
+    return trx
+      .selectFrom('donation_receipt_items as dri')
+      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
+      .select('dri.donation_id')
+      .where('dri.tenant_id', '=', tenantId)
+      .where('dri.donation_id', 'in', donationIds)
+      .where('dr.kind', '!=', 'acknowledgement')
+      .limit(1)
+      .executeTakeFirst();
+  }
+
+  /** The ids of the acknowledgements that cover any of these gifts. */
+  public listAcknowledgementIdsForDonations(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationIds: string[],
+  ): Promise<Pick<ReceiptRow, 'id'>[]> {
+    return trx
+      .selectFrom('donation_receipt_items as dri')
+      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
+      .select('dr.id')
+      .distinct()
+      .where('dri.tenant_id', '=', tenantId)
+      .where('dri.donation_id', 'in', donationIds)
+      .where('dr.kind', '=', 'acknowledgement')
+      .execute();
+  }
+
+  public async deleteItemsOfReceipts(trx: Transaction<Models>, tenantId: string, receiptIds: string[]): Promise<void> {
+    await trx
+      .deleteFrom('donation_receipt_items')
+      .where('tenant_id', '=', tenantId)
+      .where('receipt_id', 'in', receiptIds)
+      .execute();
+  }
+
+  /** Cancel the still-issued documents among these, with the reason "Donation deleted". */
+  public async cancelIssuedReceiptsOfDeletedDonation(
+    trx: Transaction<Models>,
+    tenantId: string,
+    receiptIds: string[],
+    userId?: string,
+  ): Promise<void> {
+    await trx
+      .updateTable('donation_receipts')
+      .set({
+        status: 'cancelled',
+        cancelled_reason: 'Donation deleted',
+        cancelled_at: new Date(),
+        cancelled_by: userId ?? null,
+        updated_at: new Date(),
+        ...(userId != null ? { updatedby_id: userId } : {}),
+      })
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', receiptIds)
+      .where('status', '=', 'issued')
+      .execute();
+  }
+
+  // ── PDF inputs ──────────────────────────────────────────────────────────────
+
+  /** The payment method of a gift the receipt covers. */
+  public findGiftMethodForReceipt(
+    tenantId: string,
+    receiptId: string,
+  ): Promise<Pick<Selectable<Models['donations']>, 'method'> | undefined> {
+    return this.db
+      .selectFrom('donations as d')
+      .innerJoin('donation_receipt_items as dri', 'dri.donation_id', 'd.id')
+      .select('d.method')
+      .where('d.tenant_id', '=', tenantId)
+      .where('dri.tenant_id', '=', tenantId)
+      .where('dri.receipt_id', '=', receiptId)
+      .executeTakeFirst();
+  }
+
+  /** A statement's covered gifts with their payment methods, oldest gift first. */
+  public listStatementGiftRows(
+    tenantId: string,
+    receiptId: string,
+  ): Promise<
+    (Pick<Selectable<Models['donation_receipt_items']>, 'gift_date' | 'amount_cents'> &
+      Pick<Selectable<Models['donations']>, 'method'>)[]
+  > {
+    return this.db
+      .selectFrom('donation_receipt_items as dri')
+      .innerJoin('donations as d', 'd.id', 'dri.donation_id')
+      .select(['dri.gift_date', 'dri.amount_cents', 'd.method'])
+      .where('dri.tenant_id', '=', tenantId)
+      .where('d.tenant_id', '=', tenantId)
+      .where('dri.receipt_id', '=', receiptId)
+      .orderBy('dri.gift_date', 'asc')
+      .execute();
+  }
+
+  // ── Year-end statement runs ─────────────────────────────────────────────────
+
+  public findRunningStatementRun(tenantId: string, year: number): Promise<Pick<StatementRunRow, 'id'> | undefined> {
+    return this.db
+      .selectFrom('receipt_statement_runs')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('year', '=', year)
+      .where('status', '=', 'running')
+      .executeTakeFirst();
+  }
+
+  public insertRunningStatementRun(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; year: number; donors_total: number; user_id: string },
+  ): Promise<Pick<StatementRunRow, 'id'>> {
+    return trx
+      .insertInto('receipt_statement_runs')
+      .values({
+        tenant_id: input.tenant_id,
+        year: input.year,
+        status: 'running',
+        donors_total: input.donors_total,
+        requested_by: input.user_id,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+  }
+
+  public findStatementRun(tenantId: string, runId: string): Promise<StatementRunRow | undefined> {
+    return this.db
+      .selectFrom('receipt_statement_runs')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', runId)
+      .executeTakeFirst();
+  }
+
+  /** The twenty most recent statement runs, newest first. */
+  public listRecentStatementRuns(tenantId: string): Promise<StatementRunRow[]> {
+    return this.db
+      .selectFrom('receipt_statement_runs')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .orderBy('created_at', 'desc')
+      .limit(20)
       .execute();
   }
 }

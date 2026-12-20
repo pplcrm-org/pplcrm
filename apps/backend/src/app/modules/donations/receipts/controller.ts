@@ -20,6 +20,7 @@ import { StorageService } from '../../../lib/storage.service';
 import { logger } from '../../../logger';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { torontoYear } from '../donation-time';
+import { DonationRelatedRepo } from '../repositories/donation-related.repo';
 import { DonationsRepo } from '../repositories/donations.repo';
 import { ReceiptsRepo, type ReceiptItemInput, type ReceiptRow } from '../repositories/receipts.repo';
 
@@ -89,6 +90,7 @@ function isUniqueViolation(err: unknown): boolean {
 export class DonationReceiptsController extends BaseController<'donation_receipts', ReceiptsRepo> {
   private settingsRepo = new SettingsRepo();
   private donationsRepo = new DonationsRepo();
+  private relatedRepo = new DonationRelatedRepo();
 
   constructor() {
     super(new ReceiptsRepo());
@@ -260,28 +262,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     donation?: Selectable<Models['donations']> | null,
   ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
     const person =
-      personId == null
-        ? undefined
-        : await this.donationsRepo.db
-            .selectFrom('persons')
-            .leftJoin('households', 'households.id', 'persons.household_id')
-            .select([
-              'persons.first_name',
-              'persons.middle_names',
-              'persons.last_name',
-              'persons.email',
-              'households.street_num',
-              'households.street1',
-              'households.street2',
-              'households.apt',
-              'households.city',
-              'households.state',
-              'households.zip',
-              'households.country',
-            ])
-            .where('persons.tenant_id', '=', tenantId)
-            .where('persons.id', '=', personId)
-            .executeTakeFirst();
+      personId == null ? undefined : await this.relatedRepo.findPersonWithHouseholdAddress(tenantId, personId);
 
     const name = [person?.first_name, person?.middle_names, person?.last_name]
       .concat(!person ? [donation?.first_name, donation?.last_name] : [])
@@ -426,12 +407,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
    */
   private async loadCampaignFacts(tenantId: string, campaignId: string | null): Promise<ReceiptCampaignFacts> {
     if (!campaignId) return NO_CAMPAIGN;
-    const campaign = await this.donationsRepo.db
-      .selectFrom('campaigns')
-      .select(['kind', 'seat_name'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', campaignId)
-      .executeTakeFirst();
+    const campaign = await this.relatedRepo.findCampaignKindAndSeat(tenantId, campaignId);
     if (!campaign) return NO_CAMPAIGN;
     const seat = campaign.seat_name?.trim();
     return { isElection: campaign.kind === 'election', electoralDistrict: seat ? seat : null };
@@ -459,12 +435,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
   ): Promise<ReceiptCampaignFacts> {
     const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id): id is string => id != null))];
     if (campaignIds.length === 0) return NO_CAMPAIGN;
-    const campaigns = await trx
-      .selectFrom('campaigns')
-      .select(['kind', 'seat_name'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', 'in', campaignIds)
-      .execute();
+    const campaigns = await this.relatedRepo.listCampaignKindsAndSeats(trx, tenantId, campaignIds);
     const election = campaigns.filter((c) => c.kind === 'election');
     if (election.length === 0) return NO_CAMPAIGN;
     const seats = new Set(election.map((c) => c.seat_name?.trim()).filter((s): s is string => Boolean(s)));
@@ -492,12 +463,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     donationId: string,
     opts: IssueOptions,
   ): Promise<ReceiptRow> {
-    const donation = await this.donationsRepo.db
-      .selectFrom('donations')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', donationId)
-      .executeTakeFirst();
+    const donation = await this.donationsRepo.findDonationById(tenantId, donationId);
     if (!donation) throw new NotFoundError('Donation not found');
     if (donation.status !== 'succeeded') {
       throw new ConflictError('Only successful gifts can be receipted — this one was refunded or disputed.');
@@ -599,12 +565,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
      */
     opts: { email?: boolean; replacesReceiptId?: string } = {},
   ): Promise<{ receipt: ReceiptRow | null; skipped?: string }> {
-    const donation = await this.donationsRepo.db
-      .selectFrom('donations')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', donationId)
-      .executeTakeFirst();
+    const donation = await this.donationsRepo.findDonationById(tenantId, donationId);
     if (!donation) return { receipt: null, skipped: 'Donation not found' };
     if (donation.status !== 'succeeded') return { receipt: null, skipped: `Gift is ${donation.status}` };
     if (!donation.person_id) return { receipt: null, skipped: 'Gift has no donor on file' };
@@ -905,23 +866,13 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     userId: string,
     email: boolean,
   ): Promise<void> {
-    await trx
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: tenantId,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'render-receipt-pdf',
-          tenant_id: tenantId,
-          receipt_id: receiptId,
-          email,
-          user_id: userId,
-        }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.relatedRepo.insertPendingJob(trx, tenantId, {
+      type: 'render-receipt-pdf',
+      tenant_id: tenantId,
+      receipt_id: receiptId,
+      email,
+      user_id: userId,
+    });
   }
 
   /**
@@ -949,7 +900,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     });
 
     await this.logActivity(
-      repo.db,
+      undefined,
       auth.tenant_id,
       auth.user_id,
       receipt.person_id,
@@ -980,7 +931,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
 
     await this.getRepo().cancelReceipt(auth.tenant_id, receiptId, auth.user_id, reason);
     await this.logActivity(
-      this.getRepo().db,
+      undefined,
       auth.tenant_id,
       auth.user_id,
       receipt.person_id,
@@ -1029,14 +980,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
 
     const items = await this.getRepo().getItems(tenantId, receiptId);
     const donationIds = items.map((i) => i.donation_id);
-    const donations = donationIds.length
-      ? await this.donationsRepo.db
-          .selectFrom('donations')
-          .selectAll()
-          .where('tenant_id', '=', tenantId)
-          .where('id', 'in', donationIds)
-          .execute()
-      : [];
+    const donations = donationIds.length ? await this.donationsRepo.listDonationsByIds(tenantId, donationIds) : [];
     const surviving = donations.filter((d) => d.status === 'succeeded');
     if (surviving.length === 0) {
       throw new PreconditionFailedError('Every gift on this receipt was refunded — there is nothing left to reissue.');
@@ -1145,7 +1089,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     });
     if (!receipt) throw new PreconditionFailedError(`This receipt cannot be reissued. ${skipped ?? ''}`.trim());
     await this.logActivity(
-      this.getRepo().db,
+      undefined,
       auth.tenant_id,
       auth.user_id,
       predecessor.person_id,
@@ -1163,17 +1107,11 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     tenantId: string,
     gifts: Selectable<Models['donations']>[],
   ): Promise<void> {
-    const current = await trx
-      .selectFrom('donations')
-      .select(['id', 'status', 'kept_amount'])
-      .where('tenant_id', '=', tenantId)
-      .where(
-        'id',
-        'in',
-        gifts.map((gift) => gift.id),
-      )
-      .forUpdate()
-      .execute();
+    const current = await this.donationsRepo.lockStatusAndKeptAmount(
+      trx,
+      tenantId,
+      gifts.map((gift) => gift.id),
+    );
     const unchanged = gifts.every((gift) => {
       const now = current.find((row) => row.id === gift.id);
       return now?.status === gift.status && now.kept_amount === gift.kept_amount;
@@ -1300,12 +1238,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
   /** The signatory's facsimile signature from the files service (tenant-scoped). */
   public async loadSignatureImage(tenantId: string, fileId: string | null): Promise<Buffer | null> {
     if (!fileId) return null;
-    const file = await this.getRepo()
-      .db.selectFrom('files')
-      .select(['storage_key'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', fileId)
-      .executeTakeFirst();
+    const file = await this.relatedRepo.findFileStorageKey(tenantId, fileId);
     if (!file) return null;
     try {
       return await new StorageService().download(file.storage_key);
@@ -1321,14 +1254,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
       receipt.issuer_snapshot && typeof receipt.issuer_snapshot === 'object' ? receipt.issuer_snapshot : {}
     ) as ReceiptIssuerSnapshot;
     const items = await this.getRepo().getItems(tenantId, receipt.id);
-    const method = await this.donationsRepo.db
-      .selectFrom('donations as d')
-      .innerJoin('donation_receipt_items as dri', 'dri.donation_id', 'd.id')
-      .select('d.method')
-      .where('d.tenant_id', '=', tenantId)
-      .where('dri.tenant_id', '=', tenantId)
-      .where('dri.receipt_id', '=', receipt.id)
-      .executeTakeFirst();
+    const method = await this.getRepo().findGiftMethodForReceipt(tenantId, receipt.id);
 
     // gift_date columns are Postgres `date` (read with dateColumnString); issued_at is a real
     // timestamp, so the last-resort fallback still converts to Toronto.
@@ -1549,15 +1475,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     tenantId: string,
     receiptId: string,
   ): Promise<{ gift_date: string; amount_cents: number; method: string }[]> {
-    const rows = await this.getRepo()
-      .db.selectFrom('donation_receipt_items as dri')
-      .innerJoin('donations as d', 'd.id', 'dri.donation_id')
-      .select(['dri.gift_date', 'dri.amount_cents', 'd.method'])
-      .where('dri.tenant_id', '=', tenantId)
-      .where('d.tenant_id', '=', tenantId)
-      .where('dri.receipt_id', '=', receiptId)
-      .orderBy('dri.gift_date', 'asc')
-      .execute();
+    const rows = await this.getRepo().listStatementGiftRows(tenantId, receiptId);
     return rows.map((r) => ({
       gift_date: dateColumnString(new Date(r.gift_date)),
       amount_cents: r.amount_cents,
@@ -1572,13 +1490,7 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     year: number,
   ): Promise<{ runId: string }> {
     const tenantId = auth.tenant_id;
-    const existing = await this.getRepo()
-      .db.selectFrom('receipt_statement_runs')
-      .select('id')
-      .where('tenant_id', '=', tenantId)
-      .where('year', '=', year)
-      .where('status', '=', 'running')
-      .executeTakeFirst();
+    const existing = await this.getRepo().findRunningStatementRun(tenantId, year);
     if (existing) {
       throw new ConflictError(`A ${year} statement run is already in progress.`);
     }
@@ -1591,37 +1503,20 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     const runId = await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const run = await trx
-          .insertInto('receipt_statement_runs')
-          .values({
-            tenant_id: tenantId,
-            year,
-            status: 'running',
-            donors_total: donorsTotal,
-            requested_by: auth.user_id,
-            createdby_id: auth.user_id,
-            updatedby_id: auth.user_id,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow();
+        const run = await this.getRepo().insertRunningStatementRun(trx, {
+          tenant_id: tenantId,
+          year,
+          donors_total: donorsTotal,
+          user_id: auth.user_id,
+        });
 
-        await trx
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'run-year-end-statements',
-              tenant_id: tenantId,
-              run_id: run.id,
-              user_id: auth.user_id,
-              year,
-            }),
-            run_at: new Date(),
-            max_attempts: 3,
-          })
-          .execute();
+        await this.relatedRepo.insertPendingJob(trx, tenantId, {
+          type: 'run-year-end-statements',
+          tenant_id: tenantId,
+          run_id: run.id,
+          user_id: auth.user_id,
+          year,
+        });
         return String(run.id);
       });
 
@@ -1629,30 +1524,20 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
   }
 
   public async getStatementRun(tenantId: string, runId: string) {
-    const run = await this.getRepo()
-      .db.selectFrom('receipt_statement_runs')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', runId)
-      .executeTakeFirst();
+    const run = await this.getRepo().findStatementRun(tenantId, runId);
     if (!run) throw new NotFoundError('Statement run not found');
     return run;
   }
 
   public async listStatementRuns(tenantId: string) {
-    return this.getRepo()
-      .db.selectFrom('receipt_statement_runs')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .orderBy('created_at', 'desc')
-      .limit(20)
-      .execute();
+    return this.getRepo().listRecentStatementRuns(tenantId);
   }
 
   // ── Shared ──────────────────────────────────────────────────────────────────
 
   private async logActivity(
-    dbOrTrx: Pick<Transaction<Models>, 'insertInto'>,
+    // Undefined writes on the shared connection, outside any transaction.
+    trx: Transaction<Models> | undefined,
     tenantId: string,
     userId: string,
     // NULL when the receipt's donor was deleted — the activity still records the receipt event.
@@ -1660,19 +1545,10 @@ export class DonationReceiptsController extends BaseController<'donation_receipt
     activity: string,
   ): Promise<void> {
     try {
-      await dbOrTrx
-        .insertInto('user_activity')
-        .values({
-          tenant_id: tenantId,
-          user_id: userId,
-          activity,
-          entity: 'persons',
-          entity_id: personId,
-          quantity: 1,
-          createdby_id: userId,
-          updatedby_id: userId,
-        })
-        .execute();
+      await this.relatedRepo.insertPersonActivity(
+        { tenant_id: tenantId, user_id: userId, person_id: personId, activity },
+        trx,
+      );
     } catch (err) {
       logger.error({ err }, 'Failed to write receipt activity log');
     }

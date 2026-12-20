@@ -1,4 +1,4 @@
-import type { ReferenceExpression, Transaction } from 'kysely';
+import type { ReferenceExpression, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
@@ -92,6 +92,62 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
       .orderBy('form_submissions.id', 'desc')
       .limit(limit)
       .offset(offset)
+      .execute();
+  }
+
+  /** The lists a form adds its submitters to. */
+  public async findTargetListIds(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; web_form_id: string },
+  ): Promise<Pick<Selectable<Models['map_web_forms_lists']>, 'list_id'>[]> {
+    return trx
+      .selectFrom('map_web_forms_lists')
+      .select('list_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('web_form_id', '=', input.web_form_id)
+      .execute();
+  }
+
+  /** Which of these list ids are lists of the workspace. `ids` must not be empty. */
+  public async findLiveListIds(input: {
+    tenant_id: string;
+    ids: string[];
+  }): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
+    return this.db
+      .selectFrom('lists')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** Remove every target list of a form. */
+  public async deleteTargetLists(input: { tenant_id: string; web_form_id: string }): Promise<void> {
+    await this.db
+      .deleteFrom('map_web_forms_lists')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('web_form_id', '=', input.web_form_id)
+      .execute();
+  }
+
+  /** Give a form these target lists. `list_ids` must not be empty. */
+  public async insertTargetLists(input: {
+    tenant_id: string;
+    web_form_id: string;
+    list_ids: string[];
+    user_id: string;
+  }): Promise<void> {
+    await this.db
+      .insertInto('map_web_forms_lists')
+      .values(
+        input.list_ids.map((list_id) => ({
+          tenant_id: input.tenant_id,
+          web_form_id: input.web_form_id,
+          list_id,
+          createdby_id: input.user_id,
+          updatedby_id: input.user_id,
+        })),
+      )
       .execute();
   }
 

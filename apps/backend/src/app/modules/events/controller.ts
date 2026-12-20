@@ -11,6 +11,8 @@ import { publicOrgName } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
+import { RegistrationJobsRepo } from './repositories/registration-jobs.repo';
+import { PublicRsvpRepo } from './repositories/public-rsvp.repo';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
@@ -37,6 +39,8 @@ interface RegistrationUpdate {
 
 export class EventsController extends BaseController<'events', EventsRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
+  private readonly registrationJobs = new RegistrationJobsRepo();
+  private readonly rsvpRepo = new PublicRsvpRepo();
   constructor() {
     super(new EventsRepo());
   }
@@ -46,12 +50,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async addEvent(payload: any, auth: IAuthKeyPayload) {
-    const existing = await this.getRepo()
-      .db.selectFrom('events')
-      .select('id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('slug', '=', payload.slug)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findEventIdBySlug({ tenant_id: auth.tenant_id, slug: payload.slug });
 
     if (existing) {
       throw new TRPCError({
@@ -104,13 +103,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
    * tenant is resolved from the subdomain (lib/public-tenant) before any event query runs.
    */
   public async getEventBySlug(tenantId: string, slug: string) {
-    return this.getRepo()
-      .db.selectFrom('events')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('slug', '=', slug)
-      .where('is_published', '=', true)
-      .executeTakeFirst();
+    return this.getRepo().findPublishedEventBySlug(tenantId, slug);
   }
 
   /**
@@ -167,49 +160,31 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   }
 
   public async getRegistrationCountForEvent(eventId: string, tenantId: string): Promise<number> {
-    const row = await this.getRepo()
-      .db.selectFrom('event_registrations')
-      .select(({ fn }) => [fn.count('id').as('cnt')])
-      .where('tenant_id', '=', tenantId)
-      .where('event_id', '=', eventId)
-      .where('status', '!=', 'cancelled')
-      .executeTakeFirst();
+    const row = await this.getRepo().countActiveRegistrations(eventId, tenantId);
     return Number(row?.cnt ?? 0);
   }
 
   public async getTicketTypesByEventId(eventId: string, tenantId: string) {
-    return this.getRepo()
-      .db.selectFrom('event_ticket_types')
-      .selectAll()
-      .where('event_id', '=', eventId)
-      .where('tenant_id', '=', tenantId)
-      .orderBy('sort_order', 'asc')
-      .execute();
+    return this.getRepo().findTicketTypesByEventId(eventId, tenantId);
   }
 
   public async checkSlugUnique(slug: string, excludeId: string | null, auth: IAuthKeyPayload) {
     if (!slug) return { unique: true };
-    let query = this.getRepo()
-      .db.selectFrom('events')
-      .select('id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('slug', '=', slug);
-    if (excludeId) {
-      query = query.where('id', '!=', excludeId);
-    }
-    const existing = await query.executeTakeFirst();
+    const existing = await this.getRepo().findEventIdBySlug({
+      tenant_id: auth.tenant_id,
+      slug,
+      ...(excludeId ? { exclude_id: excludeId } : {}),
+    });
     return { unique: !existing };
   }
 
   public async updateEvent(id: string, payload: any, auth: IAuthKeyPayload) {
     if (payload.slug) {
-      const existing = await this.getRepo()
-        .db.selectFrom('events')
-        .select('id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('slug', '=', payload.slug)
-        .where('id', '!=', id)
-        .executeTakeFirst();
+      const existing = await this.getRepo().findEventIdBySlug({
+        tenant_id: auth.tenant_id,
+        slug: payload.slug,
+        exclude_id: id,
+      });
 
       if (existing) {
         throw new TRPCError({
@@ -239,63 +214,41 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     // Manage pending reminder jobs when the toggle changes
     if (payload.send_reminder === false) {
       try {
-        await this.getRepo()
-          .db.deleteFrom('background_jobs')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'pending')
-          .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-          .where(sql`payload->>'eventId'`, '=', String(id))
-          .execute();
+        await this.registrationJobs.deletePendingRemindersForEvent({
+          tenant_id: auth.tenant_id,
+          event_id: String(id),
+        });
       } catch (err) {
         logger.error({ err }, 'Failed to clean up pending event reminders');
       }
     } else if (payload.send_reminder === true) {
       try {
-        const event = await this.getRepo()
-          .db.selectFrom('events')
-          .select(['start_time'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst();
+        const event = await this.getRepo().findEventStartTime({ tenant_id: auth.tenant_id, id });
 
         if (event) {
           const startMs = new Date(event.start_time).getTime();
           const nowMs = Date.now();
           if (startMs > nowMs) {
             const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            const registrations = await this.getRepo()
-              .db.selectFrom('event_registrations')
-              .select(['id', 'person_id'])
-              .where('tenant_id', '=', auth.tenant_id)
-              .where('event_id', '=', id)
-              .where('status', '=', 'registered')
-              .execute();
+            const registrations = await this.getRepo().findRegisteredRegistrations({
+              tenant_id: auth.tenant_id,
+              event_id: id,
+            });
 
             for (const reg of registrations) {
-              await this.getRepo()
-                .db.deleteFrom('background_jobs')
-                .where('tenant_id', '=', auth.tenant_id)
-                .where('status', '=', 'pending')
-                .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-                .where(sql`payload->>'registrationId'`, '=', String(reg.id))
-                .execute();
+              await this.registrationJobs.deletePendingReminderForRegistration({
+                tenant_id: auth.tenant_id,
+                registration_id: String(reg.id),
+              });
 
-              await this.getRepo()
-                .db.insertInto('background_jobs')
-                .values({
-                  tenant_id: auth.tenant_id,
-                  queue: 'default',
-                  status: 'pending',
-                  payload: JSON.stringify({
-                    type: 'send-event-reminder',
-                    registrationId: String(reg.id),
-                    eventId: String(id),
-                    personId: String(reg.person_id),
-                    tenantId: auth.tenant_id,
-                  }),
-                  run_at: runAt,
-                })
-                .execute();
+              await this.registrationJobs.queueRegistrationJob({
+                tenant_id: auth.tenant_id,
+                type: 'send-event-reminder',
+                registration_id: String(reg.id),
+                event_id: String(id),
+                person_id: String(reg.person_id),
+                run_at: runAt,
+              });
             }
           }
         }
@@ -527,22 +480,17 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     type: RegistrationJob,
     run_at: Date,
   ): Promise<void> {
-    await trx
-      .insertInto('background_jobs')
-      .values({
+    await this.registrationJobs.queueRegistrationJob(
+      {
         tenant_id: target.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type,
-          registrationId: target.registration_id,
-          eventId: target.event_id,
-          personId: target.person_id,
-          tenantId: target.tenant_id,
-        }),
+        type,
+        registration_id: target.registration_id,
+        event_id: target.event_id,
+        person_id: target.person_id,
         run_at,
-      })
-      .execute();
+      },
+      trx,
+    );
   }
 
   private async clearRegistrationJobs(
@@ -550,13 +498,11 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     target: { tenant_id: string; registration_id: string },
     types: readonly RegistrationJob[],
   ): Promise<void> {
-    await trx
-      .deleteFrom('background_jobs')
-      .where('tenant_id', '=', target.tenant_id)
-      .where('status', '=', 'pending')
-      .where(sql<string>`payload->>'type'`, 'in', types)
-      .where(sql`payload->>'registrationId'`, '=', target.registration_id)
-      .execute();
+    await this.registrationJobs.deletePendingJobsForRegistration(trx, {
+      tenant_id: target.tenant_id,
+      registration_id: target.registration_id,
+      types,
+    });
   }
 
   /**
@@ -631,13 +577,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   ) {
     const repo = this.getRepo();
     return repo.transaction().execute(async (trx) => {
-      const read = () =>
-        trx
-          .selectFrom('event_registrations')
-          .select(['event_id', 'person_id', 'status', 'ticket_type_id'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst();
+      const read = () => repo.findRegistrationForChange(trx, { tenant_id: auth.tenant_id, id });
       const found = await read();
       if (!found) return undefined;
       const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
@@ -683,13 +623,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
     if (result) {
       try {
-        await this.getRepo()
-          .db.deleteFrom('background_jobs')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'pending')
-          .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-          .where(sql`payload->>'registrationId'`, '=', String(id))
-          .execute();
+        await this.registrationJobs.deletePendingReminderForRegistration({
+          tenant_id: auth.tenant_id,
+          registration_id: String(id),
+        });
       } catch (err) {
         logger.error({ err }, 'Failed to cancel event reminder on registration delete');
       }
@@ -764,11 +701,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     await this.getRepo()
       .transaction()
       .execute(async (trx: Transaction<Models>) => {
-        const tenantRow = await trx
-          .selectFrom('tenants')
-          .select(['placeholder_household_id', 'admin_id'])
-          .where('id', '=', tenantId)
-          .executeTakeFirst();
+        const tenantRow = await this.rsvpRepo.findTenantSignupDefaults(trx, tenantId);
 
         const householdId = tenantRow?.placeholder_household_id;
         const creatorId = tenantRow?.admin_id;
@@ -781,12 +714,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         const lockedEvent = await this.getRepo().lockEvent(trx, { tenant_id: tenantId, event_id: String(event.id) });
 
         // Find or create person
-        const existing = await trx
-          .selectFrom('persons')
-          .select(['id', 'first_name', 'last_name', 'mobile'])
-          .where('tenant_id', '=', tenantId)
-          .where(sql`lower(email)`, '=', email.toLowerCase())
-          .executeTakeFirst();
+        const existing = await this.rsvpRepo.findPersonByEmail(trx, {
+          tenant_id: tenantId,
+          lowercase_email: email.toLowerCase(),
+        });
 
         let personId: string;
 
@@ -799,25 +730,14 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           // Notes stay on the registration: anyone can type this person's address, so a visitor must
           // not be able to write in their record.
           if (Object.keys(updateRow).length > 2) {
-            await trx
-              .updateTable('persons')
-              .set(updateRow)
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', existing.id)
-              .execute();
+            await this.rsvpRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
           }
         } else {
           // `persons.campaign_id` is NOT NULL, so a campaign must be resolved before insert
           // (there is no "campaign-less" person). `persons` also has no address columns
           // (street1/city/state/zip/country live on `households`, not `persons`), so those
           // RSVP fields are intentionally not persisted here.
-          const campaignRow = await trx
-            .selectFrom('campaigns')
-            .select('id')
-            .where('tenant_id', '=', tenantId)
-            .orderBy('created_at', 'asc')
-            .limit(1)
-            .executeTakeFirst();
+          const campaignRow = await this.rsvpRepo.findOldestCampaignId(trx, tenantId);
 
           if (!campaignRow) {
             throw new Error('Tenant configuration is incomplete.');
@@ -837,7 +757,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
             notes,
           };
 
-          const insertRes = await trx.insertInto('persons').values(insertRow).returning('id').executeTakeFirstOrThrow();
+          const insertRes = await this.rsvpRepo.insertPerson(trx, insertRow);
           personId = String(insertRes.id);
 
           try {

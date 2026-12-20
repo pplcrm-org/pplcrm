@@ -6,6 +6,7 @@ import { StorageService } from '../../lib/storage.service';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj, deleteDemoData } from './demo-seed';
 import type { DemoSeedManifest } from './demo-seed';
+import { DemoRepo } from './repositories/demo.repo';
 
 /**
  * Exit demo mode: delete exactly the rows the signup seeder created (tracked in
@@ -45,6 +46,8 @@ export function summarizeManifest(manifest: DemoSeedManifest): DemoSummaryItem[]
 }
 
 export class DemoController extends BaseController<'settings', SettingsRepo> {
+  private readonly demoRepo = new DemoRepo();
+
   constructor() {
     super(new SettingsRepo());
   }
@@ -63,11 +66,7 @@ export class DemoController extends BaseController<'settings', SettingsRepo> {
   public async exitDemoMode(auth: IAuthKeyPayload) {
     const manifest = await this.loadManifest(auth.tenant_id);
 
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select(['placeholder_household_id'])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.demoRepo.findPlaceholderHousehold(auth.tenant_id);
 
     // No plan gate here, deliberately. Demo mode gates as the top tier, so every feature is
     // already open and there is nothing to buy while it lasts; billing is closed until this

@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -84,5 +84,31 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
     if (row.status === 'archived') {
       throw new BadRequestError('This campaign is archived and read-only. Unarchive it to make changes.');
     }
+  }
+
+  /** The campaign a user is assigned to (`authusers.campaign_id`); undefined when the user is not found. */
+  public findUserCampaignAssignment(input: {
+    tenant_id: string;
+    user_id: string;
+  }): Promise<Pick<Selectable<Models['authusers']>, 'campaign_id'> | undefined> {
+    return this.db
+      .selectFrom('authusers')
+      .select('campaign_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.user_id)
+      .executeTakeFirst();
+  }
+
+  /** Clear the campaign assignment of every user assigned to this campaign. */
+  public async unassignUsersFromCampaign(
+    input: { tenant_id: string; campaign_id: string; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('authusers')
+      .set({ campaign_id: null, updated_at: new Date(), updatedby_id: input.user_id })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .execute();
   }
 }

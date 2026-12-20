@@ -6,9 +6,9 @@ import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { getConnectedAccountId } from '../donations/stripe-connect';
 import { DonationsController, isAlreadyCancelledInStripe } from '../donations/controller';
 import { HouseholdsController } from '../households/controller';
-import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledge-change-mail';
+import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { PortalLinksRepo, type MintedPortalLink, type ResolvedPortalLink } from './repositories/portal-links.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
@@ -68,11 +68,8 @@ export interface DonorPortalSummary {
  */
 export class DonorPortalController {
   private readonly linksRepo = new PortalLinksRepo();
+  private readonly repo = new DonorPortalRepo();
   private readonly donationsController = new DonationsController();
-
-  private get db() {
-    return BaseRepository.dbInstance;
-  }
 
   public resolveToken(token: string): Promise<ResolvedPortalLink | null> {
     return this.linksRepo.resolveByToken(token);
@@ -80,7 +77,7 @@ export class DonorPortalController {
 
   /** The system actor for donor-initiated writes. */
   private async adminUserId(tenantId: string): Promise<string> {
-    const row = await this.db.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+    const row = await this.repo.findTenantAdminId(tenantId);
     if (!row?.admin_id) throw new NotFoundError('Workspace not found.');
     return String(row.admin_id);
   }
@@ -88,19 +85,12 @@ export class DonorPortalController {
   private async logDonorActivity(tenantId: string, personId: string, text: string): Promise<void> {
     try {
       const actor = await this.adminUserId(tenantId);
-      await this.db
-        .insertInto('user_activity')
-        .values({
-          tenant_id: tenantId,
-          user_id: actor,
-          activity: text,
-          entity: 'persons',
-          entity_id: personId,
-          quantity: 1,
-          createdby_id: actor,
-          updatedby_id: actor,
-        })
-        .execute();
+      await this.repo.insertPersonActivity({
+        tenant_id: tenantId,
+        user_id: actor,
+        person_id: personId,
+        activity: text,
+      });
     } catch (err) {
       logger.error({ err, tenantId, personId }, '[donor-portal] Failed to write activity log entry');
     }
@@ -111,70 +101,27 @@ export class DonorPortalController {
   public async getSummary(link: ResolvedPortalLink): Promise<DonorPortalSummary> {
     const { tenant_id, person_id } = link;
 
-    const person = await this.db
-      .selectFrom('persons')
-      .select(['id', 'first_name', 'email', 'household_id', 'volunteer_status'])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', person_id)
-      .executeTakeFirst();
+    const person = await this.repo.findPersonForSummary(tenant_id, person_id);
     if (!person) throw new NotFoundError('Not found.');
 
     const [orgName, donations, pledges, receipts] = await Promise.all([
       publicOrgName(tenant_id),
-      this.db
-        .selectFrom('donations')
-        .select(['id', 'amount', 'refunded_amount', 'method', 'status', 'created_at', 'refunded_at'])
-        .where('tenant_id', '=', tenant_id)
-        .where('person_id', '=', person_id)
-        .orderBy('created_at', 'desc')
-        .execute(),
-      this.db
-        .selectFrom('donation_pledges')
-        .select([
-          'id',
-          'monthly_amount',
-          'currency',
-          'status',
-          'started_at',
-          'next_billing_date',
-          'cancelled_at',
-          'stripe_customer_id',
-          'stripe_subscription_id',
-        ])
-        .where('tenant_id', '=', tenant_id)
-        .where('person_id', '=', person_id)
-        .orderBy('created_at', 'desc')
-        .execute(),
+      this.repo.listDonationsForPerson(tenant_id, person_id),
+      this.repo.listPledgesForPerson(tenant_id, person_id),
       // Donors see current documents only — a cancelled receipt is a staff-ledger fact.
-      this.db
-        .selectFrom('donation_receipts')
-        .select(['id', 'kind', 'receipt_number', 'year', 'coverage_year', 'file_id'])
-        .where('tenant_id', '=', tenant_id)
-        .where('person_id', '=', person_id)
-        .where('status', '=', 'issued')
-        .orderBy('issued_at', 'desc')
-        .execute(),
+      this.repo.listIssuedReceiptsForPerson(tenant_id, person_id),
     ]);
 
     // Address: the person's household, unless it is the workspace's placeholder ("no real
     // address"). address_shared tells the page the address belongs to more than one person,
     // so the form can say an edit moves only this donor to a new household.
-    const tenantRow = await this.db
-      .selectFrom('tenants')
-      .select(['placeholder_household_id'])
-      .where('id', '=', tenant_id)
-      .executeTakeFirst();
+    const tenantRow = await this.repo.findTenantPlaceholderHousehold(tenant_id);
     const placeholderId = tenantRow?.placeholder_household_id ? String(tenantRow.placeholder_household_id) : null;
     let address: DonorPortalSummary['address'] = null;
     let addressShared = false;
     const householdId = person.household_id ? String(person.household_id) : null;
     if (householdId && householdId !== placeholderId) {
-      const hh = await this.db
-        .selectFrom('households')
-        .select(['street_num', 'street1', 'apt', 'city', 'state', 'zip', 'country'])
-        .where('tenant_id', '=', tenant_id)
-        .where('id', '=', householdId)
-        .executeTakeFirst();
+      const hh = await this.repo.findHouseholdAddress(tenant_id, householdId);
       if (hh) {
         address = {
           street: [hh.street_num, hh.street1].filter(Boolean).join(' '),
@@ -184,49 +131,20 @@ export class DonorPortalController {
           zip: hh.zip ?? '',
           country: hh.country ?? '',
         };
-        const members = await this.db
-          .selectFrom('persons')
-          .select(({ fn }) => [fn.countAll<string>().as('n')])
-          .where('tenant_id', '=', tenant_id)
-          .where('household_id', '=', householdId)
-          .executeTakeFirst();
+        const members = await this.repo.countHouseholdMembers(tenant_id, householdId);
         addressShared = Number(members?.n ?? 0) > 1;
       }
     }
 
-    const subscriptions = await this.db
-      .selectFrom('campaign_subscriptions')
-      .innerJoin('campaigns', 'campaigns.id', 'campaign_subscriptions.campaign_id')
-      .select([
-        'campaign_subscriptions.campaign_id',
-        'campaigns.name as campaign_name',
-        'campaign_subscriptions.status',
-      ])
-      .where('campaign_subscriptions.tenant_id', '=', tenant_id)
-      .where('campaign_subscriptions.person_id', '=', person_id)
-      .execute();
+    const subscriptions = await this.repo.listCampaignSubscriptionsForPerson(tenant_id, person_id);
 
     const suppressed = person.email
-      ? await this.db
-          .selectFrom('email_suppressions')
-          .select('id')
-          .where('tenant_id', '=', tenant_id)
-          .where((eb) => eb(eb.fn<string>('lower', ['email']), '=', String(person.email).trim().toLowerCase()))
-          .executeTakeFirst()
+      ? await this.repo.findEmailSuppression(tenant_id, String(person.email).trim().toLowerCase())
       : undefined;
 
     const yardSign =
       householdId && householdId !== placeholderId
-        ? await this.db
-            .selectFrom('delivery_requests')
-            .select(['status'])
-            .where('tenant_id', '=', tenant_id)
-            .where('household_id', '=', householdId)
-            // The donor page's control is a yard sign; a flyer request is a different task.
-            .where('purpose', '=', 'yard_sign')
-            .where('status', 'in', ['new', 'approved', 'delivered'])
-            .orderBy('created_at', 'desc')
-            .executeTakeFirst()
+        ? await this.repo.findLatestYardSignRequest(tenant_id, householdId)
         : undefined;
 
     return {
@@ -287,12 +205,7 @@ export class DonorPortalController {
     link: ResolvedPortalLink,
     receiptId: string,
   ): Promise<{ url: string } | { status: 'not_ready' } | null> {
-    const receipt = await this.db
-      .selectFrom('donation_receipts')
-      .select(['id', 'person_id', 'file_id', 'status'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', receiptId)
-      .executeTakeFirst();
+    const receipt = await this.repo.findReceiptForDownload(link.tenant_id, receiptId);
     // Another person's receipt id is indistinguishable from a missing one — uniform null → 404.
     if (!receipt || String(receipt.person_id) !== link.person_id || receipt.status !== 'issued') return null;
     if (!receipt.file_id) return { status: 'not_ready' };
@@ -311,20 +224,10 @@ export class DonorPortalController {
     pledge: Selectable<Models['donation_pledges']>,
     change: PledgeChange,
   ): Promise<void> {
-    const person = await trx
-      .selectFrom('persons')
-      .select(['first_name', 'email'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', link.person_id)
-      .executeTakeFirst();
+    const person = await this.repo.findPersonNameAndEmail(link.tenant_id, link.person_id, trx);
     const to = (person?.email || pledge.email || '').trim();
     if (!to) return;
-    const contactRows = await trx
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('key', 'in', ['organization.contact_email', 'organization.phone'])
-      .execute();
+    const contactRows = await this.repo.listOrganizationContactSettings(link.tenant_id, trx);
     const contact = (key: string): string => {
       const value = contactRows.find((row) => row.key === key)?.value;
       return typeof value === 'string' ? value.trim() : '';
@@ -349,12 +252,7 @@ export class DonorPortalController {
   }
 
   private async ownedPledge(link: ResolvedPortalLink, pledgeId: string) {
-    const pledge = await this.db
-      .selectFrom('donation_pledges')
-      .selectAll()
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', pledgeId)
-      .executeTakeFirst();
+    const pledge = await this.repo.findPledgeById(link.tenant_id, pledgeId);
     if (!pledge || String(pledge.person_id ?? '') !== link.person_id) return null;
     return pledge;
   }
@@ -371,42 +269,25 @@ export class DonorPortalController {
     if (pledge.status === 'cancelled') return { status: 'cancelled' }; // idempotent on refresh
 
     const actor = await this.adminUserId(link.tenant_id);
-    const cancelled = await this.db.transaction().execute(async (trx) => {
+    const cancelled = await this.repo.transaction().execute(async (trx) => {
       // The row stays locked while Stripe cancels. A second request, and Stripe's own "subscription
       // deleted" event, wait here and then see a cancelled gift, so each notice goes out once.
-      const current = await trx
-        .selectFrom('donation_pledges')
-        .select('status')
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', pledgeId)
-        .forUpdate()
-        .executeTakeFirst();
+      const current = await this.repo.lockPledgeStatus(link.tenant_id, pledgeId, trx);
       if (current?.status === 'cancelled') return false;
       await this.cancelInStripe(link.tenant_id, pledge);
 
-      await trx
-        .updateTable('donation_pledges')
-        .set({ status: 'cancelled', cancelled_at: new Date(), updatedby_id: actor, updated_at: new Date() })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', pledgeId)
-        .execute();
+      await this.repo.markPledgeCancelled({ tenant_id: link.tenant_id, pledge_id: pledgeId, actor_id: actor }, trx);
       // Transactional outbox: the notifications exist only if the cancel committed.
-      await trx
-        .insertInto('background_jobs')
-        .values({
+      await this.repo.insertPendingJob(
+        link.tenant_id,
+        {
+          type: 'notify-donor-pledge-cancelled',
           tenant_id: link.tenant_id,
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({
-            type: 'notify-donor-pledge-cancelled',
-            tenant_id: link.tenant_id,
-            pledge_id: pledgeId,
-            source: 'portal',
-          }),
-          run_at: new Date(),
-          max_attempts: 3,
-        })
-        .execute();
+          pledge_id: pledgeId,
+          source: 'portal',
+        },
+        trx,
+      );
       await this.emailPledgeChange(trx, link, pledge, { kind: 'cancelled', amountCents: pledge.monthly_amount });
       return true;
     });
@@ -510,21 +391,13 @@ export class DonorPortalController {
     }
 
     const actor = await this.adminUserId(link.tenant_id);
-    const oldAmountCents = await this.db.transaction().execute(async (trx) => {
-      const current = await trx
-        .selectFrom('donation_pledges')
-        .select('monthly_amount')
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', pledgeId)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
+    const oldAmountCents = await this.repo.transaction().execute(async (trx) => {
+      const current = await this.repo.lockPledgeMonthlyAmount(link.tenant_id, pledgeId, trx);
       if (current.monthly_amount === monthlyAmountCents) return null;
-      await trx
-        .updateTable('donation_pledges')
-        .set({ monthly_amount: monthlyAmountCents, updatedby_id: actor, updated_at: new Date() })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', pledgeId)
-        .execute();
+      await this.repo.updatePledgeMonthlyAmount(
+        { tenant_id: link.tenant_id, pledge_id: pledgeId, monthly_amount_cents: monthlyAmountCents, actor_id: actor },
+        trx,
+      );
       await this.emailPledgeChange(trx, link, pledge, {
         kind: 'amount',
         oldAmountCents: current.monthly_amount,
@@ -554,11 +427,7 @@ export class DonorPortalController {
     if (!pledge.stripe_customer_id || !pledge.stripe_subscription_id) {
       throw new PreconditionFailedError('This monthly gift is not billed by card, so there is no card to update.');
     }
-    const tenant = await this.db
-      .selectFrom('tenants')
-      .select('slug')
-      .where('id', '=', link.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.repo.findTenantSlug(link.tenant_id);
     const portalUrl = donorPortalUrl(String(tenant?.slug ?? ''), rawToken);
 
     if (isMockMode || pledge.stripe_subscription_id.startsWith('sub_mock_')) {
@@ -630,15 +499,11 @@ export class DonorPortalController {
       { stripeAccount: accountId },
     );
     // Refreshing the page confirms the same session again. Only the first time is a change.
-    const changed = await this.db.transaction().execute(async (trx) => {
-      const updated = await trx
-        .updateTable('donation_pledges')
-        .set({ last_card_session_id: sessionId, updated_at: new Date() })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', pledgeId)
-        .where((eb) => eb.or([eb('last_card_session_id', 'is', null), eb('last_card_session_id', '!=', sessionId)]))
-        .returning('id')
-        .executeTakeFirst();
+    const changed = await this.repo.transaction().execute(async (trx) => {
+      const updated = await this.repo.recordPledgeCardSession(
+        { tenant_id: link.tenant_id, pledge_id: pledgeId, session_id: sessionId },
+        trx,
+      );
       if (!updated) return false;
       await this.emailPledgeChange(trx, link, pledge, { kind: 'card', amountCents: pledge.monthly_amount });
       return true;
@@ -675,30 +540,16 @@ export class DonorPortalController {
     const apt = (input.apt ?? '').trim();
     if (!street || !city || !country) throw new BadRequestError('Street, city and country are required.');
 
-    const person = await this.db
-      .selectFrom('persons')
-      .select(['id', 'household_id'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', link.person_id)
-      .executeTakeFirst();
+    const person = await this.repo.findPersonWithHousehold(link.tenant_id, link.person_id);
     if (!person) throw new NotFoundError('Not found.');
 
-    const tenantRow = await this.db
-      .selectFrom('tenants')
-      .select(['placeholder_household_id'])
-      .where('id', '=', link.tenant_id)
-      .executeTakeFirst();
+    const tenantRow = await this.repo.findTenantPlaceholderHousehold(link.tenant_id);
     const placeholderId = tenantRow?.placeholder_household_id ? String(tenantRow.placeholder_household_id) : null;
     const householdId = person.household_id ? String(person.household_id) : null;
 
     // No-op on an identical payload — safe on refresh, and no geocode job churn.
     if (householdId && householdId !== placeholderId) {
-      const current = await this.db
-        .selectFrom('households')
-        .select(['street_num', 'street1', 'apt', 'city', 'state', 'zip', 'country'])
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', householdId)
-        .executeTakeFirst();
+      const current = await this.repo.findHouseholdAddress(link.tenant_id, householdId);
       if (current) {
         const currentStreet = [current.street_num, current.street1].filter(Boolean).join(' ');
         const same =
@@ -721,12 +572,7 @@ export class DonorPortalController {
 
     let soleMember = false;
     if (householdId && householdId !== placeholderId) {
-      const members = await this.db
-        .selectFrom('persons')
-        .select(({ fn }) => [fn.countAll<string>().as('n')])
-        .where('tenant_id', '=', link.tenant_id)
-        .where('household_id', '=', householdId)
-        .executeTakeFirst();
+      const members = await this.repo.countHouseholdMembers(link.tenant_id, householdId);
       soleMember = Number(members?.n ?? 0) === 1;
     }
 
@@ -742,12 +588,12 @@ export class DonorPortalController {
       const created = (await householdsController.addHousehold(payload as never, auth)) as { id?: unknown };
       const newId = created?.id ? String(created.id) : null;
       if (!newId) throw new BadRequestError('The address could not be saved.');
-      await this.db
-        .updateTable('persons')
-        .set({ household_id: newId, updatedby_id: actor, updated_at: new Date() })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('id', '=', link.person_id)
-        .execute();
+      await this.repo.movePersonToHousehold({
+        tenant_id: link.tenant_id,
+        person_id: link.person_id,
+        household_id: newId,
+        actor_id: actor,
+      });
     }
     await this.logDonorActivity(
       link.tenant_id,
@@ -764,27 +610,15 @@ export class DonorPortalController {
     campaignId: string,
     status: 'subscribed' | 'unsubscribed',
   ): Promise<{ status: string } | null> {
-    const existing = await this.db
-      .selectFrom('campaign_subscriptions')
-      .select(['id', 'status'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('campaign_id', '=', campaignId)
-      .where('person_id', '=', link.person_id)
-      .executeTakeFirst();
+    const subscription = { tenant_id: link.tenant_id, campaign_id: campaignId, person_id: link.person_id };
+    const existing = await this.repo.findCampaignSubscription(subscription);
     // The portal only toggles rows that exist — it never creates a first-time subscription
     // (consent to a campaign the donor never opted into is not the portal's to give).
     if (!existing) return null;
 
     if (status === 'unsubscribed') {
-      const result = await this.db
-        .updateTable('campaign_subscriptions')
-        .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('campaign_id', '=', campaignId)
-        .where('person_id', '=', link.person_id)
-        .where('status', '!=', 'unsubscribed')
-        .executeTakeFirst();
-      if (Number(result.numUpdatedRows) > 0) {
+      const unsubscribedRows = await this.repo.markSubscriptionUnsubscribed(subscription);
+      if (unsubscribedRows > 0) {
         // Best-effort: the consent write above must never fail because enrollment failed.
         try {
           await emitDomainEvent({
@@ -798,18 +632,7 @@ export class DonorPortalController {
         }
       }
     } else {
-      await this.db
-        .updateTable('campaign_subscriptions')
-        .set({
-          status: 'subscribed',
-          consent_source: 'donor_portal',
-          consent_at: new Date(),
-          unsubscribed_at: null,
-        })
-        .where('tenant_id', '=', link.tenant_id)
-        .where('campaign_id', '=', campaignId)
-        .where('person_id', '=', link.person_id)
-        .execute();
+      await this.repo.markSubscriptionSubscribedFromPortal(subscription);
     }
     await this.logDonorActivity(
       link.tenant_id,
@@ -825,14 +648,8 @@ export class DonorPortalController {
 
   /** Never downgrades an existing volunteer status — only fills an empty one. */
   public async expressVolunteerInterest(link: ResolvedPortalLink): Promise<{ volunteer_interest: true }> {
-    const result = await this.db
-      .updateTable('persons')
-      .set({ volunteer_status: 'prospective', updated_at: new Date() })
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', link.person_id)
-      .where('volunteer_status', 'is', null)
-      .executeTakeFirst();
-    if (Number(result.numUpdatedRows) > 0) {
+    const updatedRows = await this.repo.markPersonProspectiveVolunteer(link.tenant_id, link.person_id);
+    if (updatedRows > 0) {
       await this.logDonorActivity(link.tenant_id, link.person_id, 'Donor volunteered via the donor portal');
     }
     return { volunteer_interest: true };
@@ -842,23 +659,14 @@ export class DonorPortalController {
   public async requestYardSign(
     link: ResolvedPortalLink,
   ): Promise<{ status: 'requested' | 'already_open' | 'unavailable' }> {
-    const person = await this.db
-      .selectFrom('persons')
-      .select(['household_id'])
-      .where('tenant_id', '=', link.tenant_id)
-      .where('id', '=', link.person_id)
-      .executeTakeFirst();
-    const tenantRow = await this.db
-      .selectFrom('tenants')
-      .select(['placeholder_household_id'])
-      .where('id', '=', link.tenant_id)
-      .executeTakeFirst();
+    const person = await this.repo.findPersonHouseholdId(link.tenant_id, link.person_id);
+    const tenantRow = await this.repo.findTenantPlaceholderHousehold(link.tenant_id);
     const householdId = person?.household_id ? String(person.household_id) : null;
     const placeholderId = tenantRow?.placeholder_household_id ? String(tenantRow.placeholder_household_id) : null;
     if (!householdId || householdId === placeholderId) return { status: 'unavailable' };
 
     const actor = await this.adminUserId(link.tenant_id);
-    const status = await this.db
+    const status = await this.repo
       .transaction()
       .execute(async (trx): Promise<'requested' | 'already_open' | 'unavailable'> => {
         try {
@@ -866,22 +674,10 @@ export class DonorPortalController {
         } catch {
           return 'unavailable';
         }
-        const open = await trx
-          .selectFrom('delivery_requests')
-          .select(['id'])
-          .where('tenant_id', '=', link.tenant_id)
-          .where('household_id', '=', householdId)
-          // Yard signs only — an open flyer request must not block the donor's sign ask.
-          .where('purpose', '=', 'yard_sign')
-          .where('status', 'in', ['new', 'approved'])
-          .executeTakeFirst();
+        // Yard signs only — an open flyer request must not block the donor's sign ask.
+        const open = await this.repo.findOpenYardSignRequest(link.tenant_id, householdId, trx);
         if (open) return 'already_open';
-        const settingRow = await trx
-          .selectFrom('settings')
-          .select('value')
-          .where('tenant_id', '=', link.tenant_id)
-          .where('key', '=', 'current_campaign')
-          .executeTakeFirst();
+        const settingRow = await this.repo.findCurrentCampaignSetting(link.tenant_id, trx);
         const rawCampaign = settingRow?.value;
         const campaignId =
           typeof rawCampaign === 'string' || typeof rawCampaign === 'number'
@@ -890,22 +686,16 @@ export class DonorPortalController {
               ? String((rawCampaign as Record<string, unknown>)['id'])
               : null;
         if (!campaignId) return 'unavailable';
-        await trx
-          .insertInto('delivery_requests')
-          .values({
+        await this.repo.insertYardSignRequest(
+          {
             tenant_id: link.tenant_id,
             campaign_id: campaignId,
             household_id: householdId,
             person_id: link.person_id,
-            web_form_id: null,
-            source: 'donor_portal',
-            status: 'new',
-            purpose: 'yard_sign',
-            createdby_id: actor,
-            updatedby_id: actor,
-          })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
+            actor_id: actor,
+          },
+          trx,
+        );
         return 'requested';
       });
     if (status === 'requested') {
@@ -919,17 +709,7 @@ export class DonorPortalController {
    * lookup (and the send, when someone matches) happens only inside the background job.
    */
   public async enqueueRequestLink(tenantId: string, email: string): Promise<void> {
-    await this.db
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: tenantId,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({ type: 'send-donor-portal-link', tenant_id: tenantId, email }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.repo.insertPendingJob(tenantId, { type: 'send-donor-portal-link', tenant_id: tenantId, email });
   }
 
   // ── Link lifecycle (staff + system) ─────────────────────────────────────────

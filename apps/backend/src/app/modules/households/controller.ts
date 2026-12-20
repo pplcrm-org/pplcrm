@@ -8,10 +8,8 @@ import type {
 } from '../../../../../../libs/common/src';
 import { MAX_SELECT_ALL_IDS, slugifyRecordName } from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
-import { sql } from 'kysely';
 
 import type { QueryParams } from '../../lib/base.repo';
-import { BaseRepository } from '../../lib/base.repo';
 import {
   fingerprintFull,
   fingerprintGeocodeRequest,
@@ -25,9 +23,9 @@ import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { StorageService } from '../../lib/storage.service';
+import { HouseholdRelatedRecordsRepo } from './repositories/household-related-records.repo';
 import { HouseholdRepo } from './repositories/households.repo';
 import { MapHouseholdsTagsRepo } from './repositories/map-households-tags.repo';
-import { turfInCallersCampaign } from '../canvassing/lib/turf-pin';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { TagsRepo } from '../tags/repositories/tags.repo';
@@ -95,6 +93,7 @@ function sortExportRows(
 export class HouseholdsController extends BaseController<'households', HouseholdRepo> {
   private importsRepo = new ImportsRepo();
   private mapHouseholdsTagRepo = new MapHouseholdsTagsRepo();
+  private relatedRepo = new HouseholdRelatedRecordsRepo();
   private settingsController = new SettingsController();
   private storageService = new StorageService();
   private tagsRepo = new TagsRepo();
@@ -220,11 +219,7 @@ export class HouseholdsController extends BaseController<'households', Household
     const household = await super.getOneById(input);
     if (!household) return undefined;
 
-    const tenantRow = await (BaseRepository as any)['_db']
-      .selectFrom('tenants')
-      .select('placeholder_household_id')
-      .where('id', '=', input.tenant_id)
-      .executeTakeFirst();
+    const tenantRow = await this.relatedRepo.findPlaceholderHousehold(input.tenant_id);
 
     const is_placeholder = tenantRow?.placeholder_household_id
       ? String(tenantRow.placeholder_household_id) === String((household as any).id)
@@ -269,14 +264,7 @@ export class HouseholdsController extends BaseController<'households', Household
       .transaction()
       .execute(async (trx) => {
         await this.getRepo().assertWithinPin({ tenant_id, ids: [id] }, trx);
-        const household = await trx
-          .updateTable('households')
-          .set({ geocoding_status: 'pending', updated_at: new Date() })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', id)
-          .where('geocoding_status', '=', 'failed')
-          .returning(['home_phone', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
-          .executeTakeFirst();
+        const household = await this.getRepo().markFailedGeocodePending(trx, tenant_id, id);
 
         if (household) {
           // The same address would fail again without being sent anywhere. Throwing undoes the change above.
@@ -290,12 +278,7 @@ export class HouseholdsController extends BaseController<'households', Household
           if (!(await hasWaitingGeocodeJob(trx, tenant_id, id))) await enqueueGeocodeJobs(trx, tenant_id, [id]);
         }
 
-        const current = await trx
-          .selectFrom('households')
-          .select('geocoding_status')
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst();
+        const current = await this.getRepo().findGeocodingStatus(trx, tenant_id, id);
         if (!current) throw new NotFoundError('Household not found');
         return current.geocoding_status;
       });
@@ -489,38 +472,12 @@ export class HouseholdsController extends BaseController<'households', Household
       throw new TRPCError({ message: 'Failed to add the tag', code: 'INTERNAL_SERVER_ERROR' });
     }
     const tagId = String(tag.id);
-    const db = this.getRepo().db;
-
-    const inserted = await db
-      .insertInto('map_households_tags')
-      .columns(['tenant_id', 'household_id', 'tag_id', 'createdby_id', 'updatedby_id'])
-      .expression(
-        db
-          .selectFrom('households as h')
-          .select((eb) => [
-            eb.val(auth.tenant_id).as('tenant_id'),
-            eb.ref('h.id').as('household_id'),
-            eb.val(tagId).as('tag_id'),
-            eb.val(auth.user_id).as('createdby_id'),
-            eb.val(auth.user_id).as('updatedby_id'),
-          ])
-          .where('h.tenant_id', '=', auth.tenant_id)
-          .where('h.id', 'in', targetIds)
-          .where((eb) =>
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom('map_households_tags as m')
-                  .select('m.tag_id')
-                  .where('m.tenant_id', '=', auth.tenant_id)
-                  .whereRef('m.household_id', '=', 'h.id')
-                  .where('m.tag_id', '=', tagId),
-              ),
-            ),
-          ),
-      )
-      .returning('household_id')
-      .execute();
+    const inserted = await this.mapHouseholdsTagRepo.addTagToHouseholdsMissingIt({
+      tenant_id: auth.tenant_id,
+      household_ids: targetIds,
+      tag_id: tagId,
+      user_id: auth.user_id,
+    });
 
     return { tagged: inserted.length };
   }
@@ -606,16 +563,7 @@ export class HouseholdsController extends BaseController<'households', Household
     id: string,
     auth: IAuthKeyPayload,
   ): Promise<{ knocked_at: Date; canvasser_name: string | null; outcome: string } | null> {
-    const row = await this.getRepo()
-      .db.selectFrom('turf_knocks')
-      .select(['knocked_at', 'canvasser_name', 'outcome'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('household_id', '=', id)
-      // The household is shared by every campaign, but the visit belongs to one (§15).
-      .where(turfInCallersCampaign(auth.tenant_id, 'turf_id'))
-      .orderBy('knocked_at', 'desc')
-      .limit(1)
-      .executeTakeFirst();
+    const row = await this.relatedRepo.findLastKnock(auth.tenant_id, id);
     if (!row) return null;
     return {
       knocked_at: new Date(row.knocked_at as unknown as string),
@@ -771,13 +719,7 @@ export class HouseholdsController extends BaseController<'households', Household
   }
 
   public async getLastFingerprintRecomputation(tenantId: string): Promise<{ lastRunAt: string | null }> {
-    const job = await this.getRepo()
-      .db.selectFrom('background_jobs')
-      .select(['created_at'])
-      .where('tenant_id', '=', tenantId)
-      .where(sql`payload->>'type'`, '=', 'recompute_address_fingerprints')
-      .orderBy('created_at', 'desc')
-      .executeTakeFirst();
+    const job = await this.relatedRepo.findLatestFingerprintJob(tenantId);
 
     return { lastRunAt: job?.created_at ? new Date(job.created_at).toISOString() : null };
   }
@@ -786,13 +728,7 @@ export class HouseholdsController extends BaseController<'households', Household
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
 
-    const existingJob = await this.getRepo()
-      .db.selectFrom('background_jobs')
-      .select(['created_at'])
-      .where('tenant_id', '=', tenantId)
-      .where(sql`payload->>'type'`, '=', 'recompute_address_fingerprints')
-      .where('created_at', '>', oneMonthAgo)
-      .executeTakeFirst();
+    const existingJob = await this.relatedRepo.findFingerprintJobSince(tenantId, oneMonthAgo);
 
     if (existingJob) {
       throw new TRPCError({
@@ -801,20 +737,7 @@ export class HouseholdsController extends BaseController<'households', Household
       });
     }
 
-    await this.getRepo()
-      .db.insertInto('background_jobs')
-      .values({
-        tenant_id: tenantId,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'recompute_address_fingerprints',
-          tenant_id: tenantId,
-        }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.relatedRepo.queueFingerprintRecomputeJob(tenantId);
   }
 
   /**
@@ -892,19 +815,7 @@ export class HouseholdsController extends BaseController<'households', Household
     // (`processed_row_offset`). A re-entering run (worker crash recovered by stale-job recovery,
     // or a continuation job) finds a non-zero offset; its caller has already stream-skipped that
     // many rows, so totals, skip reasons and row numbering continue from what the database holds.
-    const importState = await this.importsRepo.db
-      .selectFrom('data_imports')
-      .select([
-        'processed_row_offset',
-        'inserted_count',
-        'error_count',
-        'skipped_count',
-        'skip_reasons',
-        'error_message',
-      ])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', import_id)
-      .executeTakeFirst();
+    const importState = await this.relatedRepo.findImportProgress(tenant_id, import_id);
     const resumeOffset = Number(importState?.processed_row_offset ?? 0);
     const resuming = resumeOffset > 0;
     // On resume the pre-processing skips (wizard/count-pass) are already inside the stored
@@ -949,12 +860,7 @@ export class HouseholdsController extends BaseController<'households', Household
     // say, so the importing campaign's own jurisdiction is the best available answer; 'other' is the
     // honest default for a workspace that has not declared one.
     const importCampaign = campaign_id
-      ? await this.getRepo()
-          .db.selectFrom('campaigns')
-          .select('jurisdiction')
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', campaign_id)
-          .executeTakeFirst()
+      ? await this.relatedRepo.findCampaignJurisdiction(tenant_id, campaign_id)
       : undefined;
     const importJurisdiction = importCampaign?.jurisdiction ?? 'other';
 
@@ -1067,14 +973,13 @@ export class HouseholdsController extends BaseController<'households', Household
               // statement second matches no row, throws, and the whole transaction — inserts
               // included — rolls back instead of writing the same households twice. Doing it
               // first also takes the cursor row's lock before any insert work is wasted.
-              const advanced = await trx
-                .updateTable('data_imports')
-                .set({ processed_row_offset: rowsSeen })
-                .where('tenant_id', '=', tenant_id)
-                .where('id', '=', import_id)
-                .where('processed_row_offset', '=', chunkStartRow)
-                .executeTakeFirst();
-              if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+              const advanced = await this.relatedRepo.advanceImportOffset(trx, {
+                tenant_id,
+                import_id,
+                from: chunkStartRow,
+                to: rowsSeen,
+              });
+              if (advanced === 0) {
                 offsetConflict = true;
                 throw new ConflictError(
                   `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
@@ -1092,12 +997,7 @@ export class HouseholdsController extends BaseController<'households', Household
               const uniqueFps = [...new Set(entries.map((e) => e.fp_full).filter((fp): fp is string => fp != null))];
               const existingFps = new Set<string>();
               if (uniqueFps.length > 0) {
-                const existing = await trx
-                  .selectFrom('households')
-                  .select(['address_fp_full'])
-                  .where('tenant_id', '=', tenant_id)
-                  .where('address_fp_full', 'in', uniqueFps)
-                  .execute();
+                const existing = await this.getRepo().findExistingFullFingerprints(trx, tenant_id, uniqueFps);
                 for (const h of existing) {
                   if (h.address_fp_full) existingFps.add(h.address_fp_full);
                 }
@@ -1206,11 +1106,10 @@ export class HouseholdsController extends BaseController<'households', Household
                     })),
                   );
                 if (mapRows.length > 0) {
-                  await trx
-                    .insertInto('map_households_tags')
-                    .values(mapRows as unknown as OperationDataType<'map_households_tags', 'insert'>[])
-                    .onConflict((oc) => oc.doNothing())
-                    .execute();
+                  await this.mapHouseholdsTagRepo.insertSkippingConflicts(
+                    trx,
+                    mapRows as unknown as OperationDataType<'map_households_tags', 'insert'>[],
+                  );
                 }
               }
 
@@ -1269,23 +1168,18 @@ export class HouseholdsController extends BaseController<'households', Household
       // Same compare-and-set as the committed path, so a second concurrent delivery cannot
       // silently step the cursor forward here either.
       if (!chunkCommitted) {
-        const advanced = await this.importsRepo.db
-          .updateTable('data_imports')
-          .set({
-            inserted_count: results.inserted,
-            error_count: results.errors,
-            skipped_count: skippedBase + results.skipped,
-            households_created: results.inserted,
-            skip_reasons: JSON.stringify(skipReasons),
-            processed_row_offset: rowsSeen,
-            updatedby_id: user_id,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', import_id)
-          .where('processed_row_offset', '=', chunkStartRow)
-          .executeTakeFirst();
-        if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+        const advanced = await this.relatedRepo.recordUncommittedChunk({
+          tenant_id,
+          import_id,
+          from: chunkStartRow,
+          to: rowsSeen,
+          inserted_count: results.inserted,
+          error_count: results.errors,
+          skipped_count: skippedBase + results.skipped,
+          skip_reasons: JSON.stringify(skipReasons),
+          user_id,
+        });
+        if (advanced === 0) {
           throw new ConflictError(
             `Import ${import_id} advanced past row ${chunkStartRow} in another run; this run stopped rather than double-counting it`,
           );

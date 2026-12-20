@@ -11,13 +11,13 @@ import { pinnedCampaignId } from '../../lib/tenant-context';
 import { assertUploadAllowed } from '../../lib/upload-content-types';
 import { logger } from '../../logger';
 import crypto from 'crypto';
-import { sql } from 'kysely';
 import { endVolunteerAccess } from '../companion-access/end-volunteer-access';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 import { CompaniesRepo } from '../companies/repositories/companies.repo';
 import { TasksRepo } from '../tasks/repositories/tasks.repo';
 import type { DataImportWithStats } from './repositories/imports.repo';
+import { ImportedRecordsRepo } from './repositories/imported-records.repo';
 import { ImportsRepo } from './repositories/imports.repo';
 
 /** The subset of an import row this module's access rule needs. */
@@ -79,6 +79,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
   private readonly householdsRepo = new HouseholdRepo();
   private readonly companiesRepo = new CompaniesRepo();
   private readonly tasksRepo = new TasksRepo();
+  private readonly importedRecords = new ImportedRecordsRepo();
 
   constructor() {
     super(new ImportsRepo());
@@ -124,14 +125,11 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
    * page rather than four per row: the History page lists every import a workspace has ever run.
    */
   private async countPeopleDependents(tenantId: string): Promise<Map<string, PeopleDependentCounts>> {
-    const db = this.getRepo().db;
     const counts = new Map<string, PeopleDependentCounts>();
 
     // Campaigns §15 — these records belong to a campaign, so a member limited to one campaign gets the
     // numbers for that campaign only.
     const pin = pinnedCampaignId();
-    const inScope = (campaignRef: string) =>
-      pin === null ? sql<number>`count(*)` : sql<number>`count(*) filter (where ${sql.ref(campaignRef)} = ${pin})`;
 
     const bump = (key: CountKey, row: { file_id: unknown; cnt: unknown; total: unknown }): void => {
       if (row.file_id == null) return;
@@ -142,59 +140,16 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
       counts.set(id, entry);
     };
 
-    const donations = await db
-      .selectFrom('donations')
-      .innerJoin('persons', 'persons.id', 'donations.person_id')
-      .select(['persons.file_id', inScope('donations.campaign_id').as('cnt'), (eb) => eb.fn.countAll().as('total')])
-      .where('donations.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('persons.file_id', 'is not', null)
-      .groupBy('persons.file_id')
-      .execute();
+    const donations = await this.importedRecords.countDonationsByImport(tenantId, pin);
     for (const row of donations) bump('donationCount', row);
 
-    const receipts = await db
-      .selectFrom('donation_receipts')
-      .innerJoin('persons', 'persons.id', 'donation_receipts.person_id')
-      .select([
-        'persons.file_id',
-        inScope('donation_receipts.campaign_id').as('cnt'),
-        (eb) => eb.fn.countAll().as('total'),
-      ])
-      .where('donation_receipts.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('donation_receipts.status', '=', 'issued')
-      .where('persons.file_id', 'is not', null)
-      .groupBy('persons.file_id')
-      .execute();
+    const receipts = await this.importedRecords.countIssuedReceiptsByImport(tenantId, pin);
     for (const row of receipts) bump('issuedReceiptCount', row);
 
-    const registrations = await db
-      .selectFrom('event_registrations')
-      .innerJoin('persons', 'persons.id', 'event_registrations.person_id')
-      .innerJoin('events', 'events.id', 'event_registrations.event_id')
-      .select(['persons.file_id', inScope('events.campaign_id').as('cnt'), (eb) => eb.fn.countAll().as('total')])
-      .where('event_registrations.tenant_id', '=', tenantId)
-      .where('events.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('persons.file_id', 'is not', null)
-      .groupBy('persons.file_id')
-      .execute();
+    const registrations = await this.importedRecords.countEventRegistrationsByImport(tenantId, pin);
     for (const row of registrations) bump('eventRegistrationCount', row);
 
-    const subscriptions = await db
-      .selectFrom('campaign_subscriptions')
-      .innerJoin('persons', 'persons.id', 'campaign_subscriptions.person_id')
-      .select([
-        'persons.file_id',
-        inScope('campaign_subscriptions.campaign_id').as('cnt'),
-        (eb) => eb.fn.countAll().as('total'),
-      ])
-      .where('campaign_subscriptions.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('persons.file_id', 'is not', null)
-      .groupBy('persons.file_id')
-      .execute();
+    const subscriptions = await this.importedRecords.countCampaignSubscriptionsByImport(tenantId, pin);
     for (const row of subscriptions) bump('campaignSubscriptionCount', row);
 
     return counts;
@@ -236,7 +191,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     // deleted from History stayed in storage forever. The blobs themselves are removed after the
     // transaction commits, so a transaction that rolls back leaves the import whole, files
     // included, instead of a surviving row whose download button now fails.
-    const payloadKey = await this.readImportPayloadKey(auth.tenant_id, stats.id);
+    const payloadKey = await this.getRepo().findPayloadKey(auth.tenant_id, stats.id);
 
     await this.getRepo()
       .transaction()
@@ -253,27 +208,11 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
         // 1. Delete people
         if (wantsPeopleDeletion) {
-          const importedPersonIds = trx
-            .selectFrom('persons')
-            .select('persons.id')
-            .where('persons.tenant_id', '=', auth.tenant_id)
-            .where('persons.file_id', '=', stats.id);
+          const importedPersonIds = this.importedRecords.importedPersonIdsQuery(trx, auth.tenant_id, stats.id);
           await endVolunteerAccess(trx, auth.tenant_id, importedPersonIds);
-          await trx
-            .deleteFrom('map_peoples_tags')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('person_id', 'in', importedPersonIds)
-            .execute();
-          await trx
-            .deleteFrom('map_lists_persons')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('person_id', 'in', importedPersonIds)
-            .execute();
-          await trx
-            .deleteFrom('persons')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('file_id', '=', stats.id)
-            .execute();
+          await this.importedRecords.deleteTagLinksOfImportedPeople(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteListLinksOfImportedPeople(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteImportedPeople(trx, auth.tenant_id, stats.id);
         } else {
           await this.personsRepo.clearFileIdForImport(
             { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
@@ -283,27 +222,10 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
         // 2. Delete households
         if (wantsHouseholdDeletion) {
-          const importedHouseholdIds = trx
-            .selectFrom('households')
-            .select('households.id')
-            .where('households.tenant_id', '=', auth.tenant_id)
-            .where('households.file_id', '=', stats.id);
-          await trx
-            .deleteFrom('map_households_tags')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('household_id', 'in', importedHouseholdIds)
-            .execute();
+          await this.importedRecords.deleteTagLinksOfImportedHouseholds(trx, auth.tenant_id, stats.id);
           // Also clean up list associations before household deletion
-          await trx
-            .deleteFrom('map_lists_households')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('household_id', 'in', importedHouseholdIds)
-            .execute();
-          await trx
-            .deleteFrom('households')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('file_id', '=', stats.id)
-            .execute();
+          await this.importedRecords.deleteListLinksOfImportedHouseholds(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteImportedHouseholds(trx, auth.tenant_id, stats.id);
         } else {
           await this.householdsRepo.clearFileIdForImport(
             { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
@@ -313,22 +235,12 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
         // 3. Delete companies
         if (wantsCompanyDeletion) {
-          const importedCompanyIds = trx
-            .selectFrom('companies')
-            .select('companies.id')
-            .where('companies.tenant_id', '=', auth.tenant_id)
-            .where('companies.file_id', '=', stats.id);
-          await trx
-            .updateTable('persons')
-            .set({ company_id: null, updated_at: sql`now()`, updatedby_id: auth.user_id })
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('company_id', 'in', importedCompanyIds)
-            .execute();
-          await trx
-            .deleteFrom('companies')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('file_id', '=', stats.id)
-            .execute();
+          await this.importedRecords.clearCompanyOfPeopleInImportedCompanies(trx, {
+            tenant_id: auth.tenant_id,
+            import_id: stats.id,
+            user_id: auth.user_id,
+          });
+          await this.importedRecords.deleteImportedCompanies(trx, auth.tenant_id, stats.id);
         } else {
           await this.companiesRepo.clearFileIdForImport(
             { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
@@ -338,31 +250,10 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
         // 4. Delete tasks
         if (wantsTaskDeletion) {
-          const importedTaskIds = trx
-            .selectFrom('tasks')
-            .select('tasks.id')
-            .where('tasks.tenant_id', '=', auth.tenant_id)
-            .where('tasks.file_id', '=', stats.id);
-          await trx
-            .deleteFrom('task_subtasks')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('task_id', 'in', importedTaskIds)
-            .execute();
-          await trx
-            .deleteFrom('task_comments')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('task_id', 'in', importedTaskIds)
-            .execute();
-          await trx
-            .deleteFrom('task_attachments')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('task_id', 'in', importedTaskIds)
-            .execute();
-          await trx
-            .deleteFrom('tasks')
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('file_id', '=', stats.id)
-            .execute();
+          await this.importedRecords.deleteSubtasksOfImportedTasks(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteCommentsOfImportedTasks(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteAttachmentsOfImportedTasks(trx, auth.tenant_id, stats.id);
+          await this.importedRecords.deleteImportedTasks(trx, auth.tenant_id, stats.id);
         } else {
           await this.tasksRepo.clearFileIdForImport(
             { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
@@ -386,17 +277,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
    * order is to cancel them first — hence a refusal rather than a cascade.
    */
   private async assertNoIssuedReceipts(tenantId: string, importId: string): Promise<void> {
-    const issued = await this.getRepo()
-      .db.selectFrom('donation_receipts')
-      .innerJoin('persons', 'persons.id', 'donation_receipts.person_id')
-      .select((eb) => eb.fn.countAll().as('cnt'))
-      .where('donation_receipts.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('donation_receipts.status', '=', 'issued')
-      .where('persons.file_id', '=', importId)
-      .executeTakeFirst();
-
-    const count = Number(issued?.cnt ?? 0);
+    const count = await this.importedRecords.countIssuedReceiptsForImport(tenantId, importId);
     if (count > 0) {
       // Receipts belong to campaigns and only Admins and Owners cancel them, so a limited member
       // learns what to do without the number.
@@ -411,20 +292,6 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
           'Cancel those receipts first — an issued receipt must keep pointing at a real donor record.',
       );
     }
-  }
-
-  /**
-   * The key of the normalized row payload the import job reads, which the row carries in
-   * `metadata`. Read before the delete transaction, because afterwards the row is gone.
-   */
-  private async readImportPayloadKey(tenantId: string, importId: string): Promise<string | null> {
-    const row = await this.getRepo()
-      .db.selectFrom('data_imports')
-      .select(sql<string | null>`metadata->>'storage_key'`.as('payload_key'))
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', importId)
-      .executeTakeFirst();
-    return row?.payload_key ?? null;
   }
 
   /**

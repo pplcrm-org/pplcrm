@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
@@ -7,6 +7,15 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { SortModelType } from '../../../../../../../libs/common/src';
+
+/** What a team response shows about each list linked to the team, plus the campaign that owns it. */
+export type TeamListRow = Pick<
+  Selectable<Models['lists']>,
+  'id' | 'name' | 'description' | 'object' | 'is_dynamic' | 'campaign_id'
+>;
+
+/** The first and last name of one workspace user. */
+export type TeamLeadNameRow = Pick<Selectable<Models['authusers']>, 'first_name' | 'last_name'>;
 
 export class TeamsRepo extends BaseRepository<'teams'> {
   constructor() {
@@ -159,6 +168,34 @@ export class TeamsRepo extends BaseRepository<'teams'> {
       .set({ team_lead_user_id: null })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.team_id)
+      .executeTakeFirst();
+  }
+
+  /** The listed lists that belong to the tenant, ordered by id. */
+  public findListsByIds(
+    input: { tenant_id: string; ids: string[] },
+    trx?: Transaction<Models>,
+  ): Promise<TeamListRow[]> {
+    return (trx ?? this.db)
+      .selectFrom('lists')
+      .select(['id', 'name', 'description', 'object', 'is_dynamic', 'campaign_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .orderBy('id')
+      .execute();
+  }
+
+  /** The first and last name of one user of the tenant. */
+  public findUserName(
+    input: { tenant_id: string; user_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<TeamLeadNameRow | undefined> {
+    const db = trx || this.db;
+    return db
+      .selectFrom('authusers')
+      .select(['first_name', 'last_name'])
+      .where('id', '=', input.user_id)
+      .where('tenant_id', '=', input.tenant_id)
       .executeTakeFirst();
   }
 }

@@ -1,11 +1,11 @@
-import type { RawBuilder, Transaction } from 'kysely';
+import type { RawBuilder, Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
-import type { GridFilterModel } from '../../../../../../../libs/common/src';
+import type { GridFilterModel, ReorderTasksType } from '../../../../../../../libs/common/src';
 
 type TaskStatus = NonNullable<Models['tasks']['status']>;
 type TaskPriority = NonNullable<Models['tasks']['priority']>;
@@ -23,6 +23,18 @@ export interface OpenTaskForSla {
  */
 export const taskArchiveCondition = (archived: boolean): RawBuilder<boolean> =>
   archived ? sql<boolean>`tasks.status = 'archived'` : sql<boolean>`tasks.status != 'archived'`;
+
+/** What the board reorder reads about each card: enough to verify ownership and see a status change. */
+export type TaskReorderRow = Pick<Selectable<Models['tasks']>, 'id' | 'status' | 'name'>;
+
+/** The stored progress of one import: its resume offset, its counters and the reasons recorded so far. */
+export type TaskImportProgress = Pick<
+  Selectable<Models['data_imports']>,
+  'processed_row_offset' | 'inserted_count' | 'error_count' | 'skipped_count' | 'skip_reasons' | 'error_message'
+>;
+
+/** What the task importer reads about each workspace user to resolve an "assigned to" cell. */
+export type TaskImportAssignee = Pick<Selectable<Models['authusers']>, 'id' | 'first_name' | 'last_name' | 'email'>;
 
 export class TasksRepo extends BaseRepository<'tasks'> {
   constructor() {
@@ -276,6 +288,129 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       } as OperationDataType<'tasks', 'update'>)
       .where('tenant_id', '=', input.tenant_id)
       .where('file_id', '=', input.import_id)
+      .executeTakeFirst();
+  }
+
+  /** The listed tasks that belong to the tenant, read inside the reorder's transaction. */
+  public findForReorder(
+    input: { tenant_id: string; ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<TaskReorderRow[]> {
+    return trx
+      .selectFrom('tasks')
+      .select(['id', 'status', 'name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** Seat one card at `position` in the board column `status`, inside the reorder's transaction. */
+  public async setBoardPosition(
+    input: {
+      tenant_id: string;
+      id: string;
+      position: number;
+      status: ReorderTasksType['columns'][number]['status'];
+      user_id: string;
+    },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('tasks')
+      .set({
+        position: input.position,
+        status: input.status,
+        updatedby_id: input.user_id,
+      } as OperationDataType<'tasks', 'update'>)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  /** The resume offset, counters and recorded reasons of one import. */
+  public findImportProgress(input: { tenant_id: string; import_id: string }): Promise<TaskImportProgress | undefined> {
+    return this.db
+      .selectFrom('data_imports')
+      .select([
+        'processed_row_offset',
+        'inserted_count',
+        'error_count',
+        'skipped_count',
+        'skip_reasons',
+        'error_message',
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .executeTakeFirst();
+  }
+
+  /** Every user of the workspace, for matching an imported "assigned to" cell by id, email or name. */
+  public findUsersForImportAssignment(tenant_id: string): Promise<TaskImportAssignee[]> {
+    return this.db
+      .selectFrom('authusers')
+      .select(['id', 'first_name', 'last_name', 'email'])
+      .where('tenant_id', '=', tenant_id)
+      .execute();
+  }
+
+  /**
+   * Move an import's row cursor from `from_offset` to `to_offset` by compare-and-set, inside the
+   * chunk's transaction. No row is updated when the stored offset is no longer `from_offset`.
+   */
+  public advanceImportCursor(
+    input: { tenant_id: string; import_id: string; from_offset: number; to_offset: number },
+    trx: Transaction<Models>,
+  ): Promise<UpdateResult> {
+    return trx
+      .updateTable('data_imports')
+      .set({ processed_row_offset: input.to_offset })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .where('processed_row_offset', '=', input.from_offset)
+      .executeTakeFirst();
+  }
+
+  /** Insert one batch of imported task rows inside the chunk's transaction. */
+  public async insertImportedTasks(
+    rows: OperationDataType<'tasks', 'insert'>[],
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .insertInto('tasks')
+      .values(rows)
+      .returningAll() // Adheres to repository rules
+      .execute();
+  }
+
+  /**
+   * Record the counters, reasons and cursor of a chunk that committed no rows, by the same
+   * compare-and-set on the cursor as {@link advanceImportCursor}.
+   */
+  public recordUncommittedImportChunk(input: {
+    tenant_id: string;
+    import_id: string;
+    from_offset: number;
+    to_offset: number;
+    inserted_count: number;
+    error_count: number;
+    skipped_count: number;
+    skip_reasons: string;
+    user_id: string;
+  }): Promise<UpdateResult> {
+    return this.db
+      .updateTable('data_imports')
+      .set({
+        inserted_count: input.inserted_count,
+        error_count: input.error_count,
+        skipped_count: input.skipped_count,
+        skip_reasons: input.skip_reasons,
+        processed_row_offset: input.to_offset,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .where('processed_row_offset', '=', input.from_offset)
       .executeTakeFirst();
   }
 }

@@ -11,8 +11,11 @@ import type {
 } from '../../../../../../libs/common/src';
 import { ExportsRepo } from '../exports/repositories/exports.repo';
 import { assertMayReadHistory } from './activity-access';
+import { ActivityRepo } from './repositories/activity.repo';
 
 export class ActivityController extends BaseController<'user_activity', UserActivityRepo> {
+  private readonly activityRepo = new ActivityRepo();
+
   constructor() {
     super(new UserActivityRepo());
   }
@@ -63,17 +66,13 @@ export class ActivityController extends BaseController<'user_activity', UserActi
   public static readonly ACTIVITY_RETENTION_DAYS = 90;
 
   public async deleteOldActivities(): Promise<void> {
-    const tenants = await this.getRepo().db.selectFrom('tenants').select(['id']).execute();
+    const tenants = await this.activityRepo.findAllTenantIds();
 
     const thresholdDate = new Date(Date.now() - ActivityController.ACTIVITY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 
     for (const tenant of tenants) {
       await withStatementTimeout(this.getRepo().db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        trx
-          .deleteFrom('user_activity')
-          .where('tenant_id', '=', tenant.id)
-          .where('created_at', '<', thresholdDate)
-          .execute(),
+        this.activityRepo.deleteCreatedBefore({ tenant_id: tenant.id, before: thresholdDate }, trx),
       );
     }
   }
@@ -117,27 +116,14 @@ export class ActivityController extends BaseController<'user_activity', UserActi
 
     const exportId = String(exportRecord.id);
 
-    await this.getRepo()
-      .db.insertInto('background_jobs')
-      .values({
-        tenant_id: auth.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'export_csv',
-          export_id: exportId,
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          entity: 'user_activity',
-          table: 'user_activity',
-          options: restOptions,
-          columns,
-          file_name: fileName,
-        }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.activityRepo.enqueueActivityExportJob({
+      tenant_id: auth.tenant_id,
+      user_id: auth.user_id,
+      export_id: exportId,
+      options: restOptions,
+      columns,
+      file_name: fileName,
+    });
 
     return {
       status: 'processing',

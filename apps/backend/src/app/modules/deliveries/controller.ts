@@ -27,6 +27,7 @@ import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.r
 // Cycle-safe like the repos above: the lists controller reaches only campaigns, households
 // and persons — never this module or canvassing.
 import { ListsController } from '../lists/controller';
+import { DeliveryRelatedRecordsRepo } from './repositories/delivery-related-records.repo';
 import { DeliveryRequestsRepo } from './repositories/delivery-requests.repo';
 
 /**
@@ -57,6 +58,7 @@ function isOpenHouseholdConflict(err: unknown): boolean {
 export class DeliveriesController {
   private readonly lists = new ListsController();
   private readonly requestsRepo = new DeliveryRequestsRepo();
+  private readonly relatedRepo = new DeliveryRelatedRecordsRepo();
   private readonly turfAssignments = new TurfAssignmentsRepo();
   private readonly turfHouseholds = new TurfHouseholdsRepo();
   private readonly campaignsRepo = new CampaignsRepo();
@@ -119,12 +121,7 @@ export class DeliveriesController {
     tenant_id: string,
     turf_id: string,
   ): Promise<Map<string, 'pending' | 'delivered' | 'undeliverable'>> {
-    const rows = await this.requestsRepo.db
-      .selectFrom('delivery_requests')
-      .select(['household_id', 'status', 'skip_reason'])
-      .where('tenant_id', '=', tenant_id)
-      .where('turf_id', '=', turf_id)
-      .execute();
+    const rows = await this.requestsRepo.findStatesCarriedByTurf(tenant_id, turf_id);
     const out = new Map<string, 'pending' | 'delivered' | 'undeliverable'>();
     for (const r of rows) {
       const hid = String(r.household_id);
@@ -156,23 +153,16 @@ export class DeliveriesController {
     auth: IAuthKeyPayload,
     input: { turf_id: string; household_id: string; via: string },
   ): Promise<'delivered' | 'already_delivered' | 'none'> {
-    const rows = await trx
-      .selectFrom('delivery_requests')
-      .select(['id', 'purpose', 'status'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('turf_id', '=', input.turf_id)
-      .where('household_id', '=', input.household_id)
-      .execute();
+    const rows = await this.requestsRepo.findCarriedAtHousehold(trx, {
+      tenant_id: auth.tenant_id,
+      turf_id: input.turf_id,
+      household_id: input.household_id,
+    });
     const open = rows.filter((r) => r.status === 'new' || r.status === 'approved');
     if (open.length === 0) return rows.some((r) => r.status === 'delivered') ? 'already_delivered' : 'none';
 
     const ids = open.map((r) => String(r.id));
-    await trx
-      .updateTable('delivery_requests')
-      .set({ status: 'delivered', skip_reason: null, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', 'in', ids)
-      .execute();
+    await this.requestsRepo.markManyDelivered(trx, { tenant_id: auth.tenant_id, ids, user_id: auth.user_id });
     // The sign automation is about signs; a flyer drop must not fire it.
     const signIds = open.filter((r) => r.purpose === 'yard_sign').map((r) => String(r.id));
     await this.triggerSignDeliveredWorkflows(trx, auth.tenant_id, signIds);
@@ -186,22 +176,14 @@ export class DeliveriesController {
     auth: IAuthKeyPayload,
     input: { turf_id: string; household_id: string; via: string },
   ): Promise<boolean> {
-    const rows = await trx
-      .selectFrom('delivery_requests')
-      .select(['id'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('turf_id', '=', input.turf_id)
-      .where('household_id', '=', input.household_id)
-      .where('status', '=', 'delivered')
-      .execute();
+    const rows = await this.requestsRepo.findDeliveredCarriedAtHousehold(trx, {
+      tenant_id: auth.tenant_id,
+      turf_id: input.turf_id,
+      household_id: input.household_id,
+    });
     if (rows.length === 0) return false;
     const ids = rows.map((r) => String(r.id));
-    await trx
-      .updateTable('delivery_requests')
-      .set({ status: 'approved', skip_reason: null, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', 'in', ids)
-      .execute();
+    await this.requestsRepo.markManyApproved(trx, { tenant_id: auth.tenant_id, ids, user_id: auth.user_id });
     await this.logRequestStanding(trx, auth, ids, 'undelivered', input.via);
     return true;
   }
@@ -216,15 +198,14 @@ export class DeliveriesController {
     auth: IAuthKeyPayload,
     input: { turf_id: string; household_id: string; reason: string },
   ): Promise<boolean> {
-    const result = await trx
-      .updateTable('delivery_requests')
-      .set({ skip_reason: input.reason, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('turf_id', '=', input.turf_id)
-      .where('household_id', '=', input.household_id)
-      .where('status', 'in', ['new', 'approved'])
-      .executeTakeFirst();
-    return Number(result?.numUpdatedRows ?? 0) > 0;
+    const updated = await this.requestsRepo.setSkipReasonOnOpenCarried(trx, {
+      tenant_id: auth.tenant_id,
+      turf_id: input.turf_id,
+      household_id: input.household_id,
+      reason: input.reason,
+      user_id: auth.user_id,
+    });
+    return updated > 0;
   }
 
   /** Yard-sign standing for one household in one campaign context (household/person pages). */
@@ -331,11 +312,7 @@ export class DeliveriesController {
     });
     const members = await this.lists.getCurrentMembers(auth, String(input.list_id));
 
-    const placeholderRow = await this.requestsRepo.db
-      .selectFrom('tenants')
-      .select('placeholder_household_id')
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const placeholderRow = await this.relatedRepo.findPlaceholderHousehold(auth.tenant_id);
     const placeholderId =
       placeholderRow?.placeholder_household_id != null ? String(placeholderRow.placeholder_household_id) : null;
 
@@ -348,12 +325,7 @@ export class DeliveriesController {
       const eligibleByHousehold = new Map<string, string>();
       const barredHouseholds = new Set<string>();
       for (const ids of chunk(members.ids)) {
-        const rows = await this.requestsRepo.db
-          .selectFrom('persons')
-          .select(['id', 'household_id', 'do_not_contact', 'deceased_at'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', 'in', ids)
-          .execute();
+        const rows = await this.relatedRepo.findPersonsContactState(auth.tenant_id, ids);
         for (const r of rows) {
           if (r.household_id == null) continue;
           const hid = String(r.household_id);
@@ -376,12 +348,7 @@ export class DeliveriesController {
       const hasLiving = new Set<string>();
       const hasContactable = new Set<string>();
       for (const ids of chunk(candidates)) {
-        const rows = await this.requestsRepo.db
-          .selectFrom('persons')
-          .select(['household_id', 'do_not_contact', 'deceased_at'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('household_id', 'in', ids)
-          .execute();
+        const rows = await this.relatedRepo.findResidentsContactState(auth.tenant_id, ids);
         for (const r of rows) {
           if (r.household_id == null || r.deceased_at != null) continue;
           const hid = String(r.household_id);
@@ -403,14 +370,7 @@ export class DeliveriesController {
     let skippedOpen = 0;
     const householdIds = [...requesterByHousehold.keys()];
     for (const ids of chunk(householdIds)) {
-      const rows = await this.requestsRepo.db
-        .selectFrom('delivery_requests')
-        .select('household_id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('household_id', 'in', ids)
-        .where('purpose', '=', input.purpose)
-        .where('status', 'in', ['new', 'approved'])
-        .execute();
+      const rows = await this.requestsRepo.findHouseholdsWithOpenRequest(auth.tenant_id, ids, input.purpose);
       for (const r of rows) {
         if (requesterByHousehold.delete(String(r.household_id))) skippedOpen++;
       }
@@ -439,12 +399,7 @@ export class DeliveriesController {
             updatedby_id: auth.user_id,
           }) as OperationDataType<'delivery_requests', 'insert'>,
       );
-      const inserted = await this.requestsRepo.db
-        .insertInto('delivery_requests')
-        .values(values)
-        .onConflict((oc) => oc.doNothing())
-        .returning('id')
-        .execute();
+      const inserted = await this.requestsRepo.insertSkippingConflicts(values);
       created += inserted.length;
       skippedOpen += ids.length - inserted.length;
     }
@@ -500,12 +455,7 @@ export class DeliveriesController {
 
   /** The open same-purpose request on the same household as `requestId` — what a reopen collided with. */
   private async openRequestBlockingReopen(tenantId: string, requestId: string) {
-    const row = await this.requestsRepo.db
-      .selectFrom('delivery_requests')
-      .select(['household_id', 'purpose'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', requestId)
-      .executeTakeFirst();
+    const row = await this.requestsRepo.findHouseholdAndPurpose(tenantId, requestId);
     if (!row) return null;
     const purpose = asPurpose(row.purpose);
     const open = await this.requestsRepo.getOpenForHousehold(tenantId, String(row.household_id), purpose);
@@ -523,13 +473,7 @@ export class DeliveriesController {
         // these rows were not already delivered before the blanket update below.
         let newlyDelivered: string[] = [];
         if (input.status === 'delivered') {
-          const notYet = await trx
-            .selectFrom('delivery_requests')
-            .select(['id'])
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('id', 'in', directIds)
-            .where('status', '!=', 'delivered')
-            .execute();
+          const notYet = await this.requestsRepo.findNotYetDelivered(trx, auth.tenant_id, directIds);
           newlyDelivered = notYet.map((r) => String(r.id));
         }
         // Declining (or reopening to 'new') a request a delivery turf is carrying: clear
@@ -539,13 +483,7 @@ export class DeliveriesController {
         // 'delivered' deliberately does neither: the pointer stays as provenance and the
         // door stays on the turf, where the companion shows it as already served.
         if (input.status === 'declined' || input.status === 'new') {
-          const carried = await trx
-            .selectFrom('delivery_requests')
-            .select(['turf_id', 'household_id'])
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('id', 'in', directIds)
-            .where('turf_id', 'is not', null)
-            .execute();
+          const carried = await this.requestsRepo.findCarriedDoors(trx, auth.tenant_id, directIds);
           const byTurf = new Map<string, string[]>();
           for (const r of carried) {
             const turfId = String(r.turf_id);
@@ -555,18 +493,12 @@ export class DeliveriesController {
             await this.turfHouseholds.removeDoors({ tenant_id: auth.tenant_id, turf_id, household_ids }, trx);
           }
         }
-        await trx
-          .updateTable('delivery_requests')
-          .set({
-            status: input.status,
-            ...(input.status === 'delivered' ? { skip_reason: null } : {}),
-            ...(input.status === 'declined' || input.status === 'new' ? { turf_id: null } : {}),
-            updatedby_id: auth.user_id,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', 'in', directIds)
-          .execute();
+        await this.requestsRepo.setStatusForIds(trx, {
+          tenant_id: auth.tenant_id,
+          ids: directIds,
+          status: input.status,
+          user_id: auth.user_id,
+        });
         await this.triggerSignDeliveredWorkflows(trx, auth.tenant_id, newlyDelivered);
       }
       await this.logRequestStanding(trx, auth, input.ids, input.status);
@@ -606,12 +538,7 @@ export class DeliveriesController {
     if (resolution.outcome !== 'ok') return resolution.outcome;
     const requestId = resolution.requestId;
 
-    await trx
-      .updateTable('delivery_requests')
-      .set({ status: 'delivered', skip_reason: null, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', requestId)
-      .execute();
+    await this.requestsRepo.markOneDelivered(trx, { tenant_id: auth.tenant_id, id: requestId, user_id: auth.user_id });
     // resolveSignRequestForDelivery already returned 'already_delivered' for a re-delivery,
     // so reaching here is a genuine transition.
     await this.triggerSignDeliveredWorkflows(trx, auth.tenant_id, [requestId]);
@@ -632,27 +559,15 @@ export class DeliveriesController {
     auth: IAuthKeyPayload,
     input: { household_id: string; campaign_id: string; via: string },
   ): Promise<boolean> {
-    const request = await trx
-      .selectFrom('delivery_requests')
-      .select(['id'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('household_id', '=', input.household_id)
-      .where('campaign_id', '=', input.campaign_id)
-      // Yard signs only: the canvass door's undo must never find and revert a flyer
-      // delivery on the same household — that record belongs to a different task.
-      .where('purpose', '=', 'yard_sign')
-      .where('status', '=', 'delivered')
-      .orderBy('updated_at', 'desc')
-      .executeTakeFirst();
+    const request = await this.requestsRepo.findLatestDeliveredSignRequest(trx, {
+      tenant_id: auth.tenant_id,
+      household_id: input.household_id,
+      campaign_id: input.campaign_id,
+    });
     if (!request) return false;
     const requestId = String(request.id);
 
-    await trx
-      .updateTable('delivery_requests')
-      .set({ status: 'approved', skip_reason: null, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', requestId)
-      .execute();
+    await this.requestsRepo.markOneApproved(trx, { tenant_id: auth.tenant_id, id: requestId, user_id: auth.user_id });
     await this.logRequestStanding(trx, auth, [requestId], 'undelivered', input.via);
     return true;
   }
@@ -663,41 +578,23 @@ export class DeliveriesController {
     auth: IAuthKeyPayload,
     input: { household_id: string; campaign_id: string; person_id: string | null },
   ): Promise<{ outcome: 'ok'; requestId: string } | { outcome: 'already_delivered' } | { outcome: 'other_campaign' }> {
-    const existing = await trx
-      .selectFrom('delivery_requests')
-      .select(['id', 'status'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('household_id', '=', input.household_id)
-      .where('campaign_id', '=', input.campaign_id)
-      // The doorstep handover is a yard sign; a flyer request must be neither reused nor blocked.
-      .where('purpose', '=', 'yard_sign')
-      .where('status', 'in', ['new', 'approved', 'delivered'])
-      .orderBy('updated_at', 'desc')
-      .executeTakeFirst();
+    const existing = await this.requestsRepo.findLatestSignRequestForDelivery(trx, {
+      tenant_id: auth.tenant_id,
+      household_id: input.household_id,
+      campaign_id: input.campaign_id,
+    });
     // Already delivered — a retried op, or a second canvasser at the same door.
     if (existing && String(existing.status) === 'delivered') return { outcome: 'already_delivered' };
     if (existing) return { outcome: 'ok', requestId: String(existing.id) };
 
-    const created = await trx
-      .insertInto('delivery_requests')
-      .values({
-        tenant_id: auth.tenant_id,
-        campaign_id: input.campaign_id,
-        household_id: input.household_id,
-        person_id: input.person_id,
-        web_form_id: null,
-        source: 'canvass',
-        status: 'new',
-        purpose: 'yard_sign',
-        notes: null,
-        createdby_id: auth.user_id,
-        updatedby_id: auth.user_id,
-      })
-      // Another campaign holds this household's open request. Writing into that campaign
-      // from a turf this volunteer is not walking would be worse than recording nothing.
-      .onConflict((oc) => oc.doNothing())
-      .returning('id')
-      .executeTakeFirst();
+    // A conflict means another campaign holds this household's open request: nothing is inserted.
+    const created = await this.requestsRepo.insertCanvassSignRequest(trx, {
+      tenant_id: auth.tenant_id,
+      campaign_id: input.campaign_id,
+      household_id: input.household_id,
+      person_id: input.person_id,
+      user_id: auth.user_id,
+    });
     return created?.id != null ? { outcome: 'ok', requestId: String(created.id) } : { outcome: 'other_campaign' };
   }
 
@@ -716,14 +613,7 @@ export class DeliveriesController {
     // Retire its delivery turfs, revoke their links, and drop their undelivered requests
     // back into the pool — where the blanket decline below then closes them like every
     // other open request of the campaign.
-    const deliveryTurfs = await trx
-      .selectFrom('turfs')
-      .select(['id'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('campaign_id', '=', campaignId)
-      .where('mode', '=', 'delivery')
-      .where('status', '!=', 'retired')
-      .execute();
+    const deliveryTurfs = await this.relatedRepo.findUnretiredDeliveryTurfs(trx, auth.tenant_id, campaignId);
     for (const turf of deliveryTurfs) {
       const turfId = String(turf.id);
       await this.turfAssignments.revokeForTurf(
@@ -734,35 +624,25 @@ export class DeliveriesController {
         { tenant_id: auth.tenant_id, turf_id: turfId, user_id: auth.user_id },
         trx,
       );
-      await trx
-        .updateTable('turfs')
-        .set({ status: 'retired', updatedby_id: auth.user_id, updated_at: new Date() })
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', '=', turfId)
-        .execute();
+      await this.relatedRepo.markTurfRetired(trx, {
+        tenant_id: auth.tenant_id,
+        turf_id: turfId,
+        user_id: auth.user_id,
+      });
     }
 
-    const openRequestIds = (
-      await trx
-        .selectFrom('delivery_requests')
-        .select(['id'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('campaign_id', '=', campaignId)
-        .where('status', 'in', ['new', 'approved'])
-        .execute()
-    ).map((r) => String(r.id));
+    const openRequestIds = (await this.requestsRepo.findOpenForCampaign(trx, auth.tenant_id, campaignId)).map((r) =>
+      String(r.id),
+    );
     if (openRequestIds.length === 0) {
       return { declined: 0, turfsRetired: deliveryTurfs.length };
     }
 
-    await trx
-      .updateTable('delivery_requests')
-      // turf_id cleared as a belt over the per-turf release above — a declined request
-      // must never read as "out for delivery" whatever carried it.
-      .set({ status: 'declined', turf_id: null, updatedby_id: auth.user_id, updated_at: new Date() })
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', 'in', openRequestIds)
-      .execute();
+    await this.requestsRepo.declineAndClearTurf(trx, {
+      tenant_id: auth.tenant_id,
+      ids: openRequestIds,
+      user_id: auth.user_id,
+    });
     await this.logRequestStanding(trx, auth, openRequestIds, 'declined');
     return { declined: openRequestIds.length, turfsRetired: deliveryTurfs.length };
   }
@@ -780,12 +660,7 @@ export class DeliveriesController {
   ): Promise<void> {
     if (requestIds.length === 0) return;
     try {
-      const rows = await trx
-        .selectFrom('delivery_requests')
-        .select(['id', 'person_id'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', 'in', requestIds)
-        .execute();
+      const rows = await this.requestsRepo.findRequesters(trx, tenantId, requestIds);
       for (const row of rows) {
         if (row.person_id == null) continue;
         await emitDomainEvent({ type: 'sign.delivered', tenantId, personId: String(row.person_id) }, trx);
@@ -808,7 +683,6 @@ export class DeliveriesController {
     /** Who did it, when it wasn't staff in the CRM — e.g. "via Canvass Companion (Mai N.)". */
     via = 'staff',
   ): Promise<void> {
-    const db = trx ?? this.requestsRepo.db;
     const labels: Record<string, string> = {
       recorded: 'Yard sign request recorded',
       new: 'Yard sign request reopened',
@@ -821,12 +695,7 @@ export class DeliveriesController {
     };
     const message = labels[status] ?? `Yard sign request ${status}`;
     try {
-      const rows = await db
-        .selectFrom('delivery_requests')
-        .select(['id', 'household_id', 'person_id'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', 'in', requestIds)
-        .execute();
+      const rows = await this.requestsRepo.findActivityTargets(auth.tenant_id, requestIds, trx);
       for (const r of rows) {
         const targets: Array<{ entity: string; entity_id: string }> = [
           { entity: 'households', entity_id: String(r.household_id) },

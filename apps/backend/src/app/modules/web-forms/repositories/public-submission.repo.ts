@@ -1,0 +1,418 @@
+import type { InsertObject, Selectable, Transaction, UpdateObject, UpdateResult } from 'kysely';
+import { sql } from 'kysely';
+import { BaseRepository } from '../../../lib/base.repo';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/**
+ * What a public form submission reads and writes outside `web_forms`: the workspace's defaults, the
+ * person and their household, consent, tags, list membership, the activity entry, the stored
+ * answers, the yard-sign request and the queued emails.
+ */
+export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
+  constructor() {
+    super('form_submissions');
+  }
+
+  /** The household's open yard-sign delivery request, if it has one. */
+  public async findOpenYardSignRequest(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string },
+  ): Promise<Pick<Selectable<Models['delivery_requests']>, 'id'> | undefined> {
+    return (
+      trx
+        .selectFrom('delivery_requests')
+        .select(['id'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('household_id', '=', input.household_id)
+        // Yard signs only: an open FLYER request on this household must not block sign intake
+        // (the open-per-household index is scoped per purpose).
+        .where('purpose', '=', 'yard_sign')
+        .where('status', 'in', ['new', 'approved'])
+        .executeTakeFirst()
+    );
+  }
+
+  /** Create a yard-sign delivery request that came from a web form. Does nothing on a conflict. */
+  public async insertYardSignRequest(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      campaign_id: string;
+      household_id: string;
+      person_id: string;
+      web_form_id: string;
+      user_id: string;
+    },
+  ): Promise<void> {
+    await trx
+      .insertInto('delivery_requests')
+      .values({
+        tenant_id: input.tenant_id,
+        campaign_id: input.campaign_id,
+        household_id: input.household_id,
+        person_id: input.person_id,
+        web_form_id: input.web_form_id,
+        source: 'web_form',
+        status: 'new',
+        purpose: 'yard_sign',
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  }
+
+  /** The id of the person with this email, read outside a transaction. `lowercase_email` must already be lower case. */
+  public async findPersonIdByEmail(input: {
+    tenant_id: string;
+    lowercase_email: string;
+  }): Promise<Pick<Selectable<Models['persons']>, 'id'> | undefined> {
+    return this.db
+      .selectFrom('persons')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where(sql`lower(email)`, '=', input.lowercase_email)
+      .executeTakeFirst();
+  }
+
+  /** The household a person is put in when no address is known. */
+  public async findTenantPlaceholderHousehold(
+    trx: Transaction<Models>,
+    tenantId: string,
+  ): Promise<Pick<Selectable<Models['tenants']>, 'placeholder_household_id'> | undefined> {
+    return trx.selectFrom('tenants').select(['placeholder_household_id']).where('id', '=', tenantId).executeTakeFirst();
+  }
+
+  /** The person with this email in the workspace. `lowercase_email` must already be lower case. */
+  public async findPersonByEmail(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; lowercase_email: string },
+  ): Promise<
+    Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile' | 'household_id'> | undefined
+  > {
+    return trx
+      .selectFrom('persons')
+      .select(['id', 'first_name', 'last_name', 'mobile', 'household_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where(sql`lower(email)`, '=', input.lowercase_email)
+      .executeTakeFirst();
+  }
+
+  /** The campaign's household at this full-address fingerprint, compared with `=` as given (null included). */
+  public async findHouseholdIdByAddress(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; campaign_id: string; address_fp_full: string | null },
+  ): Promise<Pick<Selectable<Models['households']>, 'id'> | undefined> {
+    return trx
+      .selectFrom('households')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where('address_fp_full', '=', input.address_fp_full)
+      .executeTakeFirst();
+  }
+
+  public async updatePerson(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; row: UpdateObject<Models, 'persons'> },
+  ): Promise<void> {
+    await trx
+      .updateTable('persons')
+      .set(input.row)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  public async insertPerson(
+    trx: Transaction<Models>,
+    row: InsertObject<Models, 'persons'>,
+  ): Promise<Pick<Selectable<Models['persons']>, 'id'>> {
+    return trx.insertInto('persons').values(row).returning('id').executeTakeFirstOrThrow();
+  }
+
+  /**
+   * Record consent for one campaign from a form. Keeps a row that is already there, and then
+   * returns undefined.
+   */
+  public async insertFormSubscription(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      campaign_id: string;
+      person_id: string;
+      email: string;
+      status: 'pending' | 'subscribed';
+      consent_at: Date | null;
+      user_id: string;
+    },
+  ): Promise<Pick<Selectable<Models['campaign_subscriptions']>, 'id'> | undefined> {
+    return trx
+      .insertInto('campaign_subscriptions')
+      .values({
+        tenant_id: input.tenant_id,
+        campaign_id: input.campaign_id,
+        person_id: input.person_id,
+        email: input.email,
+        status: input.status,
+        consent_source: 'form',
+        consent_at: input.consent_at,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .onConflict((oc) => oc.columns(['tenant_id', 'campaign_id', 'person_id']).doNothing())
+      .returning('id')
+      .executeTakeFirst();
+  }
+
+  /** Turn every pending subscription of a person into a subscribed one. */
+  public async confirmPendingSubscriptions(input: { tenant_id: string; person_id: string }): Promise<UpdateResult> {
+    return this.db
+      .updateTable('campaign_subscriptions')
+      .set({ status: 'subscribed', consent_at: sql`now()`, updated_at: sql`now()` })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', '=', input.person_id)
+      .where('status', '=', 'pending')
+      .executeTakeFirst();
+  }
+
+  /** The tag with this exact name. `name` must already be trimmed and lower case. */
+  public async findTagIdByName(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; name: string },
+  ): Promise<Pick<Selectable<Models['tags']>, 'id'> | undefined> {
+    return trx
+      .selectFrom('tags')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('name', '=', input.name)
+      .where('type', '=', 'tag')
+      .executeTakeFirst();
+  }
+
+  public async insertTag(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; name: string; user_id: string },
+  ): Promise<Pick<Selectable<Models['tags']>, 'id'>> {
+    return trx
+      .insertInto('tags')
+      .values({
+        tenant_id: input.tenant_id,
+        name: input.name,
+        type: 'tag',
+        deletable: true,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+  }
+
+  /** The link between a person and a tag, if there is one. */
+  public async findPersonTag(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; tag_id: string },
+  ): Promise<Pick<Selectable<Models['map_peoples_tags']>, 'person_id'> | undefined> {
+    return trx
+      .selectFrom('map_peoples_tags')
+      .select('person_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', '=', input.person_id)
+      .where('tag_id', '=', input.tag_id)
+      .executeTakeFirst();
+  }
+
+  public async insertPersonTag(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; tag_id: string; user_id: string },
+  ): Promise<void> {
+    await trx
+      .insertInto('map_peoples_tags')
+      .values({
+        tenant_id: input.tenant_id,
+        person_id: input.person_id,
+        tag_id: input.tag_id,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .execute();
+  }
+
+  /** The membership of a person in a list, if there is one. */
+  public async findListMembership(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; list_id: string },
+  ): Promise<Pick<Selectable<Models['map_lists_persons']>, 'person_id'> | undefined> {
+    return trx
+      .selectFrom('map_lists_persons')
+      .select('person_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', '=', input.person_id)
+      .where('list_id', '=', input.list_id)
+      .executeTakeFirst();
+  }
+
+  public async insertListMembership(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; list_id: string; user_id: string },
+  ): Promise<void> {
+    await trx
+      .insertInto('map_lists_persons')
+      .values({
+        tenant_id: input.tenant_id,
+        person_id: input.person_id,
+        list_id: input.list_id,
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .execute();
+  }
+
+  /** Record the public submission in the activity log of the form. */
+  public async insertSubmissionActivity(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; user_id: string; form_id: string; person_id: string; email: string },
+  ): Promise<void> {
+    await trx
+      .insertInto('user_activity')
+      .values({
+        tenant_id: input.tenant_id,
+        user_id: input.user_id,
+        activity: 'submission',
+        entity: 'web_forms',
+        entity_id: input.form_id,
+        quantity: 1,
+        metadata: JSON.stringify({
+          person_id: input.person_id,
+          email: input.email,
+          source: 'public_form',
+          actor: 'anonymous_visitor',
+        }),
+        createdby_id: input.user_id,
+        updatedby_id: input.user_id,
+      })
+      .execute();
+  }
+
+  /** Store the answers of one submission. `answers` is the JSON text. */
+  public async insertFormSubmission(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; form_id: string; person_id: string; answers: string },
+  ): Promise<void> {
+    await trx
+      .insertInto('form_submissions')
+      .values({
+        tenant_id: input.tenant_id,
+        form_id: input.form_id,
+        person_id: input.person_id,
+        answers: input.answers,
+      })
+      .execute();
+  }
+
+  /** Queue the emails that follow a submission. Runs now. */
+  public async queueFormNotification(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      form_id: string;
+      thank_submitter: boolean;
+      email: string;
+      first_name: string | null;
+      last_name: string | null;
+      mobile: string | null;
+      notes: string | null;
+    },
+  ): Promise<void> {
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: input.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'send-webform-notifications',
+          formId: input.form_id,
+          thankSubmitter: input.thank_submitter,
+          tenantId: input.tenant_id,
+          email: input.email,
+          firstName: input.first_name,
+          lastName: input.last_name,
+          mobile: input.mobile,
+          notes: input.notes,
+        }),
+        run_at: new Date(),
+      })
+      .execute();
+  }
+
+  /** Queue the email that asks a new subscriber to confirm. Runs now. */
+  public async queueSubscriptionConfirmation(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; email: string; first_name: string | null; confirm_url: string },
+  ): Promise<void> {
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: input.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'send-subscription-confirmation',
+          tenantId: input.tenant_id,
+          email: input.email,
+          firstName: input.first_name,
+          confirmUrl: input.confirm_url,
+        }),
+        run_at: new Date(),
+      })
+      .execute();
+  }
+
+  /** The workspace's `communications.double_opt_in` setting. */
+  public async findDoubleOptInSetting(
+    trx: Transaction<Models>,
+    tenantId: string,
+  ): Promise<Pick<Selectable<Models['settings']>, 'value'> | undefined> {
+    return trx
+      .selectFrom('settings')
+      .select('value')
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', 'communications.double_opt_in')
+      .executeTakeFirst();
+  }
+
+  /** The workspace's `current_campaign` setting. */
+  public async findCurrentCampaignSetting(
+    trx: Transaction<Models>,
+    tenantId: string,
+  ): Promise<Pick<Selectable<Models['settings']>, 'value'> | undefined> {
+    return trx
+      .selectFrom('settings')
+      .select('value')
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', 'current_campaign')
+      .executeTakeFirst();
+  }
+
+  /** One campaign of the workspace, in no particular order. */
+  public async findAnyCampaignId(
+    trx: Transaction<Models>,
+    tenantId: string,
+  ): Promise<Pick<Selectable<Models['campaigns']>, 'id'> | undefined> {
+    return trx.selectFrom('campaigns').select('id').where('tenant_id', '=', tenantId).limit(1).executeTakeFirst();
+  }
+
+  /** The campaign's staff-configured issue list. */
+  public async findCampaignIssues(input: {
+    tenant_id: string;
+    id: string;
+  }): Promise<Pick<Selectable<Models['campaigns']>, 'canvass_issues'> | undefined> {
+    return this.db
+      .selectFrom('campaigns')
+      .select('canvass_issues')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+}

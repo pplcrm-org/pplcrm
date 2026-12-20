@@ -35,23 +35,15 @@ export class TaskCommentsController extends BaseController<'task_comments', Task
       // Queued, not detached: processMentions sends SMTP, and a fire-and-forget promise lost
       // every in-flight mention on shutdown. When the caller supplied a transaction the job row
       // is written inside it, so a rolled-back comment can never leave a ghost notification.
-      await (trx ?? this.getRepo().db)
-        .insertInto('background_jobs')
-        .values({
+      await this.getRepo().enqueueMentionsJob(
+        {
           tenant_id: String(row.tenant_id),
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({
-            type: 'process_mentions',
-            tenant_id: String(row.tenant_id),
-            commentText: row.comment,
-            commentLink: `${env.appUrl}/tasks/${row.task_id}`,
-            authorId: String(actorId),
-          }),
-          run_at: new Date(),
-          max_attempts: 3,
-        })
-        .execute();
+          commentText: row.comment,
+          commentLink: `${env.appUrl}/tasks/${row.task_id}`,
+          authorId: String(actorId),
+        },
+        trx,
+      );
     }
     return comment;
   }

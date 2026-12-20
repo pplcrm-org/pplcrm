@@ -187,13 +187,10 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       .transaction()
       .execute(
         async (trx) =>
-          await trx
-            .updateTable('persons')
-            .set({ household_id: newHouseholdId })
-            .where('household_id', '=', oldHouseholdId)
-            .where('tenant_id', '=', tenantId)
-            .returningAll()
-            .execute(),
+          await this.getRepo().moveAllToHousehold(
+            { tenant_id: tenantId, old_household_id: oldHouseholdId, new_household_id: newHouseholdId },
+            trx,
+          ),
       );
   }
 
@@ -207,12 +204,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       last_name: string | null;
     }> = [];
     try {
-      personSnapshots = await this.getRepo()
-        .db.selectFrom('persons')
-        .select(['id', 'email', 'first_name', 'last_name'])
-        .where('tenant_id', '=', tenant_id)
-        .where('id', 'in', idsToDelete)
-        .execute();
+      personSnapshots = await this.getRepo().findDeletionSnapshots({ tenant_id, ids: idsToDelete });
     } catch {
       /* ignore — snapshots are best-effort */
     }
@@ -221,12 +213,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       .transaction()
       .execute(async (trx) => {
         // Check if any person is a team captain
-        const captainedTeams = await trx
-          .selectFrom('teams')
-          .select(['id', 'name', 'team_captain_id'])
-          .where('tenant_id', '=', tenant_id)
-          .where('team_captain_id', 'in', idsToDelete)
-          .execute();
+        const captainedTeams = await this.getRepo().findTeamsCaptainedBy({ tenant_id, person_ids: idsToDelete }, trx);
 
         if (captainedTeams.length > 0 && !force) {
           throw new TRPCError({
@@ -238,20 +225,11 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
 
         // Unlink captaincy if forced and captained teams exist
         if (captainedTeams.length > 0) {
-          await trx
-            .updateTable('teams')
-            .set({ team_captain_id: null })
-            .where('tenant_id', '=', tenant_id)
-            .where('team_captain_id', 'in', idsToDelete)
-            .execute();
+          await this.getRepo().clearTeamCaptaincies({ tenant_id, person_ids: idsToDelete }, trx);
         }
 
         // Delete volunteer shifts
-        await trx
-          .deleteFrom('volunteer_shifts')
-          .where('tenant_id', '=', tenant_id)
-          .where('person_id', 'in', idsToDelete)
-          .execute();
+        await this.getRepo().deleteVolunteerShiftsOf({ tenant_id, person_ids: idsToDelete }, trx);
 
         await endVolunteerAccess(trx, tenant_id, idsToDelete);
 

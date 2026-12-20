@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { DeleteResult, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
@@ -215,6 +215,53 @@ export class ListsRepo extends BaseRepository<'lists'> {
     }));
 
     return { rows, count };
+  }
+
+  /** The list with this name, limited to one campaign when `pin` is set. */
+  public async findIdByName(
+    tenantId: string,
+    name: string,
+    pin: string | null,
+  ): Promise<Pick<Selectable<Models['lists']>, 'id'> | undefined> {
+    return this.db
+      .selectFrom('lists')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('name', '=', name)
+      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
+      .executeTakeFirst();
+  }
+
+  /** One list's name and built-in key (null for a list a user made). */
+  public async findNameAndSystemKey(
+    tenantId: string,
+    id: string,
+  ): Promise<Pick<Selectable<Models['lists']>, 'name' | 'system_key'> | undefined> {
+    return this.db
+      .selectFrom('lists')
+      .select(['name', 'system_key'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+  }
+
+  /** The names of the built-in lists among these ids. */
+  public async findSystemListNames(
+    tenantId: string,
+    ids: string[],
+  ): Promise<Pick<Selectable<Models['lists']>, 'name'>[]> {
+    return this.db
+      .selectFrom('lists')
+      .select(['name'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .where('system_key', 'is not', null)
+      .execute();
+  }
+
+  /** Delete these list rows in the caller's transaction (membership rows are deleted separately). */
+  public async deleteByIds(trx: Transaction<Models>, tenantId: string, ids: string[]): Promise<DeleteResult[]> {
+    return trx.deleteFrom('lists').where('tenant_id', '=', tenantId).where('id', 'in', ids).execute();
   }
 
   public async getHouseholdsByListId(

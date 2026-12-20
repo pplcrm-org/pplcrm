@@ -1,10 +1,12 @@
-import type { ReferenceExpression, Transaction } from 'kysely';
+import type { Kysely, ReferenceExpression, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+type WorkflowRow = Selectable<Models['workflows']>;
 
 export class WorkflowsRepo extends BaseRepository<'workflows'> {
   constructor() {
@@ -99,5 +101,134 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       })),
       count,
     };
+  }
+
+  /** The trigger, status and trigger target stored for one workflow. */
+  public findTriggerAndStatus(input: {
+    tenant_id: string;
+    id: string;
+  }): Promise<Pick<WorkflowRow, 'trigger_type' | 'status' | 'trigger_event_id'> | undefined> {
+    return this.db
+      .selectFrom('workflows')
+      .select(['trigger_type', 'status', 'trigger_event_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The trigger and message class stored for one workflow. */
+  public findTriggerAndMessageClass(input: {
+    tenant_id: string;
+    id: string;
+  }): Promise<Pick<WorkflowRow, 'trigger_type' | 'message_class'> | undefined> {
+    return this.db
+      .selectFrom('workflows')
+      .select(['trigger_type', 'message_class'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The id of one workflow, read on the given transaction; undefined when it is not in the tenant. */
+  public findWorkflowId(
+    input: { tenant_id: string; id: string },
+    trx: Transaction<Models>,
+  ): Promise<Pick<WorkflowRow, 'id'> | undefined> {
+    return trx
+      .selectFrom('workflows')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The id, status and name of one workflow; undefined when it is not in the tenant. */
+  public findWorkflowStatusAndName(
+    input: { tenant_id: string; id: string },
+    db: Transaction<Models> | Kysely<Models>,
+  ): Promise<Pick<WorkflowRow, 'id' | 'status' | 'name'> | undefined> {
+    return db
+      .selectFrom('workflows')
+      .select(['id', 'status', 'name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The id and name of one workflow, read on the given transaction. */
+  public findWorkflowName(
+    input: { tenant_id: string; id: string },
+    trx: Transaction<Models>,
+  ): Promise<Pick<WorkflowRow, 'id' | 'name'> | undefined> {
+    return trx
+      .selectFrom('workflows')
+      .select(['id', 'name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** Write a workflow's status, recording who changed it. */
+  public async setWorkflowStatus(
+    input: { tenant_id: string; id: string; status: 'active' | 'paused'; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('workflows')
+      .set({ status: input.status, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  /**
+   * The active workflows a trigger starts. With a trigger target, the workflows that name that
+   * target and the workflows that name none; without one, only the workflows that name none.
+   */
+  public findActiveWorkflowsForTrigger(
+    input: { tenant_id: string; trigger_type: string; trigger_event_id: string | null | undefined },
+    trx?: Transaction<Models> | Kysely<Models>,
+  ): Promise<Pick<WorkflowRow, 'id' | 'name' | 'conditions'>[]> {
+    const db = trx || this.db;
+    const triggerEventId = input.trigger_event_id;
+    let query = db
+      .selectFrom('workflows')
+      .select(['id', 'name', 'conditions'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('trigger_type', '=', input.trigger_type)
+      .where('status', '=', 'active');
+
+    if (triggerEventId) {
+      query = query.where((eb) =>
+        eb.or([eb('trigger_event_id', 'is', null), eb('trigger_event_id', '=', triggerEventId)]),
+      );
+    } else {
+      query = query.where('trigger_event_id', 'is', null);
+    }
+
+    return query.execute();
+  }
+
+  /** The tenant's admin user id (`tenants.admin_id`). */
+  public findTenantAdminId(
+    tenant_id: string,
+    trx?: Transaction<Models> | Kysely<Models>,
+  ): Promise<Pick<Selectable<Models['tenants']>, 'admin_id'> | undefined> {
+    const db = trx || this.db;
+    return db.selectFrom('tenants').select('admin_id').where('id', '=', tenant_id).executeTakeFirst();
+  }
+
+  /** Every workflow of the tenant with the columns the automations list shows, newest first. */
+  public findWorkflowsForList(
+    tenant_id: string,
+  ): Promise<
+    Pick<WorkflowRow, 'id' | 'name' | 'description' | 'trigger_type' | 'trigger_event_id' | 'status' | 'conditions'>[]
+  > {
+    return this.db
+      .selectFrom('workflows')
+      .select(['id', 'name', 'description', 'trigger_type', 'trigger_event_id', 'status', 'conditions'])
+      .where('tenant_id', '=', tenant_id)
+      .orderBy('created_at', 'desc')
+      .execute();
   }
 }

@@ -3,14 +3,15 @@ import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.schema';
 import { planFeatureGate } from '../../lib/plan-gate';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { BaseRepository } from '../../lib/base.repo';
 import { NotFoundError } from '../../errors/app-errors';
 import { DonorPortalController } from './controller';
+import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { donorPortalUrl } from './portal-url';
 import { publicOrgName } from '../../lib/public-tenant';
 import { html } from '../../lib/html-escape';
 
 const controller = new DonorPortalController();
+const repo = new DonorPortalRepo();
 
 // Sending a link is a donations-feature action, so it carries the same plan gate as the rest of
 // the donations surface.
@@ -19,40 +20,19 @@ const authProcedure = baseAuthProcedure.use(planFeatureGate('donations'));
 const personInput = z.object({ personId: idSchema });
 
 async function personOrThrow(tenantId: string, personId: string) {
-  const person = await BaseRepository.dbInstance
-    .selectFrom('persons')
-    .select(['id', 'first_name', 'email'])
-    .where('tenant_id', '=', tenantId)
-    .where('id', '=', personId)
-    .executeTakeFirst();
+  const person = await repo.findPersonForLink(tenantId, personId);
   if (!person) throw new NotFoundError('Person not found.');
   return person;
 }
 
 async function tenantSlug(tenantId: string): Promise<string> {
-  const row = await BaseRepository.dbInstance
-    .selectFrom('tenants')
-    .select('slug')
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
+  const row = await repo.findTenantSlug(tenantId);
   if (!row?.slug) throw new NotFoundError('Workspace not found.');
   return String(row.slug);
 }
 
 async function logStaffActivity(tenantId: string, userId: string, personId: string, text: string): Promise<void> {
-  await BaseRepository.dbInstance
-    .insertInto('user_activity')
-    .values({
-      tenant_id: tenantId,
-      user_id: userId,
-      activity: text,
-      entity: 'persons',
-      entity_id: personId,
-      quantity: 1,
-      createdby_id: userId,
-      updatedby_id: userId,
-    })
-    .execute();
+  await repo.insertPersonActivity({ tenant_id: tenantId, user_id: userId, person_id: personId, activity: text });
 }
 
 export const DonorPortalRouter = router({

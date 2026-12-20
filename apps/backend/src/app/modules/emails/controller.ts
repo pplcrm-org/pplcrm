@@ -21,7 +21,6 @@ import { purgeUnreferencedFiles } from '../../lib/file-references';
 import { sanitizeHtml } from '../../lib/mail/sanitize-util';
 import { StorageService } from '../../lib/storage.service';
 import { signedEmailAttachmentUrl } from '../../lib/signed-download';
-import { sql } from 'kysely';
 import { logger } from '../../logger';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -56,12 +55,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     role: string | null | undefined,
   ): Promise<string | null> {
     if (role === 'admin' || role === 'owner') return null;
-    const user = await this.getRepo()
-      .db.selectFrom('authusers')
-      .select('campaign_id')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', user_id)
-      .executeTakeFirst();
+    const user = await this.getRepo().findUserCampaign(tenant_id, user_id);
     return resolveCampaignPin(this.getRepo().db, { tenant_id, role, campaign_id: user?.campaign_id });
   }
 
@@ -123,17 +117,11 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         );
         if (!created) throw new InternalError('Failed to add comment');
 
-        const email = await trx
-          .selectFrom('emails')
-          .select('campaign_id')
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', email_id)
-          .executeTakeFirst();
+        const email = await this.getRepo().findCampaignId(tenant_id, email_id, trx);
 
         // Queued, not detached — see tasks/comments.controller.ts for the same reasoning.
-        await trx
-          .insertInto('background_jobs')
-          .values({
+        await this.commentsRepo.insertBackgroundJob(
+          {
             tenant_id,
             queue: 'default',
             status: 'pending',
@@ -147,8 +135,9 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
             }),
             run_at: new Date(),
             max_attempts: 3,
-          })
-          .execute();
+          },
+          trx,
+        );
 
         return created;
       });
@@ -163,24 +152,12 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   /** Mail is assigned only to a current member who can open its campaign (Campaigns §15). */
   private async assertCanBeAssigned(tenant_id: string, user_id: string, email_id: string): Promise<void> {
     const { db } = this.getRepo();
-    const assignee = await db
-      .selectFrom('authusers')
-      .select(['role', 'campaign_id'])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', user_id)
-      .where('deactivated_at', 'is', null)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    const assignee = await this.getRepo().findActiveUserRoleAndCampaign(tenant_id, user_id);
     if (!assignee) throw new BadRequestError('This person is no longer an active member of the workspace.');
 
     const pin = await resolveCampaignPin(db, { tenant_id, ...assignee });
     if (pin === null) return;
-    const email = await db
-      .selectFrom('emails')
-      .select('campaign_id')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', email_id)
-      .executeTakeFirst();
+    const email = await this.getRepo().findCampaignId(tenant_id, email_id);
     // A missing email is reported by the assignment itself.
     if (email && String(email.campaign_id) !== pin) {
       throw new BadRequestError("This person can't open the campaign this email belongs to. Choose someone else.");
@@ -231,13 +208,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
             Selectable<Models['emails']> | undefined;
           if (email) {
             const subject = email.subject || '(No Subject)';
-            const assignee = await this.getRepo()
-              .db.selectFrom('authusers')
-              .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-              .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-              .where('authusers.tenant_id', '=', tenant_id)
-              .where('authusers.id', '=', user_id)
-              .executeTakeFirst();
+            const assignee = await this.getRepo().findUserContactAndPreferences(tenant_id, user_id);
             if (assignee && notificationEnabled(assignee.profile_preferences, 'email_assigned_in_app')) {
               const notificationsRepo = new NotificationsRepo();
               await notificationsRepo.pushNotification({
@@ -315,12 +286,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       // Scope by the comment's OWN email, not the client-supplied email_id — otherwise a pinned
       // user could pass an in-scope email_id alongside an out-of-scope comment_id.
       if (user_id) {
-        const comment = await this.commentsRepo.db
-          .selectFrom('email_comments')
-          .select('email_id')
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', comment_id)
-          .executeTakeFirst();
+        const comment = await this.commentsRepo.findEmailIdOfComment(tenant_id, comment_id);
         if (comment) {
           await this.assertInboxCampaignScope(tenant_id, user_id, role, String(comment.email_id));
         }
@@ -383,13 +349,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   /** Blob keys for the given emails' bodies, captured before the rows are deleted. */
   private async getBodyStorageKeys(tenant_id: string, emailIds: string[]): Promise<string[]> {
     if (emailIds.length === 0) return [];
-    const rows = await this.bodiesRepo.db
-      .selectFrom('email_bodies')
-      .select('storage_key')
-      .where('tenant_id', '=', tenant_id)
-      .where('email_id', 'in', emailIds)
-      .where('storage_key', 'is not', null)
-      .execute();
+    const rows = await this.bodiesRepo.findStorageKeysForEmails(tenant_id, emailIds);
     return rows.map((r) => String(r.storage_key)).filter((k) => k !== 'null');
   }
 
@@ -410,14 +370,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   /** Distinct, non-null file_ids referenced by the given emails' attachments. */
   private async getAttachmentFileIds(tenant_id: string, emailIds: string[]): Promise<string[]> {
     if (emailIds.length === 0) return [];
-    const rows = await this.attachmentsRepo.db
-      .selectFrom('email_attachments')
-      .select('file_id')
-      .distinct()
-      .where('tenant_id', '=', tenant_id)
-      .where('email_id', 'in', emailIds)
-      .where('file_id', 'is not', null)
-      .execute();
+    const rows = await this.attachmentsRepo.findDistinctFileIdsForEmails(tenant_id, emailIds);
     return rows.map((r) => String(r.file_id)).filter((id) => id !== 'null');
   }
 
@@ -549,12 +502,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   ): Promise<{ sender_email: string; show: boolean }> {
     await this.assertInboxCampaignScope(tenant_id, user_id, role, email_id);
     try {
-      const email = await this.getRepo()
-        .db.selectFrom('emails')
-        .select('from_email')
-        .where('tenant_id', '=', tenant_id)
-        .where('id', '=', email_id)
-        .executeTakeFirst();
+      const email = await this.getRepo().findSenderAddress(tenant_id, email_id);
       if (!email) throw new NotFoundError('Email not found');
 
       const sender_email = (email.from_email ?? '').trim().toLowerCase();
@@ -587,32 +535,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         let person: Record<string, unknown> | null = null;
         if (emailWithHeaders.from_email) {
           const fromEmail = emailWithHeaders.from_email.trim().toLowerCase();
-          const matchedPerson = await this.getRepo()
-            .db.selectFrom('persons')
-            .leftJoin('companies', 'companies.id', 'persons.company_id')
-            .select([
-              'persons.id',
-              'persons.first_name',
-              'persons.last_name',
-              'persons.email',
-              'persons.mobile',
-              'persons.notes',
-              'companies.name as company_name',
-            ])
-            .where('persons.tenant_id', '=', tenant_id)
-            .where((eb) =>
-              eb.or([eb(sql`lower(persons.email)`, '=', fromEmail), eb(sql`lower(persons.email2)`, '=', fromEmail)]),
-            )
-            .executeTakeFirst();
+          const matchedPerson = await this.getRepo().findPersonByEmailAddress(tenant_id, fromEmail);
 
           if (matchedPerson) {
-            const tagsAndIssues = await this.getRepo()
-              .db.selectFrom('map_peoples_tags')
-              .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
-              .select(['tags.name', 'tags.color', 'tags.type'])
-              .where('map_peoples_tags.tenant_id', '=', tenant_id)
-              .where('map_peoples_tags.person_id', '=', matchedPerson.id)
-              .execute();
+            const tagsAndIssues = await this.getRepo().findTagsOfPerson(tenant_id, matchedPerson.id);
 
             person = {
               ...matchedPerson,
@@ -857,20 +783,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       const email = await this.getRepo().getOneBy('id', { tenant_id, value: email_id });
       if (!email) throw new NotFoundError('Email not found');
 
-      await this.getRepo()
-        .db.insertInto('email_read_states')
-        .values({
-          tenant_id,
-          user_id,
-          email_id,
-          is_read,
-        })
-        .onConflict((oc) =>
-          oc.columns(['tenant_id', 'user_id', 'email_id']).doUpdateSet({
-            is_read,
-          }),
-        )
-        .execute();
+      await this.getRepo().upsertReadState({ tenant_id, user_id, email_id, is_read });
 
       return { success: true, email_id, is_read };
     } catch (err) {

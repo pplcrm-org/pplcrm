@@ -17,6 +17,7 @@ import { HouseholdsController } from '../households/controller';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { PersonsController } from '../persons/controller';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
+import { ListRelatedRecordsRepo } from './repositories/list-related-records.repo';
 import { ListsRepo } from './repositories/lists.repo';
 import { MapListsHouseholdsRepo } from './repositories/map-lists-households.repo';
 import { MapListsPersonsRepo } from './repositories/map-lists-persons.repo';
@@ -125,6 +126,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   private mapListsPersonsRepo = new MapListsPersonsRepo();
   private personsController = new PersonsController();
   private personsRepo = new PersonsRepo();
+  private relatedRepo = new ListRelatedRecordsRepo();
 
   constructor() {
     super(new ListsRepo());
@@ -217,13 +219,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
   /** The active (non-archived) campaign to seed built-ins into, or null. */
   private async resolveSeedableCampaign(tenant_id: string, campaign_id?: string): Promise<string | null> {
-    const row = await this.getRepo()
-      .db.selectFrom('campaigns')
-      .select(['id', 'status'])
-      .where('tenant_id', '=', tenant_id)
-      .$if(!!campaign_id, (qb) => qb.where('id', '=', campaign_id as string))
-      .$if(!campaign_id, (qb) => qb.where('kind', '=', 'office'))
-      .executeTakeFirst();
+    const row = await this.relatedRepo.findCampaignOrOffice(tenant_id, campaign_id);
     if (!row || row.status === 'archived') return null;
     return String(row.id);
   }
@@ -235,13 +231,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     // Someone limited to one campaign is checked against that campaign's lists only (§15): they
     // cannot see another campaign's list of the same name, and the index allows it.
     const pin = pinnedCampaignId();
-    const existing = await this.getRepo()
-      .db.selectFrom('lists')
-      .select('id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('name', '=', payload.name)
-      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
-      .executeTakeFirst();
+    const existing = await this.getRepo().findIdByName(auth.tenant_id, payload.name, pin);
     if (existing) throw new TRPCError({ code: 'CONFLICT', message: 'A list with this name already exists.' });
 
     const row = {
@@ -293,21 +283,10 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
           // For dynamic lists, trigger an immediate initial refresh via background job
           if (row.is_dynamic) {
-            await trx
-              .insertInto('background_jobs')
-              .values({
-                tenant_id: auth.tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'refresh_list',
-                  list_id: created.id,
-                  tenant_id: auth.tenant_id,
-                  user_id: auth.user_id,
-                }),
-                run_at: new Date(),
-              })
-              .execute();
+            await this.relatedRepo.queueListRefreshJob(
+              { tenant_id: auth.tenant_id, list_id: created.id, user_id: auth.user_id },
+              trx,
+            );
             return created;
           }
 
@@ -347,7 +326,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
                 run_at: new Date(),
               });
             }
-            await trx.insertInto('background_jobs').values(triggerJobs).execute();
+            await this.relatedRepo.insertBackgroundJobs(trx, triggerJobs);
           } else {
             const rows = memberIds.map((household_id) => ({
               tenant_id: auth.tenant_id,
@@ -395,21 +374,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     });
 
     // Queue background job
-    await this.getRepo()
-      .db.insertInto('background_jobs')
-      .values({
-        tenant_id: auth.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'refresh_list',
-          list_id: id,
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-        }),
-        run_at: new Date(),
-      })
-      .execute();
+    await this.relatedRepo.queueListRefreshJob({ tenant_id: auth.tenant_id, list_id: id, user_id: auth.user_id });
 
     return { ...list, status: 'refreshing' };
   }
@@ -463,11 +428,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
         // transaction makes any failure leave the previous membership intact.
         await this.mapListsPersonsRepo.transaction().execute(async (trx) => {
           await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
-          await trx
-            .deleteFrom('map_lists_persons')
-            .where('tenant_id', '=', tenant_id)
-            .where('list_id', '=', id)
-            .execute();
+          await this.mapListsPersonsRepo.deleteByListId(trx, tenant_id, id);
           if (rows.length) {
             await this.mapListsPersonsRepo.addManyChunked(
               { rows: rows as OperationDataType<'map_lists_persons', 'insert'>[] },
@@ -488,11 +449,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
         await this.mapListsHouseholdsRepo.transaction().execute(async (trx) => {
           await extendStatementTimeout(trx, LONG_STATEMENT_TIMEOUT_MS);
-          await trx
-            .deleteFrom('map_lists_households')
-            .where('tenant_id', '=', tenant_id)
-            .where('list_id', '=', id)
-            .execute();
+          await this.mapListsHouseholdsRepo.deleteByListId(trx, tenant_id, id);
           if (rows.length) {
             await this.mapListsHouseholdsRepo.addManyChunked(
               { rows: rows as OperationDataType<'map_lists_households', 'insert'>[] },
@@ -542,17 +499,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     // Campaigns §15 — a caller limited to one campaign gets that campaign's newsletters, and
     // averages computed from those alone.
     const pin = pinnedCampaignId();
-    const targetedNewsletters = await this.getRepo()
-      .db.selectFrom('newsletters')
-      .innerJoin('map_newsletters_lists', 'map_newsletters_lists.newsletter_id', 'newsletters.id')
-      .selectAll('newsletters')
-      .where('newsletters.tenant_id', '=', auth.tenant_id)
-      .where('newsletters.status', '=', 'sent')
-      .where('map_newsletters_lists.tenant_id', '=', auth.tenant_id)
-      .where('map_newsletters_lists.list_id', '=', id)
-      .where('map_newsletters_lists.mode', '=', 'include')
-      .$if(pin !== null, (qb) => qb.where('newsletters.campaign_id', '=', pin))
-      .execute();
+    const targetedNewsletters = await this.relatedRepo.findSentNewslettersIncludingList(auth.tenant_id, id, pin);
 
     // Compute aggregated metrics
     const totalNewsletters = targetedNewsletters.length;
@@ -613,21 +560,9 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       }
     } else {
       if (list.object === 'people') {
-        const result = await this.mapListsPersonsRepo.db
-          .selectFrom('map_lists_persons')
-          .select(({ fn }) => fn.countAll().as('count'))
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('list_id', '=', id)
-          .executeTakeFirst();
-        return Number(result?.count ?? 0);
+        return this.mapListsPersonsRepo.countByListId(auth.tenant_id, id);
       } else {
-        const result = await this.mapListsHouseholdsRepo.db
-          .selectFrom('map_lists_households')
-          .select(({ fn }) => fn.countAll().as('count'))
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('list_id', '=', id)
-          .executeTakeFirst();
-        return Number(result?.count ?? 0);
+        return this.mapListsHouseholdsRepo.countByListId(auth.tenant_id, id);
       }
     }
   }
@@ -661,21 +596,11 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
     // Static list (or smart with no definition): read the saved snapshot.
     if (list.object === 'people') {
-      const rows = await this.mapListsPersonsRepo.db
-        .selectFrom('map_lists_persons')
-        .select('person_id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('list_id', '=', id)
-        .execute();
+      const rows = await this.mapListsPersonsRepo.findPersonIdsByListId(auth.tenant_id, id);
       const ids = rows.map((r) => String(r.person_id));
       return { object: 'people', ids, count: ids.length };
     }
-    const rows = await this.mapListsHouseholdsRepo.db
-      .selectFrom('map_lists_households')
-      .select('household_id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('list_id', '=', id)
-      .execute();
+    const rows = await this.mapListsHouseholdsRepo.findHouseholdIdsByListId(auth.tenant_id, id);
     const ids = rows.map((r) => String(r.household_id));
     return { object: 'households', ids, count: ids.length };
   }
@@ -692,29 +617,11 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     // Newsletters, forms and teams each link to lists through their own
     // FK-backed junction table (the source of truth after the schema
     // remediation). Every arm is tenant-scoped on the junction row.
-    const newsletterRows = await this.getRepo()
-      .db.selectFrom('newsletters')
-      .innerJoin('map_newsletters_lists', 'map_newsletters_lists.newsletter_id', 'newsletters.id')
-      .select(['newsletters.id as id', 'newsletters.name as name', 'newsletters.campaign_id as campaign_id'])
-      .where('map_newsletters_lists.tenant_id', '=', tenant_id)
-      .where('map_newsletters_lists.list_id', '=', id)
-      .execute();
+    const newsletterRows = await this.relatedRepo.findNewslettersUsingList(tenant_id, id);
 
-    const formRows = await this.getRepo()
-      .db.selectFrom('web_forms')
-      .innerJoin('map_web_forms_lists', 'map_web_forms_lists.web_form_id', 'web_forms.id')
-      .select(['web_forms.id as id', 'web_forms.name as name', 'web_forms.campaign_id as campaign_id'])
-      .where('map_web_forms_lists.tenant_id', '=', tenant_id)
-      .where('map_web_forms_lists.list_id', '=', id)
-      .execute();
+    const formRows = await this.relatedRepo.findFormsUsingList(tenant_id, id);
 
-    const teamRows = await this.getRepo()
-      .db.selectFrom('teams')
-      .innerJoin('map_teams_lists', 'map_teams_lists.team_id', 'teams.id')
-      .select(['teams.id as id', 'teams.name as name'])
-      .where('map_teams_lists.tenant_id', '=', tenant_id)
-      .where('map_teams_lists.list_id', '=', id)
-      .execute();
+    const teamRows = await this.relatedRepo.findTeamsUsingList(tenant_id, id);
 
     // Teams belong to the whole workspace, so only newsletters and forms can be another campaign's.
     const pin = pinnedCampaignId();
@@ -744,12 +651,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     await this.getRepo().assertWithinPin({ tenant_id: auth.tenant_id, ids: [id] });
     // Built-ins (§8) own their name and their rules — those are what make them
     // recognisable and re-creatable. The description stays editable.
-    const existing = await this.getRepo()
-      .db.selectFrom('lists')
-      .select(['name', 'system_key'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', id)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findNameAndSystemKey(auth.tenant_id, id);
     if (existing?.system_key) {
       const changesIdentity =
         (row.name !== undefined && row.name !== existing.name) ||
@@ -788,21 +690,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
         },
       });
 
-      await this.getRepo()
-        .db.insertInto('background_jobs')
-        .values({
-          tenant_id: auth.tenant_id,
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({
-            type: 'refresh_list',
-            list_id: id,
-            tenant_id: auth.tenant_id,
-            user_id: auth.user_id,
-          }),
-          run_at: new Date(),
-        })
-        .execute();
+      await this.relatedRepo.queueListRefreshJob({ tenant_id: auth.tenant_id, list_id: id, user_id: auth.user_id });
     }
 
     return result;
@@ -817,13 +705,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     if (!ids.length) return;
     // The deletes below are hand-written, so the campaign check is made here, before any of them.
     await this.getRepo().assertWithinPin({ tenant_id, ids });
-    const systemRows = await this.getRepo()
-      .db.selectFrom('lists')
-      .select(['name'])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', ids)
-      .where('system_key', 'is not', null)
-      .execute();
+    const systemRows = await this.getRepo().findSystemListNames(tenant_id, ids);
     if (!systemRows.length) return;
     const names = systemRows.map((r) => `“${r.name}”`).join(', ');
     throw new TRPCError({
@@ -845,23 +727,11 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        await trx
-          .deleteFrom('map_lists_persons')
-          .where('tenant_id', '=', tenant_id)
-          .where('list_id', 'in', ids)
-          .execute();
+        await this.mapListsPersonsRepo.deleteByListIds(trx, tenant_id, ids);
 
-        await trx
-          .deleteFrom('map_lists_households')
-          .where('tenant_id', '=', tenant_id)
-          .where('list_id', 'in', ids)
-          .execute();
+        await this.mapListsHouseholdsRepo.deleteByListIds(trx, tenant_id, ids);
 
-        const result = await trx
-          .deleteFrom('lists')
-          .where('tenant_id', '=', tenant_id)
-          .where('id', 'in', ids)
-          .execute();
+        const result = await this.getRepo().deleteByIds(trx, tenant_id, ids);
 
         return result.some((r) => Number(r.numDeletedRows ?? 0) > 0);
       });

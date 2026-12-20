@@ -14,13 +14,13 @@ import type {
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
 import { TRPCError } from '@trpc/server';
-import { sql } from 'kysely';
 
 import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { ListsController } from '../lists/controller';
+import { NewsletterEventsRepo } from './repositories/newsletter-events.repo';
 import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
@@ -123,6 +123,7 @@ function isStatusChangeAllowedFrom(storedStatus: unknown): boolean {
 
 export class NewslettersController extends BaseController<'newsletters', NewslettersRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
+  private readonly eventsRepo = new NewsletterEventsRepo();
 
   constructor() {
     super(new NewslettersRepo());
@@ -319,26 +320,16 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     actorId: string,
     trx?: Transaction<Models>,
   ): Promise<void> {
-    const db = trx ?? this.getRepo().db;
     const { include, exclude } = this.parseTargetListSets(rawTargetLists);
 
     const candidates = [...new Set([...include, ...exclude])].filter((id) => /^\d+$/.test(id));
     let liveIds = new Set<string>();
     if (candidates.length > 0) {
-      const rows = await db
-        .selectFrom('lists')
-        .select('id')
-        .where('tenant_id', '=', tenant_id)
-        .where('id', 'in', candidates)
-        .execute();
+      const rows = await this.getRepo().findExistingListIds({ tenant_id, ids: candidates }, trx);
       liveIds = new Set(rows.map((r) => String(r.id)));
     }
 
-    await db
-      .deleteFrom('map_newsletters_lists')
-      .where('tenant_id', '=', tenant_id)
-      .where('newsletter_id', '=', newsletterId)
-      .execute();
+    await this.getRepo().deleteTargetLists({ tenant_id, newsletter_id: newsletterId }, trx);
 
     const values = [
       ...[...new Set(include)].filter((id) => liveIds.has(id)).map((id) => ({ list_id: id, mode: 'include' as const })),
@@ -352,7 +343,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       updatedby_id: actorId,
     }));
     if (values.length > 0) {
-      await db.insertInto('map_newsletters_lists').values(values).execute();
+      await this.getRepo().insertTargetLists(values, trx);
     }
   }
 
@@ -391,12 +382,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     let excludeTags: string[] = [];
 
     // List targeting lives in map_newsletters_lists (FK-backed, so no dangling ids).
-    const listRows = await this.getRepo()
-      .db.selectFrom('map_newsletters_lists')
-      .select(['list_id', 'mode'])
-      .where('tenant_id', '=', tenant_id)
-      .where('newsletter_id', '=', String(newsletter['id']))
-      .execute();
+    const listRows = await this.getRepo().findTargetListModes({
+      tenant_id,
+      newsletter_id: String(newsletter['id']),
+    });
     const includeListIds = listRows.filter((r) => r.mode === 'include').map((r) => String(r.list_id));
     const excludeListIds = listRows.filter((r) => r.mode === 'exclude').map((r) => String(r.list_id));
 
@@ -428,132 +417,17 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
         .filter(Boolean);
     }
 
-    const db = this.getRepo().db;
-    const campaignId = String(newsletter['campaign_id']);
-    let query = db
-      .selectFrom('persons')
-      .where('persons.tenant_id', '=', tenant_id)
-      .where('persons.email', 'is not', null)
-      .where('persons.email', '!=', '')
-      // Sendability (§15) = subscribed in THIS campaign ∧ address not suppressed ∧ not DNC(email).
-      // 1. Per-campaign consent: an explicit subscribed row in the newsletter's campaign.
-      .where((eb) =>
-        eb.exists(
-          db
-            .selectFrom('campaign_subscriptions')
-            .select('campaign_subscriptions.person_id')
-            .where('campaign_subscriptions.tenant_id', '=', tenant_id)
-            .where('campaign_subscriptions.campaign_id', '=', campaignId)
-            .where('campaign_subscriptions.status', '=', 'subscribed')
-            .where(sql<boolean>`campaign_subscriptions.person_id = persons.id`),
-        ),
-      )
-      // 2. Global address health: hard bounces / spam complaints kill the address everywhere.
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            db
-              .selectFrom('email_suppressions')
-              .select('email_suppressions.id')
-              .where('email_suppressions.tenant_id', '=', tenant_id)
-              // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
-              .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
-          ),
-        ),
-      )
-      // 3. Person-level do-not-contact (null channel list = all channels).
-      .where(
-        sql<boolean>`NOT (persons.do_not_contact AND (persons.do_not_contact_channels IS NULL OR 'email' = ANY(persons.do_not_contact_channels)))`,
-      );
-
-    query = query.where((eb) => {
-      const conditions = [];
-      if (includeListIds.length > 0) {
-        conditions.push(
-          eb.exists(
-            db
-              .selectFrom('map_lists_persons')
-              .select('person_id')
-              .where('map_lists_persons.tenant_id', '=', tenant_id)
-              .where(sql<boolean>`map_lists_persons.person_id = persons.id`)
-              .where('map_lists_persons.list_id', 'in', includeListIds),
-          ),
-        );
-      }
-      if (includeTags.length > 0) {
-        conditions.push(
-          eb.exists(
-            db
-              .selectFrom('map_peoples_tags')
-              .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
-              .select('map_peoples_tags.person_id')
-              .where('map_peoples_tags.tenant_id', '=', tenant_id)
-              .where(sql<boolean>`map_peoples_tags.person_id = persons.id`)
-              .where('tags.name', 'in', includeTags),
-          ),
-        );
-      }
-
-      if (conditions.length === 0) {
-        return eb.val(false);
-      }
-      return eb.or(conditions);
-    });
-
-    if (excludeListIds.length > 0) {
-      query = query.where((eb) =>
-        eb.not(
-          eb.exists(
-            db
-              .selectFrom('map_lists_persons')
-              .select('person_id')
-              .where('map_lists_persons.tenant_id', '=', tenant_id)
-              .where(sql<boolean>`map_lists_persons.person_id = persons.id`)
-              .where('map_lists_persons.list_id', 'in', excludeListIds),
-          ),
-        ),
-      );
-    }
-
-    if (excludeTags.length > 0) {
-      query = query.where((eb) =>
-        eb.not(
-          eb.exists(
-            db
-              .selectFrom('map_peoples_tags')
-              .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
-              .select('map_peoples_tags.person_id')
-              .where('map_peoples_tags.tenant_id', '=', tenant_id)
-              .where(sql<boolean>`map_peoples_tags.person_id = persons.id`)
-              .where('tags.name', 'in', excludeTags),
-          ),
-        ),
-      );
-    }
-
     // A resend targets the ORIGINAL's audience minus anyone who engaged with it (opened or
-    // clicked). Evaluated at send time, so late opens between creating the resend and sending
-    // it still drop out. Note the asymmetry Apple Mail Privacy Protection introduces: MPP
-    // machine-opens make Apple users look like openers, so a resend reaches fewer people than
-    // truly didn't read — the safe direction.
+    // clicked); the repository query applies that when resend_of_id is set.
     const resendOfId = newsletter['resend_of_id'];
-    if (resendOfId != null && resendOfId !== '') {
-      query = query.where((eb) =>
-        eb.not(
-          eb.exists(
-            db
-              .selectFrom('newsletter_events')
-              .select('newsletter_events.id')
-              .where('newsletter_events.tenant_id', '=', tenant_id)
-              .where('newsletter_events.newsletter_id', '=', String(resendOfId))
-              .where('newsletter_events.event_type', 'in', ['open', 'click'])
-              .where(sql<boolean>`lower(newsletter_events.email) = lower(persons.email)`),
-          ),
-        ),
-      );
-    }
-
-    return query;
+    return this.getRepo().buildRecipientQuery(tenant_id, {
+      campaign_id: String(newsletter['campaign_id']),
+      include_list_ids: includeListIds,
+      exclude_list_ids: excludeListIds,
+      include_tags: includeTags,
+      exclude_tags: excludeTags,
+      resend_of_id: resendOfId != null && resendOfId !== '' ? String(resendOfId) : null,
+    });
   }
 
   public async sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
@@ -587,10 +461,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // Count the unique recipients this send will mail: on a resume, only those after the resume
     // point. Counted rather than computed as "total minus offset", because the audience may have
     // changed since the newsletter was paused.
-    const toMailQuery = resumeCursor === null ? baseQuery : baseQuery.where('persons.email', '>', resumeCursor);
-    const countResult = await toMailQuery
-      .select(({ fn }: any) => fn.count(sql`DISTINCT persons.email`).as('count'))
-      .executeTakeFirst();
+    const countResult = await this.getRepo().countDistinctRecipientEmails(baseQuery, resumeCursor);
     const recipientsToMail = Number(countResult?.count || 0);
 
     // A resume with nobody left is allowed: the job finds no one to mail and marks it sent.
@@ -641,44 +512,32 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // transaction also upholds the outbox rule: a crash between them can't strand the newsletter in
     // `queuing` with no job to run it.
     const claimed = await db.transaction().execute(async (trx) => {
-      const row = await trx
-        .updateTable('newsletters')
-        .set({
-          status: 'queuing',
+      const row = await this.getRepo().claimForSending(
+        {
+          tenant_id,
+          id,
+          user_id: userId,
           total_recipients: totalRecipients,
           delivered_count: resumeDelivered,
-          // The row is the record of what was delivered, so it must agree with where this send starts.
           send_offset: resumeOffset,
           send_cursor: resumeCursor,
-          updatedby_id: userId,
-          updated_at: new Date(),
-        })
-        .where('tenant_id', '=', tenant_id)
-        .where('id', '=', id)
-        .where('status', 'not in', ['sent', 'queuing', 'sending', 'archived'])
-        .returningAll()
-        .executeTakeFirst();
+        },
+        trx,
+      );
 
       if (!row) return null;
 
-      await trx
-        .insertInto('background_jobs')
-        .values({
+      await this.getRepo().insertSendNewsletterJob(
+        {
           tenant_id,
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({
-            type: 'send-newsletter',
-            newsletterId: id,
-            tenantId: tenant_id,
-            userId: userId,
-            offset: resumeOffset,
-            deliveredCount: resumeDelivered,
-            cursor: resumeCursor,
-          }),
-          run_at: new Date(),
-        })
-        .execute();
+          newsletter_id: id,
+          user_id: userId,
+          offset: resumeOffset,
+          delivered_count: resumeDelivered,
+          cursor: resumeCursor,
+        },
+        trx,
+      );
 
       return row;
     });
@@ -747,13 +606,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       throw new BadRequestError('Change the subject line: a resend with the same subject mostly earns unsubscribes');
     }
 
-    const db = this.getRepo().db;
-    const existing = await db
-      .selectFrom('newsletters')
-      .select('id')
-      .where('tenant_id', '=', tenant_id)
-      .where('resend_of_id', '=', id)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findResendOf({ tenant_id, id });
     if (existing) {
       throw new BadRequestError('This newsletter was already resent to non-openers once, which is the limit');
     }
@@ -761,9 +614,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // Count the real audience first (original's audience minus engagers) so an "everyone
     // opened" resend is refused with a plain explanation instead of leaving a junk draft.
     const previewQuery = await this.buildRecipientQuery(tenant_id, { ...original, resend_of_id: id });
-    const previewCount = await previewQuery
-      .select(({ fn }: any) => fn.count(sql`DISTINCT persons.email`).as('count'))
-      .executeTakeFirst();
+    const previewCount = await this.getRepo().countDistinctRecipientEmails(previewQuery, null);
     if (Number(previewCount?.count || 0) === 0) {
       throw new BadRequestError(
         'Everyone who received this newsletter opened or clicked it. There is no one to resend to.',
@@ -863,12 +714,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // can otherwise be driven directly to mail arbitrary HTML to an arbitrary stranger — and, via
     // the platform fallback below, to do it from a pplcrm.com address. The UI already only ever
     // sends the signed-in user's address, so this rejects no legitimate call.
-    const caller = await db
-      .selectFrom('authusers')
-      .select('email')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', auth.user_id)
-      .executeTakeFirst();
+    const caller = await this.getRepo().findUserEmail({ tenant_id, user_id: auth.user_id });
     if (!caller?.email) {
       throw new NotFoundError('We could not find your account email address for the test send.');
     }
@@ -882,18 +728,16 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // Communications settings, then the platform preview fallback. Unlike a real broadcast, a test
     // send is allowed before domain verification (you're previewing to yourself), so the fallback is
     // acceptable here only.
-    const settingsRows = await db
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', tenant_id)
-      .where('key', 'in', [
+    const settingsRows = await this.getRepo().findSettings({
+      tenant_id,
+      keys: [
         'communications.sendgrid_api_key',
         'communications.sendgrid_subuser_username',
         'communications.default_from_name',
         'communications.default_from_email',
         'communications.reply_to',
-      ])
-      .execute();
+      ],
+    });
 
     const settingsMap: Record<string, string> = {};
     for (const row of settingsRows) {
@@ -959,36 +803,11 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
   public async getReport(tenant_id: string, id: string): Promise<NewsletterReportType> {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) throw new NotFoundError('Newsletter not found');
-    const db = this.getRepo().db;
 
     // --- per-email engagement, merged from raw events + the rollup ------------
-    const rawAgg = await db
-      .selectFrom('newsletter_events')
-      .select([
-        'email',
-        sql<number>`COUNT(*) FILTER (WHERE event_type = 'open')`.as('opens'),
-        sql<number>`COUNT(*) FILTER (WHERE event_type = 'click')`.as('clicks'),
-        sql<number>`COUNT(DISTINCT url) FILTER (WHERE event_type = 'click' AND url IS NOT NULL)`.as('links'),
-        sql<boolean>`BOOL_OR(event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as('hard_bounced'),
-        sql<boolean>`BOOL_OR(event_type = 'bounce' AND bounce_type = 'blocked')`.as('soft_bounced'),
-        sql<boolean>`BOOL_OR(event_type = 'dropped')`.as('dropped'),
-        sql<string | null>`MAX(reason) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounce_reason'),
-        sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounced_at'),
-        sql<boolean>`BOOL_OR(event_type = 'unsubscribe')`.as('unsubscribed'),
-        sql<boolean>`BOOL_OR(event_type = 'spamreport')`.as('spam_reported'),
-        sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type = 'spamreport')`.as('spam_reported_at'),
-      ])
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .groupBy('email')
-      .execute();
+    const rawAgg = await this.eventsRepo.aggregateEventsByEmail({ tenant_id, newsletter_id: id });
 
-    const rollup = await db
-      .selectFrom('person_newsletter_engagements')
-      .select(['email', 'open_count', 'click_count', 'hard_bounced', 'soft_bounced', 'has_unsubscribed', 'bounced_at'])
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .execute();
+    const rollup = await this.eventsRepo.findEngagementRollup({ tenant_id, newsletter_id: id });
 
     interface EmailEngagement {
       opens: number;
@@ -1075,12 +894,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     ];
     const personsByEmail = new Map<string, { id: string; public_id: string | null; name: string }>();
     if (matchEmails.length > 0) {
-      const matches = await db
-        .selectFrom('persons')
-        .select(['id', 'public_id', 'first_name', 'last_name', 'email'])
-        .where('tenant_id', '=', tenant_id)
-        .where(sql<string>`LOWER(persons.email)`, 'in', matchEmails)
-        .execute();
+      const matches = await this.getRepo().findPersonsByLowercasedEmail({ tenant_id, emails: matchEmails });
       for (const p of matches) {
         if (!p.email) continue;
         const name = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
@@ -1110,19 +924,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }));
 
     // --- hourly timeline (raw events only — empty once pruned) ----------------
-    const timeline = await db
-      .selectFrom('newsletter_events')
-      .select([
-        sql<string>`to_char(timestamp, 'YYYY-MM-DD HH24:00')`.as('time_bucket'),
-        sql<number>`COUNT(id) FILTER (WHERE event_type = 'open')`.as('opens'),
-        sql<number>`COUNT(id) FILTER (WHERE event_type = 'click')`.as('clicks'),
-      ])
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .where('event_type', 'in', ['open', 'click'])
-      .groupBy('time_bucket')
-      .orderBy('time_bucket', 'asc')
-      .execute();
+    const timeline = await this.eventsRepo.findHourlyOpenClickTimeline({ tenant_id, newsletter_id: id });
     const timelinePoints = timeline.map((t) => ({
       time: t.time_bucket,
       opens: Number(t.opens),
@@ -1145,15 +947,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
 
     // --- links: stored top_links are authoritative for clicks (they survive
     // pruning); unique-people counts only exist while raw events do ------------
-    const linkAgg = await db
-      .selectFrom('newsletter_events')
-      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT lower(email))`.as('people')])
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .where('event_type', '=', 'click')
-      .where('url', 'is not', null)
-      .groupBy('url')
-      .execute();
+    const linkAgg = await this.eventsRepo.countClicksPerLink({ tenant_id, newsletter_id: id });
     const peopleByUrl = new Map(
       linkAgg.map((l) => [String(l.url), { clicks: Number(l.clicks), people: Number(l.people) }]),
     );
@@ -1187,24 +981,11 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     const audienceLists: { id: string; name: string; mode: 'include' | 'exclude'; members: number }[] = [];
     let overlapRemoved = 0;
     let suppressedSkipped = 0;
-    const listRows = await db
-      .selectFrom('map_newsletters_lists')
-      .innerJoin('lists', 'lists.id', 'map_newsletters_lists.list_id')
-      .select(['lists.id as id', 'lists.name as name', 'map_newsletters_lists.mode as mode'])
-      .where('map_newsletters_lists.tenant_id', '=', tenant_id)
-      .where('lists.tenant_id', '=', tenant_id)
-      .where('map_newsletters_lists.newsletter_id', '=', id)
-      .execute();
+    const listRows = await this.getRepo().findTargetListsWithNames({ tenant_id, newsletter_id: id });
     const includeIds = listRows.filter((l) => l.mode === 'include').map((l) => String(l.id));
     if (listRows.length > 0) {
       const allIds = listRows.map((l) => String(l.id));
-      const memberCounts = await db
-        .selectFrom('map_lists_persons')
-        .select(['list_id', sql<number>`COUNT(DISTINCT person_id)`.as('members')])
-        .where('tenant_id', '=', tenant_id)
-        .where('list_id', 'in', allIds)
-        .groupBy('list_id')
-        .execute();
+      const memberCounts = await this.getRepo().countMembersPerList({ tenant_id, list_ids: allIds });
       const membersByList = new Map(memberCounts.map((m) => [String(m.list_id), Number(m.members)]));
       for (const l of listRows) {
         audienceLists.push({
@@ -1215,33 +996,14 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
         });
       }
       if (includeIds.length > 0) {
-        const distinctRow = await db
-          .selectFrom('map_lists_persons')
-          .select(sql<number>`COUNT(DISTINCT person_id)`.as('distinct_members'))
-          .where('tenant_id', '=', tenant_id)
-          .where('list_id', 'in', includeIds)
-          .executeTakeFirst();
+        const distinctRow = await this.getRepo().countDistinctMembersAcrossLists({ tenant_id, list_ids: includeIds });
         const includeSum = audienceLists.filter((l) => l.mode === 'include').reduce((sum, l) => sum + l.members, 0);
         overlapRemoved = Math.max(0, includeSum - Number(distinctRow?.distinct_members ?? 0));
 
-        const suppressedRow = await db
-          .selectFrom('map_lists_persons')
-          .innerJoin('persons', 'persons.id', 'map_lists_persons.person_id')
-          .select(sql<number>`COUNT(DISTINCT persons.id)`.as('suppressed'))
-          .where('map_lists_persons.tenant_id', '=', tenant_id)
-          .where('persons.tenant_id', '=', tenant_id)
-          .where('map_lists_persons.list_id', 'in', includeIds)
-          .where((eb) =>
-            eb.exists(
-              db
-                .selectFrom('email_suppressions')
-                .select('email_suppressions.id')
-                .where('email_suppressions.tenant_id', '=', tenant_id)
-                // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
-                .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
-            ),
-          )
-          .executeTakeFirst();
+        const suppressedRow = await this.getRepo().countSuppressedMembersAcrossLists({
+          tenant_id,
+          list_ids: includeIds,
+        });
         suppressedSkipped = Number(suppressedRow?.suppressed ?? 0);
       }
     }
@@ -1249,31 +1011,13 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // --- the last 5 sends in this campaign, ending with this one --------------
     let previousSends: NewsletterReportType['previous_sends'] = [];
     if (sendDate) {
-      let prevQuery = db
-        .selectFrom('newsletters')
-        .select([
-          'id',
-          'name',
-          'send_date',
-          'open_rate',
-          'click_rate',
-          'unsubscribe_count',
-          'bounce_count',
-          'delivered_count',
-          'total_recipients',
-        ])
-        .where('tenant_id', '=', tenant_id)
-        .where('status', '=', 'sent')
-        .where('send_date', 'is not', null)
-        .where((eb) => eb.or([eb('send_date', '<', sendDate), eb('id', '=', id)]))
-        .orderBy('send_date', 'desc')
-        .limit(5);
       const campaignId = newsletter['campaign_id'];
-      prevQuery =
-        campaignId != null
-          ? prevQuery.where('campaign_id', '=', String(campaignId))
-          : prevQuery.where('campaign_id', 'is', null);
-      const prevRows = await prevQuery.execute();
+      const prevRows = await this.getRepo().findPreviousSends({
+        tenant_id,
+        id,
+        send_date: sendDate,
+        campaign_id: campaignId != null ? String(campaignId) : null,
+      });
       previousSends = prevRows.reverse().map((r) => {
         const delivered = Number(r.delivered_count ?? 0);
         const recipients = Number(r.total_recipients ?? 0);
@@ -1290,12 +1034,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }
 
     // --- sender identity (workspace Communications settings) ------------------
-    const fromRows = await db
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', tenant_id)
-      .where('key', 'in', ['communications.default_from_name', 'communications.default_from_email'])
-      .execute();
+    const fromRows = await this.getRepo().findSettings({
+      tenant_id,
+      keys: ['communications.default_from_name', 'communications.default_from_email'],
+    });
     const fromMap: Record<string, string> = {};
     for (const row of fromRows) {
       if (typeof row.value === 'string') fromMap[row.key] = row.value;
@@ -1343,34 +1085,15 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     const tenant_id = auth.tenant_id;
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) throw new NotFoundError('Newsletter not found');
-    const db = this.getRepo().db;
 
-    const rawClickers = await db
-      .selectFrom('newsletter_events')
-      .select('email')
-      .distinct()
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .where('event_type', '=', 'click')
-      .execute();
-    const rolledUpClickers = await db
-      .selectFrom('person_newsletter_engagements')
-      .select('email')
-      .where('newsletter_id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .where('click_count', '>', 0)
-      .execute();
+    const rawClickers = await this.eventsRepo.findClickerEmails({ tenant_id, newsletter_id: id });
+    const rolledUpClickers = await this.eventsRepo.findRolledUpClickerEmails({ tenant_id, newsletter_id: id });
     const emails = [
       ...new Set([...rawClickers, ...rolledUpClickers].map((r) => r.email.toLowerCase()).filter(Boolean)),
     ];
     if (emails.length === 0) throw new BadRequestError('No one has clicked this newsletter yet.');
 
-    const persons = await db
-      .selectFrom('persons')
-      .select('id')
-      .where('tenant_id', '=', tenant_id)
-      .where(sql<string>`LOWER(persons.email)`, 'in', emails)
-      .execute();
+    const persons = await this.getRepo().findPersonIdsByLowercasedEmail({ tenant_id, emails });
     const memberIds = [...new Set(persons.map((p) => String(p.id)))];
     if (memberIds.length === 0) {
       throw new BadRequestError('None of the clickers match a person in the CRM, so there is no one to add.');

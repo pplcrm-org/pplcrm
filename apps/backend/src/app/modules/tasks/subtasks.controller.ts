@@ -23,13 +23,10 @@ export class TaskSubtasksController extends BaseController<'task_subtasks', Task
   public async reorderSubtasks(auth: IAuthKeyPayload, input: ReorderSubtasksType) {
     const repo = this.getRepo();
     return repo.transaction().execute(async (trx) => {
-      const existing = await trx
-        .selectFrom('task_subtasks')
-        .select('id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('task_id', '=', input.task_id)
-        .where('id', 'in', input.ids)
-        .execute();
+      const existing = await repo.findIdsOfTask(
+        { tenant_id: auth.tenant_id, task_id: input.task_id, ids: input.ids },
+        trx,
+      );
       const found = new Set(existing.map((r) => String(r.id)));
       if (found.size !== input.ids.length || input.ids.some((id) => !found.has(String(id)))) {
         throw new NotFoundError('One or more subtasks were not found for this task');
@@ -37,12 +34,7 @@ export class TaskSubtasksController extends BaseController<'task_subtasks', Task
 
       let index = 0;
       for (const id of input.ids) {
-        await trx
-          .updateTable('task_subtasks')
-          .set({ position: index, updatedby_id: auth.user_id } as OperationDataType<'task_subtasks', 'update'>)
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .execute();
+        await repo.setPosition({ tenant_id: auth.tenant_id, id, position: index, user_id: auth.user_id }, trx);
         index += 1;
       }
 

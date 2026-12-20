@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, Selectable, Transaction } from 'kysely';
+import type { ExpressionBuilder, Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 import type { Models, OperationDataType, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridColumnFilter, GridFilterModel } from '../../../../../../../libs/common/src';
@@ -32,6 +32,12 @@ function peopleCountComparison(filter: GridColumnFilter | undefined): { op: '=' 
   // "None" carries no number.
   return comparison ? { op: comparison, count: parseGridCount(filter.value) ?? 0 } : { op: '=', count: 0 };
 }
+
+/** The stored progress of one import: its resume offset, its counters and the reasons recorded so far. */
+export type CompanyImportProgress = Pick<
+  Selectable<Models['data_imports']>,
+  'processed_row_offset' | 'inserted_count' | 'error_count' | 'skipped_count' | 'skip_reasons' | 'error_message'
+>;
 
 export class CompaniesRepo extends BaseRepository<'companies'> {
   constructor() {
@@ -346,6 +352,117 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       } as unknown as OperationDataType<'companies', 'update'>)
       .where('tenant_id', '=', input.tenant_id)
       .where('file_id', '=', input.import_id)
+      .executeTakeFirst();
+  }
+
+  /** Queue a Google Places lookup for one company. `force` is left out of the payload when not given. */
+  public async enqueueGoogleEnrichmentJob(input: {
+    tenant_id: string;
+    company_id: string;
+    force?: boolean;
+  }): Promise<void> {
+    await this.db
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: input.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'enrich_company_google',
+          company_id: input.company_id,
+          tenant_id: String(input.tenant_id),
+          force: input.force,
+        }),
+        run_at: new Date(),
+        max_attempts: 3,
+      })
+      .execute();
+  }
+
+  /** The company's id when it belongs to the tenant, otherwise undefined. */
+  public findIdInTenant(input: { tenant_id: string; id: string }): Promise<{ id: string } | undefined> {
+    return this.db
+      .selectFrom('companies')
+      .select('id')
+      .where('id', '=', input.id)
+      .where('tenant_id', '=', input.tenant_id)
+      .executeTakeFirst();
+  }
+
+  /** The resume offset, counters and recorded reasons of one import. */
+  public findImportProgress(input: {
+    tenant_id: string;
+    import_id: string;
+  }): Promise<CompanyImportProgress | undefined> {
+    return this.db
+      .selectFrom('data_imports')
+      .select([
+        'processed_row_offset',
+        'inserted_count',
+        'error_count',
+        'skipped_count',
+        'skip_reasons',
+        'error_message',
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .executeTakeFirst();
+  }
+
+  /**
+   * Move an import's row cursor from `from_offset` to `to_offset` by compare-and-set, inside the
+   * chunk's transaction. No row is updated when the stored offset is no longer `from_offset`.
+   */
+  public advanceImportCursor(
+    input: { tenant_id: string; import_id: string; from_offset: number; to_offset: number },
+    trx: Transaction<Models>,
+  ): Promise<UpdateResult> {
+    return trx
+      .updateTable('data_imports')
+      .set({ processed_row_offset: input.to_offset })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .where('processed_row_offset', '=', input.from_offset)
+      .executeTakeFirst();
+  }
+
+  /** Insert one chunk of imported company rows inside the chunk's transaction. */
+  public async insertImportedCompanies(
+    rows: OperationDataType<'companies', 'insert'>[],
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx.insertInto('companies').values(rows).execute();
+  }
+
+  /**
+   * Record the counters, reasons and cursor of a chunk that committed no rows, by the same
+   * compare-and-set on the cursor as {@link advanceImportCursor}.
+   */
+  public recordUncommittedImportChunk(input: {
+    tenant_id: string;
+    import_id: string;
+    from_offset: number;
+    to_offset: number;
+    inserted_count: number;
+    error_count: number;
+    skipped_count: number;
+    skip_reasons: string;
+    user_id: string;
+  }): Promise<UpdateResult> {
+    return this.db
+      .updateTable('data_imports')
+      .set({
+        inserted_count: input.inserted_count,
+        error_count: input.error_count,
+        skipped_count: input.skipped_count,
+        skip_reasons: input.skip_reasons,
+        processed_row_offset: input.to_offset,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.import_id)
+      .where('processed_row_offset', '=', input.from_offset)
       .executeTakeFirst();
   }
 }

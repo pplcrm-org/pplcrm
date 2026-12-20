@@ -1,6 +1,12 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/** The two people a connection joins and how they are related. */
+export type ConnectionEndpoints = Pick<
+  Selectable<Models['person_connections']>,
+  'from_person_id' | 'to_person_id' | 'relation_type'
+>;
 
 export class PersonConnectionsRepo extends BaseRepository<'person_connections'> {
   constructor() {
@@ -66,6 +72,58 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
       .deleteFrom('person_connections')
       .where('tenant_id', '=', tenant_id)
       .where((eb) => eb.or([eb('from_person_id', '=', person_id), eb('to_person_id', '=', person_id)]))
+      .execute();
+  }
+
+  /** The id of the connection of this type from one person to another, when one exists. */
+  public findExisting(input: {
+    tenant_id: string;
+    from_person_id: string;
+    to_person_id: string;
+    relation_type: ConnectionEndpoints['relation_type'];
+  }): Promise<{ id: string } | undefined> {
+    return this.db
+      .selectFrom('person_connections')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('from_person_id', '=', input.from_person_id)
+      .where('to_person_id', '=', input.to_person_id)
+      .where('relation_type', '=', input.relation_type)
+      .executeTakeFirst();
+  }
+
+  /** The two people and the relation type of one connection in the tenant. */
+  public findEndpoints(input: { tenant_id: string; id: string }): Promise<ConnectionEndpoints | undefined> {
+    return this.db
+      .selectFrom('person_connections')
+      .select(['from_person_id', 'to_person_id', 'relation_type'])
+      .where('id', '=', input.id)
+      .where('tenant_id', '=', input.tenant_id)
+      .executeTakeFirst();
+  }
+
+  /** Write the activity-log row for a connection added to (`assign`) or removed from (`unassign`) a person. */
+  public async logConnectionActivity(input: {
+    tenant_id: string;
+    user_id: string;
+    activity: 'assign' | 'unassign';
+    person_id: string;
+    relation_type: string;
+    to_person_id: string;
+  }): Promise<void> {
+    await this.db
+      .insertInto('user_activity' as any)
+      .values({
+        tenant_id: input.tenant_id,
+        user_id: input.user_id,
+        activity: input.activity,
+        entity: 'persons',
+        entity_id: input.person_id,
+        quantity: 1,
+        metadata: JSON.stringify({ relation_type: input.relation_type, to_person_id: input.to_person_id }),
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
       .execute();
   }
 }

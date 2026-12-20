@@ -1,4 +1,4 @@
-import type { RawBuilder, Selectable, Transaction } from 'kysely';
+import type { Insertable, RawBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { DonationReceiptStatus, GridColumnFilter } from '../../../../../../../libs/common/src';
@@ -76,6 +76,14 @@ const DONATION_SORTABLE_COLUMNS = ['method', 'created_at', 'country', 'state'];
  * call (record prev/next navigation) sends no startRow/endRow. Past this many gifts the detail
  * pager just doesn't appear; the alternative is an unbounded fetch on every row click. */
 const DONATION_UNPAGED_WINDOW = 1000;
+
+/** One gift as the donation detail page reads it: the row, the donor's name and email, the campaign name. */
+export type DonationDetailRow = Selectable<Models['donations']> & {
+  person_first_name: string | null;
+  person_last_name: string | null;
+  person_email: string | null;
+  campaign_name: string | null;
+};
 
 export class DonationsRepo extends BaseRepository<'donations'> {
   constructor() {
@@ -454,5 +462,171 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       query = query.where('stripe_session_id', '=', invoiceId);
     }
     return query.orderBy('created_at', 'desc').executeTakeFirst();
+  }
+
+  // ── Single-gift reads and writes used by the donations and receipts controllers ─────────────
+
+  /**
+   * One gift with the donor's name and email (the person's, else the gift's own copy) and its
+   * campaign name. `pinnedCampaignId` limits the read to that campaign when it is not null.
+   */
+  public findDetailRow(
+    tenantId: string,
+    donationId: string,
+    pinnedCampaignId: string | null,
+  ): Promise<DonationDetailRow | undefined> {
+    return this.db
+      .selectFrom('donations')
+      .leftJoin('persons', 'persons.id', 'donations.person_id')
+      .leftJoin('campaigns', 'campaigns.id', 'donations.campaign_id')
+      .selectAll('donations')
+      .select((eb) => [
+        eb.fn.coalesce('persons.first_name', 'donations.first_name').as('person_first_name'),
+        eb.fn.coalesce('persons.last_name', 'donations.last_name').as('person_last_name'),
+        eb.fn.coalesce('persons.email', 'donations.email').as('person_email'),
+        'campaigns.name as campaign_name',
+      ])
+      .where('donations.tenant_id', '=', tenantId)
+      .where('donations.id', '=', donationId)
+      .$if(pinnedCampaignId != null, (b) => b.where('donations.campaign_id', '=', String(pinnedCampaignId)))
+      .executeTakeFirst();
+  }
+
+  /** One gift by id, without the campaign pin that `getOneById` applies. */
+  public findDonationById(tenantId: string, donationId: string): Promise<Selectable<Models['donations']> | undefined> {
+    return this.db
+      .selectFrom('donations')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', donationId)
+      .executeTakeFirst();
+  }
+
+  public listDonationsByIds(tenantId: string, donationIds: string[]): Promise<Selectable<Models['donations']>[]> {
+    return this.db
+      .selectFrom('donations')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', donationIds)
+      .execute();
+  }
+
+  /** The gift recorded for a Stripe checkout session (or invoice) id, if any. */
+  public findByStripeSessionId(
+    tenantId: string,
+    sessionId: string,
+  ): Promise<Selectable<Models['donations']> | undefined> {
+    return this.db
+      .selectFrom('donations')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_session_id', '=', sessionId)
+      .executeTakeFirst();
+  }
+
+  /**
+   * The same lookup inside a transaction, throwing when no row matches. Tenant-scoped, so an id
+   * already held by ANOTHER workspace throws here and is never mistaken for success.
+   */
+  public getByStripeSessionIdOrThrow(
+    trx: Transaction<Models>,
+    tenantId: string,
+    sessionId: string | null,
+  ): Promise<Selectable<Models['donations']>> {
+    return trx
+      .selectFrom('donations')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_session_id', '=', sessionId)
+      .executeTakeFirstOrThrow();
+  }
+
+  /** One earlier successful gift of a pledge, if there is any. */
+  public findSucceededGiftOfPledge(
+    trx: Transaction<Models>,
+    tenantId: string,
+    pledgeId: string,
+  ): Promise<Pick<Selectable<Models['donations']>, 'id'> | undefined> {
+    return trx
+      .selectFrom('donations')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('pledge_id', '=', pledgeId)
+      .where('status', '=', 'succeeded')
+      .limit(1)
+      .executeTakeFirst();
+  }
+
+  /**
+   * Insert a gift. Returns undefined when a row with the same `stripe_session_id` already exists.
+   * Waits for a concurrent insert of the same id to commit or roll back before deciding.
+   */
+  public async insertUnlessSessionRecorded(
+    trx: Transaction<Models>,
+    row: Insertable<Models['donations']>,
+  ): Promise<Selectable<Models['donations']> | undefined> {
+    return (await trx
+      .insertInto('donations')
+      .values(row)
+      .onConflict((oc) => oc.column('stripe_session_id').doNothing())
+      .returningAll()
+      .executeTakeFirst()) as Selectable<Models['donations']> | undefined;
+  }
+
+  /** Set a gift's status and its `refunded_at` (a time for a reversal, null to clear it). */
+  public async setStatusAndRefundedAt(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; status: string; refunded_at: Date | null },
+  ): Promise<void> {
+    await trx
+      .updateTable('donations')
+      .set({ status: input.status, refunded_at: input.refunded_at, updated_at: new Date() })
+      .where('id', '=', input.id)
+      .where('tenant_id', '=', input.tenant_id)
+      .execute();
+  }
+
+  /** Read one gift and lock its row until the transaction ends. Throws if absent. */
+  public lockDonationById(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationId: string,
+  ): Promise<Selectable<Models['donations']>> {
+    return trx
+      .selectFrom('donations')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', donationId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+  }
+
+  /** Read the status and kept amount of these gifts and lock their rows until the transaction ends. */
+  public lockStatusAndKeptAmount(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationIds: string[],
+  ): Promise<Pick<Selectable<Models['donations']>, 'id' | 'status' | 'kept_amount'>[]> {
+    return trx
+      .selectFrom('donations')
+      .select(['id', 'status', 'kept_amount'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', donationIds)
+      .forUpdate()
+      .execute();
+  }
+
+  public async setRefundedAmount(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationId: string,
+    refundedCents: number,
+  ): Promise<void> {
+    await trx
+      .updateTable('donations')
+      .set({ refunded_amount: refundedCents, updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', donationId)
+      .execute();
   }
 }

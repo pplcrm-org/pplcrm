@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Insertable, SelectQueryBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
@@ -20,6 +20,23 @@ import type {
  * `archived` is not written by any flow today and is treated as closed too.
  */
 export const NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM = ['draft', 'scheduled'] as const;
+
+type NewsletterRow = Selectable<Models['newsletters']>;
+type PersonRow = Selectable<Models['persons']>;
+
+/** The persons a newsletter would be mailed to, before any column is selected. */
+export type NewsletterRecipientQuery = SelectQueryBuilder<Models, 'persons', object>;
+
+/** Which people a newsletter targets: its campaign, its lists and tags, and the newsletter it resends. */
+export interface NewsletterRecipientTargeting {
+  campaign_id: string;
+  include_list_ids: string[];
+  exclude_list_ids: string[];
+  include_tags: string[];
+  exclude_tags: string[];
+  /** The original newsletter when this one is a resend to its non-openers, else null. */
+  resend_of_id: string | null;
+}
 
 export class NewslettersRepo extends BaseRepository<'newsletters'> {
   constructor() {
@@ -193,5 +210,453 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     }));
 
     return { rows, count };
+  }
+
+  /** The ids, out of those given, of lists that exist in the tenant. */
+  public findExistingListIds(
+    input: { tenant_id: string; ids: string[] },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
+    const db = trx ?? this.db;
+    return db
+      .selectFrom('lists')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** Remove every list-targeting row of one newsletter. */
+  public async deleteTargetLists(
+    input: { tenant_id: string; newsletter_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    const db = trx ?? this.db;
+    await db
+      .deleteFrom('map_newsletters_lists')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('newsletter_id', '=', input.newsletter_id)
+      .execute();
+  }
+
+  /** Insert list-targeting rows. */
+  public async insertTargetLists(
+    values: Insertable<Models['map_newsletters_lists']>[],
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    const db = trx ?? this.db;
+    await db.insertInto('map_newsletters_lists').values(values).execute();
+  }
+
+  /** The lists one newsletter targets, each with its include/exclude mode. */
+  public findTargetListModes(input: {
+    tenant_id: string;
+    newsletter_id: string;
+  }): Promise<Pick<Selectable<Models['map_newsletters_lists']>, 'list_id' | 'mode'>[]> {
+    return this.db
+      .selectFrom('map_newsletters_lists')
+      .select(['list_id', 'mode'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('newsletter_id', '=', input.newsletter_id)
+      .execute();
+  }
+
+  /**
+   * The query for the persons a newsletter is mailed to: sendable in the newsletter's campaign,
+   * in at least one included list or tag, and in no excluded list or tag. No column is selected
+   * and nothing is executed; the caller adds the select and runs it.
+   */
+  public buildRecipientQuery(tenant_id: string, targeting: NewsletterRecipientTargeting): NewsletterRecipientQuery {
+    const db = this.db;
+    const campaignId = targeting.campaign_id;
+    const includeListIds = targeting.include_list_ids;
+    const excludeListIds = targeting.exclude_list_ids;
+    const includeTags = targeting.include_tags;
+    const excludeTags = targeting.exclude_tags;
+    let query = db
+      .selectFrom('persons')
+      .where('persons.tenant_id', '=', tenant_id)
+      .where('persons.email', 'is not', null)
+      .where('persons.email', '!=', '')
+      // Sendability (§15) = subscribed in THIS campaign ∧ address not suppressed ∧ not DNC(email).
+      // 1. Per-campaign consent: an explicit subscribed row in the newsletter's campaign.
+      .where((eb) =>
+        eb.exists(
+          db
+            .selectFrom('campaign_subscriptions')
+            .select('campaign_subscriptions.person_id')
+            .where('campaign_subscriptions.tenant_id', '=', tenant_id)
+            .where('campaign_subscriptions.campaign_id', '=', campaignId)
+            .where('campaign_subscriptions.status', '=', 'subscribed')
+            .where(sql<boolean>`campaign_subscriptions.person_id = persons.id`),
+        ),
+      )
+      // 2. Global address health: hard bounces / spam complaints kill the address everywhere.
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            db
+              .selectFrom('email_suppressions')
+              .select('email_suppressions.id')
+              .where('email_suppressions.tenant_id', '=', tenant_id)
+              // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
+              .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
+          ),
+        ),
+      )
+      // 3. Person-level do-not-contact (null channel list = all channels).
+      .where(
+        sql<boolean>`NOT (persons.do_not_contact AND (persons.do_not_contact_channels IS NULL OR 'email' = ANY(persons.do_not_contact_channels)))`,
+      );
+
+    query = query.where((eb) => {
+      const conditions = [];
+      if (includeListIds.length > 0) {
+        conditions.push(
+          eb.exists(
+            db
+              .selectFrom('map_lists_persons')
+              .select('person_id')
+              .where('map_lists_persons.tenant_id', '=', tenant_id)
+              .where(sql<boolean>`map_lists_persons.person_id = persons.id`)
+              .where('map_lists_persons.list_id', 'in', includeListIds),
+          ),
+        );
+      }
+      if (includeTags.length > 0) {
+        conditions.push(
+          eb.exists(
+            db
+              .selectFrom('map_peoples_tags')
+              .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+              .select('map_peoples_tags.person_id')
+              .where('map_peoples_tags.tenant_id', '=', tenant_id)
+              .where(sql<boolean>`map_peoples_tags.person_id = persons.id`)
+              .where('tags.name', 'in', includeTags),
+          ),
+        );
+      }
+
+      if (conditions.length === 0) {
+        return eb.val(false);
+      }
+      return eb.or(conditions);
+    });
+
+    if (excludeListIds.length > 0) {
+      query = query.where((eb) =>
+        eb.not(
+          eb.exists(
+            db
+              .selectFrom('map_lists_persons')
+              .select('person_id')
+              .where('map_lists_persons.tenant_id', '=', tenant_id)
+              .where(sql<boolean>`map_lists_persons.person_id = persons.id`)
+              .where('map_lists_persons.list_id', 'in', excludeListIds),
+          ),
+        ),
+      );
+    }
+
+    if (excludeTags.length > 0) {
+      query = query.where((eb) =>
+        eb.not(
+          eb.exists(
+            db
+              .selectFrom('map_peoples_tags')
+              .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+              .select('map_peoples_tags.person_id')
+              .where('map_peoples_tags.tenant_id', '=', tenant_id)
+              .where(sql<boolean>`map_peoples_tags.person_id = persons.id`)
+              .where('tags.name', 'in', excludeTags),
+          ),
+        ),
+      );
+    }
+
+    // A resend targets the ORIGINAL's audience minus anyone who engaged with it (opened or
+    // clicked). Evaluated at send time, so late opens between creating the resend and sending
+    // it still drop out. Note the asymmetry Apple Mail Privacy Protection introduces: MPP
+    // machine-opens make Apple users look like openers, so a resend reaches fewer people than
+    // truly didn't read — the safe direction.
+    const resendOfId = targeting.resend_of_id;
+    if (resendOfId !== null) {
+      query = query.where((eb) =>
+        eb.not(
+          eb.exists(
+            db
+              .selectFrom('newsletter_events')
+              .select('newsletter_events.id')
+              .where('newsletter_events.tenant_id', '=', tenant_id)
+              .where('newsletter_events.newsletter_id', '=', resendOfId)
+              .where('newsletter_events.event_type', 'in', ['open', 'click'])
+              .where(sql<boolean>`lower(newsletter_events.email) = lower(persons.email)`),
+          ),
+        ),
+      );
+    }
+
+    return query;
+  }
+
+  /**
+   * The number of distinct email addresses a recipient query matches. With `afterEmail`, only
+   * the addresses that sort after it are counted.
+   */
+  public countDistinctRecipientEmails(
+    query: NewsletterRecipientQuery,
+    afterEmail: string | null,
+  ): Promise<{ count: string | number | bigint } | undefined> {
+    const toCount = afterEmail === null ? query : query.where('persons.email', '>', afterEmail);
+    return toCount.select(({ fn }) => fn.count(sql`DISTINCT persons.email`).as('count')).executeTakeFirst();
+  }
+
+  /**
+   * Claim a newsletter for sending: set it to `queuing` with the given send position, only when it
+   * is not already sent, queuing, sending or archived. Returns the row, or undefined when it could
+   * not be claimed.
+   */
+  public claimForSending(
+    input: {
+      tenant_id: string;
+      id: string;
+      user_id: string;
+      total_recipients: number;
+      delivered_count: number;
+      send_offset: number;
+      send_cursor: string | null;
+    },
+    trx: Transaction<Models>,
+  ): Promise<NewsletterRow | undefined> {
+    return trx
+      .updateTable('newsletters')
+      .set({
+        status: 'queuing',
+        total_recipients: input.total_recipients,
+        delivered_count: input.delivered_count,
+        // The row is the record of what was delivered, so it must agree with where this send starts.
+        send_offset: input.send_offset,
+        send_cursor: input.send_cursor,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where('status', 'not in', ['sent', 'queuing', 'sending', 'archived'])
+      .returningAll()
+      .executeTakeFirst();
+  }
+
+  /** Queue the background job that sends one newsletter from the given position. */
+  public async insertSendNewsletterJob(
+    input: {
+      tenant_id: string;
+      newsletter_id: string;
+      user_id: string;
+      offset: number;
+      delivered_count: number;
+      cursor: string | null;
+    },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: input.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'send-newsletter',
+          newsletterId: input.newsletter_id,
+          tenantId: input.tenant_id,
+          userId: input.user_id,
+          offset: input.offset,
+          deliveredCount: input.delivered_count,
+          cursor: input.cursor,
+        }),
+        run_at: new Date(),
+      })
+      .execute();
+  }
+
+  /** The newsletter that is a resend of the given one, if there is one. */
+  public findResendOf(input: { tenant_id: string; id: string }): Promise<Pick<NewsletterRow, 'id'> | undefined> {
+    return this.db
+      .selectFrom('newsletters')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resend_of_id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The account email address of one user; undefined when the user is not in the tenant. */
+  public findUserEmail(input: {
+    tenant_id: string;
+    user_id: string;
+  }): Promise<Pick<Selectable<Models['authusers']>, 'email'> | undefined> {
+    return this.db
+      .selectFrom('authusers')
+      .select('email')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.user_id)
+      .executeTakeFirst();
+  }
+
+  /** The tenant's stored settings for the given keys. */
+  public findSettings(input: {
+    tenant_id: string;
+    keys: string[];
+  }): Promise<Pick<Selectable<Models['settings']>, 'key' | 'value'>[]> {
+    return this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('key', 'in', input.keys)
+      .execute();
+  }
+
+  /** The persons whose lowercased email address is one of those given, with their names. */
+  public findPersonsByLowercasedEmail(input: {
+    tenant_id: string;
+    emails: string[];
+  }): Promise<Pick<PersonRow, 'id' | 'public_id' | 'first_name' | 'last_name' | 'email'>[]> {
+    return this.db
+      .selectFrom('persons')
+      .select(['id', 'public_id', 'first_name', 'last_name', 'email'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where(sql<string>`LOWER(persons.email)`, 'in', input.emails)
+      .execute();
+  }
+
+  /** The ids of the persons whose lowercased email address is one of those given. */
+  public findPersonIdsByLowercasedEmail(input: {
+    tenant_id: string;
+    emails: string[];
+  }): Promise<Pick<PersonRow, 'id'>[]> {
+    return this.db
+      .selectFrom('persons')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where(sql<string>`LOWER(persons.email)`, 'in', input.emails)
+      .execute();
+  }
+
+  /** The lists one newsletter targets, with each list's name and include/exclude mode. */
+  public findTargetListsWithNames(input: { tenant_id: string; newsletter_id: string }): Promise<
+    {
+      id: Selectable<Models['lists']>['id'];
+      name: Selectable<Models['lists']>['name'];
+      mode: Selectable<Models['map_newsletters_lists']>['mode'];
+    }[]
+  > {
+    return this.db
+      .selectFrom('map_newsletters_lists')
+      .innerJoin('lists', 'lists.id', 'map_newsletters_lists.list_id')
+      .select(['lists.id as id', 'lists.name as name', 'map_newsletters_lists.mode as mode'])
+      .where('map_newsletters_lists.tenant_id', '=', input.tenant_id)
+      .where('lists.tenant_id', '=', input.tenant_id)
+      .where('map_newsletters_lists.newsletter_id', '=', input.newsletter_id)
+      .execute();
+  }
+
+  /** The number of distinct members of each of the given lists. */
+  public countMembersPerList(input: {
+    tenant_id: string;
+    list_ids: string[];
+  }): Promise<(Pick<Selectable<Models['map_lists_persons']>, 'list_id'> & { members: number })[]> {
+    return this.db
+      .selectFrom('map_lists_persons')
+      .select(['list_id', sql<number>`COUNT(DISTINCT person_id)`.as('members')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('list_id', 'in', input.list_ids)
+      .groupBy('list_id')
+      .execute();
+  }
+
+  /** The number of distinct persons who are a member of at least one of the given lists. */
+  public countDistinctMembersAcrossLists(input: {
+    tenant_id: string;
+    list_ids: string[];
+  }): Promise<{ distinct_members: number } | undefined> {
+    return this.db
+      .selectFrom('map_lists_persons')
+      .select(sql<number>`COUNT(DISTINCT person_id)`.as('distinct_members'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('list_id', 'in', input.list_ids)
+      .executeTakeFirst();
+  }
+
+  /** The number of distinct members of the given lists whose email address is suppressed. */
+  public countSuppressedMembersAcrossLists(input: {
+    tenant_id: string;
+    list_ids: string[];
+  }): Promise<{ suppressed: number } | undefined> {
+    const db = this.db;
+    return db
+      .selectFrom('map_lists_persons')
+      .innerJoin('persons', 'persons.id', 'map_lists_persons.person_id')
+      .select(sql<number>`COUNT(DISTINCT persons.id)`.as('suppressed'))
+      .where('map_lists_persons.tenant_id', '=', input.tenant_id)
+      .where('persons.tenant_id', '=', input.tenant_id)
+      .where('map_lists_persons.list_id', 'in', input.list_ids)
+      .where((eb) =>
+        eb.exists(
+          db
+            .selectFrom('email_suppressions')
+            .select('email_suppressions.id')
+            .where('email_suppressions.tenant_id', '=', input.tenant_id)
+            // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
+            .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
+        ),
+      )
+      .executeTakeFirst();
+  }
+
+  /**
+   * The newest five sent newsletters of one campaign (or of no campaign, when `campaign_id` is
+   * null) that were sent before `send_date`, together with the newsletter `id` itself, newest first.
+   */
+  public findPreviousSends(input: {
+    tenant_id: string;
+    id: string;
+    send_date: Date;
+    campaign_id: string | null;
+  }): Promise<
+    Pick<
+      NewsletterRow,
+      | 'id'
+      | 'name'
+      | 'send_date'
+      | 'open_rate'
+      | 'click_rate'
+      | 'unsubscribe_count'
+      | 'bounce_count'
+      | 'delivered_count'
+      | 'total_recipients'
+    >[]
+  > {
+    let prevQuery = this.db
+      .selectFrom('newsletters')
+      .select([
+        'id',
+        'name',
+        'send_date',
+        'open_rate',
+        'click_rate',
+        'unsubscribe_count',
+        'bounce_count',
+        'delivered_count',
+        'total_recipients',
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('status', '=', 'sent')
+      .where('send_date', 'is not', null)
+      .where((eb) => eb.or([eb('send_date', '<', input.send_date), eb('id', '=', input.id)]))
+      .orderBy('send_date', 'desc')
+      .limit(5);
+    const campaignId = input.campaign_id;
+    prevQuery =
+      campaignId != null ? prevQuery.where('campaign_id', '=', campaignId) : prevQuery.where('campaign_id', 'is', null);
+    return prevQuery.execute();
   }
 }

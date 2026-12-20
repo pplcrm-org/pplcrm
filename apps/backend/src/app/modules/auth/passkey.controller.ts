@@ -13,11 +13,11 @@ import { randomBytes } from 'crypto';
 
 import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
-import { BaseRepository } from '../../lib/base.repo';
 import { consumeChallenge, storeChallenge } from '../../lib/webauthn-challenges';
 import { hashToken } from '../../lib/token-hash';
 import { createTokens } from './auth-tokens';
 import { assertReauthenticated } from './reauth';
+import { PasskeysRepo } from './repositories/passkeys.repo';
 import { assertTenantApprovedForSignIn } from './tenant-approval';
 import { checkPasskeyResponse, getExpectedOrigins, rpID, rpName } from './webauthn';
 
@@ -25,39 +25,27 @@ import { checkPasskeyResponse, getExpectedOrigins, rpID, rpName } from './webaut
 const registrationKey = (auth: IAuthKeyPayload): string => `reg:${auth.user_id}:${hashToken(auth.session_id)}`;
 
 export class PasskeyController {
-  private get db() {
-    return BaseRepository.dbInstance;
-  }
+  private readonly passkeysRepo = new PasskeysRepo();
 
   // ── Email Check ──────────────────────────────────────────────────────────
   public async checkEmailPasskeys(email: string): Promise<{ hasPasskeys: boolean }> {
-    const user = await this.db
-      .selectFrom('authusers')
-      .select(['id', 'tenant_id'])
-      .where('email', '=', email.trim().toLowerCase())
-      .executeTakeFirst();
+    const user = await this.passkeysRepo.findUserByEmail(email.trim().toLowerCase());
 
     if (!user) return { hasPasskeys: false };
 
-    const row = await this.db
-      .selectFrom('passkeys')
-      .select(this.db.fn.countAll<string>().as('count'))
-      .where('user_id', '=', user.id)
-      .where('tenant_id', '=', user.tenant_id)
-      .executeTakeFirst();
+    const row = await this.passkeysRepo.countForUser({ user_id: user.id, tenant_id: user.tenant_id });
 
     return { hasPasskeys: Number(row?.count ?? 0) > 0 };
   }
 
   public async deletePasskey(auth: IAuthKeyPayload, id: string) {
-    const result = await this.db
-      .deleteFrom('passkeys')
-      .where('id', '=', id)
-      .where('user_id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const deleted = await this.passkeysRepo.deleteOwnPasskey({
+      id,
+      user_id: auth.user_id,
+      tenant_id: auth.tenant_id,
+    });
 
-    if (Number(result.numDeletedRows) === 0) {
+    if (Number(deleted) === 0) {
       throw new NotFoundError('Passkey not found.');
     }
     return { success: true };
@@ -86,21 +74,17 @@ export class PasskeyController {
   public async getRegistrationOptions(auth: IAuthKeyPayload, reauth?: ReauthProofType) {
     await assertReauthenticated(auth, 'add-passkey', reauth);
 
-    const user = await this.db
-      .selectFrom('authusers')
-      .select(['id', 'email', 'first_name', 'last_name'])
-      .where('id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const user = await this.passkeysRepo.findUserForRegistration({
+      user_id: auth.user_id,
+      tenant_id: auth.tenant_id,
+    });
 
     if (!user) throw new NotFoundError('User not found');
 
-    const existingPasskeys = await this.db
-      .selectFrom('passkeys')
-      .select(['credential_id', 'transports'])
-      .where('user_id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .execute();
+    const existingPasskeys = await this.passkeysRepo.findCredentialsForUser({
+      user_id: auth.user_id,
+      tenant_id: auth.tenant_id,
+    });
 
     const options = await generateRegistrationOptions({
       rpName,
@@ -124,25 +108,18 @@ export class PasskeyController {
 
   // ── Management ────────────────────────────────────────────────────────────
   public async listPasskeys(auth: IAuthKeyPayload) {
-    return this.db
-      .selectFrom('passkeys')
-      .select(['id', 'friendly_name', 'device_type', 'backed_up', 'aaguid', 'transports', 'created_at'])
-      .where('user_id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .orderBy('created_at', 'asc')
-      .execute();
+    return this.passkeysRepo.listForUser({ user_id: auth.user_id, tenant_id: auth.tenant_id });
   }
 
   public async updatePasskeyName(auth: IAuthKeyPayload, id: string, friendlyName: string) {
-    const result = await this.db
-      .updateTable('passkeys')
-      .set({ friendly_name: friendlyName })
-      .where('id', '=', id)
-      .where('user_id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const updated = await this.passkeysRepo.renameOwnPasskey({
+      id,
+      user_id: auth.user_id,
+      tenant_id: auth.tenant_id,
+      friendly_name: friendlyName,
+    });
 
-    if (Number(result.numUpdatedRows) === 0) {
+    if (Number(updated) === 0) {
       throw new NotFoundError('Passkey not found.');
     }
     return { success: true };
@@ -158,13 +135,8 @@ export class PasskeyController {
     const challenge = consumeChallenge(`auth:${nonce}`);
     if (!challenge) throw new UnauthorizedError('Authentication challenge expired. Please try again.');
 
-    // NOTE: unscoped by design — credential_id lookup happens before tenant is known; passkey row carries tenant_id for post-auth scoping
-    // eslint-disable-next-line local/no-unscoped-db-query
-    const passkey = await this.db
-      .selectFrom('passkeys')
-      .selectAll()
-      .where('credential_id', '=', response.id)
-      .executeTakeFirst();
+    // Looked up in every workspace: the workspace is not known until the passkey is found.
+    const passkey = await this.passkeysRepo.findByCredentialId(response.id);
 
     if (!passkey) throw new UnauthorizedError('Passkey not recognized.');
 
@@ -173,21 +145,7 @@ export class PasskeyController {
     }
 
     // Fetch the user
-    const user = await this.db
-      .selectFrom('authusers')
-      .select([
-        'id',
-        'email',
-        'first_name',
-        'last_name',
-        'tenant_id',
-        'role',
-        'verified',
-        'deletion_scheduled_at',
-        'deactivated_at',
-      ])
-      .where('id', '=', passkey.user_id)
-      .executeTakeFirst();
+    const user = await this.passkeysRepo.findSignInUserById(passkey.user_id);
 
     if (!user) throw new UnauthorizedError();
     if (user.deactivated_at) {
@@ -230,28 +188,23 @@ export class PasskeyController {
 
     const { credential, credentialDeviceType, credentialBackedUp, aaguid } = verification.registrationInfo;
 
-    const user = await this.db
-      .selectFrom('authusers')
-      .select('tenant_id')
-      .where('id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirstOrThrow();
+    const user = await this.passkeysRepo.getUserTenantOrThrow({
+      user_id: auth.user_id,
+      tenant_id: auth.tenant_id,
+    });
 
-    await this.db
-      .insertInto('passkeys')
-      .values({
-        user_id: auth.user_id,
-        tenant_id: String(user.tenant_id),
-        credential_id: credential.id,
-        public_key: Buffer.from(credential.publicKey).toString('base64url'),
-        counter: credential.counter,
-        device_type: credentialDeviceType,
-        backed_up: credentialBackedUp,
-        transports: (credential.transports as string[] | undefined) ?? null,
-        aaguid: aaguid ?? null,
-        friendly_name: friendlyName ?? null,
-      })
-      .execute();
+    await this.passkeysRepo.insertPasskey({
+      user_id: auth.user_id,
+      tenant_id: String(user.tenant_id),
+      credential_id: credential.id,
+      public_key: Buffer.from(credential.publicKey).toString('base64url'),
+      counter: credential.counter,
+      device_type: credentialDeviceType,
+      backed_up: credentialBackedUp,
+      transports: (credential.transports as string[] | undefined) ?? null,
+      aaguid: aaguid ?? null,
+      friendly_name: friendlyName ?? null,
+    });
 
     return { verified: true };
   }

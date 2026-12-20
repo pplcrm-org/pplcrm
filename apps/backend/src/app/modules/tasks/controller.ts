@@ -296,12 +296,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     const allIds = input.columns.flatMap((c) => c.ids);
     const repo = this.getRepo();
     return repo.transaction().execute(async (trx) => {
-      const existing = await trx
-        .selectFrom('tasks')
-        .select(['id', 'status', 'name'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', 'in', allIds)
-        .execute();
+      const existing = await repo.findForReorder({ tenant_id: auth.tenant_id, ids: allIds }, trx);
       const byId = new Map(existing.map((r) => [String(r.id), r]));
       for (const id of allIds) {
         if (!byId.has(String(id))) throw new NotFoundError('One or more tasks were not found');
@@ -310,16 +305,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       for (const col of input.columns) {
         let index = 0;
         for (const id of col.ids) {
-          await trx
-            .updateTable('tasks')
-            .set({
-              position: index,
-              status: col.status,
-              updatedby_id: auth.user_id,
-            } as OperationDataType<'tasks', 'update'>)
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('id', '=', id)
-            .execute();
+          await repo.setBoardPosition(
+            { tenant_id: auth.tenant_id, id, position: index, status: col.status, user_id: auth.user_id },
+            trx,
+          );
 
           const before = byId.get(String(id));
           if (before && before.status !== col.status) {
@@ -445,19 +434,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     // after a worker crash must skip exactly the committed rows: a re-entering run finds a
     // non-zero offset, its caller has already stream-skipped that many rows, and the totals
     // continue from what the database holds.
-    const importState = await this.importsRepo.db
-      .selectFrom('data_imports')
-      .select([
-        'processed_row_offset',
-        'inserted_count',
-        'error_count',
-        'skipped_count',
-        'skip_reasons',
-        'error_message',
-      ])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', import_id)
-      .executeTakeFirst();
+    const importState = await this.getRepo().findImportProgress({ tenant_id, import_id });
     const resumeOffset = Number(importState?.processed_row_offset ?? 0);
     const resuming = resumeOffset > 0;
     // On resume the pre-processing skips (wizard/count-pass) are already inside the stored
@@ -501,11 +478,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     const validPriorities = ['low', 'medium', 'high', 'urgent'];
 
     // Map names to users for assigned_to
-    const users = await this.getRepo()
-      .db.selectFrom('authusers')
-      .select(['id', 'first_name', 'last_name', 'email'])
-      .where('tenant_id', '=', tenant_id)
-      .execute();
+    const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
 
     const userMap = new Map<string, string>();
     for (const u of users) {
@@ -602,13 +575,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               // statement second matches no row, throws, and the whole transaction — inserts
               // included — rolls back instead of writing the same tasks twice. Doing it first
               // also takes the cursor row's lock before any insert work is wasted.
-              const advanced = await trx
-                .updateTable('data_imports')
-                .set({ processed_row_offset: rowsSeen })
-                .where('tenant_id', '=', tenant_id)
-                .where('id', '=', import_id)
-                .where('processed_row_offset', '=', chunkStartRow)
-                .executeTakeFirst();
+              const advanced = await this.getRepo().advanceImportCursor(
+                { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
+                trx,
+              );
               if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
                 offsetConflict = true;
                 throw new ConflictError(
@@ -620,11 +590,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               const CHUNK_SIZE = 2000;
               for (let i = 0; i < taskRows.length; i += CHUNK_SIZE) {
                 const chunk = taskRows.slice(i, i + CHUNK_SIZE);
-                await trx
-                  .insertInto('tasks')
-                  .values(chunk)
-                  .returningAll() // Adheres to repository rules
-                  .execute();
+                await this.getRepo().insertImportedTasks(chunk, trx);
               }
               // The chunk's counters, in the SAME transaction as its rows and as the cursor move
               // at the top of this transaction, so a crash can never separate committed rows
@@ -674,21 +640,17 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       // as the committed path, so a second concurrent delivery cannot silently step the cursor
       // forward here either.
       if (!chunkCommitted) {
-        const advanced = await this.importsRepo.db
-          .updateTable('data_imports')
-          .set({
-            inserted_count: results.inserted,
-            error_count: results.errors,
-            skipped_count: skippedBase + results.skipped,
-            skip_reasons: JSON.stringify(skipReasons),
-            processed_row_offset: rowsSeen,
-            updatedby_id: user_id,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', import_id)
-          .where('processed_row_offset', '=', chunkStartRow)
-          .executeTakeFirst();
+        const advanced = await this.getRepo().recordUncommittedImportChunk({
+          tenant_id,
+          import_id,
+          from_offset: chunkStartRow,
+          to_offset: rowsSeen,
+          inserted_count: results.inserted,
+          error_count: results.errors,
+          skipped_count: skippedBase + results.skipped,
+          skip_reasons: JSON.stringify(skipReasons),
+          user_id,
+        });
         if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
           throw new ConflictError(
             `Import ${import_id} advanced past row ${chunkStartRow} in another run; this run stopped rather than double-counting it`,

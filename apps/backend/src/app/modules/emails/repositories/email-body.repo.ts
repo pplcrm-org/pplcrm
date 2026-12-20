@@ -1,3 +1,6 @@
+import type { Selectable } from 'kysely';
+
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
 import { StorageService } from '../../../lib/storage.service';
 import { logger } from '../../../logger';
@@ -38,5 +41,19 @@ export class EmailBodiesRepo extends BaseRepository<'email_bodies'> {
       logger.error({ err }, `Failed to read email body blob ${row.storage_key} for email ${email_id}`);
       return '';
     }
+  }
+
+  /** The storage keys of the bodies of the given emails that are stored as files. */
+  public findStorageKeysForEmails(
+    tenant_id: string,
+    emailIds: string[],
+  ): Promise<Pick<Selectable<Models['email_bodies']>, 'storage_key'>[]> {
+    return this.db
+      .selectFrom('email_bodies')
+      .select('storage_key')
+      .where('tenant_id', '=', tenant_id)
+      .where('email_id', 'in', emailIds)
+      .where('storage_key', 'is not', null)
+      .execute();
   }
 }

@@ -22,12 +22,10 @@ export class BugReportsController extends BaseController<'bug_reports', BugRepor
     checkRateLimit(`bug-report:${auth.tenant_id}:${auth.user_id}`, REPORTS_PER_HOUR, RATE_WINDOW_MS);
 
     if (input.screenshot_file_id) {
-      const file = await this.getRepo()
-        .db.selectFrom('files')
-        .select(['id', 'mime_type'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', '=', input.screenshot_file_id)
-        .executeTakeFirst();
+      const file = await this.getRepo().findScreenshotFile({
+        tenant_id: auth.tenant_id,
+        file_id: input.screenshot_file_id,
+      });
       if (!file) {
         throw new BadRequestError('Screenshot upload not found. Remove it and try again.');
       }
@@ -55,29 +53,13 @@ export class BugReportsController extends BaseController<'bug_reports', BugRepor
         );
 
         if (input.screenshot_file_id) {
-          await trx
-            .updateTable('files')
-            .set({ entity_type: 'bug_report', entity_id: String(row.id) })
-            .where('tenant_id', '=', auth.tenant_id)
-            .where('id', '=', input.screenshot_file_id)
-            .execute();
+          await this.getRepo().attachScreenshotToReport(
+            { tenant_id: auth.tenant_id, file_id: input.screenshot_file_id, bug_report_id: String(row.id) },
+            trx,
+          );
         }
 
-        await trx
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: auth.tenant_id,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'send-bug-report-email',
-              bugReportId: String(row.id),
-              tenant_id: auth.tenant_id,
-            }),
-            run_at: new Date(),
-            max_attempts: 5,
-          })
-          .execute();
+        await this.getRepo().enqueueReportEmailJob({ tenant_id: auth.tenant_id, bug_report_id: String(row.id) }, trx);
 
         return row;
       });

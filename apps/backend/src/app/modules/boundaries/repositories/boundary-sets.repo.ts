@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -133,5 +133,18 @@ export class BoundarySetsRepo extends BaseRepository<'boundary_sets'> {
       .where('tenant_id', '=', tenantId)
       .where('id', '=', id)
       .execute();
+  }
+
+  /** The storage location, recorded size and name of a file this workspace uploaded. */
+  public findUploadedFile(
+    tenantId: string,
+    fileId: string,
+  ): Promise<Pick<Selectable<Models['files']>, 'id' | 'storage_key' | 'size_bytes' | 'filename'> | undefined> {
+    return this.db
+      .selectFrom('files')
+      .select(['id', 'storage_key', 'size_bytes', 'filename'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', fileId)
+      .executeTakeFirst();
   }
 }

@@ -1,0 +1,275 @@
+import type { Selectable } from 'kysely';
+import { sql } from 'kysely';
+
+import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { BaseRepository } from '../../../lib/base.repo';
+
+/** Inbox / Sent folder ids, as everywhere else in the emails module. */
+const INBOX_FOLDER_ID = '11';
+const SENT_FOLDER_ID = '3';
+
+/**
+ * Hard cap on rows either SLA-breach candidate query returns, oldest first (REVIEW7 A2). The
+ * calendar-age pre-filter bounds candidates by predicate only, so a workspace that stops working
+ * its inbox for a month could push tens of thousands of rows — and per-row lateral probes —
+ * through every dashboard load. Past the cap the breach COUNT reads "at least this many";
+ * oldest-first means the rows shown are the longest-breached ones, which is what triage needs.
+ */
+const BREACH_CANDIDATE_CAP = 2000;
+
+/** An open inbox email older than the response deadline, with the times of its first responses. */
+export interface BreachedEmailCandidate {
+  id: string;
+  from_email: string | null;
+  subject: string | null;
+  created_at: Date;
+  assigned_to: string | null;
+  first_comment_at: Date | null;
+  first_outbound_at: Date | null;
+}
+
+/** The open inbox emails of one assignee (null: nobody), and when the oldest of them arrived. */
+export interface OpenInboxCountRow {
+  assigned_to: Selectable<Models['emails']>['assigned_to'];
+  cnt: string;
+  oldest: Date;
+}
+
+/** The live (not precomputed) reads of the dashboard. Every one is limited to one workspace. */
+export class DashboardRepo extends BaseRepository<'emails'> {
+  constructor() {
+    super('emails');
+  }
+
+  /**
+   * Open inbox emails created at or before `cutoff`, oldest first, each with the time of its first
+   * comment and of the first sent email to its sender. `pin` limits the result to one campaign.
+   */
+  public async findBreachedEmailCandidates(
+    tenant_id: string,
+    pin: string | null,
+    cutoff: Date,
+  ): Promise<BreachedEmailCandidate[]> {
+    const res = await sql<BreachedEmailCandidate>`
+      SELECT
+        e.id::text AS id,
+        e.from_email,
+        e.subject,
+        e.created_at,
+        e.assigned_to::text AS assigned_to,
+        cm.first_comment_at,
+        snt.first_outbound_at
+      FROM emails e
+      LEFT JOIN LATERAL (
+        SELECT min(c.created_at) AS first_comment_at
+        FROM email_comments c
+        WHERE c.tenant_id = ${tenant_id} AND c.email_id = e.id
+      ) cm ON true
+      LEFT JOIN LATERAL (
+        SELECT min(e2.created_at) AS first_outbound_at
+        FROM email_recipients r
+        JOIN emails e2 ON e2.id = r.email_id AND e2.tenant_id = ${tenant_id}
+        WHERE r.tenant_id = ${tenant_id}
+          AND r.kind = 'to'
+          AND lower(r.email) = lower(btrim(e.from_email))
+          AND e2.folder_id = ${SENT_FOLDER_ID}
+          AND e2.created_at > e.created_at
+      ) snt ON true
+      WHERE e.tenant_id = ${tenant_id}
+        AND e.folder_id = ${INBOX_FOLDER_ID}
+        AND e.status = 'open'
+        AND e.detached_at IS NULL
+        AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
+        AND e.created_at <= ${cutoff}
+      ORDER BY e.created_at ASC, e.id ASC
+      LIMIT ${BREACH_CANDIDATE_CAP}
+    `.execute(this.db);
+    return res.rows;
+  }
+
+  /** Open tasks created at or before `cutoff`, oldest first. */
+  public findOpenTasksCreatedBefore(
+    tenant_id: string,
+    cutoff: Date,
+  ): Promise<Pick<Selectable<Models['tasks']>, 'id' | 'name' | 'created_at' | 'assigned_to'>[]> {
+    return (
+      this.db
+        .selectFrom('tasks')
+        .select(['id', 'name', 'created_at', 'assigned_to'])
+        .where('tenant_id', '=', tenant_id)
+        .where('status', 'in', [...TASK_OPEN_STATUSES])
+        .where('created_at', '<=', cutoff)
+        .orderBy('created_at', 'asc')
+        // The result is cut into pages afterwards, so equal times need a fixed order too.
+        .orderBy('id', 'asc')
+        .limit(BREACH_CANDIDATE_CAP)
+        .execute()
+    );
+  }
+
+  /** The id and name of every user of the workspace. */
+  public listUserNames(
+    tenant_id: string,
+  ): Promise<Pick<Selectable<Models['authusers']>, 'id' | 'first_name' | 'last_name'>[]> {
+    return this.db
+      .selectFrom('authusers')
+      .select(['id', 'first_name', 'last_name'])
+      .where('tenant_id', '=', tenant_id)
+      .execute();
+  }
+
+  /** The number of open inbox emails per assignee, with the arrival time of the oldest one. */
+  public countOpenInboxEmailsByAssignee(tenant_id: string, campaignPin: string | null): Promise<OpenInboxCountRow[]> {
+    return this.db
+      .selectFrom('emails')
+      .select(['assigned_to', sql<string>`count(*)`.as('cnt'), sql<Date>`min(created_at)`.as('oldest')])
+      .where('tenant_id', '=', tenant_id)
+      .where('folder_id', '=', INBOX_FOLDER_ID)
+      .where('status', '=', 'open')
+      .where('detached_at', 'is', null)
+      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
+      .groupBy('assigned_to')
+      .execute();
+  }
+
+  /** The number of people added on each of the last 30 days. */
+  public countNewContactsByDay(tenant_id: string): Promise<{ day: string; count: number }[]> {
+    return this.db
+      .selectFrom('persons')
+      .select([sql<string>`date_trunc('day', created_at)`.as('day'), sql<number>`count(id)`.as('count')])
+      .where('tenant_id', '=', tenant_id)
+      .where('created_at', '>=', sql<Date>`now() - interval '30 days'`)
+      .groupBy(sql`date_trunc('day', created_at)`)
+      .orderBy(sql`date_trunc('day', created_at)`, 'asc')
+      .execute();
+  }
+
+  /** The most recently edited newsletter that has not been sent. */
+  public findLatestDraftNewsletter(
+    tenant_id: string,
+    campaignPin: string | null,
+  ): Promise<Pick<Selectable<Models['newsletters']>, 'id' | 'name' | 'total_recipients'> | undefined> {
+    return this.db
+      .selectFrom('newsletters')
+      .select(['id', 'name', 'total_recipients'])
+      .where('tenant_id', '=', tenant_id)
+      .where('status', '=', 'pending')
+      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
+      .orderBy('updated_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+  }
+
+  /** The next three volunteer events that start at or after `from`. */
+  public findUpcomingVolunteerEvents(
+    tenant_id: string,
+    from: Date,
+  ): Promise<
+    Pick<Selectable<Models['volunteer_events']>, 'id' | 'name' | 'start_time' | 'capacity' | 'location_address'>[]
+  > {
+    return this.db
+      .selectFrom('volunteer_events')
+      .select(['id', 'name', 'start_time', 'capacity', 'location_address'])
+      .where('tenant_id', '=', tenant_id)
+      .where('start_time', '>=', from)
+      .orderBy('start_time', 'asc')
+      .limit(3)
+      .execute();
+  }
+
+  /**
+   * Doors knocked and conversations in the last 7 days, and the number of turfs with a knock in the
+   * last `inFieldHours` hours.
+   */
+  public countRecentKnocks(
+    tenant_id: string,
+    campaignPin: string | null,
+    inFieldHours: number,
+  ): Promise<{ doors: number; conversations: number; in_field: number } | undefined> {
+    return this.db
+      .selectFrom('turf_knocks')
+      .innerJoin('turfs', (join) =>
+        join.onRef('turfs.id', '=', 'turf_knocks.turf_id').on('turfs.tenant_id', '=', tenant_id),
+      )
+      .select([
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id))`.as('doors'),
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
+          'conversations',
+        ),
+        sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(
+          'in_field',
+        ),
+      ])
+      .where('turf_knocks.tenant_id', '=', tenant_id)
+      .where('turf_knocks.outcome', '<>', 'cleared')
+      .where('turf_knocks.knocked_at', '>=', sql<Date>`now() - interval '7 days'`)
+      .$if(campaignPin != null, (qb) => qb.where('turfs.campaign_id', '=', String(campaignPin)))
+      .executeTakeFirst();
+  }
+
+  /** Doors on turfs that are not retired, and how many of them have been knocked at least once. */
+  public countTurfDoorCoverage(
+    tenant_id: string,
+    campaignPin: string | null,
+  ): Promise<{ total: number; knocked: number } | undefined> {
+    return this.db
+      .selectFrom('turf_households as th')
+      .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'th.turf_id').on('t.tenant_id', '=', tenant_id))
+      .select([
+        sql<number>`count(*)`.as('total'),
+        sql<number>`count(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM turf_knocks k
+          WHERE k.tenant_id = th.tenant_id
+            AND k.turf_id = th.turf_id
+            AND k.household_id = th.household_id
+            AND k.outcome <> 'cleared'
+        ))`.as('knocked'),
+      ])
+      .where('th.tenant_id', '=', tenant_id)
+      .where('t.status', '!=', 'retired')
+      .$if(campaignPin != null, (qb) => qb.where('t.campaign_id', '=', String(campaignPin)))
+      .executeTakeFirst();
+  }
+
+  /** Route stops marked delivered in the last 7 days. */
+  public countSignsDeliveredByStop(tenant_id: string, campaignPin: string | null): Promise<{ n: number } | undefined> {
+    return this.db
+      .selectFrom('delivery_route_stops as s')
+      .innerJoin('delivery_requests as r', (join) =>
+        join.onRef('r.id', '=', 's.request_id').on('r.tenant_id', '=', tenant_id),
+      )
+      .select([sql<number>`count(*)`.as('n')])
+      .where('s.tenant_id', '=', tenant_id)
+      .where('s.status', '=', 'delivered')
+      .where('s.acted_at', '>=', sql<Date>`now() - interval '7 days'`)
+      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
+      .executeTakeFirst();
+  }
+
+  /** Requests marked delivered in the last 7 days that have no delivered route stop. */
+  public countSignsDeliveredDirectly(
+    tenant_id: string,
+    campaignPin: string | null,
+  ): Promise<{ n: number } | undefined> {
+    return this.db
+      .selectFrom('delivery_requests as r')
+      .select([sql<number>`count(*)`.as('n')])
+      .where('r.tenant_id', '=', tenant_id)
+      .where('r.status', '=', 'delivered')
+      .where('r.updated_at', '>=', sql<Date>`now() - interval '7 days'`)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('delivery_route_stops as s')
+              .select('s.id')
+              .where('s.tenant_id', '=', tenant_id)
+              .whereRef('s.request_id', '=', 'r.id')
+              .where('s.status', '=', 'delivered'),
+          ),
+        ),
+      )
+      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
+      .executeTakeFirst();
+  }
+}
