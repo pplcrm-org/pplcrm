@@ -9,10 +9,10 @@ import {
   planAllowsFeature,
   type GatedFeature,
 } from '@common';
-import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { ForbiddenError } from '../../errors/app-errors';
-import { BaseRepository } from '../../lib/base.repo';
-import { middleware } from '../../../trpc';
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { ForbiddenError } from '../errors/app-errors';
+import { BaseRepository } from './base.repo';
+import { middleware } from '../../trpc';
 
 /**
  * Server-side enforcement of the FEATURE_MATRIX plan split (GATED_FEATURES in

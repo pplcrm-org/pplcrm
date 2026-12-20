@@ -8,7 +8,7 @@ import {
 } from '../../../../../../libs/common/src';
 import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { VolunteerEventsController } from './controller';
 
 const ctrl = new VolunteerEventsController();

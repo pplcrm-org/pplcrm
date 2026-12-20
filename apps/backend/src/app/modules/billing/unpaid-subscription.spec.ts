@@ -38,7 +38,7 @@ import { PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { BillingController } from './controller';
-import { assertPlanFeature } from './plan-gate';
+import { assertPlanFeature } from '../../lib/plan-gate';
 
 /**
  * What a workspace gets while its payment is failing: paid features stay while Stripe retries

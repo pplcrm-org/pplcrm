@@ -11,7 +11,7 @@ import { BadRequestError, ForbiddenError } from '../../../errors/app-errors';
 import { authenticateRest } from '../../../lib/rest-auth';
 import { assertMailInCampaign } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
-import { assertInboxAccess, planGateMessage } from '../../billing/plan-gate';
+import { assertInboxAccess, planGateMessage } from '../../../lib/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { requestFailureText } from '../../../lib/failure-text';

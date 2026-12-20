@@ -12,7 +12,7 @@ import {
   donationAmountCentsSchema,
   stripeConnectCountrySchema,
 } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { DonationsController } from './controller';
 import { createDashboardLoginLink, disconnect, getConnectStatus, startOnboarding } from './stripe-connect';
 

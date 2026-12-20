@@ -1041,7 +1041,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
   public async createApiKey(auth: IAuthKeyPayload) {
     // Dynamic import: plan-gate pulls in the tRPC root, which transitively imports the routers
     // that import this controller. A static import here would close that cycle.
-    const { assertPlanFeature } = await import('../billing/plan-gate');
+    const { assertPlanFeature } = await import('../../lib/plan-gate');
     await assertPlanFeature(this.getRepo().db, auth.tenant_id, 'api');
 
     const { generateApiKey, hashApiKey, getKeyPreview } = await import('../../lib/api-key');

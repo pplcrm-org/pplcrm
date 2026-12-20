@@ -2,7 +2,7 @@ import { folderIdSchema, idSchema, regularFolderIdSchema, MAX_BULK_IDS } from '.
 import { z } from 'zod';
 
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
-import { inboxAccessGate } from '../billing/plan-gate';
+import { inboxAccessGate } from '../../lib/plan-gate';
 import { EmailsController } from './controller';
 
 // Shared-inbox access requires Grassroots+ (demo mode exempt) — reads included, see

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.schema';
-import { planFeatureGate } from '../billing/plan-gate';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { BaseRepository } from '../../lib/base.repo';
 import { NotFoundError } from '../../errors/app-errors';

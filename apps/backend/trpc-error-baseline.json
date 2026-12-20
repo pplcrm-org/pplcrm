@@ -1,6 +1,5 @@
 {
   "modules/activity/controller.ts": 1,
-  "modules/billing/plan-gate.ts": 2,
   "modules/companies/controller.ts": 1,
   "modules/donations/controller.ts": 5,
   "modules/events/controller.ts": 9,

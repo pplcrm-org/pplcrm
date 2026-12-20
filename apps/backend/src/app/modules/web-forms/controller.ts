@@ -36,7 +36,7 @@ import { emitDomainEvent } from '../../lib/domain-events';
 import { mayThankSubmitter, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
-import { assertPlanFeature } from '../billing/plan-gate';
+import { assertPlanFeature } from '../../lib/plan-gate';
 import { assertTurnstilePassed, splitTurnstileToken } from './turnstile';
 
 // Sliding-window per-IP submission limit. Counters live in the shared limiter (lib/rate-limiter),
