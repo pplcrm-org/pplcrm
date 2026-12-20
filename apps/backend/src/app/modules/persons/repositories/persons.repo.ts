@@ -10,7 +10,12 @@ import { BaseRepository } from '../../../lib/base.repo';
 import type { FullScanBatch } from '../../../lib/paging';
 import { FULL_SCAN_BATCH_SIZE, resolvePageWindow } from '../../../lib/paging';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
-import { mergeEventRegistrations, mergeVolunteerShifts, mergeWorkflowEnrollments } from './merge-status-rows';
+import {
+  mergeCampaignPersonFacts,
+  mergeEventRegistrations,
+  mergeVolunteerShifts,
+  mergeWorkflowEnrollments,
+} from './merge-status-rows';
 import {
   anyElectoralAreaSubquery,
   areaSetLateralSelects,
@@ -1378,28 +1383,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         .execute();
 
       // 7. Children keyed uniquely per person: one row has to go when both exist; re-point the rest.
-      // campaign_person_facts — unique (tenant_id, campaign_id, person_id)
-      const targetFacts = await trx
-        .selectFrom('campaign_person_facts')
-        .select('campaign_id')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.target_id)
-        .execute();
-      const targetFactCampaigns = targetFacts.map((r) => String(r.campaign_id));
-      if (targetFactCampaigns.length > 0) {
-        await trx
-          .deleteFrom('campaign_person_facts')
-          .where('tenant_id', '=', input.tenant_id)
-          .where('person_id', '=', input.source_id)
-          .where('campaign_id', 'in', targetFactCampaigns)
-          .execute();
-      }
-      await trx
-        .updateTable('campaign_person_facts')
-        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.source_id)
-        .execute();
+      await mergeCampaignPersonFacts(trx, input);
 
       // Children with a status: when both people have a row, the stronger state is kept.
       await mergeEventRegistrations(trx, input);
@@ -1409,7 +1393,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       // companion_volunteers — unique (tenant_id, person_id), and unlike every other row
       // here it is an ACCESS GRANT: `status = 'approved'` is what lets someone open the
       // canvass/deliveries companion apps and read voter data. So the collision rule is
-      // the target's row wins outright, exactly as campaign_person_facts does, and
+      // the target's row wins outright, and
       // deliberately NOT "whichever row is further along its lifecycle". Keeping the more
       // permissive row would let a merge hand out access nobody granted — a target whose
       // access was explicitly revoked would come back approved because the source happened

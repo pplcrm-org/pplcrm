@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailList } from './email-list';
 
@@ -20,6 +21,7 @@ describe('EmailList rows', () => {
     TestBed.configureTestingModule({
       imports: [EmailList],
       providers: [
+        { provide: EmailPrinter, useValue: {} },
         {
           provide: EmailsStore,
           useValue: {
@@ -63,6 +65,7 @@ describe('EmailList selection', () => {
     TestBed.configureTestingModule({
       imports: [EmailList],
       providers: [
+        { provide: EmailPrinter, useValue: {} },
         {
           provide: EmailsStore,
           useValue: {

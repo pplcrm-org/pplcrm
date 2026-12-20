@@ -47,6 +47,69 @@ function pairByEvent<R extends { event_id: string; person_id: string }>(rows: R[
   });
 }
 
+/**
+ * campaign_person_facts: unique on (tenant_id, campaign_id, person_id). The target's support level and
+ * voting status win. Where the target has none, the source's is kept, with who recorded it and when.
+ */
+export async function mergeCampaignPersonFacts(trx: Transaction<Models>, ids: PersonMergeIds): Promise<void> {
+  const rows = await trx
+    .selectFrom('campaign_person_facts')
+    .selectAll()
+    .where('tenant_id', '=', ids.tenant_id)
+    .where('person_id', 'in', [ids.target_id, ids.source_id])
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  const targetByCampaign = new Map(
+    rows.filter((row) => String(row.person_id) === String(ids.target_id)).map((row) => [String(row.campaign_id), row]),
+  );
+
+  for (const source of rows) {
+    if (String(source.person_id) !== String(ids.source_id)) continue;
+    const target = targetByCampaign.get(String(source.campaign_id));
+    if (!target) continue;
+    const support =
+      target.support_level == null && source.support_level != null
+        ? {
+            support_level: source.support_level,
+            support_source: source.support_source,
+            support_recorded_by: source.support_recorded_by,
+            support_recorded_at: source.support_recorded_at,
+          }
+        : {};
+    const voting =
+      target.voting_status == null && source.voting_status != null
+        ? {
+            voting_status: source.voting_status,
+            voting_source: source.voting_source,
+            voting_recorded_by: source.voting_recorded_by,
+            voting_recorded_at: source.voting_recorded_at,
+          }
+        : {};
+    const missing = { ...support, ...voting };
+    if (Object.keys(missing).length > 0) {
+      await trx
+        .updateTable('campaign_person_facts')
+        .set({ ...missing, updatedby_id: ids.user_id, updated_at: sql`now()` })
+        .where('tenant_id', '=', ids.tenant_id)
+        .where('id', '=', target.id)
+        .execute();
+    }
+    await trx
+      .deleteFrom('campaign_person_facts')
+      .where('tenant_id', '=', ids.tenant_id)
+      .where('id', '=', source.id)
+      .execute();
+  }
+
+  await trx
+    .updateTable('campaign_person_facts')
+    .set({ person_id: ids.target_id, updatedby_id: ids.user_id, updated_at: sql`now()` })
+    .where('tenant_id', '=', ids.tenant_id)
+    .where('person_id', '=', ids.source_id)
+    .execute();
+}
+
 /** event_registrations: unique on (tenant_id, event_id, person_id). */
 export async function mergeEventRegistrations(trx: Transaction<Models>, ids: PersonMergeIds): Promise<void> {
   const rows = await trx

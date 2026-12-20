@@ -186,6 +186,10 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'If both people have a support level or a voting status in the same campaign, the kept record’s value stays. Where the kept record has none, the merged person gets the value from the removed record.',
+      },
+      {
+        kind: 'p',
         text: 'To merge records from a grid, select exactly two rows and click **Merge** in the bulk action bar. See [Selection, bulk actions, and merging](/help/bulk-actions).',
       },
       {

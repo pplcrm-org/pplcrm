@@ -774,6 +774,8 @@ describe('PersonsRepo Integration', () => {
         campaign_id: campaignId,
         person_id: source.id,
         support_level: 'against',
+        voting_status: 'will_vote',
+        voting_source: 'canvass',
         createdby_id: userId,
         updatedby_id: userId,
       })
@@ -814,6 +816,8 @@ describe('PersonsRepo Integration', () => {
     expect(String(facts[0].id)).toBe(String(targetFactId));
     expect(String(facts[0].person_id)).toBe(String(target.id));
     expect(facts[0].support_level).toBe('strong');
+    // The target had no voting status, so the source's is kept
+    expect(facts[0]).toMatchObject({ voting_status: 'will_vote', voting_source: 'canvass' });
   });
 
   it('should merge campaign subscriptions with most-restrictive consent', async () => {

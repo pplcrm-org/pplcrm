@@ -8,6 +8,8 @@ import { Icon } from '@uxcommon/components/icons/icon';
 
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
+import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailAssign } from '../email-assign/email-assign';
 import { EmailCreateTaskDialog } from '../email-create-task-dialog/email-create-task-dialog';
@@ -26,6 +28,7 @@ let nextEmailHeaderId = 0;
 })
 export class EmailHeader {
   private alertSvc = inject(AlertService);
+  private readonly printer = inject(EmailPrinter);
   private store = inject(EmailsStore);
   private personsSvc = inject(PersonsService);
 
@@ -296,6 +299,16 @@ export class EmailHeader {
       // Revert UI state on error
       this.isClosed.set(currentStatus === 'closed');
       this.alertSvc.showError('Failed to update email status');
+    }
+  }
+
+  protected async printEmail(): Promise<void> {
+    try {
+      await this.printer.print(this.email());
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'This email could not be loaded for printing. Please try again.'),
+      );
     }
   }
 

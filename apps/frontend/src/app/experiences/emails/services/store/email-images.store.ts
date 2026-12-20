@@ -1,8 +1,10 @@
 import { computed, inject, Service, signal } from '@angular/core';
 import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 
+import { allowsAttachmentDownload } from '@common';
 import { AuthService } from '@frontend/auth/auth-service';
 
+import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { EmailsService } from '../emails-service';
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
@@ -35,6 +37,12 @@ export class EmailImagesStore {
   public isSenderAllowed(fromEmail: string | null | undefined): boolean {
     const address = (fromEmail ?? '').trim().toLowerCase();
     return address !== '' && (this.sendersQuery.data() ?? []).includes(address);
+  }
+
+  /** In spam, images stay blocked whatever the user chose elsewhere. */
+  public mayShow(email: Pick<EmailType, 'id' | 'folder_id' | 'from_email'>): boolean {
+    if (!allowsAttachmentDownload(email.folder_id)) return false;
+    return this.isSenderAllowed(email.from_email) || this.isShownOnce(String(email.id));
   }
 
   public showOnce(emailId: string): void {

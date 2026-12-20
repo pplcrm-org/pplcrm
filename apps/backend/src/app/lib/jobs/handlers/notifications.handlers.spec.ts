@@ -187,7 +187,7 @@ describe('web form submission notifications', () => {
     for (const message of queued) {
       // A blocked message is dropped, not retried: this must not throw, or the worker burns the
       // job's attempts and dead-letters a message that will be blocked next time too.
-      await expect(handleSendTransactionalEmail(message as never)).resolves.toBeUndefined();
+      await expect(handleSendTransactionalEmail(message as never, ctx.trx)).resolves.toBeUndefined();
     }
 
     expect(sendMail.mock.calls.map((call) => call[0].audience)).toEqual(['contact', 'staff']);
@@ -261,6 +261,8 @@ describe('web form submission notifications', () => {
 });
 
 describe('handleSendTransactionalEmail', () => {
+  /** These messages are never written to the database. */
+  const noDb = {} as never;
   const message = {
     type: 'send-transactional-email' as const,
     to: 'someone@example.com',
@@ -277,13 +279,45 @@ describe('handleSendTransactionalEmail', () => {
       new TransactionalSendBlockedError('Tenant is suspended — transactional mail withheld.'),
     );
 
-    await expect(handleSendTransactionalEmail(message)).resolves.toBeUndefined();
+    await expect(handleSendTransactionalEmail(message, noDb)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['rate_capped', 1],
+    ['sending_paused', 1],
+    ['suspended', 0],
+    ['demo_mode', 0],
+  ] as const)('mail that may wait, refused because of %s, is queued again %i time(s)', async (reason, times) => {
+    const sendMail = vi
+      .spyOn(TransactionalEmailService.prototype, 'sendMail')
+      .mockRejectedValue(new TransactionalSendBlockedError('withheld', reason));
+    const queued: { run_at: Date; payload: string }[] = [];
+    const db = {
+      insertInto: () => ({
+        values: (row: { run_at: Date; payload: string }) => ({
+          execute: () => Promise.resolve(queued.push(row)),
+        }),
+      }),
+    } as never;
+    const waiting = { ...message, retry_blocked_until: new Date(Date.now() + 60 * 60 * 1000).toISOString() };
+
+    await handleSendTransactionalEmail(waiting, db);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(queued).toHaveLength(times);
+    if (queued[0]) {
+      expect(queued[0].run_at.getTime()).toBeGreaterThan(Date.now());
+      expect(JSON.parse(queued[0].payload)).toEqual(waiting);
+    }
+
+    // Its time is over: dropped.
+    await handleSendTransactionalEmail({ ...waiting, retry_blocked_until: new Date().toISOString() }, db);
+    expect(queued).toHaveLength(times);
   });
 
   it('still lets an ordinary delivery failure propagate, so the worker retries it', async () => {
     vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockRejectedValue(new Error('Postmark 503'));
 
-    await expect(handleSendTransactionalEmail(message)).rejects.toThrow('Postmark 503');
+    await expect(handleSendTransactionalEmail(message, noDb)).rejects.toThrow('Postmark 503');
   });
 });
 

@@ -564,6 +564,8 @@ describe('DonorPortalController (integration)', () => {
       });
       expect(mails[0].text).toContain('was changed from CA$25.00 to CA$40.00.');
       expect(mails[0].text).toContain('contact Donor Portal Tenant at office@example.com or 555-0100.');
+      // It waits out a sending pause or the hourly cap instead of being dropped.
+      expect(new Date(mails[0].retry_blocked_until).getTime()).toBeGreaterThan(Date.now());
     });
 
     it('nothing when the amount is the same', async () => {

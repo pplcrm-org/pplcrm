@@ -36,6 +36,11 @@ export interface SendMailOptions {
    * mail 'account' explicitly so it is never withheld.
    */
   audience?: MailAudience;
+  /**
+   * enqueueMail only. Without it, a message refused by the sending gate is dropped. With it, one
+   * refused by the hourly cap or a sending pause is tried again until this time.
+   */
+  retryBlockedUntil?: Date;
   /** Extra attachments (sendMail only — enqueueMail payloads must stay small). */
   attachments?: MailAttachment[];
   /** Adds a "choose what you're notified about" footer link to /settings/notifications.
@@ -322,6 +327,7 @@ export class TransactionalEmailService {
           tenant_id: options.tenant_id ?? null,
           audience: options.audience ?? this.defaultAudience,
           notificationSettingsLink: options.notificationSettingsLink ?? null,
+          retry_blocked_until: options.retryBlockedUntil?.toISOString() ?? null,
         }),
         run_at: new Date(),
         max_attempts: 5,

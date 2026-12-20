@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'crypto';
-import { WebFormsController } from './controller';
+import { WebFormsController, WORKSPACE_DAILY_SUBMISSION_LIMIT } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { sql } from 'kysely';
 import { FORM_SUBMISSION_MAX_FIELDS, FORM_SUBMISSION_MAX_VALUE_LENGTH } from '../../../../../../libs/common/src';
@@ -90,6 +90,7 @@ async function cleanTenant(db: any, tenantId: string) {
   // The durable submit limiter keys its Postgres buckets on tenant + client IP, and those rows
   // outlive the test unless they are cleared here.
   await db.deleteFrom('rate_limits').where('key', 'like', `web-form-submit:${tenantId}:%`).execute();
+  await db.deleteFrom('rate_limits').where('key', '=', `web-form-day:${tenantId}`).execute();
   await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('map_lists_persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
@@ -240,6 +241,48 @@ describe('WebFormsController Integration', () => {
 
     const assignedLists = personLists.map((l: any) => l.list_id);
     expect(assignedLists).toContain(listId);
+  });
+
+  it('refuses a submission once the workspace has had its daily number, except with its API key', async () => {
+    await db
+      .insertInto('web_forms')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Busy form',
+        slug: 'busy-form',
+        status: 'published',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    const day = 24 * 60 * 60 * 1000;
+    const today = Math.floor(Date.now() / day) * day;
+    // Tomorrow too, in case the test runs across midnight.
+    await db
+      .insertInto('rate_limits')
+      .values(
+        [today, today + day].map((start) => ({
+          key: `web-form-day:${tenantId}`,
+          window_start: new Date(start),
+          count: WORKSPACE_DAILY_SUBMISSION_LIMIT,
+        })),
+      )
+      .execute();
+    const people = () =>
+      db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('email', '=', 'late@example.com')
+        .execute();
+    const submit = (opts?: { skipIpRateLimit: boolean }) =>
+      controller.submitFormPublic(tenant(), 'busy-form', { email: 'late@example.com' }, '127.0.0.1', opts);
+
+    await expect(submit()).rejects.toThrow(/limit for form submissions today/);
+    expect(await people()).toHaveLength(0);
+    await submit({ skipIpRateLimit: true });
+    expect(await people()).toHaveLength(1);
   });
 
   it('fills only blank name/mobile fields when the email already exists, and never the notes', async () => {

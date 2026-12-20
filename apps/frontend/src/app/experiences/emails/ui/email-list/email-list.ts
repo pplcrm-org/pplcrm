@@ -3,6 +3,8 @@ import { Icon } from '@uxcommon/components/icons/icon';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
+import { getUserErrorMessage } from '../../../../services/api/user-message';
+import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -33,6 +35,7 @@ interface ContextMenuSection {
 export class EmailList {
   private readonly store = inject(EmailsStore);
   private readonly alertSvc = inject(AlertService);
+  private readonly printer = inject(EmailPrinter);
 
   public readonly scrollContainer = viewChild<ElementRef<HTMLUListElement>>('scrollContainer');
 
@@ -237,9 +240,7 @@ export class EmailList {
             label: 'Print',
             icon: 'print',
             extraClass: '!py-1',
-            action: () => {
-              window.print();
-            },
+            action: () => void this.printEmail(),
           },
         ] as ContextMenuItem[],
       },
@@ -247,6 +248,19 @@ export class EmailList {
   }
   public closeContextMenu(): void {
     this.showContextMenu.set(false);
+  }
+
+  private async printEmail(): Promise<void> {
+    const email = this.contextMenuEmail();
+    this.closeContextMenu();
+    if (!email) return;
+    try {
+      await this.printer.print(email);
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'This email could not be loaded for printing. Please try again.'),
+      );
+    }
   }
 
   protected handleReply(): void {

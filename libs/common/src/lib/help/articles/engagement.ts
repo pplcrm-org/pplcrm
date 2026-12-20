@@ -106,7 +106,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When a monthly gift is changed on a giving page, pplCRM emails the donor what changed: the old and new amount, a new card, or the cancellation. The email asks the donor to contact your organization if they did not make the change. It shows the contact email and phone number from [Workspace → Organization](/workspace), so keep those up to date.',
+        text: 'When a monthly gift is changed on a giving page, pplCRM emails the donor what changed: the old and new amount, a new card, or the cancellation. The email asks the donor to contact your organization if they did not make the change. It shows the contact email and phone number from [Workspace → Organization](/workspace), so keep those up to date. If your workspace has reached its hourly email limit or its sending is paused, the email waits and is tried again for up to seven days.',
       },
       {
         kind: 'callout',
@@ -417,6 +417,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Submitting from your own server or backend instead? Create a **workspace API key** (Workspace settings → **API keys**) and send it as an `Authorization: Bearer` header. The key identifies your workspace on its own — no `?t=` needed — and lifts the anonymous per-visitor rate limit in favor of a per-workspace one built for batch traffic. The same key authenticates Zapier and the event RSVP and volunteer signup endpoints. API access is available on **Grassroots** and above.',
+      },
+      {
+        kind: 'p',
+        text: 'To stop automated abuse, your public forms together accept up to 10,000 submissions a day, and up to 30 an hour from one internet address. Visitors past a limit see a message asking them to try again later. Submissions sent with your API key have their own limit.',
       },
       { kind: 'h2', id: 'api-endpoints', text: 'API endpoints' },
       {

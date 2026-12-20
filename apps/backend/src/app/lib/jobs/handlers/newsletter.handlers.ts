@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
-import { ConflictError, InternalError } from '../../../errors/app-errors';
+import { ConflictError, InternalError, PreconditionFailedError } from '../../../errors/app-errors';
 import type { NewsletterAttachment, NewsletterRecipient } from '../../mail/newsletter-mail.service';
 import { NewsletterEmailService, NewsletterSendError } from '../../mail/newsletter-mail.service';
 import {
@@ -164,13 +164,23 @@ export async function handleSendNewsletter(
         { err, tenantId, newsletterId },
         'Newsletter content failed the send-time re-check — reverting to draft instead of sending',
       );
-      await db
-        .updateTable('newsletters')
-        .set({ status: 'draft', send_offset: null, send_cursor: null, updated_at: new Date() })
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', newsletterId)
-        .where('status', 'in', ['queuing', 'sending'])
-        .execute();
+      const { notifyNewsletterReturnedToDraft } = await import('../../../modules/newsletters/pause-notifications');
+      await db.transaction().execute(async (trx) => {
+        const reverted = await trx
+          .updateTable('newsletters')
+          .set({ status: 'draft', send_offset: null, send_cursor: null, updated_at: new Date() })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', newsletterId)
+          .where('status', 'in', ['queuing', 'sending'])
+          .executeTakeFirst();
+        if (Number(reverted.numUpdatedRows) === 0) return;
+        await notifyNewsletterReturnedToDraft(trx, {
+          tenantId,
+          newsletterId,
+          senderId: userId,
+          refusal: err instanceof PreconditionFailedError ? err.message : null,
+        });
+      });
       return;
     }
 

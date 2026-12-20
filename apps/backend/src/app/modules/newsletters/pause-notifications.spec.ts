@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { pauseNewsletterAfterFailedJob, pauseNewsletterSend } from '../../lib/jobs/newsletter-send-state';
 import { BaseRepository } from '../../lib/base.repo';
+import { notifyNewsletterReturnedToDraft } from './pause-notifications';
 import { applyAutomationTripwires, applyEngagementTripwires, pauseTenantSending, suspendTenant } from './send-guards';
 
 /**
@@ -253,6 +254,30 @@ describe('automatic sending pauses are announced', () => {
     });
     await expectToldOnce([owner, admin, creator]);
     expect((await bells())[0].message).toContain('Resume sending');
+  });
+
+  it('a newsletter returned to draft by the content check tells only the person who sent it', async () => {
+    const sender = await addUser('user');
+    const notify = (senderId: string, refusal: string | null) =>
+      db
+        .transaction()
+        .execute((trx: any) => notifyNewsletterReturnedToDraft(trx, { tenantId, newsletterId, senderId, refusal }));
+
+    await notify(sender, 'Deliverability score 42');
+    await expectToldOnce([sender]);
+    expect((await bells())[0]).toMatchObject({ type: 'newsletter_not_sent', link: `/newsletters/${newsletterId}` });
+    expect((await bells())[0].message).toContain('Deliverability score 42');
+  });
+
+  it('Owners and Admins are told instead when that person has left', async () => {
+    const gone = await addUser('user', { deactivated_at: new Date() });
+    await db
+      .transaction()
+      .execute((trx: any) =>
+        notifyNewsletterReturnedToDraft(trx, { tenantId, newsletterId, senderId: gone, refusal: null }),
+      );
+    await expectToldOnce([owner, admin]);
+    expect((await bells())[0].message).toContain('could not be completed');
   });
 
   it('someone who is both creator and Owner is told once', async () => {

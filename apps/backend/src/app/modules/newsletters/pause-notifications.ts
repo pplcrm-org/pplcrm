@@ -18,6 +18,7 @@ type Trx = Transaction<Models>;
 /** Bell `type` of every notice about a blocked workspace; also how "already told" is recognised. */
 const WORKSPACE_NOTICE = 'sending_paused';
 const NEWSLETTER_NOTICE = 'newsletter_paused';
+const NOT_SENT_NOTICE = 'newsletter_not_sent';
 const NEWSLETTERS_PATH = '/newsletters';
 
 /** Why a newsletter was stopped part-way. */
@@ -162,11 +163,46 @@ export async function notifyNewsletterPaused(
   }
 }
 
+/** A send was refused before the first email by the last content check. Tells the person who sent it. */
+export async function notifyNewsletterReturnedToDraft(
+  trx: Trx,
+  input: { tenantId: string; newsletterId: string; senderId: string; refusal: string | null },
+): Promise<void> {
+  const newsletter = await loadNewsletter(trx, input.tenantId, input.newsletterId);
+  if (!newsletter) return;
+  const sender = await trx
+    .selectFrom('authusers')
+    .select('id')
+    .where('tenant_id', '=', input.tenantId)
+    .where('id', '=', input.senderId)
+    .where('deactivated_at', 'is', null)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+  const why = input.refusal
+    ? `The deliverability check refused it: ${input.refusal}`
+    : 'The deliverability check could not be completed. Open the newsletter and send it again.';
+  await deliver(trx, {
+    tenantId: input.tenantId,
+    creatorId: input.senderId,
+    // Owners and Admins are told only when the sender has left, so that somebody is.
+    onlyCreator: sender != null,
+    at: new Date(),
+    suspended: false,
+    notice: {
+      type: NOT_SENT_NOTICE,
+      title: `Newsletter not sent: ${newsletter.name}`,
+      message: `The newsletter "${newsletter.name}" was not sent to anyone and is back in your drafts. ${why}`,
+      link: `${NEWSLETTERS_PATH}/${newsletter.id}`,
+    },
+  });
+}
+
 async function deliver(
   trx: Trx,
   input: {
     tenantId: string;
     creatorId: string | null;
+    onlyCreator?: boolean;
     at: Date;
     suspended: boolean;
     /** Leave out people who got a workspace notice at or after this time. */
@@ -174,7 +210,7 @@ async function deliver(
     notice: Notice;
   },
 ): Promise<void> {
-  const { tenantId, creatorId, at, suspended, toldSince, notice } = input;
+  const { tenantId, creatorId, onlyCreator, at, suspended, toldSince, notice } = input;
   const people = await trx
     .selectFrom('authusers')
     .select(['id', 'email', 'first_name'])
@@ -182,7 +218,10 @@ async function deliver(
     .where('deactivated_at', 'is', null)
     .where('deleted_at', 'is', null)
     .where((eb) =>
-      eb.or([eb('role', 'in', ['admin', 'owner']), ...(creatorId === null ? [] : [eb('id', '=', String(creatorId))])]),
+      eb.or([
+        ...(onlyCreator ? [] : [eb('role', 'in', ['admin', 'owner'])]),
+        ...(creatorId === null ? [] : [eb('id', '=', String(creatorId))]),
+      ]),
     )
     .$if(toldSince != null, (qb) =>
       qb.where((eb) =>

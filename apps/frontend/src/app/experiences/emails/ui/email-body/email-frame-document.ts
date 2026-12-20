@@ -19,6 +19,8 @@ export interface EmailFrameOptions {
   /** Where this message's inline (cid) images are served from; null when none may load (spam). */
   inlineImagePrefix: string | null;
   showRemoteImages: boolean;
+  /** Shown above the message, when it is printed. */
+  heading?: HTMLElement;
 }
 
 export interface EmailFrameDocument {
@@ -83,7 +85,7 @@ export function buildEmailFrameDocument(html: string, options: EmailFrameOptions
   const srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(options)}">
 <meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off">
-<base target="_blank"><style>${BASE_STYLE}</style></head><body>${body.innerHTML}</body></html>`;
+<base target="_blank"><style>${BASE_STYLE}</style></head><body>${options.heading?.outerHTML ?? ''}${body.innerHTML}</body></html>`;
   return { srcdoc, hasRemoteImages };
 }
 

@@ -23,6 +23,9 @@ import {
   type IAuthKeyPayload,
 } from '@common';
 
+/** How long an email about a changed gift keeps waiting when the workspace may not send right now. */
+const CHANGE_EMAIL_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** What the /g/:token page renders. Everything in here is the donor's OWN data only. */
 export interface DonorPortalSummary {
   org_name: string;
@@ -338,6 +341,8 @@ export class DonorPortalController {
         }),
         tenant_id: link.tenant_id,
         audience: 'contact',
+        // The donor must hear of a change they may not have made, even if later.
+        retryBlockedUntil: new Date(Date.now() + CHANGE_EMAIL_RETRY_MS),
       },
       trx,
     );

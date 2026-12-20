@@ -53,6 +53,11 @@ const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 const DURABLE_RATE_LIMIT_MAX = 30;
 const DURABLE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
+// Submissions a workspace's public forms accept in a day, from all visitors together. Far above what a
+// real campaign receives; it bounds a script that uses many internet addresses. Also fails open.
+export const WORKSPACE_DAILY_SUBMISSION_LIMIT = 10_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 // Donation checkouts a workspace's public forms may start, whatever address they come from. Bounds how
 // many cards can be tried through one workspace. Same durable limiter, so it also fails open.
 const DONATION_CHECKOUT_LIMIT_MAX = 30;
@@ -518,6 +523,17 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         DONATION_CHECKOUT_LIMIT_MAX,
         DONATION_CHECKOUT_LIMIT_WINDOW_MS,
         'This organization has reached its limit for online donations this hour. Your donation was not submitted and you have not been charged. Please try again later.',
+      );
+    }
+
+    // Only submissions that passed every check are counted. An integration with the workspace's own key
+    // has its own limit.
+    if (!opts?.skipIpRateLimit) {
+      await checkDurableRateLimit(
+        `web-form-day:${tenantId}`,
+        WORKSPACE_DAILY_SUBMISSION_LIMIT,
+        DAY_MS,
+        'This organization has reached its limit for form submissions today. Your submission was not saved. Please try again tomorrow.',
       );
     }
 

@@ -233,11 +233,13 @@
           <div class="border-t border-base-300 my-1 h-0"></div>
 
           <li>
-            <a
+            <button
+              type="button"
+              (click)="printEmail()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
               <pc-icon [size]="4" name="print" class="text-base-content/60"></pc-icon> Print
-            </a>
+            </button>
           </li>
         </ul>
       </div>

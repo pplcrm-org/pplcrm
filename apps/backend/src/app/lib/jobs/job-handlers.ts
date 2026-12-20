@@ -208,7 +208,7 @@ export async function executeJob(
       await handleSendEventReminder(job, db);
       break;
     case 'send-transactional-email':
-      await handleSendTransactionalEmail(job);
+      await handleSendTransactionalEmail(job, db);
       break;
     case 'send-sms':
       await handleSendSms(job);

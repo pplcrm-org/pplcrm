@@ -9,6 +9,7 @@ import { NotificationsRepo } from '../../../modules/notifications/repositories/n
 import { notificationEnabled } from '../../profile-preferences';
 import { TransactionalEmailService, type SendMailOptions } from '../../mail/transactional-mail.service';
 import { sendMailOrDrop } from '../../mail/send-or-drop';
+import { TransactionalSendBlockedError } from '../../mail/transactional-send-guard';
 import { processMentions } from '../../mail/mentions-util';
 import { SmsService } from '../../sms/sms.service';
 import { CRON_JOBS } from '../cron-registry';
@@ -24,6 +25,8 @@ const CHECK_DUE_TASKS_PAGE_SIZE = 500;
 
 /** Retry budget for one queued email, matching TransactionalEmailService.enqueueMail. */
 const MAIL_JOB_MAX_ATTEMPTS = 5;
+/** How long a message that waits out the hourly cap or a sending pause stays queued between tries. */
+const BLOCKED_MAIL_RETRY_MS = 20 * 60 * 1000;
 /** The most restricted audience, so a message that forgot to classify itself is gated, not relayed. */
 const DEFAULT_MAIL_AUDIENCE = 'contact';
 
@@ -574,22 +577,50 @@ export async function handleSendEventReminder(
   }
 }
 
-export async function handleSendTransactionalEmail(payload: JobPayloadOf<'send-transactional-email'>): Promise<void> {
-  // This is the per-message job the form-submission handlers fan out into, and the one every
-  // enqueueMail() caller lands on. Dropping a gate-blocked message here is what stops a
-  // suspended, paused or capped workspace from burning five attempts and dead-lettering.
-  await sendOrDrop(
-    {
-      to: payload.to,
-      subject: payload.subject ?? '',
-      text: payload.text ?? '',
-      html: payload.html ?? '',
-      tenant_id: payload.tenant_id ?? null,
-      audience: payload.audience ?? undefined,
-      notificationSettingsLink: payload.notificationSettingsLink ?? undefined,
-    },
-    'queued transactional email',
-  );
+export async function handleSendTransactionalEmail(
+  payload: JobPayloadOf<'send-transactional-email'>,
+  db: Kysely<Models>,
+): Promise<void> {
+  const message: SendMailOptions = {
+    to: payload.to,
+    subject: payload.subject ?? '',
+    text: payload.text ?? '',
+    html: payload.html ?? '',
+    tenant_id: payload.tenant_id ?? null,
+    audience: payload.audience ?? undefined,
+    notificationSettingsLink: payload.notificationSettingsLink ?? undefined,
+  };
+  const runAt = new Date(Date.now() + BLOCKED_MAIL_RETRY_MS);
+  if (!payload.retry_blocked_until || runAt > new Date(payload.retry_blocked_until)) {
+    // This is the per-message job the form-submission handlers fan out into, and the one every
+    // enqueueMail() caller lands on. Dropping a gate-blocked message here is what stops a
+    // suspended, paused or capped workspace from burning five attempts and dead-lettering.
+    await sendOrDrop(message, 'queued transactional email');
+    return;
+  }
+
+  try {
+    await mailService.sendMail(message);
+  } catch (err) {
+    if (!(err instanceof TransactionalSendBlockedError)) throw err;
+    if (err.reason !== 'rate_capped' && err.reason !== 'sending_paused') {
+      logger.warn({ tenantId: payload.tenant_id, reason: err.reason }, 'Queued email withheld — dropped');
+      return;
+    }
+    // A new job, not a failed attempt: waiting must not use up the retries for real failures.
+    await db
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: payload.tenant_id ?? null,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify(payload),
+        run_at: runAt,
+        max_attempts: MAIL_JOB_MAX_ATTEMPTS,
+      })
+      .execute();
+    logger.info({ tenantId: payload.tenant_id, reason: err.reason }, 'Queued email withheld — will be tried again');
+  }
 }
 
 export async function handleSendSms(payload: JobPayloadOf<'send-sms'>): Promise<void> {
