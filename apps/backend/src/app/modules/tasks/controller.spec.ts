@@ -130,6 +130,77 @@ describe('TasksController Notifications', () => {
     expect(pushSpy).not.toHaveBeenCalled();
   });
 
+  describe('assignment email', () => {
+    const RICH_DETAILS = '<p>Call <strong>Dana</strong></p><img src="x" onerror="alert(1)"><script>alert(2)</script>';
+
+    /** Like stubAssigneeLookup, but the assignee has an email address so the email is sent. */
+    function stubAssigneeWithEmail(): void {
+      const qb: any = {
+        leftJoin: vi.fn(() => qb),
+        select: vi.fn(() => qb),
+        where: vi.fn(() => qb),
+        executeTakeFirst: vi
+          .fn()
+          .mockResolvedValue({ email: 'assignee@example.com', first_name: 'Sam', profile_preferences: null }),
+      };
+      vi.spyOn(controller as any, 'getRepo').mockReturnValue({ db: { selectFrom: vi.fn(() => qb) } });
+      vi.spyOn(NotificationsRepo.prototype, 'pushNotification').mockResolvedValue(null as any);
+    }
+
+    function expectCleanDetails(mail: any): void {
+      const htmlBody = String(mail.html);
+      expect(htmlBody).toContain('<p>Call <strong>Dana</strong></p>');
+      expect(htmlBody).not.toContain('&lt;p&gt;');
+      expect(htmlBody).not.toContain('<script');
+      expect(htmlBody).not.toContain('onerror');
+      expect(mail.text).toContain('Details:\nCall Dana');
+      expect(mail.text).not.toMatch(/<[^>]+>/);
+    }
+
+    it('addTask sends the description as cleaned formatting, and as plain text', async () => {
+      const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
+      vi.spyOn(controller, 'add').mockResolvedValue({ id: 'task-1', name: 'Test Task' } as any);
+      const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
+      stubAssigneeWithEmail();
+
+      await controller.addTask({ name: 'Test Task', assigned_to: 'user-2', details: RICH_DETAILS } as any, auth);
+
+      expect(mailSpy).toHaveBeenCalledTimes(1);
+      expectCleanDetails(mailSpy.mock.calls[0][0]);
+    });
+
+    it('updateTask sends the description as cleaned formatting, and as plain text', async () => {
+      const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
+      vi.spyOn(controller, 'getOneById').mockResolvedValue({ id: 'task-1', assigned_to: 'user-2' } as any);
+      vi.spyOn(controller, 'update').mockResolvedValue({
+        id: 'task-1',
+        name: 'Existing Task',
+        assigned_to: 'user-3',
+        details: RICH_DETAILS,
+      } as any);
+      const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
+      stubAssigneeWithEmail();
+
+      await controller.updateTask('task-1', { assigned_to: 'user-3' } as any, auth);
+
+      expect(mailSpy).toHaveBeenCalledTimes(1);
+      expectCleanDetails(mailSpy.mock.calls[0][0]);
+    });
+
+    it('says "None" when the task has no description', async () => {
+      const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
+      vi.spyOn(controller, 'add').mockResolvedValue({ id: 'task-1', name: 'Test Task' } as any);
+      const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
+      stubAssigneeWithEmail();
+
+      await controller.addTask({ name: 'Test Task', assigned_to: 'user-2' } as any, auth);
+
+      const mail: any = mailSpy.mock.calls[0][0];
+      expect(mail.text).toContain('Details:\nNone');
+      expect(String(mail.html)).toContain('<div>None</div>');
+    });
+  });
+
   // tasks.assigned_to references authusers(id) without tenant_id, so Postgres alone will store a
   // cross-tenant assignee. The controller has to refuse one before the write.
   describe('cross-tenant assignee', () => {
