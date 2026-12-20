@@ -1,0 +1,43 @@
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-base-200 bg-base-100 p-3">
+    <p class="max-w-xl text-xs text-base-content/60">
+      Personalize with merge fields like
+      <code class="rounded bg-base-200 px-1 py-0.5 font-mono text-[11px] text-base-content/80"
+        >{{ mergeFieldExample }}</code
+      >. The footer disclaimer and unsubscribe link are appended automatically from
+      <a [routerLink]="commsSettingsLink" class="link link-primary">Workspace settings → Communications</a>.
+    </p>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="saveAsTemplate.emit()">
+        <pc-icon name="bookmark" [size]="4"></pc-icon>
+        Save as template
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline btn-primary"
+        [disabled]="preflightRunning()"
+        (click)="checkDeliverability.emit()"
+      >
+        @if (preflightRunning()) { <span class="loading loading-spinner loading-xs"></span> } @else {
+        <pc-icon name="check-circle" [size]="4"></pc-icon> } Check deliverability
+      </button>
+      <span class="tooltip-left" [class.tooltip]="isDemo()" [attr.data-tip]="isDemo() ? demoSendTooltip : null">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline btn-primary"
+          [disabled]="isDemo()"
+          (click)="sendTestEmail()"
+        >
+          <pc-icon name="paper-airplane" [size]="4"></pc-icon>
+          Send test email
+        </button>
+      </span>
+    </div>
+  </div>
+  <pc-visual-newsletter-editor
+    [htmlContent]="regularPayload().htmlContent"
+    [plainTextContent]="regularPayload().plainTextContent"
+    (htmlContentChange)="onEditorHtmlChange($event)"
+    (plainTextContentChange)="onEditorTextChange($event)"
+  ></pc-visual-newsletter-editor>
+</div>

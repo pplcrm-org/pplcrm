@@ -1,0 +1,258 @@
+<div class="grid gap-6 md:grid-cols-2">
+  <!-- Email details -->
+  <div class="space-y-4 rounded-xl border border-base-200 bg-base-100 p-5">
+    <div class="flex items-center gap-2 border-b border-base-200 pb-3">
+      <pc-icon name="document-text" [size]="4" class="text-primary"></pc-icon>
+      <h3 class="pc-eyebrow">Email details</h3>
+    </div>
+
+    <div>
+      <label class="mb-1 block text-xs font-medium">Subject</label>
+      <input
+        #subjectInput
+        class="input input-bordered input-sm w-full"
+        [formField]="form().subject"
+        placeholder="What recipients see first"
+        (input)="onFieldInput()"
+      />
+      <p
+        class="mt-1 text-xs"
+        [class.text-error]="isInvalid('subject')"
+        [class.text-base-content/55]="!isInvalid('subject')"
+      >
+        {{ subjectCoach }}
+      </p>
+    </div>
+
+    <div>
+      <label class="mb-1 block text-xs font-medium">Preview text</label>
+      <input
+        class="input input-bordered input-sm w-full"
+        [formField]="form().previewText"
+        placeholder="Optional. Shows after the subject in most inboxes"
+        (input)="onFieldInput()"
+      />
+    </div>
+
+    <div>
+      <label class="mb-1 block text-xs font-medium">From name</label>
+      <input
+        #fromNameInput
+        class="input input-bordered input-sm w-full"
+        [formField]="form().fromName"
+        placeholder="Who is sending"
+        (input)="onFieldInput()"
+      />
+      @if (isInvalid('fromName')) {
+      <p class="mt-1 text-xs text-error">{{ fromNameCoach }}</p>
+      }
+    </div>
+
+    <div>
+      <label class="mb-1 block text-xs font-medium">From address</label>
+      @if (fromOptions().length) {
+      <select
+        #fromAddressInput
+        class="select select-bordered select-sm w-full"
+        [formField]="form().fromAddress"
+        (change)="onFieldInput()"
+      >
+        <option value="" disabled>Choose a sending address</option>
+        @for (sender of fromOptions(); track sender) {
+        <option [value]="sender">{{ sender }}</option>
+        }
+      </select>
+      <button type="button" class="link link-primary mt-1 text-xs" (click)="goToVerifySender()">
+        Add a sending address…
+      </button>
+      } @else {
+      <div class="rounded-lg border border-dashed border-base-300 p-4 text-center">
+        <p class="text-xs text-base-content/60">
+          No address to choose from yet, so this newsletter will be sent from your workspace's default From address.
+          Bulk email can only come from a domain you have verified.
+        </p>
+        <button type="button" class="btn btn-xs btn-primary mt-2" (click)="goToVerifySender()">
+          Set up a sending address
+        </button>
+      </div>
+      } @if (isInvalid('fromAddress')) {
+      <p class="mt-1 text-xs text-error">{{ fromAddressCoach }}</p>
+      } @if (fromOptions().length) {
+      <p class="mt-1 text-xs text-base-content/50">Prefilled from Workspace settings → Communications.</p>
+      }
+    </div>
+  </div>
+
+  <!-- Audience -->
+  <div class="space-y-5 rounded-xl border border-base-200 bg-base-100 p-5">
+    <div class="flex items-center gap-2 border-b border-base-200 pb-3">
+      <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
+      <h3 class="pc-eyebrow">Audience</h3>
+    </div>
+
+    <!-- Include lists -->
+    <div>
+      <h4 class="mb-2 pc-eyebrow">Include lists</h4>
+      @if (loadingLists()) {
+      <div class="skeleton h-5 w-2/3"></div>
+      } @else {
+      <div class="flex flex-wrap gap-1.5">
+        @for (id of includeListIds(); track id) {
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+        >
+          <span class="tabular-nums">{{ listName(id) }} · {{ formatCount(listSize(id)) }}</span>
+          <button type="button" (click)="removeIncludeList(id)" aria-label="Remove list">
+            <pc-icon name="x-mark" [size]="3"></pc-icon>
+          </button>
+        </span>
+        } @for (l of includeListSuggestions(); track l.id) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-primary hover:text-primary"
+          (click)="addIncludeList(l.id)"
+        >
+          <pc-icon name="plus" [size]="3"></pc-icon>
+          <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
+        </button>
+        } @if (!includeListIds().length && !includeListSuggestions().length) {
+        <span class="text-xs text-base-content/50">No lists yet. Create one to target contacts.</span>
+        }
+      </div>
+      }
+    </div>
+
+    <!-- Include tags -->
+    <div>
+      <h4 class="mb-2 pc-eyebrow">Include tags</h4>
+      @if (loadingTags()) {
+      <div class="skeleton h-5 w-2/3"></div>
+      } @else {
+      <div class="flex flex-wrap gap-1.5">
+        @for (name of includeTagsList(); track name) {
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-secondary/15 px-2.5 py-1 text-xs font-medium text-secondary"
+        >
+          <span class="tabular-nums">{{ name }} · {{ formatCount(tagUsage(name)) }}</span>
+          <button type="button" (click)="removeIncludeTag(name)" aria-label="Remove tag">
+            <pc-icon name="x-mark" [size]="3"></pc-icon>
+          </button>
+        </span>
+        } @for (t of includeTagSuggestions(); track t.id) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-secondary hover:text-secondary"
+          (click)="addIncludeTag(t.name)"
+        >
+          <pc-icon name="plus" [size]="3"></pc-icon>
+          <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
+        </button>
+        } @if (!includeTagsList().length && !includeTagSuggestions().length) {
+        <span class="text-xs text-base-content/50">No tags yet.</span>
+        }
+      </div>
+      }
+    </div>
+
+    <!-- Exclude lists -->
+    <div>
+      <h4 class="mb-2 pc-eyebrow">Exclude lists</h4>
+      @if (!loadingLists()) {
+      <div class="flex flex-wrap gap-1.5">
+        @for (id of excludeListIds(); track id) {
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-error/10 px-2.5 py-1 text-xs font-medium text-error"
+        >
+          <span class="tabular-nums">{{ listName(id) }} · {{ formatCount(listSize(id)) }}</span>
+          <button type="button" (click)="removeExcludeList(id)" aria-label="Remove exclusion">
+            <pc-icon name="x-mark" [size]="3"></pc-icon>
+          </button>
+        </span>
+        } @for (l of excludeListSuggestions(); track l.id) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-error hover:text-error"
+          (click)="addExcludeList(l.id)"
+        >
+          <pc-icon name="plus" [size]="3"></pc-icon>
+          <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
+        </button>
+        } @if (!excludeListIds().length && !excludeListSuggestions().length) {
+        <span class="text-xs text-base-content/50">No lists to exclude.</span>
+        }
+      </div>
+      }
+    </div>
+
+    <!-- Exclude tags -->
+    <div>
+      <h4 class="mb-2 pc-eyebrow">Exclude tags</h4>
+      @if (!loadingTags()) {
+      <div class="flex flex-wrap gap-1.5">
+        @for (name of excludeTagsList(); track name) {
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-error/10 px-2.5 py-1 text-xs font-medium text-error"
+        >
+          <span class="tabular-nums">{{ name }} · {{ formatCount(tagUsage(name)) }}</span>
+          <button type="button" (click)="removeExcludeTag(name)" aria-label="Remove exclusion">
+            <pc-icon name="x-mark" [size]="3"></pc-icon>
+          </button>
+        </span>
+        } @for (t of excludeTagSuggestions(); track t.id) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full border border-dashed border-base-300 px-2.5 py-1 text-xs font-medium text-base-content/70 transition-colors hover:border-error hover:text-error"
+          (click)="addExcludeTag(t.name)"
+        >
+          <pc-icon name="plus" [size]="3"></pc-icon>
+          <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
+        </button>
+        } @if (!excludeTagsList().length && !excludeTagSuggestions().length) {
+        <span class="text-xs text-base-content/50">No tags to exclude.</span>
+        }
+      </div>
+      }
+    </div>
+
+    <!-- Estimated audience — the math, in public -->
+    <div class="rounded-lg border border-base-300 bg-base-200/30 p-4">
+      <div class="mb-3 flex items-center gap-2">
+        <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
+        <span class="pc-eyebrow">Estimated audience</span>
+      </div>
+      @if (hasAudienceSelection()) {
+      <dl class="space-y-1.5 text-sm">
+        <div class="flex items-center justify-between">
+          <dt class="text-base-content/70">In included lists</dt>
+          <dd class="tabular-nums">+{{ formatCount(includedListsTotal()) }}</dd>
+        </div>
+        <div class="flex items-center justify-between">
+          <dt class="text-base-content/70">Matching included tags</dt>
+          <dd class="tabular-nums">+{{ formatCount(includedTagsTotal()) }}</dd>
+        </div>
+        @if (excludedListsTotal()) {
+        <div class="flex items-center justify-between">
+          <dt class="text-base-content/70">Excluded by lists</dt>
+          <dd class="tabular-nums">−{{ formatCount(excludedListsTotal()) }}</dd>
+        </div>
+        } @if (excludedTagsTotal()) {
+        <div class="flex items-center justify-between">
+          <dt class="text-base-content/70">Excluded by tags</dt>
+          <dd class="tabular-nums">−{{ formatCount(excludedTagsTotal()) }}</dd>
+        </div>
+        }
+        <div class="flex items-center justify-between border-t border-base-300 pt-2 font-semibold">
+          <dt>Estimated total</dt>
+          <dd class="tabular-nums text-primary">{{ estimatedPeopleLabel(estimatedAudienceCount()) }}</dd>
+        </div>
+      </dl>
+      <p class="mt-2 text-[11px] text-base-content/55">
+        This total adds the lists and tags up as they are, so anyone in more than one of them is counted more than once.
+        Overlap is removed, and previously bounced addresses are skipped, when you send.
+      </p>
+      } @else {
+      <p class="text-sm text-base-content/60">Add a list or tag above to see who this newsletter reaches.</p>
+      }
+    </div>
+  </div>
+</div>

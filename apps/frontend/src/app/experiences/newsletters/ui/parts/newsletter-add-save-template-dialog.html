@@ -1,0 +1,21 @@
+<pc-modal-shell title="Save as template" icon="bookmark" [open]="saveTemplateOpen()" (closed)="closeSaveTemplate()">
+  <p class="mb-3 text-xs text-base-content/60">
+    Saves the current design to <span class="font-medium">Your templates</span> so any newsletter can start from it.
+  </p>
+  <label class="mb-1 block text-xs font-medium" for="templateName">Template name</label>
+  <input
+    id="templateName"
+    class="input input-bordered input-sm w-full"
+    placeholder="For example, Monthly update"
+    [formField]="templateNameForm.name"
+  />
+  @if (templateNameInvalid()) {
+  <p class="mt-1 text-xs text-error">Give the template a name so you can find it later.</p>
+  }
+  <div pc-modal-footer>
+    <button type="button" class="btn btn-sm btn-outline btn-accent" (click)="closeSaveTemplate()">Cancel</button>
+    <button type="button" class="btn btn-sm btn-primary" [disabled]="savingTemplate()" (click)="saveAsTemplate()">
+      @if (savingTemplate()) { <span class="loading loading-spinner loading-xs"></span> } Save template
+    </button>
+  </div>
+</pc-modal-shell>

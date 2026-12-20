@@ -1,0 +1,79 @@
+<div class="grid gap-5 sm:grid-cols-2">
+  @for (t of templateOptions; track t.id) {
+  <button
+    type="button"
+    class="overflow-hidden rounded-xl border text-left transition-colors"
+    [class.border-primary]="isPresetSelected(t.id)"
+    [class.bg-primary/5]="isPresetSelected(t.id)"
+    [class.border-base-300]="!isPresetSelected(t.id)"
+    [class.hover:border-primary/50]="!isPresetSelected(t.id)"
+    (click)="selectTemplate(t.id)"
+  >
+    <div class="h-40 overflow-hidden border-b border-base-200 bg-base-200/40">
+      <pc-template-thumb [html]="presetPreviewHtml(t.id)"></pc-template-thumb>
+    </div>
+    <div class="p-4">
+      <h4 class="flex items-center gap-1.5 text-[15px] font-semibold text-base-content">
+        <pc-icon [name]="t.icon" [size]="4" class="text-primary"></pc-icon>
+        {{ t.name }}
+      </h4>
+      <p class="mt-0.5 text-xs text-base-content/60">{{ t.description }}</p>
+    </div>
+  </button>
+  }
+</div>
+
+<!-- Your templates — hidden entirely while the tenant has none (the presets are the empty case) -->
+@if (templatesLoading()) {
+<section>
+  <h3 class="mb-3 pc-eyebrow">Your templates</h3>
+  <div class="grid gap-5 sm:grid-cols-2">
+    <div class="skeleton h-40 rounded-xl"></div>
+    <div class="skeleton h-40 rounded-xl"></div>
+  </div>
+</section>
+} @else if (savedTemplates().length) {
+<section>
+  <h3 class="mb-3 pc-eyebrow">Your templates</h3>
+  <div class="grid gap-5 sm:grid-cols-2">
+    @for (tpl of savedTemplates(); track tpl.id) {
+    <div
+      class="relative overflow-hidden rounded-xl border transition-colors"
+      [class.border-primary]="isSavedSelected(tpl.id)"
+      [class.bg-primary/5]="isSavedSelected(tpl.id)"
+      [class.border-base-300]="!isSavedSelected(tpl.id)"
+      [class.hover:border-primary/50]="!isSavedSelected(tpl.id)"
+    >
+      <button type="button" class="block w-full text-left" (click)="selectSavedTemplate(tpl)">
+        <div class="h-40 overflow-hidden border-b border-base-200 bg-base-200/40">
+          <pc-template-thumb [html]="tpl.html_content"></pc-template-thumb>
+        </div>
+        <div class="p-4 pr-12">
+          <h4 class="flex items-center gap-1.5 text-[15px] font-semibold text-base-content">
+            <pc-icon name="bookmark" [size]="4" class="text-primary"></pc-icon>
+            {{ tpl.name }}
+          </h4>
+          <p class="mt-0.5 text-xs text-base-content/60">{{ savedTemplateSubtitle(tpl) }}</p>
+        </div>
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs btn-circle absolute bottom-3 right-3 text-error"
+        [title]="'Delete template ' + tpl.name"
+        (click)="deleteSavedTemplate(tpl)"
+      >
+        <pc-icon name="trash" [size]="4"></pc-icon>
+      </button>
+    </div>
+    }
+  </div>
+</section>
+}
+
+<!-- Cross-link: per-person triggered email is the Automations page's job, not a newsletter. -->
+<div class="rounded-lg border border-base-200 bg-base-200/40 p-4">
+  <p class="text-xs text-base-content/60">
+    Want to email each supporter when <span class="font-semibold">they</span> do something (join, donate, sign up to
+    volunteer)? That's an <a routerLink="/automations" class="link link-primary font-medium">Automation</a>.
+  </p>
+</div>

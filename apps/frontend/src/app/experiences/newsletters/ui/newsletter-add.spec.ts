@@ -1,5 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -9,6 +10,11 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { NewsletterAddComponent } from './newsletter-add';
+import { peopleLabel } from './newsletter-add.helpers';
+import { NewsletterAddAudienceStepComponent } from './parts/newsletter-add-audience-step';
+import { NewsletterAddContentStepComponent } from './parts/newsletter-add-content-step';
+import { NewsletterAddSaveTemplateDialogComponent } from './parts/newsletter-add-save-template-dialog';
+import { NewsletterAddTemplateStepComponent } from './parts/newsletter-add-template-step';
 import { NewslettersService } from '../services/newsletters-service';
 
 describe('NewsletterAddComponent', () => {
@@ -30,7 +36,11 @@ describe('NewsletterAddComponent', () => {
   let mockActivatedRoute: unknown;
   let mockAuthSvc: { getUser: ReturnType<typeof vi.fn>; getUserSignal: () => () => unknown };
   let mockConfirmDlg: { confirm: ReturnType<typeof vi.fn>; choose: ReturnType<typeof vi.fn> };
-  let mockSettingsSvc: { load: ReturnType<typeof vi.fn>; getValue: ReturnType<typeof vi.fn> };
+  let mockSettingsSvc: {
+    load: ReturnType<typeof vi.fn>;
+    getValue: ReturnType<typeof vi.fn>;
+    snapshotSignal: () => Record<string, unknown>;
+  };
 
   const validDetails = { subject: 'Big News', fromName: 'Jane', fromAddress: 'jane@example.com' };
 
@@ -56,6 +66,30 @@ describe('NewsletterAddComponent', () => {
     }>,
   ): void {
     component['regularPayload'].update((p) => ({ ...p, ...patch }));
+  }
+
+  /** The template step's own component. It is on screen from the start (the wizard opens on step 1). */
+  function templateStep(): NewsletterAddTemplateStepComponent {
+    return fixture.debugElement.query(By.directive(NewsletterAddTemplateStepComponent)).componentInstance;
+  }
+
+  /** The content step's own component. It exists only while the wizard shows that step, so this goes there. */
+  function contentStep(): NewsletterAddContentStepComponent {
+    component['currentStep'].set(2);
+    fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(NewsletterAddContentStepComponent)).componentInstance;
+  }
+
+  /** The audience step's own component. It exists only while the wizard shows that step, so this goes there. */
+  function audienceStep(): NewsletterAddAudienceStepComponent {
+    component['currentStep'].set(3);
+    fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(NewsletterAddAudienceStepComponent)).componentInstance;
+  }
+
+  /** The save-as-template dialog's own component. It is always rendered, closed until opened. */
+  function saveTemplateDialog(): NewsletterAddSaveTemplateDialogComponent {
+    return fixture.debugElement.query(By.directive(NewsletterAddSaveTemplateDialogComponent)).componentInstance;
   }
 
   beforeEach(async () => {
@@ -88,6 +122,8 @@ describe('NewsletterAddComponent', () => {
     mockSettingsSvc = {
       load: vi.fn().mockResolvedValue({}),
       getValue: vi.fn((_key: string, fallback: unknown) => fallback),
+      // Read by the visual editor, which the content step renders.
+      snapshotSignal: () => ({}),
     };
 
     await TestBed.configureTestingModule({
@@ -117,59 +153,59 @@ describe('NewsletterAddComponent', () => {
     // lists or tags than that could not target the rest, and was never told.
     expect(mockListsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 });
     expect(mockTagsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 });
-    expect(component['availableLists']()).toEqual([{ id: 'l1', name: 'VIP Donors', size: 50 }]);
+    expect(component['compose'].availableLists()).toEqual([{ id: 'l1', name: 'VIP Donors', size: 50 }]);
     // A tag's usage counts its people only (10), not its households (5) — a newsletter reaches people.
-    expect(component['availableTags']()).toEqual([{ id: 't1', name: 'volunteer', usage: 10 }]);
+    expect(component['compose'].availableTags()).toEqual([{ id: 't1', name: 'volunteer', usage: 10 }]);
   });
 
   it('lands on the template step with the welcome template preselected', () => {
     expect(component['currentStep']()).toBe(1);
     expect(component['currentStepId']()).toBe('template');
-    expect(component['selectedTemplate']()).toEqual({ kind: 'preset', id: 'welcome' });
+    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'welcome' });
     // The auto-applied default is not a user edit, so the leave guard stays quiet.
     expect(component['dirty']()).toBe(false);
   });
 
   it('populates the html/plain text content when a template is selected', () => {
-    component['selectTemplate']('product');
+    templateStep()['selectTemplate']('product');
 
-    expect(component['selectedTemplate']()).toEqual({ kind: 'preset', id: 'product' });
+    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'product' });
     expect(component['regularPayload']().htmlContent).toContain('You’re invited');
     expect(component['regularPayload']().plainTextContent).toContain('You’re invited');
   });
 
   it('exposes sentence-case template names for the review step', () => {
-    component['selectTemplate']('welcome');
-    expect(component['selectedTemplateName']()).toBe('Welcome email');
+    templateStep()['selectTemplate']('welcome');
+    expect(component['compose'].selectedTemplateName()).toBe('Welcome email');
   });
 
   it('loads saved templates on init', () => {
     expect(mockNewslettersSvc.getTemplates).toHaveBeenCalled();
-    expect(component['savedTemplates']()).toEqual([savedTemplate]);
+    expect(component['compose'].savedTemplates()).toEqual([savedTemplate]);
   });
 
   it('applies a saved template verbatim and shows its name on the review step', () => {
-    component['selectSavedTemplate'](savedTemplate);
+    templateStep()['selectSavedTemplate'](savedTemplate);
 
-    expect(component['selectedTemplate']()).toEqual({ kind: 'saved', id: 'tpl-1' });
+    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'saved', id: 'tpl-1' });
     expect(component['regularPayload']().htmlContent).toBe(savedTemplate.html_content);
     expect(component['regularPayload']().plainTextContent).toBe(savedTemplate.plain_text_content);
-    expect(component['selectedTemplateName']()).toBe('Monthly update');
+    expect(component['compose'].selectedTemplateName()).toBe('Monthly update');
     expect(component['dirty']()).toBe(true);
   });
 
   it('compiles preset previews once and caches them', () => {
-    const first = component['presetPreviewHtml']('welcome');
+    const first = templateStep()['presetPreviewHtml']('welcome');
     expect(first).toContain('<!DOCTYPE html>');
-    expect(component['presetPreviewHtml']('welcome')).toBe(first);
+    expect(templateStep()['presetPreviewHtml']('welcome')).toBe(first);
   });
 
   it('saves the current content verbatim as a template and confirms with a toast', async () => {
     patchPayload({ htmlContent: '<html>current</html>', plainTextContent: 'current' });
     component['openSaveTemplate']();
-    component['templateNamePayload'].set({ name: 'My design' });
+    saveTemplateDialog()['templateNamePayload'].set({ name: 'My design' });
 
-    await component['saveAsTemplate']();
+    await saveTemplateDialog()['saveAsTemplate']();
 
     expect(mockNewslettersSvc.saveTemplate).toHaveBeenCalledWith({
       name: 'My design',
@@ -177,21 +213,21 @@ describe('NewsletterAddComponent', () => {
       plain_text_content: 'current',
     });
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Template saved');
-    expect(component['saveTemplateOpen']()).toBe(false);
-    expect(component['savedTemplates']().some((t) => t.name === 'My design')).toBe(true);
+    expect(saveTemplateDialog()['saveTemplateOpen']()).toBe(false);
+    expect(component['compose'].savedTemplates().some((t) => t.name === 'My design')).toBe(true);
   });
 
   it('does not save a template without a name', async () => {
     component['openSaveTemplate']();
 
-    await component['saveAsTemplate']();
+    await saveTemplateDialog()['saveAsTemplate']();
 
     expect(mockNewslettersSvc.saveTemplate).not.toHaveBeenCalled();
-    expect(component['saveTemplateOpen']()).toBe(true);
+    expect(saveTemplateDialog()['saveTemplateOpen']()).toBe(true);
   });
 
   it('deletes a saved template behind the danger confirm, naming the template', async () => {
-    await component['deleteSavedTemplate'](savedTemplate);
+    await templateStep()['deleteSavedTemplate'](savedTemplate);
 
     expect(mockConfirmDlg.confirm).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -201,17 +237,17 @@ describe('NewsletterAddComponent', () => {
       }),
     );
     expect(mockNewslettersSvc.deleteTemplate).toHaveBeenCalledWith('tpl-1');
-    expect(component['savedTemplates']()).toEqual([]);
+    expect(component['compose'].savedTemplates()).toEqual([]);
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Deleted template "Monthly update"');
   });
 
   it('keeps a saved template when the danger confirm is cancelled', async () => {
     mockConfirmDlg.confirm.mockResolvedValueOnce(false);
 
-    await component['deleteSavedTemplate'](savedTemplate);
+    await templateStep()['deleteSavedTemplate'](savedTemplate);
 
     expect(mockNewslettersSvc.deleteTemplate).not.toHaveBeenCalled();
-    expect(component['savedTemplates']()).toEqual([savedTemplate]);
+    expect(component['compose'].savedTemplates()).toEqual([savedTemplate]);
   });
 
   it('does not advance past step 3 when required detail fields are invalid, and coaches', () => {
@@ -220,7 +256,7 @@ describe('NewsletterAddComponent', () => {
     component['handleNext']();
 
     expect(component['currentStep']()).toBe(3);
-    expect(component['isInvalid']('subject')).toBe(true);
+    expect(audienceStep()['isInvalid']('subject')).toBe(true);
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(component['subjectCoach']);
   });
 
@@ -331,18 +367,20 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('adds and removes included lists, refreshing the audience estimate', () => {
-    component['addIncludeList']('l1');
+    const audience = audienceStep();
+    audience['addIncludeList']('l1');
     expect(component['includeListIds']()).toEqual(['l1']);
     expect(component['estimatedAudienceCount']()).toBe(50);
 
-    component['removeIncludeList']('l1');
+    audience['removeIncludeList']('l1');
     expect(component['includeListIds']()).toEqual([]);
     expect(component['estimatedAudienceCount']()).toBe(0);
   });
 
   it('subtracts an excluded tag’s people count from the estimated audience', () => {
-    component['addIncludeList']('l1');
-    component['addExcludeTag']('volunteer');
+    const audience = audienceStep();
+    audience['addIncludeList']('l1');
+    audience['addExcludeTag']('volunteer');
 
     // include list (50) - the excluded tag's people (10). The tag's 5 households are not
     // subtracted: a newsletter is sent to people, so households were never in the estimate.
@@ -350,24 +388,26 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('does not offer the same list as both an include and exclude suggestion', () => {
-    component['addIncludeList']('l1');
+    const audience = audienceStep();
+    audience['addIncludeList']('l1');
 
-    expect(component['includeListSuggestions']().some((l) => l.id === 'l1')).toBe(false);
+    expect(audience['includeListSuggestions']().some((l) => l.id === 'l1')).toBe(false);
     // moving it to exclude removes it from includes
-    component['addExcludeList']('l1');
+    audience['addExcludeList']('l1');
     expect(component['includeListIds']()).toEqual([]);
     expect(component['excludeListIds']()).toEqual(['l1']);
   });
 
   it('resolves list names and sizes for chips', () => {
-    expect(component['listName']('l1')).toBe('VIP Donors');
-    expect(component['listSize']('l1')).toBe(50);
-    expect(component['listName']('unknown')).toBe('List');
+    const audience = audienceStep();
+    expect(audience['listName']('l1')).toBe('VIP Donors');
+    expect(audience['listSize']('l1')).toBe(50);
+    expect(audience['listName']('unknown')).toBe('List');
   });
 
   it('formats an honest people label', () => {
-    expect(component['peopleLabel'](1)).toBe('1 person');
-    expect(component['peopleLabel'](1312)).toBe('1,312 people');
+    expect(peopleLabel(1)).toBe('1 person');
+    expect(peopleLabel(1312)).toBe('1,312 people');
   });
 
   it('blocks send when required detail fields are missing and returns to step 3', async () => {
@@ -441,7 +481,7 @@ describe('NewsletterAddComponent', () => {
   it('sends a test email to the current user and confirms the recipient', async () => {
     patchPayload({ subject: 'Big News' });
 
-    await component['sendTestEmail']();
+    await contentStep()['sendTestEmail']();
 
     expect(mockNewslettersSvc.sendTest).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'me@example.com', subject: 'Big News' }),
@@ -464,7 +504,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('offers saving, discarding or staying when leaving with an in-progress draft', async () => {
-    component['selectTemplate']('product'); // a real user edit marks the wizard dirty
+    templateStep()['selectTemplate']('product'); // a real user edit marks the wizard dirty
 
     await expect(component.canDeactivate()).resolves.toBe(false); // choose() resolves null = Keep editing
 
@@ -481,7 +521,7 @@ describe('NewsletterAddComponent', () => {
 
   it('saves the draft and then leaves when you pick Save draft on the way out', async () => {
     patchPayload(validDetails);
-    component['selectTemplate']('product');
+    templateStep()['selectTemplate']('product');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
 
     await expect(component.canDeactivate()).resolves.toBe(true);
@@ -492,7 +532,7 @@ describe('NewsletterAddComponent', () => {
 
   it('keeps you on the wizard when the leave-time draft save fails', async () => {
     patchPayload(validDetails);
-    component['selectTemplate']('product');
+    templateStep()['selectTemplate']('product');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
     mockNewslettersSvc.add.mockRejectedValueOnce(new Error('Save failed'));
 
@@ -503,7 +543,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('discards the draft when you pick Discard draft', async () => {
-    component['selectTemplate']('product');
+    templateStep()['selectTemplate']('product');
     mockConfirmDlg.choose.mockResolvedValueOnce('discard');
 
     await expect(component.canDeactivate()).resolves.toBe(true);

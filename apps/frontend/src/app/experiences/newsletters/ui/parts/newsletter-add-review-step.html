@@ -1,0 +1,206 @@
+<div class="grid gap-6 md:grid-cols-2">
+  <!-- Review -->
+  <div class="rounded-xl border border-base-200 bg-base-100 p-5">
+    <h3 class="mb-3 border-b border-base-200 pb-3 pc-eyebrow">Review</h3>
+    <dl class="divide-y divide-base-200 text-sm">
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">Template</dt>
+        <dd class="font-medium">{{ selectedTemplateName() }}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">Subject</dt>
+        <dd class="truncate text-right font-medium">{{ regularPayload().subject || '—' }}</dd>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">From</dt>
+        <dd class="truncate text-right font-medium">
+          {{ regularPayload().fromName }} &lt;{{ regularPayload().fromAddress || '—' }}&gt;
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">Audience (estimate)</dt>
+        <dd class="font-medium tabular-nums text-primary">{{ estimatedPeopleLabel(estimatedAudienceCount()) }}</dd>
+      </div>
+      @if (sendQuota(); as quota) { @if (quota.remaining != null && quota.cap != null) {
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">Monthly allowance</dt>
+        <dd class="font-medium tabular-nums" [class.text-error]="quotaShortfall()">
+          {{ formatCount(quota.remaining) }} of {{ formatCount(quota.cap) }} emails left
+        </dd>
+      </div>
+      } }
+      <div class="flex items-center justify-between gap-4 py-2.5">
+        <dt class="text-base-content/60">Timing</dt>
+        <dd class="text-right font-medium">
+          @if (regularPayload().timingMode === 'schedule') { {{ scheduledDateDisplay() }} } @else { Send now }
+        </dd>
+      </div>
+    </dl>
+    @if (subscriberCapBlock(); as capBlock) {
+    <div class="alert alert-error mt-3 items-start text-sm" role="alert">
+      <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+      <span>
+        Your workspace has {{ formatCount(capBlock.emailableCount) }} emailable subscribers, and the Free plan includes
+        up to {{ formatCount(capBlock.cap) }}. Sending is blocked while the list is over that limit — reduce your
+        emailable list (remove email addresses or mark people Do Not Contact), or
+        <a routerLink="/workspace/billing" class="link">upgrade your plan</a>.
+      </span>
+    </div>
+    } @else if (quotaShortfall()) {
+    <div class="alert alert-warning mt-3 items-start text-sm" role="alert">
+      <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+      <span>
+        This audience estimate is larger than the {{ formatCount(sendQuota()?.remaining ?? 0) }} emails left in your
+        plan's monthly allowance@if (quotaResetLabel()) { (resets {{ quotaResetLabel() }})}. The estimate counts people
+        in more than one list or tag more than once, so the send may still fit — if it does not, the send is refused
+        with an explanation. Narrow the audience, or
+        <a routerLink="/workspace/billing" class="link">upgrade your plan</a>
+        for a larger allowance.
+      </span>
+    </div>
+    }
+  </div>
+
+  <!-- Send timing -->
+  <div class="rounded-xl border border-base-200 bg-base-100 p-5">
+    <h3 class="mb-3 border-b border-base-200 pb-3 pc-eyebrow">Send timing</h3>
+    <div class="space-y-3">
+      <label
+        class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-200 p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+      >
+        <input
+          type="radio"
+          name="timingMode"
+          class="radio radio-sm radio-primary mt-0.5"
+          value="now"
+          [checked]="regularPayload().timingMode === 'now'"
+          (change)="setTimingMode('now')"
+        />
+        <span>
+          <span class="block text-sm font-medium">Send now</span>
+          <span class="block text-xs text-base-content/60">Queued the moment you confirm.</span>
+        </span>
+      </label>
+      <label
+        class="flex cursor-pointer items-start gap-3 rounded-lg border border-base-200 p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+      >
+        <input
+          type="radio"
+          name="timingMode"
+          class="radio radio-sm radio-primary mt-0.5"
+          value="schedule"
+          [checked]="regularPayload().timingMode === 'schedule'"
+          (change)="setTimingMode('schedule')"
+        />
+        <span>
+          <span class="block text-sm font-medium">Schedule for later</span>
+          <span class="block text-xs text-base-content/60">Delivered automatically at the time you pick.</span>
+        </span>
+      </label>
+    </div>
+
+    @if (regularPayload().timingMode === 'schedule') {
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div class="relative flex flex-col gap-1">
+        <label class="text-xs font-medium">Send date</label>
+        <button type="button" class="btn btn-sm btn-outline btn-primary justify-between" (click)="toggleDatePicker()">
+          <span>{{ scheduledDateDisplay() }}</span>
+          <pc-icon name="chevron-down" [size]="4"></pc-icon>
+        </button>
+        @if (showDatePicker()) {
+        <div class="absolute left-0 top-full z-20 mt-2">
+          <calendar-date
+            class="cally rounded-box border border-base-300 bg-base-100 shadow-lg"
+            [value]="scheduledDateValue()"
+            (change)="onScheduledDateChange($event)"
+          >
+            <calendar-month></calendar-month>
+          </calendar-date>
+        </div>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-medium">Send time</label>
+        <input
+          type="time"
+          class="input input-bordered input-sm w-full"
+          [formField]="form().scheduledTime"
+          (input)="onTimingChange()"
+        />
+      </div>
+      @if (timingNeedsDate() && showFieldErrors()) {
+      <p class="text-xs text-error sm:col-span-2">{{ scheduleCoach }}</p>
+      }
+    </div>
+    }
+  </div>
+</div>
+
+<!-- Deliverability check -->
+<section class="mt-6 rounded-xl border border-base-200 bg-base-100 p-5">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-3">
+    <h3 class="pc-eyebrow">Deliverability check</h3>
+    <button
+      type="button"
+      class="btn btn-sm btn-outline btn-primary"
+      [disabled]="preflightRunning()"
+      (click)="runPreflight.emit()"
+    >
+      @if (preflightRunning()) { <span class="loading loading-spinner loading-xs"></span> Checking… } @else {
+      <pc-icon name="arrow-path" [size]="4"></pc-icon>
+      {{ preflightView().kind === 'full' ? 'Re-run full check' : 'Run full check' }} }
+    </button>
+  </div>
+  <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+    <div class="flex shrink-0 flex-col items-center gap-2">
+      <div
+        class="radial-progress {{ preflightGaugeClass(preflightView().band) }}"
+        [style.--value]="preflightView().score"
+        role="progressbar"
+        [attr.aria-valuenow]="preflightView().score"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <span class="text-lg font-semibold tabular-nums">{{ preflightView().score }}</span>
+      </div>
+      <p class="max-w-[10rem] text-center text-xs font-medium">{{ preflightBandCopy(preflightView().band) }}</p>
+    </div>
+    <div class="min-w-0 flex-1 space-y-3">
+      @if (preflightView().kind === 'quick') {
+      <p class="text-xs text-base-content/60">
+        Quick check of the content only. Run the full check to include the spam-filter score and the AI content review.
+      </p>
+      } @else if (preflightView().aiStatus === 'unavailable') {
+      <p class="text-xs text-base-content/60">
+        The AI content review couldn't run this time — the score reflects the other checks.
+      </p>
+      } @else if (preflightView().aiStatus === 'not_required') {
+      <p class="text-xs text-base-content/60">
+        The AI content review wasn't needed for this check — the score reflects the standard checks.
+      </p>
+      } @if (preflightView().findings.length === 0) {
+      <p class="text-sm text-base-content/70">
+        No issues found. Inbox placement still depends mostly on your sender reputation and how recipients engage, so
+        keep sending to people who asked to hear from you.
+      </p>
+      } @else {
+      <ul class="divide-y divide-base-200">
+        @for (f of preflightView().findings; track f.code) {
+        <li class="flex items-start gap-3 py-2.5">
+          <span [class]="preflightSeverityClass(f.severity)">
+            <pc-icon [name]="preflightSeverityIcon(f.severity)" [size]="5"></pc-icon>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium">{{ f.message }}</span>
+            <span class="block text-xs text-base-content/60">{{ f.hint }}</span>
+          </span>
+          @if (f.deduction > 0) {
+          <span class="shrink-0 text-xs tabular-nums text-base-content/50">−{{ f.deduction }} pts</span>
+          }
+        </li>
+        }
+      </ul>
+      }
+    </div>
+  </div>
+</section>

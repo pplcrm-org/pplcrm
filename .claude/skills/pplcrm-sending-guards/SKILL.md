@@ -192,7 +192,8 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
      so an address that saves as the workspace default is guaranteed to pass this check too.
      Single-address ("click the link we emailed you", `communications.verified_emails`) verification
      is deliberately NOT sufficient on its own here — it proves ownership, not DMARC alignment, which
-     is a property of the domain. The composer's From picker (`newsletter-add.ts` `fromOptions`)
+     is a property of the domain. The composer's From picker (`newsletter-add.ts` `fromOptions`, whose rules are
+     `sendableFromAddresses` in `newsletter-add.helpers.ts`)
      offers exactly the addresses this gate accepts, so a value that saves is a value that sends;
      it can be legitimately empty (domain verified but no qualifying address configured yet, or
      nothing verified at all) — the composer does not require a choice in that case and simply
