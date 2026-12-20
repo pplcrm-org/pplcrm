@@ -44,6 +44,7 @@ Normally ops clicks **Approve** in the signup email. The link is single-use and 
 stored only as a SHA-256 hash, so there is no way to re-send the same link. To approve by hand:
 
 ```sql
+SET app.all_tenants = 'on'; -- without this, row-level security hides the row and the result is UPDATE 0
 UPDATE tenants
    SET approval_status = 'approved', approved_at = now(), approval_token_hash = NULL
  WHERE id = <n>;

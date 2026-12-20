@@ -45,9 +45,12 @@ await page.addInitScript(() => {
    Flip it in the dev DB (table is `authusers`, not `users`):
 
    ```bash
-   psql -h localhost -U pplcrm_owner -d pplcrm \
+   psql -h localhost -U pplcrm_owner -d pplcrm -c "SET app.all_tenants = 'on'" \
      -c "UPDATE authusers SET verified = true WHERE email = '<the throwaway email>';"
    ```
+
+   Every direct database session needs that `SET` first: without it, row-level security
+   hides all rows and the `UPDATE` reports `UPDATE 0` with no error.
 
    DB settings live in repo-root `.env.development` (`DB_NAME=pplcrm`, local trust auth).
    (Signup sometimes auto-signs-in straight to the dashboard instead — handle both.)
@@ -60,7 +63,7 @@ await page.addInitScript(() => {
      server, so signups are approved on creation. This is the intended dev setting.
    - Or approve the tenant you just made:
      ```bash
-     psql -h localhost -U pplcrm_owner -d pplcrm \
+     psql -h localhost -U pplcrm_owner -d pplcrm -c "SET app.all_tenants = 'on'" \
        -c "UPDATE tenants SET approval_status = 'approved', approved_at = now(), \
            approval_token_hash = NULL WHERE id = <n>;"
      ```
