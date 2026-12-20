@@ -1,4 +1,4 @@
-import type { RawBuilder, Transaction } from 'kysely';
+import type { RawBuilder, Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
@@ -28,6 +28,28 @@ export interface PreviousShift {
 }
 
 const VOLUNTEER_EVENT_FULL_MESSAGE = 'This event is already at full capacity.';
+
+/** The columns of a volunteer event the public pages read, with the number of places taken. */
+type PublicEventColumn =
+  | 'id'
+  | 'tenant_id'
+  | 'name'
+  | 'description'
+  | 'location_address'
+  | 'start_time'
+  | 'end_time'
+  | 'capacity'
+  | 'contact_email'
+  | 'contact_phone'
+  | 'is_private'
+  | 'send_reminder'
+  | 'slug';
+type PublicEventListRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn> & {
+  volunteers_count: number | null;
+};
+type PublicEventRow = Pick<Selectable<Models['volunteer_events']>, PublicEventColumn | 'fields'> & {
+  volunteers_count: number | null;
+};
 
 export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   constructor() {
@@ -151,6 +173,135 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('volunteer_shifts.event_id', '=', input.event_id)
       .orderBy('persons.last_name', 'asc')
       .execute();
+  }
+
+  /** The event that already uses this slug, leaving out `exclude_id` when one is given. */
+  public async findEventIdBySlug(input: {
+    tenant_id: string;
+    slug: string;
+    exclude_id?: string;
+  }): Promise<Pick<Selectable<Models['volunteer_events']>, 'id'> | undefined> {
+    let query = this.db
+      .selectFrom('volunteer_events')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('slug', '=', input.slug);
+    if (input.exclude_id !== undefined) {
+      query = query.where('id', '!=', input.exclude_id);
+    }
+    return query.executeTakeFirst();
+  }
+
+  /** When the event starts. */
+  public async findEventStartTime(input: {
+    tenant_id: string;
+    id: string;
+  }): Promise<Pick<Selectable<Models['volunteer_events']>, 'start_time'> | undefined> {
+    return this.db
+      .selectFrom('volunteer_events')
+      .select(['start_time'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The shifts of an event whose volunteers are still due to come. */
+  public async findSignedUpShifts(input: {
+    tenant_id: string;
+    event_id: string;
+  }): Promise<Pick<Selectable<Models['volunteer_shifts']>, 'id' | 'person_id'>[]> {
+    return this.db
+      .selectFrom('volunteer_shifts')
+      .select(['id', 'person_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('status', '=', 'signed_up')
+      .execute();
+  }
+
+  /** What a shift says before it is changed: its event, its person and its status. */
+  public async findShiftForChange(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string },
+  ): Promise<Pick<Selectable<Models['volunteer_shifts']>, 'event_id' | 'person_id' | 'status'> | undefined> {
+    return trx
+      .selectFrom('volunteer_shifts')
+      .select(['event_id', 'person_id', 'status'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The workspace's public volunteer events that have not ended, soonest first. */
+  public async findUpcomingPublicEvents(tenantId: string): Promise<PublicEventListRow[]> {
+    return this.db
+      .selectFrom('volunteer_events')
+      .select([
+        'volunteer_events.id',
+        'volunteer_events.tenant_id',
+        'volunteer_events.name',
+        'volunteer_events.description',
+        'volunteer_events.location_address',
+        'volunteer_events.start_time',
+        'volunteer_events.end_time',
+        'volunteer_events.capacity',
+        'volunteer_events.contact_email',
+        'volunteer_events.contact_phone',
+        'volunteer_events.is_private',
+        'volunteer_events.send_reminder',
+        'volunteer_events.slug',
+      ])
+      .select((eb) => [
+        eb
+          .selectFrom('volunteer_shifts')
+          .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
+          // A cancelled shift has given its spot back, so it must not count towards the
+          // event being full. Mirrors the RSVP events module, which excludes cancelled
+          // registrations everywhere.
+          .where('volunteer_shifts.status', '!=', 'cancelled')
+          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .as('volunteers_count'),
+      ])
+      .where('volunteer_events.tenant_id', '=', tenantId)
+      .where('volunteer_events.end_time', '>=', new Date())
+      .where('volunteer_events.is_private', '=', false)
+      .orderBy('volunteer_events.start_time', 'asc')
+      .execute();
+  }
+
+  /** One volunteer event of the workspace by its slug, for the public signup page. */
+  public async findPublicEventBySlug(tenantId: string, slug: string): Promise<PublicEventRow | undefined> {
+    return this.db
+      .selectFrom('volunteer_events')
+      .select([
+        'volunteer_events.id',
+        'volunteer_events.tenant_id',
+        'volunteer_events.name',
+        'volunteer_events.description',
+        'volunteer_events.location_address',
+        'volunteer_events.start_time',
+        'volunteer_events.end_time',
+        'volunteer_events.capacity',
+        'volunteer_events.contact_email',
+        'volunteer_events.contact_phone',
+        'volunteer_events.is_private',
+        'volunteer_events.send_reminder',
+        'volunteer_events.slug',
+        'volunteer_events.fields',
+      ])
+      .select((eb) => [
+        eb
+          .selectFrom('volunteer_shifts')
+          .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
+          // Excluding cancelled shifts here is what lets the public signup capacity check
+          // (step 5 of the controller's signupVolunteerPublic) hand a freed spot to the next volunteer.
+          .where('volunteer_shifts.status', '!=', 'cancelled')
+          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
+          .as('volunteers_count'),
+      ])
+      .where('volunteer_events.tenant_id', '=', tenantId)
+      .where('volunteer_events.slug', '=', slug)
+      .executeTakeFirst();
   }
 
   /**

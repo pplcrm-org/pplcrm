@@ -1,4 +1,4 @@
-import type { Insertable, OperandValueExpressionOrList, Transaction } from 'kysely';
+import type { Insertable, OperandValueExpressionOrList, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
@@ -13,6 +13,19 @@ export class SettingsRepo extends BaseRepository<'settings'> {
     const tenant = input.tenant_id as OperandValueExpressionOrList<Models, 'settings', 'tenant_id'>;
 
     return this.getSelect().selectAll().where('tenant_id', '=', tenant).where('key', '=', input.key).executeTakeFirst();
+  }
+
+  /** The key and value of each of the named settings the workspace has stored. */
+  public findByKeys(
+    tenantId: string,
+    keys: string[],
+  ): Promise<Pick<Selectable<Models['settings']>, 'key' | 'value'>[]> {
+    return this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', keys)
+      .execute();
   }
 
   public async getAllForTenant(tenant_id: string) {

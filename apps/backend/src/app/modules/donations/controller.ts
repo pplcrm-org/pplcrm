@@ -18,9 +18,11 @@ import { assertStripeConnectReady, getCachedConnectState, getConnectedAccountId 
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
+import { DonationRelatedRepo } from './repositories/donation-related.repo';
 import { DonationsRepo } from './repositories/donations.repo';
 import { DonationPeriodsRepo } from './repositories/periods.repo';
 import { DonationPledgesRepo } from './repositories/pledges.repo';
+import { ReceiptsRepo } from './repositories/receipts.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { mockPaymentAmountCentsSchema } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
@@ -195,6 +197,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   private settingsRepo = new SettingsRepo();
   private periodsRepo = new DonationPeriodsRepo();
   private pledgesRepo = new DonationPledgesRepo();
+  private receiptsRepo = new ReceiptsRepo();
+  private relatedRepo = new DonationRelatedRepo();
   private campaignsRepo = new CampaignsRepo();
 
   // Bound settings accessor handed to the fail-closed guards, so they stay decoupled from the
@@ -256,15 +260,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   ): Promise<void> {
     if (ids.length === 0) return;
 
-    const official = await trx
-      .selectFrom('donation_receipt_items as dri')
-      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
-      .select('dri.donation_id')
-      .where('dri.tenant_id', '=', tenant_id)
-      .where('dri.donation_id', 'in', ids)
-      .where('dr.kind', '!=', 'acknowledgement')
-      .limit(1)
-      .executeTakeFirst();
+    const official = await this.receiptsRepo.findOfficiallyReceiptedDonation(trx, tenant_id, ids);
     if (official) {
       throw new BadRequestError(
         'This gift is covered by an official tax receipt or year-end statement, which must be retained. ' +
@@ -272,37 +268,12 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       );
     }
 
-    const ackReceipts = await trx
-      .selectFrom('donation_receipt_items as dri')
-      .innerJoin('donation_receipts as dr', 'dr.id', 'dri.receipt_id')
-      .select('dr.id')
-      .distinct()
-      .where('dri.tenant_id', '=', tenant_id)
-      .where('dri.donation_id', 'in', ids)
-      .where('dr.kind', '=', 'acknowledgement')
-      .execute();
+    const ackReceipts = await this.receiptsRepo.listAcknowledgementIdsForDonations(trx, tenant_id, ids);
     if (ackReceipts.length === 0) return;
     const ackIds = ackReceipts.map((r) => String(r.id));
 
-    await trx
-      .deleteFrom('donation_receipt_items')
-      .where('tenant_id', '=', tenant_id)
-      .where('receipt_id', 'in', ackIds)
-      .execute();
-    await trx
-      .updateTable('donation_receipts')
-      .set({
-        status: 'cancelled',
-        cancelled_reason: 'Donation deleted',
-        cancelled_at: new Date(),
-        cancelled_by: userId ?? null,
-        updated_at: new Date(),
-        ...(userId != null ? { updatedby_id: userId } : {}),
-      })
-      .where('tenant_id', '=', tenant_id)
-      .where('id', 'in', ackIds)
-      .where('status', '=', 'issued')
-      .execute();
+    await this.receiptsRepo.deleteItemsOfReceipts(trx, tenant_id, ackIds);
+    await this.receiptsRepo.cancelIssuedReceiptsOfDeletedDonation(trx, tenant_id, ackIds, userId);
   }
 
   public async getPersonDonationsList(tenantId: string, personId: string) {
@@ -324,21 +295,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     // without this pin a campaign-pinned Editor could open any campaign's gift by knowing its id.
     // A pinned caller asking for another campaign's gift gets the same NOT_FOUND as a bad id.
     const pinned = pinnedCampaignId();
-    const row = await this.getRepo()
-      .db.selectFrom('donations')
-      .leftJoin('persons', 'persons.id', 'donations.person_id')
-      .leftJoin('campaigns', 'campaigns.id', 'donations.campaign_id')
-      .selectAll('donations')
-      .select((eb) => [
-        eb.fn.coalesce('persons.first_name', 'donations.first_name').as('person_first_name'),
-        eb.fn.coalesce('persons.last_name', 'donations.last_name').as('person_last_name'),
-        eb.fn.coalesce('persons.email', 'donations.email').as('person_email'),
-        'campaigns.name as campaign_name',
-      ])
-      .where('donations.tenant_id', '=', tenantId)
-      .where('donations.id', '=', donationId)
-      .$if(pinned != null, (b) => b.where('donations.campaign_id', '=', String(pinned)))
-      .executeTakeFirst();
+    const row = await this.getRepo().findDetailRow(tenantId, donationId, pinned);
     if (!row) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Donation not found' });
     }
@@ -362,21 +319,17 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       tenant_id: tenantId,
       campaign_id: payload.campaign_id,
     });
-    return this.periodsRepo.db
-      .insertInto('donation_periods')
-      .values({
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        name: payload.name,
-        start_date: payload.start_date,
-        end_date: payload.end_date ? payload.end_date : null,
-        limit_amount: payload.limit_amount,
-        is_active: true,
-        createdby_id: userId,
-        updatedby_id: userId,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    return this.periodsRepo.insertPeriod({
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      name: payload.name,
+      start_date: payload.start_date,
+      end_date: payload.end_date ? payload.end_date : null,
+      limit_amount: payload.limit_amount,
+      is_active: true,
+      createdby_id: userId,
+      updatedby_id: userId,
+    });
   }
 
   public async updateDonationPeriod(
@@ -398,21 +351,11 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     if (payload.limit_amount !== undefined) set.limit_amount = payload.limit_amount;
     if (payload.is_active !== undefined) set.is_active = payload.is_active;
 
-    return this.periodsRepo.db
-      .updateTable('donation_periods')
-      .set(set)
-      .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    return this.periodsRepo.updatePeriod(tenantId, id, set);
   }
 
   public async deleteDonationPeriod(tenantId: string, id: string) {
-    await this.periodsRepo.db
-      .deleteFrom('donation_periods')
-      .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await this.periodsRepo.deletePeriod(tenantId, id);
   }
 
   // ── Pledges ─────────────────────────────────────────────────────────────────
@@ -428,12 +371,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   public async cancelPledge(tenantId: string, pledgeId: string, userId: string) {
     // Checked before Stripe is called, so another campaign's monthly gift is never stopped (§15).
     await this.pledgesRepo.assertWithinPin({ tenant_id: tenantId, ids: [pledgeId] });
-    const pledge = await this.pledgesRepo.db
-      .selectFrom('donation_pledges')
-      .selectAll()
-      .where('id', '=', pledgeId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    const pledge = await this.pledgesRepo.findPledgeById(tenantId, pledgeId);
 
     if (!pledge) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Pledge not found.' });
@@ -464,18 +402,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       }
     }
 
-    return this.pledgesRepo.db
-      .updateTable('donation_pledges')
-      .set({
-        status: 'cancelled',
-        cancelled_at: new Date(),
-        updatedby_id: userId,
-        updated_at: new Date(),
-      })
-      .where('id', '=', pledgeId)
-      .where('tenant_id', '=', tenantId)
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    return this.pledgesRepo.markCancelled(tenantId, pledgeId, userId);
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -682,13 +609,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     residencyAcknowledged: boolean;
     stripeConnected: boolean;
   }> {
-    // `tenants` is looked up by primary id (it's on the tenant-scope allow-list — scoping the tenant
-    // table by tenant_id would be circular).
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select('country')
-      .where('id', '=', tenantId)
-      .executeTakeFirst();
+    const tenant = await this.relatedRepo.findTenantCountry(tenantId);
     const residencyAcknowledged = await tenantMayAcceptDonations(this.settingsLookup, tenantId);
     // Connect readiness (cached; mock mode reads as connected) — lets the fundraising editor gate
     // "connect Stripe first" without a second round-trip.
@@ -843,12 +764,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   // ── Confirm Flows ────────────────────────────────────────────────────────────
 
   public async confirmDonation(tenantId: string, userId: string, sessionId: string) {
-    const existing = await this.getRepo()
-      .db.selectFrom('donations')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('stripe_session_id', '=', sessionId)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findByStripeSessionId(tenantId, sessionId);
 
     if (existing) {
       return { success: true, donation: existing };
@@ -907,12 +823,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     // First, before any read or write: outside local Mock Mode this path must do nothing at all.
     assertMockPaymentAllowed(amountCents);
 
-    const existing = await this.getRepo()
-      .db.selectFrom('donations')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('stripe_session_id', '=', sessionId)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findByStripeSessionId(tenantId, sessionId);
 
     if (existing) {
       return { success: true, donation: existing };
@@ -962,12 +873,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     /** The currency Stripe is charging. Absent means the workspace's own. */
     chargedCurrency?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
-    const existing = await this.pledgesRepo.db
-      .selectFrom('donation_pledges')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('stripe_subscription_id', '=', stripeSubscriptionId)
-      .executeTakeFirst();
+    const existing = await this.pledgesRepo.findByStripeSubscriptionId(tenantId, stripeSubscriptionId);
 
     if (existing) return existing;
 
@@ -978,63 +884,44 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       campaign_id: campaignId,
     });
 
-    const person = await this.pledgesRepo.db
-      .selectFrom('persons')
-      .select(['first_name', 'last_name', 'email'])
-      .where('id', '=', personId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    const person = await this.relatedRepo.findPersonNameAndEmail(tenantId, personId);
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const pledge = await this.pledgesRepo.db.transaction().execute(async (trx) => {
-      const inserted = (await trx
-        .insertInto('donation_pledges')
-        .values({
-          tenant_id: tenantId,
-          campaign_id: resolvedCampaignId,
-          person_id: personId,
-          stripe_subscription_id: stripeSubscriptionId,
-          stripe_customer_id: stripeCustomerId,
-          monthly_amount: monthlyAmountCents,
-          currency,
-          status: 'active',
-          first_name: person?.first_name ?? null,
-          last_name: person?.last_name ?? null,
-          email: person?.email ?? null,
-          state: province || null,
-          country: country || null,
-          createdby_id: userId,
-          updatedby_id: userId,
-        })
-        // Two workers can hold events for the same checkout at once, and both can pass the lookup
-        // above. The unique constraint lets one insert; the other uses that row.
-        .onConflict((oc) => oc.column('stripe_subscription_id').doNothing())
-        .returningAll()
-        .executeTakeFirst()) as Selectable<Models['donation_pledges']> | undefined;
+      // Two workers can hold events for the same checkout at once, and both can pass the lookup
+      // above. The unique constraint lets one insert; the other uses that row.
+      const inserted = await this.pledgesRepo.insertUnlessSubscriptionRecorded(trx, {
+        tenant_id: tenantId,
+        campaign_id: resolvedCampaignId,
+        person_id: personId,
+        stripe_subscription_id: stripeSubscriptionId,
+        stripe_customer_id: stripeCustomerId,
+        monthly_amount: monthlyAmountCents,
+        currency,
+        status: 'active',
+        first_name: person?.first_name ?? null,
+        last_name: person?.last_name ?? null,
+        email: person?.email ?? null,
+        state: province || null,
+        country: country || null,
+        createdby_id: userId,
+        updatedby_id: userId,
+      });
       if (!inserted) {
-        return trx
-          .selectFrom('donation_pledges')
-          .selectAll()
-          .where('tenant_id', '=', tenantId)
-          .where('stripe_subscription_id', '=', stripeSubscriptionId)
-          .executeTakeFirstOrThrow();
+        return this.pledgesRepo.getByStripeSubscriptionIdOrThrow(trx, tenantId, stripeSubscriptionId);
       }
 
       // "Donor" is derived from donations/pledges data (§15) — no tag to maintain.
 
-      await trx
-        .insertInto('user_activity')
-        .values({
+      await this.relatedRepo.insertPersonActivity(
+        {
           tenant_id: tenantId,
           user_id: userId,
+          person_id: personId,
           activity: `Started a monthly pledge of $${monthlyAmountCents / 100}/month`,
-          entity: 'persons',
-          entity_id: personId,
-          quantity: 1,
-          createdby_id: userId,
-          updatedby_id: userId,
-        })
-        .execute();
+        },
+        trx,
+      );
 
       return inserted;
     });
@@ -1055,12 +942,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     address: DonationAddressType,
     giftDate?: string,
   ): Promise<Selectable<Models['donations']>> {
-    const person = await this.getRepo()
-      .db.selectFrom('persons')
-      .select(['id'])
-      .where('id', '=', personId)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const person = await this.relatedRepo.findPersonId(auth.tenant_id, personId);
     if (!person) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Choose who gave this gift. Receipts need a name.' });
     }
@@ -1129,12 +1011,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       campaign_id: campaignId,
     });
 
-    const person = await this.getRepo()
-      .db.selectFrom('persons')
-      .select(['first_name', 'last_name', 'email'])
-      .where('id', '=', personId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    const person = await this.relatedRepo.findPersonNameAndEmail(tenantId, personId);
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const { isFirstGift, record } = await this.getRepo()
@@ -1144,55 +1021,38 @@ export class DonationsController extends BaseController<'donations', DonationsRe
         // recurring plan", so a pledge fires it once and later installments do not. Checked
         // inside the transaction, before the insert, so it sees only earlier gifts.
         const earlierPledgeGift = pledgeId
-          ? await trx
-              .selectFrom('donations')
-              .select('id')
-              .where('tenant_id', '=', tenantId)
-              .where('pledge_id', '=', pledgeId)
-              .where('status', '=', 'succeeded')
-              .limit(1)
-              .executeTakeFirst()
+          ? await this.getRepo().findSucceededGiftOfPledge(trx, tenantId, pledgeId)
           : undefined;
 
-        const inserted = (await trx
-          .insertInto('donations')
-          .values({
-            tenant_id: tenantId,
-            campaign_id: resolvedCampaignId,
-            person_id: personId,
-            first_name: person?.first_name ?? null,
-            last_name: person?.last_name ?? null,
-            email: person?.email ?? null,
-            amount: amountCents,
-            currency,
-            status: 'succeeded',
-            stripe_session_id: sessionId,
-            stripe_payment_intent_id: stripePaymentIntentId ?? null,
-            street: address?.street || null,
-            apt: address?.apt || null,
-            city: address?.city || null,
-            state: address?.state || province || null,
-            zip: address?.zip || null,
-            country: address?.country || country || null,
-            pledge_id: pledgeId ? pledgeId : null,
-            method,
-            // Only set for a backdated entry; otherwise the column default (now) stands.
-            ...(receivedAt ? { created_at: receivedAt } : {}),
-          })
-          // Waits for a concurrent insert of the same id to commit or roll back before deciding.
-          .onConflict((oc) => oc.column('stripe_session_id').doNothing())
-          .returningAll()
-          .executeTakeFirst()) as Selectable<Models['donations']> | undefined;
+        // Waits for a concurrent insert of the same id to commit or roll back before deciding.
+        const inserted = await this.getRepo().insertUnlessSessionRecorded(trx, {
+          tenant_id: tenantId,
+          campaign_id: resolvedCampaignId,
+          person_id: personId,
+          first_name: person?.first_name ?? null,
+          last_name: person?.last_name ?? null,
+          email: person?.email ?? null,
+          amount: amountCents,
+          currency,
+          status: 'succeeded',
+          stripe_session_id: sessionId,
+          stripe_payment_intent_id: stripePaymentIntentId ?? null,
+          street: address?.street || null,
+          apt: address?.apt || null,
+          city: address?.city || null,
+          state: address?.state || province || null,
+          zip: address?.zip || null,
+          country: address?.country || country || null,
+          pledge_id: pledgeId ? pledgeId : null,
+          method,
+          // Only set for a backdated entry; otherwise the column default (now) stands.
+          ...(receivedAt ? { created_at: receivedAt } : {}),
+        });
 
         if (!inserted) {
           // Tenant-scoped, so an id already held by ANOTHER workspace throws here and is never
           // mistaken for success (the constraint is across all workspaces).
-          const alreadyRecorded = await trx
-            .selectFrom('donations')
-            .selectAll()
-            .where('tenant_id', '=', tenantId)
-            .where('stripe_session_id', '=', sessionId)
-            .executeTakeFirstOrThrow();
+          const alreadyRecorded = await this.getRepo().getByStripeSessionIdOrThrow(trx, tenantId, sessionId);
           return { isFirstGift: false, record: alreadyRecorded };
         }
 
@@ -1202,39 +1062,25 @@ export class DonationsController extends BaseController<'donations', DonationsRe
         // the gift detail page); an acknowledgement makes no tax claim, so nothing gates it.
         //
         // Transactional outbox: the job exists only if the gift committed.
-        await trx
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'issue-donation-acknowledgement',
-              tenant_id: tenantId,
-              donation_id: inserted.id,
-              user_id: userId,
-            }),
-            run_at: new Date(),
-            max_attempts: 3,
-          })
-          .execute();
+        await this.relatedRepo.insertPendingJob(trx, tenantId, {
+          type: 'issue-donation-acknowledgement',
+          tenant_id: tenantId,
+          donation_id: inserted.id,
+          user_id: userId,
+        });
 
         // "Donor" is derived from donations data (§15) — no tag to maintain.
 
         try {
-          await trx
-            .insertInto('user_activity')
-            .values({
+          await this.relatedRepo.insertPersonActivity(
+            {
               tenant_id: tenantId,
               user_id: userId,
+              person_id: personId,
               activity: `Collected a donation of $${amountCents / 100}`,
-              entity: 'persons',
-              entity_id: personId,
-              quantity: 1,
-              createdby_id: userId,
-              updatedby_id: userId,
-            })
-            .execute();
+            },
+            trx,
+          );
         } catch (err) {
           logger.error({ err }, 'Failed to write audit activity log for donation');
         }
@@ -1280,12 +1126,12 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
-        await trx
-          .updateTable('donations')
-          .set({ status: opts.status, refunded_at: new Date(), updated_at: new Date() })
-          .where('id', '=', donation.id)
-          .where('tenant_id', '=', tenantId)
-          .execute();
+        await this.getRepo().setStatusAndRefundedAt(trx, {
+          tenant_id: tenantId,
+          id: donation.id,
+          status: opts.status,
+          refunded_at: new Date(),
+        });
 
         // A reversed gift may not keep an uncancelled receipt (per-gift receipts cancel; a
         // cumulative receipt covering it cancels + flags reissue; statements regenerate on rerun).
@@ -1301,19 +1147,15 @@ export class DonationsController extends BaseController<'donations', DonationsRe
         if (donation.person_id) {
           const verb = opts.status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
           try {
-            await trx
-              .insertInto('user_activity')
-              .values({
+            await this.relatedRepo.insertPersonActivity(
+              {
                 tenant_id: tenantId,
                 user_id: userId,
+                person_id: donation.person_id,
                 activity: `Donation of $${donation.amount / 100} ${verb}`,
-                entity: 'persons',
-                entity_id: donation.person_id,
-                quantity: 1,
-                createdby_id: userId,
-                updatedby_id: userId,
-              })
-              .execute();
+              },
+              trx,
+            );
           } catch (err) {
             logger.error({ err }, 'Failed to write audit activity log for donation reversal');
           }
@@ -1344,38 +1186,23 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       .db.transaction()
       .execute(async (trx) => {
         // Locked before comparing, so two refund events handled at once cannot store the smaller total.
-        const donation = await trx
-          .selectFrom('donations')
-          .selectAll()
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', found.id)
-          .forUpdate()
-          .executeTakeFirstOrThrow();
+        const donation = await this.getRepo().lockDonationById(trx, tenantId, found.id);
         if (donation.status === DONATION_STATUS.refunded || refundedCents <= donation.refunded_amount) return;
 
-        await trx
-          .updateTable('donations')
-          .set({ refunded_amount: refundedCents, updated_at: new Date() })
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', donation.id)
-          .execute();
+        await this.getRepo().setRefundedAmount(trx, tenantId, donation.id, refundedCents);
         await new DonationReceiptsController().cancelReceiptsForPartialRefund(trx, tenantId, userId, donation.id);
 
         if (donation.person_id) {
           const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
-          await trx
-            .insertInto('user_activity')
-            .values({
+          await this.relatedRepo.insertPersonActivity(
+            {
               tenant_id: tenantId,
               user_id: userId,
+              person_id: donation.person_id,
               activity: `${money(refundedCents)} of a ${money(donation.amount)} donation refunded, ${money(donation.amount - refundedCents)} kept`,
-              entity: 'persons',
-              entity_id: donation.person_id,
-              quantity: 1,
-              createdby_id: userId,
-              updatedby_id: userId,
-            })
-            .execute();
+            },
+            trx,
+          );
         }
       });
     return true;
@@ -1398,31 +1225,27 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
-        await trx
-          .updateTable('donations')
-          .set({ status: DONATION_STATUS.succeeded, refunded_at: null, updated_at: new Date() })
-          .where('id', '=', donation.id)
-          .where('tenant_id', '=', tenantId)
-          .execute();
+        await this.getRepo().setStatusAndRefundedAt(trx, {
+          tenant_id: tenantId,
+          id: donation.id,
+          status: DONATION_STATUS.succeeded,
+          refunded_at: null,
+        });
 
         // Deliberately NO automatic receipt reissue on a won chargeback: the cancelled receipt's
         // serial is burned (a successor must print "cancels and replaces"), so a human reissues
         // from the receipts list where the cancelled receipt is surfaced.
         if (donation.person_id) {
           try {
-            await trx
-              .insertInto('user_activity')
-              .values({
+            await this.relatedRepo.insertPersonActivity(
+              {
                 tenant_id: tenantId,
                 user_id: userId,
+                person_id: donation.person_id,
                 activity: `Donation of $${donation.amount / 100} chargeback resolved in your favour`,
-                entity: 'persons',
-                entity_id: donation.person_id,
-                quantity: 1,
-                createdby_id: userId,
-                updatedby_id: userId,
-              })
-              .execute();
+              },
+              trx,
+            );
           } catch (err) {
             logger.error({ err }, 'Failed to write audit activity log for donation restore');
           }

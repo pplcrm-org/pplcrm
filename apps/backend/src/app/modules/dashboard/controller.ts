@@ -1,7 +1,5 @@
-import { sql } from 'kysely';
-
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
-import { calculateWorkingTimeMs, TASK_OPEN_STATUSES } from '../../../../../../libs/common/src';
+import { calculateWorkingTimeMs } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -14,35 +12,14 @@ import {
   enqueueDashboardStatsRefresh,
   readLatestDashboardSnapshot,
 } from './dashboard-stats.service';
-
-/** Inbox / Sent folder ids, as everywhere else in the emails module. */
-const INBOX_FOLDER_ID = '11';
-const SENT_FOLDER_ID = '3';
+import type { BreachedEmailCandidate } from './repositories/dashboard.repo';
+import { DashboardRepo } from './repositories/dashboard.repo';
 
 /** Manual snapshot refreshes per tenant per window — the button is coalesced anyway; this stops a held-down key. */
 const REFRESH_RATE_LIMIT = 3;
 const REFRESH_RATE_WINDOW_MS = 5 * 60 * 1000;
 
-/**
- * Hard cap on rows either SLA-breach candidate query returns, oldest first (REVIEW7 A2). The
- * calendar-age pre-filter bounds candidates by predicate only, so a workspace that stops working
- * its inbox for a month could push tens of thousands of rows — and per-row lateral probes —
- * through every dashboard load. Past the cap the breach COUNT reads "at least this many";
- * oldest-first means the rows shown are the longest-breached ones, which is what triage needs.
- */
-const BREACH_CANDIDATE_CAP = 2000;
-
 const MS_PER_HOUR = 1000 * 60 * 60;
-
-interface BreachedEmailCandidate {
-  id: string;
-  from_email: string | null;
-  subject: string | null;
-  created_at: Date;
-  assigned_to: string | null;
-  first_comment_at: Date | null;
-  first_outbound_at: Date | null;
-}
 
 interface BreachedEmail {
   id: string;
@@ -83,6 +60,8 @@ interface BreachedTask {
  * read; the specs pin the SQL shapes.
  */
 export class DashboardController {
+  private readonly dashboardRepo = new DashboardRepo();
+
   private get db() {
     return BaseRepository.dbInstance;
   }
@@ -101,41 +80,7 @@ export class DashboardController {
   private async breachedEmailCandidates(tenant_id: string, emailSlaMs: number): Promise<BreachedEmailCandidate[]> {
     const pin = pinnedCampaignId();
     const cutoff = new Date(Date.now() - emailSlaMs);
-    const res = await sql<BreachedEmailCandidate>`
-      SELECT
-        e.id::text AS id,
-        e.from_email,
-        e.subject,
-        e.created_at,
-        e.assigned_to::text AS assigned_to,
-        cm.first_comment_at,
-        snt.first_outbound_at
-      FROM emails e
-      LEFT JOIN LATERAL (
-        SELECT min(c.created_at) AS first_comment_at
-        FROM email_comments c
-        WHERE c.tenant_id = ${tenant_id} AND c.email_id = e.id
-      ) cm ON true
-      LEFT JOIN LATERAL (
-        SELECT min(e2.created_at) AS first_outbound_at
-        FROM email_recipients r
-        JOIN emails e2 ON e2.id = r.email_id AND e2.tenant_id = ${tenant_id}
-        WHERE r.tenant_id = ${tenant_id}
-          AND r.kind = 'to'
-          AND lower(r.email) = lower(btrim(e.from_email))
-          AND e2.folder_id = ${SENT_FOLDER_ID}
-          AND e2.created_at > e.created_at
-      ) snt ON true
-      WHERE e.tenant_id = ${tenant_id}
-        AND e.folder_id = ${INBOX_FOLDER_ID}
-        AND e.status = 'open'
-        AND e.detached_at IS NULL
-        AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
-        AND e.created_at <= ${cutoff}
-      ORDER BY e.created_at ASC, e.id ASC
-      LIMIT ${BREACH_CANDIDATE_CAP}
-    `.execute(this.db);
-    return res.rows;
+    return this.dashboardRepo.findBreachedEmailCandidates(tenant_id, pin, cutoff);
   }
 
   /** Same rule as always: breached = past the working-hours SLA with no first response of any kind. */
@@ -187,17 +132,7 @@ export class DashboardController {
   ): Promise<BreachedTask[]> {
     const taskSlaMs = sla.taskSlaHours * MS_PER_HOUR;
     const cutoff = new Date(Date.now() - taskSlaMs);
-    const openTasks = await this.db
-      .selectFrom('tasks')
-      .select(['id', 'name', 'created_at', 'assigned_to'])
-      .where('tenant_id', '=', tenant_id)
-      .where('status', 'in', [...TASK_OPEN_STATUSES])
-      .where('created_at', '<=', cutoff)
-      .orderBy('created_at', 'asc')
-      // The result is cut into pages afterwards, so equal times need a fixed order too.
-      .orderBy('id', 'asc')
-      .limit(BREACH_CANDIDATE_CAP)
-      .execute();
+    const openTasks = await this.dashboardRepo.findOpenTasksCreatedBefore(tenant_id, cutoff);
 
     const now = new Date();
     const breached: BreachedTask[] = [];
@@ -225,11 +160,7 @@ export class DashboardController {
   }
 
   private async loadUserMap(tenant_id: string) {
-    const users = await this.db
-      .selectFrom('authusers')
-      .select(['id', 'first_name', 'last_name'])
-      .where('tenant_id', '=', tenant_id)
-      .execute();
+    const users = await this.dashboardRepo.listUserNames(tenant_id);
     const userMap = new Map<string, string>();
     for (const u of users) {
       userMap.set(String(u.id), `${u.first_name || ''} ${u.last_name || ''}`.trim());
@@ -251,16 +182,7 @@ export class DashboardController {
     // integers' worth of information at fifty thousand rows' cost (REVIEW7 A1). `detached_at`
     // matches the inbox's own counts: a message archived upstream is invisible there, so the
     // dashboard must not keep counting it (REVIEW7 A10).
-    const openRows = await this.db
-      .selectFrom('emails')
-      .select(['assigned_to', sql<string>`count(*)`.as('cnt'), sql<Date>`min(created_at)`.as('oldest')])
-      .where('tenant_id', '=', tenant_id)
-      .where('folder_id', '=', INBOX_FOLDER_ID)
-      .where('status', '=', 'open')
-      .where('detached_at', 'is', null)
-      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
-      .groupBy('assigned_to')
-      .execute();
+    const openRows = await this.dashboardRepo.countOpenInboxEmailsByAssignee(tenant_id, campaignPin);
 
     const openCountByUser = new Map<string, number>();
     let unassignedCount = 0;
@@ -313,42 +235,20 @@ export class DashboardController {
     }
 
     // 5. Contacts Growth (Last 30 days) — already bounded, unchanged.
-    const growthRows = await this.db
-      .selectFrom('persons')
-      .select([sql<string>`date_trunc('day', created_at)`.as('day'), sql<number>`count(id)`.as('count')])
-      .where('tenant_id', '=', tenant_id)
-      .where('created_at', '>=', sql<Date>`now() - interval '30 days'`)
-      .groupBy(sql`date_trunc('day', created_at)`)
-      .orderBy(sql`date_trunc('day', created_at)`, 'asc')
-      .execute();
+    const growthRows = await this.dashboardRepo.countNewContactsByDay(tenant_id);
     const contactsGrowth = growthRows.map((r) => ({
       date: r.day ? (new Date(r.day).toISOString().split('T')[0] ?? '') : '',
       count: Number(r.count || 0),
     }));
 
     // 5.2 Latest unsent (draft) newsletter → "ready to send" next-action card + briefing clause.
-    const draftRow = await this.db
-      .selectFrom('newsletters')
-      .select(['id', 'name', 'total_recipients'])
-      .where('tenant_id', '=', tenant_id)
-      .where('status', '=', 'pending')
-      .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
-      .orderBy('updated_at', 'desc')
-      .limit(1)
-      .executeTakeFirst();
+    const draftRow = await this.dashboardRepo.findLatestDraftNewsletter(tenant_id, campaignPin);
     const draftNewsletter = draftRow
       ? { id: String(draftRow.id), name: draftRow.name, total_recipients: Number(draftRow.total_recipients || 0) }
       : null;
 
     // 5.3 Upcoming volunteer events → "coming up" list (real rows only; empty state otherwise).
-    const upcomingRows = await this.db
-      .selectFrom('volunteer_events')
-      .select(['id', 'name', 'start_time', 'capacity', 'location_address'])
-      .where('tenant_id', '=', tenant_id)
-      .where('start_time', '>=', new Date())
-      .orderBy('start_time', 'asc')
-      .limit(3)
-      .execute();
+    const upcomingRows = await this.dashboardRepo.findUpcomingVolunteerEvents(tenant_id, new Date());
     const upcomingEvents = upcomingRows.map((e) => ({
       id: String(e.id),
       name: e.name,
@@ -370,81 +270,19 @@ export class DashboardController {
     // campaign's numbers, matching what the canvassing page will show on click-through
     // (REVIEW7 A5).
     const inFieldHours = IN_FIELD_WINDOW_MS / MS_PER_HOUR;
-    const knockRow = await this.db
-      .selectFrom('turf_knocks')
-      .innerJoin('turfs', (join) =>
-        join.onRef('turfs.id', '=', 'turf_knocks.turf_id').on('turfs.tenant_id', '=', tenant_id),
-      )
-      .select([
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id))`.as('doors'),
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
-          'conversations',
-        ),
-        sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(
-          'in_field',
-        ),
-      ])
-      .where('turf_knocks.tenant_id', '=', tenant_id)
-      .where('turf_knocks.outcome', '<>', 'cleared')
-      .where('turf_knocks.knocked_at', '>=', sql<Date>`now() - interval '7 days'`)
-      .$if(campaignPin != null, (qb) => qb.where('turfs.campaign_id', '=', String(campaignPin)))
-      .executeTakeFirst();
+    const knockRow = await this.dashboardRepo.countRecentKnocks(tenant_id, campaignPin, inFieldHours);
     // 5.5 Turf coverage: doors knocked at least once vs total doors across live (non-retired)
     // turfs — the same numerator/denominator the canvassing turf list derives per turf, rolled
     // up. All-time per door (a door reached in week one stays covered), unlike the 7-day
     // activity counts above. Campaign-pinned like them (REVIEW7 A5 reasoning applies).
-    const coverageRow = await this.db
-      .selectFrom('turf_households as th')
-      .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'th.turf_id').on('t.tenant_id', '=', tenant_id))
-      .select([
-        sql<number>`count(*)`.as('total'),
-        sql<number>`count(*) FILTER (WHERE EXISTS (
-          SELECT 1 FROM turf_knocks k
-          WHERE k.tenant_id = th.tenant_id
-            AND k.turf_id = th.turf_id
-            AND k.household_id = th.household_id
-            AND k.outcome <> 'cleared'
-        ))`.as('knocked'),
-      ])
-      .where('th.tenant_id', '=', tenant_id)
-      .where('t.status', '!=', 'retired')
-      .$if(campaignPin != null, (qb) => qb.where('t.campaign_id', '=', String(campaignPin)))
-      .executeTakeFirst();
+    const coverageRow = await this.dashboardRepo.countTurfDoorCoverage(tenant_id, campaignPin);
 
     // 5.6 Signs delivered in the last 7 days. Deliveries through a route stop carry the honest
     // acted_at timestamp; a direct flip (staff or canvasser with no pending stop) has only the
     // request row's updated_at — good enough for a 7-day activity tile. The NOT EXISTS keeps
     // each request counted once whichever path delivered it.
-    const signStops = await this.db
-      .selectFrom('delivery_route_stops as s')
-      .innerJoin('delivery_requests as r', (join) =>
-        join.onRef('r.id', '=', 's.request_id').on('r.tenant_id', '=', tenant_id),
-      )
-      .select([sql<number>`count(*)`.as('n')])
-      .where('s.tenant_id', '=', tenant_id)
-      .where('s.status', '=', 'delivered')
-      .where('s.acted_at', '>=', sql<Date>`now() - interval '7 days'`)
-      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
-      .executeTakeFirst();
-    const signDirect = await this.db
-      .selectFrom('delivery_requests as r')
-      .select([sql<number>`count(*)`.as('n')])
-      .where('r.tenant_id', '=', tenant_id)
-      .where('r.status', '=', 'delivered')
-      .where('r.updated_at', '>=', sql<Date>`now() - interval '7 days'`)
-      .where(({ not, exists, selectFrom }) =>
-        not(
-          exists(
-            selectFrom('delivery_route_stops as s')
-              .select('s.id')
-              .where('s.tenant_id', '=', tenant_id)
-              .whereRef('s.request_id', '=', 'r.id')
-              .where('s.status', '=', 'delivered'),
-          ),
-        ),
-      )
-      .$if(campaignPin != null, (qb) => qb.where('r.campaign_id', '=', String(campaignPin)))
-      .executeTakeFirst();
+    const signStops = await this.dashboardRepo.countSignsDeliveredByStop(tenant_id, campaignPin);
+    const signDirect = await this.dashboardRepo.countSignsDeliveredDirectly(tenant_id, campaignPin);
 
     const field = {
       doorsKnocked7d: Number(knockRow?.doors ?? 0),

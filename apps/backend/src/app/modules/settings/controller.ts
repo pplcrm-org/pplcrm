@@ -82,6 +82,7 @@ const SERVER_MANAGED_SETTINGS_MESSAGES: Record<string, string> = {
   'communications.sendgrid_subuser_username': 'SendGrid credentials cannot be set here.',
 };
 import { SettingsRepo } from './repositories/settings.repo';
+import { SettingsTenantRepo } from './repositories/settings-tenant.repo';
 import { html } from '../../lib/html-escape';
 
 const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
@@ -117,6 +118,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 export class SettingsController extends BaseController<'settings', SettingsRepo> {
   private mailService = new TransactionalEmailService({ defaultAudience: 'account' });
+  private readonly tenantRepo = new SettingsTenantRepo();
 
   constructor() {
     super(new SettingsRepo());
@@ -166,11 +168,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     // tenant slug plus server config, neither of which the client can see, and it has to appear
     // alongside the verified addresses so the From picker can offer exactly what the save
     // validation and the send guard will accept. Null when the feature is off.
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select('slug')
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.tenantRepo.findSlug(auth.tenant_id);
     snapshot[PLATFORM_FROM_EMAIL_KEY] = sharedSendingAddressFor(tenant?.slug ?? null);
 
     return snapshot;
@@ -258,11 +256,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
    * The domain list is taken from the snapshot the caller already loaded rather than re-queried.
    */
   private async fromAddressPolicy(tenant_id: string, snapshot: Record<string, unknown>): Promise<FromAddressPolicy> {
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select('slug')
-      .where('id', '=', tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.tenantRepo.findSlug(tenant_id);
     return {
       slug: tenant?.slug ?? null,
       verifiedDomains: toVerifiedDomains(snapshot['communications.verified_domains']),
@@ -276,11 +270,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
    * client-readable.
    */
   public async getPhoneVerificationStatus(auth: IAuthKeyPayload) {
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select(['sending_phone', 'sending_phone_verified_at', 'pending_phone', 'subscription_plan'])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.tenantRepo.findPhoneStatus(auth.tenant_id);
     return {
       verified: tenant?.sending_phone_verified_at != null,
       verifiedAt: tenant?.sending_phone_verified_at ?? null,
@@ -309,16 +299,15 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        await trx
-          .updateTable('tenants')
-          .set({
-            pending_phone: normalized,
-            phone_verification_code_hash: hashToken(code),
-            phone_verification_expires_at: new Date(Date.now() + PHONE_CODE_TTL_MS),
-            phone_verification_attempts: 0,
-          })
-          .where('id', '=', auth.tenant_id)
-          .execute();
+        await this.tenantRepo.startPhoneVerification(
+          {
+            tenant_id: auth.tenant_id,
+            phone: normalized,
+            code_hash: hashToken(code),
+            expires_at: new Date(Date.now() + PHONE_CODE_TTL_MS),
+          },
+          trx,
+        );
         await smsService.enqueueSms(
           {
             to: normalized,
@@ -334,17 +323,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
 
   public async confirmPhoneVerification(auth: IAuthKeyPayload, code: string) {
     await checkSharedRateLimit(`phoneVerifyConfirm:${auth.tenant_id}`, 10, 15 * 60 * 1000);
-    const db = this.getRepo().db;
-    const tenant = await db
-      .selectFrom('tenants')
-      .select([
-        'pending_phone',
-        'phone_verification_code_hash',
-        'phone_verification_expires_at',
-        'phone_verification_attempts',
-      ])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.tenantRepo.findPendingPhoneVerification(auth.tenant_id);
 
     if (!tenant?.pending_phone || !tenant.phone_verification_code_hash) {
       throw new BadRequestError('No phone verification is in progress. Request a new code first.');
@@ -360,26 +339,11 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     const expected = Buffer.from(tenant.phone_verification_code_hash, 'hex');
     const actual = Buffer.from(hashToken(code.trim()), 'hex');
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-      await db
-        .updateTable('tenants')
-        .set((eb) => ({ phone_verification_attempts: eb('phone_verification_attempts', '+', 1) }))
-        .where('id', '=', auth.tenant_id)
-        .execute();
+      await this.tenantRepo.incrementPhoneVerificationAttempts(auth.tenant_id);
       throw new BadRequestError('Incorrect code. Check the SMS and try again.');
     }
 
-    await db
-      .updateTable('tenants')
-      .set({
-        sending_phone: tenant.pending_phone,
-        sending_phone_verified_at: new Date(),
-        pending_phone: null,
-        phone_verification_code_hash: null,
-        phone_verification_expires_at: null,
-        phone_verification_attempts: 0,
-      })
-      .where('id', '=', auth.tenant_id)
-      .execute();
+    await this.tenantRepo.markPhoneVerified(auth.tenant_id, tenant.pending_phone, new Date());
 
     await this.userActivity.log({
       tenant_id: auth.tenant_id,
@@ -514,11 +478,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       if (!currentList.includes(email)) {
         currentList.push(email);
 
-        const tenant = await this.getRepo()
-          .db.selectFrom('tenants')
-          .select('admin_id')
-          .where('id', '=', tenantId)
-          .executeTakeFirst();
+        const tenant = await this.tenantRepo.findAdminId(tenantId);
         const adminId = tenant?.admin_id ? String(tenant.admin_id) : '1';
 
         await this.getRepo().upsertMany({
@@ -553,13 +513,10 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     subuser: string | undefined;
     associateSubuser: string | undefined;
   }> {
-    const db = this.getRepo().db;
-    const settingsRows = await db
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', tenantId)
-      .where('key', 'in', ['communications.sendgrid_api_key', 'communications.sendgrid_subuser_username'])
-      .execute();
+    const settingsRows = await this.getRepo().findByKeys(tenantId, [
+      'communications.sendgrid_api_key',
+      'communications.sendgrid_subuser_username',
+    ]);
 
     const settingsMap: Record<string, unknown> = {};
     for (const row of settingsRows) {
@@ -575,11 +532,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       return { apiKey: ownApiKey, subuser: ownSubuser, associateSubuser: undefined };
     }
 
-    const tenant = await db
-      .selectFrom('tenants')
-      .select(['subscription_plan'])
-      .where('id', '=', tenantId)
-      .executeTakeFirst();
+    const tenant = await this.tenantRepo.findSubscriptionPlan(tenantId);
     const planKey = getPlanDef(tenant?.subscription_plan)?.key ?? 'free';
     const associateSubuser = ownSubuser ?? (planKey === 'free' ? env.sendgridFreeTierSubuser : undefined);
 

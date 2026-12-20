@@ -1,5 +1,7 @@
+import type { Selectable } from 'kysely';
 import { sql } from 'kysely';
 
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { HasRow } from '../../../../../../../libs/common/src/lib/emails';
 
@@ -53,5 +55,20 @@ export class EmailAttachmentsRepo extends BaseRepository<'email_attachments'> {
       .where('email_id', 'in', ids)
       .groupBy('email_id')
       .execute() as Promise<HasRow[]>;
+  }
+
+  /** The distinct files the attachments of the given emails point at. */
+  public findDistinctFileIdsForEmails(
+    tenant_id: string,
+    emailIds: string[],
+  ): Promise<Pick<Selectable<Models['email_attachments']>, 'file_id'>[]> {
+    return this.db
+      .selectFrom('email_attachments')
+      .select('file_id')
+      .distinct()
+      .where('tenant_id', '=', tenant_id)
+      .where('email_id', 'in', emailIds)
+      .where('file_id', 'is not', null)
+      .execute();
   }
 }

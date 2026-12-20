@@ -56,6 +56,20 @@ export class ImportsRepo extends BaseRepository<'data_imports'> {
     return row ? this.mapRow(row) : null;
   }
 
+  /**
+   * The key of the normalized row payload the import job reads, which the row carries in
+   * `metadata`. Null when the import has none or does not exist.
+   */
+  public async findPayloadKey(tenantId: string, importId: string): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('data_imports')
+      .select(sql<string | null>`metadata->>'storage_key'`.as('payload_key'))
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', importId)
+      .executeTakeFirst();
+    return row?.payload_key ?? null;
+  }
+
   private buildStatsQuery(input: { tenant_id: string }, trx?: Transaction<Models>) {
     const contactCountExpr = sql<number>`(
       SELECT COUNT(1)

@@ -1267,4 +1267,57 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       return { success: true };
     });
   }
+
+  /**
+   * Set one household whose address lookup failed back to waiting, and return its address.
+   * Returns nothing when the household's lookup is not in the failed state.
+   */
+  public async markFailedGeocodePending(
+    trx: Transaction<Models>,
+    tenantId: string,
+    id: string,
+  ): Promise<
+    | Pick<
+        Selectable<Models['households']>,
+        'home_phone' | 'street_num' | 'street1' | 'street2' | 'apt' | 'city' | 'state' | 'zip' | 'country'
+      >
+    | undefined
+  > {
+    return trx
+      .updateTable('households')
+      .set({ geocoding_status: 'pending', updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .where('geocoding_status', '=', 'failed')
+      .returning(['home_phone', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
+      .executeTakeFirst();
+  }
+
+  /** The address lookup status of one household. */
+  public async findGeocodingStatus(
+    trx: Transaction<Models>,
+    tenantId: string,
+    id: string,
+  ): Promise<Pick<Selectable<Models['households']>, 'geocoding_status'> | undefined> {
+    return trx
+      .selectFrom('households')
+      .select('geocoding_status')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+  }
+
+  /** Which of these full-address fingerprints the workspace already has a household for. */
+  public async findExistingFullFingerprints(
+    trx: Transaction<Models>,
+    tenantId: string,
+    fingerprints: string[],
+  ): Promise<Pick<Selectable<Models['households']>, 'address_fp_full'>[]> {
+    return trx
+      .selectFrom('households')
+      .select(['address_fp_full'])
+      .where('tenant_id', '=', tenantId)
+      .where('address_fp_full', 'in', fingerprints)
+      .execute();
+  }
 }

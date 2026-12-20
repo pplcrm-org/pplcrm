@@ -120,4 +120,49 @@ export class ExportsRepo {
         .executeTakeFirst();
     });
   }
+
+  /** How many of the tenant's exports are waiting or running. */
+  public async countPendingOrProcessing(tenant_id: string): Promise<number> {
+    const pending = await this.db
+      .selectFrom('data_exports')
+      .select((eb) => eb.fn.countAll().as('cnt'))
+      .where('tenant_id', '=', tenant_id)
+      .where('status', 'in', ['pending', 'processing'])
+      .executeTakeFirst();
+    return Number(pending?.cnt ?? 0);
+  }
+
+  /** Queue the job that writes one export to a CSV file. */
+  public async enqueueExportCsvJob(input: {
+    tenant_id: string;
+    user_id: string;
+    export_id: string;
+    entity: string;
+    table: string;
+    options: unknown;
+    columns: string[] | null;
+    file_name: string;
+  }): Promise<void> {
+    await this.db
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: input.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'export_csv',
+          export_id: input.export_id,
+          tenant_id: input.tenant_id,
+          user_id: input.user_id,
+          entity: input.entity,
+          table: input.table,
+          options: input.options,
+          columns: input.columns,
+          file_name: input.file_name,
+        }),
+        run_at: new Date(),
+        max_attempts: 3,
+      })
+      .execute();
+  }
 }

@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
 
 import type {
@@ -26,6 +25,7 @@ import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/sta
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { DeliveriesController } from '../deliveries/controller';
 import { UserProfiles } from '../userprofiles/repositories/userprofiles.repo';
+import { CampaignAreasRepo } from './repositories/campaign-areas.repo';
 import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.repo';
 import { CampaignSubscriptionsRepo } from './repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from './repositories/campaigns.repo';
@@ -83,6 +83,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
   private readonly profilesRepo = new UserProfiles();
   private readonly factsRepo = new CampaignPersonFactsRepo();
   private readonly subsRepo = new CampaignSubscriptionsRepo();
+  private readonly areasRepo = new CampaignAreasRepo();
 
   constructor() {
     super(new CampaignsRepo());
@@ -105,12 +106,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     const isAdmin = auth.role === 'admin' || auth.role === 'owner';
 
     if (!isAdmin) {
-      const me = await this.getRepo()
-        .db.selectFrom('authusers')
-        .select('campaign_id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', '=', auth.user_id)
-        .executeTakeFirst();
+      const me = await this.getRepo().findUserCampaignAssignment({ tenant_id: auth.tenant_id, user_id: auth.user_id });
       const assignedId = me?.campaign_id != null ? String(me.campaign_id) : null;
       const assigned =
         (assignedId ? campaigns.find((c) => String(c.id) === assignedId && c.status === 'active') : undefined) ??
@@ -256,13 +252,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
    */
   public async getCampaignAreas(auth: IAuthKeyPayload, campaignId: string): Promise<CampaignAreaRowType[]> {
     await this.getCampaignOrThrow(auth.tenant_id, campaignId);
-    const rows = await this.getRepo()
-      .db.selectFrom('campaign_areas')
-      .select(['id', 'name', 'code', 'set_id'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('campaign_id', '=', campaignId)
-      .orderBy('name')
-      .execute();
+    const rows = await this.areasRepo.findAreasForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId });
     return rows.map((row) => ({
       id: String(row.id),
       name: row.name,
@@ -287,22 +277,12 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     input: SeatAreaSuggestionsType,
   ): Promise<SeatAreaSuggestionType[]> {
     const db = this.getRepo().db;
-    let query = db
-      .selectFrom('boundary_sets')
-      .select(['id', 'label'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'seat_area')
-      .where('jurisdiction', '=', input.jurisdiction);
-
-    const region = input.office_region?.trim();
-    if (region) {
-      query = query.where((eb) => eb.or([eb('region', 'is', null), eb('region', '=', region)]));
-    }
-    if (input.chamber) {
-      query = query.where((eb) => eb.or([eb('chamber', 'is', null), eb('chamber', '=', input.chamber ?? null)]));
-    }
-
-    const sets = await query.execute();
+    const sets = await this.areasRepo.findSeatAreaSets({
+      tenant_id: auth.tenant_id,
+      jurisdiction: input.jurisdiction,
+      region: input.office_region?.trim(),
+      chamber: input.chamber,
+    });
     if (sets.length === 0) return [];
 
     const labelById = new Map(sets.map((set) => [String(set.id), set.label]));
@@ -362,24 +342,12 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       .transaction()
       .execute(async (trx) => {
         await this.assertBoundarySetsBelongToTenant(trx, auth.tenant_id, setIds);
-        await trx
-          .deleteFrom('campaign_areas')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('campaign_id', '=', campaignId)
-          .execute();
+        await this.areasRepo.deleteAreasForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId }, trx);
         if (rows.length === 0) return;
-        await trx
-          .insertInto('campaign_areas')
-          .values(
-            rows.map((row) => ({
-              tenant_id: auth.tenant_id,
-              campaign_id: campaignId,
-              name: row.name,
-              set_id: row.set_id,
-              createdby_id: auth.user_id,
-            })),
-          )
-          .execute();
+        await this.areasRepo.insertAreasForCampaign(
+          { tenant_id: auth.tenant_id, campaign_id: campaignId, user_id: auth.user_id, areas: rows },
+          trx,
+        );
       });
   }
 
@@ -405,12 +373,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
     const wellFormed = setIds.filter((id) => /^\d+$/.test(id));
     const found = wellFormed.length
-      ? await trx
-          .selectFrom('boundary_sets')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('id', 'in', wellFormed)
-          .execute()
+      ? await this.areasRepo.findOwnedBoundarySetIds({ tenant_id: tenantId, ids: wellFormed }, trx)
       : [];
 
     const owned = new Set(found.map((row) => String(row.id)));
@@ -429,12 +392,10 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       .execute(async (trx) => {
         // Members assigned to this campaign fall back to the office context —
         // an archived campaign is read-only history nobody can work in (§15).
-        await trx
-          .updateTable('authusers')
-          .set({ campaign_id: null, updated_at: new Date(), updatedby_id: auth.user_id })
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('campaign_id', '=', id)
-          .execute();
+        await this.getRepo().unassignUsersFromCampaign(
+          { tenant_id: auth.tenant_id, campaign_id: id, user_id: auth.user_id },
+          trx,
+        );
         // Open yard-sign requests would otherwise hold the one-open-request-per-household
         // slot forever (archived = read-only, so they can never reach a terminal status).
         await new DeliveriesController().closeCampaignDeliveries(trx, auth, id);
@@ -533,12 +494,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
   public async setSubscription(input: SetCampaignSubscriptionType, auth: IAuthKeyPayload) {
     await this.getRepo().assertWritable({ tenant_id: auth.tenant_id, campaign_id: input.campaign_id });
 
-    const person = await this.subsRepo.db
-      .selectFrom('persons')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', input.person_id)
-      .select(['id', 'email'])
-      .executeTakeFirst();
+    const person = await this.subsRepo.findPersonEmail({ tenant_id: auth.tenant_id, person_id: input.person_id });
     if (!person) throw new NotFoundError('Person not found');
     if (!person.email) {
       throw new BadRequestError('This person has no email address, so there is nothing to subscribe.');
@@ -581,12 +537,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
    * global layers (address suppressions + DNC) needed to derive sendability.
    */
   public async getPersonSubscriptions(personId: string, auth: IAuthKeyPayload) {
-    const person = await this.subsRepo.db
-      .selectFrom('persons')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('id', '=', personId)
-      .select(['id', 'email', 'do_not_contact', 'do_not_contact_channels'])
-      .executeTakeFirst();
+    const person = await this.subsRepo.findPersonContactFlags({ tenant_id: auth.tenant_id, person_id: personId });
     if (!person) throw new NotFoundError('Person not found');
 
     const subscriptions = this.scopeRowsToPinnedCampaign(
@@ -629,37 +580,27 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         let subscriptionsCopied = 0;
 
         if (input.copy_support) {
-          const inserted = await sql<{ id: string }>`
-            INSERT INTO campaign_person_facts
-              (tenant_id, campaign_id, person_id, createdby_id, updatedby_id,
-               support_level, support_source, support_recorded_by, support_recorded_at)
-            SELECT tenant_id, ${input.target_campaign_id}, person_id, ${auth.user_id}, ${auth.user_id},
-                   support_level, 'carryover', ${auth.user_id}, now()
-            FROM campaign_person_facts
-            WHERE tenant_id = ${auth.tenant_id}
-              AND campaign_id = ${input.source_campaign_id}
-              AND support_level IS NOT NULL
-            ON CONFLICT (tenant_id, campaign_id, person_id) DO NOTHING
-            RETURNING id
-          `.execute(trx);
-          supportCopied = inserted.rows.length;
+          supportCopied = await this.factsRepo.copySupportLevels(
+            {
+              tenant_id: auth.tenant_id,
+              source_campaign_id: input.source_campaign_id,
+              target_campaign_id: input.target_campaign_id,
+              user_id: auth.user_id,
+            },
+            trx,
+          );
         }
 
         if (input.copy_subscriptions) {
-          const inserted = await sql<{ id: string }>`
-            INSERT INTO campaign_subscriptions
-              (tenant_id, campaign_id, person_id, createdby_id, updatedby_id,
-               email, status, consent_source, consent_at)
-            SELECT tenant_id, ${input.target_campaign_id}, person_id, ${auth.user_id}, ${auth.user_id},
-                   email, 'subscribed', 'copied', consent_at
-            FROM campaign_subscriptions
-            WHERE tenant_id = ${auth.tenant_id}
-              AND campaign_id = ${input.source_campaign_id}
-              AND status = 'subscribed'
-            ON CONFLICT (tenant_id, campaign_id, person_id) DO NOTHING
-            RETURNING id
-          `.execute(trx);
-          subscriptionsCopied = inserted.rows.length;
+          subscriptionsCopied = await this.subsRepo.copySubscribed(
+            {
+              tenant_id: auth.tenant_id,
+              source_campaign_id: input.source_campaign_id,
+              target_campaign_id: input.target_campaign_id,
+              user_id: auth.user_id,
+            },
+            trx,
+          );
         }
 
         try {
@@ -734,12 +675,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
   /** Every campaign's areas in one read, keyed by campaign, so the context costs one query not N. */
   private async areasByCampaign(tenantId: string): Promise<Map<string, string[]>> {
-    const rows = await this.getRepo()
-      .db.selectFrom('campaign_areas')
-      .select(['campaign_id', 'name'])
-      .where('tenant_id', '=', tenantId)
-      .orderBy('name')
-      .execute();
+    const rows = await this.areasRepo.findAreaNamesForTenant(tenantId);
     const byCampaign = new Map<string, string[]>();
     for (const row of rows) {
       const key = String(row.campaign_id);

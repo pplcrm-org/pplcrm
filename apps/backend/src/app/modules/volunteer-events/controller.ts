@@ -3,6 +3,8 @@ import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from 
 import { isRateLimited } from '../../lib/rate-limiter';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { VolunteerEventsRepo, type ShiftStatus } from './repositories/volunteer-events.repo';
+import { ShiftReminderJobsRepo } from './repositories/shift-reminder-jobs.repo';
+import { PublicSignupRepo } from './repositories/public-signup.repo';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { AddVolunteerShiftType, UpdateVolunteerShiftType } from '../../../../../../libs/common/src';
 import type { OperationDataType, Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -38,6 +40,9 @@ interface ShiftTarget {
 }
 
 export class VolunteerEventsController extends BaseController<'volunteer_events', VolunteerEventsRepo> {
+  private readonly reminderJobs = new ShiftReminderJobsRepo();
+  private readonly signupRepo = new PublicSignupRepo();
+
   constructor() {
     super(new VolunteerEventsRepo());
   }
@@ -53,12 +58,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   // strings from the tRPC boundary, not Date); typing it to the parsed DTO would
   // reject those. Left loose at this coercion boundary — see events/controller.
   public async addEvent(payload: any, auth: IAuthKeyPayload) {
-    const existing = await this.getRepo()
-      .db.selectFrom('volunteer_events')
-      .select('id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('slug', '=', payload.slug)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findEventIdBySlug({ tenant_id: auth.tenant_id, slug: payload.slug });
     if (existing) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -99,28 +99,22 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
   public async checkSlugUnique(slug: string, excludeId: string | null, _auth: IAuthKeyPayload) {
     if (!slug) return { unique: true };
-    let query = this.getRepo()
-      .db.selectFrom('volunteer_events')
-      .select('id')
-      .where('tenant_id', '=', _auth.tenant_id)
-      .where('slug', '=', slug);
-    if (excludeId) {
-      query = query.where('id', '!=', excludeId);
-    }
-    const existing = await query.executeTakeFirst();
+    const existing = await this.getRepo().findEventIdBySlug({
+      tenant_id: _auth.tenant_id,
+      slug,
+      ...(excludeId ? { exclude_id: excludeId } : {}),
+    });
     return { unique: !existing };
   }
 
   // Loose at the coercion boundary, same as addEvent above.
   public async updateEvent(id: string, payload: any, auth: IAuthKeyPayload) {
     if (payload.slug) {
-      const existing = await this.getRepo()
-        .db.selectFrom('volunteer_events')
-        .select('id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('slug', '=', payload.slug)
-        .where('id', '!=', id)
-        .executeTakeFirst();
+      const existing = await this.getRepo().findEventIdBySlug({
+        tenant_id: auth.tenant_id,
+        slug: payload.slug,
+        exclude_id: id,
+      });
       if (existing) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -150,34 +144,17 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
     if (payload.send_reminder === false) {
       try {
-        await this.getRepo()
-          .db.deleteFrom('background_jobs')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'pending')
-          .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-          .where(sql`payload->>'eventId'`, '=', String(id))
-          .execute();
+        await this.reminderJobs.deletePendingRemindersForEvent({ tenant_id: auth.tenant_id, event_id: String(id) });
       } catch (err) {
         logger.error({ err }, 'Failed to clean up pending reminders for disabled event reminders');
       }
     } else if (payload.send_reminder === true) {
       try {
         // Fetch all signed up shifts for this event
-        const shifts = await this.getRepo()
-          .db.selectFrom('volunteer_shifts')
-          .select(['id', 'person_id'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('event_id', '=', id)
-          .where('status', '=', 'signed_up')
-          .execute();
+        const shifts = await this.getRepo().findSignedUpShifts({ tenant_id: auth.tenant_id, event_id: id });
 
         // Fetch event start time
-        const event = await this.getRepo()
-          .db.selectFrom('volunteer_events')
-          .select(['start_time'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst();
+        const event = await this.getRepo().findEventStartTime({ tenant_id: auth.tenant_id, id });
 
         if (event) {
           const startMs = new Date(event.start_time).getTime();
@@ -186,31 +163,19 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
             const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
             for (const shift of shifts) {
               // Delete existing pending reminder for safety
-              await this.getRepo()
-                .db.deleteFrom('background_jobs')
-                .where('tenant_id', '=', auth.tenant_id)
-                .where('status', '=', 'pending')
-                .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-                .where(sql`payload->>'shiftId'`, '=', String(shift.id))
-                .execute();
+              await this.reminderJobs.deletePendingReminderForShift({
+                tenant_id: auth.tenant_id,
+                shift_id: String(shift.id),
+              });
 
               // Queue new reminder
-              await this.getRepo()
-                .db.insertInto('background_jobs')
-                .values({
-                  tenant_id: auth.tenant_id,
-                  queue: 'default',
-                  status: 'pending',
-                  payload: JSON.stringify({
-                    type: 'send-shift-reminder',
-                    shiftId: String(shift.id),
-                    eventId: String(id),
-                    personId: String(shift.person_id),
-                    tenantId: auth.tenant_id,
-                  }),
-                  run_at: runAt,
-                })
-                .execute();
+              await this.reminderJobs.queueShiftReminder({
+                tenant_id: auth.tenant_id,
+                shift_id: String(shift.id),
+                event_id: String(id),
+                person_id: String(shift.person_id),
+                run_at: runAt,
+              });
             }
           }
         }
@@ -349,35 +314,26 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     const startMs = new Date(event.start_time).getTime();
     const nowMs = Date.now();
     if (event.send_reminder === false || startMs <= nowMs) return;
-    await trx
-      .insertInto('background_jobs')
-      .values({
+    await this.reminderJobs.queueShiftReminder(
+      {
         tenant_id: target.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'send-shift-reminder',
-          shiftId: target.shift_id,
-          eventId: target.event_id,
-          personId: target.person_id,
-          tenantId: target.tenant_id,
-        }),
+        shift_id: target.shift_id,
+        event_id: target.event_id,
+        person_id: target.person_id,
         run_at: new Date(Math.max(nowMs, startMs - REMINDER_LEAD_MS)),
-      })
-      .execute();
+      },
+      trx,
+    );
   }
 
   private async clearShiftReminder(
     trx: Transaction<Models>,
     target: Pick<ShiftTarget, 'tenant_id' | 'shift_id'>,
   ): Promise<void> {
-    await trx
-      .deleteFrom('background_jobs')
-      .where('tenant_id', '=', target.tenant_id)
-      .where('status', '=', 'pending')
-      .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-      .where(sql`payload->>'shiftId'`, '=', target.shift_id)
-      .execute();
+    await this.reminderJobs.deletePendingReminderForShift(
+      { tenant_id: target.tenant_id, shift_id: target.shift_id },
+      trx,
+    );
   }
 
   /**
@@ -388,13 +344,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   private async changeShift(id: string, payload: UpdateVolunteerShiftType, auth: IAuthKeyPayload) {
     const repo = this.getRepo();
     return repo.transaction().execute(async (trx) => {
-      const read = () =>
-        trx
-          .selectFrom('volunteer_shifts')
-          .select(['event_id', 'person_id', 'status'])
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('id', '=', id)
-          .executeTakeFirst();
+      const read = () => repo.findShiftForChange(trx, { tenant_id: auth.tenant_id, id });
       const found = await read();
       if (!found) return { result: undefined, statusBefore: undefined };
       const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
@@ -479,13 +429,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
     if (result) {
       try {
-        await this.getRepo()
-          .db.deleteFrom('background_jobs')
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('status', '=', 'pending')
-          .where(sql`payload->>'type'`, '=', 'send-shift-reminder')
-          .where(sql`payload->>'shiftId'`, '=', String(id))
-          .execute();
+        await this.reminderJobs.deletePendingReminderForShift({ tenant_id: auth.tenant_id, shift_id: String(id) });
       } catch (err) {
         logger.error({ err }, 'Failed to delete pending shift reminder job');
       }
@@ -523,43 +467,11 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   }
 
   public async getTenantPublic(tenantId: string) {
-    return this.getRepo().db.selectFrom('tenants').select(['name']).where('id', '=', tenantId).executeTakeFirst();
+    return this.signupRepo.findTenantName(tenantId);
   }
 
   public async getUpcomingEventsPublic(tenantId: string) {
-    return this.getRepo()
-      .db.selectFrom('volunteer_events')
-      .select([
-        'volunteer_events.id',
-        'volunteer_events.tenant_id',
-        'volunteer_events.name',
-        'volunteer_events.description',
-        'volunteer_events.location_address',
-        'volunteer_events.start_time',
-        'volunteer_events.end_time',
-        'volunteer_events.capacity',
-        'volunteer_events.contact_email',
-        'volunteer_events.contact_phone',
-        'volunteer_events.is_private',
-        'volunteer_events.send_reminder',
-        'volunteer_events.slug',
-      ])
-      .select((eb) => [
-        eb
-          .selectFrom('volunteer_shifts')
-          .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
-          // A cancelled shift has given its spot back, so it must not count towards the
-          // event being full. Mirrors the RSVP events module, which excludes cancelled
-          // registrations everywhere.
-          .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
-          .as('volunteers_count'),
-      ])
-      .where('volunteer_events.tenant_id', '=', tenantId)
-      .where('volunteer_events.end_time', '>=', new Date())
-      .where('volunteer_events.is_private', '=', false)
-      .orderBy('volunteer_events.start_time', 'asc')
-      .execute();
+    return this.getRepo().findUpcomingPublicEvents(tenantId);
   }
 
   /**
@@ -567,37 +479,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
    * and the tenant is resolved from the subdomain (lib/public-tenant) before any event query runs.
    */
   public async getEventPublic(tenantId: string, slug: string) {
-    return this.getRepo()
-      .db.selectFrom('volunteer_events')
-      .select([
-        'volunteer_events.id',
-        'volunteer_events.tenant_id',
-        'volunteer_events.name',
-        'volunteer_events.description',
-        'volunteer_events.location_address',
-        'volunteer_events.start_time',
-        'volunteer_events.end_time',
-        'volunteer_events.capacity',
-        'volunteer_events.contact_email',
-        'volunteer_events.contact_phone',
-        'volunteer_events.is_private',
-        'volunteer_events.send_reminder',
-        'volunteer_events.slug',
-        'volunteer_events.fields',
-      ])
-      .select((eb) => [
-        eb
-          .selectFrom('volunteer_shifts')
-          .whereRef('volunteer_shifts.event_id', '=', 'volunteer_events.id')
-          // Excluding cancelled shifts here is what lets the public signup capacity check
-          // below (step 5) hand a freed spot to the next volunteer.
-          .where('volunteer_shifts.status', '!=', 'cancelled')
-          .select(({ fn }) => [fn.count<number>('volunteer_shifts.id').as('volunteers_count')])
-          .as('volunteers_count'),
-      ])
-      .where('volunteer_events.tenant_id', '=', tenantId)
-      .where('volunteer_events.slug', '=', slug)
-      .executeTakeFirst();
+    return this.getRepo().findPublicEventBySlug(tenantId, slug);
   }
 
   /**
@@ -714,11 +596,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     await this.getRepo()
       .transaction()
       .execute(async (trx: Transaction<Models>) => {
-        const tenantRow = await trx
-          .selectFrom('tenants')
-          .select(['placeholder_household_id', 'admin_id'])
-          .where('id', '=', tenantId)
-          .executeTakeFirst();
+        const tenantRow = await this.signupRepo.findTenantSignupDefaults(trx, tenantId);
 
         const householdId = tenantRow?.placeholder_household_id;
         const creatorId = tenantRow?.admin_id;
@@ -736,12 +614,10 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         const campaignId = await this.getCampaignId(tenantId, trx);
 
         // Check if email already exists
-        const existing = await trx
-          .selectFrom('persons')
-          .select(['id', 'first_name', 'last_name', 'mobile'])
-          .where('tenant_id', '=', tenantId)
-          .where(sql`lower(email)`, '=', email.toLowerCase())
-          .executeTakeFirst();
+        const existing = await this.signupRepo.findPersonByEmail(trx, {
+          tenant_id: tenantId,
+          lowercase_email: email.toLowerCase(),
+        });
 
         let personId: string;
 
@@ -758,12 +634,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           // able to write in their record.
 
           if (Object.keys(updateRow).length > 2) {
-            await trx
-              .updateTable('persons')
-              .set(updateRow)
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', existing.id)
-              .execute();
+            await this.signupRepo.updatePerson(trx, { tenant_id: tenantId, id: existing.id, row: updateRow });
           }
         } else {
           const insertRow = {
@@ -778,7 +649,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
             mobile: mobile,
             notes: notes,
           };
-          const insertRes = await trx.insertInto('persons').values(insertRow).returning('id').executeTakeFirstOrThrow();
+          const insertRes = await this.signupRepo.insertPerson(trx, insertRow);
           personId = String(insertRes.id);
 
           // Trigger contact created workflow
@@ -806,65 +677,39 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           const normalizedTagName = tagName.trim().toLowerCase();
           if (!normalizedTagName) continue;
 
-          let tag = await trx
-            .selectFrom('tags')
-            .select('id')
-            .where('tenant_id', '=', tenantId)
-            .where('name', '=', normalizedTagName)
-            .where('type', '=', 'tag')
-            .executeTakeFirst();
+          let tag = await this.signupRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
 
           if (!tag) {
             try {
-              const insertTagRes = await trx
-                .insertInto('tags')
-                .values({
-                  tenant_id: tenantId,
-                  name: normalizedTagName,
-                  type: 'tag',
-                  deletable: true,
-                  createdby_id: creatorId,
-                  updatedby_id: creatorId,
-                })
-                .returning('id')
-                .executeTakeFirst();
+              const insertTagRes = await this.signupRepo.insertTag(trx, {
+                tenant_id: tenantId,
+                name: normalizedTagName,
+                user_id: creatorId,
+              });
               if (insertTagRes) {
                 tag = { id: insertTagRes.id };
               }
             } catch (insertErr) {
               // Concurrent insert fallback: fetch the tag that was just inserted
-              tag = await trx
-                .selectFrom('tags')
-                .select('id')
-                .where('tenant_id', '=', tenantId)
-                .where('name', '=', normalizedTagName)
-                .where('type', '=', 'tag')
-                .executeTakeFirst();
+              tag = await this.signupRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
               if (!tag) throw insertErr;
             }
           }
 
           if (tag) {
-            const mapExists = await trx
-              .selectFrom('map_peoples_tags')
-              .select('person_id')
-              .where('tenant_id', '=', tenantId)
-              .where('person_id', '=', personId)
-              .where('tag_id', '=', tag.id)
-              .executeTakeFirst();
+            const mapExists = await this.signupRepo.findPersonTag(trx, {
+              tenant_id: tenantId,
+              person_id: personId,
+              tag_id: tag.id,
+            });
 
             if (!mapExists) {
-              await trx
-                .insertInto('map_peoples_tags')
-                .values({
-                  tenant_id: tenantId,
-                  person_id: personId,
-                  tag_id: tag.id,
-                  createdby_id: creatorId,
-                  updatedby_id: creatorId,
-                })
-                .onConflict((oc) => oc.columns(['tenant_id', 'person_id', 'tag_id']).doNothing())
-                .execute();
+              await this.signupRepo.insertPersonTag(trx, {
+                tenant_id: tenantId,
+                person_id: personId,
+                tag_id: tag.id,
+                user_id: creatorId,
+              });
 
               // Trigger tag_added and specialized subscriber workflows
               try {
@@ -887,41 +732,24 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         }
 
         // Log user activity
-        await trx
-          .insertInto('user_activity')
-          .values({
-            tenant_id: tenantId,
-            user_id: creatorId,
-            activity: 'signup',
-            entity: 'volunteer_events',
-            entity_id: String(event.id),
-            quantity: 1,
-            metadata: JSON.stringify({ person_id: personId, email }),
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-          })
-          .execute();
+        await this.signupRepo.insertSignupActivity(trx, {
+          tenant_id: tenantId,
+          user_id: creatorId,
+          event_id: String(event.id),
+          person_id: personId,
+          email,
+        });
 
         // Queue email notification job in background
-        await trx
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'send-form-notifications',
-              eventId: String(event.id),
-              tenantId,
-              email,
-              firstName,
-              lastName,
-              mobile,
-              notes,
-            }),
-            run_at: new Date(),
-          })
-          .execute();
+        await this.reminderJobs.queueSignupNotification(trx, {
+          tenant_id: tenantId,
+          event_id: String(event.id),
+          email,
+          first_name: firstName,
+          last_name: lastName,
+          mobile,
+          notes,
+        });
 
         // Trigger volunteer signup workflows
         try {
@@ -935,12 +763,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   }
 
   private async getCampaignId(tenantId: string, trx: Transaction<Models>): Promise<string> {
-    const row = await trx
-      .selectFrom('settings')
-      .select('value')
-      .where('tenant_id', '=', tenantId)
-      .where('key', '=', 'current_campaign')
-      .executeTakeFirst();
+    const row = await this.signupRepo.findCurrentCampaignSetting(trx, tenantId);
 
     if (row) {
       const value = row.value;
@@ -955,12 +778,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       }
     }
 
-    const campaignRow = await trx
-      .selectFrom('campaigns')
-      .select('id')
-      .where('tenant_id', '=', tenantId)
-      .limit(1)
-      .executeTakeFirst();
+    const campaignRow = await this.signupRepo.findAnyCampaignId(trx, tenantId);
 
     if (campaignRow) {
       return String(campaignRow.id);

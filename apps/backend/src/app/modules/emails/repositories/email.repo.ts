@@ -1,8 +1,8 @@
 import type { EmailStatus } from '../../../../../../../libs/common/src';
-import type { TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { SPECIAL_FOLDERS } from '../../../../../../../libs/common/src';
 
-import type { UpdateResult } from 'kysely';
+import type { Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
@@ -12,6 +12,24 @@ import { EmailHeadersRepo } from './email-headers.repo';
 import { EmailRecipientsRepo } from './email-recipients.repo';
 import { EmailTrashRepo } from './email-trash.repo';
 import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
+
+type AuthUserRow = Selectable<Models['authusers']>;
+type PersonRow = Selectable<Models['persons']>;
+
+/** The address and first name of a user, with the notification preferences of their profile if they have one. */
+export interface UserContactAndPreferences {
+  email: AuthUserRow['email'];
+  first_name: AuthUserRow['first_name'];
+  profile_preferences: Selectable<Models['profiles']>['preferences'] | null;
+}
+
+/** The person shown next to an email, with the name of their company if they have one. */
+export interface EmailSenderPerson extends Pick<
+  PersonRow,
+  'id' | 'first_name' | 'last_name' | 'email' | 'mobile' | 'notes'
+> {
+  company_name: Selectable<Models['companies']>['name'] | null;
+}
 
 export class EmailRepo extends BaseRepository<'emails'> {
   private emailAttachmentsRepo = new EmailAttachmentsRepo();
@@ -404,5 +422,132 @@ export class EmailRepo extends BaseRepository<'emails'> {
         // Real folder
         return (eb) => eb.and([eb('emails.folder_id', '=', folder_id), attached(eb)]);
     }
+  }
+
+  /** The campaign a user is limited to, if any. */
+  public findUserCampaign(tenant_id: string, user_id: string): Promise<Pick<AuthUserRow, 'campaign_id'> | undefined> {
+    return this.db
+      .selectFrom('authusers')
+      .select('campaign_id')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', user_id)
+      .executeTakeFirst();
+  }
+
+  /** The campaign an email belongs to. Runs on `trx` when one is given. */
+  public findCampaignId(
+    tenant_id: string,
+    email_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['emails']>, 'campaign_id'> | undefined> {
+    return (trx ?? this.db)
+      .selectFrom('emails')
+      .select('campaign_id')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', email_id)
+      .executeTakeFirst();
+  }
+
+  /** The role and campaign of a user who is neither deactivated nor deleted. */
+  public findActiveUserRoleAndCampaign(
+    tenant_id: string,
+    user_id: string,
+  ): Promise<Pick<AuthUserRow, 'role' | 'campaign_id'> | undefined> {
+    return this.db
+      .selectFrom('authusers')
+      .select(['role', 'campaign_id'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', user_id)
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+  }
+
+  public findUserContactAndPreferences(
+    tenant_id: string,
+    user_id: string,
+  ): Promise<UserContactAndPreferences | undefined> {
+    return this.db
+      .selectFrom('authusers')
+      .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
+      .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
+      .where('authusers.tenant_id', '=', tenant_id)
+      .where('authusers.id', '=', user_id)
+      .executeTakeFirst();
+  }
+
+  /** The address an email was sent from. */
+  public findSenderAddress(
+    tenant_id: string,
+    email_id: string,
+  ): Promise<Pick<Selectable<Models['emails']>, 'from_email'> | undefined> {
+    return this.db
+      .selectFrom('emails')
+      .select('from_email')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', email_id)
+      .executeTakeFirst();
+  }
+
+  /** A person whose first or second email, compared in lower case, equals `lowerCaseEmail`. */
+  public findPersonByEmailAddress(tenant_id: string, lowerCaseEmail: string): Promise<EmailSenderPerson | undefined> {
+    return this.db
+      .selectFrom('persons')
+      .leftJoin('companies', 'companies.id', 'persons.company_id')
+      .select([
+        'persons.id',
+        'persons.first_name',
+        'persons.last_name',
+        'persons.email',
+        'persons.mobile',
+        'persons.notes',
+        'companies.name as company_name',
+      ])
+      .where('persons.tenant_id', '=', tenant_id)
+      .where((eb) =>
+        eb.or([
+          eb(sql`lower(persons.email)`, '=', lowerCaseEmail),
+          eb(sql`lower(persons.email2)`, '=', lowerCaseEmail),
+        ]),
+      )
+      .executeTakeFirst();
+  }
+
+  /** The tags and issues attached to a person. */
+  public findTagsOfPerson(
+    tenant_id: string,
+    person_id: PersonRow['id'],
+  ): Promise<Pick<Selectable<Models['tags']>, 'name' | 'color' | 'type'>[]> {
+    return this.db
+      .selectFrom('map_peoples_tags')
+      .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+      .select(['tags.name', 'tags.color', 'tags.type'])
+      .where('map_peoples_tags.tenant_id', '=', tenant_id)
+      .where('map_peoples_tags.person_id', '=', person_id)
+      .execute();
+  }
+
+  /** Records whether a user has read an email, replacing what was recorded before. */
+  public async upsertReadState(input: {
+    tenant_id: string;
+    user_id: string;
+    email_id: string;
+    is_read: boolean;
+  }): Promise<void> {
+    const { tenant_id, user_id, email_id, is_read } = input;
+    await this.db
+      .insertInto('email_read_states')
+      .values({
+        tenant_id,
+        user_id,
+        email_id,
+        is_read,
+      })
+      .onConflict((oc) =>
+        oc.columns(['tenant_id', 'user_id', 'email_id']).doUpdateSet({
+          is_read,
+        }),
+      )
+      .execute();
   }
 }

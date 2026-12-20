@@ -172,6 +172,7 @@ apps/
           paging.ts
           password-hash.ts
           person-public-id.ts
+          plan-gate.ts
           profile-preferences.ts
           public-route-errors.ts
           public-submission.ts
@@ -205,12 +206,15 @@ apps/
           run-migrations.ts
         modules/
           activity/
+            repositories/
+              activity.repo.ts
             activity-access.ts
             controller.ts
             trpc.router.ts
           auth/
             repositories/
               authusers.repo.ts
+              passkeys.repo.ts
               sessions.repo.ts
               tenants.repo.ts
             routes/
@@ -235,12 +239,12 @@ apps/
             webauthn.ts
           billing/
             repositories/
+              billing.repo.ts
               webhook-events.repo.ts
             routes/
               billing-webhook.route.ts
             controller.ts
             inbox-purge.ts
-            plan-gate.ts
             subscriber-count.ts
             subscription-sync.ts
             trpc.router.ts
@@ -248,6 +252,7 @@ apps/
           boundaries/
             repositories/
               boundary-features.repo.ts
+              boundary-households.repo.ts
               boundary-sets.repo.ts
             controller.ts
             trpc.router.ts
@@ -258,6 +263,7 @@ apps/
             trpc.router.ts
           campaigns/
             repositories/
+              campaign-areas.repo.ts
               campaign-person-facts.repo.ts
               campaign-subscriptions.repo.ts
               campaigns.repo.ts
@@ -306,6 +312,7 @@ apps/
           companion-access/
             repositories/
               approval-tokens.repo.ts
+              companion-related-records.repo.ts
               companion-sessions.repo.ts
               companion-volunteers.repo.ts
               join-codes.repo.ts
@@ -319,15 +326,20 @@ apps/
             trpc.router.ts
             verification-code-hash.ts
           dashboard/
+            repositories/
+              dashboard.repo.ts
             controller.ts
             dashboard-stats.service.ts
             trpc.router.ts
           deliveries/
             repositories/
+              delivery-related-records.repo.ts
               delivery-requests.repo.ts
             controller.ts
             trpc.router.ts
           demo/
+            repositories/
+              demo.repo.ts
             controller.ts
             demo-attachment-assets.ts
             demo-data-church.ts
@@ -348,6 +360,7 @@ apps/
               controller.ts
               trpc.router.ts
             repositories/
+              donation-related.repo.ts
               donations.repo.ts
               periods.repo.ts
               pledges.repo.ts
@@ -361,6 +374,7 @@ apps/
             trpc.router.ts
           donor-portal/
             repositories/
+              donor-portal.repo.ts
               portal-links.repo.ts
             routes/
               donor-portal-public.route.ts
@@ -399,6 +413,8 @@ apps/
           events/
             repositories/
               events.repo.ts
+              public-rsvp.repo.ts
+              registration-jobs.repo.ts
             routes/
               events-public.route.ts
             controller.ts
@@ -426,6 +442,7 @@ apps/
             trpc.router.ts
           households/
             repositories/
+              household-related-records.repo.ts
               households.repo.ts
               map-households-tags.repo.ts
             routes/
@@ -436,6 +453,7 @@ apps/
             trpc.router.ts
           imports/
             repositories/
+              imported-records.repo.ts
               imports.repo.ts
             routes/
               imports-download.route.ts
@@ -444,6 +462,7 @@ apps/
             upload-intake.ts
           lists/
             repositories/
+              list-related-records.repo.ts
               lists.repo.ts
               map-lists-households.repo.ts
               map-lists-persons.repo.ts
@@ -460,6 +479,7 @@ apps/
             trpc.router.ts
           newsletters/
             repositories/
+              newsletter-events.repo.ts
               newsletter-templates.repo.ts
               newsletters.repo.ts
             routes/
@@ -496,6 +516,7 @@ apps/
             trpc.router.ts
           settings/
             repositories/
+              settings-tenant.repo.ts
               settings.repo.ts
               workspace-api-keys.repo.ts
             controller.ts
@@ -533,6 +554,8 @@ apps/
             trpc.router.ts
           volunteer-events/
             repositories/
+              public-signup.repo.ts
+              shift-reminder-jobs.repo.ts
               volunteer-events.repo.ts
             routes/
               volunteer-events-public.route.ts
@@ -540,6 +563,7 @@ apps/
             trpc.router.ts
           web-forms/
             repositories/
+              public-submission.repo.ts
               web-forms.repo.ts
             routes/
               donation-page-script.ts
@@ -550,6 +574,7 @@ apps/
           workflows/
             repositories/
               workflow-enrollments.repo.ts
+              workflow-runs.repo.ts
               workflow-steps.repo.ts
               workflows.repo.ts
             automation-consent.ts

@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
@@ -109,6 +109,107 @@ export class EventsRepo extends BaseRepository<'events'> {
       .execute();
 
     return { rows, count };
+  }
+
+  /** The event that already uses this slug, leaving out `exclude_id` when one is given. */
+  public async findEventIdBySlug(input: {
+    tenant_id: string;
+    slug: string;
+    exclude_id?: string;
+  }): Promise<Pick<Selectable<Models['events']>, 'id'> | undefined> {
+    let query = this.db
+      .selectFrom('events')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('slug', '=', input.slug);
+    if (input.exclude_id !== undefined) {
+      query = query.where('id', '!=', input.exclude_id);
+    }
+    return query.executeTakeFirst();
+  }
+
+  /** One published event of the workspace by its slug, for the public registration page. */
+  public async findPublishedEventBySlug(
+    tenantId: string,
+    slug: string,
+  ): Promise<Selectable<Models['events']> | undefined> {
+    return this.db
+      .selectFrom('events')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('slug', '=', slug)
+      .where('is_published', '=', true)
+      .executeTakeFirst();
+  }
+
+  /** How many registrations of an event are not cancelled. The count comes back as the driver sends it. */
+  public async countActiveRegistrations(
+    eventId: string,
+    tenantId: string,
+  ): Promise<{ cnt: string | number | bigint } | undefined> {
+    return this.db
+      .selectFrom('event_registrations')
+      .select(({ fn }) => [fn.count('id').as('cnt')])
+      .where('tenant_id', '=', tenantId)
+      .where('event_id', '=', eventId)
+      .where('status', '!=', 'cancelled')
+      .executeTakeFirst();
+  }
+
+  /** An event's ticket types in display order, for the public page. */
+  public async findTicketTypesByEventId(
+    eventId: string,
+    tenantId: string,
+  ): Promise<Selectable<Models['event_ticket_types']>[]> {
+    return this.db
+      .selectFrom('event_ticket_types')
+      .selectAll()
+      .where('event_id', '=', eventId)
+      .where('tenant_id', '=', tenantId)
+      .orderBy('sort_order', 'asc')
+      .execute();
+  }
+
+  /** When the event starts. */
+  public async findEventStartTime(input: {
+    tenant_id: string;
+    id: string;
+  }): Promise<Pick<Selectable<Models['events']>, 'start_time'> | undefined> {
+    return this.db
+      .selectFrom('events')
+      .select(['start_time'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+  }
+
+  /** The registrations of an event whose people are still due to come. */
+  public async findRegisteredRegistrations(input: {
+    tenant_id: string;
+    event_id: string;
+  }): Promise<Pick<Selectable<Models['event_registrations']>, 'id' | 'person_id'>[]> {
+    return this.db
+      .selectFrom('event_registrations')
+      .select(['id', 'person_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('event_id', '=', input.event_id)
+      .where('status', '=', 'registered')
+      .execute();
+  }
+
+  /** What a registration says before it is changed: its event, person, status and ticket type. */
+  public async findRegistrationForChange(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string },
+  ): Promise<
+    Pick<Selectable<Models['event_registrations']>, 'event_id' | 'person_id' | 'status' | 'ticket_type_id'> | undefined
+  > {
+    return trx
+      .selectFrom('event_registrations')
+      .select(['event_id', 'person_id', 'status', 'ticket_type_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
   }
 
   /**

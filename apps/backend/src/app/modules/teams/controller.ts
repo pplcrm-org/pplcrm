@@ -276,15 +276,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
    */
   private async splitTeamLists(tenant_id: string, team_id: string, trx?: Transaction<Models>) {
     const ids = await this.mapListsRepo.getListIds({ tenant_id, team_id }, trx);
-    const rows = ids.length
-      ? await (trx ?? this.getRepo().db)
-          .selectFrom('lists')
-          .select(['id', 'name', 'description', 'object', 'is_dynamic', 'campaign_id'])
-          .where('tenant_id', '=', tenant_id)
-          .where('id', 'in', ids)
-          .orderBy('id')
-          .execute()
-      : [];
+    const rows = ids.length ? await this.getRepo().findListsByIds({ tenant_id, ids }, trx) : [];
     const pin = pinnedCampaignId();
     const isVisible = (row: (typeof rows)[number]): boolean => pin === null || String(row.campaign_id) === pin;
     return { visible: rows.filter(isVisible), hidden: rows.filter((row) => !isVisible(row)) };
@@ -341,13 +333,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
 
   private async resolveLeadUserName(tenantId: string, leadUserId: string | null, trx?: Transaction<Models>) {
     if (!leadUserId) return null;
-    const db = trx || this.getRepo().db;
-    const user = await db
-      .selectFrom('authusers')
-      .select(['first_name', 'last_name'])
-      .where('id', '=', leadUserId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    const user = await this.getRepo().findUserName({ tenant_id: tenantId, user_id: leadUserId }, trx);
     if (!user) return null;
     return `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() || null;
   }

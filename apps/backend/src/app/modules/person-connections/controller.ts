@@ -20,14 +20,12 @@ export class PersonConnectionsController extends BaseController<'person_connecti
   }
 
   public async addConnection(person_id: string, data: AddConnectionType, auth: IAuthKeyPayload) {
-    const existing = await this.getRepo()
-      .db.selectFrom('person_connections')
-      .select('id')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('from_person_id', '=', person_id)
-      .where('to_person_id', '=', data.to_person_id)
-      .where('relation_type', '=', data.relation_type)
-      .executeTakeFirst();
+    const existing = await this.getRepo().findExisting({
+      tenant_id: auth.tenant_id,
+      from_person_id: person_id,
+      to_person_id: data.to_person_id,
+      relation_type: data.relation_type,
+    });
 
     if (existing) {
       throw new TRPCError({
@@ -51,20 +49,14 @@ export class PersonConnectionsController extends BaseController<'person_connecti
     const result = await this.add(row);
 
     try {
-      await this.getRepo()
-        .db.insertInto('user_activity' as any)
-        .values({
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'assign',
-          entity: 'persons',
-          entity_id: person_id,
-          quantity: 1,
-          metadata: JSON.stringify({ relation_type: data.relation_type, to_person_id: data.to_person_id }),
-          created_at: new Date(),
-          updated_at: new Date(),
-        })
-        .execute();
+      await this.getRepo().logConnectionActivity({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'assign',
+        person_id,
+        relation_type: data.relation_type,
+        to_person_id: data.to_person_id,
+      });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log connection activity');
     }
@@ -73,12 +65,7 @@ export class PersonConnectionsController extends BaseController<'person_connecti
   }
 
   public async removeConnection(id: string, auth: IAuthKeyPayload) {
-    const connection = await this.getRepo()
-      .db.selectFrom('person_connections')
-      .select(['from_person_id', 'to_person_id', 'relation_type'])
-      .where('id', '=', id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const connection = await this.getRepo().findEndpoints({ tenant_id: auth.tenant_id, id });
 
     if (!connection) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Connection not found.' });
@@ -87,20 +74,14 @@ export class PersonConnectionsController extends BaseController<'person_connecti
     await this.delete(auth.tenant_id, id, auth.user_id);
 
     try {
-      await this.getRepo()
-        .db.insertInto('user_activity' as any)
-        .values({
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'unassign',
-          entity: 'persons',
-          entity_id: String(connection.from_person_id),
-          quantity: 1,
-          metadata: JSON.stringify({ relation_type: connection.relation_type, to_person_id: connection.to_person_id }),
-          created_at: new Date(),
-          updated_at: new Date(),
-        })
-        .execute();
+      await this.getRepo().logConnectionActivity({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'unassign',
+        person_id: String(connection.from_person_id),
+        relation_type: connection.relation_type,
+        to_person_id: connection.to_person_id,
+      });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log connection removal activity');
     }

@@ -1,4 +1,4 @@
-import { sql, type Selectable } from 'kysely';
+import { sql, type Insertable, type Selectable, type Updateable } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
 import { torontoDateString } from '../../../lib/pdf/pdf-common';
@@ -48,5 +48,28 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
       .executeTakeFirst();
 
     return row ?? null;
+  }
+
+  public insertPeriod(row: Insertable<Models['donation_periods']>): Promise<Selectable<Models['donation_periods']>> {
+    return this.db.insertInto('donation_periods').values(row).returningAll().executeTakeFirstOrThrow();
+  }
+
+  /** Update one period and return it. Throws when no row matches. */
+  public updatePeriod(
+    tenantId: string,
+    id: string,
+    set: Updateable<Models['donation_periods']>,
+  ): Promise<Selectable<Models['donation_periods']>> {
+    return this.db
+      .updateTable('donation_periods')
+      .set(set)
+      .where('id', '=', id)
+      .where('tenant_id', '=', tenantId)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  public async deletePeriod(tenantId: string, id: string): Promise<void> {
+    await this.db.deleteFrom('donation_periods').where('id', '=', id).where('tenant_id', '=', tenantId).execute();
   }
 }

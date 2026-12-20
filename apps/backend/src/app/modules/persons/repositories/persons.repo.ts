@@ -181,6 +181,12 @@ function idsOnlySortRef(resolved: string, areaSetFields: ReadonlySet<string>): s
   }
 }
 
+/** What a bulk delete keeps about each person before the rows are removed. */
+export type PersonDeletionSnapshot = Pick<Selectable<Models['persons']>, 'id' | 'email' | 'first_name' | 'last_name'>;
+
+/** A team whose captain is one of a set of people. */
+export type CaptainedTeam = Pick<Selectable<Models['teams']>, 'id' | 'name' | 'team_captain_id'>;
+
 export class PersonsRepo extends BaseRepository<'persons'> {
   constructor() {
     super('persons');
@@ -1639,5 +1645,67 @@ export class PersonsRepo extends BaseRepository<'persons'> {
 
       return { success: true };
     });
+  }
+
+  /** Point every person of one household at another household, inside the caller's transaction. */
+  public moveAllToHousehold(
+    input: { tenant_id: string; old_household_id: string; new_household_id: string },
+    trx: Transaction<Models>,
+  ): Promise<Selectable<Models['persons']>[]> {
+    return trx
+      .updateTable('persons')
+      .set({ household_id: input.new_household_id })
+      .where('household_id', '=', input.old_household_id)
+      .where('tenant_id', '=', input.tenant_id)
+      .returningAll()
+      .execute();
+  }
+
+  /** The id, email and name of each listed person, read before a bulk delete. */
+  public findDeletionSnapshots(input: { tenant_id: string; ids: string[] }): Promise<PersonDeletionSnapshot[]> {
+    return this.db
+      .selectFrom('persons')
+      .select(['id', 'email', 'first_name', 'last_name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** The teams whose captain is one of the listed people, inside the caller's transaction. */
+  public findTeamsCaptainedBy(
+    input: { tenant_id: string; person_ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<CaptainedTeam[]> {
+    return trx
+      .selectFrom('teams')
+      .select(['id', 'name', 'team_captain_id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('team_captain_id', 'in', input.person_ids)
+      .execute();
+  }
+
+  /** Remove the listed people as captain of every team they captain, inside the caller's transaction. */
+  public async clearTeamCaptaincies(
+    input: { tenant_id: string; person_ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('teams')
+      .set({ team_captain_id: null })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('team_captain_id', 'in', input.person_ids)
+      .execute();
+  }
+
+  /** Delete every volunteer shift of the listed people, inside the caller's transaction. */
+  public async deleteVolunteerShiftsOf(
+    input: { tenant_id: string; person_ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .deleteFrom('volunteer_shifts')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', 'in', input.person_ids)
+      .execute();
   }
 }

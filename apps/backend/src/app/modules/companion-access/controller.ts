@@ -63,6 +63,7 @@ import { env } from '../../../env';
 import { TurfAssignmentsRepo, generateTurfToken } from '../canvassing/repositories/turf-assignments.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
 import { ApprovalTokensRepo } from './repositories/approval-tokens.repo';
+import { CompanionRelatedRecordsRepo } from './repositories/companion-related-records.repo';
 import { CompanionSessionsRepo } from './repositories/companion-sessions.repo';
 import { JoinCodesRepo, type ResolvedJoinCode } from './repositories/join-codes.repo';
 import { OrganizerTokensRepo, type ResolvedOrganizerToken } from './repositories/organizer-tokens.repo';
@@ -217,6 +218,7 @@ export class CompanionAccessController {
   private mailService = new TransactionalEmailService({ defaultAudience: 'account' });
   private notificationsRepo = new NotificationsRepo();
   private organizerTokensRepo = new OrganizerTokensRepo();
+  private relatedRepo = new CompanionRelatedRecordsRepo();
   private sessionsRepo = new CompanionSessionsRepo();
   private smsService = new SmsService();
   private turfAssignmentsRepo = new TurfAssignmentsRepo();
@@ -291,11 +293,7 @@ export class CompanionAccessController {
     // A suspended organization (under abuse review) must not be able to burn verification SMS/email
     // cost. Companion codes sit outside the newsletter send-guard chain, so this path needs its own
     // check — otherwise a suspended tenant keeps emitting outbound SMS/email here.
-    const org = await this.volunteersRepo.db
-      .selectFrom('tenants')
-      .select('suspended_at')
-      .where('id', '=', link.tenant_id)
-      .executeTakeFirst();
+    const org = await this.relatedRepo.findTenantSuspension(link.tenant_id);
     if (org?.suspended_at) {
       throw new ForbiddenError('This organization is temporarily unavailable. Please contact your organizer.');
     }
@@ -606,11 +604,7 @@ export class CompanionAccessController {
       JOIN_REFUSAL,
     );
 
-    const org = await this.volunteersRepo.db
-      .selectFrom('tenants')
-      .select('suspended_at')
-      .where('id', '=', joinCode.tenant_id)
-      .executeTakeFirst();
+    const org = await this.relatedRepo.findTenantSuspension(joinCode.tenant_id);
     if (org?.suspended_at) throw new NotFoundError(JOIN_REFUSAL);
 
     const email = input.email ? input.email.trim().toLowerCase() : null;
@@ -851,12 +845,7 @@ export class CompanionAccessController {
   private async joinCodeScopes(tenant_id: string): Promise<(string | null)[] | null> {
     const pin = pinnedCampaignId();
     if (pin === null) return null;
-    const campaign = await this.joinCodesRepo.db
-      .selectFrom('campaigns')
-      .select('kind')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', pin)
-      .executeTakeFirst();
+    const campaign = await this.relatedRepo.findCampaignKind(tenant_id, pin);
     return campaign?.kind === 'office' ? [pin, null] : [pin];
   }
 
@@ -868,12 +857,7 @@ export class CompanionAccessController {
     let campaignId = emptyToNull(input.campaign_id);
     const turfId = emptyToNull(input.turf_id);
     if (turfId) {
-      const turf = await this.joinCodesRepo.db
-        .selectFrom('turfs')
-        .select(['id', 'campaign_id'])
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', '=', turfId)
-        .executeTakeFirst();
+      const turf = await this.relatedRepo.findTurfCampaign(auth.tenant_id, turfId);
       if (!turf) throw new NotFoundError('Turf not found.');
       campaignId = turf.campaign_id != null ? String(turf.campaign_id) : null;
     }
@@ -1061,12 +1045,7 @@ export class CompanionAccessController {
     const code = await this.requireJoinCode(auth, id);
     if (code.status !== 'active') throw new BadRequestError('That code has been revoked. Create a new one first.');
 
-    const profile = await this.volunteersRepo.db
-      .selectFrom('profiles')
-      .select('mobile')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('auth_id', '=', auth.user_id)
-      .executeTakeFirst();
+    const profile = await this.relatedRepo.findProfileMobile(auth.tenant_id, auth.user_id);
     const to = normalizeE164(profile?.mobile ?? null);
     if (!to) return { status: 'no_mobile' };
 
@@ -1375,17 +1354,7 @@ export class CompanionAccessController {
   }
 
   private async approverName(tenant_id: string, volunteerId: string): Promise<string | undefined> {
-    const row = await this.volunteersRepo.db
-      .selectFrom('companion_volunteers')
-      .innerJoin('authusers', (join) =>
-        join
-          .onRef('authusers.id', '=', 'companion_volunteers.approved_by')
-          .onRef('authusers.tenant_id', '=', 'companion_volunteers.tenant_id'),
-      )
-      .select(['authusers.first_name', 'authusers.last_name'])
-      .where('companion_volunteers.tenant_id', '=', tenant_id)
-      .where('companion_volunteers.id', '=', volunteerId)
-      .executeTakeFirst();
+    const row = await this.volunteersRepo.findApproverName(tenant_id, volunteerId);
     if (!row?.first_name) return undefined;
     return `${row.first_name} ${row.last_name ?? ''}`.trim();
   }
@@ -1532,12 +1501,7 @@ export class CompanionAccessController {
   }
 
   private async organizerFirstName(tenant_id: string, user_id: string): Promise<string | undefined> {
-    const row = await this.volunteersRepo.db
-      .selectFrom('authusers')
-      .select('first_name')
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', user_id)
-      .executeTakeFirst();
+    const row = await this.relatedRepo.findUserFirstName(tenant_id, user_id);
     return row?.first_name ?? undefined;
   }
 
@@ -1546,12 +1510,7 @@ export class CompanionAccessController {
     person_id: string,
     trx?: Transaction<Models>,
   ): Promise<PersonContacts | null> {
-    const row = await (trx ?? this.volunteersRepo.db)
-      .selectFrom('persons')
-      .select(['first_name', 'email', 'mobile'])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', person_id)
-      .executeTakeFirst();
+    const row = await this.relatedRepo.findPersonContacts(tenant_id, person_id, trx);
     if (!row) return null;
     return {
       first_name: row.first_name,
@@ -1586,19 +1545,14 @@ export class CompanionAccessController {
     const existingId = await this.findJoiner(joinCode.tenant_id, input.input, { email, sms }, trx);
     if (existingId) return existingId;
 
-    const tenant = await trx
-      .selectFrom('tenants')
-      .select('placeholder_household_id')
-      .where('id', '=', joinCode.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.relatedRepo.findPlaceholderHousehold(joinCode.tenant_id, trx);
     if (tenant?.placeholder_household_id == null) throw new NotFoundError(JOIN_REFUSAL);
 
     // The volunteer has no CRM account, so the code's creator is the responsible actor
     // — the same honest-attribution rule synced knocks follow (§22.7).
     return insertPersonWithPublicId(input.input.first_name, input.input.last_name ?? null, async (publicId, slug) => {
-      const created = await trx
-        .insertInto('persons')
-        .values({
+      const created = await this.relatedRepo.insertPerson(
+        {
           tenant_id: joinCode.tenant_id,
           campaign_id: joinCode.campaign_id,
           household_id: String(tenant.placeholder_household_id),
@@ -1611,9 +1565,9 @@ export class CompanionAccessController {
           slug,
           createdby_id: joinCode.created_by,
           updatedby_id: joinCode.created_by,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+        },
+        trx,
+      );
       return String(created.id);
     });
   }
@@ -1638,15 +1592,7 @@ export class CompanionAccessController {
   ): Promise<string | null> {
     const { email, sms } = contact;
     const raw = input.mobile?.trim() ?? null;
-    let match = (trx ?? this.volunteersRepo.db)
-      .selectFrom('persons')
-      .select('id')
-      .where('tenant_id', '=', tenant_id)
-      .limit(1);
-    match = email
-      ? match.where((eb) => eb(eb.fn('lower', ['email']), '=', email))
-      : match.where((eb) => eb.or([eb('mobile', '=', sms), ...(raw ? [eb('mobile', '=', raw)] : [])]));
-    const existing = await match.executeTakeFirst();
+    const existing = await this.relatedRepo.findPersonIdByContact(tenant_id, { email, sms, raw }, trx);
     return existing?.id == null ? null : String(existing.id);
   }
 
@@ -1739,35 +1685,17 @@ export class CompanionAccessController {
   }
 
   private activeAdmins(tenant_id: string, trx: Transaction<Models>) {
-    return trx
-      .selectFrom('authusers')
-      .select(['id', 'email'])
-      .where('tenant_id', '=', tenant_id)
-      .where('role', 'in', ['admin', 'owner'])
-      .where('deactivated_at', 'is', null)
-      .where('deleted_at', 'is', null)
-      .execute();
+    return this.relatedRepo.findActiveAdmins(tenant_id, trx);
   }
 
   /** "Maple Ward — turf 3" / the campaign name — what the scanner is signing up for. */
   private async joinCodeLabel(code: ResolvedJoinCode, trx?: Transaction<Models>): Promise<string | undefined> {
-    const db = trx ?? this.volunteersRepo.db;
     if (code.turf_id) {
-      const turf = await db
-        .selectFrom('turfs')
-        .select('name')
-        .where('tenant_id', '=', code.tenant_id)
-        .where('id', '=', code.turf_id)
-        .executeTakeFirst();
+      const turf = await this.relatedRepo.findTurfName(code.tenant_id, code.turf_id, trx);
       if (turf?.name) return String(turf.name);
     }
     if (code.campaign_id) {
-      const campaign = await db
-        .selectFrom('campaigns')
-        .select('name')
-        .where('tenant_id', '=', code.tenant_id)
-        .where('id', '=', code.campaign_id)
-        .executeTakeFirst();
+      const campaign = await this.relatedRepo.findCampaignName(code.tenant_id, code.campaign_id, trx);
       if (campaign?.name) return String(campaign.name);
     }
     return code.label ?? undefined;
@@ -1812,12 +1740,7 @@ export class CompanionAccessController {
     input: { tenant_id: string; turf_id: string; volunteer_person_id: string; acting_user_id: string },
     trx: Transaction<Models>,
   ): Promise<{ created: boolean } | null> {
-    const turf = await trx
-      .selectFrom('turfs')
-      .select(['id', 'status', 'campaign_id'])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.turf_id)
-      .executeTakeFirst();
+    const turf = await this.relatedRepo.findTurfStatus(input.tenant_id, input.turf_id, trx);
     if (!turf || String(turf.status) === 'retired') return null;
 
     const existing = await this.turfAssignmentsRepo.findActiveForVolunteer(
@@ -1891,12 +1814,7 @@ export class CompanionAccessController {
     input: { tenant_id: string; admin_id: string; volunteerName: string; orgName: string; token: string },
     trx: Transaction<Models>,
   ): Promise<void> {
-    const profile = await trx
-      .selectFrom('profiles')
-      .select(['mobile', 'preferences'])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('auth_id', '=', input.admin_id)
-      .executeTakeFirst();
+    const profile = await this.relatedRepo.findProfileMobileAndPreferences(input.tenant_id, input.admin_id, trx);
     if (!profile) return;
     if (!notificationEnabled(profile.preferences, 'companion_approval_sms')) return;
     const to = normalizeE164(profile.mobile);

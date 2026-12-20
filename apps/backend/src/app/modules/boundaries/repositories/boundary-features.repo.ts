@@ -55,4 +55,21 @@ export class BoundaryFeaturesRepo extends BaseRepository<'boundary_features'> {
     const result = await this.getDelete(trx).where('tenant_id', '=', tenantId).where('id', '=', id).executeTakeFirst();
     return Number(result?.numDeletedRows ?? 0) > 0;
   }
+
+  /**
+   * Move the turfs that were cut from an area to the area's new name. A turf records its area by
+   * name (`turfs.boundary_name`), so the turfs of the layer `set_id` named `from` are set to `to`.
+   */
+  public async renameAreaOnTurfs(
+    input: { tenant_id: string; set_id: string; from: string; to: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('turfs')
+      .set({ boundary_name: input.to })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('boundary_set_id', '=', input.set_id)
+      .where('boundary_name', '=', input.from)
+      .execute();
+  }
 }

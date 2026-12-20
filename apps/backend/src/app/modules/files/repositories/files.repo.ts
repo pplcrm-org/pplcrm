@@ -1,8 +1,14 @@
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/** The plan columns of a workspace that decide its storage quota. */
+export type TenantStoragePlan = Pick<Selectable<Models['tenants']>, 'subscription_plan' | 'subscription_quantity'>;
+
+/** The id and blob key of one file. */
+export type FileStorageKeyRow = Pick<Selectable<Models['files']>, 'id' | 'storage_key'>;
 
 export class FilesRepo extends BaseRepository<'files'> {
   constructor() {
@@ -148,5 +154,37 @@ export class FilesRepo extends BaseRepository<'files'> {
               ? `the ${row.team_name} team`
               : null,
     }));
+  }
+
+  /** The workspace's plan and seat quantity, which set its storage quota. */
+  public findTenantStoragePlan(tenant_id: string): Promise<TenantStoragePlan | undefined> {
+    return this.db
+      .selectFrom('tenants')
+      .select(['subscription_plan', 'subscription_quantity'])
+      .where('id', '=', tenant_id)
+      .executeTakeFirst();
+  }
+
+  /** The tenant's file whose content hash is `sha256_hex`, when one is already stored. */
+  public findBySha256(input: {
+    tenant_id: string;
+    sha256_hex: string;
+  }): Promise<Selectable<Models['files']> | undefined> {
+    return this.db
+      .selectFrom('files')
+      .selectAll()
+      .where('tenant_id', '=', input.tenant_id)
+      .where('sha256_hex', '=', input.sha256_hex)
+      .executeTakeFirst();
+  }
+
+  /** The id and blob key of one file in the tenant. */
+  public findStorageKeyById(input: { tenant_id: string; id: string }): Promise<FileStorageKeyRow | undefined> {
+    return this.db
+      .selectFrom('files')
+      .select(['id', 'storage_key'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
   }
 }

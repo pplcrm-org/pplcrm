@@ -20,8 +20,9 @@ import {
 import { BaseController } from '../../lib/base.controller';
 import { uniqueSlug } from '../../lib/slug';
 import { WebFormsRepo } from './repositories/web-forms.repo';
+import { PublicSubmissionRepo } from './repositories/public-submission.repo';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
-import { type Transaction, sql } from 'kysely';
+import type { Transaction } from 'kysely';
 import { TRPCError } from '@trpc/server';
 import { env } from '../../../env';
 import { createSigner, createVerifier } from 'fast-jwt';
@@ -113,6 +114,7 @@ function isDonationType(formType: unknown): boolean {
 
 export class WebFormsController extends BaseController<'web_forms', WebFormsRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
+  private readonly submissionRepo = new PublicSubmissionRepo();
 
   constructor() {
     super(new WebFormsRepo());
@@ -288,33 +290,19 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     } catch {
       return;
     }
-    const open = await trx
-      .selectFrom('delivery_requests')
-      .select(['id'])
-      .where('tenant_id', '=', tenantId)
-      .where('household_id', '=', householdId)
-      // Yard signs only: an open FLYER request on this household must not block sign intake
-      // (the open-per-household index is scoped per purpose).
-      .where('purpose', '=', 'yard_sign')
-      .where('status', 'in', ['new', 'approved'])
-      .executeTakeFirst();
+    const open = await this.submissionRepo.findOpenYardSignRequest(trx, {
+      tenant_id: tenantId,
+      household_id: householdId,
+    });
     if (open) return;
-    await trx
-      .insertInto('delivery_requests')
-      .values({
-        tenant_id: tenantId,
-        campaign_id: campaignId,
-        household_id: householdId,
-        person_id: personId,
-        web_form_id: webFormId,
-        source: 'web_form',
-        status: 'new',
-        purpose: 'yard_sign',
-        createdby_id: creatorId,
-        updatedby_id: creatorId,
-      })
-      .onConflict((oc) => oc.doNothing())
-      .execute();
+    await this.submissionRepo.insertYardSignRequest(trx, {
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      household_id: householdId,
+      person_id: personId,
+      web_form_id: webFormId,
+      user_id: creatorId,
+    });
   }
 
   public async submitFormPublic(
@@ -499,12 +487,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       if (!opts?.skipBotCheck) await assertTurnstilePassed(turnstileToken, clientIp);
 
       // Check if email already exists to run eligibility checks
-      const existing = await this.getRepo()
-        .db.selectFrom('persons')
-        .select('id')
-        .where('tenant_id', '=', tenantId)
-        .where(sql`lower(email)`, '=', email.toLowerCase())
-        .executeTakeFirst();
+      const existing = await this.submissionRepo.findPersonIdByEmail({
+        tenant_id: tenantId,
+        lowercase_email: email.toLowerCase(),
+      });
 
       const check = await donationsController.checkEligibility(
         tenantId,
@@ -567,11 +553,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     await this.getRepo()
       .transaction()
       .execute(async (trx: Transaction<Models>) => {
-        const tenantRow = await trx
-          .selectFrom('tenants')
-          .select(['placeholder_household_id'])
-          .where('id', '=', tenantId)
-          .executeTakeFirst();
+        const tenantRow = await this.submissionRepo.findTenantPlaceholderHousehold(trx, tenantId);
 
         const householdId = tenantRow?.placeholder_household_id;
         // Use the form's creator as the actor — they are the person who
@@ -610,12 +592,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         // permission to edit them: an anonymous submission must never move someone who is already
         // in this workspace to an address a stranger typed. A household is therefore created and
         // attached only for a genuinely new person — the case this code exists for.
-        const existing = await trx
-          .selectFrom('persons')
-          .select(['id', 'first_name', 'last_name', 'mobile', 'household_id'])
-          .where('tenant_id', '=', tenantId)
-          .where(sql`lower(email)`, '=', email.toLowerCase())
-          .executeTakeFirst();
+        const existing = await this.submissionRepo.findPersonByEmail(trx, {
+          tenant_id: tenantId,
+          lowercase_email: email.toLowerCase(),
+        });
 
         if (!existing && hasAddress) {
           const fp_street = fingerprintStreet({ street1 });
@@ -628,13 +608,11 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
           });
 
           const householdRepo = new HouseholdRepo();
-          const existingHh = await trx
-            .selectFrom('households')
-            .select('id')
-            .where('tenant_id', '=', tenantId)
-            .where('campaign_id', '=', campaignId)
-            .where('address_fp_full', '=', fp_full)
-            .executeTakeFirst();
+          const existingHh = await this.submissionRepo.findHouseholdIdByAddress(trx, {
+            tenant_id: tenantId,
+            campaign_id: campaignId,
+            address_fp_full: fp_full,
+          });
 
           if (existingHh) {
             finalHouseholdId = String(existingHh.id);
@@ -692,12 +670,11 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
           // `Object.keys(updateRow).length > 2`, correct only because exactly two keys were always
           // seeded — any future unconditional field would have made every submission write.
           if (Object.keys(updateRow).length > 0) {
-            await trx
-              .updateTable('persons')
-              .set({ ...updateRow, updatedby_id: creatorId, updated_at: new Date() })
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', existing.id)
-              .execute();
+            await this.submissionRepo.updatePerson(trx, {
+              tenant_id: tenantId,
+              id: existing.id,
+              row: { ...updateRow, updatedby_id: creatorId, updated_at: new Date() },
+            });
           }
         } else {
           const insertRow = {
@@ -712,7 +689,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
             mobile: mobile,
             notes: notes,
           };
-          const insertRes = await trx.insertInto('persons').values(insertRow).returning('id').executeTakeFirstOrThrow();
+          const insertRes = await this.submissionRepo.insertPerson(trx, insertRow);
           personId = String(insertRes.id);
 
           // Trigger contact created workflow
@@ -739,22 +716,15 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         // consent for THIS form's campaign only — pending until confirmed when
         // the tenant requires double opt-in. doNothing keeps an existing row
         // (including a deliberate 'unsubscribed') authoritative over re-submits.
-        const insertedSubscription = await trx
-          .insertInto('campaign_subscriptions')
-          .values({
-            tenant_id: tenantId,
-            campaign_id: campaignId,
-            person_id: personId,
-            email,
-            status: doubleOptIn ? 'pending' : 'subscribed',
-            consent_source: 'form',
-            consent_at: doubleOptIn ? null : new Date(),
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-          })
-          .onConflict((oc) => oc.columns(['tenant_id', 'campaign_id', 'person_id']).doNothing())
-          .returning('id')
-          .executeTakeFirst();
+        const insertedSubscription = await this.submissionRepo.insertFormSubscription(trx, {
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          person_id: personId,
+          email,
+          status: doubleOptIn ? 'pending' : 'subscribed',
+          consent_at: doubleOptIn ? null : new Date(),
+          user_id: creatorId,
+        });
 
         // REVIEW4 T1-2: a row that landed 'subscribed' just now is a real signup — fire the
         // new_subscriber automations. Not fired for 'pending' rows (those fire on double opt-in
@@ -806,49 +776,30 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
           const normalizedTagName = tagName.trim().toLowerCase();
           if (!normalizedTagName) continue;
 
-          let tag = await trx
-            .selectFrom('tags')
-            .select('id')
-            .where('tenant_id', '=', tenantId)
-            .where('name', '=', normalizedTagName)
-            .where('type', '=', 'tag')
-            .executeTakeFirst();
+          let tag = await this.submissionRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
 
           if (!tag) {
-            const insertTagRes = await trx
-              .insertInto('tags')
-              .values({
-                tenant_id: tenantId,
-                name: normalizedTagName,
-                type: 'tag',
-                deletable: true,
-                createdby_id: creatorId,
-                updatedby_id: creatorId,
-              })
-              .returning('id')
-              .executeTakeFirstOrThrow();
+            const insertTagRes = await this.submissionRepo.insertTag(trx, {
+              tenant_id: tenantId,
+              name: normalizedTagName,
+              user_id: creatorId,
+            });
             tag = { id: insertTagRes.id };
           }
 
-          const mapExists = await trx
-            .selectFrom('map_peoples_tags')
-            .select('person_id')
-            .where('tenant_id', '=', tenantId)
-            .where('person_id', '=', personId)
-            .where('tag_id', '=', tag.id)
-            .executeTakeFirst();
+          const mapExists = await this.submissionRepo.findPersonTag(trx, {
+            tenant_id: tenantId,
+            person_id: personId,
+            tag_id: tag.id,
+          });
 
           if (!mapExists) {
-            await trx
-              .insertInto('map_peoples_tags')
-              .values({
-                tenant_id: tenantId,
-                person_id: personId,
-                tag_id: tag.id,
-                createdby_id: creatorId,
-                updatedby_id: creatorId,
-              })
-              .execute();
+            await this.submissionRepo.insertPersonTag(trx, {
+              tenant_id: tenantId,
+              person_id: personId,
+              tag_id: tag.id,
+              user_id: creatorId,
+            });
 
             // Trigger tag_added and specialized subscriber workflows
             try {
@@ -872,32 +823,24 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         // Add target lists. map_web_forms_lists is the source of truth — its
         // FKs guarantee every row points at a live list (no dangling-id skip
         // needed, unlike the legacy JSONB target_lists document).
-        const targetListRows = await trx
-          .selectFrom('map_web_forms_lists')
-          .select('list_id')
-          .where('tenant_id', '=', tenantId)
-          .where('web_form_id', '=', formId)
-          .execute();
+        const targetListRows = await this.getRepo().findTargetListIds(trx, {
+          tenant_id: tenantId,
+          web_form_id: formId,
+        });
         for (const { list_id: listId } of targetListRows) {
-          const inList = await trx
-            .selectFrom('map_lists_persons')
-            .select('person_id')
-            .where('tenant_id', '=', tenantId)
-            .where('person_id', '=', personId)
-            .where('list_id', '=', listId)
-            .executeTakeFirst();
+          const inList = await this.submissionRepo.findListMembership(trx, {
+            tenant_id: tenantId,
+            person_id: personId,
+            list_id: listId,
+          });
 
           if (!inList) {
-            await trx
-              .insertInto('map_lists_persons')
-              .values({
-                tenant_id: tenantId,
-                person_id: personId,
-                list_id: listId,
-                createdby_id: creatorId,
-                updatedby_id: creatorId,
-              })
-              .execute();
+            await this.submissionRepo.insertListMembership(trx, {
+              tenant_id: tenantId,
+              person_id: personId,
+              list_id: listId,
+              user_id: creatorId,
+            });
 
             // Trigger list joined workflows
             try {
@@ -924,25 +867,13 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         // is what the current columns can express — it marks the row as an anonymous public
         // submission rather than an action that staff member took, and it is what a later change
         // (nullable column + LEFT JOIN + a timeline label for an anonymous actor) would key on.
-        await trx
-          .insertInto('user_activity')
-          .values({
-            tenant_id: tenantId,
-            user_id: creatorId,
-            activity: 'submission',
-            entity: 'web_forms',
-            entity_id: formId,
-            quantity: 1,
-            metadata: JSON.stringify({
-              person_id: personId,
-              email,
-              source: 'public_form',
-              actor: 'anonymous_visitor',
-            }),
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-          })
-          .execute();
+        await this.submissionRepo.insertSubmissionActivity(trx, {
+          tenant_id: tenantId,
+          user_id: creatorId,
+          form_id: formId,
+          person_id: personId,
+          email,
+        });
 
         // Persist a durable response record (answers snapshot + person FK) for the Responses tab.
         // Donation forms are a separate flow (Stripe/webhook) and are not part of this model.
@@ -954,38 +885,25 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
             if (key === HONEYPOT_FIELD) continue;
             answers[key] = value;
           }
-          await trx
-            .insertInto('form_submissions')
-            .values({
-              tenant_id: tenantId,
-              form_id: String(form.id),
-              person_id: personId,
-              answers: JSON.stringify(answers),
-            })
-            .execute();
+          await this.submissionRepo.insertFormSubmission(trx, {
+            tenant_id: tenantId,
+            form_id: String(form.id),
+            person_id: personId,
+            answers: JSON.stringify(answers),
+          });
         }
 
         // Queue email notification job in background
-        await trx
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'send-webform-notifications',
-              formId: String(form.id),
-              thankSubmitter,
-              tenantId,
-              email,
-              firstName,
-              lastName,
-              mobile,
-              notes,
-            }),
-            run_at: new Date(),
-          })
-          .execute();
+        await this.submissionRepo.queueFormNotification(trx, {
+          tenant_id: tenantId,
+          form_id: String(form.id),
+          thank_submitter: thankSubmitter,
+          email,
+          first_name: firstName,
+          last_name: lastName,
+          mobile,
+          notes,
+        });
       });
 
     // 8. If donation/recurring form, initialize checkout session after transactional writes commit
@@ -1055,13 +973,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     // Double opt-in confirmed: every pending subscription for this person
     // becomes subscribed (§15). Deliberately allowed even if the campaign has
     // since been archived — the confirmation belongs to when the link was sent.
-    const updateResult = await this.getRepo()
-      .db.updateTable('campaign_subscriptions')
-      .set({ status: 'subscribed', consent_at: sql`now()`, updated_at: sql`now()` })
-      .where('tenant_id', '=', String(payload['tenant_id']))
-      .where('person_id', '=', String(payload['person_id']))
-      .where('status', '=', 'pending')
-      .executeTakeFirst();
+    const updateResult = await this.submissionRepo.confirmPendingSubscriptions({
+      tenant_id: String(payload['tenant_id']),
+      person_id: String(payload['person_id']),
+    });
 
     // REVIEW4 T1-2: pending → subscribed is the real signup moment for double-opt-in tenants —
     // fire the new_subscriber automations. Best-effort: the consent write above is already
@@ -1084,12 +999,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   }
 
   private async isDoubleOptInEnabled(tenantId: string, trx: Transaction<Models>): Promise<boolean> {
-    const row = await trx
-      .selectFrom('settings')
-      .select('value')
-      .where('tenant_id', '=', tenantId)
-      .where('key', '=', 'communications.double_opt_in')
-      .executeTakeFirst();
+    const row = await this.submissionRepo.findDoubleOptInSetting(trx, tenantId);
 
     return row?.value === true || row?.value === 'true';
   }
@@ -1118,31 +1028,16 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     });
     const confirmUrl = `${env.appUrl}/confirm-subscription?token=${token}`;
 
-    await trx
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: args.tenantId,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'send-subscription-confirmation',
-          tenantId: args.tenantId,
-          email: args.email,
-          firstName: args.firstName,
-          confirmUrl,
-        }),
-        run_at: new Date(),
-      })
-      .execute();
+    await this.submissionRepo.queueSubscriptionConfirmation(trx, {
+      tenant_id: args.tenantId,
+      email: args.email,
+      first_name: args.firstName,
+      confirm_url: confirmUrl,
+    });
   }
 
   private async getCampaignId(tenantId: string, trx: Transaction<Models>): Promise<string> {
-    const row = await trx
-      .selectFrom('settings')
-      .select('value')
-      .where('tenant_id', '=', tenantId)
-      .where('key', '=', 'current_campaign')
-      .executeTakeFirst();
+    const row = await this.submissionRepo.findCurrentCampaignSetting(trx, tenantId);
 
     if (row) {
       const value = row.value;
@@ -1157,12 +1052,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       }
     }
 
-    const campaignRow = await trx
-      .selectFrom('campaigns')
-      .select('id')
-      .where('tenant_id', '=', tenantId)
-      .limit(1)
-      .executeTakeFirst();
+    const campaignRow = await this.submissionRepo.findAnyCampaignId(trx, tenantId);
 
     if (campaignRow) {
       return String(campaignRow.id);
@@ -1246,12 +1136,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
    */
   private async campaignIssues(tenantId: string, campaignId: string | null): Promise<string[]> {
     if (!campaignId) return [];
-    const row = await this.getRepo()
-      .db.selectFrom('campaigns')
-      .select('canvass_issues')
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', campaignId)
-      .executeTakeFirst();
+    const row = await this.submissionRepo.findCampaignIssues({ tenant_id: tenantId, id: campaignId });
     return Array.isArray(row?.canvass_issues) ? row.canvass_issues.map(String) : [];
   }
 
@@ -1334,38 +1219,22 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
    * don't resolve to a live list in the tenant are dropped.
    */
   private async syncTargetLists(auth: IAuthKeyPayload, formId: string, listIds: string[]): Promise<void> {
-    const db = this.getRepo().db;
     const candidates = [...new Set(listIds.map((id) => String(id)))].filter((id) => /^\d+$/.test(id));
     let liveIds: string[] = [];
     if (candidates.length > 0) {
-      const rows = await db
-        .selectFrom('lists')
-        .select('id')
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('id', 'in', candidates)
-        .execute();
+      const rows = await this.getRepo().findLiveListIds({ tenant_id: auth.tenant_id, ids: candidates });
       liveIds = rows.map((r) => String(r.id));
     }
 
-    await db
-      .deleteFrom('map_web_forms_lists')
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('web_form_id', '=', formId)
-      .execute();
+    await this.getRepo().deleteTargetLists({ tenant_id: auth.tenant_id, web_form_id: formId });
 
     if (liveIds.length > 0) {
-      await db
-        .insertInto('map_web_forms_lists')
-        .values(
-          liveIds.map((list_id) => ({
-            tenant_id: auth.tenant_id,
-            web_form_id: formId,
-            list_id,
-            createdby_id: auth.user_id,
-            updatedby_id: auth.user_id,
-          })),
-        )
-        .execute();
+      await this.getRepo().insertTargetLists({
+        tenant_id: auth.tenant_id,
+        web_form_id: formId,
+        list_ids: liveIds,
+        user_id: auth.user_id,
+      });
     }
   }
 

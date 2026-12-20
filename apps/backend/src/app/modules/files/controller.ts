@@ -28,11 +28,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
   }
 
   public async getUsageSummary(auth: IAuthKeyPayload) {
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select(['subscription_plan', 'subscription_quantity'])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const tenant = await this.getRepo().findTenantStoragePlan(auth.tenant_id);
 
     const planLimits = getPlanLimits(
       tenant?.subscription_plan as string | null | undefined,
@@ -73,12 +69,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     assertUploadAllowed(input.filename, input.mimeType);
 
     if (input.sha256Hex) {
-      const existing = await this.getRepo()
-        .db.selectFrom('files')
-        .selectAll()
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('sha256_hex', '=', input.sha256Hex)
-        .executeTakeFirst();
+      const existing = await this.getRepo().findBySha256({ tenant_id: auth.tenant_id, sha256_hex: input.sha256Hex });
       if (existing) {
         // Clean up the newly uploaded duplicate file from storage since we won't be using it
         try {
@@ -100,11 +91,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     // already stored). Dedup hits above add no bytes, so they're exempt. The blob has already been
     // uploaded to storage by the client SAS flow, so a rejected upload is cleaned up here.
     if (sizeBytes > 0) {
-      const tenant = await this.getRepo()
-        .db.selectFrom('tenants')
-        .select(['subscription_plan', 'subscription_quantity'])
-        .where('id', '=', auth.tenant_id)
-        .executeTakeFirst();
+      const tenant = await this.getRepo().findTenantStoragePlan(auth.tenant_id);
       const quotaBytes = getPlanLimits(
         tenant?.subscription_plan ?? null,
         tenant?.subscription_quantity ?? 1,
@@ -144,12 +131,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
   }
 
   public override async delete(tenant_id: string, id: string, userId?: string): Promise<boolean> {
-    const file = await this.getRepo()
-      .db.selectFrom('files')
-      .select(['id', 'storage_key'])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', id)
-      .executeTakeFirst();
+    const file = await this.getRepo().findStorageKeyById({ tenant_id, id });
     if (!file) return false;
 
     // Uploads are sha256-deduped, so one files row can serve several features at once. Deleting

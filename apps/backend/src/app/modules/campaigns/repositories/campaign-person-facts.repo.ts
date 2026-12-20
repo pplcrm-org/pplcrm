@@ -1,4 +1,5 @@
 import type { Transaction } from 'kysely';
+import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -94,5 +95,29 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
       ])
       .orderBy('campaigns.created_at', 'desc')
       .execute();
+  }
+
+  /**
+   * Copy every non-null support level from one campaign to another as `carryover` rows. A person
+   * the target campaign already has a row for is left as is. Returns the number of rows inserted.
+   */
+  public async copySupportLevels(
+    input: { tenant_id: string; source_campaign_id: string; target_campaign_id: string; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<number> {
+    const inserted = await sql<{ id: string }>`
+            INSERT INTO campaign_person_facts
+              (tenant_id, campaign_id, person_id, createdby_id, updatedby_id,
+               support_level, support_source, support_recorded_by, support_recorded_at)
+            SELECT tenant_id, ${input.target_campaign_id}, person_id, ${input.user_id}, ${input.user_id},
+                   support_level, 'carryover', ${input.user_id}, now()
+            FROM campaign_person_facts
+            WHERE tenant_id = ${input.tenant_id}
+              AND campaign_id = ${input.source_campaign_id}
+              AND support_level IS NOT NULL
+            ON CONFLICT (tenant_id, campaign_id, person_id) DO NOTHING
+            RETURNING id
+          `.execute(trx);
+    return inserted.rows.length;
   }
 }

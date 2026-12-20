@@ -1,5 +1,4 @@
-import { sql } from 'kysely';
-import type { Kysely, Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -44,6 +43,7 @@ import { logger } from '../../logger';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
 import { BoundaryFeaturesRepo } from './repositories/boundary-features.repo';
+import { BoundaryHouseholdsRepo } from './repositories/boundary-households.repo';
 import { BoundarySetsRepo } from './repositories/boundary-sets.repo';
 
 /**
@@ -103,6 +103,7 @@ function boundsFromExtent(
 
 export class BoundariesController extends BaseController<'boundary_sets', BoundarySetsRepo> {
   private readonly featuresRepo = new BoundaryFeaturesRepo();
+  private readonly householdsRepo = new BoundaryHouseholdsRepo();
   private readonly storage = new StorageService();
 
   constructor() {
@@ -249,25 +250,12 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     auth: IAuthKeyPayload,
     viewport: BoundaryViewportType | null,
   ): Promise<BoundaryHouseholdPinsType> {
-    const db = this.getRepo().db;
     // A rectangle whose east edge is west of its west edge straddles the 180th meridian. Nothing
     // this product covers does, so rather than return an empty map for a nonsense rectangle, treat
     // it as no rectangle at all and answer for the whole workspace.
     const view = viewport && viewport.east >= viewport.west && viewport.north >= viewport.south ? viewport : null;
 
-    const totals = await db
-      .selectFrom('households')
-      .select(({ fn }) => [
-        fn.countAll().as('cnt'),
-        fn.min('lat').as('min_lat'),
-        fn.max('lat').as('max_lat'),
-        fn.min('lng').as('min_lng'),
-        fn.max('lng').as('max_lng'),
-      ])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('lat', 'is not', null)
-      .where('lng', 'is not', null)
-      .executeTakeFirst();
+    const totals = await this.householdsRepo.locatedExtent(auth.tenant_id);
 
     const totalGeocoded = Number(totals?.cnt ?? 0);
     const bounds = boundsFromExtent(totals ?? null);
@@ -289,15 +277,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
   /** How many located households fall inside one rectangle. */
   private async countLocatedIn(tenantId: string, view: BoundaryViewportType): Promise<number> {
-    const row = await this.getRepo()
-      .db.selectFrom('households')
-      .select(({ fn }) => [fn.countAll().as('cnt')])
-      .where('tenant_id', '=', tenantId)
-      .where('lat', '>=', view.south)
-      .where('lat', '<=', view.north)
-      .where('lng', '>=', view.west)
-      .where('lng', '<=', view.east)
-      .executeTakeFirst();
+    const row = await this.householdsRepo.countInView(tenantId, view);
     return Number(row?.cnt ?? 0);
   }
 
@@ -306,21 +286,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     tenantId: string,
     view: BoundaryViewportType | null,
   ): Promise<BoundaryHouseholdPinsType['pins']> {
-    const base = this.getRepo()
-      .db.selectFrom('households')
-      .select(['id', 'lat', 'lng', 'street_num', 'street1', 'city'])
-      .where('tenant_id', '=', tenantId)
-      .where('lat', 'is not', null)
-      .where('lng', 'is not', null);
-    const query = view
-      ? base
-          .where('lat', '>=', view.south)
-          .where('lat', '<=', view.north)
-          .where('lng', '>=', view.west)
-          .where('lng', '<=', view.east)
-      : base;
-
-    const rows = await query.orderBy('id', 'asc').limit(BOUNDARY_MAX_PINS).execute();
+    const rows = await this.householdsRepo.listLocated(tenantId, view, BOUNDARY_MAX_PINS);
 
     const pins: BoundaryHouseholdPinsType['pins'] = [];
     for (const row of rows) {
@@ -355,19 +321,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const latCell = Math.max((view.north - view.south) / BOUNDARY_PIN_GRID_COLUMNS, MIN_GRID_CELL_DEGREES);
     const lngCell = Math.max((view.east - view.west) / BOUNDARY_PIN_GRID_COLUMNS, MIN_GRID_CELL_DEGREES);
 
-    const rows = await this.getRepo()
-      .db.selectFrom('households')
-      .where('tenant_id', '=', tenantId)
-      .where('lat', '>=', view.south)
-      .where('lat', '<=', view.north)
-      .where('lng', '>=', view.west)
-      .where('lng', '<=', view.east)
-      .select(({ fn }) => [fn.countAll().as('cnt'), fn.avg('lat').as('avg_lat'), fn.avg('lng').as('avg_lng')])
-      // Grouped by the square each household falls in, but the square itself is never selected: the
-      // browser draws the bubble at the average position below, and the square number would only be
-      // bytes on the wire nothing reads.
-      .groupBy([sql`floor(${sql.ref('lat')} / ${latCell})`, sql`floor(${sql.ref('lng')} / ${lngCell})`])
-      .execute();
+    const rows = await this.householdsRepo.gridCells(tenantId, view, latCell, lngCell);
 
     const clusters: BoundaryHouseholdPinsType['clusters'] = [];
     for (const row of rows) {
@@ -647,13 +601,10 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       // would find no doors — or, after a renumbering that reuses names, the wrong ones. Scoped to
       // this layer as well as this tenant, because two layers may both have a "Ward 3".
       if (name !== existing.name) {
-        await trx
-          .updateTable('turfs')
-          .set({ boundary_name: name })
-          .where('tenant_id', '=', auth.tenant_id)
-          .where('boundary_set_id', '=', setId)
-          .where('boundary_name', '=', existing.name)
-          .execute();
+        await this.featuresRepo.renameAreaOnTurfs(
+          { tenant_id: auth.tenant_id, set_id: setId, from: existing.name, to: name },
+          trx,
+        );
       }
 
       const count = await this.featuresRepo.countForSet(auth.tenant_id, setId, trx);
@@ -717,14 +668,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const loaded = await loadBoundarySets(this.getRepo().db, auth.tenant_id, [String(set.id)]);
     const layer = loaded[0];
 
-    const db = this.getRepo().db;
-    const totalRow = await db
-      .selectFrom('households')
-      .select(({ fn }) => [fn.countAll().as('cnt')])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('lat', 'is not', null)
-      .where('lng', 'is not', null)
-      .executeTakeFirst();
+    const totalRow = await this.householdsRepo.countLocated(auth.tenant_id);
     const totalGeocoded = Number(totalRow?.cnt ?? 0);
 
     // A layer with no loadable polygons — an import-source set, an empty drawn set, a bundled set
@@ -748,7 +692,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     let cursor: string | null = null;
 
     while (examined < VALIDATION_HOUSEHOLD_CEILING) {
-      const page = await this.geocodedHouseholdPage(db, auth.tenant_id, cursor);
+      const page = await this.geocodedHouseholdPage(auth.tenant_id, cursor);
       if (page.length === 0) break;
 
       for (const household of page) {
@@ -778,21 +722,10 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
   // ── Internals ─────────────────────────────────────────────────────────────────────────────────
 
   private async geocodedHouseholdPage(
-    db: Kysely<Models>,
     tenantId: string,
     cursor: string | null,
   ): Promise<{ id: string; lat: number; lng: number }[]> {
-    let query = db
-      .selectFrom('households')
-      .select(['id', 'lat', 'lng'])
-      .where('tenant_id', '=', tenantId)
-      .where('lat', 'is not', null)
-      .where('lng', 'is not', null)
-      .orderBy('id', 'asc')
-      .limit(VALIDATION_PAGE_SIZE);
-    if (cursor !== null) query = query.where('id', '>', cursor);
-
-    const rows = await query.execute();
+    const rows = await this.householdsRepo.locatedPage(tenantId, cursor, VALIDATION_PAGE_SIZE);
     const points: { id: string; lat: number; lng: number }[] = [];
     for (const row of rows) {
       const lat = asCoordinate(row.lat);
@@ -872,12 +805,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    * the byte length is checked instead.
    */
   private async readUploadedFile(tenantId: string, fileId: string): Promise<unknown> {
-    const file = await this.getRepo()
-      .db.selectFrom('files')
-      .select(['id', 'storage_key', 'size_bytes', 'filename'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', fileId)
-      .executeTakeFirst();
+    const file = await this.getRepo().findUploadedFile(tenantId, fileId);
     if (!file) throw new NotFoundError('Uploaded file not found');
 
     if (file.size_bytes != null && file.size_bytes > BOUNDARY_UPLOAD_MAX_BYTES) {

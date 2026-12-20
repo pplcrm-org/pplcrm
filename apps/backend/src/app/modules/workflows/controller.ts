@@ -2,7 +2,9 @@ import { parseDateArrivesConfig, resolveWorkflowMessageClass } from '@common';
 import { BaseController } from '../../lib/base.controller';
 import { WorkflowsRepo } from './repositories/workflows.repo';
 import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.repo';
-import { sql, Transaction } from 'kysely';
+import { WorkflowRunsRepo } from './repositories/workflow-runs.repo';
+import { WorkflowStepsRepo } from './repositories/workflow-steps.repo';
+import { Transaction } from 'kysely';
 import type { Kysely } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
@@ -15,6 +17,8 @@ function alreadyEnrolledError(): TRPCError {
 
 export class WorkflowsController extends BaseController<'workflows', WorkflowsRepo> {
   private readonly enrollmentsRepo = new WorkflowEnrollmentsRepo();
+  private readonly stepsRepo = new WorkflowStepsRepo();
+  private readonly runsRepo = new WorkflowRunsRepo();
 
   constructor() {
     super(new WorkflowsRepo());
@@ -67,12 +71,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     // Same guard as add(). A partial update (e.g. a bare status flip to 'active') may carry
     // any subset of the three fields, so the missing ones are read from the stored row.
     if (row.trigger_type !== undefined || row.status !== undefined || row.trigger_event_id !== undefined) {
-      const stored = await this.getRepo()
-        .db.selectFrom('workflows')
-        .select(['trigger_type', 'status', 'trigger_event_id'])
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', input.id)
-        .executeTakeFirst();
+      const stored = await this.getRepo().findTriggerAndStatus({ tenant_id: input.tenant_id, id: input.id });
       WorkflowsController.assertDateArrivesConfig(
         row.trigger_type ?? stored?.trigger_type,
         row.status ?? stored?.status,
@@ -85,12 +84,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       let trigger = row.trigger_type;
       let requested = row.message_class ?? null;
       if (trigger === undefined || row.message_class === undefined) {
-        const existing = await this.getRepo()
-          .db.selectFrom('workflows')
-          .select(['trigger_type', 'message_class'])
-          .where('tenant_id', '=', input.tenant_id)
-          .where('id', '=', input.id)
-          .executeTakeFirst();
+        const existing = await this.getRepo().findTriggerAndMessageClass({ tenant_id: input.tenant_id, id: input.id });
         trigger = trigger ?? existing?.trigger_type;
         requested = requested ?? existing?.message_class ?? null;
       }
@@ -108,14 +102,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   }
 
   public async getSteps(tenantId: string, workflowId: string, trx?: Transaction<Models>) {
-    const db = trx || this.getRepo().db;
-    const steps = await db
-      .selectFrom('workflow_steps')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('workflow_id', '=', workflowId)
-      .orderBy('step_number', 'asc')
-      .execute();
+    const steps = await this.stepsRepo.findStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
     return steps.map((s) => ({
       ...s,
       id: String(s.id),
@@ -145,12 +132,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       .transaction()
       .execute(async (trx) => {
         // 1. Verify workflow exists and belongs to tenant
-        const workflow = await trx
-          .selectFrom('workflows')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', workflowId)
-          .executeTakeFirst();
+        const workflow = await this.getRepo().findWorkflowId({ tenant_id: tenantId, id: workflowId }, trx);
 
         if (!workflow) {
           throw new TRPCError({
@@ -162,23 +144,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         // 2. Snapshot the outgoing steps, then delete them. The snapshot feeds the
         // enrollment remap below (REVIEW4 T1-3): active enrollments store only a
         // step NUMBER, and the delete-and-reinsert renumbers by array position.
-        const oldSteps = await trx
-          .selectFrom('workflow_steps')
-          .select([
-            'step_number',
-            'kind',
-            'config',
-            'subject',
-            'preview_text',
-            'html_content',
-            'plain_text_content',
-            'delay_days',
-            'delay_unit',
-          ])
-          .where('tenant_id', '=', tenantId)
-          .where('workflow_id', '=', workflowId)
-          .orderBy('step_number', 'asc')
-          .execute();
+        const oldSteps = await this.stepsRepo.findStepContentForWorkflow(
+          { tenant_id: tenantId, workflow_id: workflowId },
+          trx,
+        );
 
         // Refuse before any write, inside the same transaction as the delete, so a refused save
         // leaves the steps and the enrollments exactly as they were.
@@ -186,11 +155,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           throw new BadRequestError(REMOVE_ALL_STEPS_REFUSED_MESSAGE);
         }
 
-        await trx
-          .deleteFrom('workflow_steps')
-          .where('tenant_id', '=', tenantId)
-          .where('workflow_id', '=', workflowId)
-          .execute();
+        await this.stepsRepo.deleteStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
 
         // 3. Insert new steps. Spec §16: steps are polymorphic — only `wait` carries a delay,
         // only `send_email` carries subject/body; every other kind stashes its value in `config`.
@@ -213,7 +178,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
             } satisfies OperationDataType<'workflow_steps', 'insert'>;
           });
 
-          await trx.insertInto('workflow_steps').values(insertRows).execute();
+          await this.stepsRepo.insertSteps(insertRows, trx);
         }
 
         // 4. Remap active enrollments onto the renumbered steps (REVIEW4 T1-3). Without this,
@@ -250,13 +215,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           stepNumberMap.set(oldStep.step_number, newStep.step_number);
         }
 
-        const activeEnrollments = await trx
-          .selectFrom('workflow_enrollments')
-          .select(['id', 'current_step_number'])
-          .where('tenant_id', '=', tenantId)
-          .where('workflow_id', '=', workflowId)
-          .where('status', '=', 'active')
-          .execute();
+        const activeEnrollments = await this.enrollmentsRepo.findActiveEnrollmentSteps(
+          { tenant_id: tenantId, workflow_id: workflowId },
+          trx,
+        );
 
         let remapped = 0;
         let advanced = 0;
@@ -265,12 +227,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           const direct = stepNumberMap.get(enrollment.current_step_number);
           if (direct !== undefined) {
             if (direct !== enrollment.current_step_number) {
-              await trx
-                .updateTable('workflow_enrollments')
-                .set({ current_step_number: direct, updated_at: new Date() })
-                .where('tenant_id', '=', tenantId)
-                .where('id', '=', enrollment.id)
-                .execute();
+              await this.enrollmentsRepo.setCurrentStepNumber(
+                { tenant_id: tenantId, id: enrollment.id, current_step_number: direct },
+                trx,
+              );
               remapped++;
             }
             continue;
@@ -286,22 +246,15 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
             }
           }
           if (fallback !== undefined) {
-            await trx
-              .updateTable('workflow_enrollments')
-              .set({ current_step_number: fallback, updated_at: new Date() })
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', enrollment.id)
-              .execute();
+            await this.enrollmentsRepo.setCurrentStepNumber(
+              { tenant_id: tenantId, id: enrollment.id, current_step_number: fallback },
+              trx,
+            );
             advanced++;
           } else {
             // No surviving later step — complete them (same fields the worker's
             // completeEnrollment sets; previously this happened implicitly on next tick).
-            await trx
-              .updateTable('workflow_enrollments')
-              .set({ status: 'completed', next_run_at: null, updated_at: new Date() })
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', enrollment.id)
-              .execute();
+            await this.enrollmentsRepo.markCompleted({ tenant_id: tenantId, id: enrollment.id }, trx);
             completedCount++;
           }
         }
@@ -348,12 +301,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   ) {
     const executeLogic = async (t: Transaction<Models> | Kysely<Models>) => {
       // 1. Verify person exists
-      const person = await t
-        .selectFrom('persons')
-        .select(['id', 'first_name', 'last_name', 'email'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', personId)
-        .executeTakeFirst();
+      const person = await this.enrollmentsRepo.findPersonSummary({ tenant_id: tenantId, person_id: personId }, t);
 
       if (!person) {
         throw new TRPCError({
@@ -363,12 +311,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       }
 
       // 2. Verify workflow exists and is active
-      const workflow = await t
-        .selectFrom('workflows')
-        .select(['id', 'status', 'name'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', workflowId)
-        .executeTakeFirst();
+      const workflow = await this.getRepo().findWorkflowStatusAndName({ tenant_id: tenantId, id: workflowId }, t);
 
       if (!workflow) {
         throw new TRPCError({
@@ -384,27 +327,17 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       }
 
       // 3. Check if already enrolled in an active state
-      const existing = await t
-        .selectFrom('workflow_enrollments')
-        .select('id')
-        .where('tenant_id', '=', tenantId)
-        .where('workflow_id', '=', workflowId)
-        .where('person_id', '=', personId)
-        .where('status', '=', 'active')
-        .executeTakeFirst();
+      const existing = await this.enrollmentsRepo.findActiveEnrollmentId(
+        { tenant_id: tenantId, workflow_id: workflowId, person_id: personId },
+        t,
+      );
 
       if (existing) {
         throw alreadyEnrolledError();
       }
 
       // 4. Find the first step of this workflow
-      const firstStep = await t
-        .selectFrom('workflow_steps')
-        .select(['step_number'])
-        .where('tenant_id', '=', tenantId)
-        .where('workflow_id', '=', workflowId)
-        .orderBy('step_number', 'asc')
-        .executeTakeFirst();
+      const firstStep = await this.stepsRepo.findFirstStepNumber({ tenant_id: tenantId, workflow_id: workflowId }, t);
 
       if (!firstStep) {
         throw new TRPCError({
@@ -427,19 +360,9 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         next_run_at: nextRunAt,
       } as OperationDataType<'workflow_enrollments', 'insert'>;
 
-      const result = await t
-        .insertInto('workflow_enrollments')
-        .values(insertRow)
-        // Two triggers can both pass the check above. The unique index lets one insert; the other
-        // gets no row back. The predicate is a literal because it must match the index's own.
-        .onConflict((oc) =>
-          oc
-            .columns(['tenant_id', 'workflow_id', 'person_id'])
-            .where(sql<boolean>`status = 'active'`)
-            .doNothing(),
-        )
-        .returningAll()
-        .executeTakeFirst();
+      // Two triggers can both pass the check above. The unique index lets one insert; the other
+      // gets no row back.
+      const result = await this.enrollmentsRepo.insertActiveEnrollment(insertRow, t);
       if (!result) throw alreadyEnrolledError();
 
       // Log user activity
@@ -479,13 +402,13 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       if (!trx.isTransaction) {
         return executeLogic(trx);
       }
-      await sql`SAVEPOINT workflow_enroll_attempt`.execute(trx);
+      await this.enrollmentsRepo.openEnrollSavepoint(trx);
       try {
         const result = await executeLogic(trx);
-        await sql`RELEASE SAVEPOINT workflow_enroll_attempt`.execute(trx);
+        await this.enrollmentsRepo.releaseEnrollSavepoint(trx);
         return result;
       } catch (err) {
-        await sql`ROLLBACK TO SAVEPOINT workflow_enroll_attempt`.execute(trx);
+        await this.enrollmentsRepo.rollbackToEnrollSavepoint(trx);
         throw err;
       }
     } else {
@@ -499,12 +422,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const enrollment = await trx
-          .selectFrom('workflow_enrollments')
-          .select(['id', 'workflow_id', 'person_id', 'status'])
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', enrollmentId)
-          .executeTakeFirst();
+        const enrollment = await this.enrollmentsRepo.findEnrollmentStatus(
+          { tenant_id: tenantId, id: enrollmentId },
+          trx,
+        );
 
         if (!enrollment) {
           throw new TRPCError({
@@ -520,24 +441,13 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           });
         }
 
-        await trx
-          .updateTable('workflow_enrollments')
-          .set({
-            status: 'cancelled',
-            next_run_at: null,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', enrollmentId)
-          .execute();
+        await this.enrollmentsRepo.markCancelled({ tenant_id: tenantId, id: enrollmentId }, trx);
 
         // Look up person's name for log
-        const person = await trx
-          .selectFrom('persons')
-          .select(['first_name', 'last_name'])
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', enrollment.person_id)
-          .executeTakeFirst();
+        const person = await this.enrollmentsRepo.findPersonName(
+          { tenant_id: tenantId, person_id: enrollment.person_id },
+          trx,
+        );
 
         // Log activity
         await this.userActivity.log(
@@ -568,38 +478,23 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     triggerEventId: string | null | undefined,
     trx?: Transaction<Models> | Kysely<Models>,
   ) {
-    const db = trx || this.getRepo().db;
-    let query = db
-      .selectFrom('workflows')
-      .select(['id', 'name', 'conditions'])
-      .where('tenant_id', '=', tenantId)
-      .where('trigger_type', '=', triggerType)
-      .where('status', '=', 'active');
-
-    if (triggerEventId) {
-      query = query.where((eb) =>
-        eb.or([eb('trigger_event_id', 'is', null), eb('trigger_event_id', '=', triggerEventId)]),
-      );
-    } else {
-      query = query.where('trigger_event_id', 'is', null);
-    }
-
-    const activeWorkflows = await query.execute();
+    const activeWorkflows = await this.getRepo().findActiveWorkflowsForTrigger(
+      { tenant_id: tenantId, trigger_type: triggerType, trigger_event_id: triggerEventId },
+      trx,
+    );
     if (activeWorkflows.length === 0) return;
 
     // Load the person once so we can evaluate each workflow's "ONLY ENROLL IF" conditions
     // (spec §16) before enrolling. Trigger-based enrollment respects conditions; manual
     // enrollment (the enrollPerson path from the UI) intentionally does not.
-    const person = await db
-      .selectFrom('persons')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', personId)
-      .executeTakeFirst();
+    const person = await this.enrollmentsRepo.findPersonRow(
+      { tenant_id: tenantId, person_id: personId },
+      trx || this.getRepo().db,
+    );
     if (!person) return;
 
     // Look up the default tenant admin actor ID
-    const tenantRow = await db.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+    const tenantRow = await this.getRepo().findTenantAdminId(tenantId, trx);
     if (!tenantRow?.admin_id) {
       logger.warn(`triggerWorkflow: skipping automation for tenant ${tenantId} — admin_id not configured.`);
       return;
@@ -666,22 +561,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        const workflow = await trx
-          .selectFrom('workflows')
-          .select(['id', 'name'])
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', workflowId)
-          .executeTakeFirst();
+        const workflow = await this.getRepo().findWorkflowName({ tenant_id: tenantId, id: workflowId }, trx);
         if (!workflow) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Automation not found.' });
         }
 
-        await trx
-          .updateTable('workflows')
-          .set({ status, updatedby_id: userId, updated_at: new Date() })
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', workflowId)
-          .execute();
+        await this.getRepo().setWorkflowStatus({ tenant_id: tenantId, id: workflowId, status, user_id: userId }, trx);
 
         await this.userActivity.log(
           {
@@ -702,28 +587,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
 
   // Spec §16 right rail RECENT RUNS + the editor's failure narration: the last N executed steps.
   public async getRuns(tenantId: string, workflowId: string, limit = 20) {
-    const rows = await this.getRepo()
-      .db.selectFrom('workflow_runs')
-      .leftJoin('persons', 'persons.id', 'workflow_runs.person_id')
-      .select([
-        'workflow_runs.id',
-        'workflow_runs.workflow_id',
-        'workflow_runs.person_id',
-        'workflow_runs.step_number',
-        'workflow_runs.step_kind',
-        'workflow_runs.status',
-        'workflow_runs.error',
-        'workflow_runs.opened_at',
-        'workflow_runs.clicked_at',
-        'workflow_runs.created_at',
-        'persons.first_name as person_first_name',
-        'persons.last_name as person_last_name',
-      ])
-      .where('workflow_runs.tenant_id', '=', tenantId)
-      .where('workflow_runs.workflow_id', '=', workflowId)
-      .orderBy('workflow_runs.created_at', 'desc')
-      .limit(limit)
-      .execute();
+    const rows = await this.runsRepo.findRecentRunsWithPerson({ tenant_id: tenantId, workflow_id: workflowId, limit });
     return rows.map((r) => ({ ...r, id: String(r.id), workflow_id: String(r.workflow_id) }));
   }
 
@@ -731,15 +595,9 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   // sentence (built client-side from trigger + steps + conditions), the RUNS 30D count, and the
   // LAST RUN (status + failing step for the inline error line).
   public async getWorkflowsList(tenantId: string) {
-    const db = this.getRepo().db;
     const thirtyDaysAgo = new Date(Date.now() - THIRTY_DAYS_MS);
 
-    const workflows = await db
-      .selectFrom('workflows')
-      .select(['id', 'name', 'description', 'trigger_type', 'trigger_event_id', 'status', 'conditions'])
-      .where('tenant_id', '=', tenantId)
-      .orderBy('created_at', 'desc')
-      .execute();
+    const workflows = await this.getRepo().findWorkflowsForList(tenantId);
 
     if (workflows.length === 0) {
       return { rows: [] as WorkflowListRow[], summary: { total: 0, active: 0, runs30d: 0 } };
@@ -747,24 +605,15 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
 
     const workflowIds = workflows.map((w) => String(w.id));
 
-    const steps = await db
-      .selectFrom('workflow_steps')
-      .select(['workflow_id', 'step_number', 'kind', 'config', 'delay_days', 'delay_unit', 'subject'])
-      .where('tenant_id', '=', tenantId)
-      .where('workflow_id', 'in', workflowIds)
-      .orderBy('step_number', 'asc')
-      .execute();
+    const steps = await this.stepsRepo.findListStepsForWorkflows({ tenant_id: tenantId, workflow_ids: workflowIds });
 
     // The page needs only the 30-day count per workflow, so count in SQL rather than loading
     // every run row from the window just to add them up in JS (REVIEW6 T1-2).
-    const runCounts = await db
-      .selectFrom('workflow_runs')
-      .select((eb) => ['workflow_id', eb.fn.countAll<string>().as('runs')])
-      .where('tenant_id', '=', tenantId)
-      .where('workflow_id', 'in', workflowIds)
-      .where('created_at', '>=', thirtyDaysAgo)
-      .groupBy('workflow_id')
-      .execute();
+    const runCounts = await this.runsRepo.countRunsPerWorkflowSince({
+      tenant_id: tenantId,
+      workflow_ids: workflowIds,
+      since: thirtyDaysAgo,
+    });
 
     // DISTINCT ON with the newest-first index (idx_workflow_runs_tenant_workflow_created). The
     // previous shape read every run row the workspace ever produced and kept the first per
@@ -774,16 +623,11 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     // nightly anyway, so the bound can only hide a run the sweep is about to remove
     // (REVIEW7 B7).
     const lastRunWindowStart = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const lastRuns = await db
-      .selectFrom('workflow_runs')
-      .distinctOn('workflow_id')
-      .select(['workflow_id', 'status', 'step_number', 'step_kind', 'error', 'created_at'])
-      .where('tenant_id', '=', tenantId)
-      .where('workflow_id', 'in', workflowIds)
-      .where('created_at', '>=', lastRunWindowStart)
-      .orderBy('workflow_id')
-      .orderBy('created_at', 'desc')
-      .execute();
+    const lastRuns = await this.runsRepo.findLatestRunPerWorkflowSince({
+      tenant_id: tenantId,
+      workflow_ids: workflowIds,
+      since: lastRunWindowStart,
+    });
 
     const stepsByWorkflow = new Map<string, WorkflowListStep[]>();
     for (const s of steps) {

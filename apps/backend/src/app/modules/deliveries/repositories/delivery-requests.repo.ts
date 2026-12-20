@@ -1,12 +1,16 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
+
+import type { SetDeliveryRequestStatusType } from '../../../../../../../libs/common/src';
 
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
 import { isWaitingForGeocodeLimit } from '../../../lib/gis/geocode-queue';
 import { resolvePageWindow } from '../../../lib/paging';
-import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+type DeliveryRequestRow = Selectable<Models['delivery_requests']>;
 
 // Composed street address fallback when a household has no formatted_address yet.
 const COMPOSED_ADDRESS_SQL = sql<string>`COALESCE(
@@ -387,5 +391,339 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       else if (r.geo !== 'success') awaiting++;
     }
     return { awaiting_geocode: awaiting, geocode_failed: failed, not_approved: notApproved };
+  }
+
+  // ---- Queries moved out of DeliveriesController (pure moves, same SQL) ----
+
+  /** Every request one turf carries, with what decides its per-door delivery state. */
+  public async findStatesCarriedByTurf(
+    tenantId: string,
+    turfId: string,
+  ): Promise<Pick<DeliveryRequestRow, 'household_id' | 'status' | 'skip_reason'>[]> {
+    return this.db
+      .selectFrom('delivery_requests')
+      .select(['household_id', 'status', 'skip_reason'])
+      .where('tenant_id', '=', tenantId)
+      .where('turf_id', '=', turfId)
+      .execute();
+  }
+
+  /** The requests one turf carries at one household, whatever their status. */
+  public async findCarriedAtHousehold(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string; household_id: string },
+  ): Promise<Pick<DeliveryRequestRow, 'id' | 'purpose' | 'status'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['id', 'purpose', 'status'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('household_id', '=', input.household_id)
+      .execute();
+  }
+
+  /** The delivered requests one turf carries at one household. */
+  public async findDeliveredCarriedAtHousehold(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string; household_id: string },
+  ): Promise<Pick<DeliveryRequestRow, 'id'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['id'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('household_id', '=', input.household_id)
+      .where('status', '=', 'delivered')
+      .execute();
+  }
+
+  /** Set several requests to delivered and clear their "couldn't deliver" reason. */
+  public async markManyDelivered(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; ids: string[]; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      .set({ status: 'delivered', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** Set several requests back to approved and clear their "couldn't deliver" reason. */
+  public async markManyApproved(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; ids: string[]; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      .set({ status: 'approved', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** Set one request to delivered and clear its "couldn't deliver" reason. */
+  public async markOneDelivered(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      .set({ status: 'delivered', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  /** Set one request back to approved and clear its "couldn't deliver" reason. */
+  public async markOneApproved(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; id: string; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      .set({ status: 'approved', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  /** Write a "couldn't deliver" reason on the open requests one turf carries at one household; returns how many rows changed. */
+  public async setSkipReasonOnOpenCarried(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string; household_id: string; reason: string; user_id: string },
+  ): Promise<number> {
+    const result = await trx
+      .updateTable('delivery_requests')
+      .set({ skip_reason: input.reason, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('household_id', '=', input.household_id)
+      .where('status', 'in', ['new', 'approved'])
+      .executeTakeFirst();
+    return Number(result?.numUpdatedRows ?? 0);
+  }
+
+  /** Which of these households already hold an open (new/approved) request of this purpose. */
+  public async findHouseholdsWithOpenRequest(
+    tenantId: string,
+    householdIds: string[],
+    purpose: 'yard_sign' | 'flyer',
+  ): Promise<Pick<DeliveryRequestRow, 'household_id'>[]> {
+    return this.db
+      .selectFrom('delivery_requests')
+      .select('household_id')
+      .where('tenant_id', '=', tenantId)
+      .where('household_id', 'in', householdIds)
+      .where('purpose', '=', purpose)
+      .where('status', 'in', ['new', 'approved'])
+      .execute();
+  }
+
+  /** Insert requests, skipping any row a unique index rejects; returns the rows actually inserted. */
+  public async insertSkippingConflicts(
+    values: OperationDataType<'delivery_requests', 'insert'>[],
+  ): Promise<Pick<DeliveryRequestRow, 'id'>[]> {
+    return this.db
+      .insertInto('delivery_requests')
+      .values(values)
+      .onConflict((oc) => oc.doNothing())
+      .returning('id')
+      .execute();
+  }
+
+  /** The household and purpose of one request. */
+  public async findHouseholdAndPurpose(
+    tenantId: string,
+    requestId: string,
+  ): Promise<Pick<DeliveryRequestRow, 'household_id' | 'purpose'> | undefined> {
+    return this.db
+      .selectFrom('delivery_requests')
+      .select(['household_id', 'purpose'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', requestId)
+      .executeTakeFirst();
+  }
+
+  /** Which of these requests are not delivered yet. */
+  public async findNotYetDelivered(
+    trx: Transaction<Models>,
+    tenantId: string,
+    ids: string[],
+  ): Promise<Pick<DeliveryRequestRow, 'id'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['id'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .where('status', '!=', 'delivered')
+      .execute();
+  }
+
+  /** The turf and household of each of these requests that a turf is carrying. */
+  public async findCarriedDoors(
+    trx: Transaction<Models>,
+    tenantId: string,
+    ids: string[],
+  ): Promise<Pick<DeliveryRequestRow, 'turf_id' | 'household_id'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['turf_id', 'household_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .where('turf_id', 'is not', null)
+      .execute();
+  }
+
+  /**
+   * The staff status change: 'delivered' also clears the "couldn't deliver" reason, and
+   * 'declined' / 'new' also clear the turf pointer.
+   */
+  public async setStatusForIds(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; ids: string[]; status: SetDeliveryRequestStatusType['status']; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      .set({
+        status: input.status,
+        ...(input.status === 'delivered' ? { skip_reason: null } : {}),
+        ...(input.status === 'declined' || input.status === 'new' ? { turf_id: null } : {}),
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** The most recently touched delivered yard-sign request of one household in one campaign. */
+  public async findLatestDeliveredSignRequest(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string; campaign_id: string },
+  ): Promise<Pick<DeliveryRequestRow, 'id'> | undefined> {
+    return (
+      trx
+        .selectFrom('delivery_requests')
+        .select(['id'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('household_id', '=', input.household_id)
+        .where('campaign_id', '=', input.campaign_id)
+        // Yard signs only: the canvass door's undo must never find and revert a flyer
+        // delivery on the same household — that record belongs to a different task.
+        .where('purpose', '=', 'yard_sign')
+        .where('status', '=', 'delivered')
+        .orderBy('updated_at', 'desc')
+        .executeTakeFirst()
+    );
+  }
+
+  /** The most recently touched new, approved or delivered yard-sign request of one household in one campaign. */
+  public async findLatestSignRequestForDelivery(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; household_id: string; campaign_id: string },
+  ): Promise<Pick<DeliveryRequestRow, 'id' | 'status'> | undefined> {
+    return (
+      trx
+        .selectFrom('delivery_requests')
+        .select(['id', 'status'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('household_id', '=', input.household_id)
+        .where('campaign_id', '=', input.campaign_id)
+        // The doorstep handover is a yard sign; a flyer request must be neither reused nor blocked.
+        .where('purpose', '=', 'yard_sign')
+        .where('status', 'in', ['new', 'approved', 'delivered'])
+        .orderBy('updated_at', 'desc')
+        .executeTakeFirst()
+    );
+  }
+
+  /** Insert a new yard-sign request recorded at the door; returns nothing when a unique index rejects it. */
+  public async insertCanvassSignRequest(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; campaign_id: string; household_id: string; person_id: string | null; user_id: string },
+  ): Promise<Pick<DeliveryRequestRow, 'id'> | undefined> {
+    return (
+      trx
+        .insertInto('delivery_requests')
+        .values({
+          tenant_id: input.tenant_id,
+          campaign_id: input.campaign_id,
+          household_id: input.household_id,
+          person_id: input.person_id,
+          web_form_id: null,
+          source: 'canvass',
+          status: 'new',
+          purpose: 'yard_sign',
+          notes: null,
+          createdby_id: input.user_id,
+          updatedby_id: input.user_id,
+        })
+        // Another campaign holds this household's open request. Writing into that campaign
+        // from a turf this volunteer is not walking would be worse than recording nothing.
+        .onConflict((oc) => oc.doNothing())
+        .returning('id')
+        .executeTakeFirst()
+    );
+  }
+
+  /** The open (new/approved) requests of one campaign. */
+  public async findOpenForCampaign(
+    trx: Transaction<Models>,
+    tenantId: string,
+    campaignId: string,
+  ): Promise<Pick<DeliveryRequestRow, 'id'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['id'])
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where('status', 'in', ['new', 'approved'])
+      .execute();
+  }
+
+  /** Decline these requests and clear their turf pointer. */
+  public async declineAndClearTurf(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; ids: string[]; user_id: string },
+  ): Promise<void> {
+    await trx
+      .updateTable('delivery_requests')
+      // turf_id cleared as a belt over the per-turf release above — a declined request
+      // must never read as "out for delivery" whatever carried it.
+      .set({ status: 'declined', turf_id: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .execute();
+  }
+
+  /** The requester (person) of each of these requests. */
+  public async findRequesters(
+    trx: Transaction<Models>,
+    tenantId: string,
+    ids: string[],
+  ): Promise<Pick<DeliveryRequestRow, 'id' | 'person_id'>[]> {
+    return trx
+      .selectFrom('delivery_requests')
+      .select(['id', 'person_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .execute();
+  }
+
+  /** The household and requester of each of these requests: where a standing change is logged. */
+  public async findActivityTargets(
+    tenantId: string,
+    ids: string[],
+    trx?: Transaction<Models>,
+  ): Promise<Pick<DeliveryRequestRow, 'id' | 'household_id' | 'person_id'>[]> {
+    const db = trx ?? this.db;
+    return db
+      .selectFrom('delivery_requests')
+      .select(['id', 'household_id', 'person_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .execute();
   }
 }

@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { runAcrossTenants } from '../../../lib/tenant-context';
@@ -373,5 +373,23 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .execute();
+  }
+
+  /** The first and last name of the user who approved this volunteer. */
+  public findApproverName(
+    tenant_id: string,
+    volunteerId: string,
+  ): Promise<Pick<Selectable<Models['authusers']>, 'first_name' | 'last_name'> | undefined> {
+    return this.db
+      .selectFrom('companion_volunteers')
+      .innerJoin('authusers', (join) =>
+        join
+          .onRef('authusers.id', '=', 'companion_volunteers.approved_by')
+          .onRef('authusers.tenant_id', '=', 'companion_volunteers.tenant_id'),
+      )
+      .select(['authusers.first_name', 'authusers.last_name'])
+      .where('companion_volunteers.tenant_id', '=', tenant_id)
+      .where('companion_volunteers.id', '=', volunteerId)
+      .executeTakeFirst();
   }
 }

@@ -109,21 +109,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
       if (!(await CompaniesEnrichmentService.planAllowsLookup(this.getRepo().db, tenantId))) return;
       if (!(await CompaniesEnrichmentService.hasLookupsLeft(tenantId))) return;
       if (await CompaniesEnrichmentService.hasPendingEnrichmentJob(this.getRepo().db, tenantId, companyId)) return;
-      await this.getRepo()
-        .db.insertInto('background_jobs')
-        .values({
-          tenant_id: tenantId,
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({
-            type: 'enrich_company_google',
-            company_id: companyId,
-            tenant_id: String(tenantId),
-          }),
-          run_at: new Date(),
-          max_attempts: 3,
-        })
-        .execute();
+      await this.getRepo().enqueueGoogleEnrichmentJob({ tenant_id: tenantId, company_id: companyId });
     } catch (err) {
       // Viewing a company must never fail because enrichment could not be queued.
       logger.error({ err }, 'Failed to queue google enrichment job on getOneById');
@@ -139,12 +125,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
    * running, that job is the answer and no second one is inserted.
    */
   public async queueEnrichment(id: string, auth: IAuthKeyPayload, force = false): Promise<{ queued: boolean }> {
-    const company = await this.getRepo()
-      .db.selectFrom('companies')
-      .select('id')
-      .where('id', '=', id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .executeTakeFirst();
+    const company = await this.getRepo().findIdInTenant({ tenant_id: auth.tenant_id, id });
 
     if (!company) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Company not found' });
@@ -156,22 +137,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
       return { queued: true };
     }
 
-    await db
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: auth.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'enrich_company_google',
-          company_id: String(id),
-          tenant_id: String(auth.tenant_id),
-          force,
-        }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.getRepo().enqueueGoogleEnrichmentJob({ tenant_id: auth.tenant_id, company_id: String(id), force });
 
     return { queued: true };
   }
@@ -304,19 +270,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     // after a worker crash must skip exactly the committed rows: a re-entering run finds a
     // non-zero offset, its caller has already stream-skipped that many rows, and the totals
     // continue from what the database holds.
-    const importState = await this.importsRepo.db
-      .selectFrom('data_imports')
-      .select([
-        'processed_row_offset',
-        'inserted_count',
-        'error_count',
-        'skipped_count',
-        'skip_reasons',
-        'error_message',
-      ])
-      .where('tenant_id', '=', tenant_id)
-      .where('id', '=', import_id)
-      .executeTakeFirst();
+    const importState = await this.getRepo().findImportProgress({ tenant_id, import_id });
     const resumeOffset = Number(importState?.processed_row_offset ?? 0);
     const resuming = resumeOffset > 0;
     // On resume the pre-processing skips (wizard/count-pass) are already inside the stored
@@ -398,13 +352,10 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
               // statement second matches no row, throws, and the whole transaction — inserts
               // included — rolls back instead of writing the same companies twice. Doing it
               // first also takes the cursor row's lock before any insert work is wasted.
-              const advanced = await trx
-                .updateTable('data_imports')
-                .set({ processed_row_offset: rowsSeen })
-                .where('tenant_id', '=', tenant_id)
-                .where('id', '=', import_id)
-                .where('processed_row_offset', '=', chunkStartRow)
-                .executeTakeFirst();
+              const advanced = await this.getRepo().advanceImportCursor(
+                { tenant_id, import_id, from_offset: chunkStartRow, to_offset: rowsSeen },
+                trx,
+              );
               if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
                 offsetConflict = true;
                 throw new ConflictError(
@@ -412,7 +363,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
                 );
               }
 
-              await trx.insertInto('companies').values(companyRows).execute();
+              await this.getRepo().insertImportedCompanies(companyRows, trx);
               // The chunk's counters, in the SAME transaction as its rows and as the cursor move
               // above, so a crash can never separate committed rows from the recorded offset.
               await this.importsRepo.update(
@@ -457,21 +408,17 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
       // as the committed path, so a second concurrent delivery cannot silently step the cursor
       // forward here either.
       if (!chunkCommitted) {
-        const advanced = await this.importsRepo.db
-          .updateTable('data_imports')
-          .set({
-            inserted_count: results.inserted,
-            error_count: results.errors,
-            skipped_count: skippedBase + results.skipped,
-            skip_reasons: JSON.stringify(skipReasons),
-            processed_row_offset: rowsSeen,
-            updatedby_id: user_id,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', tenant_id)
-          .where('id', '=', import_id)
-          .where('processed_row_offset', '=', chunkStartRow)
-          .executeTakeFirst();
+        const advanced = await this.getRepo().recordUncommittedImportChunk({
+          tenant_id,
+          import_id,
+          from_offset: chunkStartRow,
+          to_offset: rowsSeen,
+          inserted_count: results.inserted,
+          error_count: results.errors,
+          skipped_count: skippedBase + results.skipped,
+          skip_reasons: JSON.stringify(skipReasons),
+          user_id,
+        });
         if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
           throw new ConflictError(
             `Import ${import_id} advanced past row ${chunkStartRow} in another run; this run stopped rather than double-counting it`,

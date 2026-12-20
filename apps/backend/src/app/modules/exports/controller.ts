@@ -52,14 +52,9 @@ export class ExportsController {
   /** Refuse a new export when the tenant already has a queue waiting, or has queued too
    *  many this hour. */
   private async assertExportCapacity(tenantId: string): Promise<void> {
-    const pending = await this.repo.db
-      .selectFrom('data_exports')
-      .select((eb) => eb.fn.countAll().as('cnt'))
-      .where('tenant_id', '=', tenantId)
-      .where('status', 'in', ['pending', 'processing'])
-      .executeTakeFirst();
+    const pendingCount = await this.repo.countPendingOrProcessing(tenantId);
 
-    if (Number(pending?.cnt ?? 0) >= MAX_PENDING_EXPORTS) {
+    if (pendingCount >= MAX_PENDING_EXPORTS) {
       throw new TRPCError({
         code: 'TOO_MANY_REQUESTS',
         message: `You already have ${MAX_PENDING_EXPORTS} exports in progress. Wait for one to finish before starting another.`,
@@ -122,27 +117,16 @@ export class ExportsController {
 
     const exportId = String(exportRecord.id);
 
-    await this.repo.db
-      .insertInto('background_jobs')
-      .values({
-        tenant_id: auth.tenant_id,
-        queue: 'default',
-        status: 'pending',
-        payload: JSON.stringify({
-          type: 'export_csv',
-          export_id: exportId,
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          entity: entityKey,
-          table,
-          options: input.options ?? {},
-          columns,
-          file_name: fileName,
-        }),
-        run_at: new Date(),
-        max_attempts: 3,
-      })
-      .execute();
+    await this.repo.enqueueExportCsvJob({
+      tenant_id: auth.tenant_id,
+      user_id: auth.user_id,
+      export_id: exportId,
+      entity: entityKey,
+      table,
+      options: input.options ?? {},
+      columns,
+      file_name: fileName,
+    });
 
     return {
       id: exportId,
