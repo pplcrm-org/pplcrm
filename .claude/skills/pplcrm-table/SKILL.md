@@ -152,7 +152,7 @@ the menu as a native **`popover`** (top layer) anchored to its trigger via CSS a
 Component (`<pc-table>`): Tags, Issues, Donations, Pledges, Users (`users/ui/users-page.html` —
 summary line, inline role select, kebab menu, seat-aware invite dialog), deliveries-requests,
 deliveries-routes, imports/exports (`imports-page.html`, two tables), forms submissions
-(`forms-page.html`), donations tax-tier settings (`settings/donations/donations-settings.html`),
+(`forms-page.html`), donations tax-tier settings (`settings/donations/parts/donations-tiers-card.html`),
 newsletters (`newsletters/ui/newsletters-page.html` — stat tiles + campaign table with per-row
 Send…/View report actions).
 Class-only (`.pc-table`): canvassing (`canvassing-page.html`, three card-embedded tables),

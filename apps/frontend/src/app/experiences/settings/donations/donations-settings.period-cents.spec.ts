@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
-import { DonationsSettingsComponent } from './donations-settings';
+import { DonationsPeriodsCardComponent } from './parts/donations-periods-card';
 
 describe('DonationsSettings: a new donation period', () => {
   it.each([
@@ -10,7 +10,7 @@ describe('DonationsSettings: a new donation period', () => {
   ])('sends a limit of %s dollars as %s whole cents', async (dollars, cents) => {
     const createDonationPeriod = vi.fn().mockResolvedValue({ id: '1' });
     // A bare instance: only the members addPeriod() reads, without the page's other services.
-    const page = Object.create(DonationsSettingsComponent.prototype) as any;
+    const page = Object.create(DonationsPeriodsCardComponent.prototype) as any;
     Object.assign(page, {
       donationsSvc: { createDonationPeriod },
       alerts: { showSuccess: vi.fn(), showError: vi.fn() },
@@ -20,7 +20,7 @@ describe('DonationsSettings: a new donation period', () => {
       newPeriodLimit: signal(dollars),
       isSavingPeriod: signal(false),
       showAddPeriod: signal(true),
-      loadPeriods: vi.fn().mockResolvedValue(undefined),
+      state: { loadPeriods: vi.fn().mockResolvedValue(undefined) },
     });
 
     await page.addPeriod();

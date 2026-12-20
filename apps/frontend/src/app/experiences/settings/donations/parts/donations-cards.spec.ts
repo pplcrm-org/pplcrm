@@ -1,0 +1,309 @@
+import type { ComponentFixture } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DonationReceiptsService } from '../../../../services/api/donation-receipts-service';
+import { DonationsService } from '../../../../services/api/donations-service';
+import { TokenService } from '../../../../services/api/token-service';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
+import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
+import { FilesService } from '../../../files/services/files.service';
+import { SettingsService } from '../../services/settings-service';
+import { DonationsSettingsComponent } from '../donations-settings';
+
+/** What the workspace has saved. `getValue` answers from here and falls back for every other key. */
+const SAVED: Record<string, unknown> = {
+  'donations.limit': 1500,
+  'donations.allowed_countries': 'CA',
+  'donations.allowed_regions': 'ON',
+  'donations.tax_credit_tiers': [{ limit: 400, rate: 0.75 }],
+};
+
+const PERIOD = {
+  id: '7',
+  name: '2026 campaign',
+  start_date: '2026-01-01',
+  end_date: null,
+  limit_amount: 120000,
+  is_active: true,
+};
+
+/**
+ * The page's five cards are separate components that read and write state the page owns. These
+ * tests render the real page, act through each card's own fields and buttons, and check that the
+ * action reaches the page: the shared state, the page's banner, and what the page's one Save
+ * sends and its one Reset restores.
+ */
+describe('DonationsSettingsComponent card components', () => {
+  let fixture: ComponentFixture<DonationsSettingsComponent>;
+  let page: DonationsSettingsComponent;
+  let alerts: { showError: ReturnType<typeof vi.fn>; showSuccess: ReturnType<typeof vi.fn> };
+  let donations: {
+    getDonationPeriods: ReturnType<typeof vi.fn>;
+    getResidencyContext: ReturnType<typeof vi.fn>;
+    getStripeConnectStatus: ReturnType<typeof vi.fn>;
+    updateDonationPeriod: ReturnType<typeof vi.fn>;
+  };
+  let settings: {
+    getValue: (key: string, fallback: unknown) => unknown;
+    load: ReturnType<typeof vi.fn>;
+    upsert: ReturnType<typeof vi.fn>;
+  };
+
+  function root(): HTMLElement {
+    return fixture.nativeElement;
+  }
+
+  /** The element with this selector. Throws when the card that holds it is not showing it. */
+  function find<T extends Element>(selector: string): T {
+    const element = root().querySelector<T>(selector);
+    if (!element) throw new Error(`Nothing on the page matches "${selector}".`);
+    return element;
+  }
+
+  /** Presses the first button with exactly this text, then lets what it started finish and re-renders. */
+  async function press(text: string): Promise<void> {
+    const button = [...root().querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
+    if (!button) throw new Error(`No button reads "${text}" on the page.`);
+    button.click();
+    await settle();
+  }
+
+  /** Types into a field, the way a person does. */
+  function type(selector: string, value: string): void {
+    const field = find<HTMLInputElement>(selector);
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  /** Picks an option of a select, the way a person does. */
+  function choose(selector: string, value: string): void {
+    const select = find<HTMLSelectElement>(selector);
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  /** Sets a checkbox or switch, the way a person does. */
+  function setChecked(selector: string, checked: boolean): void {
+    const box = find<HTMLInputElement>(selector);
+    box.checked = checked;
+    box.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  /** Lets every promise the mocked services already resolved run to its end, then re-renders. */
+  async function settle(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  }
+
+  /** The value the page's Save sent for one settings key, from the most recent `upsert` call. */
+  function savedValue(key: string): unknown {
+    const entries: Array<{ key: string; value: unknown }> = settings.upsert.mock.calls.at(-1)?.[0] ?? [];
+    return entries.find((entry) => entry.key === key)?.value;
+  }
+
+  beforeEach(async () => {
+    alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    donations = {
+      getDonationPeriods: vi.fn().mockResolvedValue([PERIOD]),
+      getResidencyContext: vi.fn().mockResolvedValue({ country: 'CA', residencyAcknowledged: false }),
+      getStripeConnectStatus: vi.fn().mockResolvedValue({
+        connected: false,
+        accountId: null,
+        detailsSubmitted: false,
+        chargesEnabled: false,
+        requirementsDue: [],
+        chargeableMonthlyGifts: 0,
+        isMockMode: false,
+      }),
+      updateDonationPeriod: vi.fn().mockResolvedValue(undefined),
+    };
+    settings = {
+      getValue: (key, fallback) => (key in SAVED ? SAVED[key] : fallback),
+      load: vi.fn().mockResolvedValue(undefined),
+      upsert: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [DonationsSettingsComponent],
+      providers: [
+        provideRouter([]),
+        { provide: DonationsService, useValue: donations },
+        { provide: SettingsService, useValue: settings },
+        { provide: DonationReceiptsService, useValue: {} },
+        { provide: FilesService, useValue: {} },
+        { provide: TokenService, useValue: { getAuthToken: () => null } },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+        { provide: AlertService, useValue: alerts },
+        {
+          provide: CampaignContextService,
+          useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaign: () => null },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(DonationsSettingsComponent);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    await settle();
+  });
+
+  it('puts the periods and residency cards in the two-column grid and the other three cards beside it', () => {
+    const container = find<HTMLElement>('.space-y-8');
+    const grid = find<HTMLElement>('.grid.md\\:grid-cols-2');
+
+    // `display: contents` on each host leaves the card inside it as the grid item.
+    expect([...grid.children].map((child) => [child.tagName, child.classList.contains('contents')])).toEqual([
+      ['PC-DONATIONS-PERIODS-CARD', true],
+      ['PC-DONATIONS-RESIDENCY-CARD', true],
+    ]);
+    expect(grid.parentElement).toBe(container);
+    for (const tag of ['pc-donations-stripe-card', 'pc-donations-tiers-card', 'pc-donations-receipts-card']) {
+      const host = find<HTMLElement>(tag);
+      expect(host.parentElement).toBe(container);
+      expect(host.classList.contains('block')).toBe(true);
+    }
+  });
+
+  it('keeps the element the paused banner links to, inside the residency card', () => {
+    const link = find<HTMLAnchorElement>('.alert-warning a');
+    const target = find<HTMLElement>('#residency-restrictions-card');
+
+    expect(link.getAttribute('href')).toBe('#residency-restrictions-card');
+    expect(target.parentElement?.tagName).toBe('PC-DONATIONS-RESIDENCY-CARD');
+  });
+
+  it('shows in the Stripe card the country the first load picked, and writes a newly chosen one to the page', () => {
+    // The first load read the workspace's country (Canada) and made it the default.
+    expect(page['state'].stripeCountry()).toBe('CA');
+    expect(find<HTMLSelectElement>('#stripe_country').value).toBe('CA');
+
+    choose('#stripe_country', 'GB');
+
+    expect(page['state'].stripeCountry()).toBe('GB');
+  });
+
+  it('lists the periods the page loaded, and reloads them through the page after one is switched off', async () => {
+    expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('2026 campaign');
+    expect(donations.getDonationPeriods).toHaveBeenCalledTimes(1);
+
+    setChecked('pc-donations-periods-card input.toggle', false);
+    await settle();
+
+    expect(donations.updateDonationPeriod).toHaveBeenCalledWith({ id: '7', is_active: false });
+    expect(donations.getDonationPeriods).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes the fallback limit typed in the periods card to the page, and Save sends it', async () => {
+    expect(find<HTMLInputElement>('#donation_limit').value).toBe('1500');
+
+    type('#donation_limit', '2500');
+    expect(Number(page['state'].donationLimit())).toBe(2500);
+
+    await press('Save Changes');
+    expect(savedValue('donations.limit')).toBe(2500);
+    expect(alerts.showSuccess).toHaveBeenCalledWith('Donation settings saved.');
+  });
+
+  it('refuses to save, with the fallback limit marked, when the limit typed in the periods card is zero', async () => {
+    type('#donation_limit', '0');
+    expect(find<HTMLInputElement>('#donation_limit').classList.contains('input-error')).toBe(true);
+
+    await press('Save Changes');
+
+    expect(settings.upsert).not.toHaveBeenCalled();
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the residency switch and a removed country to the page, and Save sends them', async () => {
+    setChecked('#restrict_residency', true);
+    expect(page['state'].restrictResidency()).toBe(true);
+    expect(page['state'].selectedCountries()).toEqual(['CA']);
+    expect(page['state'].selectedRegions()).toEqual(['ON']);
+
+    // Removing Canada also drops the provinces that were allowed under it.
+    await press('×');
+    expect(page['state'].selectedCountries()).toEqual([]);
+    expect(page['state'].selectedRegions()).toEqual([]);
+
+    await press('Save Changes');
+    expect(savedValue('donations.restrict_residency')).toBe(true);
+    expect(savedValue('donations.allowed_countries')).toBe('');
+    expect(savedValue('donations.allowed_regions')).toBe('');
+    // Save never writes the confirmation; only the residency card's own control does.
+    expect(savedValue('donations.residency_acknowledged')).toBeUndefined();
+  });
+
+  it("takes down the page's paused banner when the residency card's confirm control is pressed", async () => {
+    expect(root().textContent).toContain('Donations are paused');
+
+    await press('Confirm residency settings');
+
+    expect(settings.upsert).toHaveBeenCalledWith([
+      { key: 'donations.restrict_residency', value: false },
+      { key: 'donations.allowed_countries', value: 'CA' },
+      { key: 'donations.allowed_regions', value: 'ON' },
+      { key: 'donations.residency_acknowledged', value: true },
+    ]);
+    expect(page['state'].residencyAcknowledged()).toBe(true);
+    expect(root().textContent).not.toContain('Donations are paused');
+  });
+
+  it('adds and deletes a tier in the tiers card on the list the page holds, and Save sends the list', async () => {
+    type('#new_limit', '900');
+    type('#new_rate', '50');
+    await press('Add tier');
+    expect(page['state'].taxCreditTiers()).toEqual([
+      { limit: 400, rate: 0.75 },
+      { limit: 900, rate: 0.5 },
+    ]);
+
+    // The first Delete button is the one on the $400 tier.
+    await press('Delete');
+    expect(page['state'].taxCreditTiers()).toEqual([{ limit: 900, rate: 0.5 }]);
+
+    await press('Save Changes');
+    expect(savedValue('donations.tax_credit_tiers')).toBe(JSON.stringify([{ limit: 900, rate: 0.5 }]));
+  });
+
+  it('writes the regime and an issuer field chosen in the receipts card to the page, and Save sends them', async () => {
+    // The issuer fields are offered only once a regime that this workspace issues itself is chosen.
+    expect(root().querySelector('#receipt-org-name')).toBeNull();
+
+    choose('#receipt-regime', 'cra_charity');
+    expect(page['state'].receiptRegime()).toBe('cra_charity');
+
+    type('#receipt-org-name', ' Friends of Ward 4 ');
+    expect(page['state'].receiptOrgName()).toBe(' Friends of Ward 4 ');
+
+    await press('Save Changes');
+    expect(savedValue('receipts.regime')).toBe('cra_charity');
+    expect(savedValue('receipts.org_legal_name')).toBe('Friends of Ward 4');
+  });
+
+  it('puts every card back to the saved values when Reset is pressed', async () => {
+    type('#donation_limit', '2500');
+    setChecked('#restrict_residency', true);
+    await press('×');
+    await press('Delete');
+    choose('#receipt-regime', 'cra_charity');
+
+    await press('Reset');
+
+    expect(page['state'].donationLimit()).toBe(1500);
+    expect(page['state'].restrictResidency()).toBe(false);
+    expect(page['state'].selectedCountries()).toEqual(['CA']);
+    expect(page['state'].selectedRegions()).toEqual(['ON']);
+    expect(page['state'].taxCreditTiers()).toEqual([{ limit: 400, rate: 0.75 }]);
+    expect(page['state'].receiptRegime()).toBe('');
+    expect(find<HTMLInputElement>('#donation_limit').value).toBe('1500');
+    expect(find<HTMLInputElement>('#restrict_residency').checked).toBe(false);
+    expect(root().querySelector('#receipt-org-name')).toBeNull();
+    expect(alerts.showSuccess).toHaveBeenCalledWith('Settings reset to saved values');
+  });
+});

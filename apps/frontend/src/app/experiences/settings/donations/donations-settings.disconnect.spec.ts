@@ -53,7 +53,7 @@ describe('DonationsSettings: disconnecting Stripe', () => {
     }).compileComponents();
     const fixture = TestBed.createComponent(DonationsSettingsComponent);
     fixture.detectChanges();
-    await vi.waitFor(() => expect(fixture.componentInstance['stripeStatus']()).not.toBeNull());
+    await vi.waitFor(() => expect(fixture.componentInstance['state'].stripeStatus()).not.toBeNull());
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;

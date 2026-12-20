@@ -8,8 +8,8 @@
  * These lists were previously private fields on the donations settings page
  * (`apps/frontend/src/app/experiences/settings/donations/donations-settings.ts`), where they drove
  * the donation-residency region picker. They are copied here verbatim — same codes, same names,
- * same order — so the office picker and the residency picker cannot drift apart. That page now
- * imports them from here.
+ * same order — so the office picker and the residency picker cannot drift apart. That page's
+ * residency card (`parts/donations-residency-card.ts`) now imports them from here.
  *
  * Deliberately NOT moved here: the country list and the German state list from that same page.
  * Donation residency accepts money from many more countries than pplCRM models elections in; this

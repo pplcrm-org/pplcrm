@@ -1,5 +1,9 @@
 /* Hide the native number-input spinner arrows on this page's amount/percentage fields.
-   Scoped via `.no-spinner` (and component view encapsulation) so app-wide number inputs are untouched. */
+   Scoped via `.no-spinner` (and component view encapsulation) so app-wide number inputs are untouched.
+
+   Loaded by the two card components whose templates hold those fields, `parts/donations-periods-card.ts`
+   and `parts/donations-tiers-card.ts`, and not by the page component: a component's styles do not
+   reach markup in another component's template. */
 .no-spinner::-webkit-inner-spin-button,
 .no-spinner::-webkit-outer-spin-button {
   -webkit-appearance: none;

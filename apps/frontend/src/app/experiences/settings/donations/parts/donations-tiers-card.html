@@ -1,0 +1,100 @@
+<div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
+  <h3 class="text-lg font-semibold flex items-center gap-2 border-b border-base-200 pb-3">
+    <pc-icon name="chart-pie" class="text-primary" [size]="5"></pc-icon>
+    Tax Credit Tiers
+  </h3>
+  <p class="text-xs text-base-content/60">
+    Define progressive tax credit brackets. Tax credits are computed automatically based on cumulative donations inside
+    a calendar year.
+  </p>
+
+  <!-- Table of existing tiers -->
+  <div class="mt-3">
+    <pc-table [columns]="4">
+      <ng-container pcTableHead>
+        <th>Bracket Tier</th>
+        <th>Up to Limit</th>
+        <th>Credit Percentage</th>
+        <th class="text-right w-24">Actions</th>
+      </ng-container>
+      @for (tier of taxCreditTiers(); track $index) {
+      <tr>
+        <td class="font-bold text-base-content">Tier {{ $index + 1 }}</td>
+        <td class="font-semibold text-base-content/80">${{ tier.limit.toLocaleString() }}</td>
+        <td>
+          <span class="badge badge-success gap-1 font-semibold py-2 px-2.5"> {{ formatRatePercent(tier.rate) }}% </span>
+        </td>
+        <td class="text-right">
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost text-error font-medium hover:bg-error/10"
+            (click)="removeTier($index)"
+          >
+            Delete
+          </button>
+        </td>
+      </tr>
+      } @empty {
+      <tr>
+        <td colspan="4" class="text-center py-6 text-base-content/50 italic">
+          No tax credit tiers defined yet. Add a tier below to set up credit calculations.
+        </td>
+      </tr>
+      }
+    </pc-table>
+  </div>
+
+  <!-- Progressive bracket summary -->
+  @if (taxCreditTiers().length) {
+  <div class="mt-4 p-4 rounded-xl border border-base-200 bg-base-200/20 text-xs">
+    <h4 class="font-bold text-base-content/85 flex items-center gap-1.5 mb-2">
+      <pc-icon name="information-circle" class="text-primary" [size]="4"></pc-icon>
+      Tax Credit Bracket Summary (Plain Language)
+    </h4>
+    <ul class="list-disc list-inside space-y-1 text-base-content/75 font-semibold">
+      @for (line of taxCreditSummary(); track $index) {
+      <li>{{ line }}</li>
+      }
+    </ul>
+  </div>
+  }
+
+  <!-- Add new tier form -->
+  <div class="card pc-panel p-4 mt-3 flex flex-col sm:flex-row sm:items-end gap-4">
+    <!-- Tier Limit -->
+    <div class="flex flex-col gap-1.5 w-full sm:flex-1">
+      <label for="new_limit" class="text-xs font-semibold text-base-content/95">Bracket upper limit ($)</label>
+      <div class="relative">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold">$</span>
+        <input
+          id="new_limit"
+          type="number"
+          placeholder="500"
+          class="input input-bordered focus:input-primary w-full pl-6 bg-base-200/20 text-xs font-semibold no-spinner"
+          [formField]="newLimitForm"
+        />
+      </div>
+    </div>
+
+    <!-- Tier Rate -->
+    <div class="flex flex-col gap-1.5 w-full sm:flex-1">
+      <label for="new_rate" class="text-xs font-semibold text-base-content/95">Credit percentage (%)</label>
+      <div class="relative">
+        <input
+          id="new_rate"
+          type="number"
+          placeholder="75"
+          class="input input-bordered focus:input-primary w-full pr-7 bg-base-200/20 text-xs font-semibold no-spinner"
+          [formField]="newRateForm"
+        />
+        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-base-content/40 font-bold">%</span>
+      </div>
+    </div>
+
+    <!-- Add button -->
+    <button type="button" class="btn btn-sm btn-primary w-full sm:w-auto font-semibold" (click)="addTier()">
+      <pc-icon name="plus" [size]="4"></pc-icon>
+      Add tier
+    </button>
+  </div>
+</div>

@@ -1,0 +1,159 @@
+<div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
+  <div class="border-b border-base-200 pb-3 flex items-center justify-between gap-2">
+    <h3 class="text-lg font-semibold flex items-center gap-2">
+      <pc-icon name="credit-card" class="text-primary" [size]="5"></pc-icon>
+      Stripe
+    </h3>
+    <div class="flex items-center gap-2">
+      @if (stripeStatus()?.isMockMode) {
+      <span class="badge badge-sm badge-info font-medium">Mock mode</span>
+      } @else {
+      <!-- The text below holds a string literal that spans a line break, so its whitespace is part of
+           the literal. The formatter is kept away from it so that the literal stays as it was. -->
+      <!-- prettier-ignore -->
+      <span
+        class="badge badge-sm font-medium"
+        [class.badge-success]="stripeConfigured() && stripeStatus()?.chargesEnabled"
+        [class.badge-warning]="stripeConfigured() && !stripeStatus()?.chargesEnabled"
+        [class.badge-neutral]="!stripeConfigured()"
+      >
+        {{ !stripeConfigured() ? 'Not connected' : stripeStatus()?.chargesEnabled ? 'Connected' : 'Onboarding
+          incomplete' }}
+      </span>
+      } @if (stripeConfigured()) {
+      <button
+        type="button"
+        class="btn btn-xs btn-outline btn-error"
+        [disabled]="disconnectBlocked() !== null"
+        [attr.aria-describedby]="disconnectBlocked() ? 'stripe_disconnect_blocked' : null"
+        (click)="removeStripeConfig()"
+      >
+        <pc-icon name="trash" [size]="3"></pc-icon>
+        Remove connection
+      </button>
+      }
+    </div>
+  </div>
+
+  @if (disconnectBlocked(); as reason) {
+  <p id="stripe_disconnect_blocked" class="text-xs text-base-content/70">
+    <span class="font-semibold">Stripe cannot be disconnected yet.</span> {{ reason }}
+    <a routerLink="/donations/pledges" class="link link-primary font-semibold">Open monthly pledges</a>
+  </p>
+  }
+
+  <!-- Where donations are processed / where donor payment data is stored -->
+  <div class="alert alert-info shadow-sm">
+    <pc-icon name="information-circle" [size]="5"></pc-icon>
+    <div>
+      <span class="font-bold">{{ processingNotice().heading }}</span>
+      <p class="text-xs mt-0.5">{{ processingNotice().body }}</p>
+    </div>
+  </div>
+
+  <p class="text-xs text-base-content/65 max-w-2xl">
+    Donations are charged directly to your campaign's own Stripe account, so your campaign stays the merchant of record.
+    pplCRM deducts a 1% platform fee from card donations; Stripe's own processing fees also apply. There are no API keys
+    to paste: connecting sends you to Stripe to verify your campaign, then brings you back here.
+  </p>
+
+  @if (stripeStatus()?.isMockMode) {
+  <div class="alert alert-info text-xs shadow-sm">
+    <pc-icon name="information-circle" [size]="5"></pc-icon>
+    <span>
+      No platform Stripe key is configured, so donations run in mock mode — checkout produces simulated sessions and no
+      real charges.
+    </span>
+  </div>
+  } @else if (!stripeConfigured()) {
+  <!-- Pre-connection explainer: answers "why do I need my own Stripe account" before asking for it -->
+  <div class="pc-panel p-4 space-y-3 max-w-2xl">
+    <p class="pc-eyebrow">Why you connect your own Stripe account</p>
+    <ul class="space-y-2.5 text-xs text-base-content/75">
+      <li class="flex items-start gap-2.5">
+        <pc-icon name="banknotes" class="text-primary shrink-0 mt-0.5" [size]="4"></pc-icon>
+        <span>
+          <strong class="font-semibold text-base-content/90">Donations go straight to your campaign.</strong>
+          Campaign finance rules generally require contributions to be received by the campaign itself. Money moves from
+          the donor's card to your own bank account and never passes through pplCRM.
+        </span>
+      </li>
+      <li class="flex items-start gap-2.5">
+        <pc-icon name="lock-closed" class="text-primary shrink-0 mt-0.5" [size]="4"></pc-icon>
+        <span>
+          <strong class="font-semibold text-base-content/90">Stripe safeguards every payment.</strong>
+          We leave money handling to Stripe because payment security is its entire business. Stripe is certified to PCI
+          DSS Level 1, the industry's highest payment-security standard, and card details never touch pplCRM's servers.
+        </span>
+      </li>
+      <li class="flex items-start gap-2.5">
+        <pc-icon name="user-circle" class="text-primary shrink-0 mt-0.5" [size]="4"></pc-icon>
+        <span>
+          <strong class="font-semibold text-base-content/90">You stay in control.</strong>
+          The Stripe account is yours: you manage payouts, refunds, and disputes from your own Stripe dashboard, and
+          your processing history stays with you. Verification happens once and takes about five to ten minutes.
+        </span>
+      </li>
+    </ul>
+  </div>
+
+  <!-- Not connected: pick the campaign's country, then hand off to Stripe-hosted onboarding -->
+  <div class="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+    <div class="flex flex-col gap-1.5">
+      <label for="stripe_country" class="text-xs font-semibold text-base-content/90">Campaign country</label>
+      <select
+        id="stripe_country"
+        class="select select-bordered select-sm w-full sm:w-64"
+        (change)="stripeCountry.set($any($event.target).value)"
+      >
+        @for (c of stripeConnectCountries; track c.code) {
+        <option [value]="c.code" [selected]="c.code === stripeCountry()">{{ c.name }}</option>
+        }
+      </select>
+      <p class="text-[11px] text-base-content/50">
+        Where your campaign is legally based. Stripe collects everything else during onboarding.
+      </p>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="isConnectingStripe()" (click)="connectStripe()">
+      <svg viewBox="0 0 24 24" class="h-4 w-4 fill-current" aria-hidden="true">
+        <path
+          d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"
+        />
+      </svg>
+      {{ isConnectingStripe() ? 'Redirecting to Stripe…' : 'Connect with Stripe' }}
+    </button>
+  </div>
+  } @else if (!stripeStatus()?.chargesEnabled) {
+  <!-- Onboarding started but not finished — charges stay disabled until Stripe verifies -->
+  <div class="alert alert-warning shadow-sm">
+    <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+    <div class="flex-1">
+      <span class="font-bold">Finish your Stripe onboarding</span>
+      <p class="text-xs mt-0.5">
+        Stripe still needs information before your campaign can accept card donations. Resume where you left off — this
+        page updates automatically once Stripe verifies your account.
+      </p>
+    </div>
+    <button type="button" class="btn btn-sm btn-warning" [disabled]="isConnectingStripe()" (click)="connectStripe()">
+      Resume onboarding
+    </button>
+  </div>
+  } @else {
+  <!-- Connected and charges enabled -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+    <p class="text-xs text-base-content/80 flex items-center gap-1.5">
+      <pc-icon name="check-circle" class="text-success" [size]="4"></pc-icon>
+      Your Stripe account is connected and can accept donations.
+    </p>
+    <button
+      type="button"
+      class="btn btn-sm btn-outline shrink-0"
+      [disabled]="isOpeningStripeDashboard()"
+      (click)="openStripeDashboard()"
+    >
+      <pc-icon name="arrow-top-right-on-square" [size]="4"></pc-icon>
+      Open Stripe dashboard
+    </button>
+  </div>
+  }
+</div>
