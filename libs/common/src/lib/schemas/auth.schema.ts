@@ -135,7 +135,13 @@ export const WebAuthnAuthenticationResponseObj = z.looseObject({
 });
 
 /** The changes that ask a signed-in person for their password or a passkey again. */
-export const ReauthPurposeObj = z.enum(['change-email', 'turn-off-two-factor', 'add-passkey', 'delete-workspace']);
+export const ReauthPurposeObj = z.enum([
+  'change-email',
+  'turn-off-two-factor',
+  'turn-off-workspace-two-factor',
+  'add-passkey',
+  'delete-workspace',
+]);
 export type ReauthPurpose = z.infer<typeof ReauthPurposeObj>;
 
 /**

@@ -96,9 +96,19 @@ describe('CompanionSessionService join + approve', () => {
     ).rejects.toThrow(/not accepting new volunteers/);
   });
 
-  it('treats an unreachable approval link as dead rather than throwing at the admin', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ error: 'nope' }, 500));
-    await expect(service.getApproval('tok')).resolves.toEqual({ state: 'dead' });
+  it('calls an approval or organizer link dead only when the server refused the link', async () => {
+    for (const read of [() => service.getApproval('tok'), () => service.getOrganizerPage('tok')]) {
+      for (const status of [403, 404, 410]) {
+        fetchMock.mockResolvedValue(jsonResponse({ error: 'no' }, status));
+        await expect(read()).resolves.toEqual({ state: 'dead' });
+      }
+      for (const status of [429, 500, 503]) {
+        fetchMock.mockResolvedValue(jsonResponse({ error: 'no' }, status));
+        await expect(read()).resolves.toEqual({ state: 'unreachable' });
+      }
+      fetchMock.mockRejectedValue(new TypeError('no connection'));
+      await expect(read()).resolves.toEqual({ state: 'unreachable' });
+    }
   });
 
   it('names the turf a join link leads to, and gives null when it cannot', async () => {

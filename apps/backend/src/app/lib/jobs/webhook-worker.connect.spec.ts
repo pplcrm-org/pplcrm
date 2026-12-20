@@ -110,6 +110,12 @@ async function eventStatus(id: string): Promise<string> {
   return String(row.status);
 }
 
+/** Payloads of the queued platform-fee returns. */
+async function feeRefundJobs(tenantId: string): Promise<any[]> {
+  const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+  return rows.map((row: any) => row.payload).filter((payload: any) => payload.type === 'refund-application-fee');
+}
+
 describe('WebhookEventWorker — Stripe Connect dispatch', () => {
   const worker = new WebhookEventWorker();
   let tenantId: string;
@@ -415,8 +421,7 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
     });
   });
 
-  it('a fully refunded Connect charge refunds the platform application fee', async () => {
-    platform.applicationFeeRefund.mockResolvedValue({ id: 'fr_1' });
+  it('a fully refunded Connect charge queues the return of the platform application fee', async () => {
     const campaign = await db
       .insertInto('campaigns')
       .values({
@@ -457,7 +462,11 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
 
     await (worker as any).processNextEvent(eventId);
 
-    expect(platform.applicationFeeRefund).toHaveBeenCalledWith('fee_abc');
+    // Queued, so a Stripe outage is retried by the job worker and not only written to the log.
+    expect(await feeRefundJobs(tenantId)).toEqual([
+      { type: 'refund-application-fee', tenant_id: tenantId, application_fee_id: 'fee_abc' },
+    ]);
+    expect(platform.applicationFeeRefund).not.toHaveBeenCalled();
     expect(await eventStatus(eventId)).toBe('processed');
   });
 
@@ -582,7 +591,6 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
         .executeTakeFirstOrThrow();
       campaignId = String(campaign.id);
       personId = await seedPerson(tenantId, adminId);
-      platform.applicationFeeRefund.mockResolvedValue({ id: 'fr_partial' });
     });
 
     async function addGift(): Promise<void> {
@@ -642,7 +650,7 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
       }
       expect(await gift()).toEqual({ status, refunded_amount, kept_amount });
       // The platform fee goes back only with the whole gift.
-      expect(platform.applicationFeeRefund).toHaveBeenCalledTimes(feeRefunds);
+      expect(await feeRefundJobs(tenantId)).toHaveLength(feeRefunds);
     });
 
     it('waits for a gift that has not been recorded yet', async () => {

@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
+import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
 import { ConfirmSubscriptionService } from './confirm-subscription-service';
 
 @Component({
@@ -18,14 +19,14 @@ export class ConfirmSubscriptionPage implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly isLoading = this._loading.visible;
 
-  protected readonly status = signal<'idle' | 'success' | 'error'>('idle');
+  protected readonly status = signal<'idle' | 'success' | 'retry' | 'error'>('idle');
   protected readonly errorMessage = signal<string>('');
 
   public ngOnInit(): void {
     void this.loadOnInit();
   }
 
-  private async loadOnInit(): Promise<void> {
+  protected async loadOnInit(): Promise<void> {
     const token = this.route.snapshot.queryParamMap.get('token');
 
     if (!token) {
@@ -46,11 +47,12 @@ export class ConfirmSubscriptionPage implements OnInit {
         this.errorMessage.set('Confirmation failed. The link may be invalid or expired.');
       }
     } catch (err) {
-      this.status.set('error');
+      const temporary = isTemporaryFailure(err);
+      this.status.set(temporary ? 'retry' : 'error');
       this.errorMessage.set(
-        err instanceof Error && err.message
-          ? err.message
-          : 'We couldn’t confirm your subscription. Open the link again in a few minutes.',
+        temporary
+          ? 'We couldn’t confirm your subscription because of a connection or server problem. Try again in a moment.'
+          : getUserErrorMessage(err, ''),
       );
     } finally {
       end();

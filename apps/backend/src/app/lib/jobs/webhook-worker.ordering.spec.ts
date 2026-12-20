@@ -166,6 +166,12 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     await (by as any).processNextEvent(id);
   }
 
+  /** Queued returns of the platform fee. */
+  async function feeRefundJobs(): Promise<number> {
+    const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+    return rows.filter((row: any) => row.payload.type === 'refund-application-fee').length;
+  }
+
   async function exhaust(id: string): Promise<void> {
     for (let i = 0; i < STRIPE_EVENT_MAX_ATTEMPTS; i++) await attempt(id);
   }
@@ -375,14 +381,14 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     const refund = await enqueueRefund();
     await attempt(refund);
     expect((await eventRow(refund)).status).toBe('pending');
-    expect(platform.applicationFeeRefund).not.toHaveBeenCalled();
+    expect(await feeRefundJobs()).toBe(0);
 
     await attempt(await enqueueOneTimeCheckout());
     await attempt(refund);
 
     expect((await eventRow(refund)).status).toBe('processed');
     expect((await gifts()).map((g) => g.status)).toEqual(['refunded']);
-    expect(platform.applicationFeeRefund).toHaveBeenCalledTimes(1);
+    expect(await feeRefundJobs()).toBe(1);
     expect(sentry.captureException).not.toHaveBeenCalled();
   });
 
@@ -391,7 +397,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     await exhaust(id);
     expect((await eventRow(id)).status).toBe('processed');
     expect(sentry.captureException).not.toHaveBeenCalled();
-    expect(platform.applicationFeeRefund).not.toHaveBeenCalled();
+    expect(await feeRefundJobs()).toBe(0);
   });
 
   it('N-9: a refund of our charge that never finds its gift ends failed, and returns the fee once', async () => {
@@ -399,7 +405,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     await exhaust(id);
     expect((await eventRow(id)).status).toBe('failed');
     expect(sentry.captureException).toHaveBeenCalledTimes(1);
-    expect(platform.applicationFeeRefund).toHaveBeenCalledTimes(1);
+    expect(await feeRefundJobs()).toBe(1);
   });
 
   it('N-9: a dispute before its gift waits, then marks the gift disputed', async () => {

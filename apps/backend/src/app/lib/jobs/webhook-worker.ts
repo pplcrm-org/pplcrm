@@ -8,7 +8,8 @@ import { WebhookEventsRepo } from '../../modules/billing/repositories/webhook-ev
 import { DonationsController, mapStripeBillingAddress } from '../../modules/donations/controller';
 import { updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
 import { sql } from 'kysely';
-import { getStripe, isMockMode } from '../stripe-platform-client';
+import { isMockMode } from '../stripe-platform-client';
+import { enqueueApplicationFeeRefund } from './handlers/application-fee.handlers';
 import { isStaleStripeEvent } from './stripe-event-order';
 import { chargeOwner, hasUnfinishedGiftEvent, invoiceSubscriptionOwner } from './stripe-event-owner';
 import {
@@ -684,21 +685,16 @@ export class WebhookEventWorker {
             }
 
             // Return our platform fee on a fully refunded gift (decided 2026-07-16) — keeping it
-            // would leave the campaign out of pocket. Application fees live on the PLATFORM account,
-            // so no stripeAccount option. Non-fatal: the donation reversal above must stand even if
-            // the fee refund fails (it can be replayed from the Stripe dashboard). While the event
-            // is still waiting for its gift this is skipped, so that it runs once and not on every
-            // attempt; the last attempt does it either way, because the donor was refunded. A partial
-            // refund returns no fee.
+            // would leave the campaign out of pocket. A job does it, so that a failure at Stripe is
+            // retried and, if it lasts, reported to the operator. While the event is still waiting
+            // for its gift this is skipped, so that it is queued once and not on every attempt; the
+            // last attempt does it either way, because the donor was refunded. A partial refund
+            // returns no fee.
             if (fullyRefunded && !isMockMode && stripeObj.application_fee && (matched || isLastAttempt)) {
-              try {
-                await getStripe().applicationFees.createRefund(String(stripeObj.application_fee));
-              } catch (feeErr) {
-                logger.error(
-                  { err: feeErr, tenantId, applicationFee: String(stripeObj.application_fee) },
-                  'Application fee refund failed after full donation refund',
-                );
-              }
+              await enqueueApplicationFeeRefund(this.db, {
+                tenantId,
+                applicationFeeId: String(stripeObj.application_fee),
+              });
             }
           } else if (isDisputeCreated && eventRecord.tenant_id) {
             // Chargeback opened — funds are withheld, so stop counting the gift toward totals.

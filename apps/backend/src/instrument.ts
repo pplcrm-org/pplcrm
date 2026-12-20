@@ -1,9 +1,11 @@
 import * as Sentry from '@sentry/node';
 
+import { scrubEventLinkTokens } from './app/lib/link-tokens';
+
 // Sentry must initialize before anything it instruments, so this module is the FIRST import in
 // main.ts. It reads process.env raw (not ./env) — importing ./env here would run its
 // throw-on-invalid Zod parse before Sentry can capture anything, and would drag app modules into
-// the pre-instrumentation import graph.
+// the pre-instrumentation import graph. link-tokens.ts imports nothing.
 //
 // Errors-only to start (tracesSampleRate 0); no PII: error reports carry technical failure
 // details, never workspace records — that is what the privacy policy promises (see
@@ -64,6 +66,8 @@ Sentry.init({
       delete event.user.ip_address;
       delete event.user.username;
     }
+    // Volunteer, donor, unsubscribe, sign-in and download links: the code in them is a credential.
+    scrubEventLinkTokens(event);
     return event;
   },
 });

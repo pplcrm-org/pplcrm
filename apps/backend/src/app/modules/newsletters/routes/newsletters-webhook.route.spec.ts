@@ -201,6 +201,9 @@ describe('newsletters webhook route (SendGrid events)', () => {
     await db.deleteFrom('workflows').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
+    // A tripwire that fired in the test told the workspace: a bell entry and an email job each.
+    await db.deleteFrom('notifications').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
@@ -371,6 +374,17 @@ describe('newsletters webhook route (SendGrid events)', () => {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     expect(sub?.status).toBe('unsubscribed');
+  });
+
+  it('counts an address reported with different capitals as one person, stored in lowercase', async () => {
+    await post([
+      makeEvent({ event: 'open', email: 'Jane.Doe@Example.com' }),
+      makeEvent({ event: 'open', email: 'jane.doe@example.com' }),
+    ]);
+
+    const events = await db.selectFrom('newsletter_events').select('email').where('tenant_id', '=', tenantId).execute();
+    expect(events.map((e: { email: string }) => e.email)).toEqual(['jane.doe@example.com', 'jane.doe@example.com']);
+    expect((await newsletterRow()).unique_opens).toBe(1);
   });
 
   it('leaves other subscribers alone when one opts out', async () => {

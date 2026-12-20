@@ -5,6 +5,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthLayoutComponent } from '../auth-layout';
 import { TRPCService } from '../../services/api/trpc-service';
+import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
 import { AuthService } from '../auth-service';
 
 @Component({
@@ -18,7 +19,7 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
 
   private readonly _loading = createLoadingGate();
   protected readonly isLoading = this._loading.visible;
-  protected readonly status = signal<'idle' | 'success' | 'error'>('idle');
+  protected readonly status = signal<'idle' | 'success' | 'retry' | 'error'>('idle');
   protected readonly errorMessage = signal('');
   protected readonly actionPending = signal(false);
 
@@ -77,7 +78,7 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
     }
   }
 
-  private async cancelViaToken() {
+  protected async cancelViaToken(): Promise<void> {
     const end = this._loading.begin();
     try {
       await this.api.auth.cancelTenantDeletionByToken.mutate({ tenantId: this.tenantId!, token: this.token! });
@@ -85,11 +86,12 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
       // Refresh so authGuard doesn't re-redirect on subsequent navigation
       await this.auth.getCurrentUser().catch(() => null);
     } catch (err) {
-      this.status.set('error');
+      const temporary = isTemporaryFailure(err);
+      this.status.set(temporary ? 'retry' : 'error');
       this.errorMessage.set(
-        err instanceof Error && err.message
-          ? err.message
-          : 'This link is invalid or the deletion window has already passed.',
+        temporary
+          ? 'We couldn’t confirm that the deletion is cancelled because of a connection or server problem. Try again in a moment.'
+          : getUserErrorMessage(err, 'This link is invalid or the deletion window has already passed.'),
       );
     } finally {
       end();

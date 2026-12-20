@@ -1,6 +1,7 @@
 import type { Readable } from 'stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withoutByteOrderMark } from '@common';
 import { BaseRepository } from '../../base.repo';
 import { StorageService } from '../../storage.service';
 import { TransactionalEmailService } from '../../mail/transactional-mail.service';
@@ -81,7 +82,7 @@ describe('handleExportCsv column allow-list', () => {
       async (_key: string, stream: Readable): Promise<void> => {
         const chunks: string[] = [];
         for await (const chunk of stream) chunks.push(String(chunk));
-        uploaded = chunks.join('');
+        uploaded = withoutByteOrderMark(chunks.join(''));
       },
     );
     vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
@@ -265,7 +266,7 @@ describe('handleExportCsv grid filters', () => {
       async (_key: string, stream: Readable): Promise<void> => {
         const chunks: string[] = [];
         for await (const chunk of stream) chunks.push(String(chunk));
-        uploaded = chunks.join('');
+        uploaded = withoutByteOrderMark(chunks.join(''));
       },
     );
     vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);

@@ -21,7 +21,7 @@ import { assertAssigneeInTenant, findAssigneeForNotification } from '../../lib/t
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
-import { errorMessageOf } from '../../lib/statement-timeout';
+import { importRowsFailureText } from '../../lib/failure-text';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
 import { TASK_STATUSES, calculateWorkingTimeMs } from '../../../../../../libs/common/src';
@@ -654,7 +654,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           // carrying on would let the losing run overwrite the winner's counters. Stop the run.
           if (offsetConflict) throw err;
           results.errors += taskRows.length;
-          const message = errorMessageOf(err);
+          const message = importRowsFailureText(err);
           errorMessages.push(message);
           logger.error({ err, message, importId: import_id }, 'Task import chunk failed');
           // Name the rows that were lost, so History can list them instead of showing an

@@ -8,6 +8,7 @@ vi.mock('../../../lib/jobs/handlers/import-verification', () => ({
 }));
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { IMPORT_ROWS_FAILED_MESSAGE } from '../../../lib/failure-text';
 import { handleImportCsvJob } from '../../../lib/jobs/handlers/import.handlers';
 import type { JobPayloadOf } from '../../../lib/jobs/job-payloads';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
@@ -239,12 +240,13 @@ describe('import_csv job: list creation and skip accounting against real Postgre
     const record = await importRecord();
     expect(Number(record['inserted_count'])).toBe(0);
     expect(Number(record['error_count'])).toBe(3);
-    expect(String(record['error_message'])).toContain('simulated list write failure');
+    expect(String(record['error_message'])).toBe(IMPORT_ROWS_FAILED_MESSAGE);
     const reasons = reasonsOf(record);
     expect(reasons).toHaveLength(3);
     expect(new Set(reasons.map((r) => r.row))).toEqual(new Set([1, 2, 3]));
     for (const reason of reasons) {
       expect(reason.reason).toMatch(/not imported.*rolled back/);
+      expect(reason.reason).not.toContain('simulated');
     }
     expectCountsMatchReasons(record);
   });

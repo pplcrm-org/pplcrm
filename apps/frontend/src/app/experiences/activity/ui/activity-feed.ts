@@ -7,6 +7,7 @@ import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { PcIconNameType } from '@icons/icons.index';
 import { UserService } from '../../../services/user.service';
+import { saveCsvText } from '../../../shared/csv-download';
 import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
@@ -153,15 +154,7 @@ export class ActivityFeed implements OnInit {
       if (res && res.status === 'processing') {
         this.alertSvc.showSuccess('Export queued. We’ll email you activity-log.csv once it’s ready.');
       } else if (res && res.csv) {
-        const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = res.fileName || 'activity-log.csv';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        saveCsvText(res.fileName || 'activity-log.csv', res.csv);
         // Count exported events = CSV data rows (excludes the header and any trailing newline).
         const eventCount = res.csv.trim().split('\n').length - 1;
         this.alertSvc.showSuccess(
@@ -448,7 +441,7 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'volunteer shift ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
 
-    let label = '';
+    let label: string;
     if (meta.entity_label) {
       label = meta.entity_label;
     } else if (entLower === 'persons' || entLower === 'person' || entLower === 'people') {

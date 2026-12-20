@@ -71,8 +71,8 @@ type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pen
           <pc-icon name="exclamation-triangle" [size]="8" class="text-warning"></pc-icon>
           <h1 class="text-lg font-semibold">Can't reach the server</h1>
           <p class="text-base-content/70">
-            Your link is still good; this is usually a weak connection. This page keeps retrying on its own, or you can
-            try now.
+            This is usually a weak connection, not a problem with your link. This page keeps retrying on its own, or you
+            can try now.
           </p>
           <button type="button" class="btn btn-primary" [disabled]="checking()" (click)="checkNow()">
             @if (checking()) {

@@ -2,6 +2,7 @@ import formBody from '@fastify/formbody';
 import type { FastifyPluginCallback } from 'fastify';
 
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
+import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { env } from '../../../../env';
 import { escapeHtml, html } from '../../../lib/html-escape';
@@ -119,6 +120,24 @@ const tenantApprovalRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   // The decision page posts application/x-www-form-urlencoded; the server only parses JSON
   // globally, so without this the POST would 415 before the handler ran.
   void fastify.register(formBody);
+
+  // Opened in a browser from an email, so a failure answers with a page that can be tried again.
+  fastify.setErrorHandler((err, request, reply) => {
+    const status = httpStatusOf(err);
+    if (status >= 500) request.log.error({ err }, '[tenant-approval] Could not process an approval link');
+    return reply
+      .code(status)
+      .type('text/html')
+      .send(
+        page(
+          'Something went wrong',
+          `<p>${escapeHtml(publicMessageOf(err, PUBLIC_FAILURE_MESSAGE))}</p>
+    <form method="GET" action="${escapeHtml(request.url)}" class="actions">
+      <button type="submit" class="approve">Try again</button>
+    </form>`,
+        ),
+      );
+  });
 
   fastify.get<{ Params: { token: string } }>('/:token', async (request, reply) => {
     // Tokens are unguessable, so a burst of misses is someone probing.

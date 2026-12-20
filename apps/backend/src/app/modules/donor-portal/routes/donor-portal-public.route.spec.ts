@@ -1,9 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { generateToken, hashToken } from '../../../lib/token-hash';
 import { PortalLinksRepo } from '../repositories/portal-links.repo';
+import { DonorPortalController } from '../controller';
 import donorPortalPublicRoute from './donor-portal-public.route';
 
 /**
@@ -156,6 +157,17 @@ describe('donor-portal public route (uniform not-active + request-link privacy)'
     expect(missingRes.json()).toEqual({
       error: "This link isn't active. Request a new one from your organization's giving page.",
     });
+  });
+
+  it('answers a server fault with a 500 and plain text, not "this link isn\'t active"', async () => {
+    vi.spyOn(DonorPortalController.prototype, 'resolveToken').mockResolvedValueOnce({} as never);
+    vi.spyOn(DonorPortalController.prototype, 'getSummary').mockRejectedValueOnce(
+      new Error('column "amount" does not exist'),
+    );
+    const res = await app.inject({ method: 'GET', url: `/api/donor-portal/${generateToken()}` });
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: 'Something went wrong on our side. Please try again.' });
+    vi.restoreAllMocks();
   });
 
   it('marks every reply X-Robots-Tag: noindex — the 404s and the live page alike', async () => {

@@ -7,6 +7,7 @@ import { ForbiddenError, NotFoundError, PreconditionFailedError, TooManyRequests
 import { logger } from '../../logger';
 import { isOwnSharedSendingAddress, isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
 import { countEmailableSubscribers } from '../billing/subscriber-count';
+import { notifySendingPaused } from './pause-notifications';
 
 /**
  * Anti-abuse guards around bulk (newsletter) sending. Free accounts are the spam vector — a
@@ -479,14 +480,42 @@ export async function remainingSendAllowance(db: Db, tenant: SendingTenant, now:
   return allowance;
 }
 
-/** Tripwire pause: newsletter sending only. Idempotent — an already-paused tenant is left as is. */
-export async function pauseTenantSending(db: Db, tenantId: string, reason: string): Promise<void> {
-  await db
+/** Kysely refuses to open a transaction inside one, so a caller's own transaction is used as is. */
+function inTransaction(db: Db, work: (trx: Transaction<Models>) => Promise<void>): Promise<void> {
+  return isTransaction(db) ? work(db) : db.transaction().execute(work);
+}
+
+function isTransaction(db: Db): db is Transaction<Models> {
+  return db.isTransaction;
+}
+
+/** Stores the pause. False when sending was already paused, which is left as it is. */
+async function recordSendingPause(
+  trx: Transaction<Models>,
+  tenantId: string,
+  reason: string,
+  at: Date,
+): Promise<boolean> {
+  const paused = await trx
     .updateTable('tenants')
-    .set({ sending_paused_at: new Date(), sending_paused_reason: reason })
+    .set({ sending_paused_at: at, sending_paused_reason: reason })
     .where('id', '=', tenantId)
     .where('sending_paused_at', 'is', null)
-    .execute();
+    .executeTakeFirst();
+  return Number(paused.numUpdatedRows) > 0;
+}
+
+/**
+ * Tripwire pause: newsletter sending only. Idempotent — an already-paused tenant is left as is, and
+ * its people, who were told when it was first paused, are not told again.
+ */
+export async function pauseTenantSending(db: Db, tenantId: string, reason: string): Promise<void> {
+  await inTransaction(db, async (trx) => {
+    const at = new Date();
+    if (await recordSendingPause(trx, tenantId, reason, at)) {
+      await notifySendingPaused(trx, { tenantId, reason, at, suspended: false });
+    }
+  });
 }
 
 /**
@@ -495,18 +524,21 @@ export async function pauseTenantSending(db: Db, tenantId: string, reason: strin
  * was already suspended, so one suspended before sessions were ended here loses them too.
  */
 export async function suspendTenant(db: Db, tenantId: string, reason: string): Promise<void> {
-  const suspend = async (trx: Db): Promise<void> => {
-    await trx
+  await inTransaction(db, async (trx) => {
+    const at = new Date();
+    const suspended = await trx
       .updateTable('tenants')
-      .set({ suspended_at: new Date() })
+      .set({ suspended_at: at })
       .where('id', '=', tenantId)
       .where('suspended_at', 'is', null)
-      .execute();
+      .executeTakeFirst();
     await trx.deleteFrom('sessions').where('tenant_id', '=', tenantId).execute();
-    await pauseTenantSending(trx, tenantId, reason);
-  };
-  // Kysely refuses to open a transaction inside one, so a caller's own transaction is used as is.
-  await (db.isTransaction ? suspend(db) : db.transaction().execute(suspend));
+    // One notice for both: the suspension includes the pause.
+    await recordSendingPause(trx, tenantId, reason, at);
+    if (Number(suspended.numUpdatedRows) > 0) {
+      await notifySendingPaused(trx, { tenantId, reason, at, suspended: true });
+    }
+  });
 }
 
 /**
@@ -528,10 +560,10 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
   const stats = await db
     .selectFrom('newsletter_events')
     .select([
-      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
+      sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
         'hard_bounces',
       ),
-      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
+      sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
     ])
     .where('tenant_id', '=', tenantId)
     .where('newsletter_id', '=', newsletterId)

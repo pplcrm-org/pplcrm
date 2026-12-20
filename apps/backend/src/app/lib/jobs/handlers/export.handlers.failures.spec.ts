@@ -3,6 +3,7 @@ import type * as PgModule from 'pg';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPORT_FAILED_MESSAGE } from '../../failure-text';
 import type * as StatementTimeout from '../../statement-timeout';
 
 /**
@@ -146,7 +147,7 @@ describe('an export that fails while it is streaming', () => {
       throw new Error('storage is down');
     });
     await expect(runExport()).rejects.toThrow('storage is down');
-    expect(await savedExport()).toMatchObject({ status: 'failed', error: 'storage is down' });
+    expect(await savedExport()).toMatchObject({ status: 'failed', error: EXPORT_FAILED_MESSAGE });
     expect(uncaught).toEqual([]);
   });
 });

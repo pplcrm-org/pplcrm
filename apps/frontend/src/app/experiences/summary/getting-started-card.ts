@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { isPrivilegedRole } from '@common';
 import { Icon } from '@icons/icon';
 
 import { AuthService } from '../../auth/auth-service';
@@ -26,6 +27,11 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
  * the moment the last item is genuinely done, which also retires the old localStorage dismissal
  * that only ever applied to one browser.
  *
+ * A step whose state could not be read is named as such, with a Try again. It is never listed as
+ * outstanding, because it may be done.
+ *
+ * Only Owners and Admins see it: every step, and the wizard itself, is theirs alone.
+ *
  * Hidden during demo mode, where the demo card already owns this conversation.
  */
 @Component({
@@ -36,8 +42,12 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
       <div class="animate-drop card mb-5 border border-base-200 bg-base-100 shadow-sm">
         <div class="card-body gap-3 p-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="pc-eyebrow">Finish setting up · {{ items().length }} left</div>
-            <a routerLink="/go-live" class="btn btn-primary btn-sm">Continue setup</a>
+            <div class="pc-eyebrow">
+              {{ items().length > 0 ? 'Finish setting up · ' + items().length + ' left' : 'Setup checklist' }}
+            </div>
+            @if (items().length > 0) {
+              <a routerLink="/go-live" class="btn btn-primary btn-sm">Continue setup</a>
+            }
           </div>
 
           <ul class="flex flex-col gap-2.5">
@@ -60,6 +70,20 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
               </li>
             }
           </ul>
+
+          @if (unchecked(); as steps) {
+            <div role="alert" class="flex flex-wrap items-center gap-2 text-sm text-base-content/70">
+              <span>We couldn’t check whether these are done: {{ steps }}.</span>
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-xs"
+                [disabled]="isRetrying()"
+                (click)="retry()"
+              >
+                Try again
+              </button>
+            </div>
+          }
         </div>
       </div>
     }
@@ -72,9 +96,23 @@ export class GettingStartedCard {
   private readonly user = this.auth.getUserSignal();
   private readonly isDemo = computed(() => !!this.user()?.tenant_demo_mode_at);
 
+  private readonly canSetUp = computed(() => isPrivilegedRole(this.user()?.role));
+
+  protected readonly isRetrying = signal(false);
+
+  /** The steps we could not check, as a list for a sentence. Empty when every step was checked. */
+  protected readonly unchecked = computed(() =>
+    this.goLive
+      .unknownSteps()
+      .map((id) => `“${STEP_COPY[id].label}”`)
+      .join(', '),
+  );
+
   protected readonly items = computed(() => {
     const deferred = this.goLive.state().deferred;
-    return this.goLive.outstanding().map((id) => ({
+    const unknown = this.goLive.unknownSteps();
+    const outstanding = this.goLive.outstanding().filter((id) => !unknown.includes(id));
+    return outstanding.map((id) => ({
       id,
       label: STEP_COPY[id].label,
       why: STEP_COPY[id].why,
@@ -82,13 +120,28 @@ export class GettingStartedCard {
     }));
   });
 
-  protected readonly visible = computed(() => !this.isDemo() && this.items().length > 0);
+  protected readonly visible = computed(
+    () =>
+      !this.isDemo() &&
+      this.canSetUp() &&
+      this.goLive.loaded() &&
+      (this.items().length > 0 || this.unchecked().length > 0),
+  );
 
   constructor() {
     // Load outside demo mode, and again the moment the demo flag clears, so the list reflects the
     // emptied workspace rather than the seeded counts.
     effect(() => {
-      if (!this.isDemo()) void this.goLive.load();
+      if (!this.isDemo() && this.canSetUp()) untracked(() => void this.goLive.load());
     });
+  }
+
+  protected async retry(): Promise<void> {
+    this.isRetrying.set(true);
+    try {
+      await this.goLive.load();
+    } finally {
+      this.isRetrying.set(false);
+    }
   }
 }

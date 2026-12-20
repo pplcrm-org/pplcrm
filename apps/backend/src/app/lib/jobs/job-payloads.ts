@@ -63,6 +63,12 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     email: z.boolean().default(true),
     user_id: idSchema.nullish(),
   }),
+  // Return our platform fee on a gift that was refunded in full. Queued by the Stripe webhook worker.
+  z.object({
+    type: z.literal('refund-application-fee'),
+    tenant_id: idSchema,
+    application_fee_id: z.string(),
+  }),
   // Donor portal: look up the address typed into the public "email me my link" page and, when it
   // matches a person, mint + email a giving-portal link. The lookup lives HERE, not in the route,
   // so the route's answer is identical for matching and non-matching addresses (no donor probing).
@@ -321,6 +327,9 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     commentText: z.string(),
     commentLink: z.string(),
     authorId: idSchema,
+    // Set when the comment is on a campaign's record (an email): people limited to another campaign
+    // are not notified. Absent for tasks, which everyone in the workspace can open.
+    campaignId: idSchema.nullish(),
   }),
   // Ops watchdog: cron that digests failed jobs/webhooks + queue backlog to the ops email and
   // writes the dead-man heartbeat behind GET /healthz/worker.

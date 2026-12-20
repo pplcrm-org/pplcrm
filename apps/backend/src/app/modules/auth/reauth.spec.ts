@@ -3,7 +3,7 @@ import type { KeyObject } from 'node:crypto';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { REAUTH_FAILED_REASON } from '../../../../../../libs/common/src';
+import { MFA_REQUIRED_SETTING_KEY, REAUTH_FAILED_REASON } from '../../../../../../libs/common/src';
 import type { ReauthProofType, ReauthPurpose } from '../../../../../../libs/common/src';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
@@ -11,14 +11,16 @@ import { getPwnedCount } from '../../lib/hibp';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
+import { SettingsRouter } from '../settings/trpc.router';
 import { UsersRouter } from '../users/trpc.router';
 import { AuthController } from './controller';
 import { storedAuthCode } from './repositories/authusers.repo';
 import { AuthRouter } from './trpc.router';
 
 /**
- * AUTH-2 and AUTH-4. Changing your own email, turning off your own two-factor, adding a passkey and
- * scheduling deletion of the workspace each need the password or a passkey in the same request.
+ * AUTH-2 and AUTH-4. Changing your own email, turning off your own two-factor or the workspace's
+ * two-factor requirement, adding a passkey and scheduling deletion of the workspace each need the
+ * password or a passkey in the same request.
  *
  * Calls go through the real routers with real session rows, and the passkey answers are really signed,
  * so the checks by @simplewebauthn/server run too. Only the registration of a new passkey is stubbed.
@@ -85,6 +87,7 @@ const ctx = (person: Person, session = FIRST) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context fields these procedures read
   }) as any;
 const auth = (person: Person, session?: string) => AuthRouter.createCaller(ctx(person, session));
+const settings = (person: Person, session?: string) => SettingsRouter.createCaller(ctx(person, session));
 const users = (person: Person) => UsersRouter.createCaller(ctx(person));
 
 async function insertPerson(role: 'owner' | 'admin'): Promise<Person> {
@@ -203,6 +206,16 @@ async function expectRefused(call: Promise<unknown>, message?: RegExp): Promise<
   if (message) expect((error as Error).message).toMatch(message);
 }
 
+const workspaceMfa = async (): Promise<unknown> =>
+  (
+    await db
+      .selectFrom('settings')
+      .select('value')
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', MFA_REQUIRED_SETTING_KEY)
+      .executeTakeFirst()
+  )?.value;
+
 interface ProtectedChange {
   purpose: ReauthPurpose;
   attempt: (person: Person, reauth?: ReauthProofType, session?: string) => Promise<unknown>;
@@ -221,6 +234,12 @@ const CHANGES: ProtectedChange[] = [
     attempt: (person, reauth, session) =>
       auth(person, session).update({ id: person.id, data: { two_factor_enabled: false }, reauth }),
     happened: async (person) => (await userRow(person)).two_factor_enabled === false,
+  },
+  {
+    purpose: 'turn-off-workspace-two-factor',
+    attempt: (person, reauth, session) =>
+      settings(person, session).upsert({ entries: [{ key: MFA_REQUIRED_SETTING_KEY, value: false }], reauth }),
+    happened: async () => (await workspaceMfa()) === false,
   },
   {
     purpose: 'add-passkey',
@@ -247,12 +266,30 @@ beforeEach(async () => {
   await db.insertInto('tenants').values({ id: tenantId, name: 'Reauth', approval_status: 'approved' }).execute();
   owner = await insertPerson('owner');
   colleague = await insertPerson('admin');
+  await db
+    .insertInto('settings')
+    .values({
+      tenant_id: tenantId,
+      key: MFA_REQUIRED_SETTING_KEY,
+      value: JSON.stringify(true),
+      createdby_id: owner.id,
+      updatedby_id: owner.id,
+    })
+    .execute();
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  for (const table of ['background_jobs', 'user_activity', 'sessions', 'passkeys', 'profiles', 'authusers']) {
+  for (const table of [
+    'settings',
+    'background_jobs',
+    'user_activity',
+    'sessions',
+    'passkeys',
+    'profiles',
+    'authusers',
+  ]) {
     await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
   }
   await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -297,6 +334,42 @@ describe.each(CHANGES)('$purpose', ({ purpose, attempt, happened }) => {
     const { challenge } = await auth(owner).reauthPasskeyOptions({ purpose });
     await expectRefused(attempt(owner, signChallenge(colleague, challenge)));
     expect(await happened(owner)).toBe(false);
+  });
+});
+
+describe('the workspace two-factor requirement', () => {
+  const save = (value: unknown) => settings(owner).upsert({ entries: [{ key: MFA_REQUIRED_SETTING_KEY, value }] });
+
+  it('refuses every value that sign-in would read as off, also beside other settings', async () => {
+    for (const value of [false, null, 'true', 0]) await expectRefused(save(value));
+    await expectRefused(
+      settings(owner).upsert({
+        entries: [
+          { key: 'organization.name', value: 'Other name' },
+          { key: MFA_REQUIRED_SETTING_KEY, value: false },
+        ],
+      }),
+    );
+    expect(await workspaceMfa()).toBe(true);
+  });
+
+  it('can be turned on, and the other settings saved, without a proof', async () => {
+    await settings(owner).upsert({
+      entries: [{ key: MFA_REQUIRED_SETTING_KEY, value: false }],
+      reauth: PASSWORD_PROOF,
+    });
+    await save(false);
+    await save(true);
+    expect(await workspaceMfa()).toBe(true);
+    await settings(owner).upsert({ entries: [{ key: 'organization.name', value: 'Other name' }] });
+  });
+
+  it('counts wrong passwords like a sign-in does', async () => {
+    const attempt = (reauth: ReauthProofType) =>
+      settings(owner).upsert({ entries: [{ key: MFA_REQUIRED_SETTING_KEY, value: false }], reauth });
+    for (let i = 0; i < 20; i++) await attempt(WRONG_PASSWORD).catch(() => undefined);
+    await expectRefused(attempt(PASSWORD_PROOF), /too many wrong passwords/i);
+    expect(await workspaceMfa()).toBe(true);
   });
 });
 

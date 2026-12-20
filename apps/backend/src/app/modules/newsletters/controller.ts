@@ -1004,7 +1004,9 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       spamReportedAt: Date | null;
     }
     const byEmail = new Map<string, EmailEngagement>();
-    const entryFor = (email: string): EmailEngagement => {
+    const entryFor = (storedEmail: string): EmailEngagement => {
+      // Older rows can carry capitals; the same address must count as one person.
+      const email = storedEmail.toLowerCase();
       let e = byEmail.get(email);
       if (!e) {
         e = {
@@ -1145,7 +1147,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     // pruning); unique-people counts only exist while raw events do ------------
     const linkAgg = await db
       .selectFrom('newsletter_events')
-      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT email)`.as('people')])
+      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT lower(email))`.as('people')])
       .where('newsletter_id', '=', id)
       .where('tenant_id', '=', tenant_id)
       .where('event_type', '=', 'click')

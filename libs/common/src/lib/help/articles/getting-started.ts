@@ -210,7 +210,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Start fresh',
             detail:
-              'Anything you did not finish stays on your [Dashboard](/dashboard) as a setup checklist until it is done. Add your first real contact on [People](/people) or bring everything in at once with [Import data from CSV](/help/import).',
+              'Anything you did not finish stays on the [Dashboard](/dashboard) as a setup checklist, shown to Owners and Admins, until it is done. Add your first real contact on [People](/people) or bring everything in at once with [Import data from CSV](/help/import).',
           },
         ],
       },
@@ -347,6 +347,10 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           '**New contacts** shows how many contacts you’ve added over the past 30 days. **Coming up** lists upcoming events.',
           '**Representative performance** shows each teammate’s current open items and missed deadlines. The date range applies to closed items, averages and resolution rates.',
         ],
+      },
+      {
+        kind: 'p',
+        text: 'If the dashboard cannot load its numbers, it says so and shows a **Try again** button instead of the cards. If it had already loaded, the earlier numbers stay on screen with the time they are from.',
       },
       { kind: 'h2', id: 'sla', text: 'How SLA status works' },
       {

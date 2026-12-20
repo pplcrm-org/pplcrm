@@ -130,7 +130,12 @@ describe('address lookup jobs', () => {
     handleGeocodeHousehold({ type: 'geocode_household', household_id: householdId, tenant_id: tenantId }, db);
 
   const forgetGoogleState = async (): Promise<void> => {
-    await db.deleteFrom('rate_limits').where('key', 'like', 'geocode:day:%').execute();
+    // Only the days these jobs use: geocode-limits.spec.ts counts on days from 2090 on, at the same time.
+    await db
+      .deleteFrom('rate_limits')
+      .where('key', 'like', 'geocode:day:%')
+      .where('window_start', '<=', nextGeocodeDayStart(new Date()))
+      .execute();
     await db.deleteFrom('ops_heartbeats').where('name', '=', 'google_geocoding').execute();
   };
 

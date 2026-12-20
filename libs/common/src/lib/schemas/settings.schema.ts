@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import { ReauthProofObj } from './auth.schema';
+
+/** The workspace rule that every member confirms a new device with an emailed code. On only when stored as `true`. */
+export const MFA_REQUIRED_SETTING_KEY = 'access.mfa_required';
+
 export const SettingsObj = z.object({
   id: z.string().optional(),
   tenant_id: z.string().optional(),
@@ -17,4 +22,6 @@ export const SettingsEntryObj = z.object({
 
 export const UpsertSettingsInputObj = z.object({
   entries: z.array(SettingsEntryObj).min(1),
+  /** Needed only to turn `MFA_REQUIRED_SETTING_KEY` off. */
+  reauth: ReauthProofObj.optional(),
 });

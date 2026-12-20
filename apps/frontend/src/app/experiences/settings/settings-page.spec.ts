@@ -6,6 +6,7 @@ import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { SettingsService } from './services/settings-service';
 import { SettingsPage } from './settings-page';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ReauthService } from '../../auth/reauth/reauth.service';
 import { AuthService } from '../../auth/auth-service';
 import { UserService } from '../../services/user.service';
 import { of } from 'rxjs';
@@ -257,6 +258,51 @@ describe('SettingsPage', () => {
     ]);
     expect(component['isSectionDirty'](orgSection!)).toBe(false);
     expect(snapshotSignalValue()['organization.name']).toBe('Acme Corp V2');
+  });
+
+  describe('turning off the MFA requirement', () => {
+    const MFA_KEY = 'access.mfa_required';
+    const PROOF = { method: 'password' as const, password: 'a password' };
+
+    const setMfa = (value: boolean) => {
+      const section = component['sectionStates'].find((s) => s.config.fields.some((f) => f.key === MFA_KEY))!;
+      const field = section.fields.find((f) => f.config.key === MFA_KEY)!;
+      const state = section.form[field.controlName]();
+      state.value.set(value);
+      state.markAsDirty();
+      return section;
+    };
+    const confirmed = () => vi.spyOn(TestBed.inject(ReauthService), 'confirm');
+
+    it('asks for a password or passkey and sends it with the change', async () => {
+      snapshotSignalValue.update((s: Record<string, unknown>) => ({ ...s, [MFA_KEY]: true }));
+      const confirm = confirmed().mockImplementation((_prompt, action) => action(PROOF));
+      await component['saveSection'](setMfa(false));
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ purpose: 'turn-off-workspace-two-factor' }),
+        expect.any(Function),
+      );
+      expect(mockSettingsSvc.upsert).toHaveBeenCalledWith([{ key: MFA_KEY, value: false }], PROOF);
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalled();
+    });
+
+    it('saves nothing when the person closes the dialog, and keeps the edit', async () => {
+      snapshotSignalValue.update((s: Record<string, unknown>) => ({ ...s, [MFA_KEY]: true }));
+      confirmed().mockResolvedValue(null);
+      const section = setMfa(false);
+      await component['saveSection'](section);
+      expect(mockSettingsSvc.upsert).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(component['isSectionDirty'](section)).toBe(true);
+      expect(component['savingSectionId']()).toBeNull();
+    });
+
+    it('asks for nothing when turning it on', async () => {
+      const confirm = confirmed();
+      await component['saveSection'](setMfa(true));
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mockSettingsSvc.upsert).toHaveBeenCalledWith([{ key: MFA_KEY, value: true }]);
+    });
   });
 
   it('no longer carries personal sections — those moved to the avatar-menu dialog', () => {

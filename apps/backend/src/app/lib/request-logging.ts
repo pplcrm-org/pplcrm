@@ -1,25 +1,16 @@
 import { LogController } from 'fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-const REDACTED_SEGMENT = '[redacted]';
-const HTTP_SERVER_ERROR = 500;
+import { redactTokenPaths } from './link-tokens';
 
-/**
- * REST routes whose next path segment is a credential: whoever holds the link can use it. Matching
- * the path text, not the matched route, also covers requests that reach no token route (a CORS
- * preflight, a HEAD request, an address with something added to it). A new `/:token` route must be
- * added here; fastify.server.request-logging.spec.ts fails until it is.
- */
-const TOKEN_PATH =
-  /^(\/api\/(?:canvass\/t|companion\/(?:approve|organizer)|donor-portal(?!\/request-link\/?$)|unsubscribe|tenant-approval)\/)[^/]+/;
+const HTTP_SERVER_ERROR = 500;
 
 /** Health checks run every few seconds, so a passing one is logged at debug. */
 const HEALTH_ROUTES: ReadonlySet<string> = new Set(['/healthz', '/healthz/worker']);
 
 /** The part of a request URL that may be logged: no query string and no link token. */
 export function loggablePath(url: string): string {
-  const path = url.split('?', 1)[0] ?? '';
-  return path.replace(TOKEN_PATH, `$1${REDACTED_SEGMENT}`);
+  return redactTokenPaths(url.split('?', 1)[0] ?? '');
 }
 
 function isHealthCheck(request: FastifyRequest): boolean {

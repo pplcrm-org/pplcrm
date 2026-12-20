@@ -3,6 +3,7 @@ import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth
 import type { LogInstantExportInputType, QueueExportInputType } from '../../../../../../libs/common/src';
 import { ExportsRepo } from './repositories/exports.repo';
 import { StorageService } from '../../lib/storage.service';
+import { exportFailureText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 import { exportFilterProblem } from './export-filters';
 import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_TABLES } from './export-tables';
@@ -209,7 +210,7 @@ export class ExportsController {
         file_name: String(r.file_name),
         status: r.status as 'pending' | 'processing' | 'completed' | 'failed',
         row_count: r.row_count != null ? Number(r.row_count) : null,
-        error: r.error ?? null,
+        error: r.error ? exportFailureText(r.error) : null,
         created_at: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
         updated_at: r.updated_at instanceof Date ? r.updated_at.toISOString() : String(r.updated_at),
         downloadable: accessible && r.storage_key != null,
@@ -228,7 +229,7 @@ export class ExportsController {
   public async getById(id: string, auth: IAuthKeyPayload) {
     const row = await this.repo.getById(id, auth.tenant_id);
     if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Export not found' });
-    return row;
+    return { ...row, error: row.error ? exportFailureText(row.error) : null };
   }
 
   public async deleteExport(id: string, auth: IAuthKeyPayload) {

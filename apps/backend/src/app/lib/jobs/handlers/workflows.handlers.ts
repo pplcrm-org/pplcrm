@@ -375,7 +375,8 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
                 selectFrom('person_newsletter_engagements')
                   .select('person_newsletter_engagements.email')
                   .where('person_newsletter_engagements.tenant_id', '=', tenantId)
-                  .whereRef('person_newsletter_engagements.email', '=', 'persons.email')
+                  // Stored in lowercase now; older rows kept the capitals the person had then.
+                  .where(sql<boolean>`person_newsletter_engagements.email IN (persons.email, lower(persons.email))`)
                   .where((inner) =>
                     inner.or([
                       inner('person_newsletter_engagements.last_opened_at', '>', cutoff),
@@ -391,7 +392,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
                 selectFrom('newsletter_events')
                   .select('newsletter_events.id')
                   .where('newsletter_events.tenant_id', '=', tenantId)
-                  .whereRef('newsletter_events.email', '=', 'persons.email')
+                  .where(sql<boolean>`newsletter_events.email IN (persons.email, lower(persons.email))`)
                   .where('newsletter_events.event_type', 'in', ['open', 'click'])
                   .where('newsletter_events.timestamp', '>', cutoff),
               ),

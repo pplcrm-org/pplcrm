@@ -1,4 +1,4 @@
-import { authProcedure, router } from '../../../trpc';
+import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { MsOAuthService, NEEDS_FULL_SYNC } from './ms-oauth.service';
 import { MsSyncService } from './ms-sync.service';
 import { BaseRepository } from '../../lib/base.repo';
@@ -43,8 +43,13 @@ function getServices() {
 // supplied by the client (the same activeCampaignId() it passes everywhere).
 const campaignInput = z.object({ campaignId: idSchema });
 
+// Connecting, disconnecting and resetting a mailbox change it for everyone in its campaign, so only
+// Admins and Owners may do it, like the rest of Workspace settings. Reading the status and fetching
+// new mail are part of using the inbox: anyone may do those in a campaign they can open (`isAuthed`
+// refuses any other `campaignId`).
+
 function getAuthUrl() {
-  return authProcedure
+  return adminOrOwnerProcedure
     .input(z.object({ campaignId: idSchema, returnTo: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       // Mailbox sync is configuration — locked during the demo test drive, and paid-only
@@ -139,7 +144,7 @@ function syncNow() {
 }
 
 function disconnect() {
-  return authProcedure
+  return adminOrOwnerProcedure
     .input(
       z.object({
         campaignId: idSchema,
@@ -159,7 +164,7 @@ function disconnect() {
 }
 
 function resetSync() {
-  return authProcedure.input(campaignInput).mutation(async ({ ctx, input }) => {
+  return adminOrOwnerProcedure.input(campaignInput).mutation(async ({ ctx, input }) => {
     await assertPlanFeature(BaseRepository.dbInstance, ctx.auth.tenant_id, 'inbox');
     const { oauthSvc } = getServices();
     await oauthSvc.saveDeltaLink(ctx.auth.tenant_id, input.campaignId, NEEDS_FULL_SYNC);

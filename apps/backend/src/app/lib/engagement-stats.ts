@@ -136,7 +136,9 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .selectFrom('person_newsletter_engagements as pne')
         .select(sql<number | null>`(current_date - max(pne.last_opened_at)::date)`.as('v'))
         .whereRef('pne.tenant_id', '=', 'persons.tenant_id')
-        .whereRef('pne.email', '=', 'persons.email')
+        // Stored in lowercase now; older rows kept the capitals the person had then. Both forms are
+        // compared exactly, so the (tenant_id, email) index still serves this per-person lookup.
+        .where(sql<boolean>`pne.email IN (persons.email, lower(persons.email))`)
         .as('last_newsletter_open_days'),
       eb
         .selectFrom('event_registrations as er')

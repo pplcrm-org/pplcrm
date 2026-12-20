@@ -3,7 +3,11 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 import { DonorPortalController } from '../controller';
 import { isRateLimited } from '../../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
-import { publicMessageOf as messageOf } from '../../../lib/public-route-errors';
+import {
+  PUBLIC_FAILURE_MESSAGE,
+  httpStatusOf as statusOf,
+  publicMessageOf as messageOf,
+} from '../../../lib/public-route-errors';
 import { resolveTenantFromRequest } from '../../../lib/public-tenant';
 
 const controller = new DonorPortalController();
@@ -30,21 +34,12 @@ const MONEY_LIMIT = 10;
 const WRITE_LIMIT = 20;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Narrow an unknown thrown value to an HTTP status without leaking internals. */
-function statusOf(err: unknown): number {
-  if (err && typeof err === 'object') {
-    const rec = err as { status?: unknown; statusCode?: unknown };
-    if (typeof rec.status === 'number') return rec.status;
-    if (typeof rec.statusCode === 'number') return rec.statusCode;
-  }
-  return 500;
-}
-
 /**
  * 400 (a validation/eligibility message written for the donor), 412 (a precondition message,
  * e.g. "Stripe did not confirm the cancellation") and 429 (rate limit) reach the page with
- * their own copy; everything else stays a uniform 404 so dead/unknown tokens — and internal
- * failures — are indistinguishable from missing ones.
+ * their own copy. A failure on our side answers 500 with plain text, so the page can offer to try
+ * again instead of calling a working link inactive. Everything else stays a uniform 404, so a
+ * dead token is indistinguishable from a missing one.
  */
 function sendPublicError(reply: FastifyReply, err: unknown, log: (err: unknown, msg: string) => void, msg: string) {
   const status = statusOf(err);
@@ -52,6 +47,7 @@ function sendPublicError(reply: FastifyReply, err: unknown, log: (err: unknown, 
     return reply.status(status).send({ error: messageOf(err, msg) });
   }
   log(err, msg);
+  if (status >= 500) return reply.status(500).send({ error: PUBLIC_FAILURE_MESSAGE });
   return reply.status(404).send(NOT_ACTIVE);
 }
 

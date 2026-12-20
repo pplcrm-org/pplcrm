@@ -112,6 +112,20 @@ export async function rememberGeocode(
 }
 
 /**
+ * Forget that an address could not be found, so the next lookup asks Google again. Only for a person
+ * asking for exactly that: remembered failures are what keeps junk addresses from being paid for
+ * repeatedly. A remembered success is kept.
+ */
+export async function forgetFailedGeocode(db: Db, tenantId: string, addressFp: string): Promise<void> {
+  await db
+    .deleteFrom('geocode_cache')
+    .where('tenant_id', '=', tenantId)
+    .where('address_fp', '=', addressFp)
+    .where('status', '=', 'zero_results')
+    .execute();
+}
+
+/**
  * Geocode an address, consulting the cache first and writing the answer back.
  *
  * Every paid Google geocoding call in the product goes through here. A cache hit makes no API call

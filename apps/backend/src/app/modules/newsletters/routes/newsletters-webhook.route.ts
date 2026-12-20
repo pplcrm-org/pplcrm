@@ -347,7 +347,8 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         const newsletterId = String(ev.newsletter_id);
         const tenantId = String(ev.tenant_id);
         const eventType = ev.event || '';
-        const email = ev.email || '';
+        // Stored in lowercase, so reports and engagement rules see one address as one person.
+        const email = (ev.email || '').trim().toLowerCase();
         const sgEventId = ev.sg_event_id;
         const sgMessageId = ev.sg_message_id || null;
         const url = ev.url || null;
@@ -407,8 +408,8 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
             .select([
               sql<number>`COUNT(id) FILTER (WHERE event_type = 'delivered')`.as('delivered'),
               sql<number>`COUNT(id) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounced'),
-              sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'open')`.as('unique_opens'),
-              sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'click')`.as('unique_clicks'),
+              sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'open')`.as('unique_opens'),
+              sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'click')`.as('unique_clicks'),
               sql<number>`COUNT(id) FILTER (WHERE event_type = 'unsubscribe')`.as('unsubscribes'),
               sql<number>`COUNT(id) FILTER (WHERE event_type = 'spamreport')`.as('spamreports'),
               sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type IN ('open', 'click'))`.as('last_engagement'),

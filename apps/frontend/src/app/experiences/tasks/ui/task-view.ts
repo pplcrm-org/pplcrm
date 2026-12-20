@@ -109,6 +109,7 @@ export class TaskView {
   protected isEditingDetails = signal(false);
   protected isEditingDueDate = signal(false);
   protected tempDetails = signal('');
+  protected readonly isSavingDetails = signal(false);
   protected readonly defaultDetails =
     '<p class="italic text-base-content/40">No details or description provided. Click here to add descriptions...</p>';
   private readonly activityHistory = viewChild<RecordActivities>('activityHistory');
@@ -143,6 +144,9 @@ export class TaskView {
     // Track id() so record navigation (prev/next reuses this component) reloads the task.
     effect(() => {
       const currentId = this.id();
+      // An editor left open on the previous task must not save its text onto this one.
+      this.isEditingDetails.set(false);
+      this.isEditingDueDate.set(false);
       void untracked(() => this.load(currentId));
     });
   }
@@ -213,12 +217,15 @@ export class TaskView {
     return dueDateKey(v);
   }
 
-  protected async update(patch: any) {
-    if (!this.task()) return;
+  /** Save a change to this task. Resolves false, after showing the error, when it was not saved. */
+  protected async update(patch: any): Promise<boolean> {
+    if (!this.task()) return false;
     const id = this.id();
     try {
       await this.tasks.update(id, patch);
       this.tasks.triggerRefresh();
+      // The person may have moved to another task while this was saving; leave that one alone.
+      if (this.id() !== id) return true;
       this.task.update((t) => ({ ...(t ?? {}), ...patch }));
       if (Object.prototype.hasOwnProperty.call(patch, 'assigned_to')) {
         const v = patch.assigned_to;
@@ -230,28 +237,52 @@ export class TaskView {
       }
       this.alertSvc.showSuccess('Task updated.');
       this.refreshActivities();
+      return true;
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
+      return false;
     }
   }
 
+  /**
+   * Save the choice made in a dropdown or the calendar. If it was not saved, the control goes back
+   * to `savedValue()`, so it never shows a choice the task does not have.
+   */
+  private async updateFromControl(
+    control: { value: string } | null | undefined,
+    patch: any,
+    savedValue: () => string,
+  ): Promise<void> {
+    const id = this.id();
+    const saved = await this.update(patch);
+    if (!saved && control && this.id() === id) control.value = savedValue();
+  }
+
   protected onTeamChange(event: any) {
-    const val = event.target.value;
-    void this.update({ team_id: val || null });
+    const control = event.target;
+    void this.updateFromControl(control, { team_id: control.value || null }, () => this.teamId());
   }
 
   /** Rename via prompt dialog — the header owns the title, so there is no in-body name field. */
   protected async renameTask() {
-    const name = await this.dialogs.prompt({
-      title: 'Rename task',
-      message: 'Enter a new name for this task.',
-      defaultValue: this.task()?.name || '',
-      inputPlaceholder: 'Task name',
-      confirmText: 'Rename',
-    });
-    const nextName = name?.trim();
-    if (!nextName || nextName === this.task()?.name) return;
-    await this.update({ name: nextName });
+    const id = this.id();
+    let message = 'Enter a new name for this task.';
+    let draft: string = this.task()?.name || '';
+    // The dialog closes as soon as it is confirmed, so a failed save opens it again with the typed name.
+    while (this.id() === id) {
+      const name = await this.dialogs.prompt({
+        title: 'Rename task',
+        message,
+        defaultValue: draft,
+        inputPlaceholder: 'Task name',
+        confirmText: 'Rename',
+      });
+      const nextName = name?.trim();
+      if (!nextName || nextName === this.task()?.name || this.id() !== id) return;
+      if (await this.update({ name: nextName })) return;
+      draft = nextName;
+      message = 'The new name was not saved. Try again, or cancel to keep the old name.';
+    }
   }
 
   // Inline details (Quill description) editing trigger & save
@@ -261,8 +292,16 @@ export class TaskView {
   }
 
   protected async saveDetails() {
-    await this.update({ details: this.tempDetails() });
-    this.isEditingDetails.set(false);
+    if (this.isSavingDetails()) return;
+    const id = this.id();
+    this.isSavingDetails.set(true);
+    try {
+      const saved = await this.update({ details: this.tempDetails() });
+      // Keep the editor, and the text in it, until the text is stored.
+      if (saved && this.id() === id) this.isEditingDetails.set(false);
+    } finally {
+      this.isSavingDetails.set(false);
+    }
   }
 
   /** The editor is created fresh on each edit session; seed it with the buffered details. */
@@ -319,15 +358,25 @@ export class TaskView {
     }
   }
 
-  protected async toggleSubtask(s: any, isDone: boolean) {
+  protected async toggleSubtask(s: any, checkbox: { checked: boolean }) {
+    const isDone = checkbox.checked;
     const end = this._loading.begin();
     try {
       await this.tasks.api.tasks.updateSubtask.mutate({
         id: String(s.id),
         data: { status: isDone ? 'done' : 'todo' },
       });
+    } catch (err) {
+      checkbox.checked = !isDone;
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the subtask. Please try again.'));
+      end();
+      return;
+    }
+    try {
       await this.loadSubtasks();
       this.refreshActivities();
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not reload the subtasks. Please refresh the page.'));
     } finally {
       end();
     }
@@ -371,23 +420,23 @@ export class TaskView {
 
   // Status and Priority Dropdown Handlers
   protected onStatusChange(event: any) {
-    const status = event.target.value;
-    void this.update({ status });
+    const control = event.target;
+    void this.updateFromControl(control, { status: control.value }, () => this.task()?.status || 'todo');
   }
 
   protected onPriorityChange(event: any) {
-    const priority = event.target.value;
-    void this.update({ priority });
+    const control = event.target;
+    void this.updateFromControl(control, { priority: control.value }, () => this.task()?.priority || 'medium');
   }
 
   protected onDueDateChange(event: any) {
     const value = this.normalizeCalendarValue(event);
-    void this.update({ due_at: value });
+    void this.updateFromControl(event?.target, { due_at: value }, () => this.dateOnly(this.task()?.due_at));
   }
 
-  protected onAssignedChange(v: string) {
-    this.assignedTo.set(v);
-    void this.update({ assigned_to: v || null });
+  protected onAssignedChange(event: any) {
+    const control = event.target;
+    void this.updateFromControl(control, { assigned_to: control.value || null }, () => this.assignedTo());
   }
 
   protected assignToMe() {

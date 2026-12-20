@@ -23,6 +23,24 @@ export function escapeCsvCell(value: unknown): string {
   return /[",\n\r]/.test(guarded) ? '"' + guarded.replace(/"/g, '""') + '"' : guarded;
 }
 
+const UTF8_BYTE_ORDER_MARK = '\uFEFF';
+
+/**
+ * Put the UTF-8 byte-order mark at the start of a CSV file, once. Excel reads a CSV without it in an
+ * older encoding, so accented names come out wrong.
+ *
+ * Call it where the file is made: when the browser saves it, when the server streams it to storage,
+ * or when a route sends it. CSV text that only travels between the server and the app has no mark.
+ */
+export function withByteOrderMark(csv: string): string {
+  return UTF8_BYTE_ORDER_MARK + withoutByteOrderMark(csv);
+}
+
+/** Remove a leading byte-order mark, so it does not become part of the first column's name. */
+export function withoutByteOrderMark(text: string): string {
+  return text.startsWith(UTF8_BYTE_ORDER_MARK) ? text.slice(UTF8_BYTE_ORDER_MARK.length) : text;
+}
+
 /** Build CSV text from rows of cells. Include the header as the first row. */
 export function csvFromCells(rows: ReadonlyArray<readonly unknown[]>): string {
   return rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');

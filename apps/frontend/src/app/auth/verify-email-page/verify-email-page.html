@@ -17,6 +17,19 @@
       <a class="btn btn-primary w-full" routerLink="/signin">Sign in</a>
     </div>
   </div>
+  } @case ('retry') {
+  <div class="space-y-6 py-4 text-center">
+    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-warning/10 text-warning">
+      <pc-icon [size]="6" name="exclamation-triangle" />
+    </div>
+    <div class="space-y-2">
+      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Something went wrong</h2>
+      <p class="text-sm text-neutral-300">{{ errorMessage() }}</p>
+    </div>
+    <div class="pt-2">
+      <button type="button" class="btn btn-primary w-full" (click)="loadOnInit()">Try again</button>
+    </div>
+  </div>
   } @case ('error') {
   <div class="space-y-6 py-4 text-center">
     <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">

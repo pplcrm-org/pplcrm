@@ -35,6 +35,25 @@ export class CompanionApiError extends Error {
   }
 }
 
+/** Answers that are about the link itself. Anything else that is not a 200 says nothing about it. */
+const LINK_REFUSED_STATUSES: readonly number[] = [403, 404, 410];
+
+/** True when a decision was refused because the link stopped working after the page was opened. */
+export function isLinkRefused(err: unknown): boolean {
+  return err instanceof CompanionApiError && LINK_REFUSED_STATUSES.includes(err.status);
+}
+
+/** Read a link page. A failure that says nothing about the link is 'unreachable', never 'dead'. */
+async function readLink<T>(path: string): Promise<T | { state: 'dead' } | CompanionAccessUnreachable> {
+  try {
+    const res = await request(path);
+    if (res.ok) return res.body as T;
+    return { state: LINK_REFUSED_STATUSES.includes(res.status) ? 'dead' : 'unreachable' };
+  } catch {
+    return { state: 'unreachable' };
+  }
+}
+
 /**
  * Client-side marker for "couldn't reach the server". Distinct from the
  * backend's authoritative 'dead': the access endpoint answers 200 for every
@@ -187,10 +206,8 @@ export class CompanionSessionService {
   }
 
   /** What an admin sees before tapping approve, straight from an SMS with no session. */
-  public async getApproval(token: string): Promise<CompanionApprovalPayload> {
-    const res = await request(`/api/companion/approve/${encodeURIComponent(token)}`);
-    if (!res.ok) return { state: 'dead' };
-    return res.body as CompanionApprovalPayload;
+  public getApproval(token: string): Promise<CompanionApprovalPayload | CompanionAccessUnreachable> {
+    return readLink<CompanionApprovalPayload>(`/api/companion/approve/${encodeURIComponent(token)}`);
   }
 
   public actOnApproval(token: string, decision: 'approve' | 'decline'): Promise<CompanionApprovalPayload> {
@@ -199,15 +216,9 @@ export class CompanionSessionService {
 
   /**
    * The organizer's launch page — the join QR plus everyone who has scanned it.
-   *
-   * Like `getApproval`, a non-ok response is treated as dead rather than retried: the
-   * endpoint answers 200 for every resolved outcome, so anything else is not an answer
-   * about this link. The page polls, so a transient blip corrects itself on the next tick.
    */
-  public async getOrganizerPage(token: string): Promise<CompanionOrganizerPayload> {
-    const res = await request(`/api/companion/organizer/${encodeURIComponent(token)}`);
-    if (!res.ok) return { state: 'dead' };
-    return res.body as CompanionOrganizerPayload;
+  public getOrganizerPage(token: string): Promise<CompanionOrganizerPayload | CompanionAccessUnreachable> {
+    return readLink<CompanionOrganizerPayload>(`/api/companion/organizer/${encodeURIComponent(token)}`);
   }
 
   public decideOnOrganizerPage(

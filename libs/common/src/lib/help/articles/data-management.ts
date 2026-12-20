@@ -70,6 +70,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
           'Spot-check a few records against the source file.',
           'If you chose "import as new anyway" for any matched duplicates, run the [Duplicates](/duplicates) finder to reconcile them when convenient.',
           'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows or rows lost to a chunk error.',
+          'An import or export that fails shows a short plain reason in its row. If the cause was a fault on our side, the row says so in general terms; run it again, and contact support if it keeps failing.',
+          'An import started by an Editor belongs to the campaign they work in, and so does a list they add the imported people to. If the imported people also have records in a campaign you cannot open, the delete dialog says so without naming it, and its counts cover only your own campaign.',
           'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first. If any of them were volunteers, their Canvass Companion access ends at once.',
         ],
       },
@@ -118,7 +120,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula.',
+        text: 'A file that downloads straight from a grid holds the columns the grid is showing. Hidden columns are left out. In every grid export, text that starts with =, +, - or @ (a phone number such as +1 416 555 0100, for example) gets an apostrophe in front, so a spreadsheet shows it as text and does not run it as a formula. Names with accents, such as Zoë, open correctly in Excel, and an exported file can be imported again as it is.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {
@@ -177,6 +179,10 @@ export const DATA_ARTICLES: HelpArticle[] = [
         tone: 'warning',
         title: 'Merges are permanent',
         text: 'The duplicate record is removed for good. The confirmation names both records so you know exactly what is merging into what. When unsure, open both profiles first.',
+      },
+      {
+        kind: 'p',
+        text: 'If both people are registered for the same event or signed up for the same volunteer shift, the merged person has one entry. An attended entry is kept before an active one, and an active one before a no-show or a cancelled one. Notes from both entries are kept.',
       },
       {
         kind: 'p',
@@ -339,8 +345,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           '**Located** — coordinates are on file. The map pin is set, boundary areas are matched, and the household can be cut into a turf or routed for a delivery.',
           '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses may not all be located on the first day.',
-          '**Waiting: daily limit** — today’s lookups are used up, so this address is looked up automatically on a later day. The household page shows this. Other lists show **Locating…** for the same address.',
-          '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. Open **Edit**, correct it and save; that queues a fresh lookup. If the address is already right, change any other field, such as the notes, and save. An address that could not be found is remembered too, so leaving it alone does not keep costing you anything.',
+          '**Waiting: daily limit** — today’s lookups are used up, so this address is looked up automatically on a later day. The household page and the delivery requests list both show this.',
+          '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. If the address is wrong, open **Edit**, correct it and save; that queues a fresh lookup. If it is already right, press **Try again** beside the status, on the household page or in the delivery requests list. The address then shows as waiting. Each try counts towards the daily limits, and Viewers do not see the button. An address that could not be found is remembered, so leaving it alone does not keep costing you anything.',
           '**Not geocoded** — geocoding is a **Movement** feature and this workspace is on a lower plan. The address is saved and perfectly usable; it was simply never sent for a lookup. Addresses still waiting when a workspace moves to a lower plan also change to this. When the workspace moves up to Movement, these addresses are looked up automatically, within the daily limits. See [Settings and configuration](/help/settings) for what each plan includes.',
         ],
       },

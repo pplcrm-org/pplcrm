@@ -128,8 +128,13 @@
       <td><pc-status-badge [type]="statusTone(row.status)">{{ row.status }}</pc-status-badge></td>
       <td>
         <div class="flex items-center gap-2">
-          <pc-geocode-chip [status]="row.geocoding_status"></pc-geocode-chip>
+          <pc-geocode-chip [status]="row.geocoding_status" [overLimit]="row.geocoding_over_limit"></pc-geocode-chip>
           @if (row.geocoding_status === 'failed') {
+          <pc-geocode-retry
+            [householdId]="row.household_id"
+            [status]="row.geocoding_status"
+            (queued)="onLookupQueued(row.household_id, $event)"
+          ></pc-geocode-retry>
           <a class="text-xs text-primary underline underline-offset-2" [routerLink]="['/households', row.household_id]">
             Edit household
           </a>

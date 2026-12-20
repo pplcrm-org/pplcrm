@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
+import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
 import { SettingsService } from '../../experiences/settings/services/settings-service';
 
 @Component({
@@ -18,7 +19,7 @@ export class VerifySenderEmailPage implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly isLoading = this._loading.visible;
 
-  protected readonly status = signal<'idle' | 'success' | 'error'>('idle');
+  protected readonly status = signal<'idle' | 'success' | 'retry' | 'error'>('idle');
   protected readonly errorMessage = signal<string>('');
   protected readonly verifiedEmail = signal<string>('');
 
@@ -26,7 +27,7 @@ export class VerifySenderEmailPage implements OnInit {
     void this.loadOnInit();
   }
 
-  private async loadOnInit(): Promise<void> {
+  protected async loadOnInit(): Promise<void> {
     const token = this.route.snapshot.queryParamMap.get('token');
 
     if (!token) {
@@ -48,11 +49,12 @@ export class VerifySenderEmailPage implements OnInit {
         this.errorMessage.set('This verification link no longer works.');
       }
     } catch (err) {
-      this.status.set('error');
+      const temporary = isTemporaryFailure(err);
+      this.status.set(temporary ? 'retry' : 'error');
       this.errorMessage.set(
-        err instanceof Error && err.message
-          ? err.message
-          : 'We couldn’t verify your email. Open the link again in a few minutes.',
+        temporary
+          ? 'We couldn’t verify your email because of a connection or server problem. Try again in a moment.'
+          : getUserErrorMessage(err, ''),
       );
     } finally {
       end();

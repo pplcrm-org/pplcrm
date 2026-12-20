@@ -40,6 +40,8 @@ function makeFakeDb(selectRows: Record<string, unknown[]>) {
     for (const m of ['select', 'where', 'onConflict']) b[m] = vi.fn(chain);
     b['set'] = vi.fn((values: Record<string, unknown>) => {
       updates.push({ table, values });
+      // No row changed, so a pause notifies nobody; pause-notifications.spec.ts covers the notices.
+      b['executeTakeFirst'] = vi.fn(async () => ({ numUpdatedRows: 0n }));
       return b;
     });
     b['values'] = vi.fn((values: unknown) => {
@@ -53,6 +55,7 @@ function makeFakeDb(selectRows: Record<string, unknown[]>) {
   };
 
   const db = {
+    isTransaction: true,
     selectFrom: vi.fn((t: string) => makeBuilder(t)),
     insertInto: vi.fn((t: string) => makeBuilder(t)),
     updateTable: vi.fn((t: string) => makeBuilder(t)),

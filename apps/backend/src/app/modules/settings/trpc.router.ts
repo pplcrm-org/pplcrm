@@ -11,7 +11,7 @@ export const SettingsRouter = router({
   getSnapshot: authProcedure.query(({ ctx }) => settings.getSnapshot(ctx.auth)),
   upsert: adminOrOwnerProcedure
     .input(UpsertSettingsInputObj)
-    .mutation(({ ctx, input }) => settings.upsert(ctx.auth, input.entries)),
+    .mutation(({ ctx, input }) => settings.upsert(ctx.auth, input.entries, input.reauth)),
   getPhoneVerificationStatus: authProcedure.query(({ ctx }) => settings.getPhoneVerificationStatus(ctx.auth)),
   requestPhoneVerification: adminOrOwnerProcedure
     .input(z.object({ phone: z.string().min(7).max(32) }))

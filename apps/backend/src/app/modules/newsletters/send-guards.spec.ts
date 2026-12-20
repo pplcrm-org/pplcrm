@@ -271,7 +271,8 @@ function makeTripwireDb(opts: { sent: number; hardBounces: number; spamReports: 
         return u;
       });
       u['where'] = vi.fn(() => u);
-      u['execute'] = vi.fn(async () => []);
+      // No row changed, so nobody is notified; pause-notifications.spec.ts covers the notices.
+      u['executeTakeFirst'] = vi.fn(async () => ({ numUpdatedRows: 0n }));
       return u;
     }),
   };

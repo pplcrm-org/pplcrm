@@ -147,6 +147,22 @@ describe('CanvassingPage', () => {
     });
   });
 
+  it('exports the field report as a file Excel reads as UTF-8', async () => {
+    await openReport();
+    const exportFieldReport = vi.fn().mockResolvedValue({ filename: 'field.csv', content: 'Team\nNord' });
+    Object.assign(svc, { exportFieldReport });
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:test');
+    URL.createObjectURL = createObjectURL as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    await component['exportReport']();
+
+    // Three bytes more than the text: the UTF-8 mark.
+    expect(createObjectURL.mock.calls[0]?.[0]?.size).toBe('Team\nNord'.length + 3);
+    expect(alerts.showSuccess).toHaveBeenCalled();
+  });
+
   describe('the GOTV card on the field report', () => {
     it('appears, in GOTV words, only when the range holds GOTV knocks', async () => {
       svc.getFieldReport.mockResolvedValue(

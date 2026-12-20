@@ -256,7 +256,8 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         label: 'Require MFA for all users',
         type: 'toggle',
         defaultValue: false,
-        helper: 'Force email verification codes for every user signing in from a new device or location.',
+        helper:
+          'Force email verification codes for every user signing in from a new device or location. To turn this off, you enter your password or use a passkey.',
       },
     ],
   },

@@ -3,9 +3,11 @@ import type { IAuthKeyPayload, ImportListItem } from '../../../../../../libs/com
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
+import { IMPORT_FAILED_MESSAGE, IMPORT_ROWS_FAILED_MESSAGE, importFailureText } from '../../lib/failure-text';
 import { signUploadHandle } from '../../lib/signed-download';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { assertUploadAllowed } from '../../lib/upload-content-types';
 import { logger } from '../../logger';
 import crypto from 'crypto';
@@ -58,6 +60,8 @@ interface PeopleDependentCounts {
   issuedReceiptCount: number;
   eventRegistrationCount: number;
   campaignSubscriptionCount: number;
+  /** A member limited to one campaign is told that other campaigns hold such records, not how many. */
+  hasOtherCampaignRecords: boolean;
 }
 
 const EMPTY_DEPENDENT_COUNTS: PeopleDependentCounts = {
@@ -65,7 +69,10 @@ const EMPTY_DEPENDENT_COUNTS: PeopleDependentCounts = {
   issuedReceiptCount: 0,
   eventRegistrationCount: 0,
   campaignSubscriptionCount: 0,
+  hasOtherCampaignRecords: false,
 };
+
+type CountKey = Exclude<keyof PeopleDependentCounts, 'hasOtherCampaignRecords'>;
 
 export class ImportsController extends BaseController<'data_imports', ImportsRepo> {
   private readonly personsRepo = new PersonsRepo();
@@ -120,58 +127,75 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     const db = this.getRepo().db;
     const counts = new Map<string, PeopleDependentCounts>();
 
-    const bump = (fileId: unknown, key: keyof PeopleDependentCounts, value: unknown): void => {
-      if (fileId == null) return;
-      const id = String(fileId);
+    // Campaigns §15 — these records belong to a campaign, so a member limited to one campaign gets the
+    // numbers for that campaign only.
+    const pin = pinnedCampaignId();
+    const inScope = (campaignRef: string) =>
+      pin === null ? sql<number>`count(*)` : sql<number>`count(*) filter (where ${sql.ref(campaignRef)} = ${pin})`;
+
+    const bump = (key: CountKey, row: { file_id: unknown; cnt: unknown; total: unknown }): void => {
+      if (row.file_id == null) return;
+      const id = String(row.file_id);
       const entry = counts.get(id) ?? { ...EMPTY_DEPENDENT_COUNTS };
-      entry[key] = Number(value ?? 0);
+      entry[key] = Number(row.cnt ?? 0);
+      if (Number(row.total ?? 0) > entry[key]) entry.hasOtherCampaignRecords = true;
       counts.set(id, entry);
     };
 
     const donations = await db
       .selectFrom('donations')
       .innerJoin('persons', 'persons.id', 'donations.person_id')
-      .select(['persons.file_id', (eb) => eb.fn.countAll().as('cnt')])
+      .select(['persons.file_id', inScope('donations.campaign_id').as('cnt'), (eb) => eb.fn.countAll().as('total')])
       .where('donations.tenant_id', '=', tenantId)
       .where('persons.tenant_id', '=', tenantId)
       .where('persons.file_id', 'is not', null)
       .groupBy('persons.file_id')
       .execute();
-    for (const row of donations) bump(row.file_id, 'donationCount', row.cnt);
+    for (const row of donations) bump('donationCount', row);
 
     const receipts = await db
       .selectFrom('donation_receipts')
       .innerJoin('persons', 'persons.id', 'donation_receipts.person_id')
-      .select(['persons.file_id', (eb) => eb.fn.countAll().as('cnt')])
+      .select([
+        'persons.file_id',
+        inScope('donation_receipts.campaign_id').as('cnt'),
+        (eb) => eb.fn.countAll().as('total'),
+      ])
       .where('donation_receipts.tenant_id', '=', tenantId)
       .where('persons.tenant_id', '=', tenantId)
       .where('donation_receipts.status', '=', 'issued')
       .where('persons.file_id', 'is not', null)
       .groupBy('persons.file_id')
       .execute();
-    for (const row of receipts) bump(row.file_id, 'issuedReceiptCount', row.cnt);
+    for (const row of receipts) bump('issuedReceiptCount', row);
 
     const registrations = await db
       .selectFrom('event_registrations')
       .innerJoin('persons', 'persons.id', 'event_registrations.person_id')
-      .select(['persons.file_id', (eb) => eb.fn.countAll().as('cnt')])
+      .innerJoin('events', 'events.id', 'event_registrations.event_id')
+      .select(['persons.file_id', inScope('events.campaign_id').as('cnt'), (eb) => eb.fn.countAll().as('total')])
       .where('event_registrations.tenant_id', '=', tenantId)
+      .where('events.tenant_id', '=', tenantId)
       .where('persons.tenant_id', '=', tenantId)
       .where('persons.file_id', 'is not', null)
       .groupBy('persons.file_id')
       .execute();
-    for (const row of registrations) bump(row.file_id, 'eventRegistrationCount', row.cnt);
+    for (const row of registrations) bump('eventRegistrationCount', row);
 
     const subscriptions = await db
       .selectFrom('campaign_subscriptions')
       .innerJoin('persons', 'persons.id', 'campaign_subscriptions.person_id')
-      .select(['persons.file_id', (eb) => eb.fn.countAll().as('cnt')])
+      .select([
+        'persons.file_id',
+        inScope('campaign_subscriptions.campaign_id').as('cnt'),
+        (eb) => eb.fn.countAll().as('total'),
+      ])
       .where('campaign_subscriptions.tenant_id', '=', tenantId)
       .where('persons.tenant_id', '=', tenantId)
       .where('persons.file_id', 'is not', null)
       .groupBy('persons.file_id')
       .execute();
-    for (const row of subscriptions) bump(row.file_id, 'campaignSubscriptionCount', row.cnt);
+    for (const row of subscriptions) bump('campaignSubscriptionCount', row);
 
     return counts;
   }
@@ -370,6 +394,14 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
     const count = Number(issued?.cnt ?? 0);
     if (count > 0) {
+      // Receipts belong to campaigns and only Admins and Owners cancel them, so a limited member
+      // learns what to do without the number.
+      if (pinnedCampaignId() !== null) {
+        throw new BadRequestError(
+          "Some people from this import have issued donation receipts, so they can't be deleted. " +
+            'Ask an Admin or Owner to cancel those receipts first.',
+        );
+      }
       throw new BadRequestError(
         `${count} issued donation receipt${count === 1 ? '' : 's'} belong to people from this import. ` +
           'Cancel those receipts first — an issued receipt must keep pointing at a real donor record.',
@@ -451,8 +483,14 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
       issuedReceiptCount: dependents.issuedReceiptCount,
       eventRegistrationCount: dependents.eventRegistrationCount,
       campaignSubscriptionCount: dependents.campaignSubscriptionCount,
+      hasOtherCampaignRecords: dependents.hasOtherCampaignRecords,
       status: row.status,
-      errorMessage: row.error_message,
+      errorMessage: row.error_message
+        ? importFailureText(
+            row.error_message,
+            row.status === 'failed' ? IMPORT_FAILED_MESSAGE : IMPORT_ROWS_FAILED_MESSAGE,
+          )
+        : null,
       canDeleteContacts,
       sourceFileSize: row.source_file_size,
       canDownloadSource: !!row.source_file_key,

@@ -20,6 +20,12 @@ import { executeJob } from './job-handlers';
 import { pauseNewsletterAfterFailedJob } from './newsletter-send-state';
 import { scheduleNextRun, seedCronJob } from './reschedule';
 import { markGeocodingGivenUp } from '../gis/geocoding';
+import {
+  EXPORT_TIMED_OUT_MESSAGE,
+  IMPORT_STOPPED_MESSAGE,
+  exportFailureText,
+  importFailureText,
+} from '../failure-text';
 import { errorMessageOf } from '../statement-timeout';
 
 // Backoff before polling again once the queue drained empty.
@@ -326,7 +332,7 @@ export class BackgroundJobWorker {
             id: payload.import_id,
             row: {
               status: 'failed',
-              error_message: errorMsg.substring(0, 1000), // Truncate just in case
+              error_message: importFailureText(errorMsg), // the error itself is in the log line above
               processed_at: new Date(),
               updated_at: new Date(),
             },
@@ -400,7 +406,7 @@ export class BackgroundJobWorker {
             const { ExportsRepo } = await import('../../modules/exports/repositories/exports.repo');
             const exportsRepo = new ExportsRepo();
             await exportsRepo.updateStatus(String(payload.export_id), String(payload.tenant_id), 'failed', {
-              error: `Export failed after all retries. Last error: ${errorMsg.substring(0, 400)}`,
+              error: exportFailureText(errorMsg),
             });
           } catch (exportErr) {
             logger.error({ err: exportErr }, 'Failed to update export status on job permanent failure');
@@ -558,7 +564,7 @@ export class BackgroundJobWorker {
             .updateTable('data_imports')
             .set({
               status: 'failed',
-              error_message: 'The import stopped unexpectedly and could not be finished. Please try importing again.',
+              error_message: IMPORT_STOPPED_MESSAGE,
               processed_at: new Date(),
               updated_at: new Date(),
             })
@@ -634,7 +640,7 @@ export class BackgroundJobWorker {
           .updateTable('data_exports')
           .set({
             status: 'failed',
-            error: 'Export processing timed out',
+            error: EXPORT_TIMED_OUT_MESSAGE,
             updated_at: new Date(),
           })
           .where('id', 'in', ids)

@@ -781,7 +781,7 @@ describe('PersonsRepo Integration', () => {
 
     await repo.mergePersons({ tenant_id: tenantId, target_id: target.id, source_id: source.id, user_id: userId });
 
-    // Shared event: exactly one registration survives — the target's
+    // Shared event: exactly one registration survives — the attended one, now the target's
     const sharedRegs = await db
       .selectFrom('event_registrations')
       .selectAll()
@@ -789,9 +789,9 @@ describe('PersonsRepo Integration', () => {
       .where('event_id', '=', eventId)
       .execute();
     expect(sharedRegs).toHaveLength(1);
-    expect(String(sharedRegs[0].id)).toBe(String(targetRegId));
+    expect(String(sharedRegs[0].id)).not.toBe(String(targetRegId));
     expect(String(sharedRegs[0].person_id)).toBe(String(target.id));
-    expect(sharedRegs[0].status).toBe('registered');
+    expect(sharedRegs[0].status).toBe('attended');
 
     // Source-only event: re-pointed to target
     const movedRegs = await db

@@ -284,4 +284,90 @@ describe('summary', () => {
     expect(mockAlertSvc.showError).toHaveBeenCalledWith('Too many requests. Retry in 42 seconds.');
     expect(component['snapshotRefreshPending']()).toBe(false);
   });
+
+  describe('when the numbers cannot be loaded', () => {
+    const pageText = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    async function settle(): Promise<void> {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    function tryAgain(): void {
+      const button = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Try again',
+      );
+      if (!button) throw new Error('No Try again button');
+      button.click();
+    }
+
+    it('says so, shows no zero or "On track", and loads on Try again', async () => {
+      mockDashboardSvc.getStats.mockRejectedValueOnce(new Error('offline'));
+      fixture = TestBed.createComponent(Summary);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await settle();
+
+      expect(pageText()).toContain('We couldn’t load your dashboard numbers');
+      for (const claim of [
+        'On track',
+        'Inbox clear',
+        'Open emails',
+        'Coming up',
+        'being calculated',
+        'conversations need',
+      ]) {
+        expect(pageText()).not.toContain(claim);
+      }
+
+      tryAgain();
+      await settle();
+
+      expect(mockDashboardSvc.getStats).toHaveBeenCalledTimes(2);
+      expect(pageText()).not.toContain('We couldn’t load your dashboard numbers');
+      expect(pageText()).toContain('On track');
+    });
+
+    it('shows no number while the first load is still running', () => {
+      mockDashboardSvc.getStats.mockReturnValue(new Promise(() => undefined));
+      fixture = TestBed.createComponent(Summary);
+      fixture.detectChanges();
+
+      expect(pageText()).not.toContain('On track');
+      expect(pageText()).not.toContain('Inbox clear');
+      expect(pageText()).not.toContain('haven’t been calculated');
+    });
+
+    it('keeps the older numbers after a failed reload and says when they are from', async () => {
+      vi.useFakeTimers();
+      mockDashboardSvc.getStats.mockResolvedValueOnce(statsFixture({ totalOpenCount: 42 }));
+      fixture = TestBed.createComponent(Summary);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      mockDashboardSvc.getStats.mockRejectedValueOnce(new Error('offline'));
+      await component['loadStats'](true);
+      fixture.detectChanges();
+
+      expect(pageText()).toContain('We couldn’t update the dashboard. These numbers are from');
+      expect(pageText()).toContain('42');
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('says which field count failed and asks for it again', async () => {
+      fixture = TestBed.createComponent(Summary);
+      component = fixture.componentInstance;
+      const getReadyCount = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(3);
+      Object.defineProperty(component, 'deliveriesSvc', { value: { getReadyCount } });
+
+      await component['loadSignsReady']();
+      expect(component['signsReadyFailed']()).toBe(true);
+      expect(component['signsReady']()).toBeNull();
+
+      component['retryFieldCounts']();
+      await vi.waitFor(() => expect(component['signsReady']()).toBe(3));
+      expect(component['signsReadyFailed']()).toBe(false);
+    });
+  });
 });

@@ -4,7 +4,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { CompanionApprovalPayload } from '@common';
 import { Icon } from '@icons/icon';
 
-import { CompanionSessionService } from './companion-api';
+import { CompanionSessionService, isLinkRefused } from './companion-api';
+import { LinkUnreachable } from './link-unreachable';
 
 /**
  * `/a/:token` — approve a volunteer from the text message, one tap.
@@ -20,13 +21,15 @@ import { CompanionSessionService } from './companion-api';
 @Component({
   selector: 'pc-approve-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, LinkUnreachable],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
       @if (loading()) {
         <div class="flex justify-center">
           <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading"></span>
         </div>
+      } @else if (unreachable()) {
+        <pc-link-unreachable (retry)="load()" />
       } @else if (payload(); as p) {
         @switch (p.state) {
           @case ('pending') {
@@ -116,16 +119,17 @@ export class ApprovePage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly payload = signal<CompanionApprovalPayload | null>(null);
 
+  /** The server could not say whether this link works, so the page offers to try again. */
+  protected readonly unreachable = signal(false);
+
   protected readonly name = computed(() => this.payload()?.volunteerName ?? 'this volunteer');
 
   /**
    * Load on init, NOT in the constructor.
    *
    * `withComponentInputBinding()` fills a routed input straight after the component is
-   * constructed, so reading `token()` from the constructor throws NG0950 — and this page's
-   * `catch` turns any throw into `state: 'dead'`. That is exactly how every approve-by-text
-   * link rendered "This approval link isn't active" without a single request reaching the
-   * backend. Keep credential reads out of the constructor.
+   * constructed, so reading `token()` from the constructor throws NG0950 before any request
+   * reaches the backend. Keep credential reads out of the constructor.
    */
   public ngOnInit(): void {
     void this.load();
@@ -137,8 +141,9 @@ export class ApprovePage implements OnInit {
     this.error.set(null);
     try {
       this.payload.set(await this.session.actOnApproval(this.token(), decision));
-    } catch {
-      this.error.set("Couldn't save that. Check your connection and try again.");
+    } catch (err: unknown) {
+      if (isLinkRefused(err)) this.payload.set({ state: 'dead' });
+      else this.error.set("Couldn't save that. Check your connection and try again.");
     } finally {
       this.busy.set(false);
     }
@@ -169,14 +174,15 @@ export class ApprovePage implements OnInit {
     return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
     this.loading.set(true);
-    try {
-      this.payload.set(await this.session.getApproval(this.token()));
-    } catch {
-      this.payload.set({ state: 'dead' });
-    } finally {
-      this.loading.set(false);
+    const answer = await this.session.getApproval(this.token());
+    if (answer.state === 'unreachable') {
+      this.unreachable.set(true);
+    } else {
+      this.unreachable.set(false);
+      this.payload.set(answer);
     }
+    this.loading.set(false);
   }
 }

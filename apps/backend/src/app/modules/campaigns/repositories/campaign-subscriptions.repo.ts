@@ -133,13 +133,16 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
       .execute();
   }
 
-  /** Active suppressions for one email address (any reason). */
+  /** Active suppressions for one email address (any reason), whatever its capitals. */
   public async getSuppressions(input: { tenant_id: string; email: string }, trx?: Transaction<Models>) {
-    return (trx ?? this.db)
-      .selectFrom('email_suppressions')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('email', '=', input.email)
-      .select(['reason', 'occurred_at'])
-      .execute();
+    return (
+      (trx ?? this.db)
+        .selectFrom('email_suppressions')
+        .where('tenant_id', '=', input.tenant_id)
+        // Either side may carry capitals: the person's address is kept as it was typed.
+        .where((eb) => eb(eb.fn<string>('lower', ['email']), '=', input.email.trim().toLowerCase()))
+        .select(['reason', 'occurred_at'])
+        .execute()
+    );
   }
 }

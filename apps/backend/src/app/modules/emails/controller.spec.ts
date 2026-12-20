@@ -16,12 +16,16 @@ describe('EmailsController Comments', () => {
   /**
    * addComment writes the comment and its `process_mentions` outbox job in one transaction.
    * These are unit tests with fake non-numeric ids, so run the callback against a fake trx whose
-   * only job is to absorb the background_jobs insert.
+   * only job is to answer the campaign lookup and absorb the background_jobs insert.
    */
   function stubCommentTransaction(): void {
     const trx: any = {
       insertInto: vi.fn(() => trx),
       values: vi.fn(() => trx),
+      selectFrom: vi.fn(() => trx),
+      select: vi.fn(() => trx),
+      where: vi.fn(() => trx),
+      executeTakeFirst: vi.fn().mockResolvedValue({ campaign_id: '1' }),
       execute: vi.fn().mockResolvedValue([]),
     };
     vi.spyOn((controller as any).commentsRepo, 'transaction').mockReturnValue({

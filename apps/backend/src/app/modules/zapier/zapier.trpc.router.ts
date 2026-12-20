@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { authProcedure, router } from '../../../trpc';
+import { adminOrOwnerProcedure, router } from '../../../trpc';
 import type { ZapierEventType } from './zapier.service';
 import { ZAPIER_EVENT_TYPES, ZapierService } from './zapier.service';
 
@@ -9,10 +9,12 @@ const eventTypeSchema = z.enum(ZAPIER_EVENT_TYPES);
 
 export const ZapierRouter = router({
   // Zapier authenticates with the workspace API key (settings.generateApiKey / the API Keys
-  // settings page) — there is no separate Zapier key.
-  getSubscriptions: authProcedure.query(({ ctx }) => zapierService.getSubscriptions(ctx.auth.tenant_id)),
+  // settings page) — there is no separate Zapier key. Only Admins and Owners can create that key, so
+  // only they may manage webhooks here: a webhook sends every contact change in the workspace to its
+  // URL, and anyone who knows the URL can post to it.
+  getSubscriptions: adminOrOwnerProcedure.query(({ ctx }) => zapierService.getSubscriptions(ctx.auth.tenant_id)),
 
-  subscribe: authProcedure
+  subscribe: adminOrOwnerProcedure
     .input(
       z.object({
         event_type: eventTypeSchema,
@@ -23,7 +25,7 @@ export const ZapierRouter = router({
       zapierService.subscribe(ctx.auth.tenant_id, input.event_type as ZapierEventType, input.webhook_url),
     ),
 
-  unsubscribe: authProcedure
+  unsubscribe: adminOrOwnerProcedure
     .input(z.object({ event_type: eventTypeSchema }))
     .mutation(({ input, ctx }) => zapierService.unsubscribe(ctx.auth.tenant_id, input.event_type as ZapierEventType)),
 });

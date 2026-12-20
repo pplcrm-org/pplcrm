@@ -152,12 +152,18 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'donations.disconnectStripe',
   'donations.startStripeOnboarding',
   'donations.updateDonationPeriod',
+  'googleSync.disconnect',
+  'googleSync.getAuthUrl',
+  'googleSync.resetSync',
   'joinCodes.create',
   'joinCodes.raiseLimit',
   'joinCodes.revoke',
   'joinCodes.rotate',
   'joinCodes.sendToMyPhone',
   'joinCodes.update',
+  'msSync.disconnect',
+  'msSync.getAuthUrl',
+  'msSync.resetSync',
   'settings.addVerifiedDomain',
   'settings.confirmPhoneVerification',
   'settings.createApiKey',
@@ -168,6 +174,9 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'settings.setLinkSubdomain',
   'settings.upsert',
   'settings.verifyVerifiedDomain',
+  'zapier.getSubscriptions',
+  'zapier.subscribe',
+  'zapier.unsubscribe',
 ];
 
 /** Signed in AND role `owner` (built from `ownerProcedure`). Admins are refused too. */

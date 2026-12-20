@@ -10,12 +10,14 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 import {
   IAuthUserDetail,
+  MFA_REQUIRED_SETTING_KEY,
   ORG_MODE_IS_ELECTORAL,
   SettingsEntryType,
   effectivePlanKey,
   planAllowsFeature,
 } from '../../../../../../libs/common/src';
 import { AuthService } from '../../auth/auth-service';
+import { ReauthService } from '../../auth/reauth/reauth.service';
 import { OrgModeService } from '../../services/org-mode.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
 import { HouseholdsService } from '../households/services/households-service';
@@ -97,6 +99,7 @@ export class SettingsPage implements OnInit {
   private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly orgMode = inject(OrgModeService);
+  private readonly reauth = inject(ReauthService);
   private readonly router = inject(Router);
 
   /** Kept so existing template/route bindings read naturally; the page is workspace-only now. */
@@ -526,6 +529,27 @@ export class SettingsPage implements OnInit {
     }
   }
 
+  /** The server asks for a password or passkey only when the stored requirement is on. */
+  private turnsOffWorkspaceMfa(entries: SettingsEntryType[]): boolean {
+    return (
+      this.settingsSvc.snapshot()[MFA_REQUIRED_SETTING_KEY] === true &&
+      entries.some((entry) => entry.key === MFA_REQUIRED_SETTING_KEY && entry.value !== true)
+    );
+  }
+
+  private confirmTurnOffWorkspaceMfa(entries: SettingsEntryType[]): Promise<TenantSettingsSnapshot | null> {
+    return this.reauth.confirm(
+      {
+        purpose: 'turn-off-workspace-two-factor',
+        title: 'Confirm it’s you',
+        message:
+          'You are turning off the MFA requirement. Users who have not turned on two-factor authentication themselves will sign in on a new device with only their password.',
+        confirmText: 'Turn off requirement',
+      },
+      (proof) => this.settingsSvc.upsert(entries, proof),
+    );
+  }
+
   protected resetSection(section: SectionState) {
     this.applySnapshot(this.settingsSvc.snapshot(), true, section);
   }
@@ -545,7 +569,11 @@ export class SettingsPage implements OnInit {
     this.savingSectionId.set(section.config.id);
     try {
       if (entries.length > 0) {
-        const snapshot = await this.settingsSvc.upsert(entries);
+        const snapshot = this.turnsOffWorkspaceMfa(entries)
+          ? await this.confirmTurnOffWorkspaceMfa(entries)
+          : await this.settingsSvc.upsert(entries);
+        // The person closed the password dialog: nothing was saved, and their edits stay on the page.
+        if (snapshot === null) return;
         this.applySnapshot(snapshot ?? this.settingsSvc.snapshot(), true, section);
       }
 

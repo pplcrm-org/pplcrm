@@ -1,8 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { generateToken, hashToken } from '../../../lib/token-hash';
+import { NotFoundError } from '../../../errors/app-errors';
+import { CompanionAccessController } from '../controller';
 import companionPublicRoute from './companion-public.route';
 
 /**
@@ -222,6 +224,40 @@ describe('companion-public route (session guard + anti-probing contract)', () =>
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ state: 'dead' });
+  });
+
+  it.each([
+    ['/access?kind=turf&token=some-link-code', 'getAccess'],
+    ['/approve/some-link-code', 'getApprovalRequest'],
+    ['/organizer/some-link-code', 'getOrganizerPage'],
+  ] as const)('GET %s: a server fault is a 500 with plain text; a refusal is the dead state', async (url, method) => {
+    const spy = vi.spyOn(CompanionAccessController.prototype, method);
+    spy.mockRejectedValueOnce(new Error('relation "companion_volunteers" does not exist'));
+    const fault = await app.inject({ method: 'GET', url: `/api/companion${url}` });
+    expect(fault.statusCode).toBe(500);
+    expect(fault.payload).toContain('Please try again');
+    expect(fault.payload).not.toMatch(/relation|dead/);
+
+    spy.mockRejectedValueOnce(new NotFoundError('gone'));
+    const refused = await app.inject({ method: 'GET', url: `/api/companion${url}` });
+    expect([refused.statusCode, refused.json()]).toEqual([200, { state: 'dead' }]);
+    spy.mockRestore();
+  });
+
+  it('keeps no link code in the rate limit keys', async () => {
+    const code = `raw-link-${rand()}`;
+    await app.inject({
+      method: 'POST',
+      url: '/api/companion/verify/start',
+      payload: { kind: 'turf', token: code, channel: 'email' },
+    });
+    const keys = await db
+      .selectFrom('rate_limits')
+      .select('key')
+      .where('key', 'like', 'companion-verify-start:%')
+      .execute();
+    expect(keys.map((row) => row.key)).toContain(`companion-verify-start:${hashToken(code)}`);
+    expect(JSON.stringify(keys)).not.toContain(code);
   });
 
   it('GET /access answers 200 {state:"dead"} for a malformed query too (token below min length)', async () => {

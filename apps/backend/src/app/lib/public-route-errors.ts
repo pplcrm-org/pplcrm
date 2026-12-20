@@ -17,6 +17,27 @@ export function publicMessageOf(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** What a visitor reads when the failure was on our side. The route logs the real error. */
+export const PUBLIC_FAILURE_MESSAGE = 'Something went wrong on our side. Please try again.';
+
+/** The HTTP status an error asks for; 500 when it names none, which is the case for a database error. */
+export function httpStatusOf(err: unknown): number {
+  if (typeof err !== 'object' || err === null) return 500;
+  const { status, statusCode } = err as { status?: unknown; statusCode?: unknown };
+  const candidate = statusCode ?? status;
+  return typeof candidate === 'number' && candidate >= 400 && candidate <= 599 ? candidate : 500;
+}
+
+/**
+ * True when the server refused the link (a 4xx), false when it could not find out (a database or
+ * other internal failure). Only the first may be shown as "this link isn't active": a 429 is a
+ * request to wait, so it counts as neither refused nor broken and is not a dead link.
+ */
+export function isLinkRefusal(err: unknown): boolean {
+  const status = httpStatusOf(err);
+  return status < 500 && status !== 429;
+}
+
 /**
  * TRPC error codes whose messages are written for the end user. Anything outside this
  * set (INTERNAL_SERVER_ERROR above all) is not client copy and must not be echoed.

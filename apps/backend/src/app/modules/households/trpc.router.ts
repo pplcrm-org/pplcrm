@@ -121,6 +121,11 @@ export const HouseholdsRouter = router({
     .input(getAllOptions)
     .query(({ input, ctx }) => households.getMatchingIds(ctx.auth, input)),
 
+  /** "Try again" on a failed address lookup. Viewers are refused by `authProcedure`, as for every edit. */
+  retryGeocoding: authProcedure
+    .input(idSchema)
+    .mutation(({ input, ctx }) => households.retryGeocoding(input, ctx.auth)),
+
   getPeopleCount: authProcedure.input(idSchema).query(({ input, ctx }) => households.getPeopleCount(input, ctx.auth)),
 
   getLastCanvass: authProcedure.input(idSchema).query(({ input, ctx }) => households.getLastCanvass(input, ctx.auth)),

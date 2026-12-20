@@ -25,6 +25,11 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return Promise.resolve(rows);
   }
 
+  /** Queue a fresh lookup of an address whose last lookup failed. Returns the status it has now. */
+  public retryGeocoding(id: string): Promise<RouterOutputs['households']['retryGeocoding']> {
+    return this.api.households.retryGeocoding.mutate(id);
+  }
+
   public attachTag(id: string, tag_name: string, type?: 'tag' | 'issue') {
     return this.api.households.attachTag.mutate({ id: id, tag_name, type });
   }

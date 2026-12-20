@@ -15,7 +15,7 @@ import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
-import { errorMessageOf } from '../../lib/statement-timeout';
+import { importRowsFailureText } from '../../lib/failure-text';
 import { StorageService } from '../../lib/storage.service';
 import { TRPCError } from '@trpc/server';
 import { logger } from '../../logger';
@@ -437,7 +437,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
           // carrying on would let the losing run overwrite the winner's counters. Stop the run.
           if (offsetConflict) throw err;
           results.errors += validRows.length;
-          const message = errorMessageOf(err);
+          const message = importRowsFailureText(err);
           errorMessages.push(message);
           logger.error({ err, message, importId: import_id }, 'Company import chunk failed');
           // Name the rows that were lost, so History can list them instead of showing an

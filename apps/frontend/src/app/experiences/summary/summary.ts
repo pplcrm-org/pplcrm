@@ -105,6 +105,9 @@ export class Summary implements OnInit {
    */
   protected readonly fieldStats = signal<DashboardStats['field'] | null>(null);
   protected readonly signsReady = signal<number | null>(null);
+  /** These two counts have their own requests, so each can fail while the rest of the page loads. */
+  protected readonly signsReadyFailed = signal(false);
+  protected readonly volunteersFailed = signal(false);
   protected readonly volunteersWaiting = this.volunteerAccessSvc.pendingApprovals;
   private readonly planAllows = (feature: GatedFeature): boolean => {
     const user = this.auth.getUserSignal()();
@@ -121,6 +124,11 @@ export class Summary implements OnInit {
   );
   protected readonly showFieldOps = computed(
     () => this.showCanvassingRows() || this.showDeliveriesRow() || this.showVolunteersRow(),
+  );
+  /** Rows filled by `getStats` are left out when it failed; the card needs at least one other row to show. */
+  protected readonly showFieldCard = computed(
+    () =>
+      this.showFieldOps() && (this.statsState() !== 'failed' || this.showDeliveriesRow() || this.showVolunteersRow()),
   );
   /** The money tile gates like the sidebar's Donations entry: module on + plan allows. */
   protected readonly showDonationsTile = computed(
@@ -140,7 +148,8 @@ export class Summary implements OnInit {
     return '$' + (cents / 100).toLocaleString('en-CA', { maximumFractionDigits: 0 });
   }
 
-  private fieldExtrasLoaded = false;
+  private signsReadyRequested = false;
+  private volunteersRequested = false;
 
   /**
    * Which drill-down lists have had their first page requested. Plain fields, not signals, so
@@ -155,10 +164,15 @@ export class Summary implements OnInit {
     // The readiness counts load once the gate opens. On a cold load the user signal (which
     // carries the plan) can arrive after ngOnInit, so a plain init-time call skipped them for
     // the rest of the visit (REVIEW7 A7). Once-guarded — gate signal churn must not refetch.
+    // Each count follows its own row's gate, so a count the person may not read is never requested.
     effect(() => {
-      if (this.showFieldOps() && !this.fieldExtrasLoaded) {
-        this.fieldExtrasLoaded = true;
-        void this.loadFieldExtras();
+      if (this.showDeliveriesRow() && !this.signsReadyRequested) {
+        this.signsReadyRequested = true;
+        void this.loadSignsReady();
+      }
+      if (this.showVolunteersRow() && !this.volunteersRequested) {
+        this.volunteersRequested = true;
+        void this.loadVolunteersWaiting();
       }
     });
     // Load a drill-down list's first page when its tab is opened. This effect must depend on
@@ -187,6 +201,20 @@ export class Summary implements OnInit {
 
   private readonly _loading = createLoadingGate();
   protected readonly isRefreshing = signal(false);
+
+  /** When the numbers on screen were loaded; null until the first successful load. */
+  private readonly statsLoadedAt = signal<string | null>(null);
+  /** The most recent load failed. With older numbers on screen, they stay and are labelled with their time. */
+  protected readonly statsFailed = signal(false);
+  /** 'failed' means there is nothing to show: no number may be displayed, not even zero. */
+  protected readonly statsState = computed<'loading' | 'failed' | 'ready'>(() => {
+    if (this.statsLoadedAt()) return 'ready';
+    return this.statsFailed() ? 'failed' : 'loading';
+  });
+  protected readonly statsLoadedLabel = computed(() => {
+    const iso = this.statsLoadedAt();
+    return iso ? this.formatAsOf(iso) : '';
+  });
 
   // Greeting + date line (§1 "where am I": name the person and the day)
   private readonly currentUser = this.auth.getUserSignal();
@@ -271,7 +299,7 @@ export class Summary implements OnInit {
   protected readonly areaPath = signal('');
   protected readonly linePoints = signal<Array<{ x: number; y: number; date: string; count: number }>>([]);
   /** True only on the very first load (no data yet) — drives stat-tile skeletons over a spinner. */
-  protected readonly isInitialLoading = computed(() => !this._loading.loaded());
+  protected readonly isInitialLoading = computed(() => this.statsState() === 'loading');
   protected readonly yAxisLabels = signal<{ y: number; value: number }[]>([]);
   protected readonly xAxisLabels = signal<{ x: number; label: string }[]>([]);
   protected readonly hoveredPoint = signal<{ x: number; y: number; date: string; count: number } | null>(null);
@@ -342,24 +370,34 @@ export class Summary implements OnInit {
     void this.loadStats();
   }
 
-  /** The two counts the sidebar badges also use. Quiet on failure — a missing row beats a fake zero. */
-  private async loadFieldExtras(): Promise<void> {
-    if (!this.showFieldOps()) return;
+  /** The two counts the sidebar badges also use. A failure leaves a dash in the row and a Try again under the card. */
+  private async loadSignsReady(): Promise<void> {
+    this.signsReadyFailed.set(false);
     try {
       this.signsReady.set(await this.deliveriesSvc.getReadyCount());
     } catch {
-      /* the row shows an em dash */
+      this.signsReadyFailed.set(true);
     }
+  }
+
+  private async loadVolunteersWaiting(): Promise<void> {
+    this.volunteersFailed.set(false);
     try {
       await this.volunteerAccessSvc.refreshPendingCount();
     } catch {
-      /* ditto */
+      this.volunteersFailed.set(true);
     }
+  }
+
+  protected retryFieldCounts(): void {
+    if (this.signsReadyFailed()) void this.loadSignsReady();
+    if (this.volunteersFailed()) void this.loadVolunteersWaiting();
   }
 
   protected async loadStats(announce = false) {
     if (this.isRefreshing()) return;
     this.isRefreshing.set(true);
+    this.statsFailed.set(false);
     const start = Date.now();
     const end = this._loading.begin();
     try {
@@ -370,12 +408,14 @@ export class Summary implements OnInit {
         this.alertSvc.showSuccess('Dashboard updated.');
       }
     } catch {
-      this.alertSvc.showError('We couldn’t load the dashboard. Choose Reload stats to try again.');
+      // The page itself reports this and offers Try again (see the alerts in summary.html).
+      this.statsFailed.set(true);
     } finally {
       end();
       const elapsed = Date.now() - start;
       const minSpin = 1000; // spin at least once (1 second minimum)
-      if (elapsed < minSpin) {
+      // After a failure, Try again must work at once.
+      if (elapsed < minSpin && !this.statsFailed()) {
         await new Promise((resolve) => setTimeout(resolve, minSpin - elapsed));
       }
       this.isRefreshing.set(false);
@@ -400,6 +440,8 @@ export class Summary implements OnInit {
 
   /** Applies one `getStats` response to every live + snapshot signal. Shared by loadStats and the refresh poll. */
   private applyStats(stats: DashboardStats): void {
+    this.statsLoadedAt.set(new Date().toISOString());
+    this.statsFailed.set(false);
     this.unassignedOpenCount.set(stats.unassignedCount || 0);
     this.totalOpenCount.set(stats.totalOpenCount || 0);
     this.userLive.set(stats.userLive ?? []);

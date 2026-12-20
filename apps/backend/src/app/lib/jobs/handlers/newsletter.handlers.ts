@@ -294,7 +294,8 @@ export async function handleSendNewsletter(
         { tenantId, newsletterId, offset, deliveredCount },
         'Tenant sending is blocked — pausing newsletter mid-send',
       );
-      await pauseNewsletterSend(db, { tenantId, newsletterId });
+      const isWorkspaceBlocked = tenantNow.suspended_at !== null || tenantNow.sending_paused_at !== null;
+      await pauseNewsletterSend(db, { tenantId, newsletterId }, isWorkspaceBlocked ? 'workspace_blocked' : 'payment');
       return;
     }
 
@@ -567,12 +568,14 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
       for (const ev of expiringEvents) {
         if (!ENGAGEMENT_EVENT_TYPES.has(ev.event_type)) continue;
 
-        const key = `${ev.newsletter_id}::${ev.email}`;
+        // Events stored before the webhook lowercased addresses can still carry capitals.
+        const email = ev.email.toLowerCase();
+        const key = `${ev.newsletter_id}::${email}`;
         let agg = grouped.get(key);
         if (!agg) {
           agg = {
             newsletter_id: ev.newsletter_id,
-            email: ev.email,
+            email,
             open_count: 0,
             click_count: 0,
             has_unsubscribed: false,

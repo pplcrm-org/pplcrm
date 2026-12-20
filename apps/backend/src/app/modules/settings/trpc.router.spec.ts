@@ -41,7 +41,7 @@ describe('SettingsRouter', () => {
     const entries = [{ key: 'sla.tasks_hours', value: 24 }];
     const result = await caller.upsert({ entries });
 
-    expect(spy).toHaveBeenCalledWith(auth, entries);
+    expect(spy).toHaveBeenCalledWith(auth, entries, undefined);
     expect(result).toEqual(mockResult);
   });
 

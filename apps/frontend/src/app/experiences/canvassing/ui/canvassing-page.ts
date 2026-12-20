@@ -46,6 +46,7 @@ import {
 } from '../services/canvassing-service';
 import { AuthService } from '../../../auth/auth-service';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
+import { saveCsvText } from '../../../shared/csv-download';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import { CanvassLiveTab } from './live-tab';
 import { CompanionSettingsDialog } from './companion-settings-dialog';
@@ -739,13 +740,7 @@ export class CanvassingPage implements OnInit {
         from: null,
         to: null,
       });
-      const blob = new Blob([content], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveCsvText(filename, content);
       this.alerts.showSuccess('Report exported: doors, conversations and responses by team and by day (CSV).');
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to export report.');

@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { createSigner, createVerifier } from 'fast-jwt';
-import type { IAuthKeyPayload, SettingsEntryType } from '../../../../../../libs/common/src';
+import { MFA_REQUIRED_SETTING_KEY } from '../../../../../../libs/common/src';
+import type { IAuthKeyPayload, ReauthProofType, SettingsEntryType } from '../../../../../../libs/common/src';
 import { env } from '../../../env';
 
 interface VerifiedDomainEntry {
@@ -27,7 +28,7 @@ interface VerifiedDomainEntry {
 import { randomInt, timingSafeEqual } from 'crypto';
 
 import { BaseController } from '../../lib/base.controller';
-import { BadRequestError, ConflictError, TooManyRequestsError } from '../../errors/app-errors';
+import { BadRequestError, ConflictError, InternalError, TooManyRequestsError } from '../../errors/app-errors';
 import { SendGridWhitelabelService } from '../../lib/mail/sendgrid-whitelabel.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
@@ -42,8 +43,10 @@ import {
   toVerifiedDomains,
   unsendableFromAddressMessage,
 } from '../../lib/mail/from-address-policy';
+import { logger } from '../../logger';
 import { phoneVerificationRequired } from '../newsletters/send-guards';
 import { DEFAULT_LINK_SUBDOMAIN, getPlanDef, isValidDnsLabel, normalizeDnsLabel } from '@common';
+import { assertReauthenticated } from '../auth/reauth';
 import { assertPlanSelected } from '../demo/demo-guard';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
 import {
@@ -174,7 +177,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     return snapshot;
   }
 
-  public async upsert(auth: IAuthKeyPayload, entries: SettingsEntryType[]) {
+  public async upsert(auth: IAuthKeyPayload, entries: SettingsEntryType[], reauth?: ReauthProofType) {
     // 1. Block direct updates to server-managed keys (SERVER_MANAGED_SETTINGS_MESSAGES).
     //    Ordinary workspace settings are deliberately NOT demo-gated — the demo guard covers
     //    only outward-facing actions (verification, sync, sending, invites, Stripe Connect).
@@ -221,6 +224,10 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       }
     }
 
+    // 3. Turning off two-factor for the whole workspace needs the password or a passkey again. Last,
+    //    so that a save refused for another reason does not use up a passkey answer.
+    await this.assertMayChangeMfaRequirement(auth, entries, reauth);
+
     await this.getRepo().upsertMany({
       tenant_id: auth.tenant_id,
       user_id: auth.user_id,
@@ -231,6 +238,19 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     });
 
     return this.getSnapshot(auth);
+  }
+
+  private async assertMayChangeMfaRequirement(
+    auth: IAuthKeyPayload,
+    entries: SettingsEntryType[],
+    reauth: ReauthProofType | undefined,
+  ): Promise<void> {
+    // Sign-in reads anything other than `true` as "not required".
+    const turnsOff = entries.some((entry) => entry.key === MFA_REQUIRED_SETTING_KEY && entry.value !== true);
+    if (!turnsOff) return;
+    const stored = await this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: MFA_REQUIRED_SETTING_KEY });
+    if (stored?.value !== true) return;
+    await assertReauthenticated(auth, 'turn-off-workspace-two-factor', reauth);
   }
 
   /**
@@ -462,8 +482,16 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       ignoreExpiration: false,
     });
 
+    const invalidToken = () =>
+      new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid or expired verification token.' });
+    let payload;
     try {
-      const payload = await verifier(token);
+      payload = await verifier(token);
+    } catch {
+      throw invalidToken();
+    }
+
+    try {
       if (!payload || payload.purpose !== 'verify-sender-email' || !payload.tenant_id || !payload.email) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -504,10 +532,9 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       return { success: true, email };
     } catch (err) {
       if (err instanceof TRPCError) throw err;
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Invalid or expired verification token.',
-      });
+      // The link itself was valid, so this must not read as an expired link.
+      logger.error({ err }, 'Could not save a verified sender address');
+      throw new InternalError(undefined, undefined, { cause: err });
     }
   }
 

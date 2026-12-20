@@ -11,7 +11,12 @@ import {
 } from '../../../../../../../libs/common/src';
 import { CompanionAccessController } from '../controller';
 import { isRateLimited } from '../../../lib/rate-limiter';
-import { publicMessageOf as messageOf } from '../../../lib/public-route-errors';
+import {
+  PUBLIC_FAILURE_MESSAGE,
+  httpStatusOf as statusOf,
+  isLinkRefusal,
+  publicMessageOf as messageOf,
+} from '../../../lib/public-route-errors';
 
 /**
  * Public companion access API (COMPANION-APPS-PLAN.md §4 A2) — the verify +
@@ -36,14 +41,13 @@ function rateLimited(ip: string): boolean {
   return isRateLimited(`companion-public:${ip}`, RATE_MAX, RATE_WINDOW_MS);
 }
 
-function statusOf(err: unknown): number {
-  if (err && typeof err === 'object') {
-    const candidate =
-      (err as { status?: unknown; statusCode?: unknown }).status ??
-      (err as { status?: unknown; statusCode?: unknown }).statusCode;
-    if (typeof candidate === 'number') return candidate;
-  }
-  return 500;
+/**
+ * A link that was refused answers the uniform dead state, never why. A failure on our side says
+ * nothing about the link, so it keeps its error status and the page offers to try again.
+ */
+function sendLinkFailure(reply: FastifyReply, err: unknown): FastifyReply {
+  if (isLinkRefusal(err)) return reply.status(200).send({ state: 'dead' });
+  return reply.status(statusOf(err)).send({ error: messageOf(err, PUBLIC_FAILURE_MESSAGE) });
 }
 
 function sessionTokenOf(req: FastifyRequest): string | null {
@@ -63,8 +67,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(payload);
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to resolve companion access');
-      // Uniform dead state — never leak why a link failed.
-      return reply.status(200).send({ state: 'dead' });
+      return sendLinkFailure(reply, err);
     }
   });
 
@@ -161,8 +164,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.getApprovalRequest(String(token)));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to resolve a companion approval request');
-      // Uniform dead state, exactly like /access — never leak why a link failed.
-      return reply.status(200).send({ state: 'dead' });
+      return sendLinkFailure(reply, err);
     }
   });
 
@@ -190,8 +192,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.getOrganizerPage(String(token)));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to resolve a companion organizer page');
-      // Uniform dead state, exactly like /access — never leak why a link failed.
-      return reply.status(200).send({ state: 'dead' });
+      return sendLinkFailure(reply, err);
     }
   });
 

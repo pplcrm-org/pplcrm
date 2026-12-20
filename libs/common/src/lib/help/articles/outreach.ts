@@ -97,6 +97,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'When a newsletter pauses this way, the person who created it and every workspace Owner and Admin get a notification and an email. They say which newsletter stopped, why, and what to do next.',
+      },
+      {
+        kind: 'p',
         text: 'Choose **Resume sending** from the list or the newsletter report. The confirmation estimates how many people are left. To avoid sending duplicates, pplCRM skips anyone already emailed and anyone whose delivery it couldn’t confirm. If sending is still blocked, follow the instructions in the message before resuming.',
       },
       { kind: 'h2', id: 'resend', text: 'Resend to non-openers' },
@@ -219,6 +223,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           'If a send’s **spam-complaint rate passes 1%**, the account is suspended pending a human review.',
           'A high proportion of **undeliverable addresses** in a contact import can pause sending pending review. During import, pplCRM checks each domain and suppresses addresses on invalid or disposable domains. See [Import from CSV](/help/import).',
         ],
+      },
+      {
+        kind: 'p',
+        text: 'When this happens, every workspace Owner and Admin gets a notification and an email that say what was paused, why, and what to do next. If one newsletter caused it, the person who created that newsletter is told too. Nobody can sign in to a suspended account, so the email is how you find out.',
       },
       {
         kind: 'callout',

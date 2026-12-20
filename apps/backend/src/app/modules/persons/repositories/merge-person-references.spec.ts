@@ -689,7 +689,13 @@ describe('mergePersons re-points everything that names the source person', () =>
     const source = readFileSync(join(__dirname, 'persons.repo.ts'), 'utf8');
     const markerIndex = source.indexOf('public async mergePersons');
     expect(markerIndex, 'mergePersons was renamed — this guard test can no longer find it').toBeGreaterThan(-1);
-    const mergeBody = source.slice(markerIndex);
+    const ownBody = source.slice(markerIndex);
+    // Tables with a status are merged by helpers in their own file; one counts only if it is called.
+    const calledHelpers = readFileSync(join(__dirname, 'merge-status-rows.ts'), 'utf8')
+      .split('export async function ')
+      .slice(1)
+      .filter((helper) => ownBody.includes(`${helper.slice(0, helper.indexOf('('))}(`));
+    const mergeBody = [ownBody, ...calledHelpers].join('\n');
 
     const unhandled = columns.rows
       .filter((row) => {

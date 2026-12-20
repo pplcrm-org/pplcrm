@@ -10,7 +10,10 @@ import { GettingStartedCard } from './getting-started-card';
 
 describe('GettingStartedCard', () => {
   let fixture: ComponentFixture<GettingStartedCard>;
-  let userSignal: ReturnType<typeof signal<{ tenant_demo_mode_at: Date | null } | null>>;
+  type CardUser = { role?: string; tenant_demo_mode_at: Date | null } | null;
+  let userSignal: ReturnType<typeof signal<CardUser>>;
+  let loaded: ReturnType<typeof signal<boolean>>;
+  let unknownSteps: ReturnType<typeof signal<GoLiveStepId[]>>;
   let outstanding: ReturnType<typeof signal<GoLiveStepId[]>>;
   let state: ReturnType<typeof signal<{ deferred: GoLiveStepId[] }>>;
   let load: ReturnType<typeof vi.fn>;
@@ -18,7 +21,9 @@ describe('GettingStartedCard', () => {
   const text = (): string => fixture.nativeElement.textContent as string;
 
   beforeEach(async () => {
-    userSignal = signal<{ tenant_demo_mode_at: Date | null } | null>({ tenant_demo_mode_at: null });
+    userSignal = signal<CardUser>({ role: 'owner', tenant_demo_mode_at: null });
+    loaded = signal(true);
+    unknownSteps = signal<GoLiveStepId[]>([]);
     outstanding = signal<GoLiveStepId[]>(['organization', 'sending']);
     state = signal<{ deferred: GoLiveStepId[] }>({ deferred: [] });
     load = vi.fn().mockResolvedValue(undefined);
@@ -28,7 +33,7 @@ describe('GettingStartedCard', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { getUserSignal: () => userSignal } },
-        { provide: GoLiveService, useValue: { outstanding, state, load } },
+        { provide: GoLiveService, useValue: { outstanding, state, load, loaded, unknownSteps } },
       ],
     }).compileComponents();
 
@@ -68,7 +73,7 @@ describe('GettingStartedCard', () => {
    * seeded records would make the list read wrong anyway.
    */
   it('stays hidden during demo mode', () => {
-    userSignal.set({ tenant_demo_mode_at: new Date() });
+    userSignal.set({ role: 'owner', tenant_demo_mode_at: new Date() });
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent.trim()).toBe('');
@@ -76,12 +81,48 @@ describe('GettingStartedCard', () => {
 
   it('reloads when the demo flag clears, so it reflects the emptied workspace', () => {
     load.mockClear();
-    userSignal.set({ tenant_demo_mode_at: new Date() });
+    userSignal.set({ role: 'owner', tenant_demo_mode_at: new Date() });
     fixture.detectChanges();
     expect(load).not.toHaveBeenCalled();
 
-    userSignal.set({ tenant_demo_mode_at: null });
+    userSignal.set({ role: 'owner', tenant_demo_mode_at: null });
     fixture.detectChanges();
     expect(load).toHaveBeenCalled();
+  });
+
+  it('never lists a step it could not check, and offers to check again', () => {
+    outstanding.set(['plan', 'organization']);
+    unknownSteps.set(['plan']);
+    fixture.detectChanges();
+
+    expect(text()).toContain('1 left');
+    expect(text()).toContain('We couldn’t check whether these are done: “Choose a plan”.');
+    expect(text()).not.toContain('Choose Free or a paid plan');
+
+    load.mockClear();
+    const retry = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Try again'),
+    );
+    retry?.click();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays hidden until the first check has finished', () => {
+    loaded.set(false);
+    fixture.detectChanges();
+
+    expect(text().trim()).toBe('');
+  });
+
+  it.each(['user', 'viewer'])('is hidden from the %s role and asks the server nothing', (role) => {
+    userSignal.set({ role, tenant_demo_mode_at: new Date() });
+    fixture.detectChanges();
+    load.mockClear();
+
+    userSignal.set({ role, tenant_demo_mode_at: null });
+    fixture.detectChanges();
+
+    expect(text().trim()).toBe('');
+    expect(load).not.toHaveBeenCalled();
   });
 });

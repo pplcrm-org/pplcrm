@@ -12,10 +12,15 @@ import { sql } from 'kysely';
 
 import type { QueryParams } from '../../lib/base.repo';
 import { BaseRepository } from '../../lib/base.repo';
-import { fingerprintFull, fingerprintStreet, isBlankAddress, isIncompleteAddress } from '../../lib/address-normalize';
-import { isMockOrTestGeocode } from '../../lib/gis/geocode-address';
-import { isGeocodeLimitReached } from '../../lib/gis/geocode-limits';
-import { enqueueGeocodeJobs } from '../../lib/gis/geocode-queue';
+import {
+  fingerprintFull,
+  fingerprintGeocodeRequest,
+  fingerprintStreet,
+  isBlankAddress,
+  isIncompleteAddress,
+} from '../../lib/address-normalize';
+import { forgetFailedGeocode } from '../../lib/gis/geocode-cache';
+import { enqueueGeocodeJobs, hasWaitingGeocodeJob, isWaitingForGeocodeLimit } from '../../lib/gis/geocode-queue';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
@@ -39,10 +44,10 @@ import {
   writeImportedAreas,
 } from './electoral-areas';
 import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controller';
-import { BadRequestError, ConflictError } from '../../errors/app-errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { SettingsController } from '../settings/controller';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
-import { errorMessageOf } from '../../lib/statement-timeout';
+import { importRowsFailureText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 
 // The full-scan export loop below stops fetching once it has passed this many rows so an
@@ -234,8 +239,7 @@ export class HouseholdsController extends BaseController<'households', Household
     // True while this address waits because a daily limit on paid lookups is used up.
     const geocoding_over_limit =
       (household as { geocoding_status?: string | null }).geocoding_status === 'pending' &&
-      !isMockOrTestGeocode() &&
-      (await isGeocodeLimitReached(this.getRepo().db, input.tenant_id));
+      (await isWaitingForGeocodeLimit(this.getRepo().db, input.tenant_id));
 
     return {
       ...household,
@@ -243,6 +247,63 @@ export class HouseholdsController extends BaseController<'households', Household
       electoral_areas,
       geocoding_over_limit,
     } as any;
+  }
+
+  /**
+   * "Try again" on an address whose lookup failed. Queues the same job an address edit queues, so
+   * the plan, the daily limits and the order of waiting jobs apply as usual.
+   *
+   * Only the request that changes the status from `failed` to `pending` queues a job. A second
+   * request at the same time waits for that row, finds it no longer failed, and just reports the
+   * current status.
+   */
+  public async retryGeocoding(
+    id: string,
+    auth: IAuthKeyPayload,
+  ): Promise<{ geocoding_status: string | null; geocoding_over_limit: boolean }> {
+    const tenant_id = auth.tenant_id;
+    const placeholders = await this.getRepo().getPlaceholderIds(tenant_id, [id]);
+    if (placeholders.has(id)) throw new ForbiddenError('The placeholder household has no address to look up.');
+
+    const status = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await this.getRepo().assertWithinPin({ tenant_id, ids: [id] }, trx);
+        const household = await trx
+          .updateTable('households')
+          .set({ geocoding_status: 'pending', updated_at: new Date() })
+          .where('tenant_id', '=', tenant_id)
+          .where('id', '=', id)
+          .where('geocoding_status', '=', 'failed')
+          .returning(['home_phone', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
+          .executeTakeFirst();
+
+        if (household) {
+          // The same address would fail again without being sent anywhere. Throwing undoes the change above.
+          if (isBlankAddress(household) || isIncompleteAddress(household)) {
+            throw new BadRequestError(
+              'This address is incomplete. Edit the household to add a street and a city or postal code.',
+            );
+          }
+          const addressFp = fingerprintGeocodeRequest(household);
+          if (addressFp) await forgetFailedGeocode(trx, tenant_id, addressFp);
+          if (!(await hasWaitingGeocodeJob(trx, tenant_id, id))) await enqueueGeocodeJobs(trx, tenant_id, [id]);
+        }
+
+        const current = await trx
+          .selectFrom('households')
+          .select('geocoding_status')
+          .where('tenant_id', '=', tenant_id)
+          .where('id', '=', id)
+          .executeTakeFirst();
+        if (!current) throw new NotFoundError('Household not found');
+        return current.geocoding_status;
+      });
+
+    return {
+      geocoding_status: status,
+      geocoding_over_limit: status === 'pending' && (await isWaitingForGeocodeLimit(this.getRepo().db, tenant_id)),
+    };
   }
 
   public override async update(input: {
@@ -1186,7 +1247,7 @@ export class HouseholdsController extends BaseController<'households', Household
           // carrying on would let the losing run overwrite the winner's counters. Stop the run.
           if (offsetConflict) throw err;
           results.errors += entries.length;
-          const message = errorMessageOf(err);
+          const message = importRowsFailureText(err);
           errorMessages.push(message);
           logger.error({ err, message, importId: import_id }, 'Household import chunk failed');
           // Name the rows that were lost, so History can list them instead of showing an

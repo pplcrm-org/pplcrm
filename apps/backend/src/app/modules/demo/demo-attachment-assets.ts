@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
+import { withByteOrderMark } from '../../../../../../libs/common/src';
+
 /**
  * The payloads behind the demo inbox's attachments.
  *
@@ -101,7 +103,8 @@ function buildPng(width: number, height: number, rgb: [number, number, number]):
 
 // ── Text payloads ───────────────────────────────────────────────────────────
 
-const csv = (rows: string[][]): Buffer => Buffer.from(rows.map((r) => r.join(',')).join('\r\n') + '\r\n', 'utf8');
+const csv = (rows: string[][]): Buffer =>
+  Buffer.from(withByteOrderMark(rows.map((r) => r.join(',')).join('\r\n') + '\r\n'), 'utf8');
 
 /**
  * A single-event iCalendar file. Dates are fixed literals, not computed from `now`:

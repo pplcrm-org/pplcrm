@@ -307,7 +307,7 @@ describe('CompanionAccessController', () => {
     const buckets = await db
       .selectFrom('rate_limits')
       .select(['count'])
-      .where('key', '=', `companion-verify-start:${s.token}`)
+      .where('key', '=', `companion-verify-start:${hashToken(s.token)}`)
       .execute();
     expect(buckets.length).toBeGreaterThan(0);
   });

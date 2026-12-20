@@ -3,6 +3,7 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
+import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { resolveSeatSetId } from '../../households/electoral-areas';
@@ -491,7 +492,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
     user_id: string;
   }): Promise<Selectable<Models['tags']> | undefined> {
     if (input.source_id === input.target_id) {
-      throw new Error('Cannot merge a tag into itself.');
+      throw new BadRequestError('Cannot merge a tag into itself.');
     }
 
     return this.transaction().execute(async (trx) => {
@@ -509,13 +510,13 @@ export class TagsRepo extends BaseRepository<'tags'> {
       ]);
 
       if (!source || !target) {
-        throw new Error('Source or target tag not found.');
+        throw new NotFoundError('Source or target tag not found.');
       }
       if (source.type !== target.type) {
-        throw new Error('Cannot merge a tag into an issue (or vice versa).');
+        throw new BadRequestError('Cannot merge a tag into an issue (or vice versa).');
       }
       if (!source.deletable) {
-        throw new Error('This tag is protected and cannot be merged away.');
+        throw new BadRequestError('This tag is protected and cannot be merged away.');
       }
 
       // Re-point people/households that only have the source tag; the ones that already carry

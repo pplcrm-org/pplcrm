@@ -19,7 +19,7 @@ import { logger } from '../logger';
 /** How often (at most) we sweep expired buckets, per process. */
 const SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 /** Buckets older than this are unreachable by any window we use. */
-const MAX_RETENTION_MS = 25 * 60 * 60 * 1000;
+const MAX_RETENTION_HOURS = 25;
 
 let lastSweep = 0;
 
@@ -33,7 +33,9 @@ async function sweep(now: number): Promise<void> {
   try {
     await BaseRepository.dbInstance
       .deleteFrom('rate_limits')
-      .where('window_start', '<', new Date(now - MAX_RETENTION_MS))
+      // The database's clock, because the rows belong to every process: one with a wrong clock (or a
+      // test that moves its own) must not delete counters the others still use.
+      .where('window_start', '<', sql<Date>`now() - make_interval(hours => ${MAX_RETENTION_HOURS})`)
       .execute();
   } catch (err) {
     // Housekeeping only — never fail a request because the sweep could not run.

@@ -18,6 +18,7 @@ import { TagsRepo } from '../../tags/repositories/tags.repo';
 import { MapPersonsTagRepo } from '../repositories/map-persons-tags.repo';
 import { PersonsRepo } from '../repositories/persons.repo';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
+import { resolveCampaignPin } from '../../../lib/campaign-pin';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { CompaniesRepo } from '../../companies/repositories/companies.repo';
 import { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
@@ -28,7 +29,7 @@ import { createUploadImport } from '../../imports/upload-intake';
 import { ListsRepo } from '../../lists/repositories/lists.repo';
 import { NotificationsRepo } from '../../notifications/repositories/notifications.repo';
 import { UserActivityRepo } from '../../../lib/user-activity.repo';
-import { errorMessageOf } from '../../../lib/statement-timeout';
+import { importRowsFailureText } from '../../../lib/failure-text';
 import { StorageService } from '../../../lib/storage.service';
 import { WorkflowsController } from '../../workflows/controller';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
@@ -449,6 +450,10 @@ export class PersonsService {
     if (person['email']) emails.push((person['email'] as string).trim().toLowerCase());
     if (person['email2']) emails.push((person['email2'] as string).trim().toLowerCase());
 
+    const storedEmails = [person['email'], person['email2']].filter(
+      (email): email is string => typeof email === 'string' && email !== '',
+    );
+
     if (emails.length === 0) {
       return {
         emails: [],
@@ -501,7 +506,8 @@ export class PersonsService {
         'newsletters.name as newsletter_name',
       ])
       .where('newsletter_events.tenant_id', '=', auth.tenant_id)
-      .where('newsletter_events.email', 'in', emails)
+      // Events are stored in lowercase now; older ones kept the capitals the person had then.
+      .where('newsletter_events.email', 'in', [...new Set([...emails, ...storedEmails])])
       .$if(pin !== null, (qb) => qb.where('newsletters.campaign_id', '=', pin))
       .orderBy('newsletter_events.timestamp', 'desc')
       .limit(100)
@@ -792,7 +798,8 @@ export class PersonsService {
    * `import_csv` job — the file is already in blob storage, so nothing row-shaped happens here.
    */
   private async importFromUpload(input: PersonsUploadImportInput, auth: IAuthKeyPayload) {
-    const campaign_id = (await this.settingsController.getCurrentCampaignId(auth)) as string;
+    // An Editor's import belongs to the campaign they work in, so the list it creates is one they can open.
+    const campaign_id = pinnedCampaignId() ?? ((await this.settingsController.getCurrentCampaignId(auth)) as string);
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
     const autoTag = `Imported-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -1603,7 +1610,7 @@ export class PersonsService {
           if (offsetConflict) throw err;
           // If the chunk transaction fails, count all valid rows in the chunk as errors
           results.errors += validEntries.length;
-          const message = errorMessageOf(err);
+          const message = importRowsFailureText(err);
           errorMessages.push(message);
           logger.error({ err, message }, 'Import chunk failed');
           // Name the rows that were lost. Without this the History page shows an error count
@@ -1748,13 +1755,28 @@ export class PersonsService {
     if (!trimmedName) return null;
 
     let listId = knownListId ?? undefined;
+    let listCampaignId = campaign_id;
     if (!listId) {
+      // Campaigns §15 — this runs in the import job, where no campaign is bound to the context, so ask
+      // for the importer's own limit. Without it an Editor could name another campaign's list and add
+      // people to it. Admins and Owners may add to any campaign's list.
+      const importer = await trx
+        .selectFrom('authusers')
+        .select(['role', 'campaign_id'])
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', user_id)
+        .executeTakeFirst();
+      const pin = importer
+        ? await resolveCampaignPin(trx, { tenant_id, role: importer.role, campaign_id: importer.campaign_id })
+        : campaign_id || null;
+      listCampaignId = pin ?? campaign_id;
       const existingList = await trx
         .selectFrom('lists')
         .select(['id'])
         .where('tenant_id', '=', tenant_id)
         .where(sql`lower(name)`, '=', trimmedName.toLowerCase())
         .where('object', '=', 'people')
+        .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
         .executeTakeFirst();
       if (existingList?.id != null) listId = String(existingList.id);
     }
@@ -1763,12 +1785,12 @@ export class PersonsService {
       // `lists.campaign_id` is NOT NULL (Campaigns §15 — every segment belongs to a context), so
       // a new list can only be created when the import runs under a campaign. Without one the
       // members can still join an existing list found by name above.
-      if (!campaign_id) return null;
+      if (!listCampaignId) return null;
       const created = await this.listsRepo.add(
         {
           row: {
             tenant_id,
-            campaign_id,
+            campaign_id: listCampaignId,
             name: trimmedName,
             description: `Created by the CSV import wizard on ${new Date().toLocaleDateString()}.`,
             object: 'people',

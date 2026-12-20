@@ -279,7 +279,12 @@ export class CompanionAccessController {
     // Durable (Postgres-backed), because each pass can cost a Twilio SMS: an in-memory counter
     // resets on deploy and multiplies by the replica count. Same reasoning as the per-day
     // ceiling further down.
-    await checkDurableRateLimit(`companion-verify-start:${token}`, VERIFY_START_LIMIT, VERIFY_START_WINDOW_MS);
+    // The key is stored and can be logged, so it holds the hash of the link code, not the code.
+    await checkDurableRateLimit(
+      `companion-verify-start:${hashToken(token)}`,
+      VERIFY_START_LIMIT,
+      VERIFY_START_WINDOW_MS,
+    );
 
     const link = await this.resolveVerifySubject(kind, token);
     if (!link || !link.volunteer_person_id) throw new NotFoundError('This link is not active.');
@@ -381,7 +386,7 @@ export class CompanionAccessController {
     code: string,
     userAgent: string | null,
   ): Promise<CompanionVerifyConfirmResult> {
-    checkRateLimit(`companion-verify-confirm:${token}`, VERIFY_CONFIRM_LIMIT, VERIFY_CONFIRM_WINDOW_MS);
+    checkRateLimit(`companion-verify-confirm:${hashToken(token)}`, VERIFY_CONFIRM_LIMIT, VERIFY_CONFIRM_WINDOW_MS);
 
     const link = await this.resolveVerifySubject(kind, token);
     if (!link || !link.volunteer_person_id) throw new NotFoundError('This link is not active.');

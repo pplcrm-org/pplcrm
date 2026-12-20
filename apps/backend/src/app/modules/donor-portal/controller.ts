@@ -208,7 +208,7 @@ export class DonorPortalController {
           .selectFrom('email_suppressions')
           .select('id')
           .where('tenant_id', '=', tenant_id)
-          .where('email', '=', String(person.email).toLowerCase())
+          .where((eb) => eb(eb.fn<string>('lower', ['email']), '=', String(person.email).trim().toLowerCase()))
           .executeTakeFirst()
       : undefined;
 

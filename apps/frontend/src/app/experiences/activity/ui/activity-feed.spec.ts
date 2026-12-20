@@ -145,12 +145,14 @@ describe('ActivityFeed', () => {
     await flush();
 
     mockActivitySvc.exportCsv.mockResolvedValue({ csv: 'a,b\n1,2', fileName: 'activity.csv' });
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
     await component['exportFeed']();
 
     expect(mockActivitySvc.exportCsv).toHaveBeenCalled();
+    // Three bytes more than the text: the UTF-8 mark Excel needs to show accented letters.
+    expect((createObjectURL.mock.calls[0]?.[0] as Blob).size).toBe('a,b\n1,2'.length + 3);
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Exported 1 event to activity-log.csv');
     expect(component['isLoadingExport']()).toBe(false);
   });

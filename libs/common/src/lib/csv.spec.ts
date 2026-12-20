@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { csvFromCells, escapeCsvCell } from './csv';
+import { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark } from './csv';
 
 describe('escapeCsvCell', () => {
   it.each([
@@ -46,5 +46,18 @@ describe('escapeCsvCell', () => {
 describe('csvFromCells', () => {
   it('joins rows with line breaks and escapes every cell, header included', () => {
     expect(csvFromCells([['Name', 'Notes, etc'], ['=cmd', -5], []])).toBe('Name,"Notes, etc"\n\'=cmd,-5\n');
+  });
+});
+
+describe('withByteOrderMark', () => {
+  it('starts the file with the UTF-8 byte-order mark', () => {
+    expect([...new TextEncoder().encode(withByteOrderMark('Name\nZoë'))].slice(0, 4)).toEqual([0xef, 0xbb, 0xbf, 0x4e]);
+  });
+
+  it('never adds a second mark', () => {
+    const once = withByteOrderMark('Name');
+    expect(withByteOrderMark(once)).toBe(once);
+    expect(withoutByteOrderMark(once)).toBe('Name');
+    expect(withoutByteOrderMark('Name')).toBe('Name');
   });
 });

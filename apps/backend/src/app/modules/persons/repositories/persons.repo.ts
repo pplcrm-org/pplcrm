@@ -10,6 +10,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import type { FullScanBatch } from '../../../lib/paging';
 import { FULL_SCAN_BATCH_SIZE, resolvePageWindow } from '../../../lib/paging';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
+import { mergeEventRegistrations, mergeVolunteerShifts, mergeWorkflowEnrollments } from './merge-status-rows';
 import {
   anyElectoralAreaSubquery,
   areaSetLateralSelects,
@@ -1376,8 +1377,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         .where('person_id', '=', input.source_id)
         .execute();
 
-      // 7. Children keyed uniquely per person: keep the TARGET's row when both exist
-      // (delete the source's duplicate instead of violating the constraint), re-point the rest.
+      // 7. Children keyed uniquely per person: one row has to go when both exist; re-point the rest.
       // campaign_person_facts — unique (tenant_id, campaign_id, person_id)
       const targetFacts = await trx
         .selectFrom('campaign_person_facts')
@@ -1401,74 +1401,10 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         .where('person_id', '=', input.source_id)
         .execute();
 
-      // event_registrations — unique (tenant_id, event_id, person_id)
-      const targetRegs = await trx
-        .selectFrom('event_registrations')
-        .select('event_id')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.target_id)
-        .execute();
-      const targetRegEvents = targetRegs.map((r) => String(r.event_id));
-      if (targetRegEvents.length > 0) {
-        await trx
-          .deleteFrom('event_registrations')
-          .where('tenant_id', '=', input.tenant_id)
-          .where('person_id', '=', input.source_id)
-          .where('event_id', 'in', targetRegEvents)
-          .execute();
-      }
-      await trx
-        .updateTable('event_registrations')
-        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.source_id)
-        .execute();
-
-      // volunteer_shifts — unique (tenant_id, event_id, person_id)
-      const targetShifts = await trx
-        .selectFrom('volunteer_shifts')
-        .select('event_id')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.target_id)
-        .execute();
-      const targetShiftEvents = targetShifts.map((r) => String(r.event_id));
-      if (targetShiftEvents.length > 0) {
-        await trx
-          .deleteFrom('volunteer_shifts')
-          .where('tenant_id', '=', input.tenant_id)
-          .where('person_id', '=', input.source_id)
-          .where('event_id', 'in', targetShiftEvents)
-          .execute();
-      }
-      await trx
-        .updateTable('volunteer_shifts')
-        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.source_id)
-        .execute();
-
-      // workflow_enrollments — app-level dedupe: someone already in a sequence isn't enrolled twice
-      const targetEnrollments = await trx
-        .selectFrom('workflow_enrollments')
-        .select('workflow_id')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.target_id)
-        .execute();
-      const targetEnrollmentWorkflows = targetEnrollments.map((r) => String(r.workflow_id));
-      if (targetEnrollmentWorkflows.length > 0) {
-        await trx
-          .deleteFrom('workflow_enrollments')
-          .where('tenant_id', '=', input.tenant_id)
-          .where('person_id', '=', input.source_id)
-          .where('workflow_id', 'in', targetEnrollmentWorkflows)
-          .execute();
-      }
-      await trx
-        .updateTable('workflow_enrollments')
-        .set({ person_id: input.target_id, updated_at: sql`now()` })
-        .where('tenant_id', '=', input.tenant_id)
-        .where('person_id', '=', input.source_id)
-        .execute();
+      // Children with a status: when both people have a row, the stronger state is kept.
+      await mergeEventRegistrations(trx, input);
+      await mergeVolunteerShifts(trx, input);
+      await mergeWorkflowEnrollments(trx, input);
 
       // companion_volunteers — unique (tenant_id, person_id), and unlike every other row
       // here it is an ACCESS GRANT: `status = 'approved'` is what lets someone open the

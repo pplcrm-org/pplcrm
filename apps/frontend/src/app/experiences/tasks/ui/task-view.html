@@ -87,8 +87,16 @@
                 placeholder="Describe this task..."
               ></quill-editor>
               <div class="flex justify-end gap-2 mt-2">
-                <button (click)="cancelEditingDetails()" class="btn btn-outline btn-accent btn-sm">Cancel</button>
-                <button (click)="saveDetails()" class="btn btn-sm btn-primary">Save Description</button>
+                <button
+                  (click)="cancelEditingDetails()"
+                  class="btn btn-outline btn-accent btn-sm"
+                  [disabled]="isSavingDetails()"
+                >
+                  Cancel
+                </button>
+                <button (click)="saveDetails()" class="btn btn-sm btn-primary" [disabled]="isSavingDetails()">
+                  Save Description
+                </button>
               </div>
             </div>
             } @else {
@@ -137,7 +145,7 @@
                   type="checkbox"
                   class="checkbox checkbox-primary checkbox-sm"
                   [checked]="s.status === 'done'"
-                  (change)="toggleSubtask(s, $any($event.target).checked)"
+                  (change)="toggleSubtask(s, $any($event.target))"
                 />
                 <span
                   class="text-sm font-medium text-base-content"
@@ -432,10 +440,7 @@
               ><span class="label-text text-xs font-semibold text-base-content/60">ASSIGNED TO</span></label
             >
             <div class="flex gap-2">
-              <select
-                class="select select-bordered select-sm grow font-medium"
-                (change)="onAssignedChange($any($event.target).value)"
-              >
+              <select class="select select-bordered select-sm grow font-medium" (change)="onAssignedChange($event)">
                 <option value="" [selected]="assignedTo() === ''">Unassigned</option>
                 @for (u of users(); track u.id) {
                 <option [value]="'' + u.id" [selected]="'' + u.id === assignedTo()">

@@ -83,9 +83,11 @@ describe('VerifySenderEmailPage', () => {
     expect(component['errorMessage']()).toBe('This verification link no longer works.');
   });
 
-  it('should handle TRPCClientError correctly', async () => {
-    const trpcError = new TRPCClientError('Link expired');
-    mockSettingsSvc.verifySenderEmail.mockRejectedValue(trpcError);
+  const refusal = (code: string, message: string) =>
+    Object.assign(new TRPCClientError(message), { data: { code, httpStatus: 400 } });
+
+  it('says why when the server refused the link, with no button to try again', async () => {
+    mockSettingsSvc.verifySenderEmail.mockRejectedValue(refusal('BAD_REQUEST', 'Link expired'));
 
     await runInit();
 
@@ -93,13 +95,22 @@ describe('VerifySenderEmailPage', () => {
     expect(component['errorMessage']()).toBe('Link expired');
   });
 
-  it('should handle generic error correctly', async () => {
-    const error = new Error('Unexpected error');
-    mockSettingsSvc.verifySenderEmail.mockRejectedValue(error);
-
+  it.each([
+    ['a server fault', refusal('INTERNAL_SERVER_ERROR', 'relation "settings" does not exist')],
+    ['no connection', new TRPCClientError('Failed to fetch')],
+  ])('offers to try again after %s, and then uses the same link', async (_name, error) => {
+    mockSettingsSvc.verifySenderEmail.mockRejectedValueOnce(error);
+    mockSettingsSvc.verifySenderEmail.mockResolvedValue({ success: true, email: 'test@example.com' });
     await runInit();
+    fixture.detectChanges();
 
-    expect(component['status']()).toBe('error');
-    expect(component['errorMessage']()).toBe('Unexpected error');
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).not.toMatch(/Verification failed|relation|Failed to fetch/);
+    const retry = host.querySelector('button');
+    expect(retry?.textContent).toContain('Try again');
+    retry?.click();
+    await fixture.whenStable();
+    expect(mockSettingsSvc.verifySenderEmail).toHaveBeenCalledTimes(2);
+    expect(component['status']()).toBe('success');
   });
 });

@@ -13,7 +13,7 @@ import { assertMailInCampaign } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../billing/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
-import { errorMessageOf } from '../../../lib/statement-timeout';
+import { requestFailureText } from '../../../lib/failure-text';
 import { attachmentDisposition } from '../../../lib/download-headers';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
 import { StorageService } from '../../../lib/storage.service';
@@ -617,7 +617,10 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       );
     } catch (err) {
       fastify.log.error(err, 'Failed to save outbound email to database');
-      return reply.jsendError(err instanceof Error && err.message ? errorMessageOf(err) : 'Failed to save email', 500);
+      return reply.jsendError(
+        requestFailureText(err, 'Your email could not be saved, so it was not sent. Please try again.'),
+        500,
+      );
     }
 
     // Determine send method prioritizing matching address
@@ -749,7 +752,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             .where('id', '=', String(emailRow.id))
             .execute();
           return reply.jsendError(
-            err instanceof Error && err.message ? errorMessageOf(err) : 'Failed to send email via Microsoft Graph',
+            requestFailureText(err, 'Your email could not be sent through Microsoft. Please try again.'),
             400,
           );
         }
@@ -848,9 +851,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           return reply.jsendError(
             isDeadlineAbort(err)
               ? TIMED_OUT_SEND_MESSAGE
-              : err instanceof Error && err.message
-                ? errorMessageOf(err)
-                : 'Failed to send email via Google. Saved to Drafts.',
+              : requestFailureText(err, 'Your email could not be sent through Google. It is saved in Drafts.'),
             400,
           );
         }
@@ -860,7 +861,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       // Clean up local email
       await db.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', '=', String(emailRow.id)).execute();
       return reply.jsendError(
-        err instanceof Error && err.message ? errorMessageOf(err) : 'Unexpected error in send task',
+        requestFailureText(err, 'Your email could not be sent because of a problem on our side. Please try again.'),
         500,
       );
     }

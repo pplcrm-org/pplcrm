@@ -1,6 +1,6 @@
 import { signal, Service } from '@angular/core';
 
-import { SettingsEntryType } from '../../../../../../../libs/common/src';
+import type { ReauthProofType, SettingsEntryType } from '../../../../../../../libs/common/src';
 
 import { TRPCService } from '../../../services/api/trpc-service';
 
@@ -43,12 +43,17 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
     return (value === undefined ? fallback : (value as T)) ?? fallback;
   }
 
-  public async upsert(entries: SettingsEntryType[]) {
+  /** `reauth` is needed only to turn off two-factor sign-in for the workspace; see `ReauthService.confirm`. */
+  public async upsert(entries: SettingsEntryType[], reauth?: ReauthProofType) {
     if (!entries.length) return this.snapshotSignal();
 
     this.isPendingSignal.set(true);
     try {
-      const data = await this.api.settings.upsert.mutate({ entries });
+      const data = await this.api.settings.upsert.mutate(
+        { entries, reauth },
+        // The password dialog shows a refused proof itself.
+        { context: { skipErrorHandler: reauth !== undefined } },
+      );
       this.snapshotSignal.set(data ?? {});
       return data;
     } finally {

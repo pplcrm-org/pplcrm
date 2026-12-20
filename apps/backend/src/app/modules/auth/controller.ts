@@ -15,6 +15,7 @@ import {
   hasRegionPreference,
   hasSettledPlan,
   hostingRegionFor,
+  MFA_REQUIRED_SETTING_KEY,
   isChoicePendingRegion,
   isDataRegionChoice,
   isJurisdictionId,
@@ -1661,7 +1662,7 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
     // Tenant-wide MFA enforcement: when enabled, every user gets the email-OTP challenge on a new
     // device/location, even if they never individually enabled two-factor auth.
-    const tenantMfaRequired = (await this.getTenantSetting(user.tenant_id, 'access.mfa_required')) === true;
+    const tenantMfaRequired = (await this.getTenantSetting(user.tenant_id, MFA_REQUIRED_SETTING_KEY)) === true;
     const requires2FA =
       (user.two_factor_enabled || tenantMfaRequired) &&
       (await this.isNewDeviceOrLocation(String(user.id), ipAddress, userAgent));
@@ -2887,7 +2888,11 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
 
     const data: AuthUsersType = (await this.getRepo().getPasswordResetCodeTime(code, purpose)) as AuthUsersType;
     if (!data) {
-      throw new PreconditionFailedError('Invalid password reset code');
+      throw new PreconditionFailedError(
+        purpose === 'email-verify'
+          ? 'This verification link is not valid. It may have been used already.'
+          : 'Invalid password reset code',
+      );
     }
     const thenTimestamp = (data.password_reset_code_created_at || new Date().toString()) as string;
     const then = new Date(thenTimestamp);

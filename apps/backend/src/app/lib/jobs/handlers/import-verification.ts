@@ -131,7 +131,7 @@ export async function runImportEmailVerification(
         .selectFrom('email_suppressions')
         .select('email')
         .where('tenant_id', '=', payload.tenant_id)
-        .where('email', 'in', batch)
+        .where((eb) => eb(eb.fn<string>('lower', ['email']), 'in', batch))
         .execute();
       for (const row of existing) alreadySuppressed.add(row.email.toLowerCase());
     }

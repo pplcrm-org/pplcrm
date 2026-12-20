@@ -81,6 +81,25 @@ export function getServerErrorReason(error: unknown): string | null {
   return findServerErrorField(error, 'reason', 0);
 }
 
+/** The server's codes for a fault of its own, or for "slow down": neither is an answer about a link. */
+const TEMPORARY_ERROR_CODES: ReadonlySet<string> = new Set([
+  'INTERNAL_SERVER_ERROR',
+  'BAD_GATEWAY',
+  'SERVICE_UNAVAILABLE',
+  'GATEWAY_TIMEOUT',
+  'TIMEOUT',
+  'TOO_MANY_REQUESTS',
+]);
+
+/**
+ * For a page opened from an emailed link: true when the request failed without the server judging the
+ * link, so the same link may work in a moment. False when the server refused the link.
+ */
+export function isTemporaryFailure(error: unknown): boolean {
+  const code = getServerErrorCode(error);
+  return code === null || TEMPORARY_ERROR_CODES.has(code);
+}
+
 function findServerErrorField(error: unknown, field: 'code' | 'reason', depth: number): string | null {
   if (depth > MAX_CAUSE_DEPTH || error == null) return null;
   if (error instanceof TRPCClientError) {

@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
+import type { NewsletterPauseCause } from '../../modules/newsletters/pause-notifications';
+import { notifyNewsletterPaused } from '../../modules/newsletters/pause-notifications';
 
 /**
  * Who may send the next batch of a newsletter, and where a stopped send resumes.
@@ -265,15 +267,23 @@ async function skipUnconfirmedBatches(
 /**
  * Pauses a send that is in progress. The resume position is already on the newsletter row, so it is
  * deliberately not written here: the job's own position may be past people who received nothing.
+ * The people concerned are told in the same transaction, and only when this call did the pausing.
  */
-export async function pauseNewsletterSend(db: Kysely<Models>, { tenantId, newsletterId }: NewsletterRef) {
-  await db
-    .updateTable('newsletters')
-    .set({ status: 'paused', updated_at: new Date() })
-    .where('tenant_id', '=', tenantId)
-    .where('id', '=', newsletterId)
-    .where('status', 'in', [...SENDING_STATUSES])
-    .execute();
+export async function pauseNewsletterSend(
+  db: Kysely<Models>,
+  { tenantId, newsletterId }: NewsletterRef,
+  cause: NewsletterPauseCause,
+): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const paused = await trx
+      .updateTable('newsletters')
+      .set({ status: 'paused', updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', newsletterId)
+      .where('status', 'in', [...SENDING_STATUSES])
+      .executeTakeFirst();
+    if (Number(paused.numUpdatedRows) > 0) await notifyNewsletterPaused(trx, { tenantId, newsletterId, cause });
+  });
 }
 
 /**
@@ -352,6 +362,6 @@ export async function pauseNewsletterAfterFailedJob(db: Kysely<Models>, jobPaylo
     cursor: cursor ?? null,
     claimFailed: claimFailed ?? false,
   });
-  await pauseNewsletterSend(db, { tenantId, newsletterId });
+  await pauseNewsletterSend(db, { tenantId, newsletterId }, 'send_failed');
   logger.warn({ tenantId, newsletterId }, 'Newsletter send permanently failed — moved to paused for supervised resume');
 }

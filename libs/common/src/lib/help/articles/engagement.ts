@@ -677,7 +677,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts.',
+        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
@@ -859,7 +859,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'requests', text: 'Review delivery requests' },
       {
         kind: 'p',
-        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, or **Address problem**), and a request must be approved and located before it can go out. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
+        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: daily limit**, or **Address problem**), and a request must be approved and located before it can go out. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
       },
       {
         kind: 'p',
@@ -873,7 +873,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Address problem?',
-        text: 'A request that can’t be located shows an **Edit household** link right on the row. Fixing the address there re-triggers geocoding automatically. The request becomes ready on its own.',
+        text: 'A request that can’t be located shows **Try again** and an **Edit household** link right on the row. If the address is right, press **Try again** to look it up once more. If it is wrong, correct it on the household page, which looks it up automatically. Once the address is located and the request is approved, the request is ready.',
       },
       { kind: 'h2', id: 'outings', text: 'Cut approved requests into delivery outings' },
       {

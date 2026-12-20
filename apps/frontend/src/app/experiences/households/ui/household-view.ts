@@ -6,6 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
 import type { PcMapMarker } from '@uxcommon/components/map/map-types';
+import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
@@ -51,6 +52,7 @@ type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: s
     TabPanel,
     PcMap,
     GeocodeChip,
+    GeocodeRetry,
     DatePipe,
     YardSignStanding,
   ],
@@ -75,6 +77,12 @@ export class HouseholdView {
   private readonly _requestGuard = createRequestGuard();
   protected readonly household = signal<Selectable<Households> | null>(null);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
+
+  /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
+  protected onLookupQueued(result: GeocodeRetryResult): void {
+    this.household.update((h) => (h ? { ...h, ...result } : h));
+  }
+
   protected readonly users = signal<IAuthUser[]>([]);
   private usersById = new Map<string, IAuthUser>();
 

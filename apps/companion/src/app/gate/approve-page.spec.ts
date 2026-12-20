@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovePage } from './approve-page';
-import { CompanionSessionService } from './companion-api';
+import { CompanionApiError, CompanionSessionService } from './companion-api';
 
 /**
  * The whole page hangs off one route param, and every failure to read it looks identical
@@ -56,6 +56,40 @@ describe('ApprovePage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain("This approval link isn't active");
+  });
+
+  it('offers to try again when the server could not answer, and then shows who is waiting', async () => {
+    getApproval.mockResolvedValueOnce({ state: 'unreachable' });
+    getApproval.mockResolvedValue({ state: 'pending', volunteerName: 'Zia' });
+    const fixture = TestBed.createComponent(ApprovePage);
+    fixture.componentRef.setInput('token', 'tok-abc');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).not.toContain("isn't active");
+    const retry = host.querySelector('button');
+    expect(retry?.textContent).toContain('Try again');
+    retry?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Approve Zia?');
+  });
+
+  it('says so when the link stopped working before the decision', async () => {
+    getApproval.mockResolvedValue({ state: 'pending', volunteerName: 'Zia' });
+    actOnApproval.mockRejectedValue(new CompanionApiError('gone', 404));
+    const fixture = TestBed.createComponent(ApprovePage);
+    fixture.componentRef.setInput('token', 'tok-abc');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('button.btn-primary')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.textContent).toContain("This approval link isn't active");
   });
 
   it('passes the same token to the decision', async () => {

@@ -157,6 +157,44 @@ describe('GoLiveService', () => {
     });
   });
 
+  describe('when a source cannot be read', () => {
+    /** Replaces the tRPC client with one whose billing read is the given mock. */
+    function useBilling(query: ReturnType<typeof vi.fn>): void {
+      Object.defineProperty(service, 'api', { value: { billing: { getDetails: { query } } } });
+    }
+
+    it('reports the steps as unknown, and clears them once the source answers', async () => {
+      user.set({ role: 'owner', tenant_demo_mode_at: null });
+      const query = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+        hasActiveSubscription: true,
+      });
+      useBilling(query);
+      const persons = TestBed.inject(PersonsService);
+      (persons.count as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('offline'));
+      expect(service.loaded()).toBe(false);
+
+      await service.load();
+      expect(service.loaded()).toBe(true);
+      expect([...service.unknownSteps()].sort()).toEqual(['people', 'plan']);
+
+      await service.load();
+      expect(service.unknownSteps()).toEqual([]);
+      expect(service.planDone()).toBe(true);
+    });
+
+    it('does not ask for billing details as an Editor', async () => {
+      user.set({ role: 'user', tenant_demo_mode_at: null, tenant_plan_selected: true });
+      const query = vi.fn();
+      useBilling(query);
+
+      await service.load();
+
+      expect(query).not.toHaveBeenCalled();
+      expect(service.planDone()).toBe(true);
+      expect(service.unknownSteps()).toEqual([]);
+    });
+  });
+
   describe('deferrals', () => {
     it('records a deferral once, idempotently', async () => {
       await service.defer('sending');

@@ -1,8 +1,10 @@
 import type { AddTagType, IAuthKeyPayload, UpdateTagType } from '../../../../../../libs/common/src';
 
-import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ConflictError, InternalError, NotFoundError } from '../../errors/app-errors';
+import { isAppErrorLike } from '../../errors/to-trpc-errors';
 import { BaseController } from '../../lib/base.controller';
-import { errorMessageOf } from '../../lib/statement-timeout';
+import { STATEMENT_TIMEOUT_MESSAGE, isStatementTimeout } from '../../lib/statement-timeout';
+import { logger } from '../../logger';
 import { TagsRepo, type TagAdminRow } from './repositories/tags.repo';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 
@@ -95,11 +97,14 @@ export class TagsController extends BaseController<'tags', TagsRepo> {
         user_id: auth.user_id,
       });
     } catch (err) {
-      const message = err instanceof Error ? errorMessageOf(err) : 'Merge failed.';
-      if (message === 'Source or target tag not found.') {
-        throw new NotFoundError(message, undefined, { cause: err });
-      }
-      throw new BadRequestError(message, undefined, { cause: err });
+      if (isAppErrorLike(err)) throw err;
+      logger.error({ err, tenantId: auth.tenant_id, sourceId, targetId }, 'Tag merge failed');
+      if (isStatementTimeout(err)) throw new BadRequestError(STATEMENT_TIMEOUT_MESSAGE, undefined, { cause: err });
+      throw new InternalError(
+        'The tags could not be merged because of a problem on our side. Please try again.',
+        undefined,
+        { cause: err },
+      );
     }
   }
 }

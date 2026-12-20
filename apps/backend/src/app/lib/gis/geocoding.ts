@@ -109,8 +109,8 @@ async function markGeocodingFailed(db: Kysely<Models>, tenantId: string, househo
 }
 
 /**
- * Mark a household failed because its lookup job gave up, so the user sees it and can save the
- * address again to retry. Only while it is still waiting: the address may have been located or
+ * Mark a household failed because its lookup job gave up, so the user sees it and can
+ * try again. Only while it is still waiting: the address may have been located or
  * changed since.
  */
 export async function markGeocodingGivenUp(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {

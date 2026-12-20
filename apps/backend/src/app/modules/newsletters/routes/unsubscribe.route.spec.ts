@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { encodeUnsubscribeToken } from '../unsubscribe-token';
@@ -131,6 +131,19 @@ describe('unsubscribe route (automation emails)', () => {
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
 
+  it('a server fault shows a page that can be tried again, without the database wording', async () => {
+    const spy = vi.spyOn(db, 'selectFrom').mockImplementation(() => {
+      throw new Error('relation "persons" does not exist');
+    });
+    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${token}` });
+    spy.mockRestore();
+    expect(res.statusCode).toBe(500);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.payload).toContain('Try again');
+    expect(res.payload).not.toMatch(/relation|not valid/);
+    expect((await subscriptionRow())?.status).toBe('subscribed');
+  });
+
   it('GET renders the confirm page and does NOT unsubscribe', async () => {
     const res = await app.inject({ method: 'GET', url: `/api/unsubscribe/${token}` });
 
@@ -171,6 +184,26 @@ describe('unsubscribe route (automation emails)', () => {
 
     const row = await subscriptionRow();
     expect(row?.status).toBe('unsubscribed');
+  });
+
+  it('unsubscribes the remaining record when the person the link names was merged away', async () => {
+    // Same address with other capitals, as the kept record may have typed it.
+    await db.updateTable('persons').set({ email: 'Supporter@Example.com' }).where('id', '=', personId).execute();
+    const oldLink = encodeUnsubscribeToken({ tenantId, personId: rand(), email: 'supporter@example.com' });
+
+    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${oldLink}` });
+
+    expect(res.statusCode).toBe(200);
+    expect((await subscriptionRow())?.status).toBe('unsubscribed');
+  });
+
+  it('leaves other people alone when nobody has the address of a link whose person is gone', async () => {
+    const oldLink = encodeUnsubscribeToken({ tenantId, personId: rand(), email: 'someone-else@example.com' });
+
+    const res = await app.inject({ method: 'POST', url: `/api/unsubscribe/${oldLink}` });
+
+    expect(res.statusCode).toBe(200);
+    expect((await subscriptionRow())?.status).toBe('subscribed');
   });
 
   it('404s a tampered token on both GET and POST without mutating', async () => {

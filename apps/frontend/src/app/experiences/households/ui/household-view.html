@@ -97,9 +97,16 @@
           }
         </div>
         <!-- Geocoding status — binding chip (Located / Locating… / Waiting: daily limit / Address problem), never hidden -->
-        <div class="mt-3 flex items-center justify-between text-xs">
-          <span class="text-base-content/60">Geocoding status</span>
-          <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="whitespace-nowrap text-base-content/60">Geocoding status</span>
+          <span class="flex flex-wrap items-center gap-2">
+            <pc-geocode-retry
+              [householdId]="h.id"
+              [status]="h.geocoding_status"
+              (queued)="onLookupQueued($event)"
+            ></pc-geocode-retry>
+            <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+          </span>
         </div>
         @if (waitingForDailyLimit()) {
         <p class="mt-2 text-xs text-base-content/60">

@@ -123,6 +123,13 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         );
         if (!created) throw new InternalError('Failed to add comment');
 
+        const email = await trx
+          .selectFrom('emails')
+          .select('campaign_id')
+          .where('tenant_id', '=', tenant_id)
+          .where('id', '=', email_id)
+          .executeTakeFirst();
+
         // Queued, not detached — see tasks/comments.controller.ts for the same reasoning.
         await trx
           .insertInto('background_jobs')
@@ -136,6 +143,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
               commentText: comment,
               commentLink: `${env.appUrl}/emails/${email_id}`,
               authorId: author_id,
+              campaignId: email?.campaign_id == null ? null : String(email.campaign_id),
             }),
             run_at: new Date(),
             max_attempts: 3,
@@ -198,10 +206,26 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
             const assignee = await this.getRepo()
               .db.selectFrom('authusers')
               .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-              .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
+              .select([
+                'authusers.email',
+                'authusers.first_name',
+                'authusers.role',
+                'authusers.campaign_id',
+                'profiles.preferences as profile_preferences',
+              ])
               .where('authusers.tenant_id', '=', tenant_id)
               .where('authusers.id', '=', user_id)
               .executeTakeFirst();
+            // Campaigns §15 — the notice carries the subject line, so it goes only to someone who can
+            // open this campaign's mail.
+            const pin = assignee
+              ? await resolveCampaignPin(this.getRepo().db, {
+                  tenant_id,
+                  role: assignee.role,
+                  campaign_id: assignee.campaign_id,
+                })
+              : null;
+            if (pin !== null && pin !== String(email.campaign_id)) return updated;
             if (assignee && notificationEnabled(assignee.profile_preferences, 'email_assigned_in_app')) {
               const notificationsRepo = new NotificationsRepo();
               await notificationsRepo.pushNotification({

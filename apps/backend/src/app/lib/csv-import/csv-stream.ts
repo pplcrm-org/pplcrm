@@ -12,6 +12,8 @@
 import { parse } from 'csv-parse';
 import { once } from 'node:events';
 
+import { withoutByteOrderMark } from '../../../../../../libs/common/src';
+
 /** Delimiters considered by detection — same candidate set, same order, as the browser worker. */
 export const CSV_DELIMITERS = [',', '\t', ';'] as const;
 export type CsvDelimiter = (typeof CSV_DELIMITERS)[number];
@@ -24,11 +26,6 @@ const DETECT_SAMPLE_LINES = 5;
 
 /** Bytes buffered from the stream head to detect the delimiter before parsing starts. */
 const SAMPLE_BYTES = 64 * 1024;
-
-/** Strip a UTF-8 BOM so detection sees the same first line the parser will. */
-function stripBom(text: string): string {
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-}
 
 function toBuffer(value: unknown): Buffer {
   if (Buffer.isBuffer(value)) return value;
@@ -45,7 +42,7 @@ function toBuffer(value: unknown): Buffer {
  * way the wizard previewed it.
  */
 export function detectDelimiter(sampleText: string): CsvDelimiter {
-  const lines = stripBom(sampleText).replace(/\r\n?/g, '\n').split('\n');
+  const lines = withoutByteOrderMark(sampleText).replace(/\r\n?/g, '\n').split('\n');
   let best: { ch: CsvDelimiter; score: number } = { ch: ',', score: -1 };
   for (const ch of CSV_DELIMITERS) {
     let score = 0;

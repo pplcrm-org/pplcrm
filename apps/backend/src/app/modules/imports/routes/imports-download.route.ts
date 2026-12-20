@@ -3,7 +3,9 @@ import { StorageService } from '../../../lib/storage.service';
 import { ImportsRepo } from '../repositories/imports.repo';
 import { authenticateRest } from '../../../lib/rest-auth';
 import { attachmentDisposition } from '../../../lib/download-headers';
+import { withByteOrderMark } from '../../../../../../../libs/common/src';
 import { rowsToCsv } from '../../../lib/csv';
+import { importSkipReasonText } from '../../../lib/failure-text';
 import { canAccessImport } from '../controller';
 
 const storageService = new StorageService();
@@ -71,7 +73,8 @@ const importsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.status(404).send({ error: 'No skipped rows recorded for this import.' });
     }
 
-    const csv = rowsToCsv(importRecord.skip_reasons, ['row', 'email', 'reason']);
+    const skipped = importRecord.skip_reasons.map((row) => ({ ...row, reason: importSkipReasonText(row.reason) }));
+    const csv = withByteOrderMark(rowsToCsv(skipped, ['row', 'email', 'reason']));
     reply.type('text/csv; charset=utf-8');
     reply.header(
       'Content-Disposition',

@@ -257,6 +257,7 @@ apps/
               household-areas.ts
               households-service.ts
             ui/
+              geocode-retry.ts
               household-form.html
               household-form.ts
               household-view.html

@@ -2,9 +2,10 @@ import formBody from '@fastify/formbody';
 import type { FastifyPluginCallback } from 'fastify';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { logger } from '../../../logger';
-import { decodeUnsubscribeToken } from '../unsubscribe-token';
+import { decodeUnsubscribeToken, type UnsubscribeTokenPayload } from '../unsubscribe-token';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { WorkflowsController } from '../../workflows/controller';
 
@@ -102,6 +103,26 @@ function resultPage(title: string, message: string, orgName: string | null = nul
 </html>`;
 }
 
+/** Shown for a failure that says nothing about the link. The button opens the same link again. */
+function tryAgainPage(actionPath: string, message: string): string {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  ${PAGE_HEAD}
+  <title>Something went wrong</title>
+</head>
+<body>
+  <div class="card">
+    <h1>Something went wrong</h1>
+    <p>We could not confirm that you are unsubscribed. ${escapeHtml(message)}</p>
+    <form method="GET" action="${escapeHtml(actionPath)}">
+      <button type="submit">Try again</button>
+    </form>
+  </div>
+</body>
+</html>`;
+}
+
 // GET is safe/idempotent: it must NOT unsubscribe (mail scanners and link prefetchers — Outlook
 // SafeLinks, antivirus — issue GETs on links in email bodies, which would silently unsubscribe a
 // recipient who never clicked). It renders a one-button form that POSTs back to the same token URL.
@@ -127,11 +148,45 @@ function confirmPromptPage(email: string, actionPath: string, orgName: string | 
 </html>`;
 }
 
+/**
+ * Whose consent this link changes. Normally the person it names. Once that record has been merged into
+ * another one it no longer exists, and the remaining record is found by the address the link was sent
+ * to: otherwise the page would say "You're unsubscribed" while mail to that address went on.
+ */
+async function peopleForToken(payload: UnsubscribeTokenPayload): Promise<string[]> {
+  const named = await db
+    .selectFrom('persons')
+    .select('id')
+    .where('tenant_id', '=', payload.tenantId)
+    .where('id', '=', payload.personId)
+    .executeTakeFirst();
+  if (named) return [String(named.id)];
+
+  const email = payload.email.trim().toLowerCase();
+  const sameAddress = await db
+    .selectFrom('persons')
+    .select('id')
+    .where('tenant_id', '=', payload.tenantId)
+    .where((eb) => eb.or([eb(eb.fn('lower', ['email']), '=', email), eb(eb.fn('lower', ['email2']), '=', email)]))
+    .execute();
+  return sameAddress.map((person) => String(person.id));
+}
+
 const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   // Both the confirm page's <form method="POST"> and an RFC 8058 one-click arrive as
   // application/x-www-form-urlencoded; the global server only parses JSON, so without this
   // parser Fastify replies 415 before the POST handler ever runs.
   void fastify.register(formBody);
+
+  // A person opened this in a browser, so a failure answers with a page they can act on.
+  fastify.setErrorHandler((err, request, reply) => {
+    const status = httpStatusOf(err);
+    if (status >= 500) request.log.error({ err }, '[unsubscribe] Could not process an unsubscribe link');
+    return reply
+      .code(status)
+      .type('text/html')
+      .send(tryAgainPage(request.url, publicMessageOf(err, PUBLIC_FAILURE_MESSAGE)));
+  });
 
   // GET only confirms — it never mutates (see confirmPromptPage). The actual unsubscribe is the POST
   // below, which also satisfies RFC 8058 one-click (mail clients POST `List-Unsubscribe=One-Click`).
@@ -164,16 +219,20 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         .send(resultPage('Link not valid', 'This unsubscribe link is not valid.'));
     }
 
-    let update = db
-      .updateTable('campaign_subscriptions')
-      .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
-      .where('tenant_id', '=', payload.tenantId)
-      .where('person_id', '=', payload.personId)
-      .where('status', '!=', 'unsubscribed');
-    if (payload.campaignId) {
-      update = update.where('campaign_id', '=', payload.campaignId);
+    const personIds = await peopleForToken(payload);
+    const unsubscribed = new Set<string>();
+    if (personIds.length > 0) {
+      let update = db
+        .updateTable('campaign_subscriptions')
+        .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
+        .where('tenant_id', '=', payload.tenantId)
+        .where('person_id', 'in', personIds)
+        .where('status', '!=', 'unsubscribed');
+      if (payload.campaignId) {
+        update = update.where('campaign_id', '=', payload.campaignId);
+      }
+      for (const row of await update.returning('person_id').execute()) unsubscribed.add(String(row.person_id));
     }
-    const updateResult = await update.executeTakeFirst();
 
     logger.info(
       { tenantId: payload.tenantId, personId: payload.personId, campaignId: payload.campaignId ?? null },
@@ -185,12 +244,12 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
     // REVIEW4 T1-2: a row landing 'unsubscribed' fires the new_unsubscriber automations
     // (win-back/goodbye). Best-effort only — this route is public and the consent write above
     // must NEVER fail because enrollment failed. A repeat click updates zero rows and fires nothing.
-    if (Number(updateResult.numUpdatedRows) > 0) {
+    for (const personId of unsubscribed) {
       try {
-        await new WorkflowsController().triggerSubscriptionChanged(payload.tenantId, payload.personId, 'unsubscribed');
+        await new WorkflowsController().triggerSubscriptionChanged(payload.tenantId, personId, 'unsubscribed');
       } catch (err) {
         logger.error(
-          { err, tenantId: payload.tenantId, personId: payload.personId },
+          { err, tenantId: payload.tenantId, personId },
           '[unsubscribe] Could not trigger new_unsubscriber automations after unsubscribe',
         );
       }

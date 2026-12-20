@@ -41,6 +41,28 @@ function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
   };
 }
 
+/**
+ * True when an address of this workspace that is waiting now will not be looked up today, because a
+ * daily limit is used up. Every page that shows a waiting address uses this.
+ */
+export async function isWaitingForGeocodeLimit(db: Db, tenantId: string): Promise<boolean> {
+  return !isMockOrTestGeocode() && (await isGeocodeLimitReached(db, tenantId));
+}
+
+/** Whether a lookup of this household is already queued and has not started. */
+export async function hasWaitingGeocodeJob(db: Db, tenantId: string, householdId: string): Promise<boolean> {
+  const job = await db
+    .selectFrom('background_jobs')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('status', '=', 'pending')
+    .where(IS_GEOCODE_JOB)
+    .where(sql<boolean>`payload->>'household_id' = ${householdId}`)
+    .limit(1)
+    .executeTakeFirst();
+  return job !== undefined;
+}
+
 /** Whether a workspace may have paid lookups made for it now. */
 export type GeocodeStanding =
   | 'allowed'

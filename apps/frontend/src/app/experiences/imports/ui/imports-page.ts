@@ -149,6 +149,9 @@ export class ImportsPage {
       const gifts = this.countLabel(item.donationCount, 'donation');
       sentences.push(`${gifts} would be kept but would no longer be linked to a donor.`);
     }
+    if (item.hasOtherCampaignRecords) {
+      sentences.push('These people also have records in other campaigns, which would change too.');
+    }
     return sentences.length > 0 ? sentences.join(' ') : null;
   }
 

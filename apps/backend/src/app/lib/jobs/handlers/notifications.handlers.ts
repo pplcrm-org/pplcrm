@@ -776,5 +776,12 @@ export async function handleProcessMentions(
   payload: JobPayloadOf<'process_mentions'>,
   db: Kysely<Models>,
 ): Promise<void> {
-  await processMentions(db, payload.tenant_id, payload.commentText, payload.commentLink, payload.authorId);
+  await processMentions(
+    db,
+    payload.tenant_id,
+    payload.commentText,
+    payload.commentLink,
+    payload.authorId,
+    payload.campaignId ?? null,
+  );
 }

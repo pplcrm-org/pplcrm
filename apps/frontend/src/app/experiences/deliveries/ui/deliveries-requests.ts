@@ -11,6 +11,7 @@ import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Table } from '@uxcommon/components/table/table';
 import { Icon } from '@icons/icon';
 
+import { GeocodeRetry, type GeocodeRetryResult } from '../../households/ui/geocode-retry';
 import { AddFromListDialog } from './add-from-list-dialog';
 import { requestSourceLabelSentence } from './request-source-label';
 
@@ -39,7 +40,18 @@ const STATUS_TONE: Record<string, PcStatusType> = {
 @Component({
   selector: 'pc-deliveries-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AddFromListDialog, EmptyState, RouterLink, GeocodeChip, StatusBadge, Icon, DatePipe, TabBar, Table],
+  imports: [
+    AddFromListDialog,
+    EmptyState,
+    RouterLink,
+    GeocodeChip,
+    GeocodeRetry,
+    StatusBadge,
+    Icon,
+    DatePipe,
+    TabBar,
+    Table,
+  ],
   templateUrl: './deliveries-requests.html',
 })
 export class DeliveriesRequests implements OnInit {
@@ -58,6 +70,11 @@ export class DeliveriesRequests implements OnInit {
   protected readonly activeTab = signal<Tab>('open');
   protected readonly selected = signal<Set<string>>(new Set());
   protected readonly loaded = signal(false);
+
+  /** A household can have two requests (a sign and a flyer), so update every row for that address. */
+  protected onLookupQueued(householdId: string, result: GeocodeRetryResult): void {
+    this.rows.update((rows) => rows.map((row) => (row.household_id === householdId ? { ...row, ...result } : row)));
+  }
 
   protected readonly selectedCount = computed(() => this.selected().size);
   protected readonly sourceLabel = requestSourceLabelSentence;

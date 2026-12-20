@@ -5,7 +5,8 @@ import type { CompanionOrganizerPayload, CompanionOrganizerPending } from '@comm
 import { Icon } from '@icons/icon';
 import { Qr } from '@uxcommon/components/qr/qr';
 
-import { CompanionSessionService } from './companion-api';
+import { CompanionSessionService, isLinkRefused } from './companion-api';
+import { LinkUnreachable } from './link-unreachable';
 
 /** Same cadence the gate polls at — a launch is a room, not a dashboard. */
 const POLL_MS = 20_000;
@@ -28,13 +29,15 @@ const POLL_MS = 20_000;
 @Component({
   selector: 'pc-organizer-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Qr],
+  imports: [Icon, LinkUnreachable, Qr],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5">
       @if (loading()) {
         <div class="flex justify-center pt-16">
           <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading"></span>
         </div>
+      } @else if (unreachable()) {
+        <pc-link-unreachable (retry)="load()" />
       } @else if (payload(); as p) {
         @if (p.state === 'live') {
           <header class="flex flex-col gap-1">
@@ -162,13 +165,14 @@ export class OrganizerPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly payload = signal<CompanionOrganizerPayload | null>(null);
 
+  /** The server could not say whether this link works, so the page offers to try again. */
+  protected readonly unreachable = signal(false);
+
   protected readonly pendingCount = computed(() => this.payload()?.pending?.length ?? 0);
 
   /**
    * Init, not the constructor: a routed input is bound after construction, so reading
-   * `token()` any earlier throws NG0950 and `load()`'s catch reports the link as dead. Here
-   * the 20s poll hid it — the page healed itself on the next tick. On the approve page,
-   * which has no poll, the same mistake made every link permanently dead.
+   * `token()` any earlier throws NG0950.
    */
   public ngOnInit(): void {
     void this.load();
@@ -188,8 +192,9 @@ export class OrganizerPage implements OnInit {
     this.error.set(null);
     try {
       this.payload.set(await this.session.decideOnOrganizerPage(this.token(), person.volunteer_id, decision));
-    } catch {
-      this.error.set(`Couldn't save that for ${person.name}. Check your connection and try again.`);
+    } catch (err: unknown) {
+      if (isLinkRefused(err)) this.payload.set({ state: 'dead' });
+      else this.error.set(`Couldn't save that for ${person.name}. Check your connection and try again.`);
     } finally {
       this.busyId.set(null);
     }
@@ -218,15 +223,16 @@ export class OrganizerPage implements OnInit {
     return `${contact} · ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
     this.loading.set(true);
-    try {
-      this.payload.set(await this.session.getOrganizerPage(this.token()));
-    } catch {
-      this.payload.set({ state: 'dead' });
-    } finally {
-      this.loading.set(false);
+    const answer = await this.session.getOrganizerPage(this.token());
+    if (answer.state === 'unreachable') {
+      this.unreachable.set(true);
+    } else {
+      this.unreachable.set(false);
+      this.payload.set(answer);
     }
+    this.loading.set(false);
   }
 
   /**
@@ -236,11 +242,10 @@ export class OrganizerPage implements OnInit {
    */
   private async poll(): Promise<void> {
     if (this.busyId() || this.loading()) return;
-    try {
-      const next = await this.session.getOrganizerPage(this.token());
-      this.payload.set(next);
-    } catch {
-      // Keep showing what we have; the next tick tries again.
-    }
+    const next = await this.session.getOrganizerPage(this.token());
+    // No answer: keep showing what we have; the next tick tries again.
+    if (next.state === 'unreachable') return;
+    this.unreachable.set(false);
+    this.payload.set(next);
   }
 }

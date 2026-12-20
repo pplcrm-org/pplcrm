@@ -158,6 +158,17 @@ describe('tenant approval route (ops link)', () => {
     expect((await approvalStatus()).approval_status).toBe('declined');
   });
 
+  it('a server fault shows a page that can be tried again, without the database wording', async () => {
+    const spy = vi.spyOn(db, 'selectFrom').mockImplementation(() => {
+      throw new Error('relation "tenants" does not exist');
+    });
+    const res = await app.inject({ method: 'GET', url: `/api/tenant-approval/${token}` });
+    spy.mockRestore();
+    expect(res.statusCode).toBe(500);
+    expect(res.payload).toContain('Try again');
+    expect(res.payload).not.toMatch(/relation|not valid/);
+  });
+
   it('reports "already decided" on a replayed link instead of deciding again', async () => {
     const first = await app.inject({
       method: 'POST',

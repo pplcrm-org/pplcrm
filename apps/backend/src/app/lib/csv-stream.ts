@@ -1,5 +1,6 @@
 import { Transform } from 'stream';
 
+import { withByteOrderMark } from '../../../../../libs/common/src';
 import { escapeCsvCell } from './csv';
 
 export class CsvTransformStream extends Transform {
@@ -24,7 +25,7 @@ export class CsvTransformStream extends Transform {
       if (!this.columns || this.columns.length === 0) {
         this.columns = Object.keys(row);
       }
-      chunk += this.columns.join(',') + '\n';
+      chunk += withByteOrderMark(this.columns.join(',') + '\n');
       this.isFirst = false;
     }
 

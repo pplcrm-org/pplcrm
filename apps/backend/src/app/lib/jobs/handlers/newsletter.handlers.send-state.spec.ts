@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BadRequestError, ConflictError } from '../../../errors/app-errors';
@@ -272,6 +273,8 @@ describe('newsletter send: ownership, resume position and status', () => {
       .set({ run_at: new Date(), priority: SPEC_CLAIM_PRIORITY })
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'pending')
+      // A pause also queues the emails that announce it; those are not what these tests run.
+      .where(sql`payload->>'type'`, '=', 'send-newsletter')
       .returning('id')
       .execute();
     expect(waiting.length).toBeGreaterThan(0);
@@ -279,7 +282,13 @@ describe('newsletter send: ownership, resume position and status', () => {
   }
 
   const readJobs = (): Promise<any[]> =>
-    db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).orderBy('id').execute();
+    db
+      .selectFrom('background_jobs')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where(sql`payload->>'type'`, '=', 'send-newsletter')
+      .orderBy('id')
+      .execute();
   const readNewsletter = (): Promise<any> =>
     db.selectFrom('newsletters').selectAll().where('id', '=', newsletterId).executeTakeFirstOrThrow();
   const setNewsletter = (values: object): Promise<unknown> =>

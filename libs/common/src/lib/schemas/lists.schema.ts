@@ -84,6 +84,8 @@ export const ImportListItemObj = z.object({
   issuedReceiptCount: z.number().int().nonnegative(),
   eventRegistrationCount: z.number().int().nonnegative(),
   campaignSubscriptionCount: z.number().int().nonnegative(),
+  /** For a member limited to one campaign: the people also have such records in other campaigns. */
+  hasOtherCampaignRecords: z.boolean(),
   status: z.string(),
   errorMessage: z.string().nullable().optional(),
   canDeleteContacts: z.boolean(),

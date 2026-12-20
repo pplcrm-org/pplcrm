@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { isWaitingForGeocodeLimit } from '../../../lib/gis/geocode-queue';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -32,6 +33,8 @@ export type DeliveryRequestGridRow = {
   household_id: string;
   address: string;
   geocoding_status: string | null;
+  /** The address waits because today's lookups are used up (the same meaning as on the household page). */
+  geocoding_over_limit: boolean;
   /** The delivery turf carrying this request (stored pointer). On a delivered row it is
    *  provenance — which outing delivered it — rather than live state. */
   turf_id: string | null;
@@ -109,6 +112,9 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .limit(page.limit)
       .execute();
 
+    const overLimit =
+      rows.some((r) => r.geocoding_status === 'pending') && (await isWaitingForGeocodeLimit(db, tenantId));
+
     return {
       rows: rows.map((r) => ({
         id: String(r.id),
@@ -122,6 +128,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         household_id: String(r.household_id),
         address: r.address ?? '',
         geocoding_status: r.geocoding_status ?? null,
+        geocoding_over_limit: overLimit && r.geocoding_status === 'pending',
         turf_id: r.turf_id != null ? String(r.turf_id) : null,
         turf_name: r.turf_name != null ? String(r.turf_name) : null,
       })),

@@ -3,6 +3,7 @@ import { Service, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../auth/auth-service';
 import { TRPCService } from '../../services/api/trpc-service';
 import { PersonsService } from '../persons/services/persons-service';
+import { isPrivilegedRole } from '@common';
 import { SettingsService } from '../settings/services/settings-service';
 
 export type GoLiveStepId = 'demo' | 'plan' | 'organization' | 'phone' | 'sending' | 'people' | 'team';
@@ -20,6 +21,16 @@ export interface GoLiveState {
 }
 
 export const GO_LIVE_SETTINGS_KEY = 'setup.wizard';
+
+/** The four reads the steps are worked out from. */
+type GoLiveSource = 'settings' | 'plan' | 'phone' | 'people';
+
+const STEPS_FROM_SOURCE: Record<GoLiveSource, GoLiveStepId[]> = {
+  settings: ['organization', 'sending'],
+  plan: ['plan'],
+  phone: ['phone'],
+  people: ['people'],
+};
 
 const DEFAULT_STATE: GoLiveState = { step: 'demo', sendsEmail: null, deferred: [], completedAt: null };
 
@@ -52,6 +63,19 @@ export class GoLiveService extends TRPCService<any> {
   private readonly _hasPlan = signal(false);
 
   public readonly contactCount = this._contactCount.asReadonly();
+
+  private readonly _loaded = signal(false);
+  /** True once every source has been asked for the first time, whether or not it answered. */
+  public readonly loaded = this._loaded.asReadonly();
+
+  private readonly _failedSources = signal<readonly GoLiveSource[]>([]);
+  /**
+   * Steps whose state could not be read. They count as not done for the wizard, but nothing may tell
+   * the person that they are outstanding.
+   */
+  public readonly unknownSteps = computed<GoLiveStepId[]>(() =>
+    this._failedSources().flatMap((source) => STEPS_FROM_SOURCE[source]),
+  );
 
   /** A plan is settled once billing reports an active subscription — free or paid. */
   public readonly planDone = computed(() => this._hasPlan());
@@ -129,9 +153,22 @@ export class GoLiveService extends TRPCService<any> {
   });
 
   public async load(): Promise<void> {
-    await this.settings.load().catch(() => undefined);
+    try {
+      await this.settings.load();
+      this.recordSource('settings', true);
+    } catch {
+      this.recordSource('settings', false);
+    }
     this._state.set(this.readState());
     await Promise.all([this.refreshContacts(), this.refreshPlan(), this.refreshPhone()]);
+    this._loaded.set(true);
+  }
+
+  private recordSource(source: GoLiveSource, answered: boolean): void {
+    this._failedSources.update((failed) => {
+      const others = failed.filter((s) => s !== source);
+      return answered ? others : [...others, source];
+    });
   }
 
   /** Phone verification is the one derived step whose truth lives on the tenant rather than in
@@ -141,7 +178,9 @@ export class GoLiveService extends TRPCService<any> {
     try {
       const status = await this.settings.getPhoneVerificationStatus();
       this._phoneVerified.set(status.verified === true);
+      this.recordSource('phone', true);
     } catch {
+      this.recordSource('phone', false);
       this._phoneVerified.set(false);
     }
   }
@@ -149,16 +188,26 @@ export class GoLiveService extends TRPCService<any> {
   public async refreshContacts(): Promise<void> {
     try {
       this._contactCount.set((await this.persons.count()) ?? 0);
+      this.recordSource('people', true);
     } catch {
+      this.recordSource('people', false);
       this._contactCount.set(0);
     }
   }
 
   public async refreshPlan(): Promise<void> {
+    // Billing details are refused (403) to Editors and Viewers; the signed-in user says whether a plan is chosen.
+    const user = this.user();
+    if (!isPrivilegedRole(user?.role)) {
+      this._hasPlan.set(user?.tenant_plan_selected === true);
+      return;
+    }
     try {
       const details = await this.api.billing.getDetails.query();
       this._hasPlan.set(details.hasActiveSubscription === true);
+      this.recordSource('plan', true);
     } catch {
+      this.recordSource('plan', false);
       this._hasPlan.set(false);
     }
   }

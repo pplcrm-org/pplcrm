@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { jobPayloadSchema, legacyImportJobSchema } from './job-payloads';
+import { handleRefundApplicationFee } from './handlers/application-fee.handlers';
 import {
   handleCheckAllUsageLimits,
   handleCheckUsageLimits,
@@ -121,6 +122,9 @@ export async function executeJob(
       break;
     case 'run-year-end-statements':
       await handleRunYearEndStatements(job, db);
+      break;
+    case 'refund-application-fee':
+      await handleRefundApplicationFee(job);
       break;
     case 'send-donor-portal-link':
       await handleSendDonorPortalLink(job, db);

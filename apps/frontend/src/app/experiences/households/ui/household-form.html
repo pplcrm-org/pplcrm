@@ -146,7 +146,14 @@
             <div class="flex items-center justify-between gap-4">
               <dt class="text-base-content/60">Geocoding</dt>
               <dd>
-                <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+                <span class="flex items-center gap-2">
+                  <pc-geocode-retry
+                    [householdId]="h.id"
+                    [status]="h.geocoding_status"
+                    (queued)="onLookupQueued($event)"
+                  ></pc-geocode-retry>
+                  <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+                </span>
               </dd>
             </div>
           </dl>

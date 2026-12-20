@@ -34,6 +34,7 @@ apps/
           2026-12-19-j-donation-partial-refunds.ts
           2026-12-19-k-email-image-senders.ts
           2026-12-19-m-one-shift-per-volunteer.ts
+          2026-12-19-n-suppression-lowercase-index.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -59,6 +60,7 @@ apps/
             point-in-polygon.ts
           jobs/
             handlers/
+              application-fee.handlers.ts
               automation-mail.handlers.ts
               billing.handlers.ts
               boundaries.handlers.ts
@@ -146,12 +148,14 @@ apps/
           durable-rate-limiter.ts
           edge-visitor.ts
           engagement-stats.ts
+          failure-text.ts
           fastify.types.ts
           file-references.ts
           hibp.ts
           html-escape.ts
           import-rows.ts
           like-escape.ts
+          link-tokens.ts
           local-time.ts
           oauth-state.ts
           outbound-url-guard.ts
@@ -426,6 +430,7 @@ apps/
               newsletters-webhook.route.ts
               unsubscribe.route.ts
             controller.ts
+            pause-notifications.ts
             preflight.service.ts
             send-guards.ts
             templates.controller.ts
@@ -444,6 +449,7 @@ apps/
           persons/
             repositories/
               map-persons-tags.repo.ts
+              merge-status-rows.ts
               persons.repo.ts
             routes/
               persons.schema.ts

@@ -7,6 +7,7 @@ import { logger } from '../../../logger';
 import type { AnyQB } from '../../base.repo';
 import { ExportsRepo } from '../../../modules/exports/repositories/exports.repo';
 import { CsvTransformStream } from '../../csv-stream';
+import { exportFailureText } from '../../failure-text';
 import { notificationEnabled } from '../../profile-preferences';
 import {
   LONG_STATEMENT_TIMEOUT_MS,
@@ -586,9 +587,8 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     }
   } catch (err) {
     logger.error({ err }, `Export job ${exportId} failed`);
-    const message = errorMessageOf(err);
     await exportsRepo.updateStatus(exportId, tenantId, 'failed', {
-      error: message.substring(0, 500),
+      error: exportFailureText(errorMessageOf(err)),
     });
     throw err;
   }

@@ -13,6 +13,7 @@ import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-head
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { AddressFormGroup as PcAddressFormGroup } from '@uxcommon/components/address-form-group/address-form-group';
+import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 
 import type { Selectable } from 'kysely';
@@ -37,6 +38,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
     PcCard,
     PcAddressFormGroup,
     GeocodeChip,
+    GeocodeRetry,
     DatePipe,
   ],
   templateUrl: './household-form.html',
@@ -57,6 +59,11 @@ export class HouseholdForm implements OnInit {
 
   protected readonly household = signal<Selectable<Households> | null>(null);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
+
+  /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
+  protected onLookupQueued(result: GeocodeRetryResult): void {
+    this.household.update((h) => (h ? { ...h, ...result } : h));
+  }
 
   /** Member count for the Overview rail — loaded alongside the household (§6). */
   protected readonly peopleCount = signal(0);

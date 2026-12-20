@@ -16,6 +16,7 @@ import { HouseholdsController } from '../../../modules/households/controller';
 import { ImportsRepo } from '../../../modules/imports/repositories/imports.repo';
 import { PersonsService } from '../../../modules/persons/services/persons.service';
 import { TasksController } from '../../../modules/tasks/controller';
+import { IMPORT_UNREADABLE_MESSAGE } from '../../failure-text';
 import { StorageService } from '../../storage.service';
 import { applyColumnMapping, isSameRecord, openCsvStream, type CsvDelimiter } from '../../csv-import/csv-stream';
 import { toStoredImportRow, type StoredImportRow } from '../../import-rows';
@@ -740,7 +741,7 @@ export async function handleImportCsvJob(
         { err, importId: payload.import_id, tenantId: payload.tenant_id },
         'Uploaded import file could not be parsed as CSV',
       );
-      await failImport(payload, 'This file could not be read as a CSV. Re-export it as CSV (UTF-8) and try again.');
+      await failImport(payload, IMPORT_UNREADABLE_MESSAGE);
       return;
     }
 

@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
+import { resolveCampaignPin } from '../campaign-pin';
 import { notificationEnabled } from '../profile-preferences';
 import { sendMailOrDrop } from './send-or-drop';
 import { TransactionalEmailService } from './transactional-mail.service';
@@ -29,6 +30,8 @@ export async function processMentions(
   commentText: string,
   commentLink: string,
   authorId: string,
+  /** The campaign the commented record belongs to, or null when everyone in the workspace can open it. */
+  campaignId: string | null = null,
 ): Promise<void> {
   if (!commentText || !commentText.trim()) return;
 
@@ -45,6 +48,8 @@ export async function processMentions(
         'authusers.id',
         'authusers.email',
         'authusers.first_name',
+        'authusers.role',
+        'authusers.campaign_id',
         'profiles.preferences as profile_preferences',
       ])
       .where('authusers.tenant_id', '=', tenantId)
@@ -68,6 +73,17 @@ export async function processMentions(
       // Match either @first_name or the email username prefix (e.g. @john)
       const isMentioned = matches.includes(firstNameLower) || matches.includes(emailPrefix);
       if (!isMentioned) continue;
+
+      // Campaigns §15 — the notice quotes the comment and links to the record, so it goes only to
+      // people who can open that record's campaign.
+      if (campaignId !== null) {
+        const pin = await resolveCampaignPin(db, {
+          tenant_id: tenantId,
+          role: user.role,
+          campaign_id: user.campaign_id,
+        });
+        if (pin !== null && pin !== campaignId) continue;
+      }
 
       // One recipient at a time. Everything here used to sit directly under the function-level
       // catch below, so the first failure — a mail provider fault, or the anti-abuse gate

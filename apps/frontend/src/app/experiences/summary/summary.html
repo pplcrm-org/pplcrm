@@ -4,6 +4,9 @@
     <div class="min-w-0">
       <div class="text-xs text-base-content/50">{{ todayLabel() }}</div>
       <h1 class="mt-0.5 text-2xl font-bold tracking-tight text-base-content">{{ greeting() }}</h1>
+      @if (statsState() === 'loading') {
+      <div class="skeleton mt-3 h-4 w-96 max-w-full rounded"></div>
+      } @else if (statsState() === 'ready') {
       <p class="mt-2 max-w-3xl text-sm leading-relaxed text-base-content/70">
         <a routerLink="/inbox" class="font-medium text-primary underline underline-offset-2 hover:text-primary/80"
           >{{ unassignedOpenCount() }} {{ unassignedOpenCount() === 1 ? "conversation" : "conversations" }}</a
@@ -27,6 +30,7 @@
           "people" }}.</a
         >}
       </p>
+      }
     </div>
 
     <button
@@ -40,6 +44,34 @@
     </button>
   </div>
 
+  <!-- A failed load says so. No card below may stand in for it with a zero or "On track". -->
+  @if (statsState() === 'failed') {
+  <div role="alert" class="flex flex-col items-start gap-3 rounded-xl border border-error/30 bg-error/10 p-6">
+    <div class="flex items-center gap-2 text-[15px] font-semibold text-base-content">
+      <pc-icon name="exclamation-triangle" [size]="5" class="shrink-0 text-error"></pc-icon>
+      We couldn’t load your dashboard numbers
+    </div>
+    <p class="text-sm text-base-content/70">
+      Conversations, tasks, contacts and statistics are not shown because we don’t know their current values.
+    </p>
+    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="loadStats()" [disabled]="isRefreshing()">
+      Try again
+    </button>
+  </div>
+  } @else if (statsFailed()) {
+  <div
+    role="alert"
+    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3"
+  >
+    <span class="text-sm text-base-content">
+      We couldn’t update the dashboard. These numbers are from {{ statsLoadedLabel() }}.
+    </span>
+    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="loadStats()" [disabled]="isRefreshing()">
+      Try again
+    </button>
+  </div>
+  }
+
   <!-- Demo mode: what was seeded + the one place to exit (self-hides once exited) -->
   <pc-demo-mode-card (exited)="loadStats(true)"></pc-demo-mode-card>
 
@@ -48,6 +80,13 @@
   <pc-getting-started-card></pc-getting-started-card>
 
   <!-- Next-action cards: color is a message — attention (warning), waiting (info), ready (neutral) -->
+  @if (statsState() === 'loading') {
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">
+    <div class="skeleton h-32 rounded-xl"></div>
+    <div class="skeleton h-32 rounded-xl"></div>
+    <div class="skeleton h-32 rounded-xl"></div>
+  </div>
+  } @else if (statsState() === 'ready') {
   <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
     <!-- Task SLA -->
     @if (totalTaskSlaBreaches() > 0) {
@@ -138,6 +177,7 @@
     </a>
     }
   </div>
+  }
 
   <!-- SLA drill-down — opened from the briefing "tasks" link or the attention card -->
   @if (showSlaDetails()) {
@@ -164,14 +204,14 @@
 
   <!-- Field operations: live knock/turf/sign/volunteer counts, each row a link.
        Rendered only when this workspace's modules and plan allow field ops. -->
-  @if (showFieldOps()) {
+  @if (showFieldCard()) {
   <div class="rounded-lg border border-line bg-base-100 p-4">
     <div class="flex items-start justify-between">
       <div class="pc-eyebrow">Field operations</div>
       <pc-icon name="map-pin" [size]="4" class="shrink-0 text-primary"></pc-icon>
     </div>
     <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      @if (showCanvassingRows()) {
+      @if (showCanvassingRows() && statsState() !== 'failed') {
       <a
         routerLink="/canvassing"
         class="flex items-center gap-3 rounded-md border border-line bg-base-50/50 px-3 py-2.5 hover:border-primary/40"
@@ -182,7 +222,7 @@
             {{ fieldStats()?.doorsKnocked7d ?? '—' }}
           </span>
           <span class="block truncate text-[11px] text-base-content/45">
-            Doors knocked · 7 days ({{ fieldStats()?.conversations7d ?? 0 }} conversations)
+            Doors knocked · 7 days@if (fieldStats(); as field) { ({{ field.conversations7d }} conversations)}
           </span>
         </span>
       </a>
@@ -225,6 +265,7 @@
           <span class="block truncate text-[11px] text-base-content/45">Sign requests ready to go out</span>
         </span>
       </a>
+      @if (statsState() !== 'failed') {
       <a
         routerLink="/canvassing"
         [queryParams]="{ tab: 'requests' }"
@@ -238,7 +279,7 @@
           <span class="block truncate text-[11px] text-base-content/45">Signs delivered · 7 days</span>
         </span>
       </a>
-      } @if (showVolunteersRow()) {
+      } } @if (showVolunteersRow()) {
       <!-- Privileged roles only: /volunteer-access is role-guarded, and a Viewer's click would
            silently bounce to the dashboard (REVIEW7 D5). -->
       <a
@@ -258,9 +299,17 @@
       </a>
       }
     </div>
+    @if (signsReadyFailed() || volunteersFailed()) {
+    <div role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-base-content/70">
+      <span
+        >We couldn’t load {{ signsReadyFailed() && volunteersFailed() ? "the sign request and volunteer counts" :
+        signsReadyFailed() ? "the sign request count" : "the volunteer count" }}.</span
+      >
+      <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="retryFieldCounts()">Try again</button>
+    </div>
+    }
   </div>
-  }
-
+  } @if (statsState() !== 'failed') {
   <!-- Quiet stat tiles: LIVE numbers only, neutral values, primary icons (§5).
        Each tile links to the page that explains its number. -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-3" [class.lg:grid-cols-4]="showDonationsTile()">
@@ -319,7 +368,8 @@
       </div>
       }
       <div class="mt-1 text-[11px] text-base-content/45">
-        {{ donationsMonth()?.thisMonthCount ?? 0 }} gifts · same numbers as the Donations page
+        @if (donationsMonth(); as donations) { {{ donations.thisMonthCount }} gifts · } same numbers as the Donations
+        page
       </div>
     </a>
     }
@@ -331,7 +381,9 @@
     <div class="rounded-xl border border-line bg-base-100 p-6 lg:col-span-2">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-[15px] font-semibold text-base-content">New contacts</h2>
-        <span class="text-xs text-base-content/50">Last 30 days · +{{ activeContactsCount() }}</span>
+        <span class="text-xs text-base-content/50"
+          >Last 30 days@if (!isInitialLoading()) { · +{{ activeContactsCount() }}}</span
+        >
       </div>
 
       @if (isInitialLoading()) {
@@ -475,6 +527,9 @@
       ></pc-tab-bar>
     </div>
 
+    @if (isInitialLoading()) {
+    <div class="skeleton h-40 w-full rounded-lg"></div>
+    } @else {
     <div
       class="mb-5 flex items-center gap-2 text-xs"
       [class.text-warning]="isStale()"
@@ -605,6 +660,7 @@
       title="Statistics are being calculated"
       hint="They’ll appear shortly."
     />
-    }
+    } }
   </div>
+  }
 </div>
