@@ -1,5 +1,5 @@
 import { computed, inject, Service } from '@angular/core';
-import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { injectQuery, QueryClient } from '@tanstack/angular-query';
 
 import { EmailsService } from '../emails-service';
 import { type EmailId, EmailStateStore } from './email-state.store';

@@ -1,5 +1,5 @@
 import { computed, inject, Service, signal } from '@angular/core';
-import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { injectQuery, QueryClient } from '@tanstack/angular-query';
 
 import { allowsAttachmentDownload } from '@common';
 import { AuthService } from '@frontend/auth/auth-service';
