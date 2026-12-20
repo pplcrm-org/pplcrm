@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { form, submit, required, email, minLength, FormField } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
@@ -21,6 +21,7 @@ import {
   PLANS_BY_KEY,
   SEAT_TYPES,
   SEAT_TYPE_LABELS,
+  SIGNUP_BOT_CHECK_ACTION,
   US_AT_LARGE_CONGRESSIONAL_STATES,
   hasRegionPreference,
   hostingRegionFor,
@@ -48,6 +49,8 @@ import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { passwordBreachNumber, passwordInBreach } from 'apps/frontend/src/app/auth/auth-utils';
 import { getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
 
+import { BOT_CHECK_UNAVAILABLE, BOT_CHECK_UNFINISHED, BotCheck } from './bot-check';
+
 /** The three wizard steps, in order. `1` is the only one that refuses to be left incomplete. */
 export const SIGNUP_STEPS = [1, 2, 3] as const;
 export type SignUpStep = (typeof SIGNUP_STEPS)[number];
@@ -73,7 +76,7 @@ function isCountryChoice(value: string): value is CountryChoice {
 
 @Component({
   selector: 'pc-signup',
-  imports: [DecimalPipe, FormField, Icon, RouterModule, AuthLayoutComponent, AddressAutocomplete],
+  imports: [DecimalPipe, FormField, Icon, RouterModule, AuthLayoutComponent, AddressAutocomplete, BotCheck],
   templateUrl: './signup-page.html',
 })
 export class SignUpPage {
@@ -96,6 +99,25 @@ export class SignUpPage {
   private readonly modeParam = this.route.snapshot.queryParamMap.get('for');
 
   private _loading = createLoadingGate();
+
+  /** The bot check on the last step. `null` means that it is off or that its key could not be read. */
+  protected readonly botCheckKey = signal<string | null>(null);
+  protected readonly botCheckAction = SIGNUP_BOT_CHECK_ACTION;
+  protected readonly botCheckToken = signal('');
+  private readonly botCheck = viewChild(BotCheck);
+
+  constructor() {
+    void this.loadBotCheckKey();
+  }
+
+  /** Without the key the page still works; if the check is on, the server refuses and says why. */
+  private async loadBotCheckKey(): Promise<void> {
+    try {
+      this.botCheckKey.set(await this.authService.signUpBotCheckKey());
+    } catch (err) {
+      console.error('Failed to load the sign-up security check', err);
+    }
+  }
 
   protected readonly signUpData = signal({
     organization: '',
@@ -509,6 +531,7 @@ export class SignUpPage {
       organization_address: this.trimmedOrNull(contact.organization_address),
       organization_phone: this.trimmedOrNull(contact.organization_phone),
       organization_contact_email: this.trimmedOrNull(contact.organization_contact_email),
+      ...(this.botCheckToken() ? { bot_check_token: this.botCheckToken() } : {}),
     };
 
     const jurisdiction = this.jurisdiction();
@@ -603,6 +626,12 @@ export class SignUpPage {
       return;
     }
 
+    if (this.botCheckKey() && !this.botCheckToken()) {
+      this.step.set(3);
+      this.alertSvc.showError(this.botCheck()?.unavailable() ? BOT_CHECK_UNAVAILABLE : BOT_CHECK_UNFINISHED);
+      return;
+    }
+
     await submit(this.form, {
       action: async () => {
         const end = this._loading.begin();
@@ -626,6 +655,8 @@ export class SignUpPage {
           }
         } catch (err) {
           this.alertSvc.showError(getUserErrorMessage(err, 'Could not complete the signup. Please try again.'));
+          this.botCheck()?.reset();
+          if (!this.botCheckKey()) void this.loadBotCheckKey();
         } finally {
           end();
         }

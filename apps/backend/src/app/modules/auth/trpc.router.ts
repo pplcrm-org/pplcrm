@@ -23,6 +23,7 @@ import { clearRefreshCookie, getRefreshTokenFromCookie, setRefreshCookie } from 
 import { UnauthorizedError } from '../../errors/app-errors';
 import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
 import { hashToken } from '../../lib/token-hash';
+import { assertTurnstilePassed, SIGNUP_CHECK, turnstileSiteKey } from '../web-forms/turnstile';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/types';
 
 const MIN15 = 15 * 60 * 1000;
@@ -262,6 +263,11 @@ function revokeOtherSessions() {
   return authProcedure.mutation(({ ctx }) => controller.revokeOtherSessions(ctx.auth));
 }
 
+/** What the sign-up page needs to show the bot check; null when the check is off. */
+function signUpBotCheck() {
+  return publicProcedure.query(() => ({ site_key: turnstileSiteKey() ?? null }));
+}
+
 function signUp() {
   return publicProcedure.input(signUpInputObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
@@ -272,7 +278,9 @@ function signUp() {
     // per-IP limit is joined by a per-address one.
     checkRateLimit(`email:${input.email.toLowerCase()}:signUp`, 3, HOUR1);
     checkRateLimit(`${ip}:signUp`, 5, HOUR1);
-    const result = await controller.signUp(input);
+    const { bot_check_token, ...account } = input;
+    await assertTurnstilePassed(bot_check_token?.trim() ?? '', ip, SIGNUP_CHECK);
+    const result = await controller.signUp(account);
     // Closed beta: a workspace awaiting approval gets no session at all, so there is no
     // refresh cookie to set and no auth token to hand back — just the flag the signup page
     // uses to send the user to the waitlist screen.
@@ -427,6 +435,7 @@ function updatePasskeyName() {
 }
 
 export const AuthRouter = router({
+  signUpBotCheck: signUpBotCheck(),
   signUp: signUp(),
   signIn: signIn(),
   signOut: signOut(),

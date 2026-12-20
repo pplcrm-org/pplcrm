@@ -353,19 +353,28 @@
       >You can change all of this later in Workspace settings.</span
     >
 
+    @if (botCheckKey(); as key) {
+    <pc-bot-check [siteKey]="key" [action]="botCheckAction" (token)="botCheckToken.set($event)" />
+    }
+
     <div class="flex gap-2">
-      <button type="button" class="btn btn-ghost text-neutral-100 flex-none" [disabled]="isLoading()" (click)="back()">
+      <button
+        type="button"
+        class="btn btn-ghost px-2 text-neutral-100 flex-none"
+        [disabled]="isLoading()"
+        (click)="back()"
+      >
         ← Back
       </button>
       <button
         type="button"
-        class="btn btn-ghost text-neutral-100 grow"
+        class="btn btn-ghost px-2 text-neutral-100 grow"
         [disabled]="isLoading()"
         (click)="skipContactStep()"
       >
         Skip for now
       </button>
-      <button type="submit" class="btn btn-primary grow" [disabled]="isLoading()">
+      <button type="submit" class="btn btn-primary px-2 grow" [disabled]="isLoading()">
         @if (isLoading()) {
         <span class="loading loading-spinner loading-md text-primary"></span>
         } @else { Create workspace }

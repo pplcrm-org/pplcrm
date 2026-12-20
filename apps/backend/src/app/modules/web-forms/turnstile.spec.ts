@@ -4,6 +4,7 @@ import { env } from '../../../env';
 import { logger } from '../../logger';
 import {
   DonationCheckError,
+  SIGNUP_CHECK,
   assertTurnstilePassed,
   splitTurnstileToken,
   turnstileSiteKey,
@@ -88,6 +89,18 @@ describe('Turnstile', () => {
     await expect(assertTurnstilePassed('private-token', VISITOR)).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledOnce();
     expect(JSON.stringify(warn.mock.calls)).not.toContain('private-token');
+  });
+
+  it('keeps the checks of donations and of workspace sign-up apart', async () => {
+    const hostname = new URL(env.appUrl).hostname;
+    answer({ ...PASSED, action: 'signup', hostname });
+    await expect(assertTurnstilePassed('token', VISITOR, SIGNUP_CHECK)).resolves.toBeUndefined();
+
+    answer({ ...PASSED, hostname });
+    await expect(assertTurnstilePassed('token', VISITOR, SIGNUP_CHECK)).rejects.toThrow(/workspace was not created/);
+    answer({ ...PASSED, action: 'signup', hostname: 'evil.example' });
+    await expect(assertTurnstilePassed('token', VISITOR, SIGNUP_CHECK)).rejects.toThrow(/workspace was not created/);
+    await expect(assertTurnstilePassed('', VISITOR, SIGNUP_CHECK)).rejects.toThrow(/was not completed/);
   });
 
   it("works with Cloudflare's test secret, whose answer has no action", async () => {

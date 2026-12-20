@@ -21,6 +21,7 @@ export {
   isAuthRole,
   isPrivilegedRole,
   signInInputObj,
+  SIGNUP_BOT_CHECK_ACTION,
   signUpInputObj,
 } from './lib/auth';
 export type { AuthRole, EmailChangeTarget } from './lib/auth';

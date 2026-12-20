@@ -46,6 +46,7 @@ apps/
             signin-page.html
             signin-page.ts
           signup-page/
+            bot-check.ts
             signup-page.html
             signup-page.ts
           verify-email-page/

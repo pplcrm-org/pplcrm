@@ -91,7 +91,7 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'Donation pages can run a security check from Cloudflare, called Turnstile, that tells people from automated programs. When it runs, Cloudflare receives the visitor’s IP address and technical details of the browser and connection, and may process them outside Canada. We do not send Cloudflare’s check the answers typed into the form. Cloudflare also uses these technical details to improve its bot detection; its Turnstile privacy addendum (cloudflare.com/turnstile-privacy-policy) explains this. We do not store the result code the check produces. Our other public forms do not run this check.',
+      text: 'Donation pages and our page for creating a workspace can run a security check from Cloudflare, called Turnstile, that tells people from automated programs. When it runs, Cloudflare receives the visitor’s IP address and technical details of the browser and connection, and may process them outside Canada. We do not send Cloudflare the answers typed into the form. Cloudflare also uses these technical details to improve its bot detection; its Turnstile privacy addendum (cloudflare.com/turnstile-privacy-policy) explains this. We do not store the result code the check produces. Organizations’ other public forms do not run this check.',
     },
     {
       kind: 'p',
@@ -139,7 +139,7 @@ export const PRIVACY_DOC: LegalDoc = {
       kind: 'list',
       items: [
         '**Microsoft Azure.** Hosts the application, database and file storage in Canada.',
-        '**Cloudflare.** Serves the marketing site and the public form, donation and companion pages at the network edge, runs the availability probe that checks our servers from outside, and provides the security check (Turnstile) on donation pages.',
+        '**Cloudflare.** Serves the marketing site and the public form, donation and companion pages at the network edge, runs the availability probe that checks our servers from outside, and provides the security check (Turnstile) on donation pages and on the page for creating a workspace.',
         '**Stripe.** Subscription billing, tax calculation, and card donation processing. Stripe stores payment and donor data in the United States.',
         '**Postmark.** Delivers transactional email such as verification links, security codes and account notices.',
         '**SendGrid.** Delivers newsletters and automation emails from your organization’s own verified domain and reports delivery and engagement events.',

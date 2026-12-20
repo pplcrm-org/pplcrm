@@ -131,15 +131,16 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
       in `settings`), NOT here. Donations stay **fail-closed** until a tenant sets
       `donations.residency_acknowledged`.
 
-**Bot check on public donation forms (Cloudflare Turnstile).** It is off until both keys are set; the
+**Bot check on public donation forms and workspace sign-up (Cloudflare Turnstile).** It is off until both keys are set; the
 backend logs one warning at startup while it is off.
 
 - [ ] In the Cloudflare dashboard open **Turnstile** → **Add widget**:
-  - **Widget name**: `pplCRM donations`.
-  - **Hostname management**: add **two** hostnames, `pplforms.com` and `api.pplcrm.com`. A hostname also
+  - **Widget name**: `pplCRM`.
+  - **Hostname management**: add **three** hostnames, `pplforms.com`, `api.pplcrm.com` and `app.pplcrm.com`. A hostname also
     covers its subdomains, so `pplforms.com` covers every `<org>.pplforms.com`. `api.pplcrm.com` is needed
     because donation forms pasted into an organization's own website post there, and a donor who cancels
-    at Stripe returns there. Without it those donors cannot pass the check.
+    at Stripe returns there. Without it those donors cannot pass the check. `app.pplcrm.com` is needed for
+    the page that creates a workspace: without it nobody can sign up.
   - **Widget mode**: **Managed**. Leave **Pre-clearance support** off: turning it on stores a Cloudflare
     cookie for our pages, and the privacy policy says that we do not use it.
   - Select **Create** and copy the site key and the secret key.
@@ -158,6 +159,7 @@ az containerapp update -n pplcrm-api -g pplcrm-cad-prod --output none \
 - [ ] Make a test gift at `<org>.pplforms.com/d/<slug>` and one from a pasted HTML form. Both must reach
       Stripe. If every gift is refused, look in the backend log for `Cloudflare rejected`: it means that the
       secret key is wrong.
+- [ ] Create a test workspace at `app.pplcrm.com/signup` and confirm that the last step shows the check.
 - To turn the check off again, remove one variable:
   `az containerapp update -n pplcrm-api -g pplcrm-cad-prod --remove-env-vars TURNSTILE_SITE_KEY`.
 

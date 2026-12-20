@@ -160,6 +160,7 @@ apps/
           person-public-id.ts
           profile-preferences.ts
           public-route-errors.ts
+          public-submission.ts
           public-tenant.ts
           rate-limiter.ts
           request-logging.ts

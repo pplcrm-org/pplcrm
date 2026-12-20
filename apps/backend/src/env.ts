@@ -49,8 +49,8 @@ export const envSchema = z.object({
   GOOGLE_REDIRECT_URI: z.string().optional().default('http://localhost:3000/auth/google/callback'),
   AZURE_STORAGE_CONNECTION_STRING: z.string().optional().default('UseDevelopmentStorage=true'),
   AZURE_STORAGE_CONTAINER: z.string().optional().default('uploads'),
-  // Cloudflare Turnstile, the bot check on public donation forms. The check runs only when both are
-  // set. The site key is public: it is written into the donation page. See web-forms/turnstile.ts.
+  // Cloudflare Turnstile, the bot check on public donation forms and workspace sign-up. It runs only
+  // when both are set. The site key is public: both pages carry it. See web-forms/turnstile.ts.
   TURNSTILE_SITE_KEY: z.string().trim().optional(),
   TURNSTILE_SECRET_KEY: z.string().trim().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),

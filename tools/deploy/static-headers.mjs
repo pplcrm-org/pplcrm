@@ -30,9 +30,12 @@ const API_ORIGIN = 'https://api.pplcrm.com';
 // developers.google.com/maps/documentation/javascript/content-security-policy
 const MAPS_SCRIPTS = ['https://*.googleapis.com', 'https://*.gstatic.com'];
 
+// The bot check on the sign-up page. developers.cloudflare.com/turnstile/reference/content-security-policy
+const BOT_CHECK = 'https://challenges.cloudflare.com';
+
 const SITES = {
   // Nothing may show the CRM inside another page.
-  app: { framable: false, maps: true, connect: [API_ORIGIN], geolocation: false },
+  app: { framable: false, maps: true, botCheck: true, connect: [API_ORIGIN], geolocation: false },
   // Same bundle on <org>.pplforms.com. Workspaces embed their forms in their own websites, so
   // framing stays allowed here.
   forms: { framable: true, maps: true, connect: [], geolocation: false },
@@ -64,17 +67,18 @@ export function buildHeaders(siteName, pages) {
   const basePolicy = ["base-uri 'self'", "object-src 'none'"];
   if (!site.framable) basePolicy.push("frame-ancestors 'none'");
 
+  const botCheck = site.botCheck ? [BOT_CHECK] : [];
   const maps = site.maps ? MAPS_SCRIPTS : [];
   const fullPolicy = [
     "default-src 'self'",
-    ['script-src', "'self'", ...inlineScriptHashes(pages), ...maps].join(' '),
+    ['script-src', "'self'", ...inlineScriptHashes(pages), ...maps, ...botCheck].join(' '),
     // Angular, the editor and Google Maps all set styles from scripts.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     // Messages and newsletters show pictures from any site.
     "img-src 'self' data: blob: https:",
     ['connect-src', "'self'", ...site.connect, ...maps, ...(site.maps ? ['data:', 'blob:'] : [])].join(' '),
-    "frame-src 'self'",
+    ["frame-src 'self'", ...botCheck].join(' '),
     "worker-src 'self' blob:",
     "form-action 'self'",
     "base-uri 'self'",

@@ -64,6 +64,7 @@ describe('SignUpPage', () => {
   beforeEach(async () => {
     mockAuthSvc = {
       signUp: vi.fn().mockResolvedValue({ user: { first_name: 'John' }, approvalPending: false }),
+      signUpBotCheckKey: vi.fn().mockResolvedValue(null),
     };
 
     mockAlertSvc = {
@@ -83,6 +84,29 @@ describe('SignUpPage', () => {
 
     fixture = TestBed.createComponent(SignUpPage);
     component = fixture.componentInstance;
+  });
+
+  describe('bot check', () => {
+    it('sends nothing until the check has passed, then sends its token', async () => {
+      component['botCheckKey'].set('site-key');
+      fillAccount();
+
+      await component.join();
+      expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
+      expect(component['step']()).toBe(3);
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringMatching(/security check/));
+
+      component['botCheckToken'].set('passed');
+      await component.join();
+      expect(mockAuthSvc.signUp).toHaveBeenCalledWith(expect.objectContaining({ bot_check_token: 'passed' }));
+    });
+
+    it('is not needed while the check is off', async () => {
+      fillAccount();
+      await component.join();
+      expect(mockAuthSvc.signUp).toHaveBeenCalledTimes(1);
+      expect(mockAuthSvc.signUp.mock.calls[0][0]).not.toHaveProperty('bot_check_token');
+    });
   });
 
   it('should create', () => {

@@ -374,6 +374,11 @@ export class AuthService extends TRPCService<'authusers'> {
     }
   }
 
+  /** The public key of the sign-up bot check, or null when that check is off. */
+  public async signUpBotCheckKey(): Promise<string | null> {
+    return (await this.api.auth.signUpBotCheck.query()).site_key;
+  }
+
   /**
    * Create a workspace.
    *

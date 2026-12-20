@@ -371,8 +371,13 @@ function checkSignUpOffice(
   }
 }
 
+/** Names the sign-up page in Cloudflare's bot check, so that a token made for another form is refused. */
+export const SIGNUP_BOT_CHECK_ACTION = 'signup';
+
 export const signUpInputObj = z
   .object({
+    /** From Cloudflare's bot check, when that is on. */
+    bot_check_token: z.string().max(2048).optional(),
     organization: z.string(),
     email: z.string().max(100),
     password: z.string().min(8).max(72),
