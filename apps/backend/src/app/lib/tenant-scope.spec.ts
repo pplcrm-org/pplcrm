@@ -90,6 +90,26 @@ describe('workspace scope of database access', () => {
     expect(() => runAcrossTenants(() => bindRequestTenant(tenantA))).toThrow(/outside an HTTP request/);
   });
 
+  it('returns no rows in the database itself when neither setting is made', async () => {
+    const rows = await db.connection().execute(async (conn) => {
+      await sql`SELECT set_config('app.tenant_id', '', false), set_config('app.all_tenants', '', false)`.execute(conn);
+      return sql`SELECT 1 FROM settings WHERE tenant_id = ${tenantA}`.execute(conn);
+    });
+    expect(rows.rows).toEqual([]);
+  });
+
+  it('has the deny-by-default policy on every table with a tenant_isolation policy', async () => {
+    const policies = await sql<{ tablename: string; qual: string; with_check: string }>`
+      SELECT tablename, qual, with_check FROM pg_policies
+      WHERE schemaname = 'public' AND policyname = 'tenant_isolation'
+    `.execute(db);
+    expect(policies.rows.length).toBeGreaterThan(90);
+    const old = policies.rows.filter((p) =>
+      [p.qual, p.with_check].some((rule) => !rule.includes('app.all_tenants') || rule.includes('IS NULL')),
+    );
+    expect(old.map((p) => p.tablename)).toEqual([]);
+  });
+
   it('has row-level security on every table that stores workspace rows', async () => {
     const missing = await sql<{ relname: string }>`
       SELECT c.relname FROM pg_class c
