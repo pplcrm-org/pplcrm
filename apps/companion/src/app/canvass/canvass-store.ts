@@ -12,7 +12,7 @@ import type {
   KnockResponse,
   TurfMode,
 } from '@common';
-import { COMPANION_OPS_MAX_PER_BATCH, CompanionOpObj, LOCATION_PING_INTERVAL_MS } from '@common';
+import { COMPANION_OPS_MAX_PER_BATCH, LOCATION_PING_INTERVAL_MS } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CompanionSessionService } from '../gate/companion-api';
@@ -51,12 +51,43 @@ import {
   segmentKeyOf,
   unitsOf,
   type CanvassSegment,
-  type LocalOp,
   type SideBreakdown,
   type SideFilter,
   type StreetSide,
   type WalkEntry,
 } from './canvass-derive';
+import {
+  BLOCKED_KEY,
+  LEGACY_QUEUE_KEY_PREFIX,
+  MY_DOORS_KEY_PREFIX,
+  NO_TURF_KEY,
+  QUEUE_KEY,
+  TAB_KEY,
+  isBlockedOp,
+  isQueuedOp,
+  readStoredList,
+  tryStore,
+  turfKeyOf,
+} from './canvass-queue-storage';
+import {
+  HTTP_FORBIDDEN,
+  HTTP_GONE,
+  HTTP_NOT_FOUND,
+  HTTP_UNAUTHORIZED,
+  classifyResultsResponse,
+} from './canvass-results-response';
+import type {
+  BlockedOp,
+  CanvassView,
+  LastAction,
+  QueuedOp,
+  SurveyDraft,
+  SyncStatus,
+  TurfDrain,
+} from './canvass-store.types';
+
+export type { BlockedOp, CanvassView, QueuedOp, ResultsVerdict, SurveyDraft, SyncStatus } from './canvass-store.types';
+export { classifyResultsResponse } from './canvass-results-response';
 
 /**
  * The canvass companion's signals store (COMPANION-APPS-PLAN.md §6). Provided
@@ -74,118 +105,6 @@ import {
  * queue and the held list here, and nothing but the server or the volunteer removes them.
  */
 
-export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error';
-
-/** Client-side view state — nothing beyond the token is routable (spec §5). */
-export type CanvassView =
-  | { kind: 'landing' }
-  | { kind: 'list' }
-  | { kind: 'map' }
-  | { kind: 'me' }
-  /** Choose which turf to walk: the ones they are on, plus claimable ones if allowed. */
-  | { kind: 'picker' }
-  /** The units inside one apartment building, opened from its folded walk-list row. */
-  | { kind: 'building'; building_key: string }
-  | { kind: 'household'; household_id: string }
-  | { kind: 'survey'; household_id: string; person_id: string | null };
-
-/** A locally recorded op plus its human queue label ("Alice Door · 218 Alder St"). */
-export interface QueuedOp extends LocalOp {
-  label: string;
-  /**
-   * The turf this op was recorded on.
-   *
-   * A volunteer can switch turfs mid-shift while results are still queued offline.
-   * Without stamping the turf here, a queue recorded on Maple would drain against
-   * whatever turf happens to be open when the connection returns — and the server
-   * would reject every op as "not part of this turf". Stamped, each batch goes back
-   * to where it came from. Optional so a queue persisted by an older build still loads.
-   */
-  turf_id?: string;
-  /**
-   * Who recorded it: the name results save under, and the device session (a fingerprint).
-   *
-   * Unsent results outlive the shift, so the next person to sign in on a shared phone can find
-   * somebody else's. Sending those would save them under the wrong name, and listing them would
-   * show residents from a turf that person may not be on. Absent on entries from older builds.
-   */
-  by?: string;
-  session?: string;
-}
-
-/**
- * A recorded result that came back off the queue without reaching the server, kept
- * where the volunteer can see it.
- *
- * Two things land here, and neither may be deleted behind the volunteer's back:
- * a result the server REFUSED (which is reachable from ordinary validation — the turf's
- * household list can change while a phone is offline), and a result whose person can
- * never be identified, because the `person_create` it depends on was acknowledged
- * without an id. Silently dropping either destroys work somebody did at a door.
- */
-export interface BlockedOp {
-  entry: QueuedOp;
-  /** A plain sentence the volunteer reads. Server wording when the server had some. */
-  reason: string;
-  /**
-   * Whether sending it again could work.
-   *
-   * A refusal often stops applying (the organizer refreshes the turf's doors and the
-   * household is in it again), so those are offered a retry. A result whose person id
-   * is unrecoverable is not — re-sending it would fail identically forever, and saying
-   * "try again" about something that cannot succeed is worse than saying nothing.
-   */
-  retryable: boolean;
-}
-
-/** Everything the survey view collects; maps 1:1 onto the survey op payload. */
-export interface SurveyDraft {
-  support: KnockResponse | null;
-  issues: string[];
-  wants_volunteer: boolean;
-  wants_yard_sign: boolean;
-  /** "…and I gave them one just now" — only sent alongside wants_yard_sign. */
-  yard_sign_delivered: boolean;
-  set_dnc: boolean;
-  senior: boolean;
-  contact_phone: string | null;
-  contact_email: string | null;
-  subscribe: boolean;
-  notes: string | null;
-}
-
-interface LastAction {
-  op_id: string;
-  type: CompanionOpType['type'];
-  household_id: string;
-}
-
-/**
- * The offline queue, keyed per DEVICE rather than per link.
- *
- * It used to hang off the capability token, which was fine while a token was the only
- * way in. It no longer is: a volunteer can arrive on `/t/:token` in the morning and on
- * `/canvass` (session-first, after joining by QR) in the afternoon, and a per-token key
- * would strand the morning's unsynced results under a key nothing reads again. Every op
- * already carries the turf it belongs to, so one queue per device is both correct and
- * simpler.
- */
-const QUEUE_KEY = 'pc-canvass-queue';
-/** Pre-2026-07-28 per-token keys, adopted once so a deploy never eats an offline shift. */
-const LEGACY_QUEUE_KEY_PREFIX = 'pc-canvass-queue:';
-/**
- * Results that came off the queue without syncing. Persisted like the queue, because a
- * reload must not be the thing that finally destroys work the app already told the
- * volunteer it was holding for them.
- */
-const BLOCKED_KEY = 'pc-canvass-blocked';
-/**
- * Which browser tab may write to storage: the one that opened the app last.
- *
- * Every tab keeps the whole queue in memory and writes the whole queue, so two tabs writing in
- * turn would erase each other's results. Holding one writer is simpler than merging.
- */
-const TAB_KEY = 'pc-canvass-tab';
 /**
  * The server forgets which results it has already saved after 60 days
  * (COMPANION_OPS_RETENTION_DAYS). A result whose answer was lost could be saved twice if it were
@@ -194,8 +113,6 @@ const TAB_KEY = 'pc-canvass-tab';
 const MAX_SEND_AGE_MS = 50 * 24 * 60 * 60 * 1000;
 const TOO_OLD_REASON =
   'This result is more than 50 days old, so pplCRM cannot check whether it already has it. Tell your organizer what you recorded.';
-const HTTP_NOT_FOUND = 404;
-const HTTP_GONE = 410;
 const LOAD_FAILED = 'Could not load your turf. Check your connection and try again.';
 const TURF_LOST = 'You are not on this turf any more. Choose another turf, or ask your organizer.';
 const TURF_TOO_OLD = 'The copy of your turf on this phone is more than 24 hours old. Connect to load it again.';
@@ -210,160 +127,6 @@ const TURF_REFUSED_REASON =
   'pplCRM did not accept results for this turf. Ask your organizer whether you are still on it, then try again.';
 /** What a held result says when the server refused the request that carried only that result. */
 const RESULT_REFUSED_REASON = 'pplCRM could not accept this result as it was recorded.';
-/**
- * Queue entries written before ops carried their turf have no `turf_id`; they travel as one
- * group, to whichever turf is open. A real turf id is never the empty string.
- */
-const NO_TURF_KEY = '';
-
-function turfKeyOf(entry: QueuedOp): string {
-  return entry.turf_id ?? NO_TURF_KEY;
-}
-
-/**
- * What the phone should do about the HTTP status of one results POST.
- *
- * - `accepted`: the body carries one ack per op.
- * - `session`: 401/403 — the device session is dead or not approved; back through the gate.
- * - `body`: 400/413/422 — the server refused THIS request body (unreadable, or too large).
- *   Something in the batch is the cause, so the batch is narrowed until the op is found.
- * - `turf`: every other 4xx (404 "not on this turf" above all, 410, 409…) — the answer is about
- *   the turf, and would be the same for any op sent to it. Its results are set aside.
- * - `busy`: 429 — the per-device rate limit. Other turfs would get the same answer right now.
- * - `retry`: 408, every 5xx, and anything else that is not a success (status 0, a redirect) —
- *   nothing says the results are wrong, so they stay queued for the next sync.
- */
-export type ResultsVerdict = 'accepted' | 'session' | 'body' | 'turf' | 'busy' | 'retry';
-
-const HTTP_BAD_REQUEST = 400;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_REQUEST_TIMEOUT = 408;
-const HTTP_PAYLOAD_TOO_LARGE = 413;
-const HTTP_UNPROCESSABLE_CONTENT = 422;
-const HTTP_TOO_MANY_REQUESTS = 429;
-const HTTP_CLIENT_ERROR_MIN = 400;
-const HTTP_CLIENT_ERROR_MAX = 499;
-/** Bad request, payload too large, unprocessable content: all three are about the body sent. */
-const BODY_REFUSED_STATUSES: ReadonlySet<number> = new Set([
-  HTTP_BAD_REQUEST,
-  HTTP_PAYLOAD_TOO_LARGE,
-  HTTP_UNPROCESSABLE_CONTENT,
-]);
-
-export function classifyResultsResponse(res: { ok: boolean; status: number }): ResultsVerdict {
-  if (res.ok) return 'accepted';
-  const status = res.status;
-  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) return 'session';
-  if (status === HTTP_REQUEST_TIMEOUT) return 'retry';
-  if (status === HTTP_TOO_MANY_REQUESTS) return 'busy';
-  if (BODY_REFUSED_STATUSES.has(status)) return 'body';
-  if (status >= HTTP_CLIENT_ERROR_MIN && status <= HTTP_CLIENT_ERROR_MAX) return 'turf';
-  return 'retry';
-}
-
-/** How one turf's share of a sync pass ended. */
-type TurfDrain =
-  /** Nothing sendable is left for the turf: acked, or set aside for the volunteer. */
-  | 'drained'
-  /** Its results stay queued; the rest of the pass carries on without it. */
-  | 'deferred'
-  /** Its results stay queued, and the pass stops — the answer applies to the whole device. */
-  | 'stop'
-  /** The session was refused; the store has already sent the volunteer back to the gate. */
-  | 'session';
-
-/**
- * Doors THIS device logged this shift.
- *
- * Kept separately from the queue because the queue empties as results sync, while
- * "what you personally did today" must survive syncing. It matters now that several
- * volunteers can walk one turf at once: the turf payload carries everyone's knocks,
- * so turf-wide totals would otherwise be shown back to one volunteer as their own.
- */
-const MY_DOORS_KEY_PREFIX = 'pc-canvass-mydoors:';
-
-/**
- * A stand-in real id, used only to validate a stored op that carries a temp one.
- *
- * `CompanionOpObj` requires every person id to be a database id, which is right for the
- * wire — the server must never be handed a `tmp-…` placeholder. But the phone's own
- * persisted queue is full of them for as long as it is offline, so validating stored
- * entries against the wire schema unchanged deleted, on every reload, exactly the results
- * recorded for somebody added at a door. Masking the placeholder for the length of the
- * check keeps the rest of the shared validation and loses nothing else.
- */
-const TEMP_ID_MASK = '0';
-
-function maskTempPersonId(op: unknown): unknown {
-  if (op == null || typeof op !== 'object') return op;
-  const payload = (op as { payload?: unknown }).payload;
-  if (payload == null || typeof payload !== 'object') return op;
-  const personId = (payload as { person_id?: unknown }).person_id;
-  if (typeof personId !== 'string' || !isTempPersonId(personId)) return op;
-  return { ...op, payload: { ...payload, person_id: TEMP_ID_MASK } };
-}
-
-/**
- * Validation failures that say a value is the right KIND of thing but outside what the server
- * accepts: a note past the length limit, an email the server's rule refuses, an id that is not
- * a number. Every other failure (a wrong type, an unknown op type, a missing field) means the
- * stored entry is not an op this app could have written, or can safely render.
- */
-const CONTENT_ONLY_ISSUE_CODES: ReadonlySet<string> = new Set(['too_big', 'too_small', 'invalid_format', 'custom']);
-
-/**
- * Whether a stored value is an op this phone can keep and show.
- *
- * Stricter than "is an object", looser than the wire schema — on purpose. An op whose content
- * the server will refuse is still something a volunteer recorded: it has to stay on the phone
- * until the server accepts it or refuses it BY NAME (a `rejected` ack, which lands it in the
- * held list with a reason). Checking stored entries against the wire schema unchanged meant a
- * reload was what removed such a result, with nothing shown to anyone.
- */
-function isStorableOp(op: unknown): op is CompanionOpType {
-  const parsed = CompanionOpObj.safeParse(maskTempPersonId(op));
-  return parsed.success || parsed.error.issues.every((issue) => CONTENT_ONLY_ISSUE_CODES.has(issue.code));
-}
-
-function isQueuedOp(value: unknown): value is QueuedOp {
-  if (value == null || typeof value !== 'object') return false;
-  const candidate = value as { [K in keyof QueuedOp]?: unknown };
-  if (typeof candidate.label !== 'string') return false;
-  if (candidate.temp_person_id !== undefined && typeof candidate.temp_person_id !== 'string') return false;
-  if (candidate.turf_id !== undefined && typeof candidate.turf_id !== 'string') return false;
-  if (candidate.by !== undefined && typeof candidate.by !== 'string') return false;
-  if (candidate.session !== undefined && typeof candidate.session !== 'string') return false;
-  return isStorableOp(candidate.op);
-}
-
-function isBlockedOp(value: unknown): value is BlockedOp {
-  if (value == null || typeof value !== 'object') return false;
-  const candidate = value as { entry?: unknown; reason?: unknown; retryable?: unknown };
-  if (typeof candidate.reason !== 'string') return false;
-  if (typeof candidate.retryable !== 'boolean') return false;
-  return isQueuedOp(candidate.entry);
-}
-
-/** The entries stored under a key that pass `guard`. Never throws. */
-function readStoredList<T>(key: string, guard: (value: unknown) => value is T): T[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter(guard) : [];
-  } catch {
-    // Corrupt or blocked storage — start empty rather than crash.
-    return [];
-  }
-}
-
-function tryStore(key: string, entries: readonly unknown[]): boolean {
-  try {
-    localStorage.setItem(key, JSON.stringify(entries));
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 @Injectable()
 export class CanvassStore {
