@@ -35,6 +35,11 @@ const MAPS_SCRIPTS = ['https://*.googleapis.com', 'https://*.gstatic.com'];
 // The bot check on the sign-up page. developers.cloudflare.com/turnstile/reference/content-security-policy
 const BOT_CHECK = 'https://challenges.cloudflare.com';
 
+// Cloudflare Web Analytics. Cloudflare adds the script to every page it serves; it reports to our own
+// domain. Only the marketing site allows it (privacy policy): it sends the page address, and on the
+// other sites that address can hold an access token.
+const VISIT_COUNT = 'https://static.cloudflareinsights.com';
+
 const SITES = {
   // Nothing may show the CRM inside another page.
   app: { framable: false, maps: true, botCheck: true, connect: [API_ORIGIN, UPLOAD_ORIGIN], geolocation: false },
@@ -43,7 +48,7 @@ const SITES = {
   forms: { framable: true, maps: true, connect: [], geolocation: false },
   companion: { framable: false, maps: true, connect: [], geolocation: true },
   // The pricing page asks this service for exchange rates when our own /api/geo-rates has no answer.
-  website: { framable: false, maps: false, connect: ['https://open.er-api.com'], geolocation: false },
+  website: { framable: false, maps: false, visitCount: true, connect: ['https://open.er-api.com'], geolocation: false },
 };
 
 export const SITE_NAMES = Object.keys(SITES);
@@ -67,10 +72,11 @@ export function buildHeaders(siteName, pages) {
   if (!site) throw new Error(`Unknown site "${siteName}". Use one of: ${SITE_NAMES.join(', ')}.`);
 
   const botCheck = site.botCheck ? [BOT_CHECK] : [];
+  const visitCount = site.visitCount ? [VISIT_COUNT] : [];
   const maps = site.maps ? MAPS_SCRIPTS : [];
   const policy = [
     "default-src 'self'",
-    ['script-src', "'self'", ...inlineScriptHashes(pages), ...maps, ...botCheck].join(' '),
+    ['script-src', "'self'", ...inlineScriptHashes(pages), ...maps, ...botCheck, ...visitCount].join(' '),
     // Angular, the editor and Google Maps all set styles from scripts.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",

@@ -24,7 +24,7 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'The short version: we collect what we need to run the service and nothing else. We never sell, share, rent or mine the people in your workspace. We run no advertising trackers and no third-party analytics anywhere. Delete means deleted.',
+      text: 'The short version: we collect what we need to run the service and nothing else. We never sell, share, rent or mine the people in your workspace. We run no advertising trackers. We count visits to our marketing site, without cookies, and run no analytics in the application. Delete means deleted.',
     },
     {
       kind: 'h2',
@@ -79,6 +79,7 @@ export const PRIVACY_DOC: LegalDoc = {
         '**Synced mailboxes.** If a workspace admin connects Gmail or Microsoft 365, we sync email content into the workspace so conversations sit next to the people they belong to. We take as little as does the job: syncing starts from **the last 48 hours** — we do not import your mail archive — and attachments are not copied to our servers unless someone opens them, apart from small inline images. Attachments on messages your provider marked as spam are never copied at all. The OAuth tokens for these connections are encrypted at rest with AES-256-GCM, and you can disconnect at any time. Our use of data received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.',
         '**Newsletter engagement.** When an organization sends a newsletter, delivery and engagement events (bounces, unsubscribes, opens and clicks) are recorded so the sender can respect them.',
         '**Uploaded files.** Imports and attachments are stored in Canada with the rest of your workspace data.',
+        '**Visits to our marketing site.** On pplcrm.com we use Cloudflare Web Analytics to see which pages people visit and how fast they load. It records the page, the site that linked to it, the country, and the type of browser, operating system and device. It sets no cookies, stores nothing in your browser, leaves out the part of a page address after a question mark, and does not follow people from one website to another. Cloudflare may process this information outside Canada. We see totals, not individual visitors.',
       ],
     },
     {
@@ -123,7 +124,7 @@ export const PRIVACY_DOC: LegalDoc = {
       items: [
         'We never sell, share, rent or trade personal information, yours or your organization’s. To anyone.',
         'We never use workspace data for advertising, profiling, or building products for other customers, and we do not use it to train machine-learning models.',
-        'We run no third-party analytics, advertising pixels or fingerprinting scripts on the website or in the product. The security check on donation pages reads technical details of the browser to stop automated programs, not to track or advertise.',
+        'We run no advertising pixels or fingerprinting scripts on the website or in the product. The only third-party analytics is the visit count on the marketing site described above; there is none in the application, the volunteer apps, or the pages organizations publish through us. The security check on donation pages reads technical details of the browser to stop automated programs, not to track or advertise.',
         'We never read workspace content out of curiosity. Access by our team is limited to what a specific support request or safety issue requires.',
       ],
     },
@@ -140,7 +141,7 @@ export const PRIVACY_DOC: LegalDoc = {
       kind: 'list',
       items: [
         '**Microsoft Azure.** Hosts the application, database and file storage in Canada.',
-        '**Cloudflare.** Serves the marketing site and the public form, donation and companion pages at the network edge, runs the availability probe that checks our servers from outside, and provides the security check (Turnstile) on donation pages and on the page for creating a workspace.',
+        '**Cloudflare.** Serves the marketing site and counts visits to it, serves the public form, donation and companion pages at the network edge, runs the availability probe that checks our servers from outside, and provides the security check (Turnstile) on donation pages and on the page for creating a workspace.',
         '**Stripe.** Subscription billing, tax calculation, and card donation processing. Stripe stores payment and donor data in the United States.',
         '**Postmark.** Delivers transactional email such as verification links, security codes and account notices.',
         '**SendGrid.** Delivers newsletters and automation emails from your organization’s own verified domain and reports delivery and engagement events.',
