@@ -17,8 +17,8 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
  *
  * Two kinds of pointer exist, and they are NOT the same thing:
  *
- * 1. A foreign-key-shaped column on another table (the nine listed in FILE_REFERENCE_COLUMNS).
- *    Only three of those nine have an actual database foreign key; the other six would be left
+ * 1. A foreign-key-shaped column on another table (the ten listed in FILE_REFERENCE_COLUMNS).
+ *    Only four of those ten have an actual database foreign key; the other six would be left
  *    dangling by a delete, with nothing in Postgres objecting. That is precisely why the check
  *    has to live in application code.
  * 2. The `files.entity_type` / `files.entity_id` ownership tag, written by
@@ -71,7 +71,8 @@ interface ColumnReference {
  * Verified against the live schema on 2026-08-02: nine columns, of which three carry a real
  * foreign key — `email_attachments.file_id` and `profiles.avatar_file_id` (both
  * `ON DELETE SET NULL`) and `boundary_sets.file_id` (also `ON DELETE SET NULL`). The remaining
- * six are plain bigints.
+ * six are plain bigints. A tenth, `newsletter_images.file_id` (2026-12-20), has a foreign key
+ * with `ON DELETE RESTRICT`.
  */
 export const FILE_REFERENCE_COLUMNS: readonly ColumnReference[] = [
   {
@@ -190,6 +191,24 @@ export const FILE_REFERENCE_COLUMNS: readonly ColumnReference[] = [
       Boolean(
         await db
           .selectFrom('tasks')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('file_id', '=', fileId)
+          .limit(1)
+          .executeTakeFirst(),
+      ),
+  },
+  {
+    // A newsletter image is served publicly by address and may already be in sent emails, which
+    // cannot be recalled — the file must not be deletable from the Files page while it is in use.
+    // The nightly sweep removes the image row first when it is safe, which then frees the file.
+    table: 'newsletter_images',
+    column: 'file_id',
+    label: 'a newsletter image',
+    isReferenced: async (db, tenantId, fileId) =>
+      Boolean(
+        await db
+          .selectFrom('newsletter_images')
           .select('id')
           .where('tenant_id', '=', tenantId)
           .where('file_id', '=', fileId)

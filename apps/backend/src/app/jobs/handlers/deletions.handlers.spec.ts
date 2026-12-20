@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
+import { StorageService } from '../../lib/storage.service';
 import { performScheduledDeletions, TENANT_SCOPED_TABLES } from './deletions.handlers';
 import { cancelSubscriptionImmediately } from '../../modules/billing/subscription-sync';
 
@@ -269,5 +270,55 @@ describe('scheduled tenant deletion — Stripe cancellation ordering (T1-2)', ()
 
     const after = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
     expect(after).toBeUndefined(); // wipe proceeded despite the Stripe failure
+  });
+});
+
+describe('scheduled tenant deletion — newsletter image blobs', () => {
+  const db = BaseRepository.dbInstance;
+  const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+
+  it('deletes the image rows and their blobs, so "delete means deleted" holds for public images', async () => {
+    const tenantId = rand();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Image Wipe Test', deletion_scheduled_at: new Date(Date.now() - 1000) })
+      .execute();
+    const storageKey = `uploads/${tenantId}/${rand()}_img.png`;
+    const file = await db
+      .insertInto('files')
+      .values({
+        tenant_id: tenantId,
+        filename: 'img.png',
+        mime_type: 'image/png',
+        size_bytes: 10,
+        storage_key: storageKey,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('newsletter_images')
+      .values({
+        tenant_id: tenantId,
+        public_id: `${rand()}${rand()}abcdef`.slice(0, 22),
+        file_id: file.id,
+        content_type: 'image/png',
+        size_bytes: 10,
+        first_sent_at: new Date(),
+      })
+      .execute();
+    const deleteBlob = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+
+    try {
+      await performScheduledDeletions(db);
+
+      expect(deleteBlob).toHaveBeenCalledWith(storageKey);
+      const rows = await db.selectFrom('newsletter_images').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(rows).toHaveLength(0);
+    } finally {
+      deleteBlob.mockRestore();
+      await db.deleteFrom('newsletter_images').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    }
   });
 });

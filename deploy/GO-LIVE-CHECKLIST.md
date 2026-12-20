@@ -445,6 +445,13 @@ Re-verified against the live Container App: all expected env vars present (incl.
       limits (per-IP, plus 120/min per workspace on the keyed `/api/zapier/*` endpoints) stop key
       brute-forcing and runaway integrations, but nothing in front of the Container App absorbs a
       volumetric flood while the record stays unproxied.
+      If you do proxy it (2026-12-20): newsletter images are served from
+      `https://api.pplcrm.com/api/newsletter-images/<id>.<jpg|png|gif>` to recipients' mail programs,
+      mostly through Gmail's image proxy and Apple Mail Privacy Protection. Exclude that path from Bot
+      Fight Mode, managed challenges and any WAF rule that challenges unknown clients, or images in
+      sent emails stop loading. Cloudflare caches those extensions by default, which is wanted (the
+      route sends `Cache-Control: public, max-age=31536000, immutable`). The address is written into
+      sent email and can never move off this hostname.
 - [ ] **Measure the real proxy hop count behind `TRUST_PROXY=1`** (open since the second review).
       Log `req.ip` / `x-forwarded-for` / `cf-connecting-ip` for one request arriving through a
       Cloudflare Worker (`*.pplforms.com` or `go.pplcrm.com`) and one arriving direct at

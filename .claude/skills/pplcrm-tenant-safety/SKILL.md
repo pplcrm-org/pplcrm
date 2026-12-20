@@ -290,15 +290,21 @@ tenant-scoped — the credential is what establishes the scope. These are delibe
 `ignoreTables` (that would silence the whole table); each is a single documented method, and
 every downstream read/write is scoped by the `tenant_id` it returns. The full set:
 
-| Method                                    | Credential                                                            |
-| ----------------------------------------- | --------------------------------------------------------------------- |
-| `CompanionSessionsRepo.findByTokenHash`   | sha256 of the device session token                                    |
-| `DeliveryRoutesRepo.findByTokenHash`      | sha256 of the `/r/:token` share link                                  |
-| `TurfAssignmentsRepo.resolveByToken`      | sha256 of the `/t/:token` capability link                             |
-| `JoinCodesRepo.resolveByCode`             | the 8-char QR join code (`campaign_join_codes.code`, UNIQUE globally) |
-| `ApprovalTokensRepo.resolveByToken`       | sha256 of an approve-by-text link                                     |
-| `OrganizerTokensRepo.resolveByToken`      | sha256 of the `/o/:token` organizer launch-page link                  |
-| `CompanionVolunteersRepo.findByJoinClaim` | sha256 of the one-shot QR-join claim                                  |
+| Method                                    | Credential                                                                                                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CompanionSessionsRepo.findByTokenHash`   | sha256 of the device session token                                                                                                                                            |
+| `DeliveryRoutesRepo.findByTokenHash`      | sha256 of the `/r/:token` share link                                                                                                                                          |
+| `TurfAssignmentsRepo.resolveByToken`      | sha256 of the `/t/:token` capability link                                                                                                                                     |
+| `JoinCodesRepo.resolveByCode`             | the 8-char QR join code (`campaign_join_codes.code`, UNIQUE globally)                                                                                                         |
+| `ApprovalTokensRepo.resolveByToken`       | sha256 of an approve-by-text link                                                                                                                                             |
+| `OrganizerTokensRepo.resolveByToken`      | sha256 of the `/o/:token` organizer launch-page link                                                                                                                          |
+| `CompanionVolunteersRepo.findByJoinClaim` | sha256 of the one-shot QR-join claim                                                                                                                                          |
+| `NewsletterImagesRepo.resolveByPublicId`  | the 22-char public image id (`newsletter_images.public_id`, UNIQUE globally, 128 random bits, stored in plain text because it is printed in every email that shows the image) |
+
+The newsletter image lookup (2026-12-20) serves `/api/newsletter-images/<id>.<ext>` with no sign-in. It
+can only return a `newsletter_images` row, so a file that exists only in `files` is never reachable;
+the file read after it is scoped by the returned `tenant_id`. `newsletters.addImage` is the one call
+that makes a file public, so `tenant-isolation-api.spec.ts` probes it with another tenant's file id.
 
 Adding a new one is the same review as adding an allow-list entry: the key must be globally
 unique (a partial unique index counts), high-entropy or rate-limited, and the method must

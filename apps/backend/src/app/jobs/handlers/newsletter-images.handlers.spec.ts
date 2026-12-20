@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BaseRepository } from '../../lib/base.repo';
+import { StorageService } from '../../lib/storage.service';
+import { markNewsletterImagesSent } from '../../lib/newsletter-images';
+import { sweepNewsletterImagesForTenant } from './newsletter-images.handlers';
+
+/**
+ * The nightly newsletter image sweep removes an image only when it was never sent, is older than
+ * 30 days and appears in no saved newsletter, template or automation step. Everything else stays,
+ * because an image in a sent email must keep loading.
+ */
+
+const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+const DAY = 24 * 60 * 60 * 1000;
+
+describe('sweepNewsletterImagesForTenant', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only access to the private db handle
+  const db = (BaseRepository as any)._db;
+  let tenantId: string;
+  let userId: string;
+  let campaignId: string;
+  let deleteBlob: ReturnType<typeof vi.spyOn>;
+
+  /** Insert a file and an image row; returns the image's public id and file id. */
+  async function addImage(opts: { ageDays: number; sent?: boolean }): Promise<{ publicId: string; fileId: string }> {
+    const file = await db
+      .insertInto('files')
+      .values({
+        tenant_id: tenantId,
+        filename: 'img.png',
+        mime_type: 'image/png',
+        size_bytes: 10,
+        storage_key: `uploads/${tenantId}/${rand()}_img.png`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const publicId = `${rand()}${rand()}abcdef`.slice(0, 22);
+    await db
+      .insertInto('newsletter_images')
+      .values({
+        tenant_id: tenantId,
+        public_id: publicId,
+        file_id: file.id,
+        content_type: 'image/png',
+        size_bytes: 10,
+        created_at: new Date(Date.now() - opts.ageDays * DAY),
+        first_sent_at: opts.sent ? new Date() : null,
+      })
+      .execute();
+    return { publicId, fileId: String(file.id) };
+  }
+
+  const imageExists = async (publicId: string): Promise<boolean> =>
+    (await db.selectFrom('newsletter_images').select('id').where('public_id', '=', publicId).executeTakeFirst()) !=
+    null;
+  const fileExists = async (fileId: string): Promise<boolean> =>
+    (await db.selectFrom('files').select('id').where('id', '=', fileId).executeTakeFirst()) != null;
+
+  beforeEach(async () => {
+    tenantId = rand();
+    userId = rand();
+    campaignId = rand();
+    await db.insertInto('tenants').values({ id: tenantId, name: 'Image Sweep Test' }).execute();
+    await db
+      .insertInto('authusers')
+      .values({
+        id: userId,
+        tenant_id: tenantId,
+        email: `sweep-${userId}@example.com`,
+        password: 'password',
+        first_name: 'T',
+        last_name: 'U',
+        verified: true,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('campaigns')
+      .values({
+        id: campaignId,
+        tenant_id: tenantId,
+        admin_id: userId,
+        name: 'C',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    deleteBlob = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await db.deleteFrom('newsletter_images').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+  });
+
+  it('removes an old, never-sent, unused image together with its file and blob', async () => {
+    const img = await addImage({ ageDays: 31 });
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(1);
+    expect(await imageExists(img.publicId)).toBe(false);
+    expect(await fileExists(img.fileId)).toBe(false);
+    expect(deleteBlob).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an image that was in a sent email, however old', async () => {
+    const img = await addImage({ ageDays: 400, sent: true });
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
+    expect(await imageExists(img.publicId)).toBe(true);
+  });
+
+  it('keeps an image younger than 30 days', async () => {
+    const img = await addImage({ ageDays: 5 });
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
+    expect(await imageExists(img.publicId)).toBe(true);
+  });
+
+  it('keeps an old unsent image that a saved newsletter still contains', async () => {
+    const img = await addImage({ ageDays: 60 });
+    await db
+      .insertInto('newsletters')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Draft',
+        status: 'draft',
+        html_content: `<img src="https://api.example/api/newsletter-images/${img.publicId}.png">`,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
+    expect(await imageExists(img.publicId)).toBe(true);
+  });
+
+  it('keeps the file when another feature still uses it (deduplicated upload)', async () => {
+    const img = await addImage({ ageDays: 31 });
+    // The upload deduplicated to a file another feature owns (a team logo tag), so only the image
+    // row goes; the file row and its blob stay.
+    await db.updateTable('files').set({ entity_type: 'team', entity_id: null }).where('id', '=', img.fileId).execute();
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(1);
+    expect(await imageExists(img.publicId)).toBe(false);
+    expect(await fileExists(img.fileId)).toBe(true);
+    expect(deleteBlob).not.toHaveBeenCalled();
+  });
+
+  it('marks images as sent from the HTML of a send, which then protects them', async () => {
+    const img = await addImage({ ageDays: 31 });
+    await markNewsletterImagesSent(db, tenantId, `<img src="https://x/api/newsletter-images/${img.publicId}.png">`);
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
+    expect(await imageExists(img.publicId)).toBe(true);
+  });
+});

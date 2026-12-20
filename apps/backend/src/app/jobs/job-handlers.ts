@@ -11,6 +11,7 @@ import {
 } from './handlers/billing.handlers';
 import { handleMatchBoundaries, handleSweepUnmatchedBoundaries } from './handlers/boundaries.handlers';
 import { handlePurgeCanvassPings } from './handlers/canvass-live.handlers';
+import { handleSweepNewsletterImages } from './handlers/newsletter-images.handlers';
 import { handleRefreshDashboardStats, handleRefreshDashboardStatsTenant } from './handlers/dashboard-stats.handlers';
 import { handlePerformScheduledDeletions } from './handlers/deletions.handlers';
 import { handleNotifyDonorPledgeCancelled, handleSendDonorPortalLink } from './handlers/donor-portal.handlers';
@@ -179,6 +180,9 @@ export async function executeJob(
       break;
     case 'purge_canvass_pings':
       await handlePurgeCanvassPings(db);
+      break;
+    case 'sweep_newsletter_images':
+      await handleSweepNewsletterImages(db);
       break;
     case 'materialize_demo_attachments':
       await handleMaterializeDemoAttachments(job, db);

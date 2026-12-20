@@ -42,6 +42,7 @@ import { FilesRepo } from '../../modules/files/repositories/files.repo';
 import { StorageService } from '../../lib/storage.service';
 import { getPlanDef } from '@common';
 import { getPlanLimits } from '../../modules/billing/usage-limits';
+import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import {
   hasPaymentHold,
@@ -281,6 +282,9 @@ export async function handleSendNewsletter(
     baseUrl: env.appUrl,
     previewText: newsletter.preview_text,
   });
+  // Uploaded images in this newsletter are going out in an email and must never be swept. Marked
+  // before the first batch, and again on a resumed send (a no-op for rows already marked).
+  await markNewsletterImagesSent(db, tenantId, newsletter.html_content);
   const mergeTokens = extractMergeTokens(newsletter.subject, renderedHtml, newsletter.plain_text_content);
   const finalHtml = renderedHtml + footer.html;
   // Always send a text/plain part — HTML-only email is a spam-filter signal. When the composer

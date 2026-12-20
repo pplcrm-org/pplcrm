@@ -36,6 +36,8 @@ apps/
           2026-12-19-m-one-shift-per-volunteer.ts
           2026-12-19-n-suppression-lowercase-index.ts
           2026-12-19-o-deny-without-workspace.ts
+          2026-12-20-newsletter-images.ts
+          2026-12-20-z-newsletter-images-updated-at.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -59,6 +61,7 @@ apps/
             inbox-purge.handlers.ts
             lists.handlers.ts
             maintenance.handlers.ts
+            newsletter-images.handlers.ts
             newsletter.handlers.ts
             notifications.handlers.ts
             ops.handlers.ts
@@ -166,6 +169,7 @@ apps/
           like-escape.ts
           link-tokens.ts
           local-time.ts
+          newsletter-images.ts
           oauth-callback-limit.ts
           oauth-state.ts
           outbound-url-guard.ts
@@ -514,12 +518,15 @@ apps/
           newsletters/
             repositories/
               newsletter-events.repo.ts
+              newsletter-images.repo.ts
               newsletter-templates.repo.ts
               newsletters.repo.ts
             routes/
+              newsletter-images-public.route.ts
               newsletters-webhook.route.ts
               unsubscribe.route.ts
             services/
+              newsletter-images.service.ts
               newsletter-report.service.ts
               newsletter-send.service.ts
               newsletter-service.base.ts

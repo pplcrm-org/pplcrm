@@ -30,6 +30,7 @@ import {
   subscriberCapMessage,
 } from '../send-guards';
 import { NewsletterService } from './newsletter-service.base';
+import { markNewsletterImagesSent } from '../../../lib/newsletter-images';
 
 const DEFAULT_FROM_NAME = 'pplCRM Team';
 // Fallback sender for TEST/preview sends only (sendTestEmail), which are allowed before a tenant has
@@ -471,6 +472,9 @@ export class NewsletterSendService extends NewsletterService {
       sendgridApiKey,
       subuserUsername,
     });
+
+    // A test email is a sent email: its uploaded images must keep loading in that inbox.
+    if (delivered > 0) await markNewsletterImagesSent(db, tenant_id, input.html);
 
     return { to: input.to, delivered };
   }

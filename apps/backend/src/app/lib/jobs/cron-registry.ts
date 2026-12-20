@@ -45,6 +45,9 @@ export const CRON_JOBS = {
   // `sweep_pending_geocodes` entry: geocoding costs money, and lookups over a daily limit keep
   // their own job, which runs on a later day (lib/gis/geocode-queue.ts).
   sweep_unmatched_boundaries: DAY_MS,
+  // Removes newsletter images that were never sent, are 30+ days old and appear in no saved
+  // newsletter, template or automation step. A sent image is never removed (it is in inboxes).
+  sweep_newsletter_images: DAY_MS,
 } as const satisfies Partial<Record<JobType, number>>;
 
 export type CronJobType = keyof typeof CRON_JOBS;

@@ -288,6 +288,8 @@ apps/
               lists-grid.ts
           newsletters/
             services/
+              newsletter-image-prep.ts
+              newsletter-image-upload.service.ts
               newsletter-resume.ts
               newsletters-service.ts
             ui/

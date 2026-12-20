@@ -78,6 +78,8 @@ export const TENANT_SCOPED_TABLES = [
   'event_registrations',
   'event_ticket_types',
   'events',
+  // Newsletter images point at files with ON DELETE RESTRICT, so they go first.
+  'newsletter_images',
   'files',
   'form_submissions',
   // The address-to-coordinates memo. It deliberately survives HOUSEHOLD deletion, because that is
@@ -287,6 +289,28 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
         }
       }
 
+      // Newsletter images are the third per-feature blob set. They are served publicly by address
+      // (/api/newsletter-images/…), so leaving the blob behind would not keep them loading — the
+      // row is gone either way — but it would keep the workspace's bytes after "delete means
+      // deleted". Same read-before, delete-after-commit ordering; same own-prefix guard.
+      const uploadPrefix = `uploads/${tenantId}/`;
+      const newsletterImageBlobKeys = (
+        await db
+          .selectFrom('newsletter_images')
+          .innerJoin('files', 'files.id', 'newsletter_images.file_id')
+          .select('files.storage_key')
+          .where('newsletter_images.tenant_id', '=', tenantId)
+          .where('files.tenant_id', '=', tenantId)
+          .distinct()
+          .execute()
+      )
+        .map((row) => row.storage_key)
+        .filter((key) => {
+          if (key.startsWith(uploadPrefix)) return true;
+          logger.warn({ tenantId, key }, 'Skipping a newsletter image blob key outside this tenant upload prefix');
+          return false;
+        });
+
       logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
       await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, (trx) => wipeTenant(trx, tenantId));
       logger.info(`Tenant ${tenantId} fully hard-deleted.`);
@@ -304,6 +328,14 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
           await new StorageService().delete(key);
         } catch (err) {
           logger.error({ err, tenantId, key }, 'Failed to delete an import file blob for a wiped tenant');
+        }
+      }
+
+      for (const key of newsletterImageBlobKeys) {
+        try {
+          await new StorageService().delete(key);
+        } catch (err) {
+          logger.error({ err, tenantId, key }, 'Failed to delete a newsletter image blob for a wiped tenant');
         }
       }
     } catch (err) {

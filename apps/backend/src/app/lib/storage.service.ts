@@ -129,6 +129,21 @@ export class StorageService {
     });
   }
 
+  /**
+   * The first `count` bytes of a blob (fewer when the blob is shorter). Used to check an upload's
+   * real type from its leading bytes without downloading the whole file.
+   */
+  public async readHead(key: string, count: number): Promise<Buffer> {
+    const response = await this.containerClient.getBlockBlobClient(key).download(0, count);
+    const stream = response.readableStreamBody;
+    if (!stream) throw new Error('No readable stream body in blob response');
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    return Buffer.concat(chunks).subarray(0, count);
+  }
+
   public async delete(key: string): Promise<void> {
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     await blockBlobClient.deleteIfExists();

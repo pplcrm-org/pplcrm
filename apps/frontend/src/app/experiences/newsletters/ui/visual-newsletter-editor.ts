@@ -14,10 +14,13 @@ import {
 } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
+import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
+import { NewsletterImageUploadService } from '../services/newsletter-image-upload.service';
 import {
   createBlock,
   insertBlockAt,
@@ -197,6 +200,14 @@ export class VisualNewsletterEditorComponent implements OnInit {
 
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly settingsSvc = inject(SettingsService);
+  private readonly imageUploads = inject(NewsletterImageUploadService);
+  private readonly alerts = inject(AlertService);
+
+  /** The image block whose file is uploading, or null. One upload at a time. */
+  protected readonly uploadingBlockId = signal<string | null>(null);
+  /** Delayed flag for the canvas placeholder, so a fast upload does not flash it. */
+  private readonly _imageUpload = createLoadingGate();
+  protected readonly imageUploadVisible = this._imageUpload.visible;
 
   /** Org name shown in the compliance-footer preview (the server appends the real footer at send time). */
   protected readonly footerOrgName = computed(() => {
@@ -415,6 +426,37 @@ export class VisualNewsletterEditorComponent implements OnInit {
   protected setBlockText(block: EmailBlock, field: EditableBlockTextField, event: Event): void {
     block[field] = eventValue(event);
     this.updateBlocks();
+  }
+
+  /**
+   * Upload a picked file into an image block. The block keeps its previous image until the upload
+   * succeeds; on failure the user is told why and nothing changes. The address written into the
+   * block is permanent (it ends up in sent emails), so it is set only once the server confirms it.
+   */
+  protected async onImageFileSelected(block: EmailBlock, event: Event): Promise<void> {
+    const input = event.target instanceof HTMLInputElement ? event.target : null;
+    const file = input?.files?.[0];
+    if (!input || !file || this.uploadingBlockId() !== null) return;
+
+    this.uploadingBlockId.set(block.id);
+    const end = this._imageUpload.begin();
+    try {
+      const result = await this.imageUploads.upload(file);
+      if (!result.ok) {
+        this.alerts.showError(result.message);
+        return;
+      }
+      // The block may have been deleted while the file uploaded; then there is nothing to update.
+      if (!this.blocks().some((b) => b.id === block.id)) return;
+      block.imageUrl = result.url;
+      this.updateBlocks();
+      this.alerts.showSuccess('Image uploaded');
+    } finally {
+      end();
+      this.uploadingBlockId.set(null);
+      // Clear the picker so choosing the same file again fires a change event.
+      input.value = '';
+    }
   }
 
   /** Writes a string-valued style property (colors, sizes, paddings) from a native control event. */

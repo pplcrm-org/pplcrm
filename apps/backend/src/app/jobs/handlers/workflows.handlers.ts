@@ -13,6 +13,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { logger } from '../../logger';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
+import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../lib/statement-timeout';
 import { SLA_SETTING_KEYS, type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
 import {
@@ -840,6 +841,8 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       const recipient = { ...person, email: person.email };
       const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
       if (!text && !html) throw new Error('This email step has no content — edit the step and add a message');
+      // Uploaded images in this step are now in a sent email and must never be swept.
+      await markNewsletterImagesSent(trx, ctx.tenantId, step.html_content);
 
       // Engagement gate first — the sequence author said not to send in this case, so it
       // outranks even consent checks (delay-then-check drip: pair with a preceding wait step).

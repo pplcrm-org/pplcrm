@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 19, 2026',
+  updated: 'December 20, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -139,6 +139,7 @@ export const SECURITY_DOC: LegalDoc = {
         'Azure Canada Central is the only active workspace region. US and EU requests are recorded. Cloudflare serves the website and public pages. Some providers process information outside Canada, including Stripe, Anthropic and Sentry. The [privacy policy](/privacy) lists our service providers.',
         'Azure retains automated database backups for seven days. The current configuration uses a single region with geo-redundant backup disabled.',
         'Authorized staff can export supported records to CSV. Export files are scheduled for cleanup after 30 days and processed import files after 90 days.',
+        'Uploaded files are private to the workspace: downloading one needs a signed-in session or a link that expires within a day. Images uploaded into newsletters are the exception: they are served without sign-in at a long random address so that recipients can see them, only as JPEG, PNG or GIF, with camera and location details removed.',
         'You can cancel scheduled workspace deletion during a 30-day grace period. The deletion job then removes workspace records from the live database. Older backups expire on their own schedule.',
       ],
     },

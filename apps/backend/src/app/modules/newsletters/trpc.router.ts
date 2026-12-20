@@ -12,9 +12,11 @@ import { authProcedure, router } from '../../../trpc';
 import { NewslettersController } from './controller';
 import { NewsletterTemplatesController } from './templates.controller';
 import { createCrudRouter } from '../../lib/crud-router';
+import { NewsletterImagesService } from './services/newsletter-images.service';
 
 const newsletters = new NewslettersController();
 const templates = new NewsletterTemplatesController();
+const images = new NewsletterImagesService();
 
 const crud = createCrudRouter(newsletters, AddMarketingEmailObj, UpdateMarketingEmailObj);
 
@@ -49,6 +51,15 @@ export const NewslettersRouter = router({
     .mutation(async ({ input, ctx }) =>
       newsletters.resendToNonOpeners(ctx.auth.tenant_id, input.id, input.subject, ctx.auth.user_id),
     ),
+
+  /**
+   * Make an uploaded file (already registered through files.registerFile) a newsletter image with a
+   * permanent public address, for the editor's image block. `newsletterId` is informational and
+   * absent for a draft that has not been saved yet or an automation step.
+   */
+  addImage: authProcedure
+    .input(z.object({ fileId: idSchema, newsletterId: idSchema.nullish() }))
+    .mutation(({ input, ctx }) => images.addImage(ctx.auth, input)),
 
   sendTest: authProcedure
     .input(sendTestSchema)

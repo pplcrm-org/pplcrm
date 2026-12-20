@@ -115,6 +115,14 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return this.api.newsletters.sendQuota.query();
   }
 
+  /**
+   * Make a registered upload a newsletter image and return its permanent public address. Errors
+   * are left to the caller, which shows one specific message for every way an upload can fail.
+   */
+  public addImage(input: { fileId: string; newsletterId?: string | null }): Promise<{ url: string }> {
+    return this.api.newsletters.addImage.mutate(input, { context: { skipErrorHandler: true } });
+  }
+
   public sendTest(input: {
     subject: string;
     html: string;

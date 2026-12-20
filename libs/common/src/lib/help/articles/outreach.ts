@@ -22,6 +22,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       'unsubscribe',
       'deliverability',
       'score',
+      'image',
+      'upload image',
+      'photo',
+      'picture',
     ],
     related: ['lists', 'tags-issues', 'settings', 'automations', 'sending-protections', 'deliverability'],
     blocks: [
@@ -54,6 +58,25 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Not ready to send? **Save draft** keeps your work, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
+      },
+      { kind: 'h2', id: 'images', text: 'Add images' },
+      {
+        kind: 'p',
+        text: 'Add an **Image** block, select it, and click **Upload image** in the Customize panel to pick a picture from your computer. You can also paste the address of an image that is already online into **Or paste an image address**. The same button works in automation emails.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**JPEG, PNG or GIF only.** Many email programs do not show other formats such as WebP, HEIC or SVG, so those are refused. Save the picture as JPEG or PNG and try again.',
+          '**Large photos are made smaller for you.** JPEG and PNG pictures wider than 1,200 pixels are resized, and every picture must end up at most 1 MB. A GIF is never changed, because that would stop its animation, so a GIF over 1 MB is refused.',
+          '**Camera and location details are removed.** Photos from a phone often record where they were taken. The editor removes that information before the picture is uploaded.',
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'An uploaded image is public',
+        text: 'Your subscribers’ email programs load the image without signing in, so anyone who has its address can open it. The address is long and random and is not listed anywhere. Once an image has gone out in an email, including a test email, it is kept for as long as your workspace exists and cannot be taken back, because the emails already sent still show it. An image that was never sent and that no newsletter, template or automation uses is deleted after 30 days. Deleting your workspace deletes every uploaded image.',
       },
       { kind: 'h2', id: 'templates', text: 'Save and reuse your own templates' },
       {
@@ -290,7 +313,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         items: [
           '**Subject:** sentence case, under ~70 characters, no stacked exclamation marks or currency symbols, and never a fake “Re:”.',
           '**Body:** keep the HTML under ~100KB (Gmail clips beyond that and hides your footer), and keep a healthy balance of real text to images. A plain-text version is generated automatically for every send.',
-          '**Images:** host them on regular `https://` URLs, keep each roughly 600px wide and comfortably under 200KB, and give every image alt text — that is what people see while images load or stay blocked.',
+          '**Images:** upload JPEG, PNG or GIF files (see [Create and send a newsletter](/help/newsletters)) or use regular `https://` addresses, keep each comfortably under 200KB where you can, and give every image alt text — that is what people see while images load or stay blocked.',
           '**Links:** link real destinations on domains you control — no URL shorteners, no bare IP addresses, and make the visible text match where the link goes.',
         ],
       },

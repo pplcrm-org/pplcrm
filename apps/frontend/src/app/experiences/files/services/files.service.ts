@@ -2,6 +2,14 @@ import { Service } from '@angular/core';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../../libs/common/src';
 
+/** Options for the upload calls. */
+export interface UploadCallOptions {
+  /** Do not show the global error toast; the caller reports failures itself. */
+  skipErrorHandler?: boolean;
+}
+
+const SKIP_ERROR_HANDLER = { context: { skipErrorHandler: true } };
+
 @Service()
 export class FilesService extends AbstractAPIService<'files', any> {
   protected override readonly endpointName = 'files';
@@ -51,8 +59,11 @@ export class FilesService extends AbstractAPIService<'files', any> {
   public async getUploadUrl(
     filename: string,
     mimeType?: string | null,
+    options?: UploadCallOptions,
   ): Promise<{ uploadUrl: string; uploadHandle: string }> {
-    return (await this.api.files.getUploadUrl.query({ filename, mimeType })) as {
+    return (await (options?.skipErrorHandler
+      ? this.api.files.getUploadUrl.query({ filename, mimeType }, SKIP_ERROR_HANDLER)
+      : this.api.files.getUploadUrl.query({ filename, mimeType }))) as {
       uploadUrl: string;
       uploadHandle: string;
     };
@@ -63,15 +74,20 @@ export class FilesService extends AbstractAPIService<'files', any> {
    * derived from it server-side, so the client never names the blob it registers.
    * Size is likewise measured server-side and is not sent.
    */
-  public async registerFile(data: {
-    filename: string;
-    mimeType?: string | null;
-    uploadHandle: string;
-    sha256Hex?: string | null;
-    entityType?: string | null;
-    entityId?: string | null;
-  }): Promise<any> {
-    return await this.api.files.registerFile.mutate(data);
+  public async registerFile(
+    data: {
+      filename: string;
+      mimeType?: string | null;
+      uploadHandle: string;
+      sha256Hex?: string | null;
+      entityType?: string | null;
+      entityId?: string | null;
+    },
+    options?: UploadCallOptions,
+  ): Promise<any> {
+    return options?.skipErrorHandler
+      ? await this.api.files.registerFile.mutate(data, SKIP_ERROR_HANDLER)
+      : await this.api.files.registerFile.mutate(data);
   }
 
   public async getUsageSummary(): Promise<{
@@ -97,8 +113,16 @@ export class FilesService extends AbstractAPIService<'files', any> {
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  public async uploadFileDirectly(file: File, entity?: { entityType: string; entityId: string }): Promise<any> {
-    const { uploadUrl, uploadHandle } = await this.getUploadUrl(file.name, file.type);
+  /**
+   * Upload a file straight to storage and register it. `options.skipErrorHandler` stops the global
+   * error toast, for a caller that shows its own message for every failure.
+   */
+  public async uploadFileDirectly(
+    file: File,
+    entity?: { entityType: string; entityId: string },
+    options?: UploadCallOptions,
+  ): Promise<any> {
+    const { uploadUrl, uploadHandle } = await this.getUploadUrl(file.name, file.type, options);
 
     const sha256Hex = await this.computeSha256(file);
 
@@ -115,14 +139,17 @@ export class FilesService extends AbstractAPIService<'files', any> {
       throw new Error(`Upload to storage failed with status ${res.status}`);
     }
 
-    return await this.registerFile({
-      filename: file.name,
-      mimeType: file.type || null,
-      uploadHandle,
-      sha256Hex,
-      entityType: entity?.entityType || null,
-      entityId: entity?.entityId || null,
-    });
+    return await this.registerFile(
+      {
+        filename: file.name,
+        mimeType: file.type || null,
+        uploadHandle,
+        sha256Hex,
+        entityType: entity?.entityType || null,
+        entityId: entity?.entityId || null,
+      },
+      options,
+    );
   }
 
   public exportCsv(_input: ExportCsvInputType): Promise<ExportCsvResponseType> {

@@ -26,6 +26,7 @@ const EXPECTED_CRON_TYPES = [
   'refresh_companies_google',
   'refresh_dashboard_stats',
   'sweep_unmatched_boundaries',
+  'sweep_newsletter_images',
 ] as const;
 
 describe('CRON_JOBS registry', () => {

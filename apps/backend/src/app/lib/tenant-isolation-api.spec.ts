@@ -6,6 +6,7 @@ import { DonationsRouter } from '../modules/donations/trpc.router';
 import { EmailsRouter } from '../modules/emails/trpc.router';
 import { FilesRouter } from '../modules/files/trpc.router';
 import { ExportsRouter } from '../modules/exports/trpc.router';
+import { NewslettersRouter } from '../modules/newsletters/trpc.router';
 import { BaseRepository } from './base.repo';
 import { hashToken } from './token-hash';
 
@@ -302,6 +303,7 @@ async function purgeTenant(t: SeededTenant): Promise<void> {
   await db.deleteFrom('email_bodies').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('emails').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('data_exports').where('tenant_id', '=', t.tenantId).execute();
+  await db.deleteFrom('newsletter_images').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('files').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('donations').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('donation_pledges').where('tenant_id', '=', t.tenantId).execute();
@@ -721,6 +723,23 @@ describe('Cross-tenant API isolation (IDOR probe)', () => {
       expect(after).toBeTruthy();
       expect(after?.status).toBe('completed');
       expect(after?.file_name).toBe(tenantB.exportFileName);
+    });
+  });
+
+  describe('newsletter images (public by address)', () => {
+    it("never makes another tenant's file a public newsletter image", async () => {
+      // A public image is readable by anyone with the address, so this is the one place where a
+      // cross-tenant file id would publish another workspace's file to the internet.
+      const caller = NewslettersRouter.createCaller(ctxFor(tenantA));
+      const result = await settle(caller.addImage({ fileId: tenantB.fileId }));
+
+      expect(result.ok).toBe(false);
+      const rows = await db
+        .selectFrom('newsletter_images')
+        .select('id')
+        .where('file_id', '=', tenantB.fileId)
+        .execute();
+      expect(rows).toHaveLength(0);
     });
   });
 });

@@ -213,6 +213,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
    * contract — no coordinate persists past the day — is enforced here.
    */
   z.object({ type: z.literal('purge_canvass_pings') }),
+  /** Nightly: remove never-sent, unused newsletter images older than 30 days (all workspaces). */
+  z.object({ type: z.literal('sweep_newsletter_images') }),
   /**
    * Materialize the demo inbox's attachment payloads (build the bytes, upload, link a `files`
    * row). Enqueued in the signup transaction rather than uploaded inline: blob I/O in the

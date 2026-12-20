@@ -91,6 +91,7 @@ export interface Models {
   data_imports: DataImports;
   companies: Companies;
   files: Files;
+  newsletter_images: NewsletterImages;
   bug_reports: BugReports;
   notifications: Notifications;
   volunteer_events: VolunteerEvents;
@@ -1899,6 +1900,28 @@ export interface Files {
   /** Polymorphic link — what this file belongs to (e.g. 'newsletter', 'team'). Null for untethered uploads. */
   entity_type: string | null;
   entity_id: string | null;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+
+/**
+ * An uploaded file that may be served publicly as a newsletter image, by `public_id`, with no
+ * sign-in (`/api/newsletter-images/<public_id>.<ext>`). Only rows here are reachable that way.
+ */
+export interface NewsletterImages {
+  id: Generated<string>;
+  tenant_id: string;
+  /** 22 base64url characters, globally unique; the address in every email that shows the image. */
+  public_id: string;
+  file_id: string;
+  /** Decided from the file's first bytes on the server: image/jpeg, image/png or image/gif. */
+  content_type: string;
+  size_bytes: number;
+  /** Where the image was first uploaded; informational, null once that newsletter is deleted. */
+  newsletter_id: string | null;
+  /** Set the first time any send includes the image; a sent image is never swept. */
+  first_sent_at: Timestamp | null;
+  createdby_id: string | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }

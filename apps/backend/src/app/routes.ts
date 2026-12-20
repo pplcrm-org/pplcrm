@@ -13,6 +13,7 @@ import eventsPublicRoute from './modules/events/routes/events-public.route';
 import billingWebhookRoute from './modules/billing/routes/billing-webhook.route';
 import newslettersWebhookRoute from './modules/newsletters/routes/newsletters-webhook.route';
 import unsubscribeRoute from './modules/newsletters/routes/unsubscribe.route';
+import newsletterImagesPublicRoute from './modules/newsletters/routes/newsletter-images-public.route';
 import tenantApprovalRoute from './modules/auth/routes/tenant-approval.route';
 import postmarkWebhookRoute from './modules/mail/routes/postmark-webhook.route';
 import donationsWebhookRoute from './modules/donations/routes/donations-webhook.route';
@@ -53,6 +54,10 @@ export const routes: FastifyPluginCallback = (fastify, _opts, done) => {
 
   // One-click unsubscribe for automation emails (signed token, no session)
   fastify.register(unsubscribeRoute, { prefix: '/api/unsubscribe' });
+
+  // Images inside sent newsletters, loaded by recipients' mail programs (no sign-in, no expiry).
+  // PERMANENT: this prefix is written into sent emails and must never change.
+  fastify.register(newsletterImagesPublicRoute, { prefix: '/api/newsletter-images' });
 
   // Closed-beta gate: the ops approve/decline link mailed on every new signup
   fastify.register(tenantApprovalRoute, { prefix: '/api/tenant-approval' });

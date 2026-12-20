@@ -227,6 +227,15 @@
                     [style.padding-bottom.px]="block.styles?.paddingBottom || 12"
                     class="px-6"
                   >
+                    @if (uploadingBlockId() === block.id && imageUploadVisible()) {
+                    <div
+                      class="w-full h-40 rounded bg-base-200 flex items-center justify-center gap-2 text-sm text-base-content/70"
+                      role="status"
+                    >
+                      <span class="loading loading-spinner loading-sm"></span>
+                      Uploading image…
+                    </div>
+                    } @else {
                     <img
                       [src]="
                                               block.imageUrl ||
@@ -236,6 +245,7 @@
                       [style.max-width]="block.imageWidth || '100%'"
                       class="w-full height-auto border-0 block rounded"
                     />
+                    }
                   </td>
                 </tr>
               </table>
@@ -577,7 +587,34 @@
         <!-- IMAGE EDIT FIELDS -->
         @if (block.type === 'image') {
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Image URL</label>
+          <label class="label text-xs font-semibold py-1">Image</label>
+          <input
+            #imageFileInput
+            type="file"
+            class="hidden"
+            accept="image/jpeg,image/png,image/gif"
+            data-testid="image-file-input"
+            (change)="onImageFileSelected(block, $event)"
+          />
+          <button
+            type="button"
+            class="btn btn-sm btn-outline w-full"
+            [disabled]="uploadingBlockId() !== null"
+            (click)="imageFileInput.click()"
+          >
+            @if (uploadingBlockId() === block.id) {
+            <span class="loading loading-spinner loading-xs"></span>
+            Uploading… } @else {
+            <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
+            Upload image }
+          </button>
+          <p class="text-xs text-base-content/60 mt-1">
+            JPEG, PNG or GIF from your computer. Large photos are made smaller automatically.
+          </p>
+        </div>
+
+        <div class="form-control">
+          <label class="label text-xs font-semibold py-1">Or paste an image address</label>
           <input
             type="text"
             class="input input-bordered w-full input-sm"

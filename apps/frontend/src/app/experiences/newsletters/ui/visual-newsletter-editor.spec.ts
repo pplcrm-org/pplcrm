@@ -3,7 +3,9 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '../../settings/services/settings-service';
+import { NewsletterImageUploadService } from '../services/newsletter-image-upload.service';
 import { VisualNewsletterEditorComponent } from './visual-newsletter-editor';
 import { getTemplateBlocks, type EmailBlock } from './newsletter-templates';
 
@@ -15,12 +17,18 @@ describe('VisualNewsletterEditorComponent', () => {
     snapshotSignal,
     load: vi.fn().mockResolvedValue({}),
   };
+  const mockImageUploads = { upload: vi.fn() };
+  const mockAlerts = { showError: vi.fn(), showSuccess: vi.fn() };
 
   async function createComponent(htmlContent = ''): Promise<void> {
     snapshotSignal.set({});
     await TestBed.configureTestingModule({
       imports: [VisualNewsletterEditorComponent],
-      providers: [{ provide: SettingsService, useValue: mockSettingsSvc }],
+      providers: [
+        { provide: SettingsService, useValue: mockSettingsSvc },
+        { provide: NewsletterImageUploadService, useValue: mockImageUploads },
+        { provide: AlertService, useValue: mockAlerts },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(VisualNewsletterEditorComponent);
@@ -430,6 +438,67 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(host.textContent).toContain('1 Main St, Springfield');
       expect(host.textContent).toContain('Paid for by the committee.');
       expect(host.textContent).not.toContain("Your organization's mailing address");
+    });
+  });
+
+  describe('uploading an image into an image block', () => {
+    const IMAGE_URL = 'https://api.pplcrm.com/api/newsletter-images/AbCdEfGhIjKlMnOpQr_-12.png';
+
+    function imageBlock(): EmailBlock {
+      return { id: 'img-1', type: 'image', imageUrl: 'https://example.com/old.png', styles: {} };
+    }
+
+    function pick(file: File): Event {
+      const input = document.createElement('input');
+      input.type = 'file';
+      Object.defineProperty(input, 'files', { value: [file] });
+      return { target: input } as unknown as Event;
+    }
+
+    beforeEach(async () => {
+      mockImageUploads.upload.mockReset();
+      mockAlerts.showError.mockReset();
+      mockAlerts.showSuccess.mockReset();
+      await createComponent('');
+      component['blocks'].set([imageBlock()]);
+    });
+
+    it('writes the uploaded image address into the block and the saved HTML', async () => {
+      mockImageUploads.upload.mockResolvedValue({ ok: true, url: IMAGE_URL });
+      const block = component['blocks']()[0] as EmailBlock;
+
+      await component['onImageFileSelected'](block, pick(new File(['x'], 'photo.png', { type: 'image/png' })));
+
+      expect(component['blocks']()[0]?.imageUrl).toBe(IMAGE_URL);
+      expect(component.htmlContent()).toContain(IMAGE_URL);
+      expect(mockAlerts.showSuccess).toHaveBeenCalled();
+      expect(component['uploadingBlockId']()).toBeNull();
+    });
+
+    it('keeps the previous image and shows the reason when the upload is refused', async () => {
+      mockImageUploads.upload.mockResolvedValue({ ok: false, message: 'Newsletter images must be JPEG, PNG or GIF' });
+      const block = component['blocks']()[0] as EmailBlock;
+
+      await component['onImageFileSelected'](block, pick(new File(['x'], 'photo.webp', { type: 'image/webp' })));
+
+      expect(component['blocks']()[0]?.imageUrl).toBe('https://example.com/old.png');
+      expect(mockAlerts.showError).toHaveBeenCalledWith('Newsletter images must be JPEG, PNG or GIF');
+      expect(component['uploadingBlockId']()).toBeNull();
+    });
+
+    it('marks the block as uploading while the upload runs and ignores a second pick', async () => {
+      let finish: (value: { ok: true; url: string }) => void = () => undefined;
+      mockImageUploads.upload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const block = component['blocks']()[0] as EmailBlock;
+
+      const first = component['onImageFileSelected'](block, pick(new File(['x'], 'a.png', { type: 'image/png' })));
+      expect(component['uploadingBlockId']()).toBe('img-1');
+      await component['onImageFileSelected'](block, pick(new File(['y'], 'b.png', { type: 'image/png' })));
+      expect(mockImageUploads.upload).toHaveBeenCalledTimes(1);
+
+      finish({ ok: true, url: IMAGE_URL });
+      await first;
+      expect(component['uploadingBlockId']()).toBeNull();
     });
   });
 });
