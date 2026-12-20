@@ -71,7 +71,6 @@
     "dompurify": "^3.5.1",
     "fast-jwt": "^6.3.7",
     "fastify": "5.12.10",
-    "idb-keyval": "^6.3.0",
     "jsdom": "^31.3.0",
     "kysely": "^0.29.10",
     "pdfkit": "^0.21.0",
