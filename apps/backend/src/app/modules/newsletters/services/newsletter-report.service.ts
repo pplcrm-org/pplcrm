@@ -13,6 +13,69 @@ import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { ListsService } from '../../lists/services/lists.service';
 import { NewsletterService } from './newsletter-service.base';
 
+/** One address's engagement with one newsletter: the rollup row and the raw-event totals added together. */
+interface EmailEngagement {
+  opens: number;
+  clicks: number;
+  links: number;
+  hard: boolean;
+  soft: boolean;
+  dropped: boolean;
+  reason: string | null;
+  bouncedAt: Date | null;
+  unsubscribed: boolean;
+  spamReported: boolean;
+  spamReportedAt: Date | null;
+}
+
+/** An address that bounced or was dropped, with which of the three it was. */
+interface BounceEntry {
+  email: string;
+  e: EmailEngagement;
+  kind: 'hard' | 'soft' | 'dropped';
+}
+
+/** The counts and rows `summariseTotals` works out for the end of the report. */
+interface ReportTotals {
+  hard: number;
+  soft: number;
+  dropped: number;
+  unsubTotal: number;
+  spamRows: NewsletterReportType['spam_reports']['rows'];
+  spamTotal: number;
+  clickers: EmailEngagement[];
+}
+
+/** Which kind of bounce an address had: hard wins over soft, soft over dropped; null when none. */
+const bounceKind = (e: EmailEngagement): 'hard' | 'soft' | 'dropped' | null =>
+  e.hard ? 'hard' : e.soft ? 'soft' : e.dropped ? 'dropped' : null;
+
+/**
+ * The report totals: bounce counts by kind, unsubscribes, spam reports and the addresses that clicked.
+ * Runs no query; the stored counters on the newsletter row are a floor for unsubscribes and spam reports.
+ */
+function summariseTotals(
+  byEmail: Map<string, EmailEngagement>,
+  bounceEntries: BounceEntry[],
+  newsletter: Record<string, unknown>,
+): ReportTotals {
+  // --- totals ----------------------------------------------------------------
+  const hard = bounceEntries.filter((b) => b.kind === 'hard').length;
+  const soft = bounceEntries.filter((b) => b.kind === 'soft').length;
+  const dropped = bounceEntries.filter((b) => b.kind === 'dropped').length;
+  const unsubTotal = Math.max(
+    [...byEmail.values()].filter((e) => e.unsubscribed).length,
+    Number(newsletter['unsubscribe_count'] ?? 0),
+  );
+  const spamRows = [...byEmail.entries()]
+    .filter(([, e]) => e.spamReported)
+    .map(([email, e]) => ({ email: email || null, occurred_at: e.spamReportedAt }));
+  const spamTotal = Math.max(spamRows.length, Number(newsletter['spam_complaint_count'] ?? 0));
+  const clickers = [...byEmail.values()].filter((e) => e.clicks > 0);
+
+  return { hard, soft, dropped, unsubTotal, spamRows, spamTotal, clickers };
+}
+
 export class NewsletterReportService extends NewsletterService {
   /**
    * Everything the newsletter report page renders in one call.
@@ -26,260 +89,19 @@ export class NewsletterReportService extends NewsletterService {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) throw new NotFoundError('Newsletter not found');
 
-    // --- per-email engagement, merged from raw events + the rollup ------------
-    const rawAgg = await this.eventsRepo.aggregateEventsByEmail({ tenant_id, newsletter_id: id });
-
-    const rollup = await this.eventsRepo.findEngagementRollup({ tenant_id, newsletter_id: id });
-
-    interface EmailEngagement {
-      opens: number;
-      clicks: number;
-      links: number;
-      hard: boolean;
-      soft: boolean;
-      dropped: boolean;
-      reason: string | null;
-      bouncedAt: Date | null;
-      unsubscribed: boolean;
-      spamReported: boolean;
-      spamReportedAt: Date | null;
-    }
-    const byEmail = new Map<string, EmailEngagement>();
-    const entryFor = (storedEmail: string): EmailEngagement => {
-      // Older rows can carry capitals; the same address must count as one person.
-      const email = storedEmail.toLowerCase();
-      let e = byEmail.get(email);
-      if (!e) {
-        e = {
-          opens: 0,
-          clicks: 0,
-          links: 0,
-          hard: false,
-          soft: false,
-          dropped: false,
-          reason: null,
-          bouncedAt: null,
-          unsubscribed: false,
-          spamReported: false,
-          spamReportedAt: null,
-        };
-        byEmail.set(email, e);
-      }
-      return e;
-    };
-    for (const r of rollup) {
-      const e = entryFor(r.email);
-      e.opens += Number(r.open_count);
-      e.clicks += Number(r.click_count);
-      e.hard = e.hard || r.hard_bounced;
-      e.soft = e.soft || r.soft_bounced;
-      e.unsubscribed = e.unsubscribed || r.has_unsubscribed;
-      e.bouncedAt = e.bouncedAt ?? (r.bounced_at ? new Date(r.bounced_at as unknown as string) : null);
-    }
-    for (const r of rawAgg) {
-      const e = entryFor(r.email);
-      e.opens += Number(r.opens);
-      e.clicks += Number(r.clicks);
-      e.links += Number(r.links);
-      e.hard = e.hard || r.hard_bounced;
-      e.soft = e.soft || r.soft_bounced;
-      e.dropped = e.dropped || r.dropped;
-      e.reason = e.reason ?? r.bounce_reason;
-      e.bouncedAt = e.bouncedAt ?? (r.bounced_at ? new Date(r.bounced_at as unknown as string) : null);
-      e.unsubscribed = e.unsubscribed || r.unsubscribed;
-      e.spamReported = e.spamReported || r.spam_reported;
-      e.spamReportedAt =
-        e.spamReportedAt ?? (r.spam_reported_at ? new Date(r.spam_reported_at as unknown as string) : null);
-    }
-
-    const bounceKind = (e: EmailEngagement): 'hard' | 'soft' | 'dropped' | null =>
-      e.hard ? 'hard' : e.soft ? 'soft' : e.dropped ? 'dropped' : null;
-
-    // --- bounce rows, CRM-matched --------------------------------------------
-    const MAX_BOUNCE_ROWS = 500;
-    const bounceEntries = [...byEmail.entries()]
-      .map(([email, e]) => ({ email, e, kind: bounceKind(e) }))
-      .filter((b): b is { email: string; e: EmailEngagement; kind: 'hard' | 'soft' | 'dropped' } => b.kind !== null)
-      .sort((a, b) => (b.e.bouncedAt?.getTime() ?? 0) - (a.e.bouncedAt?.getTime() ?? 0));
-
-    const engagedEntries = [...byEmail.entries()]
-      .filter(([, e]) => e.opens + e.clicks > 0)
-      .sort(([, a], [, b]) => b.clicks - a.clicks || b.opens - a.opens)
-      .slice(0, 5);
-
-    const matchEmails = [
-      ...new Set(
-        [...bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => b.email), ...engagedEntries.map(([email]) => email)].map(
-          (m) => m.toLowerCase(),
-        ),
-      ),
-    ];
-    const personsByEmail = new Map<string, { id: string; public_id: string | null; name: string }>();
-    if (matchEmails.length > 0) {
-      const matches = await this.getRepo().findPersonsByLowercasedEmail({ tenant_id, emails: matchEmails });
-      for (const p of matches) {
-        if (!p.email) continue;
-        const name = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
-        personsByEmail.set(String(p.email).toLowerCase(), {
-          id: String(p.id),
-          public_id: p.public_id,
-          name: name || 'Unnamed person',
-        });
-      }
-    }
-    const personFor = (email: string) => personsByEmail.get(email.toLowerCase()) ?? null;
-
-    const bounceRows: NewsletterReportBounceType[] = bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => ({
-      email: b.email,
-      kind: b.kind,
-      reason: b.e.reason,
-      occurred_at: b.e.bouncedAt,
-      person: personFor(b.email),
-    }));
-
-    const mostEngaged: NewsletterReportEngagedType[] = engagedEntries.map(([email, e]) => ({
-      email,
-      opens: e.opens,
-      clicks: e.clicks,
-      links: e.links,
-      person: personFor(email),
-    }));
-
-    // --- hourly timeline (raw events only — empty once pruned) ----------------
-    const timeline = await this.eventsRepo.findHourlyOpenClickTimeline({ tenant_id, newsletter_id: id });
-    const timelinePoints = timeline.map((t) => ({
-      time: t.time_bucket,
-      opens: Number(t.opens),
-      clicks: Number(t.clicks),
-    }));
-
+    const byEmail = await this.loadEngagementByEmail(tenant_id, id);
+    const { bounceEntries, bounceRows, mostEngaged } = await this.loadBouncesAndMostEngaged(tenant_id, byEmail);
     const sendDate = newsletter['send_date'] ? new Date(newsletter['send_date'] as string) : null;
-    let opensIn24hPct: number | null = null;
-    if (sendDate && timelinePoints.length > 0) {
-      const cutoff = sendDate.getTime() + 24 * 60 * 60 * 1000;
-      let within = 0;
-      let total = 0;
-      for (const t of timelinePoints) {
-        total += t.opens;
-        // Bucket keys are Postgres-local hour strings; treat them as local time.
-        if (new Date(t.time.replace(' ', 'T')).getTime() <= cutoff) within += t.opens;
-      }
-      opensIn24hPct = total > 0 ? (within / total) * 100 : null;
-    }
-
-    // --- links: stored top_links are authoritative for clicks (they survive
-    // pruning); unique-people counts only exist while raw events do ------------
-    const linkAgg = await this.eventsRepo.countClicksPerLink({ tenant_id, newsletter_id: id });
-    const peopleByUrl = new Map(
-      linkAgg.map((l) => [String(l.url), { clicks: Number(l.clicks), people: Number(l.people) }]),
+    const { timelinePoints, opensIn24hPct } = await this.loadTimeline(tenant_id, id, sendDate);
+    const allLinks = await this.loadLinks(tenant_id, id, newsletter);
+    const { audienceLists, overlapRemoved, suppressedSkipped } = await this.loadAudience(tenant_id, id);
+    const previousSends = await this.loadPreviousSends(tenant_id, id, newsletter, sendDate);
+    const { fromName, fromEmail } = await this.loadSenderIdentity(tenant_id);
+    const { hard, soft, dropped, unsubTotal, spamRows, spamTotal, clickers } = summariseTotals(
+      byEmail,
+      bounceEntries,
+      newsletter,
     );
-
-    let storedLinks: MarketingEmailTopLinkType[] = [];
-    const rawTopLinks = newsletter['top_links'];
-    if (Array.isArray(rawTopLinks)) {
-      storedLinks = rawTopLinks as MarketingEmailTopLinkType[];
-    } else if (typeof rawTopLinks === 'string' && rawTopLinks) {
-      try {
-        const parsed: unknown = JSON.parse(rawTopLinks);
-        if (Array.isArray(parsed)) storedLinks = parsed as MarketingEmailTopLinkType[];
-      } catch {
-        storedLinks = [];
-      }
-    }
-    const linkUrls = new Set<string>([...storedLinks.map((l) => l.url), ...peopleByUrl.keys()]);
-    const allLinks: NewsletterReportLinkType[] = [...linkUrls]
-      .map((url) => {
-        const stored = storedLinks.find((l) => l.url === url);
-        const raw = peopleByUrl.get(url);
-        const clicks = Math.max(stored?.clicks ?? 0, raw?.clicks ?? 0);
-        // A people count from a partial event window would understate — only
-        // report it when the raw window still covers every recorded click.
-        const people = raw && raw.clicks >= clicks ? raw.people : null;
-        return { url, clicks, people };
-      })
-      .sort((a, b) => b.clicks - a.clicks);
-
-    // --- audience composition (current list membership — see report footer) ---
-    const audienceLists: { id: string; name: string; mode: 'include' | 'exclude'; members: number }[] = [];
-    let overlapRemoved = 0;
-    let suppressedSkipped = 0;
-    const listRows = await this.getRepo().findTargetListsWithNames({ tenant_id, newsletter_id: id });
-    const includeIds = listRows.filter((l) => l.mode === 'include').map((l) => String(l.id));
-    if (listRows.length > 0) {
-      const allIds = listRows.map((l) => String(l.id));
-      const memberCounts = await this.getRepo().countMembersPerList({ tenant_id, list_ids: allIds });
-      const membersByList = new Map(memberCounts.map((m) => [String(m.list_id), Number(m.members)]));
-      for (const l of listRows) {
-        audienceLists.push({
-          id: String(l.id),
-          name: String(l.name),
-          mode: l.mode === 'exclude' ? 'exclude' : 'include',
-          members: membersByList.get(String(l.id)) ?? 0,
-        });
-      }
-      if (includeIds.length > 0) {
-        const distinctRow = await this.getRepo().countDistinctMembersAcrossLists({ tenant_id, list_ids: includeIds });
-        const includeSum = audienceLists.filter((l) => l.mode === 'include').reduce((sum, l) => sum + l.members, 0);
-        overlapRemoved = Math.max(0, includeSum - Number(distinctRow?.distinct_members ?? 0));
-
-        const suppressedRow = await this.getRepo().countSuppressedMembersAcrossLists({
-          tenant_id,
-          list_ids: includeIds,
-        });
-        suppressedSkipped = Number(suppressedRow?.suppressed ?? 0);
-      }
-    }
-
-    // --- the last 5 sends in this campaign, ending with this one --------------
-    let previousSends: NewsletterReportType['previous_sends'] = [];
-    if (sendDate) {
-      const campaignId = newsletter['campaign_id'];
-      const prevRows = await this.getRepo().findPreviousSends({
-        tenant_id,
-        id,
-        send_date: sendDate,
-        campaign_id: campaignId != null ? String(campaignId) : null,
-      });
-      previousSends = prevRows.reverse().map((r) => {
-        const delivered = Number(r.delivered_count ?? 0);
-        const recipients = Number(r.total_recipients ?? 0);
-        return {
-          id: String(r.id),
-          name: String(r.name),
-          send_date: r.send_date ? new Date(r.send_date as unknown as string) : null,
-          open_rate: Number(r.open_rate ?? 0),
-          click_rate: Number(r.click_rate ?? 0),
-          unsubscribe_rate: delivered > 0 ? (Number(r.unsubscribe_count ?? 0) / delivered) * 100 : 0,
-          bounce_rate: recipients > 0 ? (Number(r.bounce_count ?? 0) / recipients) * 100 : 0,
-        };
-      });
-    }
-
-    // --- sender identity (workspace Communications settings) ------------------
-    const fromRows = await this.getRepo().findSettings({
-      tenant_id,
-      keys: ['communications.default_from_name', 'communications.default_from_email'],
-    });
-    const fromMap: Record<string, string> = {};
-    for (const row of fromRows) {
-      if (typeof row.value === 'string') fromMap[row.key] = row.value;
-    }
-    const fromName = fromMap['communications.default_from_name'] ?? null;
-    const fromEmail = fromMap['communications.default_from_email'] ?? null;
-
-    // --- totals ----------------------------------------------------------------
-    const hard = bounceEntries.filter((b) => b.kind === 'hard').length;
-    const soft = bounceEntries.filter((b) => b.kind === 'soft').length;
-    const dropped = bounceEntries.filter((b) => b.kind === 'dropped').length;
-    const unsubTotal = Math.max(
-      [...byEmail.values()].filter((e) => e.unsubscribed).length,
-      Number(newsletter['unsubscribe_count'] ?? 0),
-    );
-    const spamRows = [...byEmail.entries()]
-      .filter(([, e]) => e.spamReported)
-      .map(([email, e]) => ({ email: email || null, occurred_at: e.spamReportedAt }));
-    const spamTotal = Math.max(spamRows.length, Number(newsletter['spam_complaint_count'] ?? 0));
-    const clickers = [...byEmail.values()].filter((e) => e.clicks > 0);
 
     return {
       timeline: timelinePoints,
@@ -344,5 +166,312 @@ export class NewsletterReportService extends NewsletterService {
     }
     // Unreachable — the loop either returns or rethrows on its last attempt.
     throw new BadRequestError('Could not find a free list name.');
+  }
+
+  /**
+   * Per-address engagement for one newsletter, keyed by lower-case address: reads the raw events,
+   * then the rollup, and adds the two together.
+   */
+  private async loadEngagementByEmail(tenant_id: string, id: string): Promise<Map<string, EmailEngagement>> {
+    // --- per-email engagement, merged from raw events + the rollup ------------
+    const rawAgg = await this.eventsRepo.aggregateEventsByEmail({ tenant_id, newsletter_id: id });
+
+    const rollup = await this.eventsRepo.findEngagementRollup({ tenant_id, newsletter_id: id });
+
+    const byEmail = new Map<string, EmailEngagement>();
+    const entryFor = (storedEmail: string): EmailEngagement => {
+      // Older rows can carry capitals; the same address must count as one person.
+      const email = storedEmail.toLowerCase();
+      let e = byEmail.get(email);
+      if (!e) {
+        e = {
+          opens: 0,
+          clicks: 0,
+          links: 0,
+          hard: false,
+          soft: false,
+          dropped: false,
+          reason: null,
+          bouncedAt: null,
+          unsubscribed: false,
+          spamReported: false,
+          spamReportedAt: null,
+        };
+        byEmail.set(email, e);
+      }
+      return e;
+    };
+    for (const r of rollup) {
+      const e = entryFor(r.email);
+      e.opens += Number(r.open_count);
+      e.clicks += Number(r.click_count);
+      e.hard = e.hard || r.hard_bounced;
+      e.soft = e.soft || r.soft_bounced;
+      e.unsubscribed = e.unsubscribed || r.has_unsubscribed;
+      e.bouncedAt = e.bouncedAt ?? (r.bounced_at ? new Date(r.bounced_at as unknown as string) : null);
+    }
+    for (const r of rawAgg) {
+      const e = entryFor(r.email);
+      e.opens += Number(r.opens);
+      e.clicks += Number(r.clicks);
+      e.links += Number(r.links);
+      e.hard = e.hard || r.hard_bounced;
+      e.soft = e.soft || r.soft_bounced;
+      e.dropped = e.dropped || r.dropped;
+      e.reason = e.reason ?? r.bounce_reason;
+      e.bouncedAt = e.bouncedAt ?? (r.bounced_at ? new Date(r.bounced_at as unknown as string) : null);
+      e.unsubscribed = e.unsubscribed || r.unsubscribed;
+      e.spamReported = e.spamReported || r.spam_reported;
+      e.spamReportedAt =
+        e.spamReportedAt ?? (r.spam_reported_at ? new Date(r.spam_reported_at as unknown as string) : null);
+    }
+
+    return byEmail;
+  }
+
+  /**
+   * The bounced addresses (newest first, all of them in `bounceEntries`, the first 500 in
+   * `bounceRows`) and the five most engaged addresses, each matched to a CRM person by email.
+   */
+  private async loadBouncesAndMostEngaged(
+    tenant_id: string,
+    byEmail: Map<string, EmailEngagement>,
+  ): Promise<{
+    bounceEntries: BounceEntry[];
+    bounceRows: NewsletterReportBounceType[];
+    mostEngaged: NewsletterReportEngagedType[];
+  }> {
+    // --- bounce rows, CRM-matched --------------------------------------------
+    const MAX_BOUNCE_ROWS = 500;
+    const bounceEntries = [...byEmail.entries()]
+      .map(([email, e]) => ({ email, e, kind: bounceKind(e) }))
+      .filter((b): b is { email: string; e: EmailEngagement; kind: 'hard' | 'soft' | 'dropped' } => b.kind !== null)
+      .sort((a, b) => (b.e.bouncedAt?.getTime() ?? 0) - (a.e.bouncedAt?.getTime() ?? 0));
+
+    const engagedEntries = [...byEmail.entries()]
+      .filter(([, e]) => e.opens + e.clicks > 0)
+      .sort(([, a], [, b]) => b.clicks - a.clicks || b.opens - a.opens)
+      .slice(0, 5);
+
+    const matchEmails = [
+      ...new Set(
+        [...bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => b.email), ...engagedEntries.map(([email]) => email)].map(
+          (m) => m.toLowerCase(),
+        ),
+      ),
+    ];
+    const personsByEmail = new Map<string, { id: string; public_id: string | null; name: string }>();
+    if (matchEmails.length > 0) {
+      const matches = await this.getRepo().findPersonsByLowercasedEmail({ tenant_id, emails: matchEmails });
+      for (const p of matches) {
+        if (!p.email) continue;
+        const name = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
+        personsByEmail.set(String(p.email).toLowerCase(), {
+          id: String(p.id),
+          public_id: p.public_id,
+          name: name || 'Unnamed person',
+        });
+      }
+    }
+    const personFor = (email: string) => personsByEmail.get(email.toLowerCase()) ?? null;
+
+    const bounceRows: NewsletterReportBounceType[] = bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => ({
+      email: b.email,
+      kind: b.kind,
+      reason: b.e.reason,
+      occurred_at: b.e.bouncedAt,
+      person: personFor(b.email),
+    }));
+
+    const mostEngaged: NewsletterReportEngagedType[] = engagedEntries.map(([email, e]) => ({
+      email,
+      opens: e.opens,
+      clicks: e.clicks,
+      links: e.links,
+      person: personFor(email),
+    }));
+
+    return { bounceEntries, bounceRows, mostEngaged };
+  }
+
+  /**
+   * Opens and clicks per hour, and the share of all opens that came within 24 hours of `sendDate`
+   * (null when there is no send date or no opens).
+   */
+  private async loadTimeline(
+    tenant_id: string,
+    id: string,
+    sendDate: Date | null,
+  ): Promise<{ timelinePoints: NewsletterReportType['timeline']; opensIn24hPct: number | null }> {
+    // --- hourly timeline (raw events only — empty once pruned) ----------------
+    const timeline = await this.eventsRepo.findHourlyOpenClickTimeline({ tenant_id, newsletter_id: id });
+    const timelinePoints = timeline.map((t) => ({
+      time: t.time_bucket,
+      opens: Number(t.opens),
+      clicks: Number(t.clicks),
+    }));
+
+    let opensIn24hPct: number | null = null;
+    if (sendDate && timelinePoints.length > 0) {
+      const cutoff = sendDate.getTime() + 24 * 60 * 60 * 1000;
+      let within = 0;
+      let total = 0;
+      for (const t of timelinePoints) {
+        total += t.opens;
+        // Bucket keys are Postgres-local hour strings; treat them as local time.
+        if (new Date(t.time.replace(' ', 'T')).getTime() <= cutoff) within += t.opens;
+      }
+      opensIn24hPct = total > 0 ? (within / total) * 100 : null;
+    }
+
+    return { timelinePoints, opensIn24hPct };
+  }
+
+  /**
+   * Every link of the newsletter with its click count and, where still known, its distinct
+   * clickers; most clicked first.
+   */
+  private async loadLinks(
+    tenant_id: string,
+    id: string,
+    newsletter: Record<string, unknown>,
+  ): Promise<NewsletterReportLinkType[]> {
+    // --- links: stored top_links are authoritative for clicks (they survive
+    // pruning); unique-people counts only exist while raw events do ------------
+    const linkAgg = await this.eventsRepo.countClicksPerLink({ tenant_id, newsletter_id: id });
+    const peopleByUrl = new Map(
+      linkAgg.map((l) => [String(l.url), { clicks: Number(l.clicks), people: Number(l.people) }]),
+    );
+
+    let storedLinks: MarketingEmailTopLinkType[] = [];
+    const rawTopLinks = newsletter['top_links'];
+    if (Array.isArray(rawTopLinks)) {
+      storedLinks = rawTopLinks as MarketingEmailTopLinkType[];
+    } else if (typeof rawTopLinks === 'string' && rawTopLinks) {
+      try {
+        const parsed: unknown = JSON.parse(rawTopLinks);
+        if (Array.isArray(parsed)) storedLinks = parsed as MarketingEmailTopLinkType[];
+      } catch {
+        storedLinks = [];
+      }
+    }
+    const linkUrls = new Set<string>([...storedLinks.map((l) => l.url), ...peopleByUrl.keys()]);
+    const allLinks: NewsletterReportLinkType[] = [...linkUrls]
+      .map((url) => {
+        const stored = storedLinks.find((l) => l.url === url);
+        const raw = peopleByUrl.get(url);
+        const clicks = Math.max(stored?.clicks ?? 0, raw?.clicks ?? 0);
+        // A people count from a partial event window would understate — only
+        // report it when the raw window still covers every recorded click.
+        const people = raw && raw.clicks >= clicks ? raw.people : null;
+        return { url, clicks, people };
+      })
+      .sort((a, b) => b.clicks - a.clicks);
+
+    return allLinks;
+  }
+
+  /**
+   * The lists the newsletter targets with their current member counts, how many included members
+   * are in more than one included list, and how many are on the suppression list.
+   */
+  private async loadAudience(
+    tenant_id: string,
+    id: string,
+  ): Promise<{
+    audienceLists: NewsletterReportType['audience']['lists'];
+    overlapRemoved: number;
+    suppressedSkipped: number;
+  }> {
+    // --- audience composition (current list membership — see report footer) ---
+    const audienceLists: { id: string; name: string; mode: 'include' | 'exclude'; members: number }[] = [];
+    let overlapRemoved = 0;
+    let suppressedSkipped = 0;
+    const listRows = await this.getRepo().findTargetListsWithNames({ tenant_id, newsletter_id: id });
+    const includeIds = listRows.filter((l) => l.mode === 'include').map((l) => String(l.id));
+    if (listRows.length > 0) {
+      const allIds = listRows.map((l) => String(l.id));
+      const memberCounts = await this.getRepo().countMembersPerList({ tenant_id, list_ids: allIds });
+      const membersByList = new Map(memberCounts.map((m) => [String(m.list_id), Number(m.members)]));
+      for (const l of listRows) {
+        audienceLists.push({
+          id: String(l.id),
+          name: String(l.name),
+          mode: l.mode === 'exclude' ? 'exclude' : 'include',
+          members: membersByList.get(String(l.id)) ?? 0,
+        });
+      }
+      if (includeIds.length > 0) {
+        const distinctRow = await this.getRepo().countDistinctMembersAcrossLists({ tenant_id, list_ids: includeIds });
+        const includeSum = audienceLists.filter((l) => l.mode === 'include').reduce((sum, l) => sum + l.members, 0);
+        overlapRemoved = Math.max(0, includeSum - Number(distinctRow?.distinct_members ?? 0));
+
+        const suppressedRow = await this.getRepo().countSuppressedMembersAcrossLists({
+          tenant_id,
+          list_ids: includeIds,
+        });
+        suppressedSkipped = Number(suppressedRow?.suppressed ?? 0);
+      }
+    }
+
+    return { audienceLists, overlapRemoved, suppressedSkipped };
+  }
+
+  /**
+   * Up to the last five sends in the same campaign, oldest first, ending with this one; empty when
+   * `sendDate` is null.
+   */
+  private async loadPreviousSends(
+    tenant_id: string,
+    id: string,
+    newsletter: Record<string, unknown>,
+    sendDate: Date | null,
+  ): Promise<NewsletterReportType['previous_sends']> {
+    // --- the last 5 sends in this campaign, ending with this one --------------
+    let previousSends: NewsletterReportType['previous_sends'] = [];
+    if (sendDate) {
+      const campaignId = newsletter['campaign_id'];
+      const prevRows = await this.getRepo().findPreviousSends({
+        tenant_id,
+        id,
+        send_date: sendDate,
+        campaign_id: campaignId != null ? String(campaignId) : null,
+      });
+      previousSends = prevRows.reverse().map((r) => {
+        const delivered = Number(r.delivered_count ?? 0);
+        const recipients = Number(r.total_recipients ?? 0);
+        return {
+          id: String(r.id),
+          name: String(r.name),
+          send_date: r.send_date ? new Date(r.send_date as unknown as string) : null,
+          open_rate: Number(r.open_rate ?? 0),
+          click_rate: Number(r.click_rate ?? 0),
+          unsubscribe_rate: delivered > 0 ? (Number(r.unsubscribe_count ?? 0) / delivered) * 100 : 0,
+          bounce_rate: recipients > 0 ? (Number(r.bounce_count ?? 0) / recipients) * 100 : 0,
+        };
+      });
+    }
+
+    return previousSends;
+  }
+
+  /**
+   * The workspace's default sender name and address from its Communications settings; null for one
+   * that is not set.
+   */
+  private async loadSenderIdentity(tenant_id: string): Promise<{ fromName: string | null; fromEmail: string | null }> {
+    // --- sender identity (workspace Communications settings) ------------------
+    const fromRows = await this.getRepo().findSettings({
+      tenant_id,
+      keys: ['communications.default_from_name', 'communications.default_from_email'],
+    });
+    const fromMap: Record<string, string> = {};
+    for (const row of fromRows) {
+      if (typeof row.value === 'string') fromMap[row.key] = row.value;
+    }
+    const fromName = fromMap['communications.default_from_name'] ?? null;
+    const fromEmail = fromMap['communications.default_from_email'] ?? null;
+
+    return { fromName, fromEmail };
   }
 }

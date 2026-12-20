@@ -169,411 +169,440 @@ export class BillingWebhookService {
     logger.info(`Processing webhook event: ${event.id} (${event.type})`);
 
     switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        const tenantId = session.metadata?.['tenantId'];
-        const subscriptionId = session.subscription as string;
-        const customerId = session.customer as string;
+      case 'checkout.session.completed':
+        await this.handleCheckoutSessionCompleted(event);
+        break;
+      case 'customer.subscription.updated':
+        await this.handleSubscriptionUpdated(event);
+        break;
+      case 'customer.subscription.deleted':
+        await this.handleSubscriptionDeleted(event);
+        break;
+      case 'invoice.paid':
+        await this.handleInvoicePaid(event);
+        break;
+      case 'invoice.payment_failed':
+        await this.handleInvoicePaymentFailed(event);
+        break;
+    }
+  }
 
-        if (tenantId && subscriptionId) {
-          // Two completed checkout sessions (two tabs, back button) create two live subscriptions
-          // — Stripe cancels neither, and the stored id below is about to become the new one, so
-          // the old subscription would keep billing with nothing left pointing at it. Name both ids
-          // loudly, then cancel the OLD one: a customer who completed a second checkout wants the
-          // subscription they just bought (T2-10b).
-          const existing = asTenantBillingRow(
-            await tenantsRepo.getOneBy('id', { tenant_id: tenantId, value: tenantId }),
+  /**
+   * `checkout.session.completed`: stores the subscription the workspace has just bought on its
+   * `tenants` row, after cancelling an older subscription that row still pointed at, then runs the
+   * plan-change side effects. Does nothing when the session has no tenant id or no subscription id.
+   */
+  private async handleCheckoutSessionCompleted(event: Stripe.CheckoutSessionCompletedEvent): Promise<void> {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const tenantId = session.metadata?.['tenantId'];
+    const subscriptionId = session.subscription as string;
+    const customerId = session.customer as string;
+
+    if (tenantId && subscriptionId) {
+      // Two completed checkout sessions (two tabs, back button) create two live subscriptions
+      // — Stripe cancels neither, and the stored id below is about to become the new one, so
+      // the old subscription would keep billing with nothing left pointing at it. Name both ids
+      // loudly, then cancel the OLD one: a customer who completed a second checkout wants the
+      // subscription they just bought (T2-10b).
+      const existing = asTenantBillingRow(await tenantsRepo.getOneBy('id', { tenant_id: tenantId, value: tenantId }));
+      if (
+        existing?.stripe_subscription_id &&
+        existing.stripe_subscription_id !== subscriptionId &&
+        existing.subscription_status === UNPAID_STATUS
+      ) {
+        // Choosing a plan again is how an owner leaves an unpaid subscription. The old one would
+        // otherwise keep writing invoices.
+        await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
+      } else if (
+        existing?.stripe_subscription_id &&
+        existing.stripe_subscription_id !== subscriptionId &&
+        isModifiableSubscriptionStatus(existing.subscription_status)
+      ) {
+        logger.error(
+          `[processWebhookEvent] checkout.session.completed created subscription ${subscriptionId} for ` +
+            `tenant ${tenantId}, which already has live subscription ${existing.stripe_subscription_id} ` +
+            `stored — the tenant is now paying for TWO subscriptions. Cancelling the older one.`,
+        );
+        // Never throws: if Stripe refuses, the new id below is still stored (it is the id
+        // Stripe sends future events for) and the failure is logged for ops.
+        await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
+      }
+
+      const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+      const item = subscription.items.data[0];
+      const priceMatch = planForPriceId(item?.price.id);
+      const planName: PlanKey = priceMatch?.plan ?? 'free';
+      const interval: BillingInterval = priceMatch?.interval ?? 'month';
+      const quantity = item?.quantity ?? 1;
+
+      await tenantsRepo.update({
+        tenant_id: tenantId,
+        id: tenantId,
+        row: {
+          stripe_customer_id: customerId,
+          stripe_subscription_id: subscriptionId,
+          subscription_plan: planName,
+          subscription_status: subscription.status,
+          subscription_ends_at: subscriptionPeriodEnd(subscription),
+          subscription_quantity: quantity,
+          subscription_interval: interval,
+        },
+      });
+      logger.info(`Plan activated successfully for Tenant ID: ${tenantId}`);
+      try {
+        await this.handleSubscriptionChange(tenantId, planName, quantity, false, interval);
+      } catch (mailErr) {
+        logger.error({ err: mailErr }, 'Failed to send subscription changed email on checkout.session.completed');
+      }
+    }
+  }
+
+  /**
+   * `customer.subscription.updated`: copies the plan, status, period end, quantity and interval of
+   * the stored subscription onto the `tenants` row, or moves the workspace to Free when the
+   * subscription is unpaid. Returns without writing when no workspace has the customer id, or when
+   * the event is for a subscription other than the stored one.
+   */
+  private async handleSubscriptionUpdated(event: Stripe.CustomerSubscriptionUpdatedEvent): Promise<void> {
+    const subscription = event.data.object as Stripe.Subscription;
+    const subscriptionId = subscription.id;
+    const customerId = subscription.customer as string;
+
+    // Search Kysely database for the tenant with matching customer id
+    const dbTenant = asTenantBillingRow(
+      await tenantsRepo.getOneBy('stripe_customer_id', {
+        tenant_id: '1',
+        value: customerId,
+      }),
+    );
+
+    if (dbTenant) {
+      // The tenant was matched by CUSTOMER id, but a customer can carry a stray second
+      // subscription (see checkout.session.completed above). Only mirror events for the
+      // subscription we actually store; a tenant with NO stored id still gets updates so a
+      // stale/missing id self-heals (T2-10b).
+      if (dbTenant.stripe_subscription_id && dbTenant.stripe_subscription_id !== subscriptionId) {
+        logger.warn(
+          `[processWebhookEvent] Ignoring customer.subscription.updated for ${subscriptionId}: ` +
+            `tenant ${dbTenant.id} is on subscription ${dbTenant.stripe_subscription_id}`,
+        );
+        return;
+      }
+      const item = subscription.items.data[0];
+      const priceMatch = planForPriceId(item?.price.id);
+      const previousPlan: string = dbTenant.subscription_plan ?? 'free';
+
+      if (subscription.status === UNPAID_STATUS) {
+        await tenantsRepo.update({
+          tenant_id: dbTenant.id,
+          id: dbTenant.id,
+          row: { stripe_subscription_id: subscriptionId, ...UNPAID_PLAN_COLUMNS },
+        });
+        logger.info(`Subscription unpaid for Tenant ID: ${dbTenant.id} — moved to the Free plan`);
+        try {
+          await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', previousPlan !== 'free');
+        } catch (mailErr) {
+          logger.error({ err: mailErr }, 'Failed to send the unpaid subscription email');
+        }
+        return;
+      }
+
+      const planName: string = priceMatch?.plan ?? previousPlan;
+      const interval: BillingInterval = priceMatch?.interval ?? dbTenant.subscription_interval;
+      if (item && !priceMatch) {
+        logger.warn(
+          `[processWebhookEvent] Price ${item.price.id} matches no configured STRIPE_PLAN_*_PRICE_ID — ` +
+            `tenant ${dbTenant.id} keeps plan '${previousPlan}' and the raw quantity. Check that the env ` +
+            `price IDs (including the annual pair) belong to the active Stripe mode.`,
+        );
+      }
+
+      // Same clamp-and-push as syncSubscriptionFromStripe (T2-10a): a portal price-switch can
+      // carry a quantity above the target plan's ladder, and this webhook fires before any
+      // billing-page visit runs the reconciler. Storing the raw value would inflate the
+      // email-allowance bracket until then (REVIEW6 T2-12). No loop: the correction below
+      // raises another customer.subscription.updated whose quantity already equals the clamp,
+      // making the next pass a no-op, and syncSubscriptionQuantity itself skips a matching
+      // live quantity.
+      //
+      // ONLY when the price was recognized — with `priceMatch` undefined, `planName` is a
+      // fallback guess (worst case 'free', ladder max 1), and clamping against it would push
+      // quantity 1 to a paying customer's subscription because an env var is missing
+      // (REVIEW7 B1).
+      const stripeQuantity = item?.quantity ?? 1;
+      const planDef = priceMatch ? getPlanDef(planName) : undefined;
+      const quantity = planDef ? Math.min(stripeQuantity, maxQuantity(planDef.key)) : stripeQuantity;
+      const clampedBelowStripe = quantity !== stripeQuantity;
+      if (clampedBelowStripe) {
+        logger.warn(
+          `[processWebhookEvent] Tenant ${dbTenant.id}: Stripe quantity ${stripeQuantity} exceeds the ` +
+            `'${planName}' ladder max ${quantity} — storing the clamped value and correcting the Stripe ` +
+            `subscription now.`,
+        );
+      }
+
+      await tenantsRepo.update({
+        tenant_id: dbTenant.id,
+        id: dbTenant.id,
+        row: {
+          stripe_subscription_id: subscriptionId,
+          subscription_plan: planName,
+          subscription_status: subscription.status,
+          subscription_ends_at: subscriptionPeriodEnd(subscription),
+          subscription_quantity: quantity,
+          subscription_interval: interval,
+        },
+      });
+      logger.info(`Subscription updated for Tenant ID: ${dbTenant.id}`);
+
+      if (clampedBelowStripe) {
+        try {
+          await syncSubscriptionQuantity(dbTenant.id, quantity);
+        } catch (err) {
+          logger.error(
+            { err },
+            `[processWebhookEvent] Failed to lower tenant ${dbTenant.id}'s Stripe quantity to ${quantity} — ` +
+              `Stripe is still billing ${stripeQuantity}.`,
           );
-          if (
-            existing?.stripe_subscription_id &&
-            existing.stripe_subscription_id !== subscriptionId &&
-            existing.subscription_status === UNPAID_STATUS
-          ) {
-            // Choosing a plan again is how an owner leaves an unpaid subscription. The old one would
-            // otherwise keep writing invoices.
-            await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
-          } else if (
-            existing?.stripe_subscription_id &&
-            existing.stripe_subscription_id !== subscriptionId &&
-            isModifiableSubscriptionStatus(existing.subscription_status)
-          ) {
-            logger.error(
-              `[processWebhookEvent] checkout.session.completed created subscription ${subscriptionId} for ` +
-                `tenant ${tenantId}, which already has live subscription ${existing.stripe_subscription_id} ` +
-                `stored — the tenant is now paying for TWO subscriptions. Cancelling the older one.`,
-            );
-            // Never throws: if Stripe refuses, the new id below is still stored (it is the id
-            // Stripe sends future events for) and the failure is logged for ops.
-            await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
-          }
-
-          const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-          const item = subscription.items.data[0];
-          const priceMatch = planForPriceId(item?.price.id);
-          const planName: PlanKey = priceMatch?.plan ?? 'free';
-          const interval: BillingInterval = priceMatch?.interval ?? 'month';
-          const quantity = item?.quantity ?? 1;
-
-          await tenantsRepo.update({
-            tenant_id: tenantId,
-            id: tenantId,
-            row: {
-              stripe_customer_id: customerId,
-              stripe_subscription_id: subscriptionId,
-              subscription_plan: planName,
-              subscription_status: subscription.status,
-              subscription_ends_at: subscriptionPeriodEnd(subscription),
-              subscription_quantity: quantity,
-              subscription_interval: interval,
-            },
-          });
-          logger.info(`Plan activated successfully for Tenant ID: ${tenantId}`);
-          try {
-            await this.handleSubscriptionChange(tenantId, planName, quantity, false, interval);
-          } catch (mailErr) {
-            logger.error({ err: mailErr }, 'Failed to send subscription changed email on checkout.session.completed');
-          }
         }
-        break;
       }
 
-      case 'customer.subscription.updated': {
-        const subscription = event.data.object as Stripe.Subscription;
-        const subscriptionId = subscription.id;
-        const customerId = subscription.customer as string;
+      // `customer.subscription.updated` fires for far more than a plan change: toggling
+      // `cancel_at_period_end` (in-app cancel/resume) and item-quantity changes (the automatic
+      // seat/subscriber-bracket bump in usage-limits.ts) all raise this same event with the
+      // plan unchanged. Only run the plan-change side effects (welcome email + limit-alert
+      // dedup reset) when the resolved plan actually differs from what was stored before this
+      // write — `notify: false` still keeps the inbox-purge schedule in sync (see
+      // handleSubscriptionChange's step 0) without emailing or clearing dedup flags.
+      //
+      // This comparison also removes the plan-switch double-email: switchPlan() (above) writes
+      // the new plan to `tenants` synchronously and sends its own welcome email immediately, so
+      // by the time this webhook event reaches processWebhookEvent (asynchronously, via
+      // WebhookEventWorker), `dbTenant.subscription_plan` already equals the new plan and
+      // `planChanged` is false here — the webhook becomes a silent state-mirror instead of a
+      // second send.
+      const planChanged = planName !== previousPlan;
+      try {
+        await this.handleSubscriptionChange(dbTenant.id, planName, quantity, false, interval, planChanged);
+      } catch (mailErr) {
+        logger.error({ err: mailErr }, 'Failed to send subscription changed email on customer.subscription.updated');
+      }
+    }
+  }
 
-        // Search Kysely database for the tenant with matching customer id
-        const dbTenant = asTenantBillingRow(
-          await tenantsRepo.getOneBy('stripe_customer_id', {
-            tenant_id: '1',
-            value: customerId,
-          }),
+  /**
+   * `customer.subscription.deleted`: moves the workspace to Free with status `canceled` and clears
+   * the stored subscription id. Returns without writing when no workspace has the customer id, when
+   * the event is for a subscription other than the stored one, or when the owner already chose Free.
+   */
+  private async handleSubscriptionDeleted(event: Stripe.CustomerSubscriptionDeletedEvent): Promise<void> {
+    const subscription = event.data.object as Stripe.Subscription;
+    const customerId = subscription.customer as string;
+
+    const dbTenant = asTenantBillingRow(
+      await tenantsRepo.getOneBy('stripe_customer_id', {
+        tenant_id: '1',
+        value: customerId,
+      }),
+    );
+
+    if (dbTenant) {
+      // Matched by CUSTOMER id — cancelling a stray second subscription must not drop a
+      // still-paying tenant to Free. Only act on the subscription we store; a tenant with
+      // NO stored id still processes the cancellation as a fallback (T2-10b).
+      if (dbTenant.stripe_subscription_id && dbTenant.stripe_subscription_id !== subscription.id) {
+        logger.warn(
+          `[processWebhookEvent] Ignoring customer.subscription.deleted for ${subscription.id}: ` +
+            `tenant ${dbTenant.id} is on subscription ${dbTenant.stripe_subscription_id}`,
         );
+        return;
+      }
+      // The owner chose Free while the subscription was unpaid, and selectFreePlan cancelled it.
+      // This is the echo; applying it would undo the choice.
+      if (
+        !dbTenant.stripe_subscription_id &&
+        dbTenant.subscription_plan === 'free' &&
+        dbTenant.subscription_status === 'active'
+      ) {
+        return;
+      }
+      await tenantsRepo.update({
+        tenant_id: dbTenant.id,
+        id: dbTenant.id,
+        row: {
+          // Clear the dead id so the Free card unblocks and there is nothing left to
+          // "resume" (T1-9).
+          stripe_subscription_id: null,
+          subscription_status: 'canceled',
+          subscription_plan: 'free',
+          subscription_ends_at: new Date().toISOString(),
+          subscription_quantity: 1,
+          subscription_interval: 'month',
+        },
+      });
+      logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
+      try {
+        // An unpaid workspace was already told when it moved to Free.
+        const notify = dbTenant.subscription_status !== UNPAID_STATUS;
+        await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', notify);
+      } catch (mailErr) {
+        logger.error(
+          { err: mailErr },
+          'Failed to send subscription cancellation email on customer.subscription.deleted',
+        );
+      }
+    }
+  }
 
-        if (dbTenant) {
-          // The tenant was matched by CUSTOMER id, but a customer can carry a stray second
-          // subscription (see checkout.session.completed above). Only mirror events for the
-          // subscription we actually store; a tenant with NO stored id still gets updates so a
-          // stale/missing id self-heals (T2-10b).
-          if (dbTenant.stripe_subscription_id && dbTenant.stripe_subscription_id !== subscriptionId) {
-            logger.warn(
-              `[processWebhookEvent] Ignoring customer.subscription.updated for ${subscriptionId}: ` +
-                `tenant ${dbTenant.id} is on subscription ${dbTenant.stripe_subscription_id}`,
-            );
-            break;
-          }
-          const item = subscription.items.data[0];
-          const priceMatch = planForPriceId(item?.price.id);
-          const previousPlan: string = dbTenant.subscription_plan ?? 'free';
+  /**
+   * `invoice.paid`: lowers the billed quantity when the subscriber count has shrunk, emits the
+   * `payment.event` domain event for the owner's person record, and emails the owner a receipt.
+   */
+  private async handleInvoicePaid(event: Stripe.InvoicePaidEvent): Promise<void> {
+    const invoice = event.data.object as Stripe.Invoice;
+    const customerId = invoice.customer as string;
+    const dbTenant = asTenantBillingRow(
+      await tenantsRepo.getOneBy('stripe_customer_id', {
+        tenant_id: '1',
+        value: customerId,
+      }),
+    );
 
-          if (subscription.status === UNPAID_STATUS) {
-            await tenantsRepo.update({
-              tenant_id: dbTenant.id,
-              id: dbTenant.id,
-              row: { stripe_subscription_id: subscriptionId, ...UNPAID_PLAN_COLUMNS },
+    if (dbTenant) {
+      try {
+        await reconcileDowngradeOnInvoicePaid(dbTenant);
+      } catch (err) {
+        logger.error({ err }, 'Failed to reconcile bracket downgrade on invoice.paid');
+      }
+
+      const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
+
+      if (admin && admin.email) {
+        // Find person matching admin email
+        const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
+        if (person) {
+          try {
+            await emitDomainEvent({
+              type: 'payment.event',
+              tenantId: dbTenant.id,
+              personId: String(person.id),
+              stripeEventType: event.type,
             });
-            logger.info(`Subscription unpaid for Tenant ID: ${dbTenant.id} — moved to the Free plan`);
-            try {
-              await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', previousPlan !== 'free');
-            } catch (mailErr) {
-              logger.error({ err: mailErr }, 'Failed to send the unpaid subscription email');
-            }
-            break;
-          }
-
-          const planName: string = priceMatch?.plan ?? previousPlan;
-          const interval: BillingInterval = priceMatch?.interval ?? dbTenant.subscription_interval;
-          if (item && !priceMatch) {
-            logger.warn(
-              `[processWebhookEvent] Price ${item.price.id} matches no configured STRIPE_PLAN_*_PRICE_ID — ` +
-                `tenant ${dbTenant.id} keeps plan '${previousPlan}' and the raw quantity. Check that the env ` +
-                `price IDs (including the annual pair) belong to the active Stripe mode.`,
-            );
-          }
-
-          // Same clamp-and-push as syncSubscriptionFromStripe (T2-10a): a portal price-switch can
-          // carry a quantity above the target plan's ladder, and this webhook fires before any
-          // billing-page visit runs the reconciler. Storing the raw value would inflate the
-          // email-allowance bracket until then (REVIEW6 T2-12). No loop: the correction below
-          // raises another customer.subscription.updated whose quantity already equals the clamp,
-          // making the next pass a no-op, and syncSubscriptionQuantity itself skips a matching
-          // live quantity.
-          //
-          // ONLY when the price was recognized — with `priceMatch` undefined, `planName` is a
-          // fallback guess (worst case 'free', ladder max 1), and clamping against it would push
-          // quantity 1 to a paying customer's subscription because an env var is missing
-          // (REVIEW7 B1).
-          const stripeQuantity = item?.quantity ?? 1;
-          const planDef = priceMatch ? getPlanDef(planName) : undefined;
-          const quantity = planDef ? Math.min(stripeQuantity, maxQuantity(planDef.key)) : stripeQuantity;
-          const clampedBelowStripe = quantity !== stripeQuantity;
-          if (clampedBelowStripe) {
-            logger.warn(
-              `[processWebhookEvent] Tenant ${dbTenant.id}: Stripe quantity ${stripeQuantity} exceeds the ` +
-                `'${planName}' ladder max ${quantity} — storing the clamped value and correcting the Stripe ` +
-                `subscription now.`,
-            );
-          }
-
-          await tenantsRepo.update({
-            tenant_id: dbTenant.id,
-            id: dbTenant.id,
-            row: {
-              stripe_subscription_id: subscriptionId,
-              subscription_plan: planName,
-              subscription_status: subscription.status,
-              subscription_ends_at: subscriptionPeriodEnd(subscription),
-              subscription_quantity: quantity,
-              subscription_interval: interval,
-            },
-          });
-          logger.info(`Subscription updated for Tenant ID: ${dbTenant.id}`);
-
-          if (clampedBelowStripe) {
-            try {
-              await syncSubscriptionQuantity(dbTenant.id, quantity);
-            } catch (err) {
-              logger.error(
-                { err },
-                `[processWebhookEvent] Failed to lower tenant ${dbTenant.id}'s Stripe quantity to ${quantity} — ` +
-                  `Stripe is still billing ${stripeQuantity}.`,
-              );
-            }
-          }
-
-          // `customer.subscription.updated` fires for far more than a plan change: toggling
-          // `cancel_at_period_end` (in-app cancel/resume) and item-quantity changes (the automatic
-          // seat/subscriber-bracket bump in usage-limits.ts) all raise this same event with the
-          // plan unchanged. Only run the plan-change side effects (welcome email + limit-alert
-          // dedup reset) when the resolved plan actually differs from what was stored before this
-          // write — `notify: false` still keeps the inbox-purge schedule in sync (see
-          // handleSubscriptionChange's step 0) without emailing or clearing dedup flags.
-          //
-          // This comparison also removes the plan-switch double-email: switchPlan() (above) writes
-          // the new plan to `tenants` synchronously and sends its own welcome email immediately, so
-          // by the time this webhook event reaches processWebhookEvent (asynchronously, via
-          // WebhookEventWorker), `dbTenant.subscription_plan` already equals the new plan and
-          // `planChanged` is false here — the webhook becomes a silent state-mirror instead of a
-          // second send.
-          const planChanged = planName !== previousPlan;
-          try {
-            await this.handleSubscriptionChange(dbTenant.id, planName, quantity, false, interval, planChanged);
-          } catch (mailErr) {
-            logger.error(
-              { err: mailErr },
-              'Failed to send subscription changed email on customer.subscription.updated',
-            );
-          }
-        }
-        break;
-      }
-
-      case 'customer.subscription.deleted': {
-        const subscription = event.data.object as Stripe.Subscription;
-        const customerId = subscription.customer as string;
-
-        const dbTenant = asTenantBillingRow(
-          await tenantsRepo.getOneBy('stripe_customer_id', {
-            tenant_id: '1',
-            value: customerId,
-          }),
-        );
-
-        if (dbTenant) {
-          // Matched by CUSTOMER id — cancelling a stray second subscription must not drop a
-          // still-paying tenant to Free. Only act on the subscription we store; a tenant with
-          // NO stored id still processes the cancellation as a fallback (T2-10b).
-          if (dbTenant.stripe_subscription_id && dbTenant.stripe_subscription_id !== subscription.id) {
-            logger.warn(
-              `[processWebhookEvent] Ignoring customer.subscription.deleted for ${subscription.id}: ` +
-                `tenant ${dbTenant.id} is on subscription ${dbTenant.stripe_subscription_id}`,
-            );
-            break;
-          }
-          // The owner chose Free while the subscription was unpaid, and selectFreePlan cancelled it.
-          // This is the echo; applying it would undo the choice.
-          if (
-            !dbTenant.stripe_subscription_id &&
-            dbTenant.subscription_plan === 'free' &&
-            dbTenant.subscription_status === 'active'
-          ) {
-            break;
-          }
-          await tenantsRepo.update({
-            tenant_id: dbTenant.id,
-            id: dbTenant.id,
-            row: {
-              // Clear the dead id so the Free card unblocks and there is nothing left to
-              // "resume" (T1-9).
-              stripe_subscription_id: null,
-              subscription_status: 'canceled',
-              subscription_plan: 'free',
-              subscription_ends_at: new Date().toISOString(),
-              subscription_quantity: 1,
-              subscription_interval: 'month',
-            },
-          });
-          logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
-          try {
-            // An unpaid workspace was already told when it moved to Free.
-            const notify = dbTenant.subscription_status !== UNPAID_STATUS;
-            await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', notify);
-          } catch (mailErr) {
-            logger.error(
-              { err: mailErr },
-              'Failed to send subscription cancellation email on customer.subscription.deleted',
-            );
-          }
-        }
-        break;
-      }
-
-      case 'invoice.paid': {
-        const invoice = event.data.object as Stripe.Invoice;
-        const customerId = invoice.customer as string;
-        const dbTenant = asTenantBillingRow(
-          await tenantsRepo.getOneBy('stripe_customer_id', {
-            tenant_id: '1',
-            value: customerId,
-          }),
-        );
-
-        if (dbTenant) {
-          try {
-            await reconcileDowngradeOnInvoicePaid(dbTenant);
           } catch (err) {
-            logger.error({ err }, 'Failed to reconcile bracket downgrade on invoice.paid');
-          }
-
-          const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
-
-          if (admin && admin.email) {
-            // Find person matching admin email
-            const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
-            if (person) {
-              try {
-                await emitDomainEvent({
-                  type: 'payment.event',
-                  tenantId: dbTenant.id,
-                  personId: String(person.id),
-                  stripeEventType: event.type,
-                });
-              } catch (err) {
-                logger.error({ err }, 'Failed to trigger billing workflow on invoice.paid');
-              }
-            }
-
-            const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-            const amountPaid = invoice.amount_paid / 100;
-            const pdfUrl = invoice.hosted_invoice_url || '';
-
-            // Tax total: on the basil-era API versions stripe-node v22 targets, the invoice tax
-            // total lives in the `total_taxes` array (the legacy top-level `invoice.tax` is gone).
-            // Omitted when absent or zero so a receipt can never fail over a tax field.
-            const totalTax = Array.isArray(invoice.total_taxes)
-              ? invoice.total_taxes.reduce((sum, tax) => sum + (tax?.amount || 0), 0)
-              : 0;
-            const taxLineText = totalTax > 0 ? `\n- Tax: $${(totalTax / 100).toFixed(2)}` : '';
-            const taxLineHtml =
-              totalTax > 0 ? html`<li><strong>Tax</strong>: $${(totalTax / 100).toFixed(2)}</li>` : '';
-
-            // Build charges summary
-            let summaryOfCharges = '';
-            let summaryOfChargesHtml: TrustedHtml | '' = '';
-            if (invoice.lines && Array.isArray(invoice.lines.data)) {
-              summaryOfCharges =
-                '\nSummary of Charges:\n' +
-                invoice.lines.data
-                  .map((line) => {
-                    const lineAmt = (line.amount || 0) / 100;
-                    return `- ${line.description || 'Subscription item'}: $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}`;
-                  })
-                  .join('\n') +
-                taxLineText;
-
-              summaryOfChargesHtml = html`<div class="panel">
-                <p><strong>Summary of charges:</strong></p>
-                <ul>
-                  ${invoice.lines.data.map((line) => {
-                    const lineAmt = (line.amount || 0) / 100;
-                    return html`<li>
-                      <strong>${line.description || 'Subscription item'}</strong>:
-                      $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}
-                    </li>`;
-                  })}${taxLineHtml}
-                </ul>
-              </div>`;
-            }
-
-            await mailService.sendMail({
-              to: admin.email,
-              subject: `Receipt for your pplCRM subscription`,
-              text: `Hi ${admin.first_name || 'there'},\n\nThis is a receipt confirming your subscription payment of $${amountPaid.toFixed(2)} was processed.\n\n${summaryOfCharges}\n\nView invoice: ${pdfUrl}`,
-              html: html`<h2>Payment received</h2>
-                <p>Hi ${admin.first_name || 'there'},</p>
-                <p>
-                  This is a receipt confirming your subscription payment of
-                  <strong>$${amountPaid.toFixed(2)}</strong> was processed.
-                </p>
-                ${summaryOfChargesHtml}
-                <div class="btn-container">
-                  <a href="${pdfUrl}" class="btn">View invoice</a>
-                </div>`,
-            });
+            logger.error({ err }, 'Failed to trigger billing workflow on invoice.paid');
           }
         }
-        break;
+
+        const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
+        const amountPaid = invoice.amount_paid / 100;
+        const pdfUrl = invoice.hosted_invoice_url || '';
+
+        // Tax total: on the basil-era API versions stripe-node v22 targets, the invoice tax
+        // total lives in the `total_taxes` array (the legacy top-level `invoice.tax` is gone).
+        // Omitted when absent or zero so a receipt can never fail over a tax field.
+        const totalTax = Array.isArray(invoice.total_taxes)
+          ? invoice.total_taxes.reduce((sum, tax) => sum + (tax?.amount || 0), 0)
+          : 0;
+        const taxLineText = totalTax > 0 ? `\n- Tax: $${(totalTax / 100).toFixed(2)}` : '';
+        const taxLineHtml = totalTax > 0 ? html`<li><strong>Tax</strong>: $${(totalTax / 100).toFixed(2)}</li>` : '';
+
+        // Build charges summary
+        let summaryOfCharges = '';
+        let summaryOfChargesHtml: TrustedHtml | '' = '';
+        if (invoice.lines && Array.isArray(invoice.lines.data)) {
+          summaryOfCharges =
+            '\nSummary of Charges:\n' +
+            invoice.lines.data
+              .map((line) => {
+                const lineAmt = (line.amount || 0) / 100;
+                return `- ${line.description || 'Subscription item'}: $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}`;
+              })
+              .join('\n') +
+            taxLineText;
+
+          summaryOfChargesHtml = html`<div class="panel">
+            <p><strong>Summary of charges:</strong></p>
+            <ul>
+              ${invoice.lines.data.map((line) => {
+                const lineAmt = (line.amount || 0) / 100;
+                return html`<li>
+                  <strong>${line.description || 'Subscription item'}</strong>:
+                  $${lineAmt.toFixed(2)}${line.quantity ? ` (Qty: ${line.quantity})` : ''}
+                </li>`;
+              })}${taxLineHtml}
+            </ul>
+          </div>`;
+        }
+
+        await mailService.sendMail({
+          to: admin.email,
+          subject: `Receipt for your pplCRM subscription`,
+          text: `Hi ${admin.first_name || 'there'},\n\nThis is a receipt confirming your subscription payment of $${amountPaid.toFixed(2)} was processed.\n\n${summaryOfCharges}\n\nView invoice: ${pdfUrl}`,
+          html: html`<h2>Payment received</h2>
+            <p>Hi ${admin.first_name || 'there'},</p>
+            <p>
+              This is a receipt confirming your subscription payment of
+              <strong>$${amountPaid.toFixed(2)}</strong> was processed.
+            </p>
+            ${summaryOfChargesHtml}
+            <div class="btn-container">
+              <a href="${pdfUrl}" class="btn">View invoice</a>
+            </div>`,
+        });
       }
+    }
+  }
 
-      case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
-        const customerId = invoice.customer as string;
-        const dbTenant = (await tenantsRepo.getOneBy('stripe_customer_id', {
-          tenant_id: '1',
-          value: customerId,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
-        })) as any;
+  /**
+   * `invoice.payment_failed`: emits the `payment.event` domain event for the owner's person record
+   * and emails the owner that the payment failed, with a link to the billing page.
+   */
+  private async handleInvoicePaymentFailed(event: Stripe.InvoicePaymentFailedEvent): Promise<void> {
+    const invoice = event.data.object as Stripe.Invoice;
+    const customerId = invoice.customer as string;
+    const dbTenant = (await tenantsRepo.getOneBy('stripe_customer_id', {
+      tenant_id: '1',
+      value: customerId,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic-read result collapses to {}; see pplcrm-any-exceptions
+    })) as any;
 
-        if (dbTenant) {
-          const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
+    if (dbTenant) {
+      const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
 
-          if (admin && admin.email) {
-            // Find person matching admin email
-            const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
-            if (person) {
-              try {
-                await emitDomainEvent({
-                  type: 'payment.event',
-                  tenantId: dbTenant.id,
-                  personId: String(person.id),
-                  stripeEventType: event.type,
-                });
-              } catch (err) {
-                logger.error({ err }, 'Failed to trigger billing workflow on invoice.payment_failed');
-              }
-            }
-
-            const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
-            const billingPageUrl = `${env.appUrl}/workspace/billing`;
-            const amountDue = (invoice.amount_due || 0) / 100;
-            await mailService.sendMail({
-              to: admin.email,
-              subject: `Action needed: your pplCRM subscription payment failed`,
-              text: `Hi ${admin.first_name || 'there'},\n\nWe were unable to process the subscription payment of $${amountDue.toFixed(2)} for your organization.\n\nPlease update your payment card to prevent suspension of your organization's account.\n\nUpdate billing information here: ${billingPageUrl}`,
-              html: html`<h2>Payment failed</h2>
-                <p>Hi ${admin.first_name || 'there'},</p>
-                <p>
-                  We were unable to process the subscription payment of <strong>$${amountDue.toFixed(2)}</strong> for
-                  your organization.
-                </p>
-                <p>Please update your payment card to prevent suspension of your organization's account.</p>
-                <div class="btn-container">
-                  <a href="${billingPageUrl}" class="btn">Update payment method</a>
-                </div>`,
+      if (admin && admin.email) {
+        // Find person matching admin email
+        const person = await billingRepo.findPersonIdByEmail(dbTenant.id, admin.email.toLowerCase());
+        if (person) {
+          try {
+            await emitDomainEvent({
+              type: 'payment.event',
+              tenantId: dbTenant.id,
+              personId: String(person.id),
+              stripeEventType: event.type,
             });
+          } catch (err) {
+            logger.error({ err }, 'Failed to trigger billing workflow on invoice.payment_failed');
           }
         }
-        break;
+
+        const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
+        const billingPageUrl = `${env.appUrl}/workspace/billing`;
+        const amountDue = (invoice.amount_due || 0) / 100;
+        await mailService.sendMail({
+          to: admin.email,
+          subject: `Action needed: your pplCRM subscription payment failed`,
+          text: `Hi ${admin.first_name || 'there'},\n\nWe were unable to process the subscription payment of $${amountDue.toFixed(2)} for your organization.\n\nPlease update your payment card to prevent suspension of your organization's account.\n\nUpdate billing information here: ${billingPageUrl}`,
+          html: html`<h2>Payment failed</h2>
+            <p>Hi ${admin.first_name || 'there'},</p>
+            <p>
+              We were unable to process the subscription payment of <strong>$${amountDue.toFixed(2)}</strong> for your
+              organization.
+            </p>
+            <p>Please update your payment card to prevent suspension of your organization's account.</p>
+            <div class="btn-container">
+              <a href="${billingPageUrl}" class="btn">Update payment method</a>
+            </div>`,
+        });
       }
     }
   }
