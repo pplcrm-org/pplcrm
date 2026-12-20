@@ -135,6 +135,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
         'authusers.first_name',
         'authusers.last_name',
         'authusers.role',
+        'authusers.campaign_id',
         'authusers.verified',
         'authusers.two_factor_enabled',
         'authusers.deletion_scheduled_at',

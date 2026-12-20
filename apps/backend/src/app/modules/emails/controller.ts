@@ -160,6 +160,33 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
+  /** Mail is assigned only to a current member who can open its campaign (Campaigns §15). */
+  private async assertCanBeAssigned(tenant_id: string, user_id: string, email_id: string): Promise<void> {
+    const { db } = this.getRepo();
+    const assignee = await db
+      .selectFrom('authusers')
+      .select(['role', 'campaign_id'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', user_id)
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (!assignee) throw new BadRequestError('This person is no longer an active member of the workspace.');
+
+    const pin = await resolveCampaignPin(db, { tenant_id, ...assignee });
+    if (pin === null) return;
+    const email = await db
+      .selectFrom('emails')
+      .select('campaign_id')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', email_id)
+      .executeTakeFirst();
+    // A missing email is reported by the assignment itself.
+    if (email && String(email.campaign_id) !== pin) {
+      throw new BadRequestError("This person can't open the campaign this email belongs to. Choose someone else.");
+    }
+  }
+
   public async assignEmail(
     tenant_id: string,
     id: string,
@@ -171,6 +198,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     if (actor_id) {
       await this.assertInboxCampaignScope(tenant_id, actor_id, actor_role, id);
     }
+    if (user_id) await this.assertCanBeAssigned(tenant_id, user_id, id);
     try {
       const updated = await this.getRepo().assignEmail(tenant_id, id, user_id);
 
@@ -206,26 +234,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
             const assignee = await this.getRepo()
               .db.selectFrom('authusers')
               .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-              .select([
-                'authusers.email',
-                'authusers.first_name',
-                'authusers.role',
-                'authusers.campaign_id',
-                'profiles.preferences as profile_preferences',
-              ])
+              .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
               .where('authusers.tenant_id', '=', tenant_id)
               .where('authusers.id', '=', user_id)
               .executeTakeFirst();
-            // Campaigns §15 — the notice carries the subject line, so it goes only to someone who can
-            // open this campaign's mail.
-            const pin = assignee
-              ? await resolveCampaignPin(this.getRepo().db, {
-                  tenant_id,
-                  role: assignee.role,
-                  campaign_id: assignee.campaign_id,
-                })
-              : null;
-            if (pin !== null && pin !== String(email.campaign_id)) return updated;
             if (assignee && notificationEnabled(assignee.profile_preferences, 'email_assigned_in_app')) {
               const notificationsRepo = new NotificationsRepo();
               await notificationsRepo.pushNotification({

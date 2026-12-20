@@ -1,10 +1,12 @@
-import { Component, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 
-import { IAuthUser } from '../../../../../../../../libs/common/src';
+import { IAuthUser, isPrivilegedRole } from '../../../../../../../../libs/common/src';
 import { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '../../../../auth/auth-service';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { UserService } from '../../../../services/user.service';
 import { EmailsStore } from '../../services/store/emailstore';
 
@@ -38,7 +40,7 @@ let nextEmailAssignId = 0;
       class="dropdown pc-dropdown-sheet menu bg-base-100 sm:rounded-box sm:w-44 p-2 shadow"
       (click)="closeMenu()"
     >
-      @for (user of users(); track user.id) {
+      @for (user of assignable(); track user.id) {
         <li>
           <button type="button" (click)="assign(user.id)">{{ isMe(user.id) ? 'Me' : user.first_name }}</button>
         </li>
@@ -63,6 +65,7 @@ let nextEmailAssignId = 0;
 export class EmailAssign {
   private alertSvc = inject(AlertService);
   private auth = inject(AuthService);
+  private readonly campaigns = inject(CampaignContextService);
   private readonly menu = viewChild.required<ElementRef<HTMLElement>>('menu');
   private store = inject(EmailsStore);
   private userService = inject(UserService);
@@ -73,6 +76,21 @@ export class EmailAssign {
 
   public email = input.required<EmailType | null>();
   public users = signal<IAuthUser[]>([]);
+
+  /**
+   * The people who may be given this email: active members who can open the campaign on screen. The
+   * server applies the same rule. `users` keeps everyone, to name an owner from before the rule.
+   */
+  protected readonly assignable = computed(() => {
+    const active = this.campaigns.activeCampaignId();
+    const office = this.campaigns.campaigns().find((c) => c.kind === 'office')?.id ?? null;
+    return this.users().filter((user) => {
+      if (user.deactivated_at) return false;
+      if (active === null || isPrivilegedRole(user.role)) return true;
+      const own = user.campaign_id ?? office;
+      return own === null || own === active;
+    });
+  });
 
   constructor() {
     void this.userService.getUsers().then((u) => this.users.set(u));
@@ -94,8 +112,8 @@ export class EmailAssign {
     try {
       await this.store.assignEmailToUser(email.id, normalizedUserId, assigneeName);
       this.assignedTo.set(normalizedUserId);
-    } catch (_e) {
-      this.alertSvc.showError('Something went wrong, please try again');
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'The email was not assigned. Please try again.'));
       this.assignedTo.set(email.assigned_to || null);
     }
   }

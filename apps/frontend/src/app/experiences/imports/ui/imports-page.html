@@ -141,7 +141,9 @@
             >
               <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
             </button>
-            }
+            } @if (item.ownedByOther) {
+            <span class="text-xs text-base-content/50" [title]="importOwnerOnlyHint(item)">Owner only</span>
+            } @else {
             <button
               type="button"
               class="btn btn-sm btn-circle btn-ghost text-error"
@@ -154,6 +156,7 @@
             >
               <pc-icon name="trash" [size]="4"></pc-icon>
             </button>
+            }
           </div>
         </td>
       </tr>

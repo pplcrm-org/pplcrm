@@ -276,8 +276,10 @@ Re-verified against the live Container App: all expected env vars present (incl.
   security regression.
 - Migrations: **CI runs them** — the `migrate` job in `deploy.yml` (added 2026-07-23 after an outage
   where code shipped ahead of schema) applies pending migrations as the owner role (`PROD_DB_*`
-  secrets) before the backend rolls; a migration failure blocks the deploy. The runner reaches
-  Postgres via the `AllowAzureServices` firewall rule (GitHub-hosted runners are Azure IPs).
+  secrets) before the backend rolls; a migration failure blocks the deploy. Not every
+  GitHub-hosted runner has an Azure address, so the job adds a firewall rule named
+  `release-<run>-<attempt>` for its own address and removes it after the migration. A `release-` rule
+  that stays behind is removed by the next release.
   Manual fallback: `node --env-file=.env.production --import tsx apps/backend/src/app/migrate-cli.ts`
   from an IP allow-listed on the Postgres firewall, using the quoted owner creds. (`migrate-cli.ts`
   needs only the `DB_*` vars — it deliberately does not import `env.ts`, so it never demands the

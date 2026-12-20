@@ -49,6 +49,11 @@ export interface IAuthUser {
 
   role?: string | null;
 
+  /** The campaign an Editor or Viewer works in; null means the office campaign. */
+  campaign_id?: string | null;
+
+  deactivated_at?: Date | null;
+
   avatar_url?: string | null;
 
   email_verified: boolean;

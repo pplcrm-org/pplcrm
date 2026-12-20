@@ -407,6 +407,12 @@ export class ImportsPage {
       : 'Only the member who requested this export, or a workspace admin, can download or delete it.';
   }
 
+  /** The same rule for a colleague's import. */
+  protected importOwnerOnlyHint(item: ImportListItem): string {
+    const owner = item.createdBy?.name?.trim() || item.createdBy?.email?.trim() || 'the person who ran this import';
+    return `Only ${owner}, or an Admin or Owner, can download or delete this import.`;
+  }
+
   protected isExpired(job: DataExportRecordType): boolean {
     const EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
     return Date.now() - new Date(job.created_at).getTime() > EXPIRE_MS;

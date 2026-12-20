@@ -5,9 +5,10 @@ name: Deploy
 # marketing site + app.pplcrm.com; Workers for *.pplforms.com and go.pplcrm.com).
 #
 # Migrations run in the `migrate` job below, BEFORE the backend rolls to the new image, so code
-# never ships ahead of schema (2026-07-23 outage: the campaign_id column). The runner reaches the
-# firewalled Postgres via the server's "Allow Azure services" rule — GitHub-hosted runners are
-# Azure IPs. Manual fallback: deploy/GO-LIVE-CHECKLIST.md §9.
+# never ships ahead of schema (2026-07-23 outage: the campaign_id column). Not every
+# GitHub-hosted runner has an Azure address, so the job allows its own address through the Postgres
+# firewall for the length of the migration and then removes it.
+# Manual fallback: deploy/GO-LIVE-CHECKLIST.md §9.
 #
 # Required secrets:
 #   VITE_GOOGLE_MAPS_API_KEY                     (browser map key, baked at build)
@@ -133,6 +134,55 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      # One rule, for this runner's single address. Releases run one at a time (see `concurrency`), so
+      # any other `release-` rule was left by a run that could not clean up, and is removed here. A
+      # failure only warns: a runner with an Azure address gets in through AllowAzureServices.
+      - name: Allow this runner through the database firewall
+        timeout-minutes: 12
+        env:
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          DB_USER: ${{ secrets.PROD_DB_MIGRATION_USER }}
+          PGPASSWORD: ${{ secrets.PROD_DB_MIGRATION_PASSWORD }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '10'
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          RULE: release-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set +e
+          server="${DB_HOST%%.*}"
+          for old in $(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$server" \
+            --query "[?starts_with(name, 'release-')].name" -o tsv); do
+            echo "Removing the leftover rule $old"
+            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$server" -n "$old" --yes -o none
+          done
+
+          ip=""
+          for url in https://api.ipify.org https://checkip.amazonaws.com; do
+            ip="$(curl -4 -fsS --max-time 10 "$url" | tr -d '[:space:]')"
+            [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && break
+            ip=""
+          done
+          if [ -z "$ip" ]; then
+            echo "::warning::Could not find this runner's address, so no database firewall rule was added."
+          elif ! az postgres flexible-server firewall-rule create -g "$RESOURCE_GROUP" -s "$server" -n "$RULE" \
+            --start-ip-address "$ip" --end-ip-address "$ip" -o none; then
+            echo "::warning::Could not add the database firewall rule for this runner."
+          fi
+
+          # A new rule can take a few minutes to apply.
+          for _ in $(seq 1 20); do
+            if psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -Atqc 'select 1' >/dev/null 2>&1; then
+              echo "The database accepts connections from this runner."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::The database did not accept a connection from this runner. The migration step will show the error."
+          exit 0
       - name: Run DB migrations (kysely migrateToLatest)
         env:
           NODE_ENV: production
@@ -142,6 +192,29 @@ jobs:
           DB_PASSWORD: ${{ secrets.PROD_DB_MIGRATION_PASSWORD }}
           DB_SSL: 'true'
         run: npx tsx apps/backend/src/app/migrate-cli.ts
+      # Also runs after a failure or a cancel. It never blocks the deploy: the next release removes
+      # a rule that stays behind.
+      - name: Remove this runner from the database firewall
+        if: always()
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          RULE: release-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set +e
+          server="${DB_HOST%%.*}"
+          for _ in 1 2 3; do
+            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$server" -n "$RULE" --yes -o none
+            if left="$(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$server" \
+              --query "[?name=='$RULE'].name" -o tsv)" && [ -z "$left" ]; then
+              echo "The rule is gone."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::The database firewall rule $RULE could not be removed. Remove it by hand, or the next release will."
 
   deploy:
     needs: migrate

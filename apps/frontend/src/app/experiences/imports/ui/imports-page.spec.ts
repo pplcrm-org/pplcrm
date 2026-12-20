@@ -47,6 +47,7 @@ const baseItem = {
   sourceFileSize: 2048,
   canDownloadSource: true,
   canDownloadSkipped: false,
+  ownedByOther: false,
 };
 
 const baseExportJob = {
@@ -123,6 +124,18 @@ describe('ImportsPage', () => {
   afterEach(() => {
     fixture.destroy();
     vi.restoreAllMocks();
+  });
+
+  it("offers no delete button for a colleague's import, and says who can delete it", async () => {
+    mockImportsSvc.list.mockResolvedValue([{ ...baseItem, ownedByOther: true }]);
+    await component['load']();
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[aria-label="Delete this import"]')).toBeNull();
+    expect(page.querySelector('[title*="an Admin or Owner, can download or delete"]')?.textContent).toContain(
+      'Owner only',
+    );
   });
 
   it('should load imports on creation and expose the item count', async () => {

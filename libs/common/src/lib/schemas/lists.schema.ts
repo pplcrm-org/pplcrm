@@ -93,4 +93,6 @@ export const ImportListItemObj = z.object({
   sourceFileSize: z.number().int().nonnegative().nullable(),
   canDownloadSource: z.boolean(),
   canDownloadSkipped: z.boolean(),
+  /** A colleague's import: only they, an Admin or an Owner may download or delete it. */
+  ownedByOther: z.boolean(),
 });

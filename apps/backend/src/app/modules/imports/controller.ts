@@ -1,7 +1,7 @@
 import type { IAuthKeyPayload, ImportListItem } from '../../../../../../libs/common/src';
 
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
-import { BadRequestError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { IMPORT_FAILED_MESSAGE, IMPORT_ROWS_FAILED_MESSAGE, importFailureText } from '../../lib/failure-text';
 import { signUploadHandle } from '../../lib/signed-download';
@@ -114,7 +114,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
   public async list(auth: IAuthKeyPayload): Promise<ImportListItem[]> {
     const rows = await this.getRepo().getAllWithStats({ tenant_id: auth.tenant_id });
     const dependents = await this.countPeopleDependents(auth.tenant_id);
-    return rows.map((row) => this.mapToListItem(row, dependents.get(row.id) ?? EMPTY_DEPENDENT_COUNTS));
+    return rows.map((row) => this.mapToListItem(row, dependents.get(row.id) ?? EMPTY_DEPENDENT_COUNTS, auth));
   }
 
   /**
@@ -213,6 +213,10 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
   ): Promise<{ deleted: boolean; contactsRemoved: boolean }> {
     const stats = await this.getRepo().getOneWithStats({ tenant_id: auth.tenant_id, id: input.id });
     if (!stats) throw new NotFoundError('Import not found');
+    // Deleting an import can delete shared people, so it follows the same rule as its downloads.
+    if (!canAccessImport(stats, auth)) {
+      throw new ForbiddenError('Only the person who ran this import, or an Admin or Owner, can delete it.');
+    }
 
     if (stats.status === 'pending' || stats.status === 'processing') {
       throw new BadRequestError('Cannot delete an import that is still processing.');
@@ -449,7 +453,12 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     }
   }
 
-  private mapToListItem(row: DataImportWithStats, dependents: PeopleDependentCounts): ImportListItem {
+  private mapToListItem(
+    row: DataImportWithStats,
+    dependents: PeopleDependentCounts,
+    actor: ImportActor,
+  ): ImportListItem {
+    const ownedByOther = !canAccessImport(row, actor);
     const tagMissing = !row.tag_exists || row.tag_assignment_count === 0;
     const canDeleteContacts = row.contact_count > 0 && !tagMissing;
 
@@ -493,8 +502,9 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
         : null,
       canDeleteContacts,
       sourceFileSize: row.source_file_size,
-      canDownloadSource: !!row.source_file_key,
-      canDownloadSkipped: row.skip_reasons.length > 0,
+      canDownloadSource: !ownedByOther && !!row.source_file_key,
+      canDownloadSkipped: !ownedByOther && row.skip_reasons.length > 0,
+      ownedByOther,
     };
   }
 }

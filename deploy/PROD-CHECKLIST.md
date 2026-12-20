@@ -199,7 +199,8 @@ GitHub Actions (for the CI pipeline in `.github/workflows/deploy.yml`):
       (done during bring-up; the old "add a Worker deploy step / reconcile pplcrm-edge" to-do is
       complete — the Caddy Container App is retired).
 - [x] The **migrate job's runner reaches Postgres** via the `AllowAzureServices` firewall rule
-      (GitHub-hosted runners are Azure IPs).
+      or, when the runner has no Azure address, via a temporary `release-…` rule that the job adds for
+      its own address and then removes.
 - [ ] `VITE_GOOGLE_MAPS_API_KEY` restricted by HTTP referrer at Google (it ships to the browser).
 
 ## 5. First deploy

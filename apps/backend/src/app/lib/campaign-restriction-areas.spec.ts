@@ -11,6 +11,7 @@ import { ZapierRouter } from '../modules/zapier/zapier.trpc.router';
 import { BaseRepository } from './base.repo';
 import { processMentions } from './mail/mentions-util';
 import { TransactionalEmailService } from './mail/transactional-mail.service';
+import { StorageService } from './storage.service';
 import { hashToken } from './token-hash';
 
 /**
@@ -201,6 +202,30 @@ describe('contact imports', () => {
     expect(await row(admin)).toMatchObject({ campaignSubscriptionCount: 4, hasOtherCampaignRecords: false });
     expect(await row(editor)).toMatchObject({ campaignSubscriptionCount: 2, hasOtherCampaignRecords: true });
   });
+
+  it("a colleague's import can be deleted or downloaded only by its owner, an Admin or an Owner", async () => {
+    const id = await insert('data_imports', {
+      createdby_id: editor.id,
+      updatedby_id: editor.id,
+      file_name: 'mine.csv',
+      source: 'persons',
+      status: 'completed',
+      source_file_key: 'imports/source/test.csv',
+    });
+    const api = (c: Caller) => ImportsRouter.createCaller(ctx(c));
+    const row = async (c: Caller) => (await api(c).getAll()).find((item) => String(item.id) === id);
+
+    expect(await row(colleague)).toMatchObject({ ownedByOther: true, canDownloadSource: false });
+    expect(await row(editor)).toMatchObject({ ownedByOther: false, canDownloadSource: true });
+    expect(await row(admin)).toMatchObject({ ownedByOther: false, canDownloadSource: true });
+
+    await expect(api(colleague).delete({ id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await row(editor)).toBeDefined();
+
+    vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    await api(editor).delete({ id });
+    expect(await row(editor)).toBeUndefined();
+  });
 });
 
 describe('notices', () => {
@@ -217,7 +242,7 @@ describe('notices', () => {
     expect(await noticesFor(colleague)).toBe(other + 1);
   });
 
-  it('assigning mail does not send its subject to someone who cannot open its campaign', async () => {
+  it('mail cannot be assigned to someone who cannot open its campaign, or who was deactivated', async () => {
     const audit = { createdby_id: admin.id, updatedby_id: admin.id };
     const email = await insert('emails', {
       ...audit,
@@ -229,10 +254,23 @@ describe('notices', () => {
     });
     const [own, other] = [await noticesFor(editor), await noticesFor(colleague)];
     const assign = (to: Caller) => new EmailsController().assignEmail(tenantId, email, to.id, admin.id, null, 'admin');
-    await assign(colleague);
+    const ownerOf = async () =>
+      (await db.selectFrom('emails').select('assigned_to').where('id', '=', email).executeTakeFirst())?.assigned_to;
+
+    await expect(assign(colleague)).rejects.toThrow(/can't open the campaign/);
+    expect(await ownerOf()).toBeNull();
     expect(await noticesFor(colleague)).toBe(other);
+
     await assign(editor);
+    expect(String(await ownerOf())).toBe(editor.id);
     expect(await noticesFor(editor)).toBe(own + 1);
+
+    await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', '=', editor.id).execute();
+    try {
+      await expect(assign(editor)).rejects.toThrow(/no longer an active member/);
+    } finally {
+      await db.updateTable('authusers').set({ deactivated_at: null }).where('id', '=', editor.id).execute();
+    }
   });
 });
 
