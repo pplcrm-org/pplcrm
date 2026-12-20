@@ -13,7 +13,7 @@ Root `nx test` fans out to all three via an `nx:noop` target in `nx.json`.
 
 Per-project Vitest config lives in `apps/backend/vite.config.ts`, `apps/frontend/vite.config.ts`, `libs/uxcommon/vite.config.mts`. The root `vitest.config.ts` only aggregates frontend + uxcommon for editor/workspace runs. Backend runs `environment: 'node'`; frontend runs `environment: 'jsdom'` with `setupFiles: ['src/test-setup.ts']`.
 
-**Jest is vestigial — do not use it.** `jest.config.ts`, `jest.preset.cjs`, and per-project jest configs still exist (Angular generator leftovers; `nx.json` still defaults `unitTestRunner: jest`), but **nothing invokes them**: no `project.json` has a jest target, no `package.json` script runs jest, and `@nx/jest` is not in `nx.json` `plugins`. Ignore those files; write Vitest.
+**There is no Jest.** The Jest packages, `jest.config.ts`, `jest.preset.cjs`, the per-project jest configs and the `globalThis.jest = vi` shims in the test-setup files were removed on 2026-12-20, and `nx.json` generators now default to `unitTestRunner: vitest`. Write Vitest (`vi.fn`, `vi.spyOn`), never `jest.fn`.
 
 ## Where specs live and how to run them
 
