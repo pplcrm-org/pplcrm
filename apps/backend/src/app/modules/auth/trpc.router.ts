@@ -25,7 +25,7 @@ import { checkSharedRateLimit } from '../../lib/durable-rate-limiter';
 import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
 import { hashToken } from '../../lib/token-hash';
 import { assertTurnstilePassed, SIGNUP_CHECK, turnstileSiteKey } from '../web-forms/turnstile';
-import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/types';
+import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/server';
 
 const MIN15 = 15 * 60 * 1000;
 const HOUR1 = 60 * 60 * 1000;
