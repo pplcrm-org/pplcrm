@@ -3,7 +3,7 @@ import { sanitizeHtml } from './sanitize-util';
 /**
  * Pure, I/O-free render transforms applied to newsletter content at send time. Kept side-effect free
  * so they can be unit-tested in isolation (see newsletter-render.spec.ts). The send handler
- * (`lib/jobs/handlers/newsletter.handlers.ts`) and the test-email path
+ * (`jobs/handlers/newsletter.handlers.ts`) and the test-email path
  * (`modules/newsletters/controller.ts`) both compose these before handing HTML to SendGrid.
  */
 

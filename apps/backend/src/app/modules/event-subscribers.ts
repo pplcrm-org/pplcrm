@@ -1,0 +1,150 @@
+import type { DomainEvent, DomainEventDb } from '../lib/domain-events';
+import { onDomainEvent } from '../lib/domain-events';
+
+/**
+ * Who reacts to the events modules announce (see `lib/domain-events.ts`). This file and
+ * `modules/trpc.ts` are the two places where modules are wired together; a module that announces
+ * an event imports neither workflows nor Zapier.
+ *
+ * The reacting modules, and the database pool, are imported on first use and never at the top of
+ * this file. `installDomainEventSubscribers()` runs in every backend process and before every
+ * spec file, most of which never announce an event, and some specs replace the pool before
+ * `base.repo` is first loaded.
+ */
+
+let installed = false;
+
+const DEFAULT_TAG_TYPE = 'tag';
+
+async function defaultDb(): Promise<DomainEventDb> {
+  const { BaseRepository } = await import('../lib/base.repo');
+  return BaseRepository.dbInstance;
+}
+
+/** Start an automation's matching workflows for this person. */
+async function triggerWorkflow(
+  event: DomainEvent,
+  triggerType: string,
+  triggerEventId: string | null,
+  db?: DomainEventDb,
+): Promise<void> {
+  const { WorkflowsController } = await import('./workflows/controller');
+  const workflows = new WorkflowsController();
+  // The transaction is passed only when there is one, so the call reads as it did at the call site.
+  await (db
+    ? workflows.triggerWorkflow(event.tenantId, event.personId, triggerType, triggerEventId, db)
+    : workflows.triggerWorkflow(event.tenantId, event.personId, triggerType, triggerEventId));
+}
+
+function installWorkflowSubscribers(): void {
+  onDomainEvent('person.created', (event, db) => triggerWorkflow(event, 'contact_created', null, db));
+  onDomainEvent('person.tag_added', async (event, db) => {
+    const { WorkflowsController } = await import('./workflows/controller');
+    const workflows = new WorkflowsController();
+    await (db
+      ? workflows.triggerTagAdded(event.tenantId, event.personId, event.tagId, event.tagName, db)
+      : workflows.triggerTagAdded(event.tenantId, event.personId, event.tagId, event.tagName));
+  });
+  onDomainEvent('person.subscription_changed', async (event, db) => {
+    const { WorkflowsController } = await import('./workflows/controller');
+    const workflows = new WorkflowsController();
+    await (db
+      ? workflows.triggerSubscriptionChanged(event.tenantId, event.personId, event.status, db)
+      : workflows.triggerSubscriptionChanged(event.tenantId, event.personId, event.status));
+  });
+  onDomainEvent('person.joined_list', (event, db) => triggerWorkflow(event, 'list_joined', event.listId, db));
+  onDomainEvent('volunteer.signed_up', (event, db) => triggerWorkflow(event, 'volunteer_signup', event.eventId, db));
+  onDomainEvent('volunteer.shift_status_changed', (event, db) =>
+    triggerWorkflow(event, 'volunteer_shift_status', event.status, db),
+  );
+  onDomainEvent('event.registered', (event, db) => triggerWorkflow(event, 'event_registered', event.eventId, db));
+  onDomainEvent('donation.first_gift_recorded', (event, db) => triggerWorkflow(event, 'donation_recorded', null, db));
+  onDomainEvent('payment.event', (event, db) => triggerWorkflow(event, 'payment_event', event.stripeEventType, db));
+  onDomainEvent('web_form.submitted', (event, db) => triggerWorkflow(event, 'web_form_submitted', event.formId, db));
+  onDomainEvent('sign.delivered', (event, db) => triggerWorkflow(event, 'sign_delivered', null, db));
+}
+
+/**
+ * Zapier hears about every created person and every added tag that is announced, wherever it came
+ * from: the CRM and the API, and since 2026-12-19 also a public form, an event registration and a
+ * volunteer signup (those used to notify automations only). Bulk imports announce no event here,
+ * so an imported person still does not notify Zapier.
+ *
+ * The public pages announce inside their transaction and without the stored row, so the row is
+ * read here through that same transaction, and the Zapier job is queued in it: a submission that
+ * rolls back leaves no job behind.
+ */
+function installZapierSubscribers(): void {
+  onDomainEvent('person.created', async (event, db) => {
+    const { pickPersonFields, queueZapierTrigger } = await import('./zapier/zapier.service');
+    const conn = db ?? (await defaultDb());
+    const person =
+      event.person ??
+      (await conn
+        .selectFrom('persons')
+        .selectAll()
+        .where('tenant_id', '=', event.tenantId)
+        .where('id', '=', event.personId)
+        .executeTakeFirst());
+    if (!person) return;
+    await queueZapierTrigger(conn, event.tenantId, 'person_created', pickPersonFields(person));
+  });
+  onDomainEvent('person.updated', async (event, db) => {
+    const { pickPersonFields, queueZapierTrigger } = await import('./zapier/zapier.service');
+    await queueZapierTrigger(
+      db ?? (await defaultDb()),
+      event.tenantId,
+      'person_updated',
+      pickPersonFields(event.person),
+    );
+  });
+  onDomainEvent('person.deleted', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    await queueZapierTrigger(db ?? (await defaultDb()), event.tenantId, 'person_deleted', {
+      id: event.personId,
+      email: event.person['email'],
+      first_name: event.person['first_name'],
+      last_name: event.person['last_name'],
+    });
+  });
+  onDomainEvent('person.tag_added', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    const conn = db ?? (await defaultDb());
+    // 'tag' or 'issue'. The public pages do not say which, so it is read from the tag.
+    const tagType =
+      event.tagType ??
+      (
+        await conn
+          .selectFrom('tags')
+          .select('type')
+          .where('tenant_id', '=', event.tenantId)
+          .where('id', '=', event.tagId)
+          .executeTakeFirst()
+      )?.type ??
+      DEFAULT_TAG_TYPE;
+    await queueZapierTrigger(conn, event.tenantId, 'person_tag_added', {
+      person_id: event.personId,
+      tag_name: event.tagName,
+      tag_type: tagType,
+    });
+  });
+  onDomainEvent('person.tag_removed', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    await queueZapierTrigger(db ?? (await defaultDb()), event.tenantId, 'person_tag_removed', {
+      person_id: event.personId,
+      tag_name: event.tagName,
+      tag_type: event.tagType,
+    });
+  });
+}
+
+/**
+ * Register every reaction. Called once per process, before any request or job runs: `main.ts` for
+ * the server and worker, `src/test-setup/domain-events.ts` for specs. Safe to call again.
+ */
+export function installDomainEventSubscribers(): void {
+  if (installed) return;
+  installed = true;
+  installWorkflowSubscribers();
+  installZapierSubscribers();
+}

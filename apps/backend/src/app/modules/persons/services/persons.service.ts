@@ -31,10 +31,9 @@ import { NotificationsRepo } from '../../notifications/repositories/notification
 import { UserActivityRepo } from '../../../lib/user-activity.repo';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { StorageService } from '../../../lib/storage.service';
-import { WorkflowsController } from '../../workflows/controller';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
-import { queueZapierTrigger, pickPersonFields } from '../../zapier/zapier.service';
 import { logger } from '../../../logger';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { html } from '../../../lib/html-escape';
 
 /** Longest text stored in `data_imports.error_message` — the History page shows it inline. */
@@ -200,15 +199,16 @@ export class PersonsService {
         logger.error({ err }, 'Failed to trigger usage check in addPerson');
       }
       try {
-        const workflowsController = new WorkflowsController();
-        await workflowsController.triggerWorkflow(
-          auth.tenant_id,
-          String((result as Record<string, unknown>)['id']),
-          'contact_created',
-          null,
-        );
+        // Starts the contact_created automations and tells Zapier.
+        await emitDomainEvent({
+          type: 'person.created',
+          tenantId: auth.tenant_id,
+          personId: String((result as Record<string, unknown>)['id']),
+          person: result as Record<string, unknown>,
+          origin: 'crm',
+        });
       } catch (err) {
-        logger.error({ err }, 'Failed to trigger contact_created workflow in add');
+        logger.error({ err }, 'Failed to announce a created person to automations and Zapier');
       }
 
       if (payload.assigned_to) {
@@ -272,16 +272,6 @@ export class PersonsService {
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log create person activity');
-    }
-    try {
-      await queueZapierTrigger(
-        this.personsRepo.db,
-        auth.tenant_id,
-        'person_created',
-        pickPersonFields(result as Record<string, unknown>),
-      );
-    } catch (e) {
-      logger.error({ err: e }, '[Zapier] Failed to queue person_created trigger');
     }
     return result;
   }
@@ -409,14 +399,14 @@ export class PersonsService {
       logger.error({ err: e }, 'Failed to log update person activity');
     }
     try {
-      await queueZapierTrigger(
-        this.personsRepo.db,
-        auth.tenant_id,
-        'person_updated',
-        pickPersonFields(result as Record<string, unknown>),
-      );
+      await emitDomainEvent({
+        type: 'person.updated',
+        tenantId: auth.tenant_id,
+        personId: id,
+        person: (result ?? {}) as Record<string, unknown>,
+      });
     } catch (e) {
-      logger.error({ err: e }, '[Zapier] Failed to queue person_updated trigger');
+      logger.error({ err: e }, 'Failed to announce an updated person to Zapier');
     }
     return result;
   }
@@ -601,12 +591,20 @@ export class PersonsService {
     const newlyTagged = inserted.map((r) => String(r.person_id));
 
     if (newlyTagged.length > 0) {
-      const workflowsController = new WorkflowsController();
       for (const personId of newlyTagged) {
         try {
-          await workflowsController.triggerTagAdded(auth.tenant_id, personId, tagId, name);
+          // Starts the tag_added automations and tells Zapier.
+          await emitDomainEvent({
+            type: 'person.tag_added',
+            tenantId: auth.tenant_id,
+            personId,
+            tagId,
+            tagName: name,
+            tagType: type,
+            origin: 'crm',
+          });
         } catch (err) {
-          logger.error({ err }, 'Failed to trigger tag_added workflow');
+          logger.error({ err }, 'Failed to announce an added tag to automations and Zapier');
         }
       }
       try {
@@ -625,17 +623,6 @@ export class PersonsService {
         });
       } catch (e) {
         logger.error({ err: e }, 'Failed to log bulk attach tag activity');
-      }
-      for (const personId of newlyTagged) {
-        try {
-          await queueZapierTrigger(db, auth.tenant_id, 'person_tag_added', {
-            person_id: personId,
-            tag_name: name,
-            tag_type: type,
-          });
-        } catch (e) {
-          logger.error({ err: e }, '[Zapier] Failed to queue person_tag_added trigger');
-        }
       }
     }
 
@@ -672,10 +659,18 @@ export class PersonsService {
 
     if (result && tag?.id) {
       try {
-        const workflowsController = new WorkflowsController();
-        await workflowsController.triggerTagAdded(auth.tenant_id, person_id, String(tag.id), name);
+        // Starts the tag_added automations and tells Zapier.
+        await emitDomainEvent({
+          type: 'person.tag_added',
+          tenantId: auth.tenant_id,
+          personId: person_id,
+          tagId: String(tag.id),
+          tagName: name,
+          tagType: type,
+          origin: 'crm',
+        });
       } catch (err) {
-        logger.error({ err }, 'Failed to trigger tag_added workflow');
+        logger.error({ err }, 'Failed to announce an added tag to automations and Zapier');
       }
     }
 
@@ -691,15 +686,6 @@ export class PersonsService {
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log attach tag activity');
-    }
-    try {
-      await queueZapierTrigger(this.personsRepo.db, auth.tenant_id, 'person_tag_added', {
-        person_id,
-        tag_name: name,
-        tag_type: type,
-      });
-    } catch (e) {
-      logger.error({ err: e }, '[Zapier] Failed to queue person_tag_added trigger');
     }
 
     return result;
@@ -748,13 +734,15 @@ export class PersonsService {
       logger.error({ err: e }, 'Failed to log detach tag activity');
     }
     try {
-      await queueZapierTrigger(this.personsRepo.db, input.tenant_id, 'person_tag_removed', {
-        person_id: input.person_id,
-        tag_name: input.name,
-        tag_type: input.type ?? 'tag',
+      await emitDomainEvent({
+        type: 'person.tag_removed',
+        tenantId: input.tenant_id,
+        personId: input.person_id,
+        tagName: input.name,
+        tagType: input.type ?? 'tag',
       });
     } catch (e) {
-      logger.error({ err: e }, '[Zapier] Failed to queue person_tag_removed trigger');
+      logger.error({ err: e }, 'Failed to announce a removed tag to Zapier');
     }
 
     const isVolunteerTag = input.name.trim().toLowerCase() === 'volunteer';

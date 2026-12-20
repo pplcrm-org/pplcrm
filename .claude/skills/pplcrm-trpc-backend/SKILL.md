@@ -146,7 +146,70 @@ await this.getRepo()
   });
 ```
 
-A separate worker (`lib/jobs/worker.ts`) polls `background_jobs` (and LISTENs on `background_jobs_channel`) and runs the handlers. You only insert; you don't run the work in the request. Other outbox producers: `modules/auth/controller.ts`, `modules/settings/controller.ts`, `lib/jobs/handlers/**`.
+A separate worker (`lib/jobs/worker.ts`) polls `background_jobs` (and LISTENs on `background_jobs_channel`) and runs the handlers in `jobs/handlers/`. You only insert; you don't run the work in the request. Other outbox producers: `modules/auth/controller.ts`, `modules/settings/controller.ts`, `jobs/handlers/**`.
+
+### When a job is given up: failure hooks
+
+A job stops for good in two places: the catch in `processNextJob` (its handler threw on the last
+attempt) and `recoverStaleJobs` (the worker process died on the last attempt). If the job belongs
+to a record a user watches (an import, an export, a receipt PDF, a mailbox connection, a
+newsletter, a household being located), that record must stop reading "in progress".
+
+Declare that next to the handler as a `JobFailureHook` (`lib/jobs/job-failure-hook.ts`) and list
+it in `jobs/failure-hooks.ts`. Both give-up paths call `runPermanentFailureHooks`, so a job type
+cannot be handled in one and forgotten in the other (receipts and mailbox sync were, until
+2026-12-19). `cause` is `'attempts-exhausted'` or `'worker-died'`; set
+`requiresRowMarkedFailed: true` when the hook would stop work another worker may be finishing.
+Never add a per-job-type `if` to `worker.ts`. Spec: `lib/jobs/worker.failure-hooks.spec.ts`.
+
+### Where job code lives
+
+- `lib/jobs/` — the worker, claiming, retries, payload schemas. Imports no feature module.
+- `jobs/handlers/*.handlers.ts`, `jobs/job-handlers.ts` (dispatch), `jobs/failure-hooks.ts` — the
+  handlers. They import feature modules freely; that is what they are for.
+- The worker receives the handlers through `lib/jobs/job-runtime.ts` (`setJobRuntimeLoader`,
+  called in `main.ts` and `src/test-setup/job-runtime.ts`).
+
+## Telling other modules something happened: announce an event
+
+A module that creates a person, adds a tag, records a first gift, registers someone for an event
+and so on does **not** import the workflows or Zapier module. It announces what happened:
+
+```ts
+import { emitDomainEvent } from '../../lib/domain-events';
+
+await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web_form' }, trx);
+```
+
+- Event types are the `DomainEvent` union in `lib/domain-events.ts`. Add a member there for a new
+  kind of event.
+- Reactions are registered in `modules/event-subscribers.ts` (automations via
+  `WorkflowsController.trigger…`, Zapier via `queueZapierTrigger`). Add a new reaction there.
+- Delivery is in-process and awaited. Pass your open transaction as the second argument and the
+  reaction's writes commit or roll back with yours. Nothing is stored; a reaction that must run
+  later queues a `background_jobs` row itself.
+- Every subscriber runs even if an earlier one throws; the first error is then thrown. Wrap the
+  call in try/catch where the reaction is best-effort (most call sites do).
+- Zapier is told about every announced `person.created` and `person.tag_added`, whatever the
+  `origin` (CRM/API, public form, event registration, volunteer signup; the public pages were
+  added 2026-12-19 on the operator's decision). When the announcer gives no person row or tag
+  type, the subscriber reads it through the caller's transaction. Bulk imports announce no event,
+  so an imported person does not notify Zapier.
+- Notifications are not events: call `NotificationsRepo.pushNotification` directly.
+- `installDomainEventSubscribers()` must run once per process (`main.ts`,
+  `src/test-setup/domain-events.ts`). A new entry point that announces events must call it, or
+  `emitDomainEvent` throws.
+
+## Module boundaries: `local/no-new-cross-module-import`
+
+`nx lint backend` rejects an import from one `modules/<a>/` into another `modules/<b>/`, and from
+`lib/` into any module, unless the pair is in `apps/backend/module-import-baseline.json` (the 110
+pairs that existed on 2026-12-19). The baseline only shrinks: after untangling an import run
+`node tools/eslint-rules/module-import-pairs.cjs --write`; `modules/module-import-baseline.spec.ts`
+fails if a stale pair is left in. Never add a pair. If the rule stops you: announce an event, move
+the shared code to `lib`, or put code that needs several modules in `jobs/` or the wiring files
+(`modules/trpc.ts`, `modules/event-subscribers.ts`), which the rule does not check.
+`@nx/enforce-module-boundaries` cannot do this job: modules are folders in one Nx project.
 
 ## Non-goals — owned by other skills
 

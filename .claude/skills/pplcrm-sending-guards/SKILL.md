@@ -49,7 +49,7 @@ it logs a warning and returns false on a refusal, and rethrows everything else s
 delivery failure still retries. It takes the service as an argument rather than being a method on
 `TransactionalEmailService`, because dropping is right for a background job and wrong for a
 request path, and because each job keeps its own `defaultAudience`. Callers: the handlers in
-`lib/jobs/handlers/notifications.handlers.ts` (via a one-line local binding), `import.handlers.ts`,
+`jobs/handlers/notifications.handlers.ts` (via a one-line local binding), `import.handlers.ts`,
 `export.handlers.ts` and `lib/mail/mentions-util.ts`. `receipts.handlers.ts` predates it and
 catches the error inline.
 
@@ -199,7 +199,7 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
      was wrong once a verified domain alone became sufficient — that client-side check was removed
      rather than re-implemented, so a blocked send is now reported by this gate's FORBIDDEN error
      (surfaced as a toast), not by a pre-disabled button.
-2. **Per batch, in the worker** — `handleSendNewsletter` (`lib/jobs/handlers/newsletter.handlers.ts`)
+2. **Per batch, in the worker** — `handleSendNewsletter` (`jobs/handlers/newsletter.handlers.ts`)
    re-loads the tenant every batch:
    - Paused/suspended mid-send → newsletter `status = 'paused'`, resume point saved in
      `newsletters.send_offset`, job ends. A later re-send resumes from `send_offset` instead of
@@ -231,7 +231,7 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
 
 4. **Import list-quality tripwire (2026-07-24)** — the contact-import background job verifies the
    imported email list in-house (no third-party service) and pauses sending on an egregious
-   bad-email rate. `runImportEmailVerification` (`lib/jobs/handlers/import-verification.ts`) runs
+   bad-email rate. `runImportEmailVerification` (`jobs/handlers/import-verification.ts`) runs
    inside `handleImportCsvJob` for **persons imports only**, after `processImportRows` and before the
    completion email, fail-open (a thrown check never fails the import). It uses
    `EmailVerifierService` (`lib/mail/email-verifier.service.ts`): per unique domain an MX→A/AAAA
@@ -296,7 +296,7 @@ its retries consumes nothing). `sentEmailsSince` (and therefore the warm-up/hour
 includes automation volume automatically. Send-log retention is 32 days
 (`SEND_LOG_RETENTION_DAYS`, newsletter.handlers.ts) so the meter outlives a 31-day billing cycle. **Delivery is SendGrid, not Postmark** (Postmark = pplCRM-to-user mail only): the
 step inserts its `workflow_runs` row first, then enqueues `send-automation-email`
-(`lib/jobs/handlers/automation-mail.handlers.ts`) which resolves the tenant's sending identity
+(`jobs/handlers/automation-mail.handlers.ts`) which resolves the tenant's sending identity
 (same settings keys + free-tier subuser as newsletters) and sends with
 `custom_args.workflow_run_id`; the SendGrid event webhook
 (`modules/newsletters/routes/newsletters-webhook.route.ts` → `applyAutomationEvent`) stamps
@@ -309,7 +309,7 @@ all the person's `campaign_subscriptions` to unsubscribed) in a server-appended 
 (`buildAutomationFooter`; SendGrid subscription tracking disabled for these sends).
 
 **Scheduled newsletters:** `process_scheduled_newsletters` (5-min cron,
-`lib/jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through
+`jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through
 `sendNewsletter`, so guards + preflight run at fire time; failures revert to draft + notify.
 Scheduling itself flows through generic CRUD add/update, so `NewslettersController.add/update`
 validate server-side (`assertSchedulable`): setting `status='scheduled'` requires a non-null,
@@ -374,7 +374,7 @@ cron/handlers (`sync.handlers.ts` skips unentitled tenants at fan-out AND at run
 downgrade to Free also schedules a **30-day synced-mail purge** —
 `tenants.inbox_purge_scheduled_at`, written only by `syncInboxPurgeSchedule`
 (modules/billing/inbox-purge.ts, called from every `subscription_plan` write path), executed by
-the `purge_downgraded_inboxes` daily cron (`lib/jobs/handlers/inbox-purge.handlers.ts` →
+the `purge_downgraded_inboxes` daily cron (`jobs/handlers/inbox-purge.handlers.ts` →
 `EmailIngesterService.purgeAllTenantEmails` + OAuth-token deletion). Upgrading clears the
 schedule; the purge is unrecoverable (re-sync only backfills the initial window). Stated in the
 privacy policy's retention list and the Help Center.

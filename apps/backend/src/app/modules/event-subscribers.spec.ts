@@ -1,0 +1,160 @@
+import type { Kysely } from 'kysely';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { emitDomainEvent } from '../lib/domain-events';
+import { WorkflowsController } from './workflows/controller';
+
+/**
+ * What automations and Zapier do when a module announces an event. The subscribers are installed
+ * for every spec file by `src/test-setup/domain-events.ts`, exactly as `main.ts` installs them.
+ */
+
+const mocks = vi.hoisted(() => ({ queueZapierTrigger: vi.fn(() => Promise.resolve()) }));
+
+vi.mock('./zapier/zapier.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./zapier/zapier.service')>()),
+  queueZapierTrigger: mocks.queueZapierTrigger,
+}));
+
+describe('domain event subscribers', () => {
+  let triggerWorkflow: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    mocks.queueZapierTrigger.mockClear();
+    triggerWorkflow = vi.spyOn(WorkflowsController.prototype, 'triggerWorkflow').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('starts the contact_created automations and tells Zapier when a person is created in the CRM', async () => {
+    await emitDomainEvent({
+      type: 'person.created',
+      tenantId: '10',
+      personId: '20',
+      person: { id: '20', first_name: 'Ada', email: 'ada@example.com' },
+      origin: 'crm',
+    });
+
+    expect(triggerWorkflow).toHaveBeenCalledWith('10', '20', 'contact_created', null);
+    expect(mocks.queueZapierTrigger).toHaveBeenCalledWith(
+      expect.anything(),
+      '10',
+      'person_created',
+      expect.objectContaining({ id: '20', first_name: 'Ada', email: 'ada@example.com' }),
+    );
+  });
+
+  /** A stand-in transaction whose every query returns `row`, recording which tables were read. */
+  const fakeTrx = (row: unknown): { tables: string[]; trx: Kysely<Models> } => {
+    const tables: string[] = [];
+    const query = {
+      selectAll: () => query,
+      select: () => query,
+      where: () => query,
+      executeTakeFirst: () => Promise.resolve(row),
+    };
+    const trx = {
+      selectFrom: (table: string) => {
+        tables.push(table);
+        return query;
+      },
+    } as unknown as Kysely<Models>;
+    return { tables, trx };
+  };
+
+  it('for a person created by a public form: starts the automations and tells Zapier, both inside the caller transaction', async () => {
+    const { tables, trx } = fakeTrx({ id: '20', first_name: 'Ada', email: 'ada@example.com' });
+
+    await emitDomainEvent({ type: 'person.created', tenantId: '10', personId: '20', origin: 'web_form' }, trx);
+
+    expect(triggerWorkflow).toHaveBeenCalledWith('10', '20', 'contact_created', null, trx);
+    expect(tables).toEqual(['persons']);
+    expect(mocks.queueZapierTrigger).toHaveBeenCalledWith(
+      trx,
+      '10',
+      'person_created',
+      expect.objectContaining({ id: '20', first_name: 'Ada', email: 'ada@example.com' }),
+    );
+  });
+
+  it('does not tell Zapier about a created person whose row cannot be read', async () => {
+    const { trx } = fakeTrx(undefined);
+
+    await emitDomainEvent(
+      { type: 'person.created', tenantId: '10', personId: '20', origin: 'event_registration' },
+      trx,
+    );
+
+    expect(mocks.queueZapierTrigger).not.toHaveBeenCalled();
+  });
+
+  it('starts tag_added automations and tells Zapier, reading the tag type when the announcer did not give it', async () => {
+    const tag = { tenantId: '10', personId: '20', tagId: '30', tagName: 'donor' };
+    const { tables, trx } = fakeTrx({ type: 'issue' });
+
+    await emitDomainEvent({ ...tag, type: 'person.tag_added', origin: 'volunteer_signup' }, trx);
+    expect(triggerWorkflow).toHaveBeenLastCalledWith('10', '20', 'tag_added', '30', trx);
+    expect(tables).toEqual(['tags']);
+    expect(mocks.queueZapierTrigger).toHaveBeenLastCalledWith(trx, '10', 'person_tag_added', {
+      person_id: '20',
+      tag_name: 'donor',
+      tag_type: 'issue',
+    });
+
+    await emitDomainEvent({ ...tag, type: 'person.tag_added', tagType: 'tag', origin: 'crm' });
+    expect(mocks.queueZapierTrigger).toHaveBeenLastCalledWith(expect.anything(), '10', 'person_tag_added', {
+      person_id: '20',
+      tag_name: 'donor',
+      tag_type: 'tag',
+    });
+  });
+
+  it.each([
+    [{ type: 'person.subscription_changed', status: 'subscribed' }, 'new_subscriber', null],
+    [{ type: 'person.subscription_changed', status: 'unsubscribed' }, 'new_unsubscriber', null],
+    [{ type: 'person.joined_list', listId: '7' }, 'list_joined', '7'],
+    [{ type: 'volunteer.signed_up', eventId: '8' }, 'volunteer_signup', '8'],
+    [{ type: 'volunteer.shift_status_changed', status: 'attended' }, 'volunteer_shift_status', 'attended'],
+    [{ type: 'event.registered', eventId: '9' }, 'event_registered', '9'],
+    [{ type: 'donation.first_gift_recorded' }, 'donation_recorded', null],
+    [{ type: 'payment.event', stripeEventType: 'invoice.paid' }, 'payment_event', 'invoice.paid'],
+    [{ type: 'web_form.submitted', formId: '11' }, 'web_form_submitted', '11'],
+    [{ type: 'sign.delivered' }, 'sign_delivered', null],
+  ] as const)('%o starts the %s automations', async (event, triggerType, triggerEventId) => {
+    await emitDomainEvent({ tenantId: '10', personId: '20', ...event });
+
+    const call = triggerWorkflow.mock.calls.at(-1) ?? [];
+    expect(call.slice(0, 4)).toEqual(['10', '20', triggerType, triggerEventId]);
+    expect(mocks.queueZapierTrigger).not.toHaveBeenCalled();
+  });
+
+  it('tells Zapier about an updated, a deleted and an untagged person', async () => {
+    const person = { id: '20', email: 'ada@example.com', first_name: 'Ada', last_name: 'L' };
+
+    await emitDomainEvent({ type: 'person.updated', tenantId: '10', personId: '20', person });
+    await emitDomainEvent({ type: 'person.deleted', tenantId: '10', personId: '20', person });
+    await emitDomainEvent({
+      type: 'person.tag_removed',
+      tenantId: '10',
+      personId: '20',
+      tagName: 'donor',
+      tagType: 'tag',
+    });
+
+    expect(mocks.queueZapierTrigger.mock.calls.map((call: unknown[]) => call[2])).toEqual([
+      'person_updated',
+      'person_deleted',
+      'person_tag_removed',
+    ]);
+    expect(mocks.queueZapierTrigger).toHaveBeenCalledWith(expect.anything(), '10', 'person_deleted', {
+      id: '20',
+      email: 'ada@example.com',
+      first_name: 'Ada',
+      last_name: 'L',
+    });
+    expect(triggerWorkflow).not.toHaveBeenCalled();
+  });
+});

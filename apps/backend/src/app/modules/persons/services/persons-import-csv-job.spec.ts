@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Fail-open DNS verification is unit-tested in import-verification.spec.ts; stubbed here so
 // these job-level tests never resolve DNS.
-vi.mock('../../../lib/jobs/handlers/import-verification', () => ({
+vi.mock('../../../jobs/handlers/import-verification', () => ({
   runImportEmailVerification: vi.fn(async () => null),
 }));
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { IMPORT_ROWS_FAILED_MESSAGE } from '../../../lib/failure-text';
-import { handleImportCsvJob } from '../../../lib/jobs/handlers/import.handlers';
+import { handleImportCsvJob } from '../../../jobs/handlers/import.handlers';
 import type { JobPayloadOf } from '../../../lib/jobs/job-payloads';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../../lib/storage.service';

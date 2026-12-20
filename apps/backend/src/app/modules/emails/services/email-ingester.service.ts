@@ -154,7 +154,7 @@ export class EmailIngesterService {
    * tick because the schedule column is only cleared after the whole purge succeeds.
    *
    * The only caller today is the `purge_downgraded_inboxes` cron
-   * (lib/jobs/handlers/inbox-purge.handlers.ts), which already re-checks the tenant's status
+   * (jobs/handlers/inbox-purge.handlers.ts), which already re-checks the tenant's status
    * fresh before making this call. This method re-checks it again on every chunk: a single
    * tenant's purge can take minutes, and an upgrade landing in the middle of it must stop
    * further deletion, not just be caught by the check that ran before the call started.
@@ -256,7 +256,7 @@ export class EmailIngesterService {
    *
    * Genuine destruction still exists and is unchanged — see `removeAllLocalEmails` (mailbox
    * disconnect), the Trash hard-delete in `EmailsController.deleteMany`, and the tenant wipe in
-   * `lib/jobs/handlers/deletions.handlers.ts`.
+   * `jobs/handlers/deletions.handlers.ts`.
    */
   public async detachMessage(tenantId: string, campaignId: string, remoteId: string): Promise<void> {
     const dedupeKey = `${this.prefix}:${remoteId}`;

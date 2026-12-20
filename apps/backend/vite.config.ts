@@ -43,7 +43,11 @@ export default defineConfig(() => ({
     // latest, and truncates it to a clean slate. Keeps the whole suite on the
     // disposable pplcrm_test database so specs can never touch real data.
     globalSetup: ['./src/test-setup/global-setup.ts'],
-    setupFiles: ['./src/test-setup/tenant-scope.ts'],
+    setupFiles: [
+      './src/test-setup/tenant-scope.ts',
+      './src/test-setup/domain-events.ts',
+      './src/test-setup/job-runtime.ts',
+    ],
     env: {
       DB_USER: process.env['DB_USER'] ?? '',
       DB_NAME: process.env['DB_NAME'] ?? '',

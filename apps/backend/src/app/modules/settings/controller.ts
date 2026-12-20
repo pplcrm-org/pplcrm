@@ -539,7 +539,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
 
   /**
    * Resolve the SendGrid credentials the domain-whitelabel operations must run under,
-   * mirroring the newsletter send path (lib/jobs/handlers/newsletter.handlers.ts): a
+   * mirroring the newsletter send path (jobs/handlers/newsletter.handlers.ts): a
    * tenant-owned API key always wins, with operations running on-behalf-of the tenant's own
    * subuser. Without one, operations run on the PLATFORM key at the parent level — so every
    * tenant, including Free, gets real SendGrid DNS records and real DKIM instead of mock

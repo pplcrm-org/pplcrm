@@ -4,7 +4,7 @@ import type { CoverageRequestType, IAuthKeyPayload } from '@common';
 import { COVERAGE_MAX_DOORS } from '@common';
 
 import { BaseRepository } from '../../lib/base.repo';
-import { purgeCanvassPingsForTenant } from '../../lib/jobs/handlers/canvass-live.handlers';
+import { purgeCanvassPingsForTenant } from '../../jobs/handlers/canvass-live.handlers';
 import { hashToken } from '../../lib/token-hash';
 import { DeliveriesController } from '../deliveries/controller';
 import { CanvassingController, type CoverageFull } from './controller';

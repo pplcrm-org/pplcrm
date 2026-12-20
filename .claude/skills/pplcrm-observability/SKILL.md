@@ -91,7 +91,7 @@ The three endpoints live in `apps/backend/src/app/health-routes.ts`. A container
 ## The internal half — ops watchdog + dead-man's switch
 
 `ops_watchdog` is a self-rescheduling cron job (every 5 min), same pattern as the other crons:
-payload in `job-payloads.ts`, handler `lib/jobs/handlers/ops.handlers.ts`, dispatch in
+payload in `job-payloads.ts`, handler `jobs/handlers/ops.handlers.ts`, dispatch in
 `job-handlers.ts`, and — like every recurring job — an entry in `CRON_JOBS`
 (`lib/jobs/cron-registry.ts`). That registry is the single source of truth for the recurring set:
 `worker.start()` seeds every entry (advisory-locked `seedCronJob` in `reschedule.ts`),
@@ -118,8 +118,11 @@ generically. No per-job wiring needed.
 Investigating a stale-heartbeat alert: worker logs (`Background Job Worker`), then
 `select * from ops_heartbeats;` and `select status, count(*) from background_jobs group by 1;`.
 The `details` jsonb holds the last watermark/fingerprint. `ops_heartbeats` is deliberately global
-(no `tenant_id`) — it and the watchdog queries are cross-tenant by design; `lib/jobs/handlers/`
-is outside the `local/no-unscoped-db-query` rule's scope (`modules/**` only).
+(no `tenant_id`) — it and the watchdog queries are cross-tenant by design. `jobs/handlers/`
+is inside the `local/no-unscoped-db-query` rule's scope (`modules/**`, `lib/**` and `jobs/**`), so
+the watchdog passes lint only because `ops_heartbeats` and `background_jobs` are on that rule's
+`ignoreTables` list. A watchdog query on any other table needs a tenant filter or an explained
+`eslint-disable-next-line`.
 
 ## Sentry (backend ONLY)
 

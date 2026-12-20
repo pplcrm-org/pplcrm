@@ -19,9 +19,9 @@ import { queueSkippedHouseholds } from '../../lib/gis/geocode-queue';
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
-import { WorkflowsController } from '../workflows/controller';
 import { WebhookEventsRepo } from './repositories/webhook-events.repo';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
 import { syncSubscriptionQuantity } from './subscription-sync';
@@ -1130,8 +1130,12 @@ export class BillingController {
               .executeTakeFirst();
             if (person) {
               try {
-                const workflowsController = new WorkflowsController();
-                await workflowsController.triggerWorkflow(dbTenant.id, String(person.id), 'payment_event', event.type);
+                await emitDomainEvent({
+                  type: 'payment.event',
+                  tenantId: dbTenant.id,
+                  personId: String(person.id),
+                  stripeEventType: event.type,
+                });
               } catch (err) {
                 logger.error({ err }, 'Failed to trigger billing workflow on invoice.paid');
               }
@@ -1225,8 +1229,12 @@ export class BillingController {
               .executeTakeFirst();
             if (person) {
               try {
-                const workflowsController = new WorkflowsController();
-                await workflowsController.triggerWorkflow(dbTenant.id, String(person.id), 'payment_event', event.type);
+                await emitDomainEvent({
+                  type: 'payment.event',
+                  tenantId: dbTenant.id,
+                  personId: String(person.id),
+                  stripeEventType: event.type,
+                });
               } catch (err) {
                 logger.error({ err }, 'Failed to trigger billing workflow on invoice.payment_failed');
               }

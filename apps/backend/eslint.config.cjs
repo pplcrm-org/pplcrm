@@ -34,8 +34,10 @@ module.exports = [
    * Flags any Kysely query chain (selectFrom / updateTable / deleteFrom) that
    * reaches an execute terminal without a .where('tenant_id', …) filter.
    *
-   * Scoped to modules/** AND lib/** (lib added 2026-07-31: the background
-   * workers, job handlers, and mail services live there, write donations and
+   * Scoped to modules/**, lib/** AND jobs/** (jobs added 2026-12-19, when the
+   * job handlers moved there from lib/jobs/handlers; lib added 2026-07-31: the
+   * background workers and mail services live there, and with the handlers
+   * they write donations and
    * send newsletters; recurring jobs and the Stripe webhook worker run across
    * workspaces, so row-level security does not limit them, see
    * lib/tenant-context.ts). Excludes:
@@ -47,7 +49,7 @@ module.exports = [
    *   - kyselyinit*.ts        (migration runner — outside both globs anyway)
    * ─────────────────────────────────────────────────────────────────────── */
   {
-    files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts'],
+    files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts', '**/src/app/jobs/**/*.ts'],
     ignores: ['**/*.spec.ts', '**/src/app/lib/base.repo.ts'],
     // `local` is already registered by the root config spread in above —
     // redeclaring it here for the same file set throws
@@ -95,6 +97,35 @@ module.exports = [
           ],
         },
       ],
+    },
+  },
+
+  /* ── Module-boundary lint rule ─────────────────────────────────────────────
+   *
+   * A file in modules/<a>/ may import a file in modules/<b>/ only when the pair
+   * "a -> b" is already in module-import-baseline.json (the pairs that existed
+   * on 2026-12-19). The baseline may only shrink: remove pairs as imports are
+   * untangled, never add one. `module-import-baseline.spec.ts` fails when the
+   * file names a pair the code no longer has.
+   *
+   * `@nx/enforce-module-boundaries` cannot do this: it checks imports between
+   * Nx projects, and every backend module is a folder inside this one project.
+   *
+   * lib/ counts as one more module, named "lib", that everything may import.
+   * It should import no module. Five lib files still did on 2026-12-19 (the
+   * Stripe webhook worker, newsletter-send-state, mentions-util,
+   * validate-api-key and one type in job-payloads); those six pairs are the
+   * baseline's "lib" entry and are to be removed, not added to.
+   *
+   * Files directly in modules/ (trpc.ts, event-subscribers.ts) and the job
+   * handlers in app/jobs/ wire modules together and are not checked by the
+   * rule. Specs may import what they test.
+   * ─────────────────────────────────────────────────────────────────────── */
+  {
+    files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'local/no-new-cross-module-import': ['error', { baseline: require('./module-import-baseline.json') }],
     },
   },
 

@@ -17,7 +17,7 @@ import { getFreshInboxPurgeStatus, inboxPurgeStillDue, syncInboxPurgeSchedule } 
  *
  * These run inside a rolled-back transaction (`useTestTransaction`), which works here because
  * `syncInboxPurgeSchedule` accepts the handle it is given and opens no transaction of its own.
- * The cron itself cannot be tested that way — see lib/jobs/handlers/inbox-purge.handlers.spec.ts.
+ * The cron itself cannot be tested that way — see jobs/handlers/inbox-purge.handlers.spec.ts.
  */
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);

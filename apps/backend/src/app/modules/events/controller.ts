@@ -9,7 +9,7 @@ import { isRateLimited } from '../../lib/rate-limiter';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { logger } from '../../logger';
-import { WorkflowsController } from '../workflows/controller';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
@@ -413,13 +413,12 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     // straight into 'cancelled' is not a registration, so it fires nothing.
     if (status !== 'cancelled') {
       try {
-        const workflowsCtrl = new WorkflowsController();
-        await workflowsCtrl.triggerWorkflow(
-          auth.tenant_id,
-          String(payload.person_id),
-          'event_registered',
-          String(payload.event_id),
-        );
+        await emitDomainEvent({
+          type: 'event.registered',
+          tenantId: auth.tenant_id,
+          personId: String(payload.person_id),
+          eventId: String(payload.event_id),
+        });
       } catch (err) {
         logger.error({ err }, 'Failed to trigger event_registered workflow in addRegistration');
       }
@@ -842,8 +841,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
           personId = String(insertRes.id);
 
           try {
-            const workflowsCtrl = new WorkflowsController();
-            await workflowsCtrl.triggerWorkflow(tenantId, personId, 'contact_created', null, trx);
+            await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'event_registration' }, trx);
           } catch (err) {
             logger.error({ err }, 'Failed to trigger contact_created workflow in rsvpPublic');
           }
@@ -864,8 +862,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         // an existing supporter registering is exactly the moment an event follow-up
         // automation exists for.
         try {
-          const workflowsCtrl = new WorkflowsController();
-          await workflowsCtrl.triggerWorkflow(tenantId, personId, 'event_registered', String(event.id), trx);
+          await emitDomainEvent({ type: 'event.registered', tenantId, personId, eventId: String(event.id) }, trx);
         } catch (err) {
           logger.error({ err }, 'Failed to trigger event_registered workflow in rsvpPublic');
         }

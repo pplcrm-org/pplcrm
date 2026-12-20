@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../../env';
 import { BaseRepository } from '../base.repo';
 import { JobPostponedError } from '../jobs/job-errors';
-import { handleGeocodeHousehold } from '../jobs/handlers/maintenance.handlers';
+import { handleGeocodeHousehold } from '../../jobs/handlers/maintenance.handlers';
 import { BackgroundJobWorker } from '../jobs/worker';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
 import { geocodeDayStart, nextGeocodeDayStart } from './geocode-limits';

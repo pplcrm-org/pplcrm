@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   claimQueue: [] as unknown[],
 }));
 
-vi.mock('./job-handlers', () => ({
+vi.mock('../../jobs/job-handlers', () => ({
   // A hung handler: never resolves, standing in for a long job still running at deploy time.
   executeJob: vi.fn(() => new Promise<never>(() => undefined)),
 }));

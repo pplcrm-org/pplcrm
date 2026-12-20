@@ -30,9 +30,9 @@ import { publicOrgName, type PublicTenant } from '../../lib/public-tenant';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 
-import { WorkflowsController } from '../workflows/controller';
 import { DonationsController } from '../donations/controller';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { mayThankSubmitter, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
@@ -717,8 +717,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
           // Trigger contact created workflow
           try {
-            const workflowsController = new WorkflowsController();
-            await workflowsController.triggerWorkflow(tenantId, personId, 'contact_created', null, trx);
+            await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web_form' }, trx);
           } catch (err) {
             logger.error({ err }, 'Failed to trigger contact_created workflow in WebFormsController');
           }
@@ -757,14 +756,15 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
           .returning('id')
           .executeTakeFirst();
 
-        const workflowsController = new WorkflowsController();
-
         // REVIEW4 T1-2: a row that landed 'subscribed' just now is a real signup — fire the
         // new_subscriber automations. Not fired for 'pending' rows (those fire on double opt-in
         // confirmation, see confirmSubscription) nor when doNothing kept an existing row.
         if (insertedSubscription && !doubleOptIn) {
           try {
-            await workflowsController.triggerSubscriptionChanged(tenantId, personId, 'subscribed', trx);
+            await emitDomainEvent(
+              { type: 'person.subscription_changed', tenantId, personId, status: 'subscribed' },
+              trx,
+            );
           } catch (err) {
             logger.error({ err }, 'Failed to trigger new_subscriber workflow in WebFormsController');
           }
@@ -852,7 +852,17 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
             // Trigger tag_added and specialized subscriber workflows
             try {
-              await workflowsController.triggerTagAdded(tenantId, personId, String(tag.id), normalizedTagName, trx);
+              await emitDomainEvent(
+                {
+                  type: 'person.tag_added',
+                  tenantId,
+                  personId,
+                  tagId: String(tag.id),
+                  tagName: normalizedTagName,
+                  origin: 'web_form',
+                },
+                trx,
+              );
             } catch (err) {
               logger.error({ err }, 'Failed to trigger tag_added workflow in WebFormsController');
             }
@@ -891,7 +901,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
             // Trigger list joined workflows
             try {
-              await workflowsController.triggerWorkflow(tenantId, personId, 'list_joined', listId, trx);
+              await emitDomainEvent({ type: 'person.joined_list', tenantId, personId, listId }, trx);
             } catch (err) {
               logger.error({ err }, 'Failed to trigger list_joined workflow in WebFormsController');
             }
@@ -900,7 +910,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
         // Trigger web form submitted workflows
         try {
-          await workflowsController.triggerWorkflow(tenantId, personId, 'web_form_submitted', formId, trx);
+          await emitDomainEvent({ type: 'web_form.submitted', tenantId, personId, formId }, trx);
         } catch (err) {
           logger.error({ err }, 'Failed to trigger web_form_submitted workflow in WebFormsController');
         }
@@ -1059,11 +1069,12 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     // zero rows and fires nothing.
     if (Number(updateResult.numUpdatedRows) > 0) {
       try {
-        await new WorkflowsController().triggerSubscriptionChanged(
-          String(payload['tenant_id']),
-          String(payload['person_id']),
-          'subscribed',
-        );
+        await emitDomainEvent({
+          type: 'person.subscription_changed',
+          tenantId: String(payload['tenant_id']),
+          personId: String(payload['person_id']),
+          status: 'subscribed',
+        });
       } catch (err) {
         logger.error({ err }, 'Failed to trigger new_subscriber workflow after double opt-in confirmation');
       }

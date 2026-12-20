@@ -16,6 +16,7 @@ import type {
 import { ConflictError, NotFoundError } from '../../errors/app-errors';
 import { chunk } from '../../lib/chunk';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
@@ -26,7 +27,6 @@ import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.r
 // Cycle-safe like the repos above: the lists controller reaches only campaigns, households
 // and persons — never this module or canvassing.
 import { ListsController } from '../lists/controller';
-import { WorkflowsController } from '../workflows/controller';
 import { DeliveryRequestsRepo } from './repositories/delivery-requests.repo';
 
 /**
@@ -786,10 +786,9 @@ export class DeliveriesController {
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', requestIds)
         .execute();
-      const workflowsCtrl = new WorkflowsController();
       for (const row of rows) {
         if (row.person_id == null) continue;
-        await workflowsCtrl.triggerWorkflow(tenantId, String(row.person_id), 'sign_delivered', null, trx);
+        await emitDomainEvent({ type: 'sign.delivered', tenantId, personId: String(row.person_id) }, trx);
       }
     } catch (err) {
       logger.error({ err }, 'Failed to trigger sign_delivered workflows');

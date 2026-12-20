@@ -5,10 +5,10 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { logger } from '../../../logger';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { decodeUnsubscribeToken, type UnsubscribeTokenPayload } from '../unsubscribe-token';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { bindRequestTenant } from '../../../lib/tenant-context';
-import { WorkflowsController } from '../../workflows/controller';
 
 const db = new BaseRepository('campaign_subscriptions').db;
 
@@ -249,7 +249,12 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
     // must NEVER fail because enrollment failed. A repeat click updates zero rows and fires nothing.
     for (const personId of unsubscribed) {
       try {
-        await new WorkflowsController().triggerSubscriptionChanged(payload.tenantId, personId, 'unsubscribed');
+        await emitDomainEvent({
+          type: 'person.subscription_changed',
+          tenantId: payload.tenantId,
+          personId,
+          status: 'unsubscribed',
+        });
       } catch (err) {
         logger.error(
           { err, tenantId: payload.tenantId, personId },

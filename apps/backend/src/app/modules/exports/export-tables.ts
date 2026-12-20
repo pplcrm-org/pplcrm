@@ -113,7 +113,7 @@ export const EXPORT_TABLE_COLUMNS: Record<string, readonly string[]> = {
     // allow-list gates a `selectFrom(table).select(cols)` over ONE table, so an aggregated value
     // cannot be named here. The export job adds those columns itself, from the boundary maps the
     // workspace actually holds — see `electoralExportColumns` at the bottom of this file and the
-    // households branch in lib/jobs/handlers/export.handlers.ts.
+    // households branch in jobs/handlers/export.handlers.ts.
     'geocoding_status',
     'address_fp_street',
     'address_fp_full',

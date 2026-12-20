@@ -24,9 +24,9 @@ import { DonationPledgesRepo } from './repositories/pledges.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { mockPaymentAmountCentsSchema } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
-import { WorkflowsController } from '../workflows/controller';
 import type { Selectable, Transaction, Updateable } from 'kysely';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { assertTenantMayAcceptDonations, tenantMayAcceptDonations, type SettingsLookup } from './donation-guards';
 import { StripeDonationProcessor } from './processors/stripe-processor';
 import { DonationReceiptsController } from './receipts/controller';
@@ -1245,10 +1245,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
 
     if (isFirstGift) {
       try {
-        const workflowsController = new WorkflowsController();
-        // 'donation_recorded' is the canonical trigger name (the Zod enum + UI card). The old
-        // 'donation_received' string never matched a saveable workflow, so this trigger was dead.
-        await workflowsController.triggerWorkflow(tenantId, personId, 'donation_recorded', null);
+        // Starts the 'donation_recorded' automations (the trigger name in the Zod enum + UI card).
+        await emitDomainEvent({ type: 'donation.first_gift_recorded', tenantId, personId });
       } catch (workflowErr) {
         logger.error({ err: workflowErr }, 'Failed to trigger workflow on donation_recorded');
       }

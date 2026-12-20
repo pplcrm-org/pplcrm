@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Fail-open verification is unit-tested in import-verification.spec.ts; stubbed here so these
 // tests never resolve DNS.
-vi.mock('../../lib/jobs/handlers/import-verification', () => ({
+vi.mock('../../jobs/handlers/import-verification', () => ({
   runImportEmailVerification: vi.fn(async () => null),
 }));
 
@@ -15,7 +15,7 @@ import {
   PersonsImportRowObj,
 } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { handleImportCsvJob } from '../../lib/jobs/handlers/import.handlers';
+import { handleImportCsvJob } from '../../jobs/handlers/import.handlers';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { PersonsService } from '../persons/services/persons.service';
 import { StorageService } from '../../lib/storage.service';

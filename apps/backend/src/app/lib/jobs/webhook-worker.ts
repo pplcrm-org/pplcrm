@@ -9,7 +9,7 @@ import { DonationsController, mapStripeBillingAddress } from '../../modules/dona
 import { updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
 import { sql } from 'kysely';
 import { isMockMode } from '../stripe-platform-client';
-import { enqueueApplicationFeeRefund } from './handlers/application-fee.handlers';
+import { enqueueApplicationFeeRefund } from './application-fee-queue';
 import { isStaleStripeEvent } from './stripe-event-order';
 import { chargeOwner, hasUnfinishedGiftEvent, invoiceSubscriptionOwner } from './stripe-event-owner';
 import {

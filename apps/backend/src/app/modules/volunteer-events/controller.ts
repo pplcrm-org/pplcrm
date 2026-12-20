@@ -10,8 +10,8 @@ import type { Transaction, UpdateObject } from 'kysely';
 import { sql } from 'kysely';
 import { TRPCError } from '@trpc/server';
 import { publicOrgName } from '../../lib/public-tenant';
-import { WorkflowsController } from '../workflows/controller';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
@@ -251,14 +251,16 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     if (result.status === 'signed_up') {
       // Trigger volunteer signup workflows
       try {
-        const workflowsController = new WorkflowsController();
         await this.getRepo()
           .transaction()
           .execute(async (trx) => {
-            await workflowsController.triggerVolunteerSignup(
-              auth.tenant_id,
-              String(payload.person_id),
-              String(payload.event_id),
+            await emitDomainEvent(
+              {
+                type: 'volunteer.signed_up',
+                tenantId: auth.tenant_id,
+                personId: String(payload.person_id),
+                eventId: String(payload.event_id),
+              },
               trx,
             );
           });
@@ -433,15 +435,16 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       // automation editor's picker offers — so an hours/notes save never re-fires them.
       if (newStatus && newStatus !== statusBefore && AUTOMATION_SHIFT_STATUSES.includes(newStatus)) {
         try {
-          const workflowsController = new WorkflowsController();
           await this.getRepo()
             .transaction()
             .execute(async (trx) => {
-              await workflowsController.triggerWorkflow(
-                auth.tenant_id,
-                String(result.person_id),
-                'volunteer_shift_status',
-                newStatus,
+              await emitDomainEvent(
+                {
+                  type: 'volunteer.shift_status_changed',
+                  tenantId: auth.tenant_id,
+                  personId: String(result.person_id),
+                  status: newStatus,
+                },
                 trx,
               );
             });
@@ -780,8 +783,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
           // Trigger contact created workflow
           try {
-            const workflowsController = new WorkflowsController();
-            await workflowsController.triggerWorkflow(tenantId, personId, 'contact_created', null, trx);
+            await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'volunteer_signup' }, trx);
           } catch (err) {
             logger.error({ err }, 'Failed to trigger contact_created workflow in signupVolunteerPublic');
           }
@@ -797,8 +799,6 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           user_id: String(creatorId),
           alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
         });
-
-        const workflowsController = new WorkflowsController();
 
         // Add tag "volunteer" and "event: <event name>"
         const allTagsToApply = ['volunteer', `event: ${event.name}`];
@@ -868,7 +868,17 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
               // Trigger tag_added and specialized subscriber workflows
               try {
-                await workflowsController.triggerTagAdded(tenantId, personId, String(tag.id), normalizedTagName, trx);
+                await emitDomainEvent(
+                  {
+                    type: 'person.tag_added',
+                    tenantId,
+                    personId,
+                    tagId: String(tag.id),
+                    tagName: normalizedTagName,
+                    origin: 'volunteer_signup',
+                  },
+                  trx,
+                );
               } catch (err) {
                 logger.error({ err }, 'Failed to trigger tag_added workflow in signupVolunteerPublic');
               }
@@ -915,8 +925,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
         // Trigger volunteer signup workflows
         try {
-          const workflowsController = new WorkflowsController();
-          await workflowsController.triggerVolunteerSignup(tenantId, personId, String(event.id), trx);
+          await emitDomainEvent({ type: 'volunteer.signed_up', tenantId, personId, eventId: String(event.id) }, trx);
         } catch (err) {
           logger.error({ err }, 'Failed to trigger volunteer signup workflows in public form');
         }

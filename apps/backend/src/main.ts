@@ -4,9 +4,11 @@ import './instrument';
 import { env } from './env';
 
 import { migrateToLatest } from './app/kyselyinit';
+import { setJobRuntimeLoader } from './app/lib/jobs/job-runtime';
 import { WebhookEventWorker } from './app/lib/jobs/webhook-worker';
 import { BackgroundJobWorker } from './app/lib/jobs/worker';
 import { logger } from './app/logger';
+import { installDomainEventSubscribers } from './app/modules/event-subscribers';
 import { warnIfTurnstileIsOff } from './app/modules/web-forms/turnstile';
 import { FastifyServer } from './fastify.server';
 import { onShutdown } from './shutdown';
@@ -16,6 +18,10 @@ const servesApi = env.processRole !== 'worker';
 const runsJobs = env.processRole !== 'api';
 
 logger.info({ processRole: env.processRole }, 'Starting');
+// Before any request or job: what automations and Zapier do when a module announces an event.
+installDomainEventSubscribers();
+// The worker lives in lib and may not import the job handlers, which import the feature modules.
+setJobRuntimeLoader(() => import('./app/jobs/runtime'));
 if (servesApi) warnIfTurnstileIsOff();
 
 const worker = new BackgroundJobWorker();

@@ -278,7 +278,7 @@ stops a repeated import-then-delete cycle from re-buying the same paid address l
 street address.
 
 Surviving household deletion is **not** surviving workspace deletion. `geocode_cache` is in
-`TENANT_SCOPED_TABLES` in `apps/backend/src/app/lib/jobs/handlers/deletions.handlers.ts`, so a full
+`TENANT_SCOPED_TABLES` in `apps/backend/src/app/jobs/handlers/deletions.handlers.ts`, so a full
 tenant wipe clears it, and `deletions.handlers.spec.ts` asserts that list stays in sync with every
 live `tenant_id` table. The three boundary tables are in the same list, ordered children first
 (`boundary_features`, `household_districts`, then `boundary_sets`).

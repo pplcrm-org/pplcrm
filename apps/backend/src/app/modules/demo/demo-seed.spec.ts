@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { INLINE_BODY_MAX_BYTES } from '../emails/services/email-body-text';
-import { handleMaterializeDemoAttachments } from '../../lib/jobs/handlers/demo.handlers';
+import { handleMaterializeDemoAttachments } from '../../jobs/handlers/demo.handlers';
 import { StorageService } from '../../lib/storage.service';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
 import { ORG_MODE_IS_ELECTORAL, ORG_MODE_MODULE_DEFAULTS, SYSTEM_LISTS } from '@common';

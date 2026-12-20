@@ -287,7 +287,7 @@ code point — not `localeCompare`, whose collation varies by Node/ICU build) so
 the same household never flips between two areas between runs; overlaps are
 reported through validation counts instead of being resolved silently.
 
-Two background jobs (`lib/jobs/handlers/boundaries.handlers.ts`):
+Two background jobs (`jobs/handlers/boundaries.handlers.ts`):
 `match_boundaries` (enqueued inside the transaction of any boundary write;
 `scope: 'all' | 'unmatched'`, keyset `cursor`, re-queues itself per batch) and
 the nightly `sweep_unmatched_boundaries`.

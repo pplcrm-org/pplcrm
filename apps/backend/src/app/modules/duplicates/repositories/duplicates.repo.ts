@@ -29,7 +29,7 @@ export class DuplicatesRepo extends BaseRepository<'potential_duplicates'> {
 
   /** When the nightly sweep (`recompute_all_duplicates`) last completed. Same instant for every
    * tenant — it's one cron loop over all tenants (`handleRecomputeAllDuplicates` in
-   * `lib/jobs/handlers/maintenance.handlers.ts`), so there is no tenant_id to scope this by. */
+   * `jobs/handlers/maintenance.handlers.ts`), so there is no tenant_id to scope this by. */
   public async getLastSweepAt(): Promise<Date | null> {
     // NOTE: unscoped by design — this is the completion timestamp of the single global cron
     // run that sweeps every tenant in one job, not tenant-specific data. (No disable needed:

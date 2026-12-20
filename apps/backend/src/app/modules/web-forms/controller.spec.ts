@@ -129,6 +129,74 @@ describe('WebFormsController Integration', () => {
     await cleanTenant(db, tenantId);
   });
 
+  /**
+   * A person or a tag that comes from a public form used to start automations only. Zapier is now
+   * told too (operator decision, 2026-12-19), and its job is queued in the submission's own
+   * transaction with the stored person, not just an id.
+   */
+  it('tells Zapier about the person and the tag a public form submission creates', async () => {
+    await db
+      .insertInto('zapier_subscriptions')
+      .values([
+        { tenant_id: tenantId, event_type: 'person_created', webhook_url: 'https://example.invalid/created' },
+        { tenant_id: tenantId, event_type: 'person_tag_added', webhook_url: 'https://example.invalid/tagged' },
+      ])
+      .execute();
+
+    try {
+      await db
+        .insertInto('web_forms')
+        .values({
+          id: randomUUID(),
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          name: 'Zapier Form',
+          slug: 'zapier-form',
+          target_tags: JSON.stringify(['from-form']),
+          status: 'published',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+
+      await controller.submitFormPublic(
+        tenant(),
+        'zapier-form',
+        { email: 'zap-visitor@example.com', first_name: 'Zed' },
+        '127.0.0.21',
+      );
+
+      const person = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('email', '=', 'zap-visitor@example.com')
+        .executeTakeFirstOrThrow();
+
+      const jobs = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .where(sql`payload->>'type'`, '=', 'zapier_trigger')
+        .execute();
+      const payloads = jobs.map((job: { payload: unknown }) =>
+        typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload,
+      );
+
+      const created = payloads.find((p: { event_type: string }) => p.event_type === 'person_created');
+      expect(created?.data).toMatchObject({
+        id: String(person.id),
+        email: 'zap-visitor@example.com',
+        first_name: 'Zed',
+      });
+
+      const tagged = payloads.find((p: { event_type: string }) => p.event_type === 'person_tag_added');
+      expect(tagged?.data).toEqual({ person_id: String(person.id), tag_name: 'from-form', tag_type: 'tag' });
+    } finally {
+      await db.deleteFrom('zapier_subscriptions').where('tenant_id', '=', tenantId).execute();
+    }
+  });
+
   it('should successfully submit form and create a new contact with tags and lists', async () => {
     // 1. Create a List
     const listId = String(Math.floor(Math.random() * 100000000) + 10000000);

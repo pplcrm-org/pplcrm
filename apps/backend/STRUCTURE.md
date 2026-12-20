@@ -42,6 +42,33 @@ apps/
         errors/
           app-errors.ts
           to-trpc-errors.ts
+        jobs/
+          handlers/
+            application-fee.handlers.ts
+            automation-mail.handlers.ts
+            billing.handlers.ts
+            boundaries.handlers.ts
+            canvass-live.handlers.ts
+            dashboard-stats.handlers.ts
+            deletions.handlers.ts
+            demo.handlers.ts
+            donor-portal.handlers.ts
+            export.handlers.ts
+            import-verification.ts
+            import.handlers.ts
+            inbox-purge.handlers.ts
+            lists.handlers.ts
+            maintenance.handlers.ts
+            newsletter.handlers.ts
+            notifications.handlers.ts
+            ops.handlers.ts
+            receipts.handlers.ts
+            sync.handlers.ts
+            triggers.handlers.ts
+            workflows.handlers.ts
+          failure-hooks.ts
+          job-handlers.ts
+          runtime.ts
         lib/
           csv-import/
             csv-stream.ts
@@ -60,34 +87,13 @@ apps/
             geocoding.ts
             point-in-polygon.ts
           jobs/
-            handlers/
-              application-fee.handlers.ts
-              automation-mail.handlers.ts
-              billing.handlers.ts
-              boundaries.handlers.ts
-              canvass-live.handlers.ts
-              dashboard-stats.handlers.ts
-              deletions.handlers.ts
-              demo.handlers.ts
-              donor-portal.handlers.ts
-              export.handlers.ts
-              import-verification.ts
-              import.handlers.ts
-              inbox-purge.handlers.ts
-              lists.handlers.ts
-              maintenance.handlers.ts
-              newsletter.handlers.ts
-              notifications.handlers.ts
-              ops.handlers.ts
-              receipts.handlers.ts
-              sync.handlers.ts
-              triggers.handlers.ts
-              workflows.handlers.ts
+            application-fee-queue.ts
             cron-registry.ts
             job-claim.ts
             job-errors.ts
-            job-handlers.ts
+            job-failure-hook.ts
             job-payloads.ts
+            job-runtime.ts
             newsletter-send-state.ts
             reschedule.ts
             stripe-event-order.ts
@@ -146,6 +152,7 @@ apps/
           csv-stream.ts
           csv.ts
           db-pool-errors.ts
+          domain-events.ts
           download-headers.ts
           durable-rate-limiter.ts
           edge-visitor.ts
@@ -526,6 +533,7 @@ apps/
             zapier-inbound.route.ts
             zapier.service.ts
             zapier.trpc.router.ts
+          event-subscribers.ts
           trpc.ts
         plugins/
           jsend-error-handler.plugin.ts
@@ -539,7 +547,9 @@ apps/
         requeue-webhook-events-cli.ts
         routes.ts
       test-setup/
+        domain-events.ts
         global-setup.ts
+        job-runtime.ts
         tenant-scope.ts
       context.ts
       env.ts

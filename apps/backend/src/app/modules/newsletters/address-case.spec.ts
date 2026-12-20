@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
-import { handleDetectLapsedSupporters } from '../../lib/jobs/handlers/workflows.handlers';
-import { runImportEmailVerification } from '../../lib/jobs/handlers/import-verification';
+import { handleDetectLapsedSupporters } from '../../jobs/handlers/workflows.handlers';
+import { runImportEmailVerification } from '../../jobs/handlers/import-verification';
 import { EmailVerifierService } from '../../lib/mail/email-verifier.service';
 import { CampaignSubscriptionsRepo } from '../campaigns/repositories/campaign-subscriptions.repo';
 import { DonorPortalController } from '../donor-portal/controller';

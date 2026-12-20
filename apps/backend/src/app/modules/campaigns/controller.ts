@@ -20,11 +20,11 @@ import { BaseController } from '../../lib/base.controller';
 import { enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
 import { loadBoundarySets } from '../../lib/gis/boundary-store';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { DeliveriesController } from '../deliveries/controller';
-import { WorkflowsController } from '../workflows/controller';
 import { UserProfiles } from '../userprofiles/repositories/userprofiles.repo';
 import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.repo';
 import { CampaignSubscriptionsRepo } from './repositories/campaign-subscriptions.repo';
@@ -83,7 +83,6 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
   private readonly profilesRepo = new UserProfiles();
   private readonly factsRepo = new CampaignPersonFactsRepo();
   private readonly subsRepo = new CampaignSubscriptionsRepo();
-  private readonly workflows = new WorkflowsController();
 
   constructor() {
     super(new CampaignsRepo());
@@ -556,7 +555,12 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     });
 
     try {
-      await this.workflows.triggerSubscriptionChanged(auth.tenant_id, input.person_id, input.status);
+      await emitDomainEvent({
+        type: 'person.subscription_changed',
+        tenantId: auth.tenant_id,
+        personId: input.person_id,
+        status: input.status,
+      });
       await this.userActivity.log({
         tenant_id: auth.tenant_id,
         user_id: auth.user_id,

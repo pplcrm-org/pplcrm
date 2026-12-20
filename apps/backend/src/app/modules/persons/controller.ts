@@ -24,8 +24,8 @@ import { MapListsPersonsRepo } from '../lists/repositories/map-lists-persons.rep
 import { MapPersonsTagRepo } from './repositories/map-persons-tags.repo';
 import { PersonsRepo } from './repositories/persons.repo';
 import { MapTeamsPersonsRepo } from '../teams/repositories/map-teams-persons.repo';
-import { queueZapierTrigger } from '../zapier/zapier.service';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 
 // The full-scan export loop below stops fetching once it has passed this many rows so an
 // oversized tenant is not scanned to completion in memory before `buildCsvResponse` makes the
@@ -269,15 +269,15 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
 
     try {
       for (const p of personSnapshots) {
-        await queueZapierTrigger(this.getRepo().db, tenant_id, 'person_deleted', {
-          id: String(p.id),
-          email: p.email,
-          first_name: p.first_name,
-          last_name: p.last_name,
+        await emitDomainEvent({
+          type: 'person.deleted',
+          tenantId: tenant_id,
+          personId: String(p.id),
+          person: { email: p.email, first_name: p.first_name, last_name: p.last_name },
         });
       }
     } catch (e) {
-      logger.error({ err: e }, '[Zapier] Failed to queue person_deleted trigger(s)');
+      logger.error({ err: e }, 'Failed to announce deleted person(s) to Zapier');
     }
 
     return result;

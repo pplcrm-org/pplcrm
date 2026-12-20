@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NewslettersController } from './controller';
 import { BaseController } from '../../lib/base.controller';
 import { BaseRepository } from '../../lib/base.repo';
-import { executeJob } from '../../lib/jobs/job-handlers';
+import { executeJob } from '../../jobs/job-handlers';
 import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import { NewsletterPreflightService, contentHashOf } from './preflight.service';
 import { loadSendingTenant, remainingSendAllowance } from './send-guards';

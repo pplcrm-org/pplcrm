@@ -25,7 +25,7 @@ export type FreshInboxPurgeStatus = Pick<
  *    test drive, and is removed by the go-live flow instead.
  *
  * The actual deletion runs in the `purge_downgraded_inboxes` cron
- * (lib/jobs/handlers/inbox-purge.handlers.ts), which re-reads this same status fresh (see
+ * (jobs/handlers/inbox-purge.handlers.ts), which re-reads this same status fresh (see
  * `getFreshInboxPurgeStatus` below) immediately before destroying anything.
  */
 export async function syncInboxPurgeSchedule(
@@ -86,7 +86,7 @@ export async function syncInboxPurgeSchedule(
 /**
  * Fresh, single-row read of the tenant's plan/demo/schedule status, straight from the database.
  *
- * Used by the `purge_downgraded_inboxes` cron (lib/jobs/handlers/inbox-purge.handlers.ts)
+ * Used by the `purge_downgraded_inboxes` cron (jobs/handlers/inbox-purge.handlers.ts)
  * immediately before it destroys a tenant's mail. The cron's own due-tenant scan happens once at
  * the start of the run and the purge itself is chunked and can take minutes per tenant, so by the
  * time a given tenant's turn comes up its plan may have changed — an upgrade calls

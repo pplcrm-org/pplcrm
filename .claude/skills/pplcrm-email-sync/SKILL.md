@@ -111,7 +111,7 @@ Drop either and the round trip leaves a hidden row behind and inserts a duplicat
 
 ### Storage growth: the retention sweep
 
-Nothing is deleted on the sync path, so `prune_retention` (`lib/jobs/handlers/maintenance.handlers.ts`
+Nothing is deleted on the sync path, so `prune_retention` (`jobs/handlers/maintenance.handlers.ts`
 → `pruneDetachedEmails`) removes detached rows after **90 days** — but only those carrying nothing a
 person added: no comment, no assignee, not starred, status not `closed`. Anything a person touched
 is kept indefinitely. The sweep also purges the body blob and runs attachment files through
@@ -140,13 +140,13 @@ clock mismatch is its own task.
 
 Leave these hard-deleting — each one means the user asked for the data to be gone:
 
-| Path                                                   | Trigger                                            |
-| ------------------------------------------------------ | -------------------------------------------------- |
-| `EmailIngesterService.removeAllLocalEmails`            | mailbox disconnect with "remove local emails"      |
-| `EmailsController.deleteMany` (ids already in Trash)   | deleting from the CRM Trash                        |
-| `EmailRepo.emptyTrash`                                 | Empty Trash                                        |
-| `wipeTenant` in `lib/jobs/handlers/deletions.handlers` | scheduled workspace deletion                       |
-| `pruneDetachedEmails`                                  | 90-day sweep of detached rows carrying no CRM data |
+| Path                                                 | Trigger                                            |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| `EmailIngesterService.removeAllLocalEmails`          | mailbox disconnect with "remove local emails"      |
+| `EmailsController.deleteMany` (ids already in Trash) | deleting from the CRM Trash                        |
+| `EmailRepo.emptyTrash`                               | Empty Trash                                        |
+| `wipeTenant` in `jobs/handlers/deletions.handlers`   | scheduled workspace deletion                       |
+| `pruneDetachedEmails`                                | 90-day sweep of detached rows carrying no CRM data |
 
 ## Checkpointing
 
@@ -237,7 +237,7 @@ Covered by _"does not reuse a file that is not an email attachment"_. The compos
 (`saveLocalEmail` in `emails/routes/emails-api.route.ts`) carries the same join and has its own
 test of the same name — keep the two in step if you change either.
 
-One deliberate exception: the demo attachment job (`lib/jobs/handlers/demo.handlers.ts`) still
+One deliberate exception: the demo attachment job (`jobs/handlers/demo.handlers.ts`) still
 matches any `files` row in the tenant. That is safe because only rows the job newly INSERTS are
 recorded in the demo manifest, so exit-demo can never delete a row that already belonged to the
 user.

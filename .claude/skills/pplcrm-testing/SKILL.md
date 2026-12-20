@@ -63,10 +63,28 @@ Keys live in `DB_TEST_LOCKS` — add one per shared resource, never reuse an unr
 
 `DB_TEST_LOCKS` in `exclusive-db-lock.ts` is the source of truth for which files hold what; `grep -rn useExclusiveDbLock apps/backend/src` gives the live list. As of 2026-08-20:
 
-| Key                    | Holders                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `BACKGROUND_JOB_QUEUE` | `lib/jobs/job-claim.spec.ts`, `lib/jobs/worker.retry-backoff.spec.ts`, `lib/jobs/worker.reliability.spec.ts`, `lib/jobs/job-handlers.spec.ts`, `lib/jobs/handlers/maintenance.detached-emails.spec.ts`, `lib/jobs/handlers/maintenance.exports-retention.spec.ts` (the last two run whole-table age sweeps over `emails` / `data_exports`) |
-| `RECEIPT_COUNTERS`     | `lib/jobs/handlers/receipts.handlers.spec.ts`, `modules/donations/receipts/cancel-reissue-refusals.spec.ts`, `modules/donations/receipts/controller.spec.ts`, `modules/donations/repositories/receipt-counter.spec.ts`                                                                                                                     |
+| Key                    | Holders                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKGROUND_JOB_QUEUE` | `lib/jobs/job-claim.spec.ts`, `lib/jobs/worker.retry-backoff.spec.ts`, `lib/jobs/worker.reliability.spec.ts`, `lib/jobs/worker.failure-hooks.spec.ts`, `jobs/job-handlers.spec.ts`, `jobs/handlers/maintenance.detached-emails.spec.ts`, `jobs/handlers/maintenance.exports-retention.spec.ts` (the last two run whole-table age sweeps over `emails` / `data_exports`) |
+| `RECEIPT_COUNTERS`     | `jobs/handlers/receipts.handlers.spec.ts`, `modules/donations/receipts/cancel-reissue-refusals.spec.ts`, `modules/donations/receipts/controller.spec.ts`, `modules/donations/repositories/receipt-counter.spec.ts`                                                                                                                                                      |
+
+## What every backend spec file gets before it runs
+
+`apps/backend/vite.config.ts` lists three `setupFiles`. Two of them stand in for what `main.ts`
+does at startup, because specs construct controllers and the worker directly:
+
+- `src/test-setup/domain-events.ts` calls `installDomainEventSubscribers()`, so `emitDomainEvent`
+  reaches automations and Zapier. Without it an announced event throws.
+- `src/test-setup/job-runtime.ts` gives the worker its job handlers through
+  `setJobRuntimeLoader(() => import('../app/jobs/runtime'))`. The handlers load on the first job a
+  spec processes, so `vi.mock('../../jobs/job-handlers', …)` in a worker spec still takes effect.
+
+**Keep both files free of top-level imports that load `lib/base.repo`.** Four spec files replace
+the pg pool before `base.repo` is first imported (`base.repo.connection-loss.spec.ts`,
+`statement-timeout.spec.ts`, `statement-timeout.operations.spec.ts`,
+`duplicate-maintenance.service.spec.ts`); a setup file that loads it first makes 24 of their tests
+fail with "base.repo.ts did not construct a pg Pool". That is why `modules/event-subscribers.ts`
+imports the pool and the reacting modules inside its handlers, not at the top of the file.
 
 ## Mocking conventions (copy these — they're real)
 

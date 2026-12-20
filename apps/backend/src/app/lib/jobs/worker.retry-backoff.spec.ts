@@ -4,7 +4,7 @@ import { BaseRepository } from '../base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
 import { STATEMENT_TIMEOUT_MESSAGE } from '../statement-timeout';
 import { claimNextPendingJob } from './job-claim';
-import { executeJob } from './job-handlers';
+import { executeJob } from '../../jobs/job-handlers';
 import { BackgroundJobWorker } from './worker';
 
 /**
@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   handlerErrorMessage: 'boom from the stubbed handler',
 }));
 
-vi.mock('./job-handlers', () => ({
+vi.mock('../../jobs/job-handlers', () => ({
   executeJob: vi.fn(() => Promise.reject(new Error(mocks.handlerErrorMessage))),
 }));
 

@@ -6,7 +6,6 @@ import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { getConnectedAccountId } from '../donations/stripe-connect';
 import { DonationsController, isAlreadyCancelledInStripe } from '../donations/controller';
 import { HouseholdsController } from '../households/controller';
-import { WorkflowsController } from '../workflows/controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledge-change-mail';
@@ -15,6 +14,7 @@ import { publicOrgName } from '../../lib/public-tenant';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
 import { assertPlanFeature } from '../billing/plan-gate';
 import { logger } from '../../logger';
+import { emitDomainEvent } from '../../lib/domain-events';
 import { donorPortalUrl, withParam } from './portal-url';
 import {
   isWithinOnlineDonationLimits,
@@ -787,7 +787,12 @@ export class DonorPortalController {
       if (Number(result.numUpdatedRows) > 0) {
         // Best-effort: the consent write above must never fail because enrollment failed.
         try {
-          await new WorkflowsController().triggerSubscriptionChanged(link.tenant_id, link.person_id, 'unsubscribed');
+          await emitDomainEvent({
+            type: 'person.subscription_changed',
+            tenantId: link.tenant_id,
+            personId: link.person_id,
+            status: 'unsubscribed',
+          });
         } catch (err) {
           logger.error({ err }, '[donor-portal] Could not trigger unsubscribe automations');
         }

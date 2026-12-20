@@ -6,7 +6,7 @@ import type { BackgroundJobs } from '../../../../../../libs/common/src/lib/kysel
 import { env } from '../../../env';
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
-import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
+import { BaseRepository } from '../base.repo';
 import { CRON_JOBS, isCronJobType, jobTimeoutMs } from './cron-registry';
 import type { ClaimedJob } from './job-claim';
 import { claimNextPendingJob } from './job-claim';
@@ -16,16 +16,10 @@ import {
   OutsideServiceError,
   outsideServiceRetryDelayMs,
 } from './job-errors';
-import { executeJob } from './job-handlers';
-import { pauseNewsletterAfterFailedJob } from './newsletter-send-state';
+import { toJobPayloadRecord } from './job-failure-hook';
+import { loadJobRuntime } from './job-runtime';
 import { scheduleNextRun, seedCronJob } from './reschedule';
-import { markGeocodingGivenUp } from '../gis/geocoding';
-import {
-  EXPORT_TIMED_OUT_MESSAGE,
-  IMPORT_STOPPED_MESSAGE,
-  exportFailureText,
-  importFailureText,
-} from '../failure-text';
+import { EXPORT_TIMED_OUT_MESSAGE } from '../failure-text';
 import { errorMessageOf } from '../statement-timeout';
 import { runAcrossTenants, runWithTenant } from '../tenant-context';
 
@@ -42,6 +36,10 @@ const RESERVED_SLOTS = 1;
 // interval sits well under the threshold so several heartbeats land within one stale window.
 const STALE_JOB_THRESHOLD_MS = 30 * 60 * 1000;
 const JOB_HEARTBEAT_MS = 5 * 60 * 1000;
+
+// Stored on a job row that stale recovery gives up, and passed to the job's failure hooks: the
+// process running the job died, so there is no handler error to quote.
+const STALE_DEAD_LETTER_ERROR = 'Job processing timed out after maximum attempts';
 
 // How long stop() waits for in-flight jobs to finish before releasing them back to the queue.
 // Deliberately shorter than DEFAULT_SHUTDOWN_TIMEOUT_MS (25s) in shutdown.ts, which force-exits
@@ -78,8 +76,7 @@ function runInJobScope<T>(payload: { tenant_id?: unknown; tenantId?: unknown }, 
 }
 
 export class BackgroundJobWorker {
-  private readonly importsRepo = new ImportsRepo();
-  private readonly db = this.importsRepo.db; // Kysely DB instance
+  private readonly db = BaseRepository.dbInstance;
 
   // Number of jobs currently in flight (real concurrency), capped at maxConcurrency.
   private activeJobsCount = 0;
@@ -276,7 +273,10 @@ export class BackgroundJobWorker {
 
     try {
       await Promise.race([
-        runInJobScope(payload, () => executeJob(payload, this.db, job.id, workerId)),
+        runInJobScope(payload, async () => {
+          const { executeJob } = await loadJobRuntime();
+          await executeJob(payload, this.db, job.id, workerId);
+        }),
         new Promise<never>((_resolve, reject) => {
           timeoutHandle = setTimeout(
             () => reject(new JobExecutionTimeoutError(payloadType ?? 'unknown', timeoutMs)),
@@ -332,29 +332,6 @@ export class BackgroundJobWorker {
 
       const attempts = Number(job.attempts || 0);
       const maxAttempts = outsideServiceFailed ? OUTSIDE_SERVICE_MAX_ATTEMPTS : Number(job.max_attempts || 3);
-
-      try {
-        // If it was an import job, mark the import as failed and store the error message —
-        // but ONLY once no retry is left. A retry is still scheduled below while attempts
-        // remain, and a `failed` import is terminal to the wizard: it stops polling, shows the
-        // error and offers "Try again", which starts a SECOND import of the same file. The
-        // companies, households and tasks importers do not deduplicate, so every row would land
-        // twice while the original attempt was still on its way to succeeding.
-        if (payload.import_id && attempts >= maxAttempts) {
-          await this.importsRepo.update({
-            tenant_id: payload.tenant_id,
-            id: payload.import_id,
-            row: {
-              status: 'failed',
-              error_message: importFailureText(errorMsg), // the error itself is in the log line above
-              processed_at: new Date(),
-              updated_at: new Date(),
-            },
-          });
-        }
-      } catch (dbErr) {
-        logger.error({ err: dbErr }, 'Failed to mark data_imports as failed');
-      }
 
       if (attempts < maxAttempts) {
         // Retry with backoff (exponential backoff for mail, linear for others, hours for an outside
@@ -415,98 +392,19 @@ export class BackgroundJobWorker {
           );
         }
 
-        if (payload.export_id) {
-          try {
-            const { ExportsRepo } = await import('../../modules/exports/repositories/exports.repo');
-            const exportsRepo = new ExportsRepo();
-            await exportsRepo.updateStatus(String(payload.export_id), String(payload.tenant_id), 'failed', {
-              error: exportFailureText(errorMsg),
-            });
-          } catch (exportErr) {
-            logger.error({ err: exportErr }, 'Failed to update export status on job permanent failure');
-          }
-        }
-
-        if (payload.type === 'render-receipt-pdf' && payload.receipt_id && payload.tenant_id) {
-          // Stamp the receipt so the screens can say "the PDF could not be generated" and offer a
-          // retry. Without this the row is indistinguishable from one still rendering, and the
-          // download button stays disabled forever under a tooltip promising it is on its way.
-          try {
-            const { ReceiptsRepo } = await import('../../modules/donations/repositories/receipts.repo');
-            await new ReceiptsRepo().markRenderFailed(String(payload.tenant_id), String(payload.receipt_id), errorMsg);
-          } catch (receiptErr) {
-            logger.error({ err: receiptErr }, 'Failed to mark receipt PDF as failed after permanent job failure');
-          }
-        }
-
-        if (payload.type === 'ms_sync' && payload.tenantId && payload.campaignId) {
-          const correlationId = Math.random().toString(36).slice(2, 10).toUpperCase();
-          logger.error(
-            { err, correlationId, tenantId: payload.tenantId, campaignId: payload.campaignId },
-            'MS sync permanently failed',
-          );
-          try {
-            const { MsOAuthService } = await import('../../modules/ms-sync/ms-oauth.service');
-            const { env } = await import('../../../env');
-            const oauthSvc = new MsOAuthService(this.db, {
-              clientId: env.msClientId ?? '',
-              clientSecret: env.msClientSecret ?? '',
-              tenantId: env.msTenantId ?? 'common',
-              redirectUri: env.msRedirectUri ?? `${env.apiUrl}/auth/ms/callback`,
-            });
-            await oauthSvc.recordSyncError(
-              String(payload.tenantId),
-              String(payload.campaignId),
-              `Sync failed — support code: ${correlationId}`,
-            );
-          } catch (recordErr) {
-            logger.error({ err: recordErr }, 'Failed to record MS sync error on token');
-          }
-        }
-
-        if (payload.type === 'google_sync' && payload.tenantId && payload.campaignId) {
-          const correlationId = Math.random().toString(36).slice(2, 10).toUpperCase();
-          logger.error(
-            { err, correlationId, tenantId: payload.tenantId, campaignId: payload.campaignId },
-            'Google sync permanently failed',
-          );
-          try {
-            const { GoogleOAuthService } = await import('../../modules/google-sync/google-oauth.service');
-            const { env } = await import('../../../env');
-            const oauthSvc = new GoogleOAuthService(this.db, {
-              clientId: env.googleClientId ?? '',
-              clientSecret: env.googleClientSecret ?? '',
-              redirectUri: env.googleRedirectUri ?? `${env.apiUrl}/auth/google/callback`,
-            });
-            await oauthSvc.recordSyncError(
-              String(payload.tenantId),
-              String(payload.campaignId),
-              `Sync failed — support code: ${correlationId}`,
-            );
-          } catch (recordErr) {
-            logger.error({ err: recordErr }, 'Failed to record Google sync error on token');
-          }
-        }
-
-        if (deadLettered && payload.type === 'geocode_household') {
-          await this.markGeocodeGivenUp(payload.tenant_id, payload.household_id);
-        }
-
-        // Only when this worker gave the job up: if the row now belongs to another worker, that
-        // worker is sending the newsletter and pausing it would stop a healthy send.
-        if (deadLettered && payload.type === 'send-newsletter') {
-          try {
-            // Re-read: the send moves the claimed position in the stored payload while it runs.
-            const failedJob = await this.db
-              .selectFrom('background_jobs')
-              .select('payload')
-              .where('id', '=', job.id)
-              .executeTakeFirst();
-            await pauseNewsletterAfterFailedJob(this.db, failedJob?.payload);
-          } catch (nlErr) {
-            logger.error({ err: nlErr }, 'Failed to reset newsletter status after permanent send failure');
-          }
-        }
+        // What giving this job up means for the record it belongs to (the import, the receipt, the
+        // newsletter) is declared by each job type next to its handler. Stale recovery below runs
+        // the same hooks for a job whose worker process died.
+        const { runPermanentFailureHooks } = await loadJobRuntime();
+        await runPermanentFailureHooks({
+          cause: 'attempts-exhausted',
+          db: this.db,
+          err,
+          errorMsg,
+          jobId: String(job.id),
+          payload: toJobPayloadRecord(payload),
+          rowMarkedFailed: deadLettered,
+        });
 
         // If a recurrent cron-like job fails permanently, schedule the next iteration
         await this.rescheduleCronJobOnFailure(payload.type);
@@ -552,58 +450,28 @@ export class BackgroundJobWorker {
           locked_at: null,
           locked_by: null,
           updated_at: new Date(),
-          error: 'Job processing timed out after maximum attempts',
+          error: STALE_DEAD_LETTER_ERROR,
         })
         .where('status', '=', 'processing')
         .where('locked_at', '<', staleTime)
         .where(sql<boolean>`attempts >= coalesce(max_attempts, 3)`)
-        .returning([
-          sql<string | null>`payload->>'type'`.as('type'),
-          sql<string | null>`payload->>'import_id'`.as('import_id'),
-          sql<string | null>`payload->>'tenant_id'`.as('tenant_id'),
-          sql<string | null>`payload->>'household_id'`.as('household_id'),
-          'payload',
-        ])
+        .returning(['id', sql<string | null>`payload->>'type'`.as('type'), 'payload'])
         .execute();
 
-      // A CSV import whose worker process died never reaches the in-process catch that stamps
-      // `data_imports`, so the row stayed at 'processing' forever: the History page narrated a
-      // running import that no longer existed, and delete refuses a processing row, so it could
-      // not even be cleared. Now that its job is dead-lettered, the import it belongs to is
-      // failed too — the same thing the exports sweep below does for stuck exports.
-      for (const row of deadLettered) {
-        if (!row.import_id || !row.tenant_id) continue;
-        try {
-          await this.db
-            .updateTable('data_imports')
-            .set({
-              status: 'failed',
-              error_message: IMPORT_STOPPED_MESSAGE,
-              processed_at: new Date(),
-              updated_at: new Date(),
-            })
-            .where('tenant_id', '=', row.tenant_id)
-            .where('id', '=', row.import_id)
-            .where('status', 'in', ['pending', 'processing'])
-            .execute();
-        } catch (importErr) {
-          logger.error({ err: importErr }, 'Failed to mark a dead-lettered import as failed');
+      // A job whose worker process died never reaches the catch in processNextJob, so the record it
+      // belongs to would stay "in progress" for ever. Run the same failure hooks that catch runs.
+      if (deadLettered.length > 0) {
+        const { runPermanentFailureHooks } = await loadJobRuntime();
+        for (const row of deadLettered) {
+          await runPermanentFailureHooks({
+            cause: 'worker-died',
+            db: this.db,
+            errorMsg: STALE_DEAD_LETTER_ERROR,
+            jobId: String(row.id),
+            payload: toJobPayloadRecord(row.payload),
+            rowMarkedFailed: true,
+          });
         }
-      }
-
-      // Same for a newsletter whose worker process died: without this it stayed 'sending' with no
-      // job behind it, and could be neither resumed nor edited.
-      for (const row of deadLettered) {
-        if (row.type !== 'send-newsletter') continue;
-        try {
-          await pauseNewsletterAfterFailedJob(this.db, row.payload);
-        } catch (nlErr) {
-          logger.error({ err: nlErr }, 'Failed to pause the newsletter of a dead-lettered send job');
-        }
-      }
-
-      for (const row of deadLettered) {
-        if (row.type === 'geocode_household') await this.markGeocodeGivenUp(row.tenant_id, row.household_id);
       }
 
       // Mirror of the in-process dead-letter path in processNextJob: a dead-lettered recurring
@@ -737,16 +605,6 @@ export class BackgroundJobWorker {
       attempts: Math.max(Number(job.attempts) - 1, 0),
       updated_at: new Date(),
     });
-  }
-
-  /** Shows the user that no lookup will follow: without it the household reads "Locating…" for good. */
-  private async markGeocodeGivenUp(tenantId: unknown, householdId: unknown): Promise<void> {
-    if (!tenantId || !householdId) return;
-    try {
-      await markGeocodingGivenUp(this.db, String(tenantId), String(householdId));
-    } catch (err) {
-      logger.error({ err }, 'Failed to mark a household after its address lookup gave up');
-    }
   }
 
   /**

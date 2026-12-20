@@ -10,10 +10,12 @@
  */
 'use strict';
 
+const noNewCrossModuleImport = require('./rules/no-new-cross-module-import.cjs');
 const noUnscopedDbQuery = require('./rules/no-unscoped-db-query.cjs');
 
 module.exports = {
   rules: {
+    'no-new-cross-module-import': noNewCrossModuleImport,
     'no-unscoped-db-query': noUnscopedDbQuery,
   },
 };
