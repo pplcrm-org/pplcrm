@@ -1,0 +1,236 @@
+<p class="text-xs leading-relaxed text-base-content/70">
+  A boundary map is one named set of areas drawn over your households: wards, ridings, districts, precincts, or your own
+  organizing areas. Every household holds its area in each map you add, so a federal riding and a city ward never
+  overwrite each other, and canvassing turfs can be cut along real lines.
+  <a routerLink="/help/district-boundaries" class="link text-primary">How boundary maps work</a>
+</p>
+
+<!-- The single most common wrong assumption on this page, answered before it is made. -->
+<div class="flex items-start gap-2.5 rounded-lg border border-info/30 bg-info/10 px-3.5 py-2.5">
+  <pc-icon name="information-circle" [size]="5" class="mt-0.5 shrink-0 text-info"></pc-icon>
+  <p class="text-xs leading-relaxed text-base-content/80">
+    Adding a map, drawing on it, and re-matching your households all cost nothing and call no paid service. They only
+    re-read coordinates already stored on each household. The step that does cost money is geocoding, which turns a
+    brand-new address into coordinates.
+    <a routerLink="/help/geocoding-and-costs" class="link text-primary">What costs money</a>
+  </p>
+</div>
+
+@if (sets().length === 0) {
+<pc-empty-state
+  icon="map"
+  title="No boundary map yet"
+  [hint]="
+      catalogHasEntries
+        ? 'Nothing is broken. A workspace starts with no map, and there are four ways to get one.'
+        : 'Nothing is broken. A workspace starts with no map, and there are three ways to get one.'
+    "
+>
+  <div
+    [class]="
+        catalogHasEntries
+          ? 'mt-2 grid w-full gap-4 text-left md:grid-cols-2 xl:grid-cols-4'
+          : 'mt-2 grid w-full gap-4 text-left md:grid-cols-3'
+      "
+  >
+    <!-- 0. Add a published map: nothing to find, nothing to convert — when one is published. -->
+    @if (catalogHasEntries) {
+    <div class="pc-panel flex h-full flex-col gap-2 p-4">
+      <div class="flex items-center gap-2">
+        <pc-icon name="map" [size]="5" class="text-primary"></pc-icon>
+        <span class="text-sm font-semibold">Add a published map</span>
+      </div>
+      <p class="grow text-xs leading-relaxed text-base-content/70">
+        Where a government publishes the boundaries — federal ridings, congressional districts, state legislative
+        districts — pick the one you need and we load it. Nothing to download, convert or upload.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!canEdit()" (click)="startCatalog.emit()">
+          Browse published maps
+        </button>
+      </div>
+    </div>
+    }
+
+    <!-- 1. Import: cheapest, and most voter files already carry the columns. -->
+    <div class="pc-panel flex h-full flex-col gap-2 p-4">
+      <div class="flex items-center gap-2">
+        <pc-icon name="arrows-up-down-tray" [size]="5" class="text-primary"></pc-icon>
+        <span class="text-sm font-semibold">Import the names you have</span>
+      </div>
+      <p class="grow text-xs leading-relaxed text-base-content/70">
+        Quickest of the three, and free. If your household file already carries a ward, district or precinct column, the
+        import wizard writes those names straight onto each household. There is no file to find and no shape to draw.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <a routerLink="/imports/new" [queryParams]="importAreaNamesParams" class="btn btn-outline btn-primary btn-sm"
+          >Go to import</a
+        >
+        <a routerLink="/help/importing-districts" class="link text-xs text-primary">Which columns are read</a>
+      </div>
+    </div>
+
+    <!-- 2. Upload: a published file from a city, commission or elections body. -->
+    <div class="pc-panel flex h-full flex-col gap-2 p-4">
+      <div class="flex items-center gap-2">
+        <pc-icon name="arrow-up-tray" [size]="5" class="text-primary"></pc-icon>
+        <span class="text-sm font-semibold">Upload a published map</span>
+      </div>
+      <p class="grow text-xs leading-relaxed text-base-content/70">
+        A GeoJSON file from whoever publishes the boundaries: your city's open-data portal, a provincial commission, an
+        elections body. You say which property in the file holds each area's name, and we do the rest.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-sm"
+          [disabled]="!canEdit()"
+          (click)="startUpload.emit()"
+        >
+          Upload GeoJSON
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. Draw: the answer for the many municipalities that publish nothing usable. -->
+    <div class="pc-panel flex h-full flex-col gap-2 p-4">
+      <div class="flex items-center gap-2">
+        <pc-icon name="pencil-square" [size]="5" class="text-primary"></pc-icon>
+        <span class="text-sm font-semibold">Draw it yourself</span>
+      </div>
+      <p class="grow text-xs leading-relaxed text-base-content/70">
+        For the many places that publish nothing usable. Trace the areas on the map with your own household pins showing
+        underneath, so you draw around the doors you actually have.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!canEdit()" (click)="startDrawNew.emit()">
+          Draw a map
+        </button>
+        <a routerLink="/help/drawing-boundaries" class="link text-xs text-primary">How drawing works</a>
+      </div>
+    </div>
+  </div>
+</pc-empty-state>
+
+@if (!canEdit()) {
+<p class="text-xs text-base-content/60">
+  Only an admin or the workspace owner can add or change a boundary map. You can see the maps this workspace holds.
+</p>
+} } @else {
+
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <p class="text-xs text-base-content/60">
+    {{ sets().length }} of {{ maxSetsPerWorkspace }} maps used in this workspace.
+  </p>
+  <div class="flex flex-wrap items-center gap-2">
+    <a routerLink="/imports/new" [queryParams]="importAreaNamesParams" class="btn btn-outline btn-primary btn-sm"
+      >Import households</a
+    >
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="rematching() || !canEdit()"
+      (click)="rematch(null)"
+    >
+      Re-match every map
+    </button>
+    @if (catalogHasEntries) {
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="!canEdit() || atSetLimit()"
+      (click)="startCatalog.emit()"
+    >
+      Add a published map
+    </button>
+    }
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="!canEdit() || atSetLimit()"
+      (click)="startUpload.emit()"
+    >
+      Upload GeoJSON
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      [disabled]="!canEdit() || atSetLimit()"
+      (click)="startDrawNew.emit()"
+    >
+      Draw a map
+    </button>
+  </div>
+</div>
+
+@if (atSetLimit()) {
+<div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
+  <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+  <p class="text-xs leading-relaxed text-base-content/80">
+    This workspace holds the maximum of {{ maxSetsPerWorkspace }} boundary maps. Delete one you no longer use before
+    adding another.
+  </p>
+</div>
+} @if (!canEdit()) {
+<p class="text-xs text-base-content/60">Only an admin or the workspace owner can add or change a boundary map.</p>
+}
+
+<pc-table [columns]="6" [loading]="loading()">
+  <ng-container pcTableHead>
+    <th>Map</th>
+    <th>Covers</th>
+    <th>Where it came from</th>
+    <th class="text-right">Areas</th>
+    <th>Vintage</th>
+    <th class="w-10"></th>
+  </ng-container>
+
+  @for (set of sets(); track set.id) {
+  <tr>
+    <td>
+      @if (set.viewable) {
+      <button type="button" class="link link-hover font-semibold text-primary" (click)="openMap(set)">
+        {{ set.label }}
+      </button>
+      } @else {
+      <span class="font-semibold">{{ set.label }}</span>
+      }
+      <div class="text-base-content/60">{{ scopeLabel(set) }}</div>
+    </td>
+    <td>{{ coversLabel(set) }}</td>
+    <td>
+      {{ sourceLabel(set) }} @if (!set.viewable) {
+      <div class="text-base-content/60">Area names only, so there is no shape to open.</div>
+      }
+    </td>
+    <td class="text-right tabular-nums">{{ set.feature_count.toLocaleString() }}</td>
+    <td>{{ set.vintage || '—' }}</td>
+    <td class="text-right">
+      <pc-row-actions [label]="'Actions for ' + set.label">
+        @if (set.viewable) {
+        <li><button type="button" (click)="openMap(set)">Open the map</button></li>
+        }
+        <li>
+          <button type="button" [disabled]="rematching() || !canEdit()" (click)="rematch(set.id)">
+            Re-match households
+          </button>
+        </li>
+        <li>
+          <!-- prettier-ignore -->
+          <button type="button" class="text-error" [disabled]="!canEdit()" (click)="deleteSet(set)">
+            Delete map
+          </button>
+        </li>
+      </pc-row-actions>
+    </td>
+  </tr>
+  }
+
+  <ng-container pcTableFooter>
+    <p class="px-3 py-2 text-xs text-base-content/60">
+      A map's areas are matched against every household that has coordinates. Households without coordinates are matched
+      once they get them.
+    </p>
+  </ng-container>
+</pc-table>
+}

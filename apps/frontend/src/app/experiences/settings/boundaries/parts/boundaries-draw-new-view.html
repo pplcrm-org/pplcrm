@@ -1,0 +1,82 @@
+<div class="flex items-center gap-2">
+  <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="showList()">All maps</button>
+  <span class="text-xs text-base-content/60">Step 1 of 2: describe the map, then draw its areas.</span>
+</div>
+
+<!-- Said before anybody draws anything, not after, because it changes what people use it for. -->
+<div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
+  <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+  <p class="text-xs leading-relaxed text-base-content/80">
+    Areas you draw by hand are approximate. Neighbouring shapes will leave small gaps and overlaps unless you trace
+    carefully, so a drawn map is right for organizing canvassing work and wrong for anything legal, such as the
+    electoral district printed on a donation receipt. Use a published map for that.
+    <a routerLink="/help/drawing-boundaries" class="link text-primary">How drawing works</a>
+  </p>
+</div>
+
+<pc-card
+  title="New drawn map"
+  subtitle="It is created empty. You draw the areas on the next screen."
+  icon="pencil-square"
+>
+  <div class="grid gap-4 md:grid-cols-2">
+    <pc-input label="Map name" placeholder="Ottawa wards 2022" [formField]="form().label"></pc-input>
+    <pc-input label="Vintage (optional)" placeholder="City of Ottawa 2022" [formField]="form().vintage"></pc-input>
+  </div>
+  <p class="-mt-2 text-xs text-base-content/60">
+    Vintage is which edition these boundaries are. Old and new maps live side by side, and this is what tells them apart
+    a year from now.
+  </p>
+
+  <div class="grid gap-4 md:grid-cols-2">
+    <div>
+      <pc-select label="Level of government" [formField]="form().jurisdiction">
+        @for (option of jurisdictionOptions; track option.id) {
+        <option [value]="option.id">{{ option.label }}</option>
+        }
+      </pc-select>
+      <p class="mt-1 pl-1 text-xs text-base-content/60">{{ setSpec().description }}</p>
+    </div>
+    <div>
+      <pc-select label="What these areas are" [formField]="form().role">
+        @for (option of roleOptions; track option.role) {
+        <option [value]="option.role">{{ option.label }}</option>
+        }
+      </pc-select>
+      <p class="mt-1 pl-1 text-xs text-base-content/60">
+        This is what the map means, and it is never taken from what the areas are called. A Toronto ward elects a
+        councillor and is a seat area; a Boston ward elects nobody and is a voting subdivision. Both are called ward.
+      </p>
+    </div>
+  </div>
+
+  <div class="grid gap-4 md:grid-cols-2">
+    @if (setRegionOptions().length > 0) {
+    <pc-select label="Province or state it covers" placeholder="The whole country" [formField]="form().region">
+      @for (region of setRegionOptions(); track region.code) {
+      <option [value]="region.code">{{ region.name }}</option>
+      }
+    </pc-select>
+    } @if (setSpec().usesChamber) {
+    <pc-select label="Chamber" placeholder="Choose a chamber" [formField]="form().chamber">
+      @for (option of chamberOptions; track option.chamber) {
+      <option [value]="option.chamber">{{ option.label }}</option>
+      }
+    </pc-select>
+    }
+  </div>
+
+  <pc-textarea
+    label="Notes (optional)"
+    placeholder="Why this map exists and where its lines came from."
+    [rows]="2"
+    [formField]="form().description"
+  ></pc-textarea>
+
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="showList()">Cancel</button>
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="saving()" (click)="createDrawnSet()">
+      @if (saving()) { <span class="loading loading-spinner loading-xs"></span> } Create map and start drawing
+    </button>
+  </div>
+</pc-card>

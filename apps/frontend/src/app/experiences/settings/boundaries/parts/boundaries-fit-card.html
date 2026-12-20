@@ -1,0 +1,56 @@
+<!-- The two honest quality numbers. Counted when the map is opened and when "Check again" is
+       pressed, not after every edit: the count walks every located household against every area. -->
+<pc-card
+  title="How well this map fits your households"
+  subtitle="Counted when you open this map and whenever you press Check again. It calls no paid service."
+  icon="check-circle"
+>
+  @if (validating() && !validation()) {
+  <div class="skeleton h-16 w-full"></div>
+  } @else if (validationSummary(); as summary) {
+  <div class="grid gap-3 sm:grid-cols-3">
+    <div class="pc-panel p-3">
+      <div class="pc-eyebrow">In no area</div>
+      <div class="text-lg font-semibold tabular-nums" [class.text-warning]="(validation()?.unmatched ?? 0) > 0">
+        {{ (validation()?.unmatched ?? 0).toLocaleString() }}
+      </div>
+      <p class="text-xs text-base-content/60">A gap between shapes, or a household outside the map.</p>
+    </div>
+    <div class="pc-panel p-3">
+      <div class="pc-eyebrow">In more than one area</div>
+      <div class="text-lg font-semibold tabular-nums" [class.text-warning]="(validation()?.multiply_matched ?? 0) > 0">
+        {{ (validation()?.multiply_matched ?? 0).toLocaleString() }}
+      </div>
+      <p class="text-xs text-base-content/60">Two shapes overlap. The match stays the same on every run.</p>
+    </div>
+    <div class="pc-panel p-3">
+      <div class="pc-eyebrow">Households checked</div>
+      <div class="text-lg font-semibold tabular-nums">{{ (validation()?.examined ?? 0).toLocaleString() }}</div>
+      <p class="text-xs text-base-content/60">
+        @if (validation()?.capped) { Stopped early, out of {{ (validation()?.total_geocoded ?? 0).toLocaleString() }}
+        located households. } @else { Every household that has coordinates. }
+      </p>
+    </div>
+  </div>
+  <p class="text-xs leading-relaxed text-base-content/70">{{ summary }}</p>
+  } @else {
+  <p class="text-xs text-base-content/70">Nothing checked yet.</p>
+  }
+
+  <div class="flex flex-wrap items-center justify-end gap-2">
+    @if (validationStale()) {
+    <p class="mr-auto text-xs text-warning">Areas changed — press Check again to refresh these numbers.</p>
+    }
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm"
+      [disabled]="rematching() || !canEdit()"
+      (click)="rematch(set().id)"
+    >
+      Re-match households
+    </button>
+    <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="validating()" (click)="recheck()">
+      Check again
+    </button>
+  </div>
+</pc-card>

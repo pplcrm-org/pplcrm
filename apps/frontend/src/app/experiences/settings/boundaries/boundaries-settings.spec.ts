@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { PUBLISHED_BOUNDARY_ENTRIES } from '@common';
 import type { BoundaryFeatureRowType, BoundaryGeometryType, BoundarySetRowType } from '@common';
@@ -12,6 +13,10 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { BoundariesSettingsComponent } from './boundaries-settings';
 import { MAX_RESHAPE_VERTICES, partPolygonId } from './boundary-geojson';
+import { BoundariesCatalogViewComponent } from './parts/boundaries-catalog-view';
+import { BoundariesFitCardComponent } from './parts/boundaries-fit-card';
+import { BoundariesListViewComponent } from './parts/boundaries-list-view';
+import { BoundariesMapViewComponent } from './parts/boundaries-map-view';
 import { BoundariesService } from './services/boundaries-service';
 
 /** A three-corner traced ring, as `polygonDrawn` hands it over. */
@@ -160,6 +165,26 @@ describe('BoundariesSettingsComponent', () => {
     return vi.spyOn(map, 'focusOn');
   }
 
+  /** The list view's own component. It is on screen only while the page shows the list of maps. */
+  function listView(): BoundariesListViewComponent {
+    return fixture.debugElement.query(By.directive(BoundariesListViewComponent)).componentInstance;
+  }
+
+  /** The published-map picker's own component. It is on screen only while the page shows the picker. */
+  function catalogView(): BoundariesCatalogViewComponent {
+    return fixture.debugElement.query(By.directive(BoundariesCatalogViewComponent)).componentInstance;
+  }
+
+  /** The map view's own component. It is on screen only after a map is opened and the page is re-rendered. */
+  function mapView(): BoundariesMapViewComponent {
+    return fixture.debugElement.query(By.directive(BoundariesMapViewComponent)).componentInstance;
+  }
+
+  /** The fit-numbers card's own component. It is inside the map view, so it is on screen when that is. */
+  function fitCard(): BoundariesFitCardComponent {
+    return fixture.debugElement.query(By.directive(BoundariesFitCardComponent)).componentInstance;
+  }
+
   async function build(sets: BoundarySetRowType[]): Promise<void> {
     boundaries.listSets.mockResolvedValue(sets);
     fixture = TestBed.createComponent(BoundariesSettingsComponent);
@@ -269,22 +294,22 @@ describe('BoundariesSettingsComponent', () => {
 
     it('deletes a map only through the project confirm dialog', async () => {
       await build([makeSet()]);
-      await component['deleteSet'](makeSet());
+      await listView()['deleteSet'](makeSet());
       expect(dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'danger' }));
       expect(boundaries.deleteSet).toHaveBeenCalledWith('1');
-      expect(component['sets']()).toHaveLength(0);
+      expect(component['state'].sets()).toHaveLength(0);
     });
 
     it('does not delete when the dialog is dismissed', async () => {
       dialogs.confirm.mockResolvedValue(false);
       await build([makeSet()]);
-      await component['deleteSet'](makeSet());
+      await listView()['deleteSet'](makeSet());
       expect(boundaries.deleteSet).not.toHaveBeenCalled();
     });
 
     it('stops offering new maps at the workspace limit, and says why', async () => {
       await build(Array.from({ length: 50 }, (_, index) => makeSet({ id: String(index + 1) })));
-      expect(component['atSetLimit']()).toBe(true);
+      expect(component['state'].atSetLimit()).toBe(true);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('maximum of 50 boundary maps');
     });
   });
@@ -292,7 +317,7 @@ describe('BoundariesSettingsComponent', () => {
   describe('drawing', () => {
     beforeEach(async () => {
       await build([makeSet()]);
-      await component['openMap'](makeSet());
+      await component['state'].openMap(makeSet());
       fixture.detectChanges();
     });
 
@@ -300,16 +325,18 @@ describe('BoundariesSettingsComponent', () => {
       expect(boundaries.listFeatures).toHaveBeenCalledWith('1');
       expect(boundaries.listHouseholdPins).toHaveBeenCalled();
       expect(boundaries.validate).toHaveBeenCalledWith('1');
-      expect(component['mapMarkers']()).toHaveLength(1);
+      expect(mapView()['mapMarkers']()).toHaveLength(1);
     });
 
     it('keeps a traced shape on the map until it is named', () => {
-      component['onPolygonDrawn']([
+      mapView()['onPolygonDrawn']([
         { lat: 45.4, lng: -75.7 },
         { lat: 45.4, lng: -75.6 },
         { lat: 45.5, lng: -75.6 },
       ]);
-      const drawn = component['mapPolygons']().find((polygon) => polygon.label === 'Not saved yet');
+      const drawn = mapView()
+        ['mapPolygons']()
+        .find((polygon) => polygon.label === 'Not saved yet');
       expect(drawn).toBeDefined();
       // Deliberately id-less: the map grows edit handles only on identified polygons, so the
       // unsaved shape shows no handles. Handles here would accept edits that never reach the save.
@@ -317,23 +344,23 @@ describe('BoundariesSettingsComponent', () => {
     });
 
     it('renders a feature past the reshape threshold view-only, and the rest editable', () => {
-      component['features'].set([
+      component['state'].features.set([
         makeFeature(),
         makeFeature({ id: '20', name: 'Riverside', geometry: hugeGeometry(MAX_RESHAPE_VERTICES + 1) }),
       ]);
-      const polygons = component['mapPolygons']();
+      const polygons = mapView()['mapPolygons']();
       expect(polygons.find((polygon) => polygon.id === '10#0')?.editable).toBe(true);
       expect(polygons.find((polygon) => polygon.id === '20#0')?.editable).toBe(false);
     });
 
     it('saves a traced shape as a closed GeoJSON ring', async () => {
-      component['onPolygonDrawn']([
+      mapView()['onPolygonDrawn']([
         { lat: 45.4, lng: -75.7 },
         { lat: 45.4, lng: -75.6 },
         { lat: 45.5, lng: -75.6 },
       ]);
-      component['areaPayload'].set({ name: 'Ward 13', code: '13' });
-      await component['savePendingShape']();
+      mapView()['areaPayload'].set({ name: 'Ward 13', code: '13' });
+      await mapView()['savePendingShape']();
 
       expect(boundaries.addFeature).toHaveBeenCalledTimes(1);
       const input = boundaries.addFeature.mock.calls[0][0];
@@ -343,50 +370,50 @@ describe('BoundariesSettingsComponent', () => {
       const ring = input.geometry.coordinates[0];
       expect(ring[0]).toEqual([-75.7, 45.4]);
       expect(ring[ring.length - 1]).toEqual(ring[0]);
-      expect(component['pendingPath']()).toBeNull();
+      expect(component['state'].pendingPath()).toBeNull();
     });
 
     it('refuses to name a shape with no name, without a bare failure', async () => {
-      component['onPolygonDrawn']([
+      mapView()['onPolygonDrawn']([
         { lat: 45.4, lng: -75.7 },
         { lat: 45.4, lng: -75.6 },
         { lat: 45.5, lng: -75.6 },
       ]);
-      component['areaPayload'].set({ name: '', code: '' });
-      await component['savePendingShape']();
+      mapView()['areaPayload'].set({ name: '', code: '' });
+      await mapView()['savePendingShape']();
       expect(boundaries.addFeature).not.toHaveBeenCalled();
-      expect(component['areaForm']().invalid()).toBe(true);
+      expect(mapView()['areaForm']().invalid()).toBe(true);
     });
 
     it('marks the fit numbers stale after saving an area instead of re-counting', async () => {
       boundaries.validate.mockClear();
-      component['onPolygonDrawn']([
+      mapView()['onPolygonDrawn']([
         { lat: 45.4, lng: -75.7 },
         { lat: 45.4, lng: -75.6 },
         { lat: 45.5, lng: -75.6 },
       ]);
-      component['areaPayload'].set({ name: 'Ward 13', code: '' });
-      await component['savePendingShape']();
+      mapView()['areaPayload'].set({ name: 'Ward 13', code: '' });
+      await mapView()['savePendingShape']();
       expect(boundaries.validate).not.toHaveBeenCalled();
-      expect(component['validationStale']()).toBe(true);
+      expect(component['state'].validationStale()).toBe(true);
     });
 
     it('re-counts the fit numbers on request and clears the stale flag', async () => {
       boundaries.validate.mockClear();
-      component['validationStale'].set(true);
-      await component['refreshValidation']('1');
+      component['state'].validationStale.set(true);
+      await component['state'].refreshValidation('1');
       expect(boundaries.validate).toHaveBeenCalledWith('1');
-      expect(component['validationStale']()).toBe(false);
+      expect(component['state'].validationStale()).toBe(false);
     });
 
     it('reports both quality counts in plain words', () => {
-      expect(component['validationSummary']()).toBe(
+      expect(fitCard()['validationSummary']()).toBe(
         '7 of 120 located households fall in no area, and 3 fall in more than one.',
       );
     });
 
     it('saves a reshaped area once the hand stops, keeping the other rings', async () => {
-      component['onPolygonEdited']({
+      component['state'].onPolygonEdited({
         id: '10#0',
         path: [
           { lat: 45.41, lng: -75.71 },
@@ -394,36 +421,36 @@ describe('BoundariesSettingsComponent', () => {
           { lat: 45.51, lng: -75.61 },
         ],
       });
-      expect(component['savingShape']()).toBe(true);
+      expect(component['state'].savingShape()).toBe(true);
       // A vertex drag reports more than once; nothing is sent until the edits are flushed.
       expect(boundaries.updateFeature).not.toHaveBeenCalled();
 
-      await component['selectFeature']('10');
+      await mapView()['selectFeature']('10');
       expect(boundaries.updateFeature).toHaveBeenCalledTimes(1);
       const [id, data] = boundaries.updateFeature.mock.calls[0];
       expect(id).toBe('10');
       expect(data.geometry.coordinates[0][0]).toEqual([-75.71, 45.41]);
-      expect(component['savingShape']()).toBe(false);
+      expect(component['state'].savingShape()).toBe(false);
     });
 
     it('saves a buffered reshape before All maps clears the page, instead of dropping it', async () => {
-      component['onPolygonEdited']({ id: '10#0', path: TRIANGLE });
-      await component['showList']();
+      component['state'].onPolygonEdited({ id: '10#0', path: TRIANGLE });
+      await component['state'].showList();
       expect(boundaries.updateFeature).toHaveBeenCalledTimes(1);
       expect(component['mode']()).toBe('list');
-      expect(component['savingShape']()).toBe(false);
+      expect(component['state'].savingShape()).toBe(false);
     });
 
     it('saves a buffered reshape when Done editing turns drawing off', async () => {
-      await component['toggleDrawing']();
-      component['onPolygonEdited']({ id: '10#0', path: TRIANGLE });
-      await component['toggleDrawing']();
-      expect(component['drawing']()).toBe(false);
+      await mapView()['toggleDrawing']();
+      component['state'].onPolygonEdited({ id: '10#0', path: TRIANGLE });
+      await mapView()['toggleDrawing']();
+      expect(component['state'].drawing()).toBe(false);
       expect(boundaries.updateFeature).toHaveBeenCalledTimes(1);
     });
 
     it('saves a buffered reshape when the page is destroyed rather than dropping it', () => {
-      component['onPolygonEdited']({ id: '10#0', path: TRIANGLE });
+      component['state'].onPolygonEdited({ id: '10#0', path: TRIANGLE });
       fixture.destroy();
       // The flush is kicked off synchronously on destroy; the save call has already been made.
       expect(boundaries.updateFeature).toHaveBeenCalledTimes(1);
@@ -432,41 +459,41 @@ describe('BoundariesSettingsComponent', () => {
     it('refuses a reshape the server would bounce, naming the problem instead of a raw 413', async () => {
       // Enough full-precision positions to serialise past the 1 MiB request-body limit.
       const hugePath = Array.from({ length: 40_000 }, () => ({ lat: 45.98765432109876, lng: -75.12345678901234 }));
-      component['onPolygonEdited']({ id: '10#0', path: hugePath });
-      await component['selectFeature']('10');
+      component['state'].onPolygonEdited({ id: '10#0', path: hugePath });
+      await mapView()['selectFeature']('10');
 
       expect(boundaries.updateFeature).not.toHaveBeenCalled();
       expect(alerts.showError).toHaveBeenCalledWith(expect.stringContaining('too detailed to reshape'));
       // The refused change must not stay drawn: the areas are re-read from the server.
       expect(boundaries.listFeatures).toHaveBeenCalledTimes(2);
-      expect(component['savingShape']()).toBe(false);
+      expect(component['state'].savingShape()).toBe(false);
     });
 
     it('asks before All maps discards a finished unsaved shape, and keeps it on cancel', async () => {
-      component['onPolygonDrawn'](TRIANGLE);
+      mapView()['onPolygonDrawn'](TRIANGLE);
       dialogs.confirm.mockResolvedValue(false);
-      await component['showList']();
+      await component['state'].showList();
       expect(dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard the unsaved shape?' }));
       expect(component['mode']()).toBe('map');
-      expect(component['pendingPath']()).not.toBeNull();
+      expect(component['state'].pendingPath()).not.toBeNull();
 
       dialogs.confirm.mockResolvedValue(true);
-      await component['showList']();
+      await component['state'].showList();
       expect(component['mode']()).toBe('list');
-      expect(component['pendingPath']()).toBeNull();
+      expect(component['state'].pendingPath()).toBeNull();
     });
 
     it('asks before Done editing discards a finished unsaved shape', async () => {
-      await component['toggleDrawing']();
-      component['onPolygonDrawn'](TRIANGLE);
+      await mapView()['toggleDrawing']();
+      mapView()['onPolygonDrawn'](TRIANGLE);
       dialogs.confirm.mockResolvedValue(false);
-      await component['toggleDrawing']();
-      expect(component['drawing']()).toBe(true);
-      expect(component['pendingPath']()).not.toBeNull();
+      await mapView()['toggleDrawing']();
+      expect(component['state'].drawing()).toBe(true);
+      expect(component['state'].pendingPath()).not.toBeNull();
     });
 
     it('Escape hands the shape in progress to the map to cancel, with no confirm', async () => {
-      await component['toggleDrawing']();
+      await mapView()['toggleDrawing']();
       fixture.detectChanges();
       const map = component['map']();
       expect(map).toBeDefined();
@@ -478,7 +505,7 @@ describe('BoundariesSettingsComponent', () => {
     });
 
     it('Enter asks the map to finish the shape, which refuses under three corners', async () => {
-      await component['toggleDrawing']();
+      await mapView()['toggleDrawing']();
       fixture.detectChanges();
       const map = component['map']();
       expect(map).toBeDefined();
@@ -499,7 +526,7 @@ describe('BoundariesSettingsComponent', () => {
       expect(cancel).not.toHaveBeenCalled();
 
       // Drawing on, but the key was born in a form control: it keeps its own meaning.
-      await component['toggleDrawing']();
+      await mapView()['toggleDrawing']();
       const field = document.createElement('input');
       document.body.appendChild(field);
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -508,33 +535,35 @@ describe('BoundariesSettingsComponent', () => {
     });
 
     it('renames the selected area', async () => {
-      await component['selectFeature']('10');
-      component['areaPayload'].set({ name: 'Ward 12 (west)', code: '12' });
-      await component['renameSelected']();
+      await mapView()['selectFeature']('10');
+      mapView()['areaPayload'].set({ name: 'Ward 12 (west)', code: '12' });
+      await mapView()['renameSelected']();
       expect(boundaries.updateFeature).toHaveBeenCalledWith('10', { name: 'Ward 12 (west)', code: '12' });
     });
 
     it('deletes an area only through the project confirm dialog', async () => {
-      await component['selectFeature']('10');
-      await component['deleteSelected']();
+      await mapView()['selectFeature']('10');
+      await mapView()['deleteSelected']();
       expect(dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'danger' }));
       expect(boundaries.deleteFeature).toHaveBeenCalledWith('10');
-      expect(component['features']()).toHaveLength(0);
+      expect(component['state'].features()).toHaveLength(0);
     });
 
     it('turns drawing on and off without moving the map', () => {
       const focusOn = watchMapFocus();
-      expect(component['drawing']()).toBe(false);
-      return component['toggleDrawing']().then(() => {
-        expect(component['drawing']()).toBe(true);
-        expect(focusOn).not.toHaveBeenCalled();
-      });
+      expect(component['state'].drawing()).toBe(false);
+      return mapView()
+        ['toggleDrawing']()
+        .then(() => {
+          expect(component['state'].drawing()).toBe(true);
+          expect(focusOn).not.toHaveBeenCalled();
+        });
     });
 
     it('moves the map to an area picked from the list, framed on that area alone', async () => {
       const focusOn = watchMapFocus();
       // makeFeature's extent: longitudes -75.7 to -75.6, latitudes 45.4 to 45.5.
-      await component['selectFeature']('10');
+      await mapView()['selectFeature']('10');
       expect(focusOn).toHaveBeenCalledWith([
         { lat: 45.4, lng: -75.7 },
         { lat: 45.5, lng: -75.6 },
@@ -543,15 +572,15 @@ describe('BoundariesSettingsComponent', () => {
 
     it('leaves the map alone when the same area is picked by clicking its shape', async () => {
       const focusOn = watchMapFocus();
-      component['onPolygonSelected'](partPolygonId('10', 0));
+      mapView()['onPolygonSelected'](partPolygonId('10', 0));
       await fixture.whenStable();
-      expect(component['selectedFeatureId']()).toBe('10');
+      expect(component['state'].selectedFeatureId()).toBe('10');
       expect(focusOn).not.toHaveBeenCalled();
     });
 
     it('frames the whole layer and the workspace households on "Fit map to everything"', () => {
       const focusOn = watchMapFocus();
-      component['fitMap']();
+      mapView()['fitMap']();
       // The area's two extent corners, then the two corners of the household extent the server
       // reported — not the extent of whatever sample happened to be drawn.
       expect(focusOn).toHaveBeenCalledWith([
@@ -581,11 +610,11 @@ describe('BoundariesSettingsComponent', () => {
       boundaries.listHouseholdPins.mockResolvedValue(crowded());
       const set = makeSet();
       await build([set]);
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       fixture.detectChanges();
 
-      expect(component['mapMarkers']()).toHaveLength(0);
-      expect(component['mapClusters']()).toEqual([
+      expect(mapView()['mapMarkers']()).toHaveLength(0);
+      expect(mapView()['mapClusters']()).toEqual([
         { position: { lat: 45.41, lng: -75.69 }, count: 12_000, variant: 'muted' },
         { position: { lat: 45.45, lng: -75.62 }, count: 23_400, variant: 'muted' },
       ]);
@@ -597,10 +626,10 @@ describe('BoundariesSettingsComponent', () => {
       try {
         const set = makeSet();
         await build([set]);
-        await component['openMap'](set);
+        await component['state'].openMap(set);
         boundaries.listHouseholdPins.mockClear();
 
-        component['onViewportChanged']({ north: 45.5, south: 45.3, east: -75.6, west: -75.8, zoom: 12 });
+        component['state'].onViewportChanged({ north: 45.5, south: 45.3, east: -75.6, west: -75.8, zoom: 12 });
         // Nothing goes out while the map is still being moved.
         expect(boundaries.listHouseholdPins).not.toHaveBeenCalled();
         vi.advanceTimersByTime(400);
@@ -620,12 +649,12 @@ describe('BoundariesSettingsComponent', () => {
       try {
         const set = makeSet();
         await build([set]);
-        await component['openMap'](set);
+        await component['state'].openMap(set);
         boundaries.listHouseholdPins.mockClear();
 
-        component['onViewportChanged']({ north: 46, south: 45, east: -75, west: -76, zoom: 10 });
+        component['state'].onViewportChanged({ north: 46, south: 45, east: -75, west: -76, zoom: 10 });
         vi.advanceTimersByTime(100);
-        component['onViewportChanged']({ north: 44, south: 43, east: -79, west: -80, zoom: 10 });
+        component['state'].onViewportChanged({ north: 44, south: 43, east: -79, west: -80, zoom: 10 });
         vi.advanceTimersByTime(400);
 
         expect(boundaries.listHouseholdPins).toHaveBeenCalledTimes(1);
@@ -643,7 +672,7 @@ describe('BoundariesSettingsComponent', () => {
     it('asks for the whole workspace on the first read, before the map has framed itself', async () => {
       const set = makeSet();
       await build([set]);
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       expect(boundaries.listHouseholdPins).toHaveBeenCalledWith(null);
     });
   });
@@ -670,7 +699,7 @@ describe('BoundariesSettingsComponent', () => {
       expect(text).toContain('No published maps in this version');
       expect(text).toContain('Upload GeoJSON');
       expect(text).toContain('Draw a map');
-      expect(component['catalogRows']()).toEqual([]);
+      expect(catalogView()['catalogRows']()).toEqual([]);
     });
 
     it('never offers a map the workspace already holds', async () => {
@@ -679,14 +708,17 @@ describe('BoundariesSettingsComponent', () => {
       await build([makeSet({ id: '7', slug: 'ca-fed-2023', source: 'bundled' })]);
       await component['startCatalog']();
       fixture.detectChanges();
-      for (const row of component['catalogRows']()) {
+      for (const row of catalogView()['catalogRows']()) {
         if (row.entry.slug === 'ca-fed-2023') expect(row.added).toBe(true);
       }
     });
 
     it('refuses to add when the workspace is already at its map limit', async () => {
       await build(Array.from({ length: 50 }, (_, i) => makeSet({ id: String(i + 1), slug: `map-${i}` })));
-      await component['addPublishedMap']({
+      // The add action is on the picker's own component, which exists only while the picker is open.
+      await component['startCatalog']();
+      fixture.detectChanges();
+      await catalogView()['addPublishedMap']({
         entry: {
           slug: 'ca-fed-2023',
           label: 'Canada — federal ridings',
@@ -727,7 +759,7 @@ describe('BoundariesSettingsComponent', () => {
       const openMap = (fixture.nativeElement as HTMLElement).textContent ?? '';
       expect(openMap).not.toContain('no shape to open');
 
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       fixture.detectChanges();
       // The map opened, and the one thing it must not offer is reshaping someone else's file.
       expect(component['mode']()).toBe('map');
@@ -748,7 +780,7 @@ describe('BoundariesSettingsComponent', () => {
       const set = makeSet({ id: '1', source: 'bundled', editable: false, feature_count: 343 });
       boundaries.listFeatures.mockResolvedValue(featureList([makeFeature()], { total: 343, truncated: true }));
       await build([set]);
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       fixture.detectChanges();
 
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
@@ -761,7 +793,7 @@ describe('BoundariesSettingsComponent', () => {
     it('shows no truncation warning for a map that fits', async () => {
       const set = makeSet();
       await build([set]);
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('too large to draw all at once');
     });
@@ -772,39 +804,41 @@ describe('BoundariesSettingsComponent', () => {
       boundaries.listFeatures.mockResolvedValue(featureList([]));
       boundaries.listHouseholdPins.mockResolvedValue(pinResponse({ pins: [], totalLocated: 0 }));
       await build([set]);
-      await component['openMap'](set);
+      await component['state'].openMap(set);
       fixture.detectChanges();
     }
 
     it('opens a Canadian map country-wide instead of at latitude 0, longitude 0', async () => {
       await buildEmpty(makeSet());
-      expect(component['emptyMapCenter']()).toEqual({ lat: 56.1, lng: -106.3 });
-      expect(component['emptyMapZoom']()).toBe(4);
+      expect(mapView()['emptyMapCenter']()).toEqual({ lat: 56.1, lng: -106.3 });
+      expect(mapView()['emptyMapZoom']()).toBe(4);
     });
 
     it('opens a United States map on the United States', async () => {
       await buildEmpty(makeSet({ jurisdiction: 'us_federal' }));
-      expect(component['emptyMapCenter']()).toEqual({ lat: 39.8, lng: -98.6 });
-      expect(component['emptyMapZoom']()).toBe(4);
+      expect(mapView()['emptyMapCenter']()).toEqual({ lat: 39.8, lng: -98.6 });
+      expect(mapView()['emptyMapZoom']()).toBe(4);
     });
 
     it('opens a world view when the jurisdiction names no country', async () => {
       await buildEmpty(makeSet({ jurisdiction: 'other', region: null }));
-      expect(component['emptyMapCenter']()).toEqual({ lat: 30, lng: 0 });
-      expect(component['emptyMapZoom']()).toBe(2);
+      expect(mapView()['emptyMapCenter']()).toEqual({ lat: 30, lng: 0 });
+      expect(mapView()['emptyMapZoom']()).toBe(2);
     });
 
     it('hands framing back to the map as soon as there is anything to frame', async () => {
       // Default mocks: one saved area and one household pin.
       await build([makeSet()]);
-      await component['openMap'](makeSet());
-      expect(component['emptyMapCenter']()).toBeNull();
-      expect(component['emptyMapZoom']()).toBe(PC_MAP_DEFAULT_ZOOM);
+      await component['state'].openMap(makeSet());
+      // The empty-map view is worked out by the map view, which exists once the page is re-rendered.
+      fixture.detectChanges();
+      expect(mapView()['emptyMapCenter']()).toBeNull();
+      expect(mapView()['emptyMapZoom']()).toBe(PC_MAP_DEFAULT_ZOOM);
     });
 
     it('tells a pinless workspace how to start: zoom to the area, then place corners', async () => {
       await buildEmpty(makeSet());
-      await component['toggleDrawing']();
+      await mapView()['toggleDrawing']();
       fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).textContent).toContain(
         'Zoom to your area, then click to place corners.',
@@ -816,7 +850,7 @@ describe('BoundariesSettingsComponent', () => {
     it('tells a viewer that only an admin or owner can change a map', async () => {
       TestBed.overrideProvider(AuthService, { useValue: { getUserSignal: () => signal({ role: 'viewer' }) } });
       await build([]);
-      expect(component['canEdit']()).toBe(false);
+      expect(component['state'].canEdit()).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Only an admin or the workspace owner');
     });
   });

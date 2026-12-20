@@ -81,7 +81,8 @@ Do not "simplify" it back onto the drawing library; it is gone.
 **`<pc-map>` renders no drawing toolbar of its own** — deliberately. The finish,
 undo and cancel controls belong to the host page, which calls the methods above
 on a `viewChild(PcMap)`. Live example: the boundary map editor,
-`apps/frontend/src/app/experiences/settings/boundaries/`.
+`apps/frontend/src/app/experiences/settings/boundaries/` (the `viewChild(PcMap)` and the toolbar
+are in `parts/boundaries-map-view.ts`).
 
 ### Why it never breaks tests
 

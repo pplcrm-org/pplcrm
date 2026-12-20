@@ -173,7 +173,7 @@ surface and the shape in progress. The finish, undo and cancel controls are the
 **host page's** job: call `finishDrawing()` / `undoLastVertex()` /
 `cancelDrawing()` on a `viewChild(PcMap)` and gate the buttons on
 `canFinishDrawing()` and `draftVertexCount()`. The live example is the boundary
-map editor (`apps/frontend/src/app/experiences/settings/boundaries/`).
+map editor (`apps/frontend/src/app/experiences/settings/boundaries/parts/boundaries-map-view.ts`).
 
 ## Consumption patterns
 

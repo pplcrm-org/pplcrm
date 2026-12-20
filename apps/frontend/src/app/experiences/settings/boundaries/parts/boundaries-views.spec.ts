@@ -1,0 +1,320 @@
+import { signal } from '@angular/core';
+import type { ComponentFixture } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { PUBLISHED_BOUNDARY_ENTRIES } from '@common';
+import type { BoundaryFeatureRowType, BoundarySetRowType } from '@common';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuthService } from '../../../../auth/auth-service';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
+import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
+import { BoundariesSettingsComponent } from '../boundaries-settings';
+import { BoundariesService } from '../services/boundaries-service';
+import { BoundariesCatalogViewComponent } from './boundaries-catalog-view';
+import { BoundariesDrawNewViewComponent } from './boundaries-draw-new-view';
+import { BoundariesMapViewComponent } from './boundaries-map-view';
+import { BoundariesUploadViewComponent } from './boundaries-upload-view';
+
+const SET: BoundarySetRowType = {
+  id: '1',
+  slug: 'ottawa-wards-2022',
+  label: 'Ottawa wards 2022',
+  jurisdiction: 'ca_municipal',
+  role: 'seat_area',
+  chamber: null,
+  region: 'ON',
+  vintage: 'City of Ottawa 2022',
+  source: 'drawn',
+  file_id: null,
+  name_property: null,
+  code_property: null,
+  feature_count: 1,
+  editable: true,
+  viewable: true,
+  created_at: '2026-08-01T00:00:00.000Z',
+  updated_at: '2026-08-01T00:00:00.000Z',
+};
+
+const FEATURE: BoundaryFeatureRowType = {
+  id: '10',
+  set_id: '1',
+  name: 'Ward 12',
+  code: '12',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [-75.7, 45.4],
+        [-75.6, 45.4],
+        [-75.6, 45.5],
+        [-75.7, 45.4],
+      ],
+    ],
+  },
+  bbox: [-75.7, 45.4, -75.6, 45.5],
+};
+
+const TRIANGLE = [
+  { lat: 45.4, lng: -75.7 },
+  { lat: 45.4, lng: -75.6 },
+  { lat: 45.5, lng: -75.6 },
+];
+
+/** A two-area GeoJSON file, as a city's open-data portal publishes one. */
+const WARDS_GEOJSON = JSON.stringify({
+  type: 'FeatureCollection',
+  features: ['Ward 1', 'Ward 2'].map((name) => ({
+    type: 'Feature',
+    properties: { WARD_NAME: name },
+    geometry: FEATURE.geometry,
+  })),
+});
+
+/**
+ * The page's five views are separate components that read and write state the page owns. These
+ * tests render the real page, go to each view, act through that view's own buttons and fields,
+ * and check that the action reaches the page: the shared state, the page's one set form, and the
+ * view the page shows next.
+ */
+describe('BoundariesSettingsComponent view components', () => {
+  let fixture: ComponentFixture<BoundariesSettingsComponent>;
+  let page: BoundariesSettingsComponent;
+  let boundaries: {
+    createDrawnSet: ReturnType<typeof vi.fn>;
+    listFeatures: ReturnType<typeof vi.fn>;
+    listHouseholdPins: ReturnType<typeof vi.fn>;
+    listSets: ReturnType<typeof vi.fn>;
+    rematch: ReturnType<typeof vi.fn>;
+    uploadOriginalFile: ReturnType<typeof vi.fn>;
+    uploadSet: ReturnType<typeof vi.fn>;
+    validate: ReturnType<typeof vi.fn>;
+  };
+
+  function root(): HTMLElement {
+    return fixture.nativeElement;
+  }
+
+  /** Presses the first button with exactly this text, then lets what it started finish and re-renders. */
+  async function press(text: string): Promise<void> {
+    const button = [...root().querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
+    if (!button) throw new Error(`No button reads "${text}" on the view that is showing.`);
+    button.click();
+    await settle();
+  }
+
+  /** Types into the text field with this placeholder, the way a person does. */
+  function type(placeholder: string, value: string): void {
+    const field = root().querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`);
+    if (!field) throw new Error(`No field has the placeholder "${placeholder}" on the view that is showing.`);
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  /** Lets every promise the mocked services already resolved run to its end, then re-renders. */
+  async function settle(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  }
+
+  /** The component of the view that is showing. Throws when a different view is on screen. */
+  function view<T>(viewType: new (...args: never[]) => T): T {
+    return fixture.debugElement.query(By.directive(viewType)).componentInstance;
+  }
+
+  beforeEach(async () => {
+    boundaries = {
+      createDrawnSet: vi.fn().mockResolvedValue({ ...SET, id: '2', label: 'Neighbourhoods', feature_count: 0 }),
+      listFeatures: vi.fn().mockResolvedValue({ set_id: '1', features: [FEATURE], total: 1, truncated: false }),
+      listHouseholdPins: vi
+        .fn()
+        .mockResolvedValue({ pins: [], clusters: [], totalLocated: 0, inView: 0, bounds: null }),
+      listSets: vi.fn().mockResolvedValue([SET]),
+      rematch: vi.fn().mockResolvedValue({ queued: true }),
+      uploadOriginalFile: vi.fn().mockResolvedValue('99'),
+      uploadSet: vi.fn().mockResolvedValue({ ...SET, id: '3', label: 'Uploaded wards', source: 'upload' }),
+      validate: vi.fn().mockResolvedValue({
+        set_id: '1',
+        examined: 120,
+        total_geocoded: 120,
+        unmatched: 7,
+        multiply_matched: 3,
+        capped: false,
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [BoundariesSettingsComponent],
+      providers: [
+        provideRouter([]),
+        { provide: BoundariesService, useValue: boundaries },
+        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+        { provide: AuthService, useValue: { getUserSignal: () => signal({ role: 'admin' }) } },
+        {
+          provide: CampaignContextService,
+          useValue: { campaigns: signal([]), ensureLoaded: vi.fn().mockResolvedValue(undefined) },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(BoundariesSettingsComponent);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    await settle();
+  });
+
+  it('opens the new-map form when "Draw a map" is pressed in the list view', async () => {
+    await press('Draw a map');
+
+    expect(page['mode']()).toBe('draw-new');
+    expect(view(BoundariesDrawNewViewComponent)).toBeDefined();
+  });
+
+  it('loads a map into the shared state and shows the map view when its name is pressed in the list', async () => {
+    await press('Ottawa wards 2022');
+
+    expect(page['mode']()).toBe('map');
+    expect(page['state'].activeSetId()).toBe('1');
+    expect(page['state'].features()).toEqual([FEATURE]);
+    expect(view(BoundariesMapViewComponent)).toBeDefined();
+  });
+
+  it('writes the search text typed in the picker to the page, and goes back to the list on "All maps"', async () => {
+    // The search box is only offered when the catalog holds something to search.
+    if (PUBLISHED_BOUNDARY_ENTRIES.length === 0) return;
+    await press('Add a published map');
+    expect(page['mode']()).toBe('catalog');
+
+    type('Riding, district, province, state, publisher', 'no map is called this');
+
+    expect(page['state'].catalogSearchPayload().search).toBe('no map is called this');
+    expect(view(BoundariesCatalogViewComponent)['catalogRows']()).toEqual([]);
+
+    await press('All maps');
+    expect(page['mode']()).toBe('list');
+  });
+
+  it('gives the draw view and the upload view the one set form the page built', async () => {
+    await press('Draw a map');
+    expect(view(BoundariesDrawNewViewComponent).form()).toBe(page['setForm']);
+
+    await press('All maps');
+    await press('Upload GeoJSON');
+    expect(view(BoundariesUploadViewComponent).form()).toBe(page['setForm']);
+    expect(view(BoundariesUploadViewComponent).uploadForm()).toBe(page['uploadForm']);
+  });
+
+  it('creates a drawn map from the name typed in the draw view, then opens it with drawing on', async () => {
+    await press('Draw a map');
+    type('Ottawa wards 2022', 'Neighbourhoods');
+    expect(page['state'].setPayload().label).toBe('Neighbourhoods');
+
+    await press('Create map and start drawing');
+
+    expect(boundaries.createDrawnSet).toHaveBeenCalledWith(expect.objectContaining({ label: 'Neighbourhoods' }));
+    expect(page['state'].sets().map((set) => set.id)).toEqual(['2', '1']);
+    expect(page['mode']()).toBe('map');
+    expect(page['state'].activeSetId()).toBe('2');
+    expect(page['state'].drawing()).toBe(true);
+  });
+
+  it('refuses to create a drawn map with no name, and stays on the draw view', async () => {
+    await press('Draw a map');
+
+    await press('Create map and start drawing');
+
+    expect(boundaries.createDrawnSet).not.toHaveBeenCalled();
+    expect(page['mode']()).toBe('draw-new');
+  });
+
+  it('reads a file chosen in the upload view into the shared draft, then adds the map and opens it', async () => {
+    await press('Upload GeoJSON');
+    const file = new File([WARDS_GEOJSON], 'ottawa-wards.geojson', { type: 'application/geo+json' });
+    // The test browser's File may not read itself as text, so the text is supplied directly.
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(WARDS_GEOJSON) });
+    const picker = root().querySelector<HTMLInputElement>('input[type="file"]');
+    if (!picker) throw new Error('The upload view has no file field.');
+    Object.defineProperty(picker, 'files', { value: [file], configurable: true });
+
+    picker.dispatchEvent(new Event('change'));
+    await settle();
+
+    expect(page['state'].chosenFile()).toBe(file);
+    expect(page['state'].inspection()?.areaCount).toBe(2);
+    expect(page['state'].uploadPayload().nameProperty).toBe('WARD_NAME');
+    // The map name is filled in from the file name, in the same set form the draw view uses.
+    expect(page['state'].setPayload().label).toBe('ottawa-wards');
+
+    await press('Add this map');
+
+    expect(boundaries.uploadOriginalFile).toHaveBeenCalledWith(file);
+    expect(boundaries.uploadSet).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'ottawa-wards', file_id: '99', name_property: 'WARD_NAME' }),
+    );
+    expect(page['state'].sets().map((set) => set.id)).toEqual(['3', '1']);
+    expect(page['mode']()).toBe('map');
+  });
+
+  it('clears the upload draft each time the upload view is opened from another view', async () => {
+    await press('Upload GeoJSON');
+    page['state'].fileError.set('That file is too large.');
+    page['state'].uploadPayload.set({ nameProperty: 'WARD_NAME', codeProperty: '' });
+
+    await press('All maps');
+    await press('Upload GeoJSON');
+
+    expect(page['state'].fileError()).toBeNull();
+    expect(page['state'].uploadPayload()).toEqual({ nameProperty: '', codeProperty: '' });
+  });
+
+  it('gives the page the map element of the map view, and takes it back when the map view closes', async () => {
+    expect(page['map']()).toBeUndefined();
+
+    await press('Ottawa wards 2022');
+    const map = page['map']();
+    expect(map).toBeDefined();
+    expect(map).toBe(view(BoundariesMapViewComponent)['map']());
+
+    await press('All maps');
+    expect(page['map']()).toBeUndefined();
+  });
+
+  it('writes drawing mode, a traced shape and a picked area from the map view to the shared state', async () => {
+    await press('Ottawa wards 2022');
+
+    await press('Edit map');
+    expect(page['state'].drawing()).toBe(true);
+
+    // The first (and only) entry of the side panel's list of areas.
+    const area = root().querySelector<HTMLButtonElement>('ul button');
+    if (!area) throw new Error('The map view lists no area.');
+    area.click();
+    await settle();
+    expect(page['state'].selectedFeatureId()).toBe('10');
+
+    view(BoundariesMapViewComponent)['onPolygonDrawn'](TRIANGLE);
+    fixture.detectChanges();
+    expect(page['state'].pendingPath()).toEqual(TRIANGLE);
+    expect(page['state'].selectedFeatureId()).toBeNull();
+    expect(root().textContent).toContain('Name this area');
+  });
+
+  it('re-counts and re-matches the open map from the fit card', async () => {
+    await press('Ottawa wards 2022');
+    boundaries.validate.mockClear();
+    page['state'].validationStale.set(true);
+    fixture.detectChanges();
+    expect(root().textContent).toContain('press Check again to refresh these numbers');
+
+    await press('Check again');
+    expect(boundaries.validate).toHaveBeenCalledWith('1');
+    expect(page['state'].validationStale()).toBe(false);
+
+    await press('Re-match households');
+    expect(boundaries.rematch).toHaveBeenCalledWith('1');
+  });
+});
