@@ -64,7 +64,6 @@
     "@tiptap/starter-kit": "^3.35.3",
     "@trpc/client": "^11.36.6",
     "@trpc/server": "^11.36.6",
-    "@types/dompurify": "^3.0.5",
     "@types/google.maps": "^3.67.1",
     "argon2": "^0.45.3",
     "cally": "^0.10.1",
