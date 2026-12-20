@@ -10,6 +10,7 @@ import { WebFormsController } from '../controller';
 import { env } from '../../../../env';
 import { helmetOptions } from '../../../plugins/security-headers';
 import { onlineDonationAmountMessage } from '../../../../../../../libs/common/src';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * Regression spec for the public forms REST surface (mounted at /api/forms in routes.ts):
@@ -252,6 +253,7 @@ describe('web-forms public route (/api/forms)', () => {
   beforeAll(async () => {
     // Mirror routes.ts: fastify.register(webFormsPublicRoute, { prefix: '/api/forms' })
     app = Fastify();
+    trackRequestScope(app);
     await app.register(helmet, helmetOptions);
     await app.register(webFormsPublicRoute, { prefix: '/api/forms' });
     await app.ready();

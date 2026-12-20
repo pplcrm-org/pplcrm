@@ -82,7 +82,7 @@ import {
   type DoorPoint,
 } from './lib/cutting-engine';
 import { loadTenantTimeZone, localHourTodayUtc, localMidnightUtc } from '../../lib/local-time';
-import { pinnedCampaignId } from '../../lib/tenant-context';
+import { bindRequestTenant, pinnedCampaignId } from '../../lib/tenant-context';
 import { fieldReportWindow, todayWindow } from './lib/report-window';
 import { ListsRepo } from '../lists/repositories/lists.repo';
 import { selectDoorsForRefresh, type RefreshSelection } from './lib/refresh-bounds';
@@ -3165,6 +3165,7 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
     if (assignment.expires_at && assignment.expires_at < new Date()) {
       throw new NotFoundError('This canvassing link is invalid or has been retired.');
     }
+    bindRequestTenant(assignment.tenant_id);
     return assignment;
   }
 

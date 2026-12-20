@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
+import { bindRequestTenant, runAcrossTenants } from './tenant-context';
 import { env } from '../../env';
 
 /**
@@ -40,11 +41,9 @@ export interface PublicTenant {
  * allow-listed (you look it up *by* its own key).
  */
 export async function resolveTenantBySlug(tenantSlug: string): Promise<PublicTenant | null> {
-  const row = await BaseRepository.dbInstance
-    .selectFrom('tenants')
-    .select('id')
-    .where('slug', '=', tenantSlug)
-    .executeTakeFirst();
+  const row = await runAcrossTenants(() =>
+    BaseRepository.dbInstance.selectFrom('tenants').select('id').where('slug', '=', tenantSlug).executeTakeFirst(),
+  );
   return row ? { id: String(row.id), slug: tenantSlug } : null;
 }
 
@@ -53,11 +52,9 @@ export async function resolveTenantBySlug(tenantSlug: string): Promise<PublicTen
  * already identifies the tenant. Same allow-listed `tenants` self-lookup as above.
  */
 export async function resolveTenantById(tenantId: string): Promise<PublicTenant | null> {
-  const row = await BaseRepository.dbInstance
-    .selectFrom('tenants')
-    .select('slug')
-    .where('id', '=', tenantId)
-    .executeTakeFirst();
+  const row = await runAcrossTenants(() =>
+    BaseRepository.dbInstance.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst(),
+  );
   return row?.slug ? { id: tenantId, slug: String(row.slug) } : null;
 }
 
@@ -84,6 +81,7 @@ export async function publicOrgName(tenantId: string, db: Kysely<Models> = BaseR
 
 /**
  * Resolve the tenant for a public request: `?t=<tenantSlug>` first, then the Host subdomain.
+ * The rest of the request is then limited to that tenant.
  * Returns null when neither identifies a known tenant — callers should 404 without revealing
  * whether the slug or the tenant was the miss.
  */
@@ -95,5 +93,7 @@ export async function resolveTenantFromRequest(req: {
   const t = typeof query?.['t'] === 'string' ? query['t'].trim() : '';
   const tenantSlug = t || tenantSlugFromHost(req.hostname);
   if (!tenantSlug) return null;
-  return resolveTenantBySlug(tenantSlug);
+  const tenant = await resolveTenantBySlug(tenantSlug);
+  if (tenant) bindRequestTenant(tenant.id);
+  return tenant;
 }

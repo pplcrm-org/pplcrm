@@ -6,6 +6,7 @@ import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../../lib/jobs/webhook-retry-polic
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { logger } from '../../../logger';
 import { STRIPE_ACCOUNT_ID_KEY } from '../stripe-connect';
+import { bindRequestTenant, runAcrossTenants } from '../../../lib/tenant-context';
 
 /**
  * Stripe Connect webhook for donations — ONE platform endpoint for every tenant's connected
@@ -40,13 +41,15 @@ const donationsWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       if (event.account) {
         // Cross-tenant by design — this decides which tenant owns the connected account (same
         // posture as the former webhook-token lookup; SECURITY-REVIEW.md 2.4).
-        // eslint-disable-next-line local/no-unscoped-db-query
-        const accountRow = await BaseRepository.dbInstance
-          .selectFrom('settings')
-          .select('tenant_id')
-          .where('key', '=', STRIPE_ACCOUNT_ID_KEY)
-          .where('value', '=', JSON.stringify(event.account))
-          .executeTakeFirst();
+        const accountRow = await runAcrossTenants(() =>
+          // eslint-disable-next-line local/no-unscoped-db-query
+          BaseRepository.dbInstance
+            .selectFrom('settings')
+            .select('tenant_id')
+            .where('key', '=', STRIPE_ACCOUNT_ID_KEY)
+            .where('value', '=', JSON.stringify(event.account))
+            .executeTakeFirst(),
+        );
         tenantId = accountRow ? String(accountRow.tenant_id) : undefined;
       } else if (isMock) {
         const object = (event.data?.object ?? {}) as { metadata?: Record<string, string> };
@@ -63,6 +66,7 @@ const donationsWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         return reply.code(200).send({ received: true });
       }
 
+      bindRequestTenant(tenantId);
       logger.info(`[DonationsWebhook] Persisting webhook event: ${event.id} (${event.type}) for Tenant: ${tenantId}`);
 
       // Persist for background worker processing (idempotent on stripe_event_id).

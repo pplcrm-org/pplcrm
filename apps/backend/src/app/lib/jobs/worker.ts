@@ -27,6 +27,7 @@ import {
   importFailureText,
 } from '../failure-text';
 import { errorMessageOf } from '../statement-timeout';
+import { runAcrossTenants, runWithTenant } from '../tenant-context';
 
 // Backoff before polling again once the queue drained empty.
 const IDLE_POLL_MS = 30000;
@@ -67,6 +68,15 @@ class JobExecutionTimeoutError extends Error {
   }
 }
 
+/**
+ * Run a job limited to the workspace its payload names. Recurring jobs name none, because they visit
+ * every workspace.
+ */
+function runInJobScope<T>(payload: { tenant_id?: unknown; tenantId?: unknown }, fn: () => T): T {
+  const tenantId = payload.tenant_id ?? payload.tenantId;
+  return tenantId == null || tenantId === '' ? runAcrossTenants(fn) : runWithTenant(String(tenantId), fn);
+}
+
 export class BackgroundJobWorker {
   private readonly importsRepo = new ImportsRepo();
   private readonly db = this.importsRepo.db; // Kysely DB instance
@@ -94,7 +104,11 @@ export class BackgroundJobWorker {
     if (this.isRunning) return;
     this.isRunning = true;
     logger.info('Background Job Worker started.');
+    // The queue holds every workspace's jobs. runInJobScope limits each one to its own.
+    runAcrossTenants(() => this.startLoops());
+  }
 
+  private startLoops(): void {
     // Seed the first run of every recurring job straight from the registry, so the set can't drift
     // from CRON_JOBS. Seeds are independent and non-blocking: one failure (lock wait, transient DB
     // error) must not stop the other seeds or the rest of start(). The .filter(isCronJobType) is
@@ -162,7 +176,7 @@ export class BackgroundJobWorker {
       if (deadlineTimer) clearTimeout(deadlineTimer);
 
       if (!drainedInTime) {
-        await this.releaseInFlightJobs();
+        await runAcrossTenants(() => this.releaseInFlightJobs());
       }
     }
     logger.info('Background Job Worker stopped.');
@@ -185,7 +199,7 @@ export class BackgroundJobWorker {
   private async processSlot(): Promise<void> {
     let processedAJob = false;
     try {
-      processedAJob = await this.processNextJob();
+      processedAJob = await runAcrossTenants(() => this.processNextJob());
     } catch (err) {
       logger.error({ err }, 'Error in background job worker poll cycle');
     } finally {
@@ -262,7 +276,7 @@ export class BackgroundJobWorker {
 
     try {
       await Promise.race([
-        executeJob(payload, this.db, job.id, workerId),
+        runInJobScope(payload, () => executeJob(payload, this.db, job.id, workerId)),
         new Promise<never>((_resolve, reject) => {
           timeoutHandle = setTimeout(
             () => reject(new JobExecutionTimeoutError(payloadType ?? 'unknown', timeoutMs)),

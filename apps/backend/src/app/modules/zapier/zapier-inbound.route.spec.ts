@@ -15,12 +15,15 @@ import { checkRateLimit } from '../../lib/rate-limiter';
 import { lookupTenantByApiKey } from '../../lib/validate-api-key';
 import { BaseRepository } from '../../lib/base.repo';
 import zapierInboundRoute from './zapier-inbound.route';
+import { trackRequestScope } from '../../lib/request-scope';
+import { bindRequestTenant } from '../../lib/tenant-context';
 
-const lookupMock = lookupTenantByApiKey as unknown as ReturnType<typeof vi.fn>;
+const lookupMock = vi.mocked(lookupTenantByApiKey);
 const rateLimitMock = checkRateLimit as unknown as ReturnType<typeof vi.fn>;
 
 async function buildApp() {
   const app = Fastify();
+  trackRequestScope(app);
   await app.register(zapierInboundRoute, { prefix: '/api/zapier' });
   return app;
 }
@@ -86,7 +89,11 @@ describe('zapier REST hooks endpoints', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rateLimitMock.mockImplementation(() => undefined);
-    lookupMock.mockResolvedValue(tenantId);
+    // Like the real lookup, limit the request to the workspace that owns the key.
+    lookupMock.mockImplementation(() => {
+      bindRequestTenant(tenantId);
+      return Promise.resolve(tenantId);
+    });
   });
 
   it('rejects every REST-hooks endpoint without a valid key', async () => {

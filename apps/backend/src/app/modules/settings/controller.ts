@@ -31,8 +31,7 @@ import { BaseController } from '../../lib/base.controller';
 import { BadRequestError, ConflictError, InternalError, TooManyRequestsError } from '../../errors/app-errors';
 import { SendGridWhitelabelService } from '../../lib/mail/sendgrid-whitelabel.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
-import { checkRateLimit } from '../../lib/rate-limiter';
+import { checkDurableRateLimit, checkSharedRateLimit } from '../../lib/durable-rate-limiter';
 import { maskPhone, normalizeE164 } from '../../lib/sms/phone';
 import { SmsService } from '../../lib/sms/sms.service';
 import { hashToken } from '../../lib/token-hash';
@@ -334,7 +333,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
   }
 
   public async confirmPhoneVerification(auth: IAuthKeyPayload, code: string) {
-    checkRateLimit(`phoneVerifyConfirm:${auth.tenant_id}`, 10, 15 * 60 * 1000);
+    await checkSharedRateLimit(`phoneVerifyConfirm:${auth.tenant_id}`, 10, 15 * 60 * 1000);
     const db = this.getRepo().db;
     const tenant = await db
       .selectFrom('tenants')

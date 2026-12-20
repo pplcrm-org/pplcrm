@@ -5,6 +5,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { mintApprovalToken } from '../tenant-approval';
 import tenantApprovalRoute from './tenant-approval.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The ops end of the closed-beta gate. The contract this pins:
@@ -18,6 +19,7 @@ const rand = (): string => String(Math.floor(Math.random() * 100000000) + 100000
 
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ routerOptions: { maxParamLength: 1024 } });
+  trackRequestScope(app);
   await app.register(tenantApprovalRoute, { prefix: '/api/tenant-approval' });
   return app;
 }

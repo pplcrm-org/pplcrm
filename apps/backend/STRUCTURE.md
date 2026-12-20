@@ -35,6 +35,7 @@ apps/
           2026-12-19-k-email-image-senders.ts
           2026-12-19-m-one-shift-per-volunteer.ts
           2026-12-19-n-suppression-lowercase-index.ts
+          2026-12-19-o-deny-without-workspace.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -131,6 +132,7 @@ apps/
             query-counter.ts
             stripe-invoice-fixtures.ts
           address-normalize.ts
+          all-tenants-connection.ts
           api-key.ts
           append-note.ts
           auth-util.ts
@@ -168,6 +170,7 @@ apps/
           public-tenant.ts
           rate-limiter.ts
           request-logging.ts
+          request-scope.ts
           rest-auth.ts
           secret-crypto.ts
           signed-download.ts
@@ -529,6 +532,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        health-routes.ts
         kyselyinit.ts
         logger.ts
         migrate-cli.ts
@@ -536,6 +540,7 @@ apps/
         routes.ts
       test-setup/
         global-setup.ts
+        tenant-scope.ts
       context.ts
       env.ts
       fastify.server.ts
@@ -544,4 +549,5 @@ apps/
       shutdown.ts
       trpc.ts
       typings.d.ts
+      worker-health.server.ts
 ````

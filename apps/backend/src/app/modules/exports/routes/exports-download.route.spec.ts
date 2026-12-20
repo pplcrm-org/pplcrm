@@ -8,6 +8,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { StorageService } from '../../../lib/storage.service';
 import { hashToken } from '../../../lib/token-hash';
 import exportsDownloadRoute from './exports-download.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The download route authenticated the caller and then looked the export up by TENANT ONLY, while
@@ -88,6 +89,7 @@ describe('exports download route ownership', () => {
 
   beforeEach(async () => {
     app = Fastify();
+    trackRequestScope(app);
     await app.register(exportsDownloadRoute, { prefix: '/api/exports' });
 
     // The route streams the blob (downloadStream), never the buffering download().

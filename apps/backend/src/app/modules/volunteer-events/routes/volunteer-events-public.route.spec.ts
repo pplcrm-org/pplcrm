@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import volunteerEventsPublicRoute from './volunteer-events-public.route';
 import { BaseRepository } from '../../../lib/base.repo';
 import { VolunteerEventsController } from '../controller';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * Public (no sign-in) volunteer-event routes, mounted at /api/events in routes.ts:
@@ -134,6 +135,7 @@ describe('volunteer events public route (/api/events)', () => {
 
   beforeAll(async () => {
     app = Fastify();
+    trackRequestScope(app);
     await app.register(volunteerEventsPublicRoute, { prefix: '/api/events' });
     await app.ready();
   });

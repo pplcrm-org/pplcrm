@@ -5,6 +5,7 @@ import { env } from '../../../env';
 import { encodeOAuthState } from '../../lib/oauth-state';
 import googleSyncCallbackRoute from './google-callback.route';
 import { GoogleOAuthService } from './google-oauth.service';
+import { trackRequestScope } from '../../lib/request-scope';
 
 /**
  * The callback is the point where a mailbox gets bound to an account. What is pinned here:
@@ -17,6 +18,7 @@ const FRONTEND = env.apiUrl.replace(':3000', ':4200');
 
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify();
+  trackRequestScope(app);
   await app.register(googleSyncCallbackRoute, { prefix: '/auth/google' });
   return app;
 }

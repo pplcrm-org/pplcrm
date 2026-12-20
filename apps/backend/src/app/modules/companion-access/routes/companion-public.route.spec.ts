@@ -6,6 +6,7 @@ import { generateToken, hashToken } from '../../../lib/token-hash';
 import { NotFoundError } from '../../../errors/app-errors';
 import { CompanionAccessController } from '../controller';
 import companionPublicRoute from './companion-public.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * HTTP-level tests for the public companion access API (mounted at /api/companion in
@@ -45,6 +46,7 @@ describe('companion-public route (session guard + anti-probing contract)', () =>
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(companionPublicRoute, { prefix: '/api/companion' });
     await app.ready();
   });

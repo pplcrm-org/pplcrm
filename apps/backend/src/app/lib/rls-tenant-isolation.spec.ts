@@ -17,8 +17,8 @@ import { currentTenantId, runWithTenant } from './tenant-context';
  * The spec seeds its OWN two tenants and asserts isolation between them, rather
  * than depending on ambient rows in the shared database — so it is deterministic
  * on a freshly-truncated test DB and robust to other specs writing concurrently.
- * Seeding inserts run with no tenant context (empty `app.tenant_id`), which the
- * policy treats as "allow", so the rows land under RLS without a scoped session.
+ * Seeding inserts run across tenants, which specs may do by default
+ * (test-setup/tenant-scope.ts).
  */
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 const db = BaseRepository.dbInstance;
@@ -125,11 +125,11 @@ describe('RLS tenant isolation', () => {
     return Number(row?.c ?? 0);
   }
 
-  it('leaves the tenant context empty by default', () => {
+  it('names no tenant by default', () => {
     expect(currentTenantId()).toBe('');
   });
 
-  it('with no tenant context, an unscoped read sees both seeded tenants', async () => {
+  it('working across tenants, an unfiltered read sees both seeded tenants', async () => {
     const rows = await db.selectFrom('persons').select('tenant_id').distinct().execute();
     const tenantIds = new Set(rows.map((r) => String(r.tenant_id)));
     expect(tenantIds.has(tenantA)).toBe(true);
@@ -157,7 +157,7 @@ describe('RLS tenant isolation', () => {
     expect(scopedA).toBeLessThan(total);
   });
 
-  it('restores the empty context after runWithTenant resolves', async () => {
+  it('restores the previous context after runWithTenant resolves', async () => {
     await runWithTenant('101', async () => {
       expect(currentTenantId()).toBe('101');
     });

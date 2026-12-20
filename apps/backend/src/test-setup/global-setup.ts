@@ -6,6 +6,8 @@ import { Kysely, sql, PostgresDialect } from 'kysely';
 import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import { Pool } from 'pg';
 
+import { allowAllTenants } from '../app/lib/all-tenants-connection';
+
 /**
  * Vitest globalSetup for the backend suite.
  *
@@ -73,7 +75,7 @@ export default async function setup(): Promise<void> {
   }
 
   const db = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: ownerPool(database) }),
+    dialect: new PostgresDialect({ pool: ownerPool(database), onReserveConnection: allowAllTenants }),
   });
 
   try {

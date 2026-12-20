@@ -10,6 +10,7 @@ import fastify from 'fastify';
 
 import { applyEdgeVisitorAddress } from './app/lib/edge-visitor';
 import { requestLogging } from './app/lib/request-logging';
+import { trackRequestScope } from './app/lib/request-scope';
 import { toFastifyTrustProxy } from './app/lib/trust-proxy';
 import { trpcRouter } from './app/modules/trpc';
 import jsendPlugin from './app/plugins/jsend-error-handler.plugin';
@@ -68,6 +69,9 @@ export class FastifyServer {
     this.server.setReplySerializer((payload) =>
       JSON.stringify(payload, (_, value) => (typeof value === 'bigint' ? value.toString() : value)),
     );
+
+    // Before any plugin or route, so it applies to all of them.
+    trackRequestScope(this.server);
 
     // Register core Fastify plugins.
     // Restrict cross-origin requests to the SPA origin and allow credentials so the browser sends

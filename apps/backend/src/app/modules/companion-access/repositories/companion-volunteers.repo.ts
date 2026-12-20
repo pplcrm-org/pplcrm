@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { CompanionVolunteerRow, CompanionVolunteerStatus } from '../../../../../../../libs/common/src';
 
@@ -318,11 +319,13 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
    * `pplcrm-tenant-safety`.
    */
   public async findByJoinClaim(claimHash: string, trx?: Transaction<Models>): Promise<CompanionVolunteer | null> {
-    const row = await this.getSelect(trx)
-      .selectAll()
-      .where('join_claim_hash', '=', claimHash)
-      .where('join_claim_expires_at', '>', new Date())
-      .executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx)
+        .selectAll()
+        .where('join_claim_hash', '=', claimHash)
+        .where('join_claim_expires_at', '>', new Date())
+        .executeTakeFirst(),
+    );
     return row ? this.toVolunteer(row) : null;
   }
 

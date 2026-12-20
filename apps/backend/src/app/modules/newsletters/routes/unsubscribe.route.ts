@@ -7,6 +7,7 @@ import { checkRateLimit } from '../../../lib/rate-limiter';
 import { logger } from '../../../logger';
 import { decodeUnsubscribeToken, type UnsubscribeTokenPayload } from '../unsubscribe-token';
 import { publicOrgName } from '../../../lib/public-tenant';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 import { WorkflowsController } from '../../workflows/controller';
 
 const db = new BaseRepository('campaign_subscriptions').db;
@@ -201,6 +202,7 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         .type('text/html')
         .send(resultPage('Link not valid', 'This unsubscribe link is not valid.'));
     }
+    bindRequestTenant(payload.tenantId);
 
     return reply
       .code(200)
@@ -218,6 +220,7 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         .type('text/html')
         .send(resultPage('Link not valid', 'This unsubscribe link is not valid.'));
     }
+    bindRequestTenant(payload.tenantId);
 
     const personIds = await peopleForToken(payload);
     const unsubscribed = new Set<string>();

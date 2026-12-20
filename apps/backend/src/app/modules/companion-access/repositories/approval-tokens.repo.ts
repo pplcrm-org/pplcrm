@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -50,7 +51,9 @@ export class ApprovalTokensRepo extends BaseRepository<'companion_approval_token
    * 11:04" instead of showing a stranger a dead end.
    */
   public async resolveByToken(token: string, trx?: Transaction<Models>): Promise<ResolvedApprovalToken | null> {
-    const row = await this.getSelect(trx).selectAll().where('token_hash', '=', hashToken(token)).executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx).selectAll().where('token_hash', '=', hashToken(token)).executeTakeFirst(),
+    );
     if (!row) return null;
     return {
       id: String(row.id),

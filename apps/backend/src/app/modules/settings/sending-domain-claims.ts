@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
-import { runWithTenant } from '../../lib/tenant-context';
+import { runAcrossTenants } from '../../lib/tenant-context';
 
 /**
  * One workspace per sending domain (N-5).
@@ -38,15 +38,15 @@ export function isPlatformDomain(domain: string): boolean {
 
 /**
  * Run `fn` in a transaction that holds this domain's lock, so two workspaces cannot both pass the
- * check and both save. Runs without a tenant in the row-level security context, because the check has
- * to see other workspaces' rows; every statement in `fn` must name its tenant.
+ * check and both save. Runs across workspaces, because the check has to see other workspaces'
+ * rows; every statement in `fn` must name its tenant.
  */
 export function withSendingDomainLock<T>(
   db: Kysely<Models>,
   domain: string,
   fn: (trx: Transaction<Models>) => Promise<T>,
 ): Promise<T> {
-  return runWithTenant('', () =>
+  return runAcrossTenants(() =>
     db.transaction().execute(async (trx) => {
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`sending-domain:${domain}`}))`.execute(trx);
       return fn(trx);

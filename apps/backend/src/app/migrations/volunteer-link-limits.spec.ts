@@ -3,6 +3,7 @@ import type { ControlledTransaction } from 'kysely';
 import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { allowAllTenants } from '../lib/all-tenants-connection';
 import { env } from '../../env';
 import { down, up } from '../_migrations/2026-12-19-h-volunteer-link-limits';
 
@@ -17,7 +18,12 @@ describe('migration 2026-12-19-h-volunteer-link-limits', () => {
   let trx: ControlledTransaction<any>;
 
   beforeEach(async () => {
-    db = new Kysely<any>({ dialect: new PostgresDialect({ pool: new Pool({ ...env.migrationDb, max: 1 }) }) });
+    db = new Kysely<any>({
+      dialect: new PostgresDialect({
+        pool: new Pool({ ...env.migrationDb, max: 1 }),
+        onReserveConnection: allowAllTenants,
+      }),
+    });
     trx = await db.startTransaction().execute();
   });
 

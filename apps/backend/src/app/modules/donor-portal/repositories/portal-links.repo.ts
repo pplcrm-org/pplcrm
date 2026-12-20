@@ -2,6 +2,7 @@ import type { Transaction } from 'kysely';
 
 import { generateToken, hashToken } from '../../../lib/token-hash';
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 /** How long an emailed giving-portal link stays valid. Quoted verbatim by the privacy policy's
@@ -35,12 +36,14 @@ export class PortalLinksRepo extends BaseRepository<'donor_portal_links'> {
   public async resolveByToken(token: string, trx?: Transaction<Models>): Promise<ResolvedPortalLink | null> {
     // NOTE: intentionally NOT tenant-scoped — the token IS the credential and is
     // what resolves the tenant (see the method doc above).
-    const row = await this.getSelect(trx)
-      .select(['id', 'tenant_id', 'person_id'])
-      .where('token_hash', '=', hashToken(token))
-      .where('revoked_at', 'is', null)
-      .where('expires_at', '>', new Date())
-      .executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx)
+        .select(['id', 'tenant_id', 'person_id'])
+        .where('token_hash', '=', hashToken(token))
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', new Date())
+        .executeTakeFirst(),
+    );
     return row ? { id: String(row.id), tenant_id: String(row.tenant_id), person_id: String(row.person_id) } : null;
   }
 

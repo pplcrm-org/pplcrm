@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageService } from '../../../lib/storage.service';
 import { ImportsRepo } from '../repositories/imports.repo';
 import importsDownloadRoute from './imports-download.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 vi.mock('../../../lib/rest-auth', () => ({
   authenticateRest: vi.fn(async () => ({ ok: true, auth: { tenant_id: '1', user_id: '2', role: 'owner' } })),
@@ -16,6 +17,7 @@ describe('imports download route', () => {
 
   beforeEach(async () => {
     app = Fastify();
+    trackRequestScope(app);
     await app.register(importsDownloadRoute, { prefix: '/api/imports' });
     vi.spyOn(ImportsRepo.prototype, 'getOneWithStats').mockResolvedValue({
       id: '7',

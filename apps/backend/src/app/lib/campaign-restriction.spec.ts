@@ -21,6 +21,7 @@ import { BaseRepository } from './base.repo';
 import { signedEmailAttachmentUrl } from './signed-download';
 import { StorageService } from './storage.service';
 import { hashToken } from './token-hash';
+import { trackRequestScope } from './request-scope';
 
 /**
  * Who may see and change one campaign's field work, events and mail (§15, GEO-3 / N-2 / N-4).
@@ -299,6 +300,7 @@ async function seed(): Promise<void> {
 
   vi.spyOn(StorageService.prototype, 'download').mockResolvedValue(Buffer.from(FILE_BYTES));
   app = Fastify();
+  trackRequestScope(app);
   await app.register(emailsApiRoute, { prefix: '/api/emails' });
   await app.ready();
 }

@@ -18,6 +18,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 
 import type { Models } from '../../../../libs/common/src/lib/kysely.models';
+import { allowAllTenants } from './lib/all-tenants-connection';
 import { listFailedWebhookEvents, requeueFailedWebhookEvents } from './lib/jobs/webhook-requeue';
 
 const DEFAULT_DB_PORT = 5432;
@@ -52,6 +53,7 @@ async function main(args: string[]): Promise<void> {
         max: 1,
         application_name: 'pplcrm-requeue-webhook-events',
       }),
+      onReserveConnection: allowAllTenants,
     }),
   });
 

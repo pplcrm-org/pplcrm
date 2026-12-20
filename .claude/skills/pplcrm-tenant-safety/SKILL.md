@@ -33,35 +33,46 @@ table added since carries the same policy, including the four added 2026-08-02 b
 
 ```sql
 USING / WITH CHECK (
-  NULLIF(current_setting('app.tenant_id', true), '') IS NULL
+  current_setting('app.all_tenants', true) = 'on'
   OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint
 )
 ```
 
-How the GUC gets set:
+**It denies by default** (2026-12-19, `2026-12-19-o-deny-without-workspace.ts`; before that an empty
+`app.tenant_id` allowed every row). A new table's policy must have this same form:
+`tenant-scope.spec.ts` fails if a table with a `tenant_id` column has no policy or an old one.
 
-- `apps/backend/src/app/lib/tenant-context.ts` holds the current tenant in an `AsyncLocalStorage`
-  (`runWithTenant(tenantId, fn)` / `currentTenantId()`).
-- The runtime pool's `onReserveConnection` hook (`base.repo.ts`) issues
-  `select set_config('app.tenant_id', $1, false)` on **every** connection checkout, reading that
-  ALS value (validated `^\d+$` or empty).
-- The tRPC `isAuthed` middleware (`trpc.ts`) wraps the whole authenticated request in
-  `runWithTenant(ctx.auth.tenant_id, …)`, so every downstream query is RLS-scoped.
+How the settings get set:
 
-**"Empty GUC = allow all" is deliberate.** Pre-auth "identify the tenant" queries (login/passkey,
-refresh-token, webhook/api-key resolution, public event pages) and the background-job worker (some
-jobs are intentionally cross-tenant, e.g. `prune_retention`) run with **no** tenant context — the
-policy must not restrict them, and they stay protected by their app-level scoping. So RLS adds a
-hard backstop **only on the authenticated tRPC path**, which is exactly where untrusted input
-drives queries. Fastify REST routes and the worker are _not_ RLS-scoped today (GUC empty) — they
-rely on app-level `.where('tenant_id', …)`. If you want RLS to also bind a REST handler, wrap its
-body in `runWithTenant(tenantId, …)` _after_ the tenant is resolved (never before — that would
-break the pre-auth identify query).
+- `apps/backend/src/app/lib/tenant-context.ts` holds the current scope in an `AsyncLocalStorage`:
+  one workspace, all workspaces, or none.
+- The runtime pool (`base.repo.ts`) writes `app.tenant_id` and `app.all_tenants` on **every**
+  connection checkout. With no scope it **throws** "Database access without a workspace" before taking
+  a connection, because an empty result could be read as "no suppressed addresses".
+
+Which call to use:
+
+| Code                                   | Scope                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Signed-in tRPC call                    | `isAuthed` does it (`runWithTenant`)                                                                                            |
+| `publicProcedure` (sign-in, sign-up)   | `runAcrossTenants`, from a middleware in `trpc.ts`                                                                              |
+| REST route for signed-in users         | `authenticateRest` does it                                                                                                      |
+| Public route named by host, `?t=`, key | `resolveTenantFromRequest` / `lookupTenantByApiKey` do it                                                                       |
+| Public route with a token in the link  | Look the token up in `runAcrossTenants`, then call `bindRequestTenant(row.tenant_id)`                                           |
+| Background job                         | `worker.ts` does it from `tenant_id` / `tenantId` in the payload; a job without one (recurring) runs across workspaces          |
+| Job that must also touch other tenants | Wrap only that statement in `runAcrossTenants` (example: `rearrange` in `lib/gis/geocode-queue.ts`)                             |
+| Webhook for several workspaces         | `runWithTenant` around each event                                                                                               |
+| Stripe webhook worker                  | Across workspaces: it matches records by Stripe ids, and billing events name no workspace                                       |
+| Migration, operator script, psql       | `onReserveConnection: allowAllTenants` (`lib/all-tenants-connection.ts`); in psql run `SET app.all_tenants = 'on';` to see rows |
+
+`bindRequestTenant` throws if the request already belongs to another workspace. The scope is written
+when a connection is taken, so wrap the whole transaction, not a statement inside it.
 
 Two gotchas worth internalizing:
 
-1. **This is why FORCE RLS didn't break the 528-test suite:** specs run as `pplcrm_app` with no ALS
-   context, so the GUC is empty and the policy allows all. A test that wants to _prove_ isolation
+1. **Specs may read every workspace's rows directly** (`src/test-setup/tenant-scope.ts`), so a spec that
+   calls a controller does not show a missing scope. Requests sent through `FastifyServer` start with no
+   scope, as in production: test a new public route that way. A test that wants to _prove_ isolation
    must use `runWithTenant` on a **non-transactional** `dbInstance` query — inside a
    `useTestTransaction()` the connection is reserved (and the GUC set) once at `BEGIN`, before any
    `runWithTenant`, so RLS won't re-scope mid-transaction. See `rls-tenant-isolation.spec.ts`.
@@ -71,8 +82,8 @@ Two gotchas worth internalizing:
    turns empty into NULL and `NULL::bigint` is a safe no-op.
 
 The lint rule still matters: RLS is a backstop, not a license to drop `.where('tenant_id')`. Keep
-scoping in app code (clearer intent, better plans, and it's the _only_ protection on the REST/worker
-paths). The rest of this doc is about that lint rule.
+scoping in app code (clearer intent, better plans, and it's the _only_ protection in recurring jobs,
+the Stripe webhook worker and everything else that runs across workspaces). The rest of this doc is about that lint rule.
 
 ## The third layer: the API-level IDOR probe
 
@@ -109,8 +120,8 @@ it was mutation-tested (simulating a leak makes it fail), so a green run here is
   `files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts']`,
   `ignores: ['**/*.spec.ts', '**/src/app/lib/base.repo.ts']`, severity `error`. (lib/\*\* was added
   2026-07-31: the background workers, job handlers, and mail services live there, write donations
-  and send newsletters, and the RLS backstop is inert there — workers never bind the per-request
-  tenant context, see `lib/tenant-context.ts`.)
+  and send newsletters, and RLS does not limit recurring jobs or the Stripe webhook worker, which run
+  across workspaces, see `lib/tenant-context.ts`.)
 
 So the rule does **not** run on: `apps/backend/src/app/lib/base.repo.ts` (the generic query
 builder — tenant filtering is the callers' responsibility), `*.spec.ts`, migrations, or any

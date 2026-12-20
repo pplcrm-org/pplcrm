@@ -6,6 +6,7 @@ import { effectivePlanKeyForFeature, planAllowsFeature } from '@common';
 import { hashApiKey } from './api-key';
 import { BaseRepository } from './base.repo';
 import { checkRateLimit } from './rate-limiter';
+import { bindRequestTenant, runAcrossTenants } from './tenant-context';
 import { TooManyRequestsError } from '../errors/app-errors';
 import { WorkspaceApiKeysRepo } from '../modules/settings/repositories/workspace-api-keys.repo';
 
@@ -18,7 +19,7 @@ const KEYED_RATE_LIMIT = 120;
 const KEYED_RATE_WINDOW_MS = 60 * 1000;
 
 /**
- * Resolve the tenant owning this key, or null. Also stamps last_used_at for the audit trail.
+ * Resolve the tenant owning this key, or null, and limit the rest of the request to it. Also stamps last_used_at for the audit trail.
  *
  * This is the single chokepoint every keyed request passes through — Zapier inbound and the
  * server-side form / RSVP / volunteer-signup submits alike — so the API plan gate lives here
@@ -32,6 +33,12 @@ const KEYED_RATE_WINDOW_MS = 60 * 1000;
  * the free plan" or "is suspended" would leak a tenant's status to anyone holding a stale key.
  */
 export async function lookupTenantByApiKey(providedKey: string): Promise<string | null> {
+  const tenantId = await runAcrossTenants(() => findTenantByApiKey(providedKey));
+  if (tenantId) bindRequestTenant(tenantId);
+  return tenantId;
+}
+
+async function findTenantByApiKey(providedKey: string): Promise<string | null> {
   const row = await repo.getByKeyHash(hashApiKey(providedKey));
   if (!row) return null;
 

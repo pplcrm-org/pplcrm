@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -54,7 +55,9 @@ export class OrganizerTokensRepo extends BaseRepository<'companion_organizer_tok
    * with one uniform 'dead' rather than explaining which of the two it was.
    */
   public async resolveByToken(token: string, trx?: Transaction<Models>): Promise<ResolvedOrganizerToken | null> {
-    const row = await this.getSelect(trx).selectAll().where('token_hash', '=', hashToken(token)).executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx).selectAll().where('token_hash', '=', hashToken(token)).executeTakeFirst(),
+    );
     if (!row) return null;
     return {
       id: String(row.id),

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
 import postmarkWebhookRoute from './postmark-webhook.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The Postmark bounce/spam-complaint webhook is what keeps the transactional (Postmark)
@@ -72,6 +73,7 @@ describe('postmark webhook route (bounce/spam suppressions)', () => {
     env.postmarkWebhookToken = webhookToken;
 
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(postmarkWebhookRoute, { prefix: '/api/postmark' });
     await app.ready();
 

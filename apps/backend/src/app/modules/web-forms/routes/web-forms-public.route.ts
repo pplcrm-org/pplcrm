@@ -22,6 +22,7 @@ import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
 import { donationPageHelmetOptions } from '../../../plugins/security-headers';
 import { DonationCheckError, splitTurnstileToken, turnstileSiteKey } from '../turnstile';
 import { DONATION_PAGE_SCRIPT } from './donation-page-script';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 
 /** Per-IP ceiling on the read-only public pages (form config, donation page). Generous:
  *  a refresh or a slow page with several assets must never trip it. */
@@ -507,6 +508,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
     // Real payments are confirmed via the signed Stripe webhook / authenticated tRPC path.
     if (env.allowMockPayments && is_mock === 'true' && checkout_session_id && person_id && tenant_id) {
       try {
+        bindRequestTenant(tenant_id);
         const { DonationsController } = await import('../../donations/controller');
         const donationsController = new DonationsController();
         await donationsController.confirmMockDonation(

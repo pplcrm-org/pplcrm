@@ -3,6 +3,7 @@ import { GoogleOAuthService } from './google-oauth.service';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import { decodeOAuthState } from '../../lib/oauth-state';
+import { bindRequestTenant } from '../../lib/tenant-context';
 
 let _oauthSvc: GoogleOAuthService | null = null;
 
@@ -48,6 +49,7 @@ const googleSyncCallbackRoute: FastifyPluginCallback = (fastify, _opts, done) =>
     }
 
     const { userId, tenantId, campaignId } = parsedState;
+    bindRequestTenant(tenantId);
 
     try {
       const oauthSvc = getOAuthService();

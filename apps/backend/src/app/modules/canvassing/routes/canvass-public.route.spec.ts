@@ -5,6 +5,7 @@ import type { CompanionOpAck, CompanionOpType } from '../../../../../../../libs/
 import { NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
 import { CanvassingController } from '../controller';
 import canvassPublicRoute from './canvass-public.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * Regression spec for the unauthenticated Canvass Companion REST surface
@@ -34,6 +35,7 @@ describe('canvass-public.route error sanitization', () => {
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(canvassPublicRoute);
     await app.ready();
   });
@@ -131,6 +133,7 @@ describe('canvass-public.route results batch validation', () => {
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(canvassPublicRoute);
     await app.ready();
   });

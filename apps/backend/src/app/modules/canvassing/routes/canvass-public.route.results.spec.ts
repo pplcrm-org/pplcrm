@@ -6,6 +6,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { hashToken } from '../../../lib/token-hash';
 import { CanvassingController } from '../controller';
 import canvassPublicRoute from './canvass-public.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The results sync, end to end: real route, real controller, real database (REVIEW10 CMP-1).
@@ -174,6 +175,7 @@ describe('canvass-public.route results sync against the database', () => {
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(canvassPublicRoute);
     await app.ready();
   });

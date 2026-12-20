@@ -6,6 +6,7 @@ import { generateToken, hashToken } from '../../../lib/token-hash';
 import { PortalLinksRepo } from '../repositories/portal-links.repo';
 import { DonorPortalController } from '../controller';
 import donorPortalPublicRoute from './donor-portal-public.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * HTTP-level tests for the public giving portal (mounted at /api/donor-portal in routes.ts,
@@ -39,6 +40,7 @@ describe('donor-portal public route (uniform not-active + request-link privacy)'
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
+    trackRequestScope(app);
     await app.register(donorPortalPublicRoute, { prefix: '/api/donor-portal' });
     await app.ready();
   });

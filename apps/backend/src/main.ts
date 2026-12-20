@@ -10,8 +10,13 @@ import { logger } from './app/logger';
 import { warnIfTurnstileIsOff } from './app/modules/web-forms/turnstile';
 import { FastifyServer } from './fastify.server';
 import { onShutdown } from './shutdown';
+import { WorkerHealthServer } from './worker-health.server';
 
-warnIfTurnstileIsOff();
+const servesApi = env.processRole !== 'worker';
+const runsJobs = env.processRole !== 'api';
+
+logger.info({ processRole: env.processRole }, 'Starting');
+if (servesApi) warnIfTurnstileIsOff();
 
 const worker = new BackgroundJobWorker();
 const webhookWorker = new WebhookEventWorker();
@@ -23,18 +28,22 @@ void (async () => {
   if (env.migrateOnBoot) {
     await migrateToLatest();
   }
-  worker.start();
-  webhookWorker.start();
+  if (runsJobs) {
+    worker.start();
+    webhookWorker.start();
+  }
 })();
 
-const server = new FastifyServer();
+const server = servesApi ? new FastifyServer() : new WorkerHealthServer();
 
 void (async () => await server.serve())();
 
 onShutdown(async () => {
-  logger.info('Stopping background workers…');
-  await worker.stop();
-  await webhookWorker.stop();
+  if (runsJobs) {
+    logger.info('Stopping background workers…');
+    await worker.stop();
+    await webhookWorker.stop();
+  }
   logger.info('Closing DB…');
   await server.close();
 });

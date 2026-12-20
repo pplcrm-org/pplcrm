@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface CompanionSession {
@@ -37,12 +38,14 @@ export class CompanionSessionsRepo extends BaseRepository<'companion_sessions'> 
    * then re-verifies tenant + volunteer match.
    */
   public async findByTokenHash(token_hash: string): Promise<CompanionSession | null> {
-    // eslint-disable-next-line local/no-unscoped-db-query
-    const row = await BaseRepository.dbInstance
-      .selectFrom('companion_sessions')
-      .select(['id', 'tenant_id', 'volunteer_id', 'expires_at', 'revoked_at'])
-      .where('token_hash', '=', token_hash)
-      .executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      // eslint-disable-next-line local/no-unscoped-db-query
+      BaseRepository.dbInstance
+        .selectFrom('companion_sessions')
+        .select(['id', 'tenant_id', 'volunteer_id', 'expires_at', 'revoked_at'])
+        .where('token_hash', '=', token_hash)
+        .executeTakeFirst(),
+    );
     if (!row) return null;
     return {
       id: String(row.id),

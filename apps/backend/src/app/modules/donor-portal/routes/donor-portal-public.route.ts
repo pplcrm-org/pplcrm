@@ -9,6 +9,7 @@ import {
   publicMessageOf as messageOf,
 } from '../../../lib/public-route-errors';
 import { resolveTenantFromRequest } from '../../../lib/public-tenant';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 
 const controller = new DonorPortalController();
 
@@ -69,6 +70,7 @@ const donorPortalPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => 
       await reply.status(404).send(NOT_ACTIVE);
       return null;
     }
+    bindRequestTenant(link.tenant_id);
     return link;
   }
 

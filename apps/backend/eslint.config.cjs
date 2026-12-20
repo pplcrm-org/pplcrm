@@ -36,8 +36,9 @@ module.exports = [
    *
    * Scoped to modules/** AND lib/** (lib added 2026-07-31: the background
    * workers, job handlers, and mail services live there, write donations and
-   * send newsletters, and are NOT covered by the RLS backstop — workers never
-   * bind the per-request tenant context, see lib/tenant-context.ts). Excludes:
+   * send newsletters; recurring jobs and the Stripe webhook worker run across
+   * workspaces, so row-level security does not limit them, see
+   * lib/tenant-context.ts). Excludes:
    *   - lib/base.repo.ts      (generic query builder; tenant filtering is
    *                            callers' responsibility)
    *   - _migrations/**        (DDL; no runtime tenant scoping — outside both

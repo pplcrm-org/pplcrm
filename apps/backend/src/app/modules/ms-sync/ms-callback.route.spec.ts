@@ -20,6 +20,7 @@ import { env } from '../../../env';
 import { encodeOAuthState } from '../../lib/oauth-state';
 import msSyncCallbackRoute from './ms-callback.route';
 import { MsOAuthService } from './ms-oauth.service';
+import { trackRequestScope } from '../../lib/request-scope';
 
 /**
  * The callback is the point where a mailbox gets bound to an account. What is pinned here:
@@ -32,6 +33,7 @@ const FRONTEND = env.apiUrl.replace(':3000', ':4200');
 
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify();
+  trackRequestScope(app);
   await app.register(msSyncCallbackRoute, { prefix: '/auth/ms' });
   return app;
 }

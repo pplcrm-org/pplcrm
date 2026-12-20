@@ -12,6 +12,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import type { JoinCodeRow } from '../../../../../../../libs/common/src';
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 /** A join code as the public join path sees it — everything needed to accept or refuse a scan. */
@@ -64,7 +65,9 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
    * be uniform and timing-stable rather than short-circuiting here.
    */
   public async resolveByCode(code: string, trx?: Transaction<Models>): Promise<ResolvedJoinCode | null> {
-    const row = await this.getSelect(trx).selectAll().where('code', '=', code.trim().toUpperCase()).executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx).selectAll().where('code', '=', code.trim().toUpperCase()).executeTakeFirst(),
+    );
     return row ? this.toResolved(row) : null;
   }
 

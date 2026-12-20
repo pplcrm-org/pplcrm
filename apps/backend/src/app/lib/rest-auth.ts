@@ -4,6 +4,7 @@ import type { IAuthKeyPayload } from '../../../../../libs/common/src';
 import { verifyAuthToken } from './auth-util';
 import { BaseRepository } from './base.repo';
 import { resolveCampaignPin } from './campaign-pin';
+import { bindRequestTenant, runAcrossTenants } from './tenant-context';
 import { hashToken } from './token-hash';
 
 /**
@@ -55,10 +56,17 @@ function extractToken(req: FastifyRequest): string | null {
   return null;
 }
 
+/** Identify the caller, and limit the rest of the request to their workspace. */
 export async function authenticateRest(
   req: FastifyRequest,
   options: AuthenticateRestOptions = {},
 ): Promise<RestAuthResult> {
+  const result = await runAcrossTenants(() => checkRestCaller(req, options));
+  if (result.ok) bindRequestTenant(result.auth.tenant_id);
+  return result;
+}
+
+async function checkRestCaller(req: FastifyRequest, options: AuthenticateRestOptions): Promise<RestAuthResult> {
   const token = extractToken(req);
   if (!token) {
     return { ok: false, status: 401, error: 'Unauthorized: Missing token' };

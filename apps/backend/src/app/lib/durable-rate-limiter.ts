@@ -2,6 +2,8 @@ import { sql } from 'kysely';
 import { BaseRepository } from './base.repo';
 import { TooManyRequestsError } from '../errors/app-errors';
 import { logger } from '../logger';
+import { checkRateLimit } from './rate-limiter';
+import { runAcrossTenants } from './tenant-context';
 
 /**
  * A rate limiter whose counters live in Postgres, so they survive a deploy and are shared
@@ -27,16 +29,23 @@ function windowStart(now: number, windowMs: number): Date {
   return new Date(Math.floor(now / windowMs) * windowMs);
 }
 
+/** The counters belong to no workspace, and most are taken before the workspace is known. */
+function unscopedDb<T>(query: (db: typeof BaseRepository.dbInstance) => Promise<T>): Promise<T> {
+  return runAcrossTenants(() => query(BaseRepository.dbInstance));
+}
+
 async function sweep(now: number): Promise<void> {
   if (now - lastSweep < SWEEP_INTERVAL_MS) return;
   lastSweep = now;
   try {
-    await BaseRepository.dbInstance
-      .deleteFrom('rate_limits')
-      // The database's clock, because the rows belong to every process: one with a wrong clock (or a
-      // test that moves its own) must not delete counters the others still use.
-      .where('window_start', '<', sql<Date>`now() - make_interval(hours => ${MAX_RETENTION_HOURS})`)
-      .execute();
+    await unscopedDb((db) =>
+      db
+        .deleteFrom('rate_limits')
+        // The database's clock, because the rows belong to every process: one with a wrong clock (or a
+        // test that moves its own) must not delete counters the others still use.
+        .where('window_start', '<', sql<Date>`now() - make_interval(hours => ${MAX_RETENTION_HOURS})`)
+        .execute(),
+    );
   } catch (err) {
     // Housekeeping only — never fail a request because the sweep could not run.
     logger.warn({ err }, 'rate_limits sweep failed');
@@ -67,16 +76,18 @@ export async function consumeRateLimit(key: string, limit: number, windowMs: num
   void sweep(now);
 
   try {
-    const row = await BaseRepository.dbInstance
-      .insertInto('rate_limits')
-      .values({ key, window_start: start, count: 1 })
-      .onConflict((oc) =>
-        oc.columns(['key', 'window_start']).doUpdateSet({
-          count: sql<number>`rate_limits.count + 1`,
-        }),
-      )
-      .returning('count')
-      .executeTakeFirst();
+    const row = await unscopedDb((db) =>
+      db
+        .insertInto('rate_limits')
+        .values({ key, window_start: start, count: 1 })
+        .onConflict((oc) =>
+          oc.columns(['key', 'window_start']).doUpdateSet({
+            count: sql<number>`rate_limits.count + 1`,
+          }),
+        )
+        .returning('count')
+        .executeTakeFirst(),
+    );
 
     const count = Number(row?.count ?? 1);
     return { allowed: count <= limit, count, retryAfterSec };
@@ -101,15 +112,27 @@ export async function checkDurableRateLimit(
   }
 }
 
+/**
+ * The limit for sign-in, code checks and similar: counted by every API process together, and kept
+ * across a restart. This process's own count is checked first, so a caller who keeps trying after
+ * being refused here causes no further database writes.
+ */
+export async function checkSharedRateLimit(key: string, limit: number, windowMs: number): Promise<void> {
+  checkRateLimit(key, limit, windowMs);
+  await checkDurableRateLimit(key, limit, windowMs);
+}
+
 /** Read the current count for `key` without recording a hit. */
 export async function peekRateLimit(key: string, windowMs: number): Promise<number> {
   try {
-    const row = await BaseRepository.dbInstance
-      .selectFrom('rate_limits')
-      .select('count')
-      .where('key', '=', key)
-      .where('window_start', '=', windowStart(Date.now(), windowMs))
-      .executeTakeFirst();
+    const row = await unscopedDb((db) =>
+      db
+        .selectFrom('rate_limits')
+        .select('count')
+        .where('key', '=', key)
+        .where('window_start', '=', windowStart(Date.now(), windowMs))
+        .executeTakeFirst(),
+    );
     return Number(row?.count ?? 0);
   } catch {
     return 0;
@@ -119,11 +142,13 @@ export async function peekRateLimit(key: string, windowMs: number): Promise<numb
 /** Clear a key's current bucket — e.g. after a successful sign-in. */
 export async function resetRateLimit(key: string, windowMs: number): Promise<void> {
   try {
-    await BaseRepository.dbInstance
-      .deleteFrom('rate_limits')
-      .where('key', '=', key)
-      .where('window_start', '=', windowStart(Date.now(), windowMs))
-      .execute();
+    await unscopedDb((db) =>
+      db
+        .deleteFrom('rate_limits')
+        .where('key', '=', key)
+        .where('window_start', '=', windowStart(Date.now(), windowMs))
+        .execute(),
+    );
   } catch (err) {
     logger.warn({ err, key }, 'Failed to reset rate limit');
   }

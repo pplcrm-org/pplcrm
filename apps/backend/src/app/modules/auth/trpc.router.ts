@@ -21,6 +21,7 @@ import { PasskeyController } from './passkey.controller';
 import { getReauthPasskeyOptions } from './reauth';
 import { clearRefreshCookie, getRefreshTokenFromCookie, setRefreshCookie } from './auth-cookie';
 import { UnauthorizedError } from '../../errors/app-errors';
+import { checkSharedRateLimit } from '../../lib/durable-rate-limiter';
 import { assertWithinRateLimit, checkRateLimit, isRateLimited } from '../../lib/rate-limiter';
 import { hashToken } from '../../lib/token-hash';
 import { assertTurnstilePassed, SIGNUP_CHECK, turnstileSiteKey } from '../web-forms/turnstile';
@@ -93,23 +94,25 @@ function renewAuthToken() {
 }
 
 function resetPassword() {
-  return publicProcedure.input(z.object({ password: z.string(), code: z.string() })).mutation(({ input, ctx }) => {
-    const ip = ctx.req?.ip ?? 'unknown';
-    checkRateLimit(`${ip}:resetPassword`, 5, MIN15);
-    return controller.resetPassword(input.password, input.code);
-  });
+  return publicProcedure
+    .input(z.object({ password: z.string(), code: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      const ip = ctx.req?.ip ?? 'unknown';
+      await checkSharedRateLimit(`${ip}:resetPassword`, 5, MIN15);
+      return controller.resetPassword(input.password, input.code);
+    });
 }
 
 function sendPasswordResetEmail() {
   return publicProcedure
     .input(z.object({ email: z.string().trim().email('Invalid email address') }))
-    .mutation(({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => {
       const ip = ctx.req?.ip ?? 'unknown';
-      checkRateLimit(`${ip}:sendPasswordResetEmail`, 3, HOUR1);
+      await checkSharedRateLimit(`${ip}:sendPasswordResetEmail`, 3, HOUR1);
       // Per-EMAIL as well as per-IP (finding M8): the IP limit alone let an attacker
       // rotating source addresses mail-bomb one victim. resendVerificationEmail already
       // limited both axes; this one did not.
-      checkRateLimit(`email:${input.email.toLowerCase()}:sendPasswordResetEmail`, 3, HOUR1);
+      await checkSharedRateLimit(`email:${input.email.toLowerCase()}:sendPasswordResetEmail`, 3, HOUR1);
       return controller.sendPasswordResetEmail(input.email);
     });
 }
@@ -117,7 +120,7 @@ function sendPasswordResetEmail() {
 function signIn() {
   return publicProcedure.input(signInInputObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    checkRateLimit(`${ip}:signIn`, 10, MIN15);
+    await checkSharedRateLimit(`${ip}:signIn`, 10, MIN15);
     const ua = ctx.req?.headers?.['user-agent'] || '';
     const result = await controller.signIn(input, ip, ua);
     // 2FA challenge → no tokens yet; otherwise stash the refresh token in the cookie.
@@ -132,7 +135,7 @@ function signIn() {
 function verify2FA() {
   return publicProcedure.input(Verify2FAObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    checkRateLimit(`${ip}:verify2FA`, 5, MIN15);
+    await checkSharedRateLimit(`${ip}:verify2FA`, 5, MIN15);
     const ua = ctx.req?.headers?.['user-agent'] || '';
     const result = await controller.verify2FA(input.email, input.code, ip, ua, input.rememberMe);
     setRefreshCookie(ctx.res, result.refresh_token, result.refresh_expires_at);
@@ -276,8 +279,8 @@ function signUp() {
     // signup, or refusing without saying why, is worse for someone who simply forgot they
     // had an account. What is not acceptable is sweeping the oracle across a list, so the
     // per-IP limit is joined by a per-address one.
-    checkRateLimit(`email:${input.email.toLowerCase()}:signUp`, 3, HOUR1);
-    checkRateLimit(`${ip}:signUp`, 5, HOUR1);
+    await checkSharedRateLimit(`email:${input.email.toLowerCase()}:signUp`, 3, HOUR1);
+    await checkSharedRateLimit(`${ip}:signUp`, 5, HOUR1);
     const { bot_check_token, ...account } = input;
     await assertTurnstilePassed(bot_check_token?.trim() ?? '', ip, SIGNUP_CHECK);
     const result = await controller.signUp(account);
@@ -297,18 +300,18 @@ function deleteOne() {
 }
 
 function verifyEmail() {
-  return publicProcedure.input(z.object({ code: z.string() })).mutation(({ input, ctx }) => {
+  return publicProcedure.input(z.object({ code: z.string() })).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    checkRateLimit(`${ip}:verifyEmail`, 10, MIN15);
+    await checkSharedRateLimit(`${ip}:verifyEmail`, 10, MIN15);
     return controller.verifyEmail(input.code);
   });
 }
 
 function resendVerificationEmail() {
-  return publicProcedure.input(z.object({ email: z.string().trim().email() })).mutation(({ input, ctx }) => {
+  return publicProcedure.input(z.object({ email: z.string().trim().email() })).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
-    checkRateLimit(`${ip}:resendVerification`, 5, MIN15);
-    checkRateLimit(`resendVerification:${input.email}`, 5, MIN15);
+    await checkSharedRateLimit(`${ip}:resendVerification`, 5, MIN15);
+    await checkSharedRateLimit(`resendVerification:${input.email}`, 5, MIN15);
     return controller.resendVerificationEmail(input.email);
   });
 }
@@ -355,8 +358,8 @@ function passkeyRegistrationOptions() {
 
 /** Starts the passkey check that goes with one protected change. See reauth.ts. */
 function reauthPasskeyOptions() {
-  return authProcedure.input(z.object({ purpose: ReauthPurposeObj })).mutation(({ input, ctx }) => {
-    checkRateLimit(`user:${ctx.auth.user_id}:reauthPasskeyOptions`, 30, MIN15);
+  return authProcedure.input(z.object({ purpose: ReauthPurposeObj })).mutation(async ({ input, ctx }) => {
+    await checkSharedRateLimit(`user:${ctx.auth.user_id}:reauthPasskeyOptions`, 30, MIN15);
     return getReauthPasskeyOptions(ctx.auth, input.purpose);
   });
 }
@@ -373,22 +376,22 @@ function verifyPasskeyRegistration() {
 }
 
 function passkeyAuthenticationOptions() {
-  return publicProcedure.query(({ ctx }) => {
+  return publicProcedure.query(async ({ ctx }) => {
     // Mints a WebAuthn challenge; was unthrottled (finding M8).
-    checkRateLimit(`${ctx.req?.ip ?? 'unknown'}:passkeyAuthOptions`, 30, MIN15);
+    await checkSharedRateLimit(`${ctx.req?.ip ?? 'unknown'}:passkeyAuthOptions`, 30, MIN15);
     return passkeyController.getAuthenticationOptions();
   });
 }
 
 function checkEmail() {
-  return publicProcedure.input(z.object({ email: z.string().trim().email() })).query(({ input, ctx }) => {
+  return publicProcedure.input(z.object({ email: z.string().trim().email() })).query(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
     // ACCEPTED RISK (finding M7): a `true` here reveals that the address exists AND has a
     // passkey (an unknown address and a password-only account both return false). The
     // sign-in page needs it to offer passkey authentication. Bounded on both axes so it
     // cannot be swept across a list.
-    checkRateLimit(`email:${input.email.toLowerCase()}:checkEmail`, 10, MIN15);
-    checkRateLimit(`${ip}:checkEmail`, 20, MIN15);
+    await checkSharedRateLimit(`email:${input.email.toLowerCase()}:checkEmail`, 10, MIN15);
+    await checkSharedRateLimit(`${ip}:checkEmail`, 20, MIN15);
     return passkeyController.checkEmailPasskeys(input.email);
   });
 }
@@ -404,7 +407,7 @@ function verifyPasskeyAuthentication() {
     )
     .mutation(async ({ input, ctx }) => {
       const ip = ctx.req?.ip ?? 'unknown';
-      checkRateLimit(`${ip}:verifyPasskeyAuthentication`, 10, MIN15);
+      await checkSharedRateLimit(`${ip}:verifyPasskeyAuthentication`, 10, MIN15);
       const ua = ctx.req?.headers?.['user-agent'] ?? '';
       const result = await passkeyController.verifyAuthentication(
         input.response,

@@ -9,9 +9,17 @@ import jsendPlugin from '../../../plugins/jsend-error-handler.plugin';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
 import emailsApiRoute from './emails-api.route';
+import { trackRequestScope } from '../../../lib/request-scope';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 
 const { caller } = vi.hoisted(() => ({ caller: { tenant_id: '', user_id: '', role: 'admin', campaign_pin: null } }));
-vi.mock('../../../lib/rest-auth', () => ({ authenticateRest: () => Promise.resolve({ ok: true, auth: caller }) }));
+vi.mock('../../../lib/rest-auth', () => ({
+  authenticateRest: () => {
+    // Like the real one, limit the request to the caller's workspace.
+    bindRequestTenant(caller.tenant_id);
+    return Promise.resolve({ ok: true, auth: caller });
+  },
+}));
 
 /** What the composer shows when a message could not be sent. */
 describe('POST /api/emails/send failures', () => {
@@ -47,6 +55,7 @@ describe('POST /api/emails/send failures', () => {
       })
       .execute();
     app = Fastify();
+    trackRequestScope(app);
     await app.register(multipart);
     await app.register(jsendPlugin);
     await app.register(emailsApiRoute, { prefix: '/api/emails' });

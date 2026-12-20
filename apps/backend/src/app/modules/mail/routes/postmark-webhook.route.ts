@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'crypto';
 import type { FastifyPluginCallback } from 'fastify';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { runWithTenant } from '../../../lib/tenant-context';
 import { env } from '../../../../env';
 
 const db = new BaseRepository('tenants').db;
@@ -63,12 +64,14 @@ const postmarkWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       if (!tenantId || !/^\d+$/.test(tenantId)) continue; // no tenant context — logged above, nothing to suppress
 
       try {
-        await db
-          .insertInto('email_suppressions')
-          // Store lowercased so suppression checks (case-insensitive) match mixed-case person addresses.
-          .values({ tenant_id: tenantId, email: email.toLowerCase(), reason, occurred_at: occurredAt })
-          .onConflict((oc) => oc.columns(['tenant_id', 'email', 'reason']).doNothing())
-          .execute();
+        await runWithTenant(tenantId, () =>
+          db
+            .insertInto('email_suppressions')
+            // Store lowercased so suppression checks (case-insensitive) match mixed-case person addresses.
+            .values({ tenant_id: tenantId, email: email.toLowerCase(), reason, occurred_at: occurredAt })
+            .onConflict((oc) => oc.columns(['tenant_id', 'email', 'reason']).doNothing())
+            .execute(),
+        );
         processed++;
       } catch (err) {
         req.log.error(err, `Failed to record Postmark suppression for ${email}`);

@@ -13,6 +13,7 @@ import { assertMailInCampaign } from '../inbox-campaign-scope';
 import { verifyEmailAttachmentToken } from '../../../lib/signed-download';
 import { assertInboxAccess, planGateMessage } from '../../billing/plan-gate';
 import { BaseRepository } from '../../../lib/base.repo';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 import { requestFailureText } from '../../../lib/failure-text';
 import { attachmentDisposition } from '../../../lib/download-headers';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
@@ -495,7 +496,9 @@ async function authorizeAttachmentRead(
 ): Promise<AttachmentAccess> {
   if (signedToken) {
     try {
-      return { ok: true, tenantId: verifyEmailAttachmentToken(signedToken, String(emailId), cid).tenant_id };
+      const { tenant_id } = verifyEmailAttachmentToken(signedToken, String(emailId), cid);
+      bindRequestTenant(tenant_id);
+      return { ok: true, tenantId: tenant_id };
     } catch (_err) {
       return { ok: false, status: 401, error: 'Unauthorized: Invalid token' };
     }

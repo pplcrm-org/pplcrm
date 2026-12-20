@@ -4,6 +4,7 @@ import type { Transaction } from 'kysely';
 
 import { hashToken } from '../../../lib/token-hash';
 import { BaseRepository } from '../../../lib/base.repo';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface ResolvedAssignment {
@@ -208,11 +209,22 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
     // NOTE: intentionally NOT tenant-scoped — the token IS the credential and is
     // what resolves the tenant (see the method doc above). Every downstream query
     // is scoped by the resolved tenant_id.
-    const row = await this.getSelect(trx)
-      .select(['id', 'tenant_id', 'turf_id', 'team_id', 'status', 'createdby_id', 'volunteer_person_id', 'expires_at'])
-      .where('token_hash', '=', hashToken(token))
-      .where('status', '=', 'active')
-      .executeTakeFirst();
+    const row = await runAcrossTenants(() =>
+      this.getSelect(trx)
+        .select([
+          'id',
+          'tenant_id',
+          'turf_id',
+          'team_id',
+          'status',
+          'createdby_id',
+          'volunteer_person_id',
+          'expires_at',
+        ])
+        .where('token_hash', '=', hashToken(token))
+        .where('status', '=', 'active')
+        .executeTakeFirst(),
+    );
     return row ? this.toResolved(row) : null;
   }
 

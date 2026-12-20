@@ -21,6 +21,7 @@ import {
 import { webhookRetryDelayMs } from './webhook-retry-policy';
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
+import { runAcrossTenants } from '../tenant-context';
 
 // A 'processing' webhook event whose lock is older than this is treated as abandoned (its worker
 // crashed between claim and completion — OOM, SIGKILL, container replacement mid-deploy). Without a
@@ -79,6 +80,12 @@ export class WebhookEventWorker {
     if (this.isRunning) return;
     this.isRunning = true;
     logger.info('Webhook Event Worker started.');
+    // Stripe events are matched to records by ids that are unique across workspaces, and billing events
+    // name no workspace, so this worker is not limited to one. Its writes name the record's workspace.
+    runAcrossTenants(() => this.startLoops());
+  }
+
+  private startLoops(): void {
     void this.setupListener();
 
     // Reclaim events abandoned in 'processing' by a crashed worker, on startup and every 5 minutes.
@@ -233,7 +240,7 @@ export class WebhookEventWorker {
     let processedAnEvent = false;
     try {
       this.activeJobsCount++;
-      processedAnEvent = await this.processNextEvent();
+      processedAnEvent = await runAcrossTenants(() => this.processNextEvent());
     } catch (err) {
       logger.error({ err }, 'Error in webhook event worker poll cycle');
     } finally {

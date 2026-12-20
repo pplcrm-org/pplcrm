@@ -5,6 +5,7 @@ import path from 'path';
 import { Pool } from 'pg';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { allowAllTenants } from '../lib/all-tenants-connection';
 import { logger } from '../logger';
 
 const MIGRATION_FOLDER = path.resolve(process.cwd(), 'apps/backend/src/app/_migrations');
@@ -37,6 +38,7 @@ async function withMigrator<T>(
   const db = new Kysely<Models>({
     dialect: new PostgresDialect({
       pool: new Pool({ ...config, max: 2, application_name: 'pplcrm-migrate' }),
+      onReserveConnection: allowAllTenants,
     }),
   });
   const migrator = new Migrator({

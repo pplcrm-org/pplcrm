@@ -1,10 +1,9 @@
 import { TooManyRequestsError } from '../errors/app-errors';
 
-// SECURITY-REVIEW 4.1 — single-instance assumption: this limiter keeps counters in a per-process
-// in-memory Map. It resets on deploy/restart and does NOT coordinate across instances, so running
-// more than one backend replica effectively multiplies every limit by the replica count. If/when
-// this deploys horizontally, back it with a shared store (Postgres or Redis). The public web-forms
-// submission limiter (web-forms/controller.ts) carries the same caveat.
+// SECURITY-REVIEW 4.1 — counters live in this process only. They reset on a restart, and with more than
+// one API process each has its own, so every limit here is multiplied by their number. Use it to smooth
+// out bursts. Sign-in, code checks and similar use checkSharedRateLimit (durable-rate-limiter.ts), and
+// limits on paid work use checkDurableRateLimit.
 const store = new Map<string, number[]>();
 
 // Periodically evict keys whose newest hit is older than any window we use, so

@@ -4,6 +4,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { authenticateRest } from '../../../lib/rest-auth';
 import { verifyFileDownloadToken } from '../../../lib/signed-download';
 import { attachmentDisposition } from '../../../lib/download-headers';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 
 const storageService = new StorageService();
 
@@ -25,6 +26,7 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
       // Short-lived token scoped to this one file (avatar <img> URLs).
       try {
         tenantId = verifyFileDownloadToken(req.query.st, String(id)).tenant_id;
+        bindRequestTenant(tenantId);
       } catch (_err) {
         return reply.status(401).send({ error: 'Unauthorized: Invalid token' });
       }

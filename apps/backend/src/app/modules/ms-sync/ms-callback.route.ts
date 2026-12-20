@@ -3,6 +3,7 @@ import { MsOAuthService } from '../ms-sync/ms-oauth.service';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import { decodeOAuthState } from '../../lib/oauth-state';
+import { bindRequestTenant } from '../../lib/tenant-context';
 
 let _oauthSvc: MsOAuthService | null = null;
 
@@ -49,6 +50,7 @@ const msSyncCallbackRoute: FastifyPluginCallback = (fastify, _opts, done) => {
     }
 
     const { userId, tenantId, campaignId } = parsedState;
+    bindRequestTenant(tenantId);
 
     try {
       const oauthSvc = getOAuthService();

@@ -166,13 +166,19 @@ const limitPostedQueryInput = middleware(async (opts) => {
   return opts.next();
 });
 
-export const publicProcedure = trpc.procedure.use(limitPostedQueryInput).use(errorMappingMiddleware);
+/**
+ * Sign-in, sign-up and emailed codes have to find out which workspace the caller belongs to, so these
+ * procedures may read across workspaces. `isAuthed` narrows every signed-in call to its own one.
+ */
+const acrossTenants = middleware((opts) => runAcrossTenants(() => opts.next()));
+
+export const publicProcedure = trpc.procedure.use(limitPostedQueryInput).use(errorMappingMiddleware).use(acrossTenants);
 
 export const router = trpc.router;
 
 import { BaseRepository } from './app/lib/base.repo';
 import { resolveCampaignPin } from './app/lib/campaign-pin';
-import { runWithTenant } from './app/lib/tenant-context';
+import { runAcrossTenants, runWithTenant } from './app/lib/tenant-context';
 import { hashToken } from './app/lib/token-hash';
 
 /**

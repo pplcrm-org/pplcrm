@@ -6,6 +6,7 @@ import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import newslettersWebhookRoute from './newsletters-webhook.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The SendGrid event webhook is the entry point for engagement stats, consent side-effects
@@ -39,6 +40,7 @@ function signedHeaders(rawBody: string, timestampSeconds = Math.floor(Date.now()
 
 async function buildApp(logLines: string[]): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: 'warn', stream: { write: (line: string) => void logLines.push(line) } } });
+  trackRequestScope(app);
   // Mirror fastify.server.ts: webhook paths receive the raw string body for signature checks.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     if (req.url.includes('/newsletters/webhook')) done(null, body);

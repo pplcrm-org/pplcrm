@@ -84,6 +84,10 @@ NEVER include worker/queue state (a jammed queue must not pull the API from ingr
 YAML patch lives in `deploy/GO-LIVE-CHECKLIST.md` §10 (probes are YAML-only; `az containerapp
 update` has no probe flags).
 
+The three endpoints live in `apps/backend/src/app/health-routes.ts`. A container with
+`PROCESS_ROLE=worker` (background jobs only) serves just these, from `worker-health.server.ts`.
+`/healthz/worker` reads the database, so the API answers it correctly for jobs run by another container.
+
 ## The internal half — ops watchdog + dead-man's switch
 
 `ops_watchdog` is a self-rescheduling cron job (every 5 min), same pattern as the other crons:

@@ -30,6 +30,12 @@ export const envSchema = z.object({
     .optional()
     .default('true')
     .transform((val) => val !== 'false'),
+  // Which work this process does, so one image can run as two containers:
+  //   all    - the API and the background jobs (default)
+  //   api    - the API only
+  //   worker - the background jobs only, plus the health checks
+  // At least one process must run the jobs: mail, imports and Stripe events wait in the queue until then.
+  PROCESS_ROLE: z.enum(['all', 'api', 'worker']).default('all'),
   DB_SSL: z
     .string()
     .optional()
@@ -308,6 +314,7 @@ export const env = {
     ssl: parsedEnv.DB_SSL,
   },
   migrateOnBoot: parsedEnv.MIGRATE_ON_BOOT,
+  processRole: parsedEnv.PROCESS_ROLE,
   apiUrl: parsedEnv.API_URL,
   appUrl: parsedEnv.APP_URL,
   companionUrl: parsedEnv.COMPANION_URL,

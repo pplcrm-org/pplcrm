@@ -165,6 +165,7 @@ apps/
                 email-images.store.ts
                 email-state.store.ts
                 emailstore.ts
+              email-printer.ts
               email-sla.ts
               emails-service.ts
             ui/
@@ -176,6 +177,7 @@ apps/
               email-body/
                 email-body.ts
                 email-frame-document.ts
+                print-document.ts
               email-client/
                 email-client.html
                 email-client.ts

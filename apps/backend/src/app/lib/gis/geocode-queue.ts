@@ -6,6 +6,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { logger } from '../../logger';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS } from '../jobs/job-errors';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-timeout';
+import { runAcrossTenants } from '../tenant-context';
 import { isMockOrTestGeocode } from './geocode-address';
 import type { GeocodeLimitScope } from './geocode-errors';
 import type { GeocodeDailyLimits } from './geocode-limits';
@@ -178,12 +179,15 @@ export async function enqueueGeocodeJobs(
 
 /** Run `work` unless another worker is rearranging jobs right now, in which case it covers this call. */
 async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<bigint | undefined>): Promise<void> {
-  const moved = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
-    const lock = await sql<{ locked: boolean }>`
+  // The job that asks for this belongs to one workspace, and the new order covers the jobs of all.
+  const moved = await runAcrossTenants(() =>
+    withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, async (trx) => {
+      const lock = await sql<{ locked: boolean }>`
       SELECT pg_try_advisory_xact_lock(hashtext(${REARRANGE_LOCK})) AS locked
     `.execute(trx);
-    return lock.rows[0]?.locked ? await work(trx) : undefined;
-  });
+      return lock.rows[0]?.locked ? await work(trx) : undefined;
+    }),
+  );
   if (moved) logger.info({ moved: moved.toString() }, 'Moved waiting address lookups to a later time');
 }
 

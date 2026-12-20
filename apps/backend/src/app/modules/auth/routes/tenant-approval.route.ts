@@ -3,7 +3,8 @@ import type { FastifyPluginCallback } from 'fastify';
 
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
-import { checkRateLimit } from '../../../lib/rate-limiter';
+import { checkSharedRateLimit } from '../../../lib/durable-rate-limiter';
+import { bindRequestTenant, runAcrossTenants } from '../../../lib/tenant-context';
 import { env } from '../../../../env';
 import { escapeHtml, html } from '../../../lib/html-escape';
 import { findTenantByApprovalToken, recordApprovalDecision } from '../tenant-approval';
@@ -141,9 +142,9 @@ const tenantApprovalRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
   fastify.get<{ Params: { token: string } }>('/:token', async (request, reply) => {
     // Tokens are unguessable, so a burst of misses is someone probing.
-    checkRateLimit(`tenant-approval:${request.ip}`, 30, MIN15);
+    await checkSharedRateLimit(`tenant-approval:${request.ip}`, 30, MIN15);
 
-    const tenant = await findTenantByApprovalToken(request.params.token);
+    const tenant = await runAcrossTenants(() => findTenantByApprovalToken(request.params.token));
     if (!tenant) {
       return reply
         .code(404)
@@ -167,11 +168,11 @@ const tenantApprovalRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   });
 
   fastify.post<{ Params: { token: string }; Body: { decision?: string } }>('/:token', async (request, reply) => {
-    checkRateLimit(`tenant-approval:${request.ip}`, 30, MIN15);
+    await checkSharedRateLimit(`tenant-approval:${request.ip}`, 30, MIN15);
 
     const decision = request.body?.decision === 'approve' ? 'approved' : 'declined';
 
-    const tenant = await findTenantByApprovalToken(request.params.token);
+    const tenant = await runAcrossTenants(() => findTenantByApprovalToken(request.params.token));
     if (!tenant) {
       return reply
         .code(404)
@@ -183,6 +184,8 @@ const tenantApprovalRoute: FastifyPluginCallback = (fastify, _opts, done) => {
           ),
         );
     }
+
+    bindRequestTenant(tenant.tenantId);
 
     // Spends the token and refuses anything already decided, so a double-submit or a replayed
     // link reports the truth instead of claiming a change it did not make.

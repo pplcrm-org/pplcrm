@@ -35,17 +35,11 @@ import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
 import { DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import { env } from '../../env';
 import { NotFoundError } from '../errors/app-errors';
-import { currentTenantId, pinnedCampaignId } from './tenant-context';
+import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
 import Cursor from 'pg-cursor';
-
-// S-1 (schema review 2026-07-06 §6): the tenant id is a bigint stored as a
-// string; only digits are ever a legal value. We build the set_config call with
-// a bound parameter (never string-interpolated), but still validate here so a
-// corrupt context can never smuggle SQL or a non-numeric GUC into the session.
-const TENANT_ID_PATTERN = /^\d+$/;
 
 /** How deeply the advanced-filter rule builder may nest groups before we refuse the payload. */
 const MAX_FILTER_DEPTH = 10;
@@ -99,24 +93,30 @@ const pool = new Pool({
 logPoolConnectionErrors(pool);
 
 const dialect = new PostgresDialect({
-  pool,
+  // Refuses before a connection is taken: the driver does not give one back when a later step throws.
+  pool: {
+    connect: async () => {
+      assertDatabaseScope();
+      return pool.connect();
+    },
+    end: () => pool.end(),
+    options: pool.options,
+  },
+  controlClient: Client,
   cursor: Cursor,
-  // S-1: stamp the current async-context tenant onto every reserved connection
-  // so Postgres RLS policies scope the query. Runs on *every* checkout (standalone
-  // queries and transactions alike). An empty value means "unscoped" — the RLS
-  // policy then allows all rows, which is what pre-auth and background-job paths
-  // need. is_local=false so it survives the whole checkout; the next checkout
-  // always overwrites it, so a pooled connection can never carry a stale tenant.
+  // S-1: write the current scope (one workspace, or all of them) onto every reserved
+  // connection so the Postgres RLS policies apply it. Runs on *every* checkout (standalone
+  // queries and transactions alike). is_local=false so it survives the whole checkout; the
+  // next checkout always overwrites it, so a pooled connection can never carry a stale scope.
   // DB-4: the same statement sets the time limit, so it costs no extra round trip and is reset
   // on every checkout too. Longer limits are per transaction; see statement-timeout.ts.
   onReserveConnection: async (connection) => {
-    const tenantId = currentTenantId();
-    const safe = TENANT_ID_PATTERN.test(tenantId) ? tenantId : '';
+    const { tenantId, allTenants } = databaseScope();
     await connection.executeQuery(
-      CompiledQuery.raw(`select set_config('app.tenant_id', $1, false), set_config('statement_timeout', $2, false)`, [
-        safe,
-        String(DEFAULT_STATEMENT_TIMEOUT_MS),
-      ]),
+      CompiledQuery.raw(
+        `select set_config('app.tenant_id', $1, false), set_config('app.all_tenants', $2, false), set_config('statement_timeout', $3, false)`,
+        [tenantId, allTenants ? 'on' : 'off', String(DEFAULT_STATEMENT_TIMEOUT_MS)],
+      ),
     );
   },
 });

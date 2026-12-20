@@ -6,7 +6,7 @@ import * as QRCode from 'qrcode';
 import { joinClaimCovers, mintJoinClaim } from './join-claim';
 import { assertJoinDestinationAllowed } from './join-destination-limit';
 import { hashVerificationCode, verificationCodeMatches } from './verification-code-hash';
-import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
+import { checkDurableRateLimit, checkSharedRateLimit } from '../../lib/durable-rate-limiter';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type {
@@ -50,13 +50,12 @@ import {
 import { insertPersonWithPublicId } from '../../lib/person-public-id';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
-import { checkRateLimit } from '../../lib/rate-limiter';
 import { html } from '../../lib/html-escape';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { SmsService } from '../../lib/sms/sms.service';
 import { maskEmail, maskPhone, normalizeE164 } from '../../lib/sms/phone';
 import { smsSafeName } from '../../lib/sms/sms-safe-name';
-import { pinnedCampaignId } from '../../lib/tenant-context';
+import { bindRequestTenant, pinnedCampaignId, runWithTenant } from '../../lib/tenant-context';
 import { generateToken, hashToken } from '../../lib/token-hash';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { turfAssignmentExpiry } from '../../lib/volunteer-link-policy';
@@ -386,7 +385,11 @@ export class CompanionAccessController {
     code: string,
     userAgent: string | null,
   ): Promise<CompanionVerifyConfirmResult> {
-    checkRateLimit(`companion-verify-confirm:${hashToken(token)}`, VERIFY_CONFIRM_LIMIT, VERIFY_CONFIRM_WINDOW_MS);
+    await checkSharedRateLimit(
+      `companion-verify-confirm:${hashToken(token)}`,
+      VERIFY_CONFIRM_LIMIT,
+      VERIFY_CONFIRM_WINDOW_MS,
+    );
 
     const link = await this.resolveVerifySubject(kind, token);
     if (!link || !link.volunteer_person_id) throw new NotFoundError('This link is not active.');
@@ -510,6 +513,7 @@ export class CompanionAccessController {
     if (!sessionToken) return;
     const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
     if (!session) return;
+    bindRequestTenant(session.tenant_id);
     await this.sessionsRepo.revokeById({ tenant_id: session.tenant_id, id: session.id });
   }
 
@@ -532,6 +536,7 @@ export class CompanionAccessController {
     const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
     if (!session) throw new UnauthorizedError('Verification required.');
     if (session.revoked_at || session.expires_at < new Date()) throw new UnauthorizedError('Verification required.');
+    bindRequestTenant(session.tenant_id);
 
     const volunteer = await this.volunteersRepo.findById({
       tenant_id: session.tenant_id,
@@ -588,10 +593,11 @@ export class CompanionAccessController {
    * says otherwise.
    */
   public async joinStart(input: CompanionJoinStartType, ip: string): Promise<CompanionJoinStartResult> {
-    checkRateLimit(`companion-join-start:${ip}`, JOIN_START_LIMIT, JOIN_START_WINDOW_MS);
+    await checkSharedRateLimit(`companion-join-start:${ip}`, JOIN_START_LIMIT, JOIN_START_WINDOW_MS);
 
     const joinCode = await this.joinCodesRepo.resolveByCode(input.code);
     if (!joinCode || !this.joinCodeTakesRequests(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
+    bindRequestTenant(joinCode.tenant_id);
 
     await checkDurableRateLimit(
       `companionJoin:day:${joinCode.tenant_id}:${joinCode.id}`,
@@ -706,6 +712,7 @@ export class CompanionAccessController {
   public async attachJoinCode(codeValue: string, sessionToken: string | null): Promise<CompanionJoinAttachResult> {
     const joinCode = await this.joinCodesRepo.resolveByCode(codeValue);
     if (!joinCode || !this.joinCodeLive(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
+    bindRequestTenant(joinCode.tenant_id);
 
     const resolved = await this.sessionVolunteer(sessionToken);
     if (!resolved || resolved.tenant_id !== joinCode.tenant_id) {
@@ -761,6 +768,7 @@ export class CompanionAccessController {
   public async getApprovalRequest(token: string): Promise<CompanionApprovalPayload> {
     const approval = await this.approvalTokensRepo.resolveByToken(token);
     if (!approval || approval.expires_at < new Date()) return { state: 'dead' };
+    bindRequestTenant(approval.tenant_id);
 
     const volunteer = await this.volunteersRepo.findById({
       tenant_id: approval.tenant_id,
@@ -803,6 +811,7 @@ export class CompanionAccessController {
     if (!approval || approval.expires_at < new Date() || approval.used_at) {
       return this.getApprovalRequest(token);
     }
+    bindRequestTenant(approval.tenant_id);
 
     const volunteer = await this.volunteersRepo.findById({
       tenant_id: approval.tenant_id,
@@ -1292,6 +1301,7 @@ export class CompanionAccessController {
       const assignment = await this.turfAssignmentsRepo.resolveByToken(token);
       if (!assignment) return null;
       if (assignment.expires_at && assignment.expires_at < new Date()) return null;
+      bindRequestTenant(assignment.tenant_id);
       return {
         tenant_id: assignment.tenant_id,
         volunteer_person_id: assignment.volunteer_person_id,
@@ -1316,6 +1326,7 @@ export class CompanionAccessController {
     const resolved = await this.sessionVolunteer(sessionToken);
     if (!resolved) return { state: 'dead' };
     const { tenant_id, volunteer } = resolved;
+    bindRequestTenant(tenant_id);
     const person = await this.personContacts(tenant_id, volunteer.person_id);
     const base = {
       volunteerName: person?.first_name ?? undefined,
@@ -1341,6 +1352,7 @@ export class CompanionAccessController {
   private async accessForJoin(code: string, sessionToken: string | null): Promise<CompanionAccessPayload> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
     if (!joinCode || !this.joinCodeLive(joinCode)) return { state: 'dead' };
+    bindRequestTenant(joinCode.tenant_id);
 
     const shared = {
       organizationName: await publicOrgName(joinCode.tenant_id),
@@ -1490,6 +1502,7 @@ export class CompanionAccessController {
   ): Promise<{ organizer: ResolvedOrganizerToken; code: ResolvedJoinCode } | null> {
     const organizer = await this.organizerTokensRepo.resolveByToken(token);
     if (!organizer || organizer.revoked_at || organizer.expires_at < new Date()) return null;
+    bindRequestTenant(organizer.tenant_id);
     const code = await this.joinCodesRepo.findById({
       tenant_id: organizer.tenant_id,
       id: organizer.join_code_id,
@@ -1838,6 +1851,7 @@ export class CompanionAccessController {
 
     const volunteer = await this.volunteersRepo.findByJoinClaim(hashToken(token));
     if (!volunteer || volunteer.status === 'revoked') return null;
+    bindRequestTenant(volunteer.tenant_id);
     const code = volunteer.join_code_id
       ? await this.joinCodesRepo.findById({ tenant_id: volunteer.tenant_id, id: volunteer.join_code_id })
       : null;
@@ -1856,10 +1870,11 @@ export class CompanionAccessController {
     if (!sessionToken) return null;
     const session = await this.sessionsRepo.findByTokenHash(hashToken(sessionToken));
     if (!session || session.revoked_at || session.expires_at < new Date()) return null;
-    const volunteer = await this.volunteersRepo.findById({
-      tenant_id: session.tenant_id,
-      id: session.volunteer_id,
-    });
+    // In the session's own workspace: the join code on the same request may be another one's, and the
+    // callers compare the two.
+    const volunteer = await runWithTenant(session.tenant_id, () =>
+      this.volunteersRepo.findById({ tenant_id: session.tenant_id, id: session.volunteer_id }),
+    );
     if (!volunteer || volunteer.status === 'revoked') return null;
     return { tenant_id: session.tenant_id, volunteer };
   }

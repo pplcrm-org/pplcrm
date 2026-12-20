@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { encodeUnsubscribeToken } from '../unsubscribe-token';
 import unsubscribeRoute from './unsubscribe.route';
+import { trackRequestScope } from '../../../lib/request-scope';
 
 /**
  * The RFC 8058 contract for the automation-email unsubscribe route:
@@ -20,6 +21,7 @@ async function buildApp(): Promise<FastifyInstance> {
   // Mirror fastify.server.ts: without maxParamLength the router 404s any param over
   // find-my-way's 100-char default — and real unsubscribe tokens are ~140+ chars.
   const app = Fastify({ routerOptions: { maxParamLength: 1024 } });
+  trackRequestScope(app);
   await app.register(unsubscribeRoute, { prefix: '/api/unsubscribe' });
   return app;
 }

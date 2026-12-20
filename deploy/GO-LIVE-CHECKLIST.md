@@ -325,9 +325,21 @@ Re-verified against the live Container App: all expected env vars present (incl.
       (checked 2026-12-19). The free plan stops at 100,000 requests a day, shared by `go.pplcrm.com` and
       `*.pplforms.com`; about 100 volunteers canvassing for 8 hours would use nearly all of it. After switching,
       decide on a Workers spending limit: reaching it can stop every Worker on the account.
-- [ ] **Container App is min 1 / max 1.** Bump `--max-replicas` for load. Scaling out is safe (the job queue
-      uses `SELECT ... FOR UPDATE SKIP LOCKED`), but cron/worker run in-process on every replica — confirm no
-      double-scheduling before going wide.
+- [ ] **Release the deny-by-default database rule after the code that needs it** (2026-12-19). Deploys run
+      migrations before the new code starts. `2026-12-19-o-deny-without-workspace.ts` makes the previous version
+      of the app see no rows on public pages, at sign-in and in background jobs. So deploy twice: first the code
+      without that file, then that file alone. The code works with the old and the new rule. If a release after
+      it must be undone, do not go back to a version from before 2026-12-19 without reversing that migration.
+- [ ] **Container App is min 1 / max 1.** `PROCESS_ROLE` decides what a container does: `all` (default), `api`,
+      or `worker` (background jobs plus the health checks). To separate them, create a second Container App from
+      the same image with `PROCESS_ROLE=worker`, check that `https://api.pplcrm.com/healthz/worker` stays 200,
+      and only then set the existing app to `api`. Both apps then need the same secrets and the same image on
+      every deploy; `deploy.yml` updates only `pplcrm-api` today. Each process opens up to `DB_POOL_MAX`
+      database connections, plus two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
+  - [ ] Before more than one **API** replica: passkey sign-in keeps its challenge in the memory of one process
+        (`lib/webauthn-challenges.ts`), so it fails when the second request reaches another replica. Store
+        it in the database first. Sign-in and code limits are already shared between replicas.
+  - Recurring jobs are safe with several workers: one database lock covers their scheduling.
 - [x] Add HTTP **health probes** via a YAML patch — **applied 2026-07-21** (revision
       `pplcrm-api--0000029`). Container Apps ignores the Docker HEALTHCHECK and
       `az containerapp update` has no probe flags, so YAML is the only path. Liveness must stay on `GET /`
@@ -433,6 +445,6 @@ the `donations-residency-strategy` memory.
 - esbuild prod build must keep deps **external** + `jsdom`/`dompurify` are **runtime** deps.
 - `wrangler.toml` `routes` must be **top-level** (before any `[table]`) or it becomes a phantom `vars.routes`.
 - The frontend `_redirects` must NOT be in the bundle a Worker serves (Pages-only; injected in CI).
-- The `_headers` file of each static site is written during the deploy by `tools/deploy/static-headers.mjs`. The forms Worker and the CRM app publish the same folder with different headers, so keep those steps in their order.
+- The `_headers` file of each static site is written during the deploy by `tools/deploy/static-headers.mjs`. The forms Worker and the CRM app publish the same folder with different headers, so keep those steps in their order. Browsers block scripts, requests and frames from any address that file does not list, so a new outside service (or a new storage account) needs its address added there.
 - `import.meta.env` is Vite-only — the maps key is baked via esbuild `define` + CI placeholder substitution.
 - The CI Cloudflare token needs **Zone · Workers Routes · Edit** (all zones).
