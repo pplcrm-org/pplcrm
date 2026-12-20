@@ -32,13 +32,9 @@
  *     as part of tRPC itself, and `errorMappingMiddleware` lives here.
  *   - `src/app/errors/**`: `toTRPCError` is the one place an `AppError` becomes a `TRPCError`.
  *   - `src/app/lib/**`: shared code that is called from tRPC middleware and from the REST routes
- *     (`validate-api-key.ts`, `public-submission.ts`, `base.controller.ts`). It is outside the
- *     project rule, which is about module code.
+ *     (`validate-api-key.ts`, `public-submission.ts`, `base.controller.ts`, and the plan check
+ *     middleware in `plan-gate.ts`). It is outside the project rule, which is about module code.
  *   - `*.spec.ts`: a test may build a `TRPCError` to feed the code it tests.
- *
- * `modules/billing/plan-gate.ts` is tRPC middleware that lives in a module. It is NOT exempt: its
- * procedures already run inside `errorMappingMiddleware`, so an `UnauthorizedError` would work
- * there. Its two existing uses are in the baseline like any other file.
  *
  * ──────────────── Options ────────────────
  *
