@@ -50,6 +50,8 @@ async function unlockThrowawayTenant(email: string): Promise<void> {
   });
   await client.connect();
   try {
+    // Row-level security returns no rows to a connection that does not say which workspace it is for.
+    await client.query(`SELECT set_config('app.all_tenants', 'on', false)`);
     const verified = await client.query('UPDATE authusers SET verified = true WHERE email = $1', [email]);
     if (verified.rowCount !== 1) {
       throw new Error(`Signup did not create an authusers row for ${email} (matched ${verified.rowCount ?? 0}).`);
