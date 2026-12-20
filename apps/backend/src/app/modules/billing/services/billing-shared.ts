@@ -1,0 +1,125 @@
+import type Stripe from 'stripe';
+import { BILLING_INTERVALS, PURCHASABLE_PLAN_KEYS, type BillingInterval, type PurchasablePlanKey } from '@common';
+import { env } from '../../../../env';
+import { TenantsRepo } from '../../auth/repositories/tenants.repo';
+import { BillingRepo } from '../repositories/billing.repo';
+
+/*
+ * What both `BillingController` and `BillingWebhookService` use: the price-to-plan mapping, the
+ * subscription-status rules, the narrowed tenant row, and the two repositories. Kept in one file so
+ * the controller and the service read the same definitions and neither imports the other for them.
+ */
+
+/** Stripe price ID configured for each self-serve plan × billing interval (undefined in mock
+ * mode / when unset). The annual prices are exactly 10× the monthly unit amounts — see the
+ * Stripe ops comment in libs/common/src/lib/billing/plans.ts. */
+export const PRICE_ID_BY_PLAN: Record<PurchasablePlanKey, Record<BillingInterval, string | undefined>> = {
+  grassroots: { month: env.stripePlanGrassrootsPriceId, year: env.stripePlanGrassrootsAnnualPriceId },
+  movement: { month: env.stripePlanMovementPriceId, year: env.stripePlanMovementAnnualPriceId },
+};
+
+/** Reverse-map a Stripe price ID back to our internal plan key + billing interval. */
+export function planForPriceId(
+  priceId: string | undefined | null,
+): { plan: PurchasablePlanKey; interval: BillingInterval } | null {
+  if (!priceId) return null;
+  for (const plan of PURCHASABLE_PLAN_KEYS) {
+    for (const interval of BILLING_INTERVALS) {
+      const id = PRICE_ID_BY_PLAN[plan][interval];
+      if (id && id === priceId) return { plan, interval };
+    }
+  }
+  return null;
+}
+
+/** Narrow a stored `tenants.subscription_interval` value (or any unknown) to a BillingInterval. */
+export function asBillingInterval(value: unknown): BillingInterval {
+  return value === 'year' ? 'year' : 'month';
+}
+
+/**
+ * Statuses under which the stored Stripe subscription still exists and can be modified in-app
+ * (switch, cancel, resume). `past_due` counts — a tenant whose renewal payment failed must still
+ * be able to downgrade or cancel (REVIEW4 T1-10). Distinct from `hasSettledPlan` (active/trialing),
+ * which answers "has this workspace settled on a plan", not "is there a live subscription object".
+ */
+const MODIFIABLE_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due'] as const;
+
+export function isModifiableSubscriptionStatus(status: string | null | undefined): boolean {
+  return (MODIFIABLE_SUBSCRIPTION_STATUSES as readonly string[]).includes(status ?? '');
+}
+
+/** Stripe has stopped retrying the payment. The subscription still exists and can be paid to revive it. */
+export const UNPAID_STATUS = 'unpaid';
+
+/**
+ * What an unpaid subscription gives the workspace: the Free plan, as after a cancellation. The caller
+ * keeps `stripe_subscription_id`, so when the invoice is paid Stripe's `active` update restores the
+ * plan from the price.
+ */
+export const UNPAID_PLAN_COLUMNS = {
+  subscription_plan: 'free',
+  subscription_status: UNPAID_STATUS,
+  subscription_ends_at: null,
+  subscription_quantity: 1,
+  subscription_interval: 'month',
+} as const;
+
+/**
+ * The Stripe API version stripe-node v22 targets (2025 "basil" and later) removed
+ * `current_period_end` from the top-level Subscription object — it now lives on each
+ * subscription item. Read it from the first item, and fall back to null on an unexpected
+ * shape rather than throwing, so a webhook can never fail to activate a paid plan over a
+ * missing timestamp (previously `new Date(undefined * 1000)` threw and left the tenant on
+ * the free tier despite a successful charge).
+ */
+export function subscriptionPeriodEnd(subscription: Stripe.Subscription): string | null {
+  const periodEnd = subscription.items.data[0]?.current_period_end;
+  return typeof periodEnd === 'number' ? new Date(periodEnd * 1000).toISOString() : null;
+}
+
+/**
+ * True when Stripe refused a subscription cancel because there is nothing left to cancel: the
+ * subscription is already canceled, or it no longer exists. Either way the workspace is not being
+ * charged for it, which is the outcome the caller wanted. Same shape as the donations controller's
+ * check of the same name (modules/donations/controller.ts).
+ */
+export function isAlreadyCancelledInStripe(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const code = 'code' in err ? err.code : undefined;
+  const message = err instanceof Error ? err.message : '';
+  return code === 'resource_missing' || /no such subscription|already (been )?canceled/i.test(message);
+}
+
+export const tenantsRepo = new TenantsRepo();
+export const billingRepo = new BillingRepo();
+
+/** The subset of `tenants` columns the webhook/reconciliation paths read — `getOneBy` selects
+ * every column (no subset requested), so narrowing to just these is honest, not a type lie; see
+ * pplcrm-any-exceptions §2. */
+export interface TenantBillingRow {
+  id: string;
+  admin_id: string | null;
+  subscription_plan: string | null;
+  subscription_status: string | null;
+  subscription_quantity: number | null;
+  subscription_interval: BillingInterval;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+}
+
+export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
+  if (!row || typeof row !== 'object') return undefined;
+  const r = row as Record<string, unknown>;
+  if (typeof r['id'] !== 'string') return undefined;
+  return {
+    id: r['id'],
+    admin_id: typeof r['admin_id'] === 'string' ? r['admin_id'] : null,
+    subscription_plan: typeof r['subscription_plan'] === 'string' ? r['subscription_plan'] : null,
+    subscription_status: typeof r['subscription_status'] === 'string' ? r['subscription_status'] : null,
+    subscription_quantity: typeof r['subscription_quantity'] === 'number' ? r['subscription_quantity'] : null,
+    subscription_interval: asBillingInterval(r['subscription_interval']),
+    stripe_customer_id: typeof r['stripe_customer_id'] === 'string' ? r['stripe_customer_id'] : null,
+    stripe_subscription_id: typeof r['stripe_subscription_id'] === 'string' ? r['stripe_subscription_id'] : null,
+  };
+}

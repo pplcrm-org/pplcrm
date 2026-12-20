@@ -21,9 +21,9 @@ import type { VolunteerLinkSendResult } from '../../lib/mail/volunteer-link-noti
 import { CampaignPersonFactsRepo } from '../campaigns/repositories/campaign-person-facts.repo';
 import { CampaignSubscriptionsRepo } from '../campaigns/repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
-import { CompanionAccessController } from '../companion-access/controller';
-import { DeliveriesController } from '../deliveries/controller';
-import { ListsController } from '../lists/controller';
+import { CompanionSessionService } from '../companion-access/services/companion-session.service';
+import { DeliveryRequestsService } from '../deliveries/services/delivery-requests.service';
+import { ListsService } from '../lists/services/lists.service';
 import { CanvassShiftsRepo } from './repositories/canvass-shifts.repo';
 import { TurfHouseholdsRepo } from './repositories/turf-households.repo';
 import { type TurfCanvasser, TurfAssignmentsRepo } from './repositories/turf-assignments.repo';
@@ -107,12 +107,12 @@ export class CanvassingController extends BaseController<'turfs', TurfsRepo> {
       assignments: new TurfAssignmentsRepo(),
       knocks: new TurfKnocksRepo(),
       segmentClaims: new TurfSegmentClaimsRepo(),
-      lists: new ListsController(),
+      lists: new ListsService(),
       campaignsRepo: new CampaignsRepo(),
       factsRepo: new CampaignPersonFactsRepo(),
       subscriptionsRepo: new CampaignSubscriptionsRepo(),
-      companionAccess: new CompanionAccessController(),
-      deliveries: new DeliveriesController(),
+      companionAccess: new CompanionSessionService(),
+      deliveries: new DeliveryRequestsService(),
       shifts: new CanvassShiftsRepo(),
       userActivity: this.userActivity,
     };

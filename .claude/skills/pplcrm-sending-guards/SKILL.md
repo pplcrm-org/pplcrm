@@ -383,7 +383,7 @@ privacy policy's retention list and the Help Center.
 cancels immediately) + `billing.resumeSubscription`; `getBillingDetails` exposes
 `cancelAtPeriodEnd` (read live from Stripe). The billing page's "Downgrade to Free" button shows
 the education dialog first; landing on Free sends the downgrade education email
-(`sendDowngradeEducationEmail` in billing/controller.ts) with real counts + the purge date.
+(`sendDowngradeEducationEmail` in billing/services/billing-webhook.service.ts) with real counts + the purge date.
 
 **In-app plan/interval switching (2026-08-01):** `billing.switchPlan` updates the EXISTING live
 subscription in place (`subscriptions.update`, `proration_behavior: 'always_invoice'`, quantity

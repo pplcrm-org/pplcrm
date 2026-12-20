@@ -19,7 +19,7 @@ import { env } from '../../../env';
 import { BaseController } from '../../lib/base.controller';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { pinnedCampaignId } from '../../lib/tenant-context';
-import { ListsController } from '../lists/controller';
+import { ListsService } from '../lists/services/lists.service';
 import { NewsletterEventsRepo } from './repositories/newsletter-events.repo';
 import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './repositories/newsletters.repo';
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
@@ -1099,7 +1099,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       throw new BadRequestError('None of the clickers match a person in the CRM, so there is no one to add.');
     }
 
-    const listsController = new ListsController();
+    const lists = new ListsService();
     const newsletterName = String(newsletter['name'] ?? 'newsletter');
     // Lists cap names at 100 chars — leave room for a " (n)" de-dup suffix.
     const baseName = `Clicked · ${newsletterName}`.slice(0, 90);
@@ -1110,7 +1110,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt++) {
       const name = attempt === 0 ? baseName : `${baseName} (${attempt + 1})`;
       try {
-        const list = (await listsController.addList(
+        const list = (await lists.addList(
           { name, description, object: 'people', is_dynamic: false, member_ids: memberIds, campaign_id: campaignId },
           auth,
         )) as Record<string, unknown>;

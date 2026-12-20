@@ -10,8 +10,9 @@ const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/node', () => sentry);
 
 import { BaseRepository } from '../base.repo';
-import { BillingController } from '../../modules/billing/controller';
+import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { DonationsController } from '../../modules/donations/controller';
+import { DonationsService } from '../../modules/donations/services/donations.service';
 import { OLD_LAYOUT_API_VERSION, oldLayoutInvoice, stripeEventFixture } from '../test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker } from './webhook-worker';
 import { listFailedWebhookEvents, requeueFailedWebhookEvents } from './webhook-requeue';
@@ -56,7 +57,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
     vi.restoreAllMocks();
     platform.applicationFeeRefund.mockReset();
     sentry.captureException.mockReset();
-    vi.spyOn(BillingController.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
+    vi.spyOn(BillingWebhookService.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
 
     tenantId = rand();
     adminId = rand();
@@ -255,7 +256,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
   // ── PAY-11 ────────────────────────────────────────────────────────────────
 
   it('PAY-11: an event that fails seven times is recorded on the eighth attempt', async () => {
-    const record = vi.spyOn(DonationsController.prototype, 'recordSuccessfulDonation');
+    const record = vi.spyOn(DonationsService.prototype, 'recordSuccessfulDonation');
     for (let i = 0; i < 7; i++) record.mockRejectedValueOnce(new Error('database is restarting'));
     const id = await enqueueOneTimeCheckout();
 
@@ -278,7 +279,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
 
   it('PAY-11: an event that fails every attempt ends failed, and is dated by the payment when re-queued', async () => {
     const record = vi
-      .spyOn(DonationsController.prototype, 'recordSuccessfulDonation')
+      .spyOn(DonationsService.prototype, 'recordSuccessfulDonation')
       .mockRejectedValue(new Error('still down'));
     const id = await enqueueOneTimeCheckout();
     await exhaust(id);
@@ -313,7 +314,7 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
   it('a run that no longer holds the event cannot overwrite its outcome', async () => {
     const id = await enqueueOneTimeCheckout();
     // While the handler is busy, another run takes the row over and finishes it.
-    vi.spyOn(DonationsController.prototype, 'recordSuccessfulDonation').mockImplementation(async () => {
+    vi.spyOn(DonationsService.prototype, 'recordSuccessfulDonation').mockImplementation(async () => {
       await db
         .updateTable('webhook_events')
         .set({ status: 'processed', locked_by: null })

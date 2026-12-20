@@ -23,7 +23,7 @@ import { emitDomainEvent } from '../../lib/domain-events';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { pinnedCampaignId } from '../../lib/tenant-context';
-import { DeliveriesController } from '../deliveries/controller';
+import { DeliveryRequestsService } from '../deliveries/services/delivery-requests.service';
 import { UserProfiles } from '../userprofiles/repositories/userprofiles.repo';
 import { CampaignAreasRepo } from './repositories/campaign-areas.repo';
 import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.repo';
@@ -398,7 +398,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         );
         // Open yard-sign requests would otherwise hold the one-open-request-per-household
         // slot forever (archived = read-only, so they can never reach a terminal status).
-        await new DeliveriesController().closeCampaignDeliveries(trx, auth, id);
+        await new DeliveryRequestsService().closeCampaignDeliveries(trx, auth, id);
         return this.getRepo().update(
           {
             tenant_id: auth.tenant_id,

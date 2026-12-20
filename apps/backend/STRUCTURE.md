@@ -243,6 +243,9 @@ apps/
               webhook-events.repo.ts
             routes/
               billing-webhook.route.ts
+            services/
+              billing-shared.ts
+              billing-webhook.service.ts
             controller.ts
             inbox-purge.ts
             subscriber-count.ts
@@ -319,6 +322,8 @@ apps/
               organizer-tokens.repo.ts
             routes/
               companion-public.route.ts
+            services/
+              companion-session.service.ts
             controller.ts
             end-volunteer-access.ts
             join-claim.ts
@@ -335,6 +340,8 @@ apps/
             repositories/
               delivery-related-records.repo.ts
               delivery-requests.repo.ts
+            services/
+              delivery-requests.service.ts
             controller.ts
             trpc.router.ts
           demo/
@@ -367,6 +374,8 @@ apps/
               receipts.repo.ts
             routes/
               donations-webhook.route.ts
+            services/
+              donations.service.ts
             controller.ts
             donation-guards.ts
             donation-time.ts
@@ -447,6 +456,8 @@ apps/
               map-households-tags.repo.ts
             routes/
               households.schema.ts
+            services/
+              households.service.ts
             controller.ts
             electoral-areas.ts
             electoral-import-schema.ts
@@ -466,6 +477,8 @@ apps/
               lists.repo.ts
               map-lists-households.repo.ts
               map-lists-persons.repo.ts
+            services/
+              lists.service.ts
             controller.ts
             system-lists.ts
             trpc.router.ts
@@ -511,6 +524,7 @@ apps/
               persons.schema.ts
             services/
               duplicate-maintenance.service.ts
+              persons-read.service.ts
               persons.service.ts
             controller.ts
             trpc.router.ts
@@ -519,6 +533,8 @@ apps/
               settings-tenant.repo.ts
               settings.repo.ts
               workspace-api-keys.repo.ts
+            services/
+              current-campaign.service.ts
             controller.ts
             sending-domain-claims.ts
             trpc.router.ts

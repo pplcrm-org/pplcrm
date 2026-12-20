@@ -83,6 +83,7 @@ const SERVER_MANAGED_SETTINGS_MESSAGES: Record<string, string> = {
 };
 import { SettingsRepo } from './repositories/settings.repo';
 import { SettingsTenantRepo } from './repositories/settings-tenant.repo';
+import { CurrentCampaignService } from './services/current-campaign.service';
 import { html } from '../../lib/html-escape';
 
 const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
@@ -119,41 +120,15 @@ function isUniqueViolation(err: unknown): boolean {
 export class SettingsController extends BaseController<'settings', SettingsRepo> {
   private mailService = new TransactionalEmailService({ defaultAudience: 'account' });
   private readonly tenantRepo = new SettingsTenantRepo();
+  private readonly currentCampaign: CurrentCampaignService;
 
   constructor() {
     super(new SettingsRepo());
+    this.currentCampaign = new CurrentCampaignService(this.getRepo());
   }
 
   public async getCurrentCampaignId(auth: IAuthKeyPayload) {
-    const row = await this.getRepo().getByKey({
-      tenant_id: auth.tenant_id,
-      key: 'current_campaign',
-    });
-
-    if (!row) {
-      throw new TRPCError({
-        code: 'NOT_FOUND',
-        message: 'Current campaign setting not found.',
-      });
-    }
-
-    const value = row.value;
-
-    if (typeof value === 'number' || typeof value === 'string') {
-      return String(value);
-    }
-
-    if (value && typeof value === 'object' && 'id' in (value as Record<string, unknown>)) {
-      const id = (value as Record<string, unknown>)['id'];
-      if (typeof id === 'number' || typeof id === 'string') {
-        return String(id);
-      }
-    }
-
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Current campaign setting is malformed.',
-    });
+    return this.currentCampaign.getCurrentCampaignId(auth);
   }
 
   public async getSnapshot(auth: IAuthKeyPayload) {

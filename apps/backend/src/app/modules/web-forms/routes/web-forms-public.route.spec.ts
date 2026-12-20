@@ -6,6 +6,7 @@ import webFormsPublicRoute from './web-forms-public.route';
 import { BaseRepository } from '../../../lib/base.repo';
 import { generateApiKey, getKeyPreview, hashApiKey } from '../../../lib/api-key';
 import { DonationsController } from '../../donations/controller';
+import { DonationsService } from '../../donations/services/donations.service';
 import { WebFormsController } from '../controller';
 import { env } from '../../../../env';
 import { helmetOptions } from '../../../plugins/security-headers';
@@ -486,10 +487,10 @@ describe('web-forms public route (/api/forms)', () => {
       vi.stubGlobal('fetch', siteverify);
       vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(true as any);
       oneTime = vi
-        .spyOn(DonationsController.prototype, 'createCheckoutSession')
+        .spyOn(DonationsService.prototype, 'createCheckoutSession')
         .mockResolvedValue({ url: 'https://checkout.example/one-time' });
       monthly = vi
-        .spyOn(DonationsController.prototype, 'createRecurringCheckoutSession')
+        .spyOn(DonationsService.prototype, 'createRecurringCheckoutSession')
         .mockResolvedValue({ url: 'https://checkout.example/monthly' });
       // Above the largest online gift, so the workspace's own limit does not decide these tests.
       await db
