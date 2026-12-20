@@ -8,9 +8,8 @@
  * next to each app, for two reasons: `app` and `forms` publish the same folder but need different
  * framing rules, and the hashes of the inline scripts must match the HTML that was really built.
  *
- * Two policies are sent:
- *  - the enforced one holds only rules that cannot stop a page from loading;
- *  - the full one is report-only: the browser logs what it would have blocked and blocks nothing.
+ * The Content-Security-Policy is enforced: the browser blocks every script, request and frame from an
+ * address that is not listed here. Adding an outside service to a site means adding its address to SITES.
  *
  * Script and style files keep Cloudflare's default cache time on purpose. A request for a script
  * that no longer exists is answered with index.html, so a long cache time would keep that wrong
@@ -27,6 +26,9 @@ import { fileURLToPath } from 'node:url';
 const MAX_LINE_LENGTH = 2000;
 
 const API_ORIGIN = 'https://api.pplcrm.com';
+// Imports, files and boundary maps go from the browser straight to this storage account
+// (StorageService.generateWriteSasUrl). Its exact name, because anyone can own another one.
+const UPLOAD_ORIGIN = 'https://pplcrmcadstorage.blob.core.windows.net';
 // developers.google.com/maps/documentation/javascript/content-security-policy
 const MAPS_SCRIPTS = ['https://*.googleapis.com', 'https://*.gstatic.com'];
 
@@ -35,7 +37,7 @@ const BOT_CHECK = 'https://challenges.cloudflare.com';
 
 const SITES = {
   // Nothing may show the CRM inside another page.
-  app: { framable: false, maps: true, botCheck: true, connect: [API_ORIGIN], geolocation: false },
+  app: { framable: false, maps: true, botCheck: true, connect: [API_ORIGIN, UPLOAD_ORIGIN], geolocation: false },
   // Same bundle on <org>.pplforms.com. Workspaces embed their forms in their own websites, so
   // framing stays allowed here.
   forms: { framable: true, maps: true, connect: [], geolocation: false },
@@ -64,12 +66,9 @@ export function buildHeaders(siteName, pages) {
   const site = SITES[siteName];
   if (!site) throw new Error(`Unknown site "${siteName}". Use one of: ${SITE_NAMES.join(', ')}.`);
 
-  const basePolicy = ["base-uri 'self'", "object-src 'none'"];
-  if (!site.framable) basePolicy.push("frame-ancestors 'none'");
-
   const botCheck = site.botCheck ? [BOT_CHECK] : [];
   const maps = site.maps ? MAPS_SCRIPTS : [];
-  const fullPolicy = [
+  const policy = [
     "default-src 'self'",
     ['script-src', "'self'", ...inlineScriptHashes(pages), ...maps, ...botCheck].join(' '),
     // Angular, the editor and Google Maps all set styles from scripts.
@@ -83,12 +82,12 @@ export function buildHeaders(siteName, pages) {
     "form-action 'self'",
     "base-uri 'self'",
     "object-src 'none'",
+    ...(site.framable ? [] : ["frame-ancestors 'none'"]),
   ].join('; ');
 
   const lines = [
     '/*',
-    `  Content-Security-Policy: ${basePolicy.join('; ')}`,
-    `  Content-Security-Policy-Report-Only: ${fullPolicy}`,
+    `  Content-Security-Policy: ${policy}`,
     ...(site.framable ? [] : ['  X-Frame-Options: DENY']),
     '  X-Content-Type-Options: nosniff',
     // Links hold access tokens, so other sites must never see the path. Google Maps needs the origin.
