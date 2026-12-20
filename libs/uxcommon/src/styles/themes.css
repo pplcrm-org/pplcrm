@@ -36,11 +36,13 @@
      the built-ins' correct value and also cancels the <meta name="color-scheme"> tag in
      apps/frontend/src/index.html. */
   color-scheme: light;
-  --color-primary: #3498db;
+  /* Primary, secondary, accent and error each read at 4.5:1 or better as text on white and on
+     base-200, and under their own white label. Check both before lightening any of them. */
+  --color-primary: #2175b0;
   --color-primary-content: #ffffff;
-  --color-secondary: #22a6b3;
+  --color-secondary: #177a84;
   --color-secondary-content: #ffffff;
-  --color-accent: #818789;
+  --color-accent: #666c6e;
   --color-accent-content: #f0f0f0;
   --color-neutral: #cbd5e1;
   --color-neutral-content: #1f2937;
@@ -55,7 +57,7 @@
   /* Amber dark enough to read as a lone map pin outdoors; keeps ≥4.5:1 with its content. */
   --color-warning: #ddb54a;
   --color-warning-content: #342c0b;
-  --color-error: #eb4d4b;
+  --color-error: #d12f2d;
   --color-error-content: #ffffff;
 
   /* Live-canvasser accent — see the @theme registration at the top of this file. */

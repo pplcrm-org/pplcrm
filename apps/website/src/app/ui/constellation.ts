@@ -1,9 +1,9 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, viewChild } from '@angular/core';
 
 /* The marketing site is light-only and this canvas sits on the fixed navy
-   band, so the palette is literal hex mirroring the shared theme tokens
-   (primary #3498db, secondary #22a6b3 in libs/uxcommon themes.css) plus
-   harmonious datapoint hues around them. */
+   band, so the palette is literal hex: brighter versions of the brand blue
+   and teal, because the shared theme tokens are dark enough to read on white
+   and would be dim on navy, plus harmonious datapoint hues around them. */
 const PRIMARY = '#3498db';
 const SECONDARY = '#22a6b3';
 const PALETTE = ['#3498db', '#22a6b3', '#5b6fd6', '#27ae8f', '#4bb8e8', '#2f66c9', '#54cdc4'] as const;

@@ -6,7 +6,7 @@
 
 /* Theme tokens (the DaisyUI palette) are shared with the CRM and companion —
    single source of truth in libs/uxcommon. The marketing design's colors ARE
-   this palette (primary #3498db, secondary #22a6b3, base-content #1f2937,
+   this palette (primary #2175b0, secondary #177a84, base-content #1f2937,
    line #e7e5e4, base-200 #f8f8f8, base-50 #fbfbfc, warning/success chips). */
 @import '../../../libs/uxcommon/src/styles/themes.css';
 
