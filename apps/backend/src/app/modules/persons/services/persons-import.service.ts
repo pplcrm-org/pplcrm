@@ -4,7 +4,6 @@ import type { Transaction } from 'kysely';
 import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError } from '../../../errors/app-errors';
-import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../../lib/import-rows';
 import { backfillMissingSlugs } from '../../../lib/slug';
 import { backfillPersonPublicIds } from '../../../lib/person-public-id';
@@ -13,9 +12,36 @@ import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { logger } from '../../../logger';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
-import { ensureImportedBoundarySets, readImportedAreas, writeImportedAreas } from '../../households/electoral-areas';
 import { createUploadImport } from '../../imports/upload-intake';
 import { PersonsServiceBase } from './persons-service.base';
+import {
+  classifyChunkRows,
+  dropWithinFileDuplicates,
+  pairPersonsWithTags,
+  SKIP_REASONS_CAP,
+} from './persons-import.stages';
+import type {
+  ChunkTally,
+  ImportSkipReason,
+  PersonsChunkOutcome,
+  PersonsImportContext,
+  PersonsImportOptions,
+  PersonsImportRun,
+  TagRecord,
+  ValidEntry,
+} from './persons-import.stages';
+import {
+  createMissingHouseholds,
+  fillBlankFieldsOfMatchedPersons,
+  findExistingHouseholdsByAddress,
+  insertPersons,
+  insertPersonTagMaps,
+  queueAutomationTriggers,
+  resolveBlankHousehold,
+  resolveCompanies,
+  splitByExistingEmail,
+  writeElectoralAreas,
+} from './persons-import.writes';
 
 /** Longest text stored in `data_imports.error_message` — the History page shows it inline. */
 const ERROR_MESSAGE_MAX = 1000;
@@ -31,14 +57,6 @@ const ERROR_MESSAGE_JOINER = '; ';
 function storedErrorMessages(stored: string | null | undefined): string[] {
   return (stored ?? '').split(ERROR_MESSAGE_JOINER).filter((message) => message.length > 0);
 }
-
-/**
- * Person-ids (or person/tag pairs) per automation-trigger background job enqueued by the import.
- * Same size as the shipped list-creation batching (lists/controller.ts LIST_JOINED_TRIGGER_CHUNK_SIZE).
- */
-const IMPORT_TRIGGER_JOB_CHUNK_SIZE = 500;
-
-type ImportSkipReason = { row: number; email?: string; reason: string };
 
 function isImportSkipReason(value: unknown): value is ImportSkipReason {
   if (typeof value !== 'object' || value === null) return false;
@@ -117,6 +135,13 @@ export class PersonsImportService extends PersonsServiceBase {
     return this.importFromUpload(input, auth);
   }
 
+  /**
+   * Background-job half of the people CSV import. Reads the progress an earlier run stored, then
+   * takes the rows a chunk at a time: sort out the rows worth importing, write them in one
+   * transaction that also moves the resume cursor, and record a chunk that wrote nothing after the
+   * fact. After the last chunk it backfills identifiers, stores the final facts for the History
+   * page, logs the activity and queues the usage check.
+   */
   public async processImportRows(
     import_id: string,
     tenant_id: string,
@@ -133,6 +158,67 @@ export class PersonsImportService extends PersonsServiceBase {
       clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
     },
   ) {
+    const { ctx, run } = await this.startImportRun(import_id, tenant_id, user_id, campaign_id, tags, skipped, options);
+    const { results, errorMessages } = run;
+    const { skippedBase } = ctx;
+
+    for await (const chunk of chunkRows(rows, IMPORT_CHUNK_SIZE)) {
+      const chunkStartRow = run.rowsSeen;
+      run.rowsSeen += chunk.length;
+
+      // 1. Sanitize and classify all valid rows in the chunk upfront
+      const validEntries = classifyChunkRows(chunk, chunkStartRow, run);
+
+      // Whether this chunk's transaction committed — committed chunks persist their counters and
+      // resume offset inside the transaction; rolled-back and all-skipped chunks are recorded
+      // after the fact below.
+      let chunkCommitted = false;
+
+      if (validEntries.length > 0) {
+        chunkCommitted = await this.importChunkInOneTransaction(ctx, run, validEntries, chunkStartRow);
+      }
+
+      // A committed chunk already persisted its counters and offset atomically with its rows.
+      // Rolled-back and all-skipped chunks are recorded here, after the fact: if the process
+      // dies before this write, the chunk simply re-runs on resume — nothing was committed, so
+      // nothing can be imported twice or double-counted.
+      // Same compare-and-set as the committed path, so a second concurrent delivery cannot
+      // silently step the cursor forward here either.
+      if (!chunkCommitted) {
+        await this.recordUncommittedChunk(ctx, run, chunkStartRow);
+      }
+    }
+
+    await this.backfillRecordIdentifiers(tenant_id);
+    await this.persistFinalImportFacts(ctx, run);
+    await this.logImportActivity(ctx, run);
+    await this.queueUsageLimitCheckIfAnyImported(ctx, run);
+
+    return {
+      inserted: results.inserted,
+      errors: results.errors,
+      skipped: skippedBase + results.skipped,
+      merged: results.merged,
+      households_created: results.households_created,
+      tag_id: run.autoTagId,
+      errorMessages,
+    };
+  }
+
+  /**
+   * Setup, once per run. Reads the progress an earlier run of this import stored and the importing
+   * campaign's jurisdiction, and returns the read-only context plus the run state, seeded from the
+   * stored progress when the run is a resume.
+   */
+  private async startImportRun(
+    import_id: string,
+    tenant_id: string,
+    user_id: string,
+    campaign_id: string,
+    tags: string[],
+    skipped: number,
+    options: PersonsImportOptions | undefined,
+  ): Promise<{ ctx: PersonsImportContext; run: PersonsImportRun }> {
     const households = new HouseholdRepo();
     const duplicateDecision = options?.duplicateDecision ?? 'skip';
 
@@ -190,15 +276,15 @@ export class PersonsImportService extends PersonsServiceBase {
     // happened to be clean stored NULL and erased what an earlier segment recorded, even though
     // error_count still counted those rows.
     const errorMessages: string[] = resuming ? storedErrorMessages(importState?.error_message) : [];
-    let cachedBlankHouseholdId: string | null = null;
+    const cachedBlankHouseholdId: string | null = null;
     // Companies resolved so far, keyed by lower(name) — merged from each chunk's
     // transaction only after it commits, so a rolled-back create is never reused.
     const companyIdByName = new Map<string, string>();
-    let autoTagId: string | null = resuming && importState?.tag_id != null ? String(importState.tag_id) : null;
+    const autoTagId: string | null = resuming && importState?.tag_id != null ? String(importState.tag_id) : null;
     const autoTag = tags.find((t) => t.startsWith('Imported-')) || tags[0];
     // Static list every imported/merged person joins (spec §17), resolved lazily inside the
     // first chunk transaction that has members for it and cached for the rest of the run.
-    let staticListId: string | null = null;
+    const staticListId: string | null = null;
 
     // Which jurisdiction a boundary map created by this import belongs to. A spreadsheet never says,
     // so the importing campaign's own jurisdiction is the best available answer, and 'other' is the
@@ -218,721 +304,310 @@ export class PersonsImportService extends PersonsServiceBase {
     // Total rows consumed from the source so far — replaces rows.length now
     // that the source may be a lazy iterator (also drives 1-based row numbers).
     // Starts at the resume offset: the caller already stream-skipped that many rows.
-    let rowsSeen = resumeOffset;
-    for await (const chunk of chunkRows(rows, IMPORT_CHUNK_SIZE)) {
-      const chunkStartRow = rowsSeen;
-      rowsSeen += chunk.length;
+    const rowsSeen = resumeOffset;
 
-      // 1. Sanitize and classify all valid rows in the chunk upfront
-      type ValidEntry = {
-        sanitized: {
-          first_name?: string;
-          middle_names?: string;
-          last_name?: string;
-          email?: string;
-          email2?: string;
-          mobile?: string;
-          notes?: string;
-          home_phone?: string;
-          street_num?: string;
-          street1?: string;
-          street2?: string;
-          apt?: string;
-          city?: string;
-          state?: string;
-          zip?: string;
-          country?: string;
-          company?: string;
-          tags: string[];
-        };
-        /**
-         * Electoral areas the file itself named, keyed by import field. Empty for most files, and
-         * the whole point of a purchased voter file. These are NOT columns on `households` — they
-         * become `household_districts` rows against an `import`-sourced boundary map, one row per
-         * column the file carried.
-         */
-        areas: Record<string, string>;
-        isBlankAddress: boolean;
-        fp_street: string | null;
-        fp_full: string | null;
-        rowNumber: number;
-      };
-      const SKIP_REASONS_CAP = 500;
-      const validEntries: ValidEntry[] = [];
-      for (const [chunkIdx, raw] of chunk.entries()) {
-        const rowNumber = chunkStartRow + chunkIdx + 1;
-        const sanitized = this.sanitizeRow(raw);
-        if (
-          !sanitized.first_name &&
-          !sanitized.last_name &&
-          !sanitized.email &&
-          !sanitized.mobile &&
-          !sanitized.notes
-        ) {
-          results.skipped += 1;
-          if (skipReasons.length < SKIP_REASONS_CAP) {
-            skipReasons.push({ row: rowNumber, reason: 'Blank row: no importable fields' });
-          }
-          continue;
-        }
-        // A phone number is not an address. Counting home_phone here made a phone-only row
-        // "addressed", so no household was ever created for it and its household_id came out
-        // empty — a NOT NULL violation that rolled back the whole 100-row chunk. Such rows now
-        // join the shared blank household, like any other row with no address.
-        const isBlankAddress =
-          !sanitized.street_num &&
-          !sanitized.street1 &&
-          !sanitized.street2 &&
-          !sanitized.apt &&
-          !sanitized.city &&
-          !sanitized.state &&
-          !sanitized.zip &&
-          !sanitized.country;
-        validEntries.push({
-          sanitized,
-          areas: readImportedAreas(raw),
-          isBlankAddress,
-          fp_street: isBlankAddress
-            ? null
-            : fingerprintStreet({
-                street_num: sanitized.street_num,
-                street1: sanitized.street1,
-                street2: sanitized.street2,
-              }),
-          fp_full: isBlankAddress
-            ? null
-            : fingerprintFull({
-                apt: sanitized.apt,
-                street_num: sanitized.street_num,
-                street1: sanitized.street1,
-                street2: sanitized.street2,
-                city: sanitized.city,
-                state: sanitized.state,
-                zip: sanitized.zip,
-                country: sanitized.country,
-              }),
-          rowNumber,
-        });
-      }
+    return {
+      ctx: {
+        import_id,
+        tenant_id,
+        user_id,
+        campaign_id,
+        tags,
+        options,
+        duplicateDecision,
+        skippedBase,
+        autoTag,
+        importJurisdiction,
+        households,
+      },
+      run: {
+        results,
+        skipReasons,
+        errorMessages,
+        cachedBlankHouseholdId,
+        companyIdByName,
+        autoTagId,
+        staticListId,
+        rowsSeen,
+      },
+    };
+  }
 
-      // Whether this chunk's transaction committed — committed chunks persist their counters and
-      // resume offset inside the transaction; rolled-back and all-skipped chunks are recorded
-      // after the fact below.
-      let chunkCommitted = false;
-      // Set when the compare-and-set below finds the stored offset is no longer where this run
-      // left it, which means a second delivery of the same import is running. That is not a row
-      // error to count and carry on from — it aborts the run (see the rethrow in the catch).
-      let offsetConflict = false;
-
-      if (validEntries.length > 0) {
-        try {
-          const outcome = await this.personsRepo.transaction().execute(async (trx) => {
-            // Claim this chunk's slice of the file before doing any work in the transaction.
-            // The cursor moves by compare-and-set: the update only lands while the stored offset
-            // is still exactly where this run read it. Two concurrent deliveries of one import
-            // (a continuation queued before the first job's completion write landed, then that
-            // job requeued) both start from the same offset; whichever reaches this statement
-            // second matches no row, throws, and the whole transaction — inserts included —
-            // rolls back. This importer's email dedupe only covers the default 'skip' duplicate
-            // decision, so this is what stops 'import_new' and 'merge' runs writing rows twice.
-            // Doing it first also takes the cursor row's lock before any insert work is wasted.
-            const advanced = await trx
-              .updateTable('data_imports')
-              .set({ processed_row_offset: rowsSeen })
-              .where('tenant_id', '=', tenant_id)
-              .where('id', '=', import_id)
-              .where('processed_row_offset', '=', chunkStartRow)
-              .executeTakeFirst();
-            if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
-              offsetConflict = true;
-              throw new ConflictError(
-                `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
-              );
-            }
-
-            let localBlankHouseholdId = cachedBlankHouseholdId;
-            let localAutoTagId = autoTagId;
-            let householdsCreatedDelta = 0;
-            // Skips discovered inside the transaction are folded into the running totals only
-            // once it commits. A chunk that rolls back has its rows counted as errors instead,
-            // and counting them here as well made one failed row count twice.
-            let skippedDelta = 0;
-            const chunkSkipReasons: Array<{ row: number; email?: string; reason: string }> = [];
-
-            // 2a. Resolve blank household once for the whole chunk. Also covers rows that look
-            // addressed but fingerprint to nothing (e.g. an address column holding only
-            // punctuation): they get no household of their own either, so they need the blank one.
-            if (validEntries.some((e) => e.isBlankAddress || !e.fp_full)) {
-              if (!localBlankHouseholdId) {
-                const existingBlank = await households.getBlankHousehold({ tenant_id }, trx);
-                if (existingBlank?.id) {
-                  localBlankHouseholdId = String(existingBlank.id);
-                } else {
-                  const created = await households.add(
-                    {
-                      row: {
-                        tenant_id,
-                        campaign_id,
-                        createdby_id: user_id,
-                        updatedby_id: user_id,
-                        file_id: import_id,
-                      } as OperationDataType<'households', 'insert'>,
-                    },
-                    trx,
-                  );
-                  localBlankHouseholdId = String(created?.id);
-                  householdsCreatedDelta += 1;
-                }
-              }
-            }
-
-            // 2b. Batch-resolve addressed households with a single IN query
-            const fpCache = new Map<string, string>(); // fp_full -> household_id
-            const uniqueFps = [
-              ...new Set(validEntries.filter((e) => !e.isBlankAddress && e.fp_full).map((e) => e.fp_full as string)),
-            ];
-            if (uniqueFps.length > 0) {
-              const existingHouseholds = await trx
-                .selectFrom('households')
-                .select(['id', 'address_fp_full'])
-                .where('tenant_id', '=', tenant_id)
-                .where('address_fp_full', 'in', uniqueFps)
-                .execute();
-              for (const h of existingHouseholds) {
-                if (h.address_fp_full) fpCache.set(h.address_fp_full, String(h.id));
-              }
-            }
-
-            // 2c. Create only missing households (deduplicated within this chunk)
-            for (const entry of validEntries) {
-              if (entry.isBlankAddress || !entry.fp_full) continue;
-              if (fpCache.has(entry.fp_full)) continue;
-              const { sanitized, fp_street, fp_full } = entry;
-              const hhRow = {
-                tenant_id,
-                campaign_id,
-                createdby_id: user_id,
-                updatedby_id: user_id,
-                home_phone: sanitized.home_phone ?? null,
-                street_num: sanitized.street_num ?? null,
-                street1: sanitized.street1 ?? null,
-                street2: sanitized.street2 ?? null,
-                apt: sanitized.apt ?? null,
-                city: sanitized.city ?? null,
-                state: sanitized.state ?? null,
-                zip: sanitized.zip ?? null,
-                country: sanitized.country ?? null,
-                address_fp_street: fp_street,
-                address_fp_full: fp_full,
-                notes: null,
-                file_id: import_id,
-              } as OperationDataType<'households', 'insert'>;
-              const household = await households.add({ row: hhRow }, trx);
-              fpCache.set(fp_full, String(household?.id));
-              householdsCreatedDelta += 1;
-            }
-
-            // 2c bis. Electoral areas the file named. This is the cheapest way a workspace gets real
-            // electoral geography, and it costs nothing at all: the area name arrived already
-            // assigned to the row, so there is no polygon to match and — the part that matters — no
-            // paid address lookup. Nothing below calls a geocoding service, and nothing below changes
-            // whether or when one is called: coordinates remain a separate concern, metered by the
-            // plan gate and per-workspace daily limit in lib/gis/geocode-queue.ts.
-            //
-            // Written with `upsertHouseholdAreas` (via `writeImportedAreas`) rather than
-            // `applyHouseholdMatches`, because that opens its own transaction and Kysely issues a
-            // fresh BEGIN/COMMIT on the same connection rather than a savepoint — calling it here
-            // would commit this import's transaction early.
-            //
-            // Areas are written for the household the row resolved to, whether this chunk created it
-            // or it was already on file, because a district is a fact about the address and a
-            // purchased voter file is exactly the case where the addresses already exist. Rows with
-            // no address at all are excluded: they all share the one blank household, so recording
-            // one voter's district there would attach it to every address-less person in the
-            // workspace.
-            //
-            // Several voters share one door, so the per-household areas are merged first. Two rows
-            // for the same household in one INSERT would make Postgres refuse the statement outright
-            // ("ON CONFLICT DO UPDATE command cannot affect row a second time").
-            const areasByHousehold = new Map<string, Record<string, string>>();
-            for (const entry of validEntries) {
-              if (entry.isBlankAddress || !entry.fp_full) continue;
-              if (Object.keys(entry.areas).length === 0) continue;
-              const householdId = fpCache.get(entry.fp_full);
-              if (!householdId) continue;
-              areasByHousehold.set(householdId, { ...(areasByHousehold.get(householdId) ?? {}), ...entry.areas });
-            }
-            if (areasByHousehold.size > 0) {
-              const areaEntries = [...areasByHousehold].map(([household_id, areas]) => ({ household_id, areas }));
-              const usedFields = [...new Set(areaEntries.flatMap((e) => Object.keys(e.areas)))];
-              const setIdByField = await ensureImportedBoundarySets(
-                trx,
-                tenant_id,
-                user_id,
-                usedFields,
-                importJurisdiction,
-              );
-              await writeImportedAreas(trx, tenant_id, areaEntries, setIdByField);
-            }
-
-            // 2c'. Resolve companies by case-insensitive name: one IN query for the
-            // chunk's unmatched names, then create whatever is still missing —
-            // attributed to this import via file_id so deleting the import can
-            // clean them up. Kept in a chunk-local map and merged into the outer
-            // cache only after commit.
-            const localCompanyIdByName = new Map<string, string>(companyIdByName);
-            const chunkCompanyNames = new Map<string, string>(); // lower(name) -> original casing
-            for (const entry of validEntries) {
-              const name = entry.sanitized.company;
-              if (name && !localCompanyIdByName.has(name.toLowerCase())) {
-                if (!chunkCompanyNames.has(name.toLowerCase())) chunkCompanyNames.set(name.toLowerCase(), name);
-              }
-            }
-            if (chunkCompanyNames.size > 0) {
-              const existingCompanies = await trx
-                .selectFrom('companies')
-                .select(['id', 'name'])
-                .where('tenant_id', '=', tenant_id)
-                .where(sql`lower(name)`, 'in', [...chunkCompanyNames.keys()])
-                .execute();
-              for (const c of existingCompanies) {
-                localCompanyIdByName.set(c.name.toLowerCase(), String(c.id));
-              }
-              for (const [lowerName, name] of chunkCompanyNames) {
-                if (localCompanyIdByName.has(lowerName)) continue;
-                const created = await trx
-                  .insertInto('companies')
-                  .values({
-                    tenant_id,
-                    createdby_id: user_id,
-                    updatedby_id: user_id,
-                    name,
-                    file_id: import_id,
-                  } as OperationDataType<'companies', 'insert'>)
-                  .returning('id')
-                  .executeTakeFirst();
-                if (created?.id) localCompanyIdByName.set(lowerName, String(created.id));
-              }
-            }
-            const companyIdFor = (entry: (typeof validEntries)[number]): string | null => {
-              const name = entry.sanitized.company;
-              return name ? (localCompanyIdByName.get(name.toLowerCase()) ?? null) : null;
-            };
-
-            // 2d. Duplicate-email resolution (spec §17 Review step — a single
-            // decision governs every row whose email matches a person that
-            // already exists; email is the match key app-wide, same as
-            // Duplicates and Forms).
-            //  - 'skip' (default): exclude the row; counted + reasoned below.
-            //  - 'merge': fill the existing person's blank fields from the row
-            //    (never overwrite), don't insert a second person.
-            //  - 'import_new': insert as a brand-new person anyway; the email
-            //    is cleared first so it can't collide with the unique
-            //    (tenant_id, lower(email)) index — the row becomes a
-            //    name-only duplicate for the Duplicates page to reconcile.
-            const mergeEntries: Array<{ entry: (typeof validEntries)[number]; personId: string }> = [];
-            const insertEntries: typeof validEntries = [];
-            const candidateEmails = [
-              ...new Set(validEntries.map((e) => e.sanitized.email).filter((email): email is string => !!email)),
-            ];
-            const existingByEmail = new Map<string, { id: string }>();
-            if (candidateEmails.length > 0) {
-              const existing = await trx
-                .selectFrom('persons')
-                .select(['id', 'email'])
-                .where('tenant_id', '=', tenant_id)
-                .where(
-                  sql`lower(email)`,
-                  'in',
-                  candidateEmails.map((email) => email.toLowerCase()),
-                )
-                .execute();
-              for (const p of existing) {
-                if (p.email) existingByEmail.set(p.email.toLowerCase(), { id: String(p.id) });
-              }
-            }
-
-            for (const entry of validEntries) {
-              const match = entry.sanitized.email ? existingByEmail.get(entry.sanitized.email.toLowerCase()) : null;
-              if (!match) {
-                insertEntries.push(entry);
-                continue;
-              }
-              if (duplicateDecision === 'merge') {
-                mergeEntries.push({ entry, personId: match.id });
-              } else if (duplicateDecision === 'import_new') {
-                // Keep the row, but the email must go so the insert doesn't
-                // collide with the existing person's email.
-                insertEntries.push({ ...entry, sanitized: { ...entry.sanitized, email: undefined } });
-              } else {
-                skippedDelta += 1;
-                if (skipReasons.length + chunkSkipReasons.length < SKIP_REASONS_CAP) {
-                  chunkSkipReasons.push({
-                    row: entry.rowNumber,
-                    email: entry.sanitized.email,
-                    reason: 'Matches a person you already have. Duplicate decision was Skip',
-                  });
-                }
-              }
-            }
-
-            // 2e. Within-file duplicates: two rows of this chunk sharing one email cannot both
-            // insert — the batch insert's ON CONFLICT DO NOTHING used to drop the later row
-            // silently, which (a) left a skipped count with no matching skip-reason row and
-            // (b) made the returned rows fewer than the attempted rows, breaking the positional
-            // row↔person pairing that carries each row's Tags column. Drop the later rows here,
-            // named, before the insert. ('import_new' rows had their email cleared above, so they
-            // are never dropped by this.)
-            const emailsSeenInChunk = new Set<string>();
-            const attemptEntries: typeof validEntries = [];
-            for (const entry of insertEntries) {
-              const emailKey = entry.sanitized.email?.toLowerCase();
-              if (emailKey && emailsSeenInChunk.has(emailKey)) {
-                skippedDelta += 1;
-                if (skipReasons.length + chunkSkipReasons.length < SKIP_REASONS_CAP) {
-                  chunkSkipReasons.push({
-                    row: entry.rowNumber,
-                    email: entry.sanitized.email,
-                    reason: 'Duplicate of an earlier row in this file (same email address)',
-                  });
-                }
-                continue;
-              }
-              if (emailKey) emailsSeenInChunk.add(emailKey);
-              attemptEntries.push(entry);
-            }
-
-            // 3. Batch insert all persons in one statement
-            const personRows = attemptEntries.map((entry) => {
-              const { sanitized, isBlankAddress, fp_full } = entry;
-              return {
-                tenant_id,
-                campaign_id,
-                createdby_id: user_id,
-                updatedby_id: user_id,
-                household_id:
-                  (isBlankAddress || !fp_full
-                    ? localBlankHouseholdId
-                    : (fpCache.get(fp_full) ?? localBlankHouseholdId)) ?? '',
-                first_name: sanitized.first_name ?? null,
-                middle_names: sanitized.middle_names ?? null,
-                last_name: sanitized.last_name ?? null,
-                email: sanitized.email ?? null,
-                email2: sanitized.email2 ?? null,
-                mobile: sanitized.mobile ?? null,
-                home_phone: null,
-                company_id: companyIdFor(entry),
-                file_id: import_id,
-                notes: sanitized.notes ?? null,
-              };
-            });
-            const insertedPersons = personRows.length
-              ? await trx
-                  .insertInto('persons')
-                  .values(personRows)
-                  .onConflict((oc) => oc.doNothing())
-                  .returningAll()
-                  .execute()
-              : [];
-
-            // 3b. Merge decision: fill only the existing person's blank fields — never overwrite.
-            const mergedPersonIds: string[] = [];
-            for (const { entry, personId } of mergeEntries) {
-              await trx
-                .updateTable('persons')
-                .set({
-                  first_name: sql`COALESCE(persons.first_name, ${entry.sanitized.first_name ?? null})`,
-                  middle_names: sql`COALESCE(persons.middle_names, ${entry.sanitized.middle_names ?? null})`,
-                  last_name: sql`COALESCE(persons.last_name, ${entry.sanitized.last_name ?? null})`,
-                  email2: sql`COALESCE(persons.email2, ${entry.sanitized.email2 ?? null})`,
-                  mobile: sql`COALESCE(persons.mobile, ${entry.sanitized.mobile ?? null})`,
-                  company_id: sql`COALESCE(persons.company_id, ${companyIdFor(entry)})`,
-                  notes: sql`COALESCE(persons.notes, ${entry.sanitized.notes ?? null})`,
-                  updated_at: sql`now()`,
-                  updatedby_id: user_id,
-                })
-                .where('tenant_id', '=', tenant_id)
-                .where('id', '=', personId)
-                .execute();
-              mergedPersonIds.push(personId);
-            }
-
-            // 4. Upsert each unique tag name exactly once (not once per row) —
-            // the batch-level tags plus every name from a mapped Tags column,
-            // deduplicated case-insensitively (first casing wins).
-            const uniqueTagNames = new Map<string, string>(); // lower(name) -> original casing
-            for (const name of [...tags, ...validEntries.flatMap((e) => e.sanitized.tags)]) {
-              if (!uniqueTagNames.has(name.toLowerCase())) uniqueTagNames.set(name.toLowerCase(), name);
-            }
-            const tagIdByLowerName = new Map<string, string>();
-            const tagRecords: Array<{ name: string; id: string }> = [];
-            for (const name of uniqueTagNames.values()) {
-              const row = {
-                name,
-                tenant_id,
-                createdby_id: user_id,
-                updatedby_id: user_id,
-              } as OperationDataType<'tags', 'insert'>;
-              const tag = await this.tagsRepo.addOrGet({ row, onConflictColumn: 'name' }, trx);
-              if (name === autoTag && tag?.id != null && !localAutoTagId) localAutoTagId = String(tag.id);
-              if (tag?.id) {
-                tagRecords.push({ name, id: String(tag.id) });
-                tagIdByLowerName.set(name.toLowerCase(), String(tag.id));
-              }
-            }
-
-            // 5. Work out which tags each person gets: every batch-level tag, plus the row's own
-            // Tags-column names. Inserted persons are paired back to their source rows by position
-            // when the insert dropped nothing (the normal case now that within-file duplicates are
-            // removed before the insert). If ON CONFLICT DO NOTHING still dropped rows — a
-            // matching contact committed concurrently between the duplicate check and the insert —
-            // pairing must NOT key on email alone: a row whose invalid email the sanitizer blanked
-            // still carries a Tags column that must apply. Attempted emails are unique within the
-            // batch and email-less rows can never hit the unique-email index, so email rows pair
-            // by email and email-less rows pair positionally among the returned email-less rows
-            // (INSERT ... RETURNING yields rows in VALUES order — same reliance as the households
-            // importer's electoral-areas pairing).
-            const batchTagRecords = tagRecords.filter((t) =>
-              tags.some((n) => n.toLowerCase() === t.name.toLowerCase()),
-            );
-            const rowTagRecords = (
-              entry: (typeof validEntries)[number] | undefined,
-            ): Array<{ name: string; id: string }> => {
-              if (!entry) return batchTagRecords;
-              const names = new Set([...tags, ...entry.sanitized.tags].map((n) => n.toLowerCase()));
-              return tagRecords.filter((t) => names.has(t.name.toLowerCase()));
-            };
-
-            const personTags = new Map<string, Array<{ name: string; id: string }>>();
-            if (insertedPersons.length === attemptEntries.length) {
-              insertedPersons.forEach((p, idx) => personTags.set(String(p.id), rowTagRecords(attemptEntries[idx])));
-            } else {
-              const entryByEmail = new Map(
-                attemptEntries
-                  .filter((e) => e.sanitized.email)
-                  .map((e) => [(e.sanitized.email as string).toLowerCase(), e] as const),
-              );
-              const noEmailEntries = attemptEntries.filter((e) => !e.sanitized.email);
-              let noEmailIdx = 0;
-              const returnedEmails = new Set<string>();
-              for (const p of insertedPersons) {
-                const emailKey = p.email ? String(p.email).toLowerCase() : null;
-                const entry = emailKey ? entryByEmail.get(emailKey) : noEmailEntries[noEmailIdx++];
-                if (emailKey) returnedEmails.add(emailKey);
-                personTags.set(String(p.id), rowTagRecords(entry));
-              }
-              // Attempted email rows that did not come back were lost to the unique-email index.
-              // Count and name them — they used to be counted with no reason row.
-              for (const entry of attemptEntries) {
-                const emailKey = entry.sanitized.email?.toLowerCase();
-                if (!emailKey || returnedEmails.has(emailKey)) continue;
-                skippedDelta += 1;
-                if (skipReasons.length + chunkSkipReasons.length < SKIP_REASONS_CAP) {
-                  chunkSkipReasons.push({
-                    row: entry.rowNumber,
-                    email: entry.sanitized.email,
-                    reason: 'Matches a person you already have (duplicate email address)',
-                  });
-                }
-              }
-            }
-            for (const { entry, personId } of mergeEntries) {
-              personTags.set(personId, rowTagRecords(entry));
-            }
-
-            const tagMapRows = [...personTags.entries()].flatMap(([person_id, records]) =>
-              records.map(({ id: tag_id }) => ({
-                tenant_id,
-                person_id,
-                tag_id: tag_id as unknown as string,
-                createdby_id: user_id,
-                updatedby_id: user_id,
-              })),
-            );
-            // Which person/tag pairs this chunk actually created, as `${person_id}:${tag_id}`.
-            // A re-import of the same file hits onConflict-doNothing for every pair the contact
-            // already had; firing the tag_added automation for those would re-enroll the same
-            // people on every overlapping import, so only the returned rows are announced below.
-            const newTagPairs = new Set<string>();
-            if (tagMapRows.length > 0) {
-              // Merged persons may already carry a tag from an earlier import — don't fail the batch on that.
-              const insertedTagMaps = await trx
-                .insertInto('map_peoples_tags')
-                .values(tagMapRows)
-                .onConflict((oc) => oc.doNothing())
-                .returning(['person_id', 'tag_id'])
-                .execute();
-              for (const map of insertedTagMaps) {
-                newTagPairs.add(`${String(map.person_id)}:${String(map.tag_id)}`);
-              }
-            }
-
-            // 6. Queue the automation triggers as background jobs — INSIDE this transaction, so a
-            // rollback discards them with the rows (transactional outbox; same shipped pattern as
-            // list creation's trigger_list_joined). Firing them inline, one awaited evaluation per
-            // person, added minutes at 100k rows. Semantics preserved: contact_created only for
-            // newly-inserted persons; tag_added only for `.returning()`-confirmed new person/tag
-            // pairs (merged persons included); no list_joined firing on import (deliberate hold).
-            const contactCreatedIds = insertedPersons.map((p) => String(p.id));
-            const tagAddedPairs: Array<{ person_id: string; tag_id: string; tag_name: string }> = [];
-            for (const [personId, records] of personTags) {
-              for (const { id: tagId, name } of records) {
-                if (newTagPairs.has(`${personId}:${tagId}`)) {
-                  tagAddedPairs.push({ person_id: personId, tag_id: tagId, tag_name: name });
-                }
-              }
-            }
-            const triggerJobRows: OperationDataType<'background_jobs', 'insert'>[] = [];
-            for (let i = 0; i < contactCreatedIds.length; i += IMPORT_TRIGGER_JOB_CHUNK_SIZE) {
-              triggerJobRows.push({
-                tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'trigger_contact_created',
-                  tenant_id,
-                  person_ids: contactCreatedIds.slice(i, i + IMPORT_TRIGGER_JOB_CHUNK_SIZE),
-                }),
-                run_at: new Date(),
-              } as OperationDataType<'background_jobs', 'insert'>);
-            }
-            for (let i = 0; i < tagAddedPairs.length; i += IMPORT_TRIGGER_JOB_CHUNK_SIZE) {
-              triggerJobRows.push({
-                tenant_id,
-                queue: 'default',
-                status: 'pending',
-                payload: JSON.stringify({
-                  type: 'trigger_tag_added',
-                  tenant_id,
-                  pairs: tagAddedPairs.slice(i, i + IMPORT_TRIGGER_JOB_CHUNK_SIZE),
-                }),
-                run_at: new Date(),
-              } as OperationDataType<'background_jobs', 'insert'>);
-            }
-            if (triggerJobRows.length > 0) {
-              await trx.insertInto('background_jobs').values(triggerJobRows).execute();
-            }
-
-            // 7. Static list membership for this chunk's imported + merged persons (spec §17) —
-            // also inside the transaction, so a crash can never lose a committed chunk's
-            // memberships and a resumed run never re-adds them (the insert skips conflicts).
-            let localStaticListId = staticListId;
-            const listMemberIds = [...contactCreatedIds, ...mergedPersonIds];
-            if (options?.listName && listMemberIds.length > 0) {
-              localStaticListId = await this.addImportedPersonsToStaticList(
-                tenant_id,
-                user_id,
-                campaign_id,
-                options.listName,
-                listMemberIds,
-                trx,
-                localStaticListId,
-              );
-            }
-
-            // 8. The chunk's counters and its skip reasons — in the SAME transaction as its rows
-            // and as the cursor move at the top of this transaction. Committed-rows-without-offset
-            // (re-import on resume) and offset-without-rows (row loss) are both impossible, and a
-            // crash loses at most the in-flight chunk's skip reasons, never a committed chunk's.
-            await this.importsRepo.update(
-              {
-                tenant_id,
-                id: import_id,
-                row: {
-                  tag_id: localAutoTagId,
-                  inserted_count: results.inserted + insertedPersons.length,
-                  error_count: results.errors,
-                  skipped_count: skippedBase + results.skipped + skippedDelta,
-                  merged_count: results.merged + mergedPersonIds.length,
-                  households_created: results.households_created + householdsCreatedDelta,
-                  skip_reasons: JSON.stringify([...skipReasons, ...chunkSkipReasons]),
-                  updatedby_id: user_id,
-                  updated_at: new Date(),
-                },
-              },
-              trx,
-            );
-
-            return {
-              insertedPersons,
-              mergedPersonIds,
-              skippedDelta,
-              chunkSkipReasons,
-              householdsCreatedDelta,
-              blankHouseholdId: localBlankHouseholdId,
-              companyIdByName: localCompanyIdByName,
-              autoTagId: localAutoTagId,
-              staticListId: localStaticListId,
-            };
-          });
-
-          // The workflow triggers and the static-list memberships were queued/written inside
-          // the transaction above; nothing per-person runs out here any more.
-          results.inserted += outcome.insertedPersons.length;
-          results.merged += outcome.mergedPersonIds.length;
-          results.households_created += outcome.householdsCreatedDelta;
-          results.skipped += outcome.skippedDelta;
-          skipReasons.push(...outcome.chunkSkipReasons);
-          if (outcome.blankHouseholdId) cachedBlankHouseholdId = outcome.blankHouseholdId;
-          for (const [lowerName, companyId] of outcome.companyIdByName) companyIdByName.set(lowerName, companyId);
-          if (!autoTagId && outcome.autoTagId) autoTagId = outcome.autoTagId;
-          if (outcome.staticListId) staticListId = outcome.staticListId;
-          chunkCommitted = true;
-        } catch (err: unknown) {
-          // A duplicate concurrent run is not a data error: counting these rows as failures and
-          // carrying on would let the losing run overwrite the winner's counters. Stop the run.
-          if (offsetConflict) throw err;
-          // If the chunk transaction fails, count all valid rows in the chunk as errors
-          results.errors += validEntries.length;
-          const message = importRowsFailureText(err);
-          errorMessages.push(message);
-          logger.error({ err, message }, 'Import chunk failed');
-          // Name the rows that were lost. Without this the History page shows an error count
-          // with nothing behind it, and the user has no way to tell which rows to re-import.
-          for (const entry of validEntries) {
-            if (skipReasons.length >= SKIP_REASONS_CAP) break;
-            skipReasons.push({
-              row: entry.rowNumber,
-              email: entry.sanitized.email,
-              reason: `Row ${entry.rowNumber} was not imported: its batch failed and was rolled back (${message})`,
-            });
-          }
-        }
-      }
-
-      // A committed chunk already persisted its counters and offset atomically with its rows.
-      // Rolled-back and all-skipped chunks are recorded here, after the fact: if the process
-      // dies before this write, the chunk simply re-runs on resume — nothing was committed, so
-      // nothing can be imported twice or double-counted.
-      // Same compare-and-set as the committed path, so a second concurrent delivery cannot
-      // silently step the cursor forward here either.
-      if (!chunkCommitted) {
-        const advanced = await this.importsRepo.db
+  /**
+   * Imports one chunk's valid rows in a single transaction: claims the chunk's slice of the file by
+   * moving the resume cursor, then writes the rows and the counters. Returns true when the
+   * transaction committed. Mutates the run: after a commit it adds the chunk's totals, skip reasons
+   * and caches; after a rollback it counts every row of the chunk as an error and names it. When
+   * another run of the same import has moved the cursor it rethrows that `ConflictError` and
+   * leaves the run alone.
+   */
+  private async importChunkInOneTransaction(
+    ctx: PersonsImportContext,
+    run: PersonsImportRun,
+    validEntries: ValidEntry[],
+    chunkStartRow: number,
+  ): Promise<boolean> {
+    const { tenant_id, import_id } = ctx;
+    const { results, skipReasons, errorMessages, companyIdByName } = run;
+    // Set when the compare-and-set below finds the stored offset is no longer where this run
+    // left it, which means a second delivery of the same import is running. That is not a row
+    // error to count and carry on from — it aborts the run (see the rethrow in the catch).
+    let offsetConflict = false;
+    try {
+      const outcome = await this.personsRepo.transaction().execute(async (trx) => {
+        // Claim this chunk's slice of the file before doing any work in the transaction.
+        // The cursor moves by compare-and-set: the update only lands while the stored offset
+        // is still exactly where this run read it. Two concurrent deliveries of one import
+        // (a continuation queued before the first job's completion write landed, then that
+        // job requeued) both start from the same offset; whichever reaches this statement
+        // second matches no row, throws, and the whole transaction — inserts included —
+        // rolls back. This importer's email dedupe only covers the default 'skip' duplicate
+        // decision, so this is what stops 'import_new' and 'merge' runs writing rows twice.
+        // Doing it first also takes the cursor row's lock before any insert work is wasted.
+        const advanced = await trx
           .updateTable('data_imports')
-          .set({
-            tag_id: autoTagId,
-            inserted_count: results.inserted,
-            error_count: results.errors,
-            skipped_count: skippedBase + results.skipped,
-            merged_count: results.merged,
-            households_created: results.households_created,
-            skip_reasons: JSON.stringify(skipReasons),
-            processed_row_offset: rowsSeen,
-            updatedby_id: user_id,
-            updated_at: new Date(),
-          })
+          .set({ processed_row_offset: run.rowsSeen })
           .where('tenant_id', '=', tenant_id)
           .where('id', '=', import_id)
           .where('processed_row_offset', '=', chunkStartRow)
           .executeTakeFirst();
         if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+          offsetConflict = true;
           throw new ConflictError(
-            `Import ${import_id} advanced past row ${chunkStartRow} in another run; this run stopped rather than double-counting it`,
+            `Import ${import_id} advanced past row ${chunkStartRow} in another run; this chunk was rolled back rather than imported twice`,
           );
         }
+
+        return this.writeChunkRows(trx, ctx, run, validEntries);
+      });
+
+      // The workflow triggers and the static-list memberships were queued/written inside
+      // the transaction above; nothing per-person runs out here any more.
+      results.inserted += outcome.insertedPersons.length;
+      results.merged += outcome.mergedPersonIds.length;
+      results.households_created += outcome.householdsCreatedDelta;
+      results.skipped += outcome.skippedDelta;
+      skipReasons.push(...outcome.chunkSkipReasons);
+      if (outcome.blankHouseholdId) run.cachedBlankHouseholdId = outcome.blankHouseholdId;
+      for (const [lowerName, companyId] of outcome.companyIdByName) companyIdByName.set(lowerName, companyId);
+      if (!run.autoTagId && outcome.autoTagId) run.autoTagId = outcome.autoTagId;
+      if (outcome.staticListId) run.staticListId = outcome.staticListId;
+      return true;
+    } catch (err: unknown) {
+      // A duplicate concurrent run is not a data error: counting these rows as failures and
+      // carrying on would let the losing run overwrite the winner's counters. Stop the run.
+      if (offsetConflict) throw err;
+      // If the chunk transaction fails, count all valid rows in the chunk as errors
+      results.errors += validEntries.length;
+      const message = importRowsFailureText(err);
+      errorMessages.push(message);
+      logger.error({ err, message }, 'Import chunk failed');
+      // Name the rows that were lost. Without this the History page shows an error count
+      // with nothing behind it, and the user has no way to tell which rows to re-import.
+      for (const entry of validEntries) {
+        if (skipReasons.length >= SKIP_REASONS_CAP) break;
+        skipReasons.push({
+          row: entry.rowNumber,
+          email: entry.sanitized.email,
+          reason: `Row ${entry.rowNumber} was not imported: its batch failed and was rolled back (${message})`,
+        });
       }
+      return false;
+    }
+  }
+
+  /**
+   * Everything one chunk writes after its slice of the file has been claimed: households, electoral
+   * areas, companies, persons, tags, automation triggers, list memberships, and last the chunk's
+   * counters and skip reasons. Must run inside the chunk's transaction. Reads the run and does not
+   * change it: the caller adds the returned outcome to the run only after the commit.
+   */
+  private async writeChunkRows(
+    trx: Transaction<Models>,
+    ctx: PersonsImportContext,
+    run: Readonly<PersonsImportRun>,
+    validEntries: ValidEntry[],
+  ): Promise<PersonsChunkOutcome> {
+    const { tenant_id, user_id, import_id, campaign_id, tags, options, skippedBase } = ctx;
+    const { results, skipReasons } = run;
+    let localBlankHouseholdId = run.cachedBlankHouseholdId;
+    let localAutoTagId = run.autoTagId;
+    // Skips discovered inside the transaction are folded into the running totals only
+    // once it commits. A chunk that rolls back has its rows counted as errors instead,
+    // and counting them here as well made one failed row count twice.
+    const tally: ChunkTally = { householdsCreatedDelta: 0, skippedDelta: 0, chunkSkipReasons: [] };
+    const { chunkSkipReasons } = tally;
+
+    localBlankHouseholdId = await resolveBlankHousehold(trx, ctx, validEntries, localBlankHouseholdId, tally);
+    const fpCache = await findExistingHouseholdsByAddress(trx, ctx, validEntries);
+    await createMissingHouseholds(trx, ctx, validEntries, fpCache, tally);
+    await writeElectoralAreas(trx, ctx, validEntries, fpCache);
+
+    const localCompanyIdByName = await resolveCompanies(trx, ctx, validEntries, run.companyIdByName);
+    const companyIdFor = (entry: (typeof validEntries)[number]): string | null => {
+      const name = entry.sanitized.company;
+      return name ? (localCompanyIdByName.get(name.toLowerCase()) ?? null) : null;
+    };
+
+    const { mergeEntries, insertEntries } = await splitByExistingEmail(trx, ctx, validEntries, skipReasons, tally);
+    const attemptEntries = dropWithinFileDuplicates(insertEntries, skipReasons, tally);
+    const insertedPersons = await insertPersons(trx, ctx, attemptEntries, localBlankHouseholdId, fpCache, companyIdFor);
+    const mergedPersonIds = await fillBlankFieldsOfMatchedPersons(trx, ctx, mergeEntries, companyIdFor);
+
+    const tagged = await this.upsertChunkTags(trx, ctx, validEntries, localAutoTagId);
+    const { tagRecords } = tagged;
+    localAutoTagId = tagged.localAutoTagId;
+    const personTags = pairPersonsWithTags({
+      tags,
+      tagRecords,
+      insertedPersons,
+      attemptEntries,
+      mergeEntries,
+      skipReasons,
+      tally,
+    });
+    const newTagPairs = await insertPersonTagMaps(trx, ctx, personTags);
+
+    // 6. Queue the automation triggers as background jobs — INSIDE this transaction, so a
+    // rollback discards them with the rows (transactional outbox; same shipped pattern as
+    // list creation's trigger_list_joined). Firing them inline, one awaited evaluation per
+    // person, added minutes at 100k rows. Semantics preserved: contact_created only for
+    // newly-inserted persons; tag_added only for `.returning()`-confirmed new person/tag
+    // pairs (merged persons included); no list_joined firing on import (deliberate hold).
+    const contactCreatedIds = insertedPersons.map((p) => String(p.id));
+    await queueAutomationTriggers(trx, ctx, contactCreatedIds, personTags, newTagPairs);
+
+    // 7. Static list membership for this chunk's imported + merged persons (spec §17) —
+    // also inside the transaction, so a crash can never lose a committed chunk's
+    // memberships and a resumed run never re-adds them (the insert skips conflicts).
+    let localStaticListId = run.staticListId;
+    const listMemberIds = [...contactCreatedIds, ...mergedPersonIds];
+    if (options?.listName && listMemberIds.length > 0) {
+      localStaticListId = await this.addImportedPersonsToStaticList(
+        tenant_id,
+        user_id,
+        campaign_id,
+        options.listName,
+        listMemberIds,
+        trx,
+        localStaticListId,
+      );
     }
 
+    // 8. The chunk's counters and its skip reasons — in the SAME transaction as its rows
+    // and as the cursor move at the top of this transaction. Committed-rows-without-offset
+    // (re-import on resume) and offset-without-rows (row loss) are both impossible, and a
+    // crash loses at most the in-flight chunk's skip reasons, never a committed chunk's.
+    await this.importsRepo.update(
+      {
+        tenant_id,
+        id: import_id,
+        row: {
+          tag_id: localAutoTagId,
+          inserted_count: results.inserted + insertedPersons.length,
+          error_count: results.errors,
+          skipped_count: skippedBase + results.skipped + tally.skippedDelta,
+          merged_count: results.merged + mergedPersonIds.length,
+          households_created: results.households_created + tally.householdsCreatedDelta,
+          skip_reasons: JSON.stringify([...skipReasons, ...chunkSkipReasons]),
+          updatedby_id: user_id,
+          updated_at: new Date(),
+        },
+      },
+      trx,
+    );
+
+    return {
+      insertedPersons,
+      mergedPersonIds,
+      skippedDelta: tally.skippedDelta,
+      chunkSkipReasons,
+      householdsCreatedDelta: tally.householdsCreatedDelta,
+      blankHouseholdId: localBlankHouseholdId,
+      companyIdByName: localCompanyIdByName,
+      autoTagId: localAutoTagId,
+      staticListId: localStaticListId,
+    };
+  }
+
+  /**
+   * Chunk step 4. Finds or creates each tag the chunk uses, once per distinct name. Returns the tag
+   * records and the import's own tag id, which is `knownAutoTagId` unless that was empty and this
+   * chunk resolved the tag. Must run inside the chunk's transaction.
+   */
+  private async upsertChunkTags(
+    trx: Transaction<Models>,
+    ctx: PersonsImportContext,
+    validEntries: ValidEntry[],
+    knownAutoTagId: string | null,
+  ): Promise<{ tagRecords: TagRecord[]; localAutoTagId: string | null }> {
+    const { tenant_id, user_id, tags, autoTag } = ctx;
+    let localAutoTagId = knownAutoTagId;
+    // 4. Upsert each unique tag name exactly once (not once per row) —
+    // the batch-level tags plus every name from a mapped Tags column,
+    // deduplicated case-insensitively (first casing wins).
+    const uniqueTagNames = new Map<string, string>(); // lower(name) -> original casing
+    for (const name of [...tags, ...validEntries.flatMap((e) => e.sanitized.tags)]) {
+      if (!uniqueTagNames.has(name.toLowerCase())) uniqueTagNames.set(name.toLowerCase(), name);
+    }
+    const tagIdByLowerName = new Map<string, string>();
+    const tagRecords: Array<{ name: string; id: string }> = [];
+    for (const name of uniqueTagNames.values()) {
+      const row = {
+        name,
+        tenant_id,
+        createdby_id: user_id,
+        updatedby_id: user_id,
+      } as OperationDataType<'tags', 'insert'>;
+      const tag = await this.tagsRepo.addOrGet({ row, onConflictColumn: 'name' }, trx);
+      if (name === autoTag && tag?.id != null && !localAutoTagId) localAutoTagId = String(tag.id);
+      if (tag?.id) {
+        tagRecords.push({ name, id: String(tag.id) });
+        tagIdByLowerName.set(name.toLowerCase(), String(tag.id));
+      }
+    }
+    return { tagRecords, localAutoTagId };
+  }
+
+  /**
+   * Records a chunk that committed nothing (every row blank, or its transaction rolled back): the
+   * run's counters, skip reasons and the moved resume cursor, in one compare-and-set update. Throws
+   * `ConflictError` when another run of the same import has already moved the cursor.
+   */
+  private async recordUncommittedChunk(
+    ctx: PersonsImportContext,
+    run: Readonly<PersonsImportRun>,
+    chunkStartRow: number,
+  ): Promise<void> {
+    const { tenant_id, user_id, import_id, skippedBase } = ctx;
+    const { results, skipReasons } = run;
+    const advanced = await this.importsRepo.db
+      .updateTable('data_imports')
+      .set({
+        tag_id: run.autoTagId,
+        inserted_count: results.inserted,
+        error_count: results.errors,
+        skipped_count: skippedBase + results.skipped,
+        merged_count: results.merged,
+        households_created: results.households_created,
+        skip_reasons: JSON.stringify(skipReasons),
+        processed_row_offset: run.rowsSeen,
+        updatedby_id: user_id,
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', import_id)
+      .where('processed_row_offset', '=', chunkStartRow)
+      .executeTakeFirst();
+    if (Number(advanced?.numUpdatedRows ?? 0) === 0) {
+      throw new ConflictError(
+        `Import ${import_id} advanced past row ${chunkStartRow} in another run; this run stopped rather than double-counting it`,
+      );
+    }
+  }
+
+  /** After the last chunk: gives bulk-inserted persons, households and companies their identifiers. A failure is logged, not thrown. */
+  private async backfillRecordIdentifiers(tenant_id: string): Promise<void> {
     // Bulk-inserted rows get their identifiers in one set-based pass (spec §1):
     // persons get an opaque public_id + display slug, households a name slug.
     try {
@@ -942,7 +617,12 @@ export class PersonsImportService extends PersonsServiceBase {
     } catch (err) {
       logger.error({ err }, 'Failed to backfill record identifiers after import');
     }
+  }
 
+  /** After the last chunk: stores the tags applied, the skip reasons and the failure text on the import. A failure is logged, not thrown. */
+  private async persistFinalImportFacts(ctx: PersonsImportContext, run: Readonly<PersonsImportRun>): Promise<void> {
+    const { tenant_id, user_id, import_id, tags } = ctx;
+    const { results, skipReasons, errorMessages } = run;
     // Final History-page facts: every tag actually applied, and the reason
     // each skipped row was skipped (spec §17 — "skipped rows stay
     // downloadable with the reason each was skipped").
@@ -966,7 +646,12 @@ export class PersonsImportService extends PersonsServiceBase {
     } catch (err) {
       logger.error({ err }, 'Failed to persist final import stats');
     }
+  }
 
+  /** After the last chunk: writes the import to the user activity log. A failure is logged, not thrown. */
+  private async logImportActivity(ctx: PersonsImportContext, run: Readonly<PersonsImportRun>): Promise<void> {
+    const { tenant_id, user_id, import_id, tags, autoTag, skippedBase } = ctx;
+    const { results } = run;
     // Log the user activity
     try {
       await this.userActivity.log({
@@ -976,7 +661,7 @@ export class PersonsImportService extends PersonsServiceBase {
         entity: 'persons',
         quantity: results.inserted,
         metadata: {
-          rows_received: rowsSeen,
+          rows_received: run.rowsSeen,
           tags_applied: tags.slice(0, 10),
           auto_tag: autoTag,
           households_created: results.households_created,
@@ -988,7 +673,15 @@ export class PersonsImportService extends PersonsServiceBase {
     } catch (e) {
       logger.error({ err: e }, 'Failed to log import activity');
     }
+  }
 
+  /** After the last chunk: queues the plan usage check when the import added or merged anyone. A failure is logged, not thrown. */
+  private async queueUsageLimitCheckIfAnyImported(
+    ctx: PersonsImportContext,
+    run: Readonly<PersonsImportRun>,
+  ): Promise<void> {
+    const { tenant_id } = ctx;
+    const { results } = run;
     if (results.inserted + results.merged > 0) {
       try {
         const { queueUsageLimitCheck } = await import('../../billing/usage-limits');
@@ -997,16 +690,6 @@ export class PersonsImportService extends PersonsServiceBase {
         logger.error({ err }, 'Failed to queue duplicate maintenance job or usage check for imported persons');
       }
     }
-
-    return {
-      inserted: results.inserted,
-      errors: results.errors,
-      skipped: skippedBase + results.skipped,
-      merged: results.merged,
-      households_created: results.households_created,
-      tag_id: autoTagId,
-      errorMessages,
-    };
   }
 
   /**
@@ -1101,114 +784,5 @@ export class PersonsImportService extends PersonsServiceBase {
       .execute();
 
     return resolvedListId;
-  }
-
-  private sanitizePhone(v?: string) {
-    if (!v) return undefined;
-    const digits = v.replace(/[^0-9+]/g, '');
-    if (digits.startsWith('+')) return '+' + digits.slice(1).replace(/[^0-9]/g, '');
-    return digits.replace(/[^0-9]/g, '');
-  }
-
-  private sanitizeRow(row: {
-    first_name?: string;
-    middle_names?: string;
-    last_name?: string;
-    email?: string;
-    email2?: string;
-    mobile?: string;
-    notes?: string;
-    home_phone?: string;
-    street_num?: string;
-    street1?: string;
-    street2?: string;
-    apt?: string;
-    city?: string;
-    state?: string;
-    zip?: string;
-    country?: string;
-    company?: string;
-    tags?: string;
-  }) {
-    const trim = (v?: string) => (v ? v.trim() : undefined);
-
-    let first_name = trim(row.first_name);
-    const middle_names = trim(row.middle_names);
-    const last_name = trim(row.last_name);
-    let email = (trim(row.email) || '').toLowerCase();
-    let email2 = (trim(row.email2) || '').toLowerCase();
-    if (email2 && !/.+@.+\..+/.test(email2)) email2 = '';
-    let mobile = this.sanitizePhone(row.mobile);
-    const home_phone = this.sanitizePhone(row.home_phone);
-    const notes = trim(row.notes);
-    const company = trim(row.company);
-    // A mapped Tags column holds comma/semicolon-separated names; over-long
-    // names are dropped rather than failing the row (same 50-char cap as tags).
-    const tags = (row.tags ?? '')
-      .split(/[,;]/)
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0 && t.length <= 50);
-
-    if (!email) {
-      email = (this.findEmail(first_name || '') || this.findEmail(last_name || '') || '').toLowerCase();
-    }
-    if (email && !/.+@.+\..+/.test(email)) email = '';
-
-    if (!mobile) {
-      const possiblePhone = this.findPhone(first_name) || this.findPhone(last_name);
-      mobile = this.sanitizePhone(possiblePhone);
-    }
-
-    if (first_name) first_name = this.stripNoise(first_name);
-    if (!first_name && email) first_name = this.nameFromEmail(email);
-
-    return {
-      first_name,
-      middle_names,
-      last_name,
-      email: email || undefined,
-      email2: email2 || undefined,
-      mobile,
-      notes,
-      home_phone,
-      street_num: trim(row.street_num),
-      street1: trim(row.street1),
-      street2: trim(row.street2),
-      apt: trim(row.apt),
-      city: trim(row.city),
-      state: trim(row.state),
-      zip: trim(row.zip),
-      country: trim(row.country),
-      company,
-      tags,
-    };
-  }
-
-  private findEmail(text: string): string | undefined {
-    const m = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-    return m?.[0];
-  }
-
-  private findPhone(text?: string): string | undefined {
-    if (!text) return undefined;
-    const m = text.match(/\+?\d[\d\s-]{7,}\d/);
-    return m?.[0];
-  }
-
-  private stripNoise(text: string): string | undefined {
-    const noEmail = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, ' ');
-    const noPhone = noEmail.replace(/\+?\d[\d\s-]{7,}\d/g, ' ');
-    const cleaned = noPhone
-      .replace(/[,]+/g, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-    return cleaned || undefined;
-  }
-
-  private nameFromEmail(email: string): string | undefined {
-    const local = (email || '').split('@')[0] || '';
-    const token = local.split(/[._+-]/)[0] || '';
-    if (!token) return undefined;
-    return token.charAt(0).toUpperCase() + token.slice(1);
   }
 }
