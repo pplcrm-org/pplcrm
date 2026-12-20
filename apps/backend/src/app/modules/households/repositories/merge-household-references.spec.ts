@@ -679,7 +679,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
         }),
     };
 
-    const source = readFileSync(join(__dirname, 'households.repo.ts'), 'utf8');
+    const source = readFileSync(join(__dirname, 'households-merge.repo.ts'), 'utf8');
     const markerIndex = source.indexOf('public async mergeHouseholds');
     expect(markerIndex, 'mergeHouseholds was renamed — this guard test can no longer find it').toBeGreaterThan(-1);
     const mergeBody = source.slice(markerIndex);
@@ -702,7 +702,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
         `Merging two households deletes the source household row, so each of these is either`,
         `cascade-deleted with it, set to null, or (with no foreign key) left pointing at a row`,
         `that no longer exists. Pick one and do it in`,
-        `apps/backend/src/app/modules/households/repositories/households.repo.ts:`,
+        `apps/backend/src/app/modules/households/repositories/households-merge.repo.ts:`,
         ``,
         `  1. No per-household uniqueness -> add a plain UPDATE ... SET <col> = target alongside`,
         `     persons/turf_knocks.`,

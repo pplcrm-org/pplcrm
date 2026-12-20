@@ -29,8 +29,9 @@ That is the single most important trap in this feature.
 A new field needs all of:
 
 1. **Backend mapping** — add `field_name: { col: 'table.column' }` to `columnMapping` in
-   `modules/persons/repositories/persons.repo.ts` (`getAllWithAddress`) and/or
-   `modules/households/repositories/households.repo.ts`. Booleans need
+   `modules/persons/repositories/persons-grid-query.repo.ts` (`getAllWithAddress`) and/or
+   `modules/households/repositories/households-grid-query.repo.ts`
+   (`getAllWithPeopleCount`). Booleans need
    `{ col: 'x.y::text', isCast: true }` — the text operators are ILIKE-based, so the rule
    compares against `'true'` / `'false'`. Real numbers (2026-08-20) use `{ col: '...',
 numeric: true }` instead: the compiler then supports `gt/gte/lt/lte/equals/notEquals`
@@ -99,8 +100,8 @@ spans every level at once and so belongs to no single word.
 
 Backend: both columns are computed in `apps/backend/src/app/modules/households/electoral-areas.ts`
 (`electoralAreaSelects(seatSetId)`) and mapped as `electoral_area: { col: 'hd_areas.electoral_area' }`
-/ `any_electoral_area: { col: 'hd_areas.any_electoral_area' }` in **both** `persons.repo.ts`
-(`getAllWithAddress`) and `households.repo.ts`. They come from a **lateral** join over
+/ `any_electoral_area: { col: 'hd_areas.any_electoral_area' }` in **both** `persons-grid-query.repo.ts`
+(`getAllWithAddress`) and `households-grid-query.repo.ts`. They come from a **lateral** join over
 `household_districts` that aggregates with no GROUP BY — a plain join would multiply each household
 row by its number of boundaries and make the surrounding `array_agg` repeat every tag once per
 boundary. `resolveSeatSetId` picks the set behind the single-valued column: a `seat_area` set

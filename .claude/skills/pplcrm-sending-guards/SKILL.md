@@ -93,7 +93,8 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      `communications.verified_domains` setting with `status: 'verified'` (the Settings → Domains
      whitelabel flow writes that). Domain verification is available on EVERY plan including
      Free — it's what keeps free-tier mail out of spam, and it's deliberately NOT plan-gated.
-     Credential resolution (`settings/controller.ts` `resolveWhitelabelCredentials`) mirrors the
+     Credential resolution (`settings/services/verified-domains.service.ts`
+     `resolveWhitelabelCredentials`) mirrors the
      send path: a tenant-owned SendGrid key wins; otherwise the domain auth + link branding are
      created on the PLATFORM key at the parent level and associated (SendGrid
      `/whitelabel/{domains,links}/{id}/subuser`) with the subuser the tenant sends through (their
@@ -114,7 +115,8 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
    - `tenants.sending_phone_verified_at` null → PRECONDITION_FAILED, on **every plan**
      (`phoneVerificationRequired()` returns true unconditionally since 2026-07-25 — a shared
      platform sending domain means one abusive workspace hurts all of them, so paying is not the
-     barrier). Phone verification lives in `settings/controller.ts` (`requestPhoneVerification` /
+     barrier). Phone verification lives in `settings/services/sender-verification.service.ts`
+     (`requestPhoneVerification` /
      `confirmPhoneVerification`, Twilio SMS via `lib/sms`, code hash stored on the tenant row —
      deliberately NOT in settings, whose snapshot is client-readable). Requesting a code needs a
      settled plan, which since 2026-08-15 means the demo data must be gone first (see the
@@ -430,7 +432,7 @@ plan second.**
 | Guard                | Asks                                    | Blocks                                                                                                                                       |
 | -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `assertNotDemoMode`  | is the seeded demo data still in place? | sending newsletters, inviting teammates, mailbox sync (Google/MS), Stripe Connect, **and every billing mutation** (`billing/trpc.router.ts`) |
-| `assertPlanSelected` | has the tenant settled on a plan?       | phone verification, sender-email verification, domain add/verify/delete (all in `settings/controller.ts`)                                    |
+| `assertPlanSelected` | has the tenant settled on a plan?       | phone verification, sender-email verification, domain add/verify/delete (all in `settings/services/`)                                        |
 
 `demo.exit` itself has **no** gate. It used to require a settled plan; that is gone, because
 removing the demo data is what produces the clean workspace a plan is chosen for. Billing reads
@@ -481,6 +483,7 @@ auto-pass DNS verification when no valid SendGrid key (tenant-owned or platform
 `SENDGRID_API_KEY`) is configured (set in `.env.test` for the
 backend suite). Without it, domain verification fails closed: a missing/broken SendGrid key or a
 SendGrid API outage leaves records unverified rather than silently opening the sending guards
-(`settings/controller.ts` `verifyVerifiedDomain`, `sendgrid-whitelabel.service.ts` validate
+(`settings/services/verified-domains.service.ts` `verifyVerifiedDomain`,
+`sendgrid-whitelabel.service.ts` validate
 fallbacks). Note domain `status: 'verified'` requires SPF + both DKIM records + link branding;
 DMARC is recommended but optional and never blocks verification.

@@ -1,0 +1,591 @@
+import type { Selectable } from 'kysely';
+import { sql } from 'kysely';
+import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { BaseRepository } from '../../../lib/base.repo';
+import {
+  mergeCampaignPersonFacts,
+  mergeEventRegistrations,
+  mergeVolunteerShifts,
+  mergeWorkflowEnrollments,
+} from './merge-status-rows';
+
+export class PersonsMergeRepo extends BaseRepository<'persons'> {
+  constructor() {
+    super('persons');
+  }
+
+  public async mergePersons(input: { tenant_id: string; target_id: string; source_id: string; user_id: string }) {
+    return this.transaction().execute(async (trx) => {
+      const target = (await this.getOneBy(
+        'id',
+        { tenant_id: input.tenant_id as TypeTenantId<'persons'>, value: input.target_id },
+        trx,
+      )) as Selectable<Models['persons']>;
+      const source = (await this.getOneBy(
+        'id',
+        { tenant_id: input.tenant_id as TypeTenantId<'persons'>, value: input.source_id },
+        trx,
+      )) as Selectable<Models['persons']>;
+
+      if (!target || !source) {
+        throw new Error('Target or Source person not found');
+      }
+
+      // 1. Merge fields (copy null/empty fields from source to target)
+      const targetUpdate: Record<string, unknown> = {};
+      const fields = [
+        'first_name',
+        'middle_names',
+        'last_name',
+        'email',
+        'email2',
+        'mobile',
+        'home_phone',
+        'notes',
+        'company_id',
+      ] as const;
+
+      for (const field of fields) {
+        const targetVal = target[field];
+        const sourceVal = source[field];
+        if (
+          (targetVal == null || String(targetVal).trim() === '') &&
+          sourceVal != null &&
+          String(sourceVal).trim() !== ''
+        ) {
+          targetUpdate[field] = sourceVal;
+        }
+      }
+
+      // `file_id` is deliberately NOT in the list above. It names the import that created a
+      // person, and deleting that import with "also delete people" deletes every person carrying
+      // its id (ImportsController.deleteImport). Copying it from the source therefore made an
+      // older person deletable by an import that never created them (REVIEW9 DATA-5).
+      //
+      // The same loss ran the other way: when the imported row was the one kept, it kept the
+      // import's id while now holding the older person's tags, lists and history. So the
+      // survivor keeps an import's id only when both rows came from that same import; in every
+      // other case it holds data from outside that import and is attributed to no import.
+      if (target.file_id != null && (source.file_id == null || String(source.file_id) !== String(target.file_id))) {
+        targetUpdate['file_id'] = null;
+      }
+
+      // Do-not-contact carries over — a merge must never make someone MORE contactable.
+      // Channels merge as a union; null means "all channels", so a union with null stays null.
+      if (source.do_not_contact) {
+        if (!target.do_not_contact) {
+          targetUpdate['do_not_contact'] = true;
+          targetUpdate['do_not_contact_channels'] = source.do_not_contact_channels ?? null;
+        } else if (target.do_not_contact_channels != null) {
+          targetUpdate['do_not_contact_channels'] =
+            source.do_not_contact_channels == null
+              ? null
+              : Array.from(new Set([...target.do_not_contact_channels, ...source.do_not_contact_channels]));
+        }
+      }
+
+      if (Object.keys(targetUpdate).length > 0) {
+        // idx_persons_tenant_email_unique forbids two rows in a tenant holding the same
+        // address, and the source row is only deleted at the end of this transaction — so
+        // copying its email onto the target would collide with the source's own row and
+        // roll the whole merge back. Free the address on the source first (it is about to
+        // be deleted anyway).
+        if (targetUpdate['email'] != null) {
+          await this.update({ tenant_id: input.tenant_id, id: input.source_id, row: { email: null } }, trx);
+        }
+        targetUpdate['updatedby_id'] = input.user_id;
+        targetUpdate['updated_at'] = sql`now()`;
+        await this.update({ tenant_id: input.tenant_id, id: input.target_id, row: targetUpdate }, trx);
+      }
+
+      // 2. Transfer tags (map_peoples_tags)
+      const targetTags = await trx
+        .selectFrom('map_peoples_tags')
+        .select('tag_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.target_id)
+        .execute();
+      const targetTagIds = new Set(targetTags.map((t) => String(t.tag_id)));
+
+      const sourceTags = await trx
+        .selectFrom('map_peoples_tags')
+        .select(['tag_id'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      for (const st of sourceTags) {
+        const tagIdStr = String(st.tag_id);
+        if (!targetTagIds.has(tagIdStr)) {
+          await trx
+            .insertInto('map_peoples_tags')
+            .values({
+              tenant_id: input.tenant_id,
+              person_id: input.target_id,
+              tag_id: st.tag_id,
+              createdby_id: input.user_id,
+              updatedby_id: input.user_id,
+            })
+            .execute();
+        }
+      }
+      await trx
+        .deleteFrom('map_peoples_tags')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      // 3. Transfer lists (map_lists_persons)
+      const targetLists = await trx
+        .selectFrom('map_lists_persons')
+        .select('list_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.target_id)
+        .execute();
+      const targetListIds = new Set(targetLists.map((l) => String(l.list_id)));
+
+      const sourceLists = await trx
+        .selectFrom('map_lists_persons')
+        .select(['list_id'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      for (const sl of sourceLists) {
+        if (!targetListIds.has(String(sl.list_id))) {
+          await trx
+            .insertInto('map_lists_persons')
+            .values({
+              tenant_id: input.tenant_id,
+              person_id: input.target_id,
+              list_id: sl.list_id,
+              createdby_id: input.user_id,
+              updatedby_id: input.user_id,
+            })
+            .execute();
+        }
+      }
+      await trx
+        .deleteFrom('map_lists_persons')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      // 4. Transfer teams (map_teams_persons)
+      const targetTeams = await trx
+        .selectFrom('map_teams_persons')
+        .select('team_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.target_id)
+        .execute();
+      const targetTeamIds = new Set(targetTeams.map((t) => String(t.team_id)));
+
+      const sourceTeams = await trx
+        .selectFrom('map_teams_persons')
+        .select(['team_id'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      for (const st of sourceTeams) {
+        if (!targetTeamIds.has(String(st.team_id))) {
+          await trx
+            .insertInto('map_teams_persons')
+            .values({
+              tenant_id: input.tenant_id,
+              person_id: input.target_id,
+              team_id: st.team_id,
+              createdby_id: input.user_id,
+              updatedby_id: input.user_id,
+            })
+            .execute();
+        }
+      }
+      await trx
+        .deleteFrom('map_teams_persons')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      // 5. Reassign captaincy if source was captain of any team
+      await trx
+        .updateTable('teams')
+        .set({ team_captain_id: input.target_id, updated_at: sql`now()`, updatedby_id: input.user_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('team_captain_id', '=', input.source_id)
+        .execute();
+      // 6. Re-point child rows with no per-person uniqueness constraint. Without this,
+      // deleting the source would SET NULL (donations, donation_pledges, delivery_requests,
+      // delivery_routes.volunteer_person_id, tasks, turf_knocks) or CASCADE-delete
+      // (form_submissions) this history — silent data loss. workflow_runs.person_id and
+      // turf_segment_claims.volunteer_person_id carry NO foreign key at all, so nothing in
+      // the database would even null them: they would keep pointing at a row that is gone.
+      await trx
+        .updateTable('donations')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('donation_pledges')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      // Giving-portal links follow the surviving person — without this the composite person FK
+      // would either reject the source delete or (via CASCADE) silently kill the donor's links.
+      await trx
+        .updateTable('donor_portal_links')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('delivery_requests')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('delivery_routes')
+        .set({ volunteer_person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('turf_knocks')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('form_submissions')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('tasks')
+        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      // workflow_runs has no updatedby_id/updated_at columns — it is an append-only log.
+      await trx
+        .updateTable('workflow_runs')
+        .set({ person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      // turf_segment_claims is unique on (tenant_id, turf_id, assignment_id) where the claim
+      // is still live — the volunteer is not part of that key, so a plain re-point is safe.
+      await trx
+        .updateTable('turf_segment_claims')
+        .set({ volunteer_person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.source_id)
+        .execute();
+      // canvass_shifts / canvass_location_pings CASCADE-delete with the person, which would
+      // silently erase walked-shift history (and tonight's live pings) on a merge. Neither
+      // column is part of any unique key, so a plain re-point keeps the shifts. The unlikely
+      // seam — both people somehow holding an open shift at merge time — is left to the
+      // shift lifecycle itself: the next ping's ensureOpenShift closes the older one.
+      await trx
+        .updateTable('canvass_shifts')
+        .set({ volunteer_person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.source_id)
+        .execute();
+      await trx
+        .updateTable('canvass_location_pings')
+        .set({ volunteer_person_id: input.target_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.source_id)
+        .execute();
+      // donation_receipts: official receipts (per_gift/cumulative) have no per-person
+      // uniqueness — plain re-point; the donor name/address PRINTED on an issued receipt is a
+      // frozen snapshot and stays exactly as issued. Live STATEMENTS are unique per
+      // (person, year), and a merged donor's statement is wrong anyway (it must cover both
+      // histories), so the source's live statements are cancelled first — rerunning the year
+      // regenerates one combined statement — and then every receipt row is re-pointed.
+      await trx
+        .updateTable('donation_receipts')
+        .set({
+          status: 'cancelled',
+          cancelled_reason: 'Donor records merged — rerun year-end statements',
+          cancelled_at: sql`now()`,
+          cancelled_by: input.user_id,
+          updated_at: sql`now()`,
+          updatedby_id: input.user_id,
+        })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .where('kind', '=', 'statement')
+        .where('status', '=', 'issued')
+        .execute();
+      await trx
+        .updateTable('donation_receipts')
+        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      // 7. Children keyed uniquely per person: one row has to go when both exist; re-point the rest.
+      await mergeCampaignPersonFacts(trx, input);
+
+      // Children with a status: when both people have a row, the stronger state is kept.
+      await mergeEventRegistrations(trx, input);
+      await mergeVolunteerShifts(trx, input);
+      await mergeWorkflowEnrollments(trx, input);
+
+      // companion_volunteers — unique (tenant_id, person_id), and unlike every other row
+      // here it is an ACCESS GRANT: `status = 'approved'` is what lets someone open the
+      // canvass/deliveries companion apps and read voter data. So the collision rule is
+      // the target's row wins outright, and
+      // deliberately NOT "whichever row is further along its lifecycle". Keeping the more
+      // permissive row would let a merge hand out access nobody granted — a target whose
+      // access was explicitly revoked would come back approved because the source happened
+      // to be approved. The cost of choosing this direction is the mirror case: merging an
+      // approved source into a target who was only ever invited takes companion access
+      // away, and that volunteer has to verify a code again on the surviving record. That
+      // is the safe direction to be wrong in, but it IS user-visible, so an admin merging
+      // an active canvasser into another record should expect to re-approve them.
+      const targetVolunteer = await trx
+        .selectFrom('companion_volunteers')
+        .select('id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.target_id)
+        .executeTakeFirst();
+      if (targetVolunteer) {
+        // The source's volunteer row is about to go. Its device sessions and outstanding
+        // approve-by-text tokens are keyed on that row's id and go with it.
+        const sourceVolunteers = await trx
+          .selectFrom('companion_volunteers')
+          .select('id')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('person_id', '=', input.source_id)
+          .execute();
+        const sourceVolunteerIds = sourceVolunteers.map((v) => String(v.id));
+        if (sourceVolunteerIds.length > 0) {
+          await trx
+            .deleteFrom('companion_sessions')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('volunteer_id', 'in', sourceVolunteerIds)
+            .execute();
+          await trx
+            .deleteFrom('companion_approval_tokens')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('volunteer_id', 'in', sourceVolunteerIds)
+            .execute();
+          await trx
+            .deleteFrom('companion_volunteers')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('person_id', '=', input.source_id)
+            .execute();
+        }
+      }
+      // Only the source is a volunteer: move the row wholesale, which keeps its approval
+      // state, its device sessions and its join-code provenance intact under the survivor.
+      await trx
+        .updateTable('companion_volunteers')
+        .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+
+      // turf_assignments.volunteer_person_id — partial unique index
+      // uq_turf_assignments_active_volunteer (tenant_id, turf_id, volunteer_person_id)
+      // WHERE status = 'active', added by 2026-07-28-turf-multiple-canvassers. Revoke rather
+      // than delete the source's active row on a turf the target is already walking: that is
+      // what the migration itself did to collapse duplicates, revoked rows fall outside the
+      // partial index, and the assignment row is history worth keeping.
+      const targetActiveTurfs = await trx
+        .selectFrom('turf_assignments')
+        .select('turf_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.target_id)
+        .where('status', '=', 'active')
+        .execute();
+      const targetActiveTurfIds = targetActiveTurfs.map((r) => String(r.turf_id));
+      if (targetActiveTurfIds.length > 0) {
+        await trx
+          .updateTable('turf_assignments')
+          .set({ status: 'revoked', updatedby_id: input.user_id, updated_at: sql`now()` })
+          .where('tenant_id', '=', input.tenant_id)
+          .where('volunteer_person_id', '=', input.source_id)
+          .where('status', '=', 'active')
+          .where('turf_id', 'in', targetActiveTurfIds)
+          .execute();
+      }
+      await trx
+        .updateTable('turf_assignments')
+        .set({ volunteer_person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('volunteer_person_id', '=', input.source_id)
+        .execute();
+
+      // 8. campaign_subscriptions — unique (tenant_id, campaign_id, person_id). Keep the
+      // target's row on collision, but consent is MOST-restrictive: if either record for a
+      // campaign is unsubscribed, the surviving row must be unsubscribed. A merge must never
+      // make someone more contactable.
+      const targetSubs = await trx
+        .selectFrom('campaign_subscriptions')
+        .select(['id', 'campaign_id', 'status'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.target_id)
+        .execute();
+      const targetSubByCampaign = new Map(targetSubs.map((s) => [String(s.campaign_id), s]));
+      const sourceSubs = await trx
+        .selectFrom('campaign_subscriptions')
+        .select(['id', 'campaign_id', 'status', 'unsubscribed_at'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('person_id', '=', input.source_id)
+        .execute();
+      for (const sub of sourceSubs) {
+        const existing = targetSubByCampaign.get(String(sub.campaign_id));
+        if (!existing) {
+          await trx
+            .updateTable('campaign_subscriptions')
+            .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', sub.id)
+            .execute();
+          continue;
+        }
+        if (sub.status === 'unsubscribed' && existing.status !== 'unsubscribed') {
+          await trx
+            .updateTable('campaign_subscriptions')
+            .set({
+              status: 'unsubscribed',
+              unsubscribed_at: sub.unsubscribed_at ?? sql`now()`,
+              updatedby_id: input.user_id,
+              updated_at: sql`now()`,
+            })
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', existing.id)
+            .execute();
+        }
+        await trx
+          .deleteFrom('campaign_subscriptions')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('id', '=', sub.id)
+          .execute();
+      }
+
+      // 9. person_connections — re-point both edge directions. Drop edges that would become a
+      // self-loop (source connected to target) or collide with an identical existing target
+      // edge (unique on tenant/from/to/relation_type; CHECK forbids from = to).
+      const targetFromEdges = await trx
+        .selectFrom('person_connections')
+        .select(['to_person_id', 'relation_type'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('from_person_id', '=', input.target_id)
+        .execute();
+      const targetFromKeys = new Set(targetFromEdges.map((e) => `${String(e.to_person_id)}|${e.relation_type}`));
+      const sourceFromEdges = await trx
+        .selectFrom('person_connections')
+        .select(['id', 'to_person_id', 'relation_type'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('from_person_id', '=', input.source_id)
+        .execute();
+      for (const edge of sourceFromEdges) {
+        const key = `${String(edge.to_person_id)}|${edge.relation_type}`;
+        if (String(edge.to_person_id) === String(input.target_id) || targetFromKeys.has(key)) {
+          await trx
+            .deleteFrom('person_connections')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', edge.id)
+            .execute();
+        } else {
+          targetFromKeys.add(key);
+          await trx
+            .updateTable('person_connections')
+            .set({ from_person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', edge.id)
+            .execute();
+        }
+      }
+      // (to-side selected after the from-side re-point so freshly moved edges count too)
+      const targetToEdges = await trx
+        .selectFrom('person_connections')
+        .select(['from_person_id', 'relation_type'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('to_person_id', '=', input.target_id)
+        .execute();
+      const targetToKeys = new Set(targetToEdges.map((e) => `${String(e.from_person_id)}|${e.relation_type}`));
+      const sourceToEdges = await trx
+        .selectFrom('person_connections')
+        .select(['id', 'from_person_id', 'relation_type'])
+        .where('tenant_id', '=', input.tenant_id)
+        .where('to_person_id', '=', input.source_id)
+        .execute();
+      for (const edge of sourceToEdges) {
+        const key = `${String(edge.from_person_id)}|${edge.relation_type}`;
+        if (String(edge.from_person_id) === String(input.target_id) || targetToKeys.has(key)) {
+          await trx
+            .deleteFrom('person_connections')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', edge.id)
+            .execute();
+        } else {
+          targetToKeys.add(key);
+          await trx
+            .updateTable('person_connections')
+            .set({ to_person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', edge.id)
+            .execute();
+        }
+      }
+
+      // 9b. user_activity keys history by a plain (entity, entity_id) text pair with no foreign
+      // key, so the duplicate's logged door-knocks, calls and notes would keep naming an id that
+      // no longer exists and become unreachable from either record. Re-point them onto the
+      // survivor so the merged person's history stays complete.
+      await trx
+        .updateTable('user_activity')
+        .set({ entity_id: String(input.target_id), updated_at: sql`now()`, updatedby_id: input.user_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('entity', '=', 'persons')
+        .where('entity_id', '=', String(input.source_id))
+        .execute();
+
+      // 10. Delete source person. Remaining references clean themselves up: the source's
+      // potential_duplicates rows are ON DELETE CASCADE (stale groups are recomputed by the
+      // duplicate-maintenance service), and dismissed_duplicate_groups carries no person FK.
+      await this.delete({ tenant_id: input.tenant_id, id: input.source_id }, trx);
+
+      // 11. Clean up empty household if source's household is now empty
+      const sourceHhId = source.household_id;
+      if (sourceHhId && sourceHhId !== target.household_id) {
+        const remainingHhMembers = await trx
+          .selectFrom('persons')
+          .select('id')
+          .where('tenant_id', '=', input.tenant_id)
+          .where('household_id', '=', sourceHhId)
+          .execute();
+        if (remainingHhMembers.length === 0) {
+          // Clean up orphaned household associations before deletion
+          await trx
+            .deleteFrom('map_households_tags')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('household_id', '=', sourceHhId)
+            .execute();
+          await trx
+            .deleteFrom('map_lists_households')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('household_id', '=', sourceHhId)
+            .execute();
+          await trx
+            .deleteFrom('households')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', sourceHhId)
+            .execute();
+        }
+      }
+
+      return { success: true };
+    });
+  }
+}

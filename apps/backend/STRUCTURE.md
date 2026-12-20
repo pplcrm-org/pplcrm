@@ -323,7 +323,13 @@ apps/
             routes/
               companion-public.route.ts
             services/
+              access-session.service.ts
+              companion-access-lookups.service.ts
+              companion-access-service.base.ts
               companion-session.service.ts
+              join-codes.service.ts
+              join.service.ts
+              volunteer-approval.service.ts
             controller.ts
             end-volunteer-access.ts
             join-claim.ts
@@ -364,6 +370,14 @@ apps/
             processors/
               stripe-processor.ts
             receipts/
+              services/
+                receipt-cancellation.service.ts
+                receipt-issuance.service.ts
+                receipt-lookups.service.ts
+                receipt-pdf.service.ts
+                receipt-service.base.ts
+                receipt-settings.service.ts
+                year-end-statements.service.ts
               controller.ts
               trpc.router.ts
             repositories/
@@ -452,11 +466,17 @@ apps/
           households/
             repositories/
               household-related-records.repo.ts
+              households-grid-query.repo.ts
+              households-merge.repo.ts
               households.repo.ts
               map-households-tags.repo.ts
             routes/
               households.schema.ts
             services/
+              household-duplicates.service.ts
+              household-tags.service.ts
+              households-import.service.ts
+              households-service.base.ts
               households.service.ts
             controller.ts
             electoral-areas.ts
@@ -498,6 +518,10 @@ apps/
             routes/
               newsletters-webhook.route.ts
               unsubscribe.route.ts
+            services/
+              newsletter-report.service.ts
+              newsletter-send.service.ts
+              newsletter-service.base.ts
             controller.ts
             pause-notifications.ts
             preflight.service.ts
@@ -519,12 +543,18 @@ apps/
             repositories/
               map-persons-tags.repo.ts
               merge-status-rows.ts
+              persons-grid-query.repo.ts
+              persons-merge.repo.ts
               persons.repo.ts
             routes/
               persons.schema.ts
             services/
               duplicate-maintenance.service.ts
+              person-duplicates.service.ts
+              person-tags.service.ts
+              persons-import.service.ts
               persons-read.service.ts
+              persons-service.base.ts
               persons.service.ts
             controller.ts
             trpc.router.ts
@@ -534,7 +564,12 @@ apps/
               settings.repo.ts
               workspace-api-keys.repo.ts
             services/
+              api-keys.service.ts
               current-campaign.service.ts
+              sender-verification.service.ts
+              settings-service.base.ts
+              verification-throttles.ts
+              verified-domains.service.ts
             controller.ts
             sending-domain-claims.ts
             trpc.router.ts
@@ -584,6 +619,10 @@ apps/
             routes/
               donation-page-script.ts
               web-forms-public.route.ts
+            services/
+              public-submission.service.ts
+              web-forms-service.base.ts
+              web-forms-shared.ts
             controller.ts
             trpc.router.ts
             turnstile.ts

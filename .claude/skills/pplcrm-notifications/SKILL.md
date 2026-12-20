@@ -43,7 +43,7 @@ try/catch — a notification failure must never fail the business mutation.
 - Integration specs that trigger notifications must clean up `notifications` AND
   `user_activity` rows before deleting `authusers` (FK violations otherwise).
 - Companion volunteers are NOT users — the pending-approval flow notifies every
-  tenant admin/owner (`companion-access/controller.ts` → `notifyAdminsOfPendingVolunteer`),
+  tenant admin/owner (`companion-access/services/access-session.service.ts` → `notifyAdminsOfPendingVolunteer`),
   unconditionally (no preference key, deliberate). It also mints a per-admin
   approve-by-text token and, for the **inviter only**, texts them a one-tap approval
   link when `companion_approval_sms` is on and `profiles.mobile` normalizes.

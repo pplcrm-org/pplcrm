@@ -686,7 +686,7 @@ describe('mergePersons re-points everything that names the source person', () =>
         }),
     };
 
-    const source = readFileSync(join(__dirname, 'persons.repo.ts'), 'utf8');
+    const source = readFileSync(join(__dirname, 'persons-merge.repo.ts'), 'utf8');
     const markerIndex = source.indexOf('public async mergePersons');
     expect(markerIndex, 'mergePersons was renamed — this guard test can no longer find it').toBeGreaterThan(-1);
     const ownBody = source.slice(markerIndex);
@@ -713,7 +713,7 @@ describe('mergePersons re-points everything that names the source person', () =>
         `Merging two people hard-deletes the source person row, so each of these either`,
         `becomes null, is cascade-deleted, or (when there is no foreign key) keeps pointing`,
         `at a row that no longer exists. Pick one and do it in`,
-        `apps/backend/src/app/modules/persons/repositories/persons.repo.ts:`,
+        `apps/backend/src/app/modules/persons/repositories/persons-merge.repo.ts:`,
         ``,
         `  1. No per-person uniqueness -> add a plain UPDATE ... SET <col> = target`,
         `     alongside donations/tasks/workflow_runs in step 6.`,
