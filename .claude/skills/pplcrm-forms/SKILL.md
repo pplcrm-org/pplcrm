@@ -33,8 +33,11 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   and editor call it, so the preview always matches what saves. New lifecycle schemas: `CreateFormObj`,
   `UpdateFormObj`, `FormSubmissionObj`. Legacy `AddWebFormObj`/`UpdateWebFormObj` still exist for the
   donation path.
-- **Backend** — `apps/backend/src/app/modules/web-forms/`: `controller.ts` (lifecycle methods +
-  `submitFormPublic` + `getPublicFormBySlug`). **`submitFormPublic` carries the `forms` plan gate
+- **Backend** — `apps/backend/src/app/modules/web-forms/`: `controller.ts` (lifecycle methods; it
+  delegates `submitFormPublic` + `getPublicFormBySlug` to `services/public-submission.service.ts`,
+  whose `submitFormPublic` is a sequence of stage calls — the stages that touch no database are
+  functions in `services/public-submission.stages.ts`, the steps inside the write transaction are
+  functions in `services/public-submission.writes.ts`). **`submitFormPublic` carries the `forms` plan gate
   (2026-07-27)** — `assertPlanFeature(db, tenantId, 'forms')` right after the published-status
   check, so BOTH the keyless embed and the keyed server-side submit are covered by one call. The
   tRPC router gates authoring only, which meant a downgraded tenant could not edit a form but every
@@ -68,7 +71,8 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   `FORM_SUBMISSION_MAX_FIELDS` answers, `FORM_SUBMISSION_MAX_KEY_LENGTH` per key,
   `FORM_SUBMISSION_MAX_VALUE_LENGTH` per answer; scalars coerced to string, objects/arrays
   rejected) and (b) **drops every key the form's own `fields` list does not claim**, via
-  `allowedPayloadKeys` + the `PAYLOAD_KEY_ALIASES` table. Consequences: adding a field to a
+  `allowedPayloadKeys` + the `PAYLOAD_KEY_ALIASES` table (both, and `DONATION_ALWAYS_FIELDS`, live
+  in `services/public-submission.stages.ts`). Consequences: adding a field to a
   template is not enough for its answer to be stored — the key must be in that form's saved
   `fields`; and a stale embed's extra hidden input is discarded silently rather than erroring.
   `email` and the `_hp` honeypot are always accepted; donation forms additionally always accept
