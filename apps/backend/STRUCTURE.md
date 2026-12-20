@@ -476,6 +476,7 @@ apps/
               household-duplicates.service.ts
               household-tags.service.ts
               households-import.service.ts
+              households-import.stages.ts
               households-service.base.ts
               households.service.ts
             controller.ts
@@ -553,6 +554,8 @@ apps/
               person-duplicates.service.ts
               person-tags.service.ts
               persons-import.service.ts
+              persons-import.stages.ts
+              persons-import.writes.ts
               persons-read.service.ts
               persons-service.base.ts
               persons.service.ts
@@ -621,6 +624,8 @@ apps/
               web-forms-public.route.ts
             services/
               public-submission.service.ts
+              public-submission.stages.ts
+              public-submission.writes.ts
               web-forms-service.base.ts
               web-forms-shared.ts
             controller.ts

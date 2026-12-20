@@ -292,7 +292,21 @@ apps/
               newsletter-resume.ts
               newsletters-service.ts
             ui/
+              parts/
+                newsletter-add-audience-step.html
+                newsletter-add-audience-step.ts
+                newsletter-add-content-step.html
+                newsletter-add-content-step.ts
+                newsletter-add-review-step.html
+                newsletter-add-review-step.ts
+                newsletter-add-save-template-dialog.html
+                newsletter-add-save-template-dialog.ts
+                newsletter-add-template-step.html
+                newsletter-add-template-step.ts
+              newsletter-add.helpers.ts
               newsletter-add.html
+              newsletter-add.model.ts
+              newsletter-add.state.ts
               newsletter-add.ts
               newsletter-block-ops.ts
               newsletter-detail.html
@@ -335,9 +349,25 @@ apps/
               billing-settings.html
               billing-settings.ts
             boundaries/
+              parts/
+                boundaries-catalog-view.html
+                boundaries-catalog-view.ts
+                boundaries-draw-new-view.html
+                boundaries-draw-new-view.ts
+                boundaries-fit-card.html
+                boundaries-fit-card.ts
+                boundaries-list-view.html
+                boundaries-list-view.ts
+                boundaries-map-view.html
+                boundaries-map-view.ts
+                boundaries-upload-view.html
+                boundaries-upload-view.ts
               services/
                 boundaries-service.ts
+              boundaries-settings.helpers.ts
               boundaries-settings.html
+              boundaries-settings.model.ts
+              boundaries-settings.state.ts
               boundaries-settings.ts
               boundary-geojson.ts
             campaigns/
@@ -347,8 +377,21 @@ apps/
               domains-settings.html
               domains-settings.ts
             donations/
+              parts/
+                donations-periods-card.html
+                donations-periods-card.ts
+                donations-receipts-card.html
+                donations-receipts-card.ts
+                donations-residency-card.html
+                donations-residency-card.ts
+                donations-stripe-card.html
+                donations-stripe-card.ts
+                donations-tiers-card.html
+                donations-tiers-card.ts
               donations-settings.css
               donations-settings.html
+              donations-settings.model.ts
+              donations-settings.state.ts
               donations-settings.ts
             google-sync/
               google-sync-settings.html
