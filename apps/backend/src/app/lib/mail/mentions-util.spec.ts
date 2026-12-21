@@ -113,4 +113,20 @@ describe('processMentions', () => {
 
     expect(attempted(sendMail)).not.toContain(`gone-${goneId}@example.com`);
   });
+
+  it('never notifies a deactivated user, whose access was revoked', async () => {
+    await ctx.trx
+      .updateTable('authusers')
+      .set({ deactivated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', aliceId)
+      .execute();
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+    const push = vi.mocked(NotificationsRepo.prototype.pushNotification);
+
+    await run();
+
+    expect(attempted(sendMail)).toEqual([`bob-${bobId}@example.com`]);
+    expect(push.mock.calls.map((call) => call[0].user_id)).toEqual([bobId]);
+  });
 });

@@ -199,6 +199,39 @@ describe('TasksController Notifications', () => {
       expect(mail.text).toContain('Details:\nNone');
       expect(String(mail.html)).toContain('<div>None</div>');
     });
+
+    // Without tenant_id the anti-abuse send gate has no workspace to check, so a suspended or
+    // paused workspace still sent this email, and a bounce on it could not be traced back.
+    it('attributes the email to the workspace on addTask and updateTask', async () => {
+      const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
+      vi.spyOn(controller, 'add').mockResolvedValue({ id: 'task-1', name: 'Test Task' } as any);
+      vi.spyOn(controller, 'getOneById').mockResolvedValue({ id: 'task-1', assigned_to: 'user-2' } as any);
+      vi.spyOn(controller, 'update').mockResolvedValue({ id: 'task-1', name: 'T', assigned_to: 'user-3' } as any);
+      const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
+      stubAssigneeWithEmail();
+
+      await controller.addTask({ name: 'Test Task', assigned_to: 'user-2' } as any, auth);
+      await controller.updateTask('task-1', { assigned_to: 'user-3' } as any, auth);
+
+      expect(mailSpy).toHaveBeenCalledTimes(2);
+      for (const call of mailSpy.mock.calls) expect((call[0] as any).tenant_id).toBe('tenant-1');
+    });
+
+    it('sends nothing when you assign a task to yourself', async () => {
+      const auth = { tenant_id: 'tenant-1', user_id: 'user-1', name: 'Alex' } as any;
+      vi.spyOn(controller, 'add').mockResolvedValue({ id: 'task-1', name: 'Test Task' } as any);
+      vi.spyOn(controller, 'getOneById').mockResolvedValue({ id: 'task-1', assigned_to: 'user-2' } as any);
+      vi.spyOn(controller, 'update').mockResolvedValue({ id: 'task-1', name: 'T', assigned_to: 'user-1' } as any);
+      const mailSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined as any);
+      stubAssigneeWithEmail();
+      const pushSpy = vi.mocked(NotificationsRepo.prototype.pushNotification);
+
+      await controller.addTask({ name: 'Test Task', assigned_to: 'user-1' } as any, auth);
+      await controller.updateTask('task-1', { assigned_to: 'user-1' } as any, auth);
+
+      expect(mailSpy).not.toHaveBeenCalled();
+      expect(pushSpy).not.toHaveBeenCalled();
+    });
   });
 
   // tasks.assigned_to references authusers(id) without tenant_id, so Postgres alone will store a

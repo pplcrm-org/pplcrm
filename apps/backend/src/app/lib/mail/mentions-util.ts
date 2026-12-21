@@ -57,6 +57,8 @@ export async function processMentions(
       // place. Matching an @mention against a tombstone would address a scrubbed value, so they
       // are excluded here exactly as they are from the users grid and assignee pickers.
       .where('authusers.deleted_at', 'is', null)
+      // A deactivated user's access was revoked; emailing them the comment text would leak it.
+      .where('authusers.deactivated_at', 'is', null)
       .execute();
 
     const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });

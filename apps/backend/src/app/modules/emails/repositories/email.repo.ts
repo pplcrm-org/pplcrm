@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
+import { findAssigneeForNotification, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
 import { EmailAttachmentsRepo } from './email-attachments.repo';
 import { EmailHeadersRepo } from './email-headers.repo';
 import { EmailRecipientsRepo } from './email-recipients.repo';
@@ -15,13 +16,6 @@ import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 
 type AuthUserRow = Selectable<Models['authusers']>;
 type PersonRow = Selectable<Models['persons']>;
-
-/** The address and first name of a user, with the notification preferences of their profile if they have one. */
-export interface UserContactAndPreferences {
-  email: AuthUserRow['email'];
-  first_name: AuthUserRow['first_name'];
-  profile_preferences: Selectable<Models['profiles']>['preferences'] | null;
-}
 
 /** The person shown next to an email, with the name of their company if they have one. */
 export interface EmailSenderPerson extends Pick<
@@ -463,17 +457,16 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .executeTakeFirst();
   }
 
+  /**
+   * The assignee's address and notification preferences. Delegates to the shared lookup so the
+   * inbox applies the same rule as tasks and contacts: only live (not deactivated or deleted)
+   * users of this tenant are notified.
+   */
   public findUserContactAndPreferences(
     tenant_id: string,
     user_id: string,
-  ): Promise<UserContactAndPreferences | undefined> {
-    return this.db
-      .selectFrom('authusers')
-      .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-      .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-      .where('authusers.tenant_id', '=', tenant_id)
-      .where('authusers.id', '=', user_id)
-      .executeTakeFirst();
+  ): Promise<AssigneeNotificationTarget | undefined> {
+    return findAssigneeForNotification(this.db, tenant_id, user_id);
   }
 
   /** The address an email was sent from. */

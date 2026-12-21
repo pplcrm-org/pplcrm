@@ -678,6 +678,33 @@ describe('event times printed in emails', () => {
       });
     });
 
+    it('sends no digest to a deactivated user, whose access was revoked', async () => {
+      await ctx.trx
+        .updateTable('authusers')
+        .set({ deactivated_at: new Date() })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', ownerId)
+        .execute();
+      await ctx.trx
+        .insertInto('tasks')
+        .values({
+          tenant_id: tenantId,
+          name: 'Call the venue',
+          status: 'todo',
+          assigned_to: ownerId,
+          due_at: new Date('2025-03-10'),
+          createdby_id: ownerId,
+          updatedby_id: ownerId,
+        })
+        .execute();
+      const push = vi.spyOn(NotificationsRepo.prototype, 'pushNotification').mockResolvedValue(undefined as never);
+
+      await checkDueTasks(ctx.trx);
+
+      expect(sendMail.mock.calls.filter((call) => call[0].to === `owner-${ownerId}@example.com`)).toHaveLength(0);
+      expect(push.mock.calls.filter((call) => call[0].user_id === ownerId)).toHaveLength(0);
+    });
+
     it('still links each task to its own page', async () => {
       const mail = await dueTaskMail(new Date('2025-03-10'), 'Ann & "Bob" <b>');
       const task = await ctx.trx

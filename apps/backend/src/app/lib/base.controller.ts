@@ -324,6 +324,9 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
             await mailService.sendMail({
               to: user.email,
               subject: `Your export is ready: ${response.fileName}`,
+              // Attributes the message to the workspace: the send gate checks it and a bounce
+              // can be traced back to it.
+              tenant_id: auth.tenant_id,
               notificationSettingsLink: true,
               // No download link: the inline export streamed straight to the requester's
               // browser and stores NO file server-side — the old `${appUrl}/downloads/<name>`

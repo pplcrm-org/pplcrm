@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseController } from './base.controller';
 import { BaseRepository } from './base.repo';
+import { UserActivityRepo } from './user-activity.repo';
+import { TransactionalEmailService } from './mail/transactional-mail.service';
 
 class MockRepo extends BaseRepository<'tags'> {
   constructor() {
@@ -133,6 +135,35 @@ describe('BaseController', () => {
       await expect(controller.exportCsv({ tenant_id: 'tenant-1' } as any)).rejects.toMatchObject({
         code: 'PAYLOAD_TOO_LARGE',
       });
+    });
+  });
+
+  describe('exportCsv "export ready" email', () => {
+    // Without tenant_id the anti-abuse send gate has no workspace to check, so a suspended or
+    // paused workspace still sent this email, and a bounce on it could not be traced back.
+    it('attributes the email to the workspace', async () => {
+      vi.spyOn(repo, 'getAll').mockResolvedValue([{ id: '1', name: 'A' }] as any);
+      vi.spyOn(UserActivityRepo.prototype, 'log').mockResolvedValue(undefined as any);
+      const qb: any = {
+        leftJoin: vi.fn(() => qb),
+        select: vi.fn(() => qb),
+        where: vi.fn(() => qb),
+        executeTakeFirst: vi.fn().mockResolvedValue({ email: 'me@example.com', profile_preferences: null }),
+      };
+      vi.spyOn(repo, 'db', 'get').mockReturnValue({ selectFrom: vi.fn(() => qb) } as any);
+      const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+
+      await controller.exportCsv(
+        { tenant_id: 'tenant-1' } as any,
+        {
+          tenant_id: 'tenant-1',
+          user_id: 'user-1',
+          name: 'Alex',
+        } as any,
+      );
+
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(sendMail.mock.calls[0]?.[0]).toMatchObject({ to: 'me@example.com', tenant_id: 'tenant-1' });
     });
   });
 });

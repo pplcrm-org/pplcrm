@@ -51,7 +51,8 @@ export async function assertAssigneeInTenant(
 
 /**
  * Load the assignee's notification details, scoped to the tenant. Returns undefined when the
- * assignee is not a member, in which case the caller simply sends nothing.
+ * assignee is not a member, or is deactivated or deleted (their access is revoked, so they are
+ * told nothing about the workspace), in which case the caller simply sends nothing.
  */
 export async function findAssigneeForNotification(
   db: Kysely<Models>,
@@ -64,5 +65,7 @@ export async function findAssigneeForNotification(
     .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
     .where('authusers.tenant_id', '=', tenantId)
     .where('authusers.id', '=', assignedTo)
+    .where('authusers.deleted_at', 'is', null)
+    .where('authusers.deactivated_at', 'is', null)
     .executeTakeFirst();
 }

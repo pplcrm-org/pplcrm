@@ -176,7 +176,8 @@ export class PersonsService {
         logger.error({ err }, 'Failed to announce a created person to automations and Zapier');
       }
 
-      if (payload.assigned_to) {
+      // Assigning a contact to yourself stays silent — you already know.
+      if (payload.assigned_to && String(payload.assigned_to) !== String(auth.user_id)) {
         try {
           const assigneeId = String(payload.assigned_to);
           const assignee = await findAssigneeForNotification(this.personsRepo.db, auth.tenant_id, assigneeId);
@@ -201,6 +202,9 @@ export class PersonsService {
               await mailService.sendMail({
                 to: assignee.email,
                 subject: `Contact assigned to you: ${personName}`,
+                // Attributes the message to the workspace: the send gate checks it and a bounce
+                // can be traced back to it. Without it the gate let a suspended workspace send.
+                tenant_id: auth.tenant_id,
                 notificationSettingsLink: true,
                 text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${createdPerson['email'] || 'None'}\nPhone: ${createdPerson['mobile'] || createdPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
                 html: html`<h2>Contact assigned to you</h2>
@@ -283,7 +287,8 @@ export class PersonsService {
       const updatedPerson = result as Record<string, unknown>;
       if (data.assigned_to !== undefined && original && String(data.assigned_to) !== String(original['assigned_to'])) {
         const newAssigneeId = data.assigned_to;
-        if (newAssigneeId) {
+        // Assigning a contact to yourself stays silent — you already know.
+        if (newAssigneeId && String(newAssigneeId) !== String(auth.user_id)) {
           try {
             // String conversion ensures precision is maintained down to the database driver level
             const assigneeId = String(newAssigneeId);
@@ -309,6 +314,8 @@ export class PersonsService {
                 await mailService.sendMail({
                   to: assignee.email,
                   subject: `Contact assigned to you: ${personName}`,
+                  // See addPerson: the send gate and bounce attribution both need the workspace.
+                  tenant_id: auth.tenant_id,
                   notificationSettingsLink: true,
                   text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you ownership of the contact ${personName}.\n\nContact details:\nEmail: ${updatedPerson['email'] || 'None'}\nPhone: ${updatedPerson['mobile'] || updatedPerson['home_phone'] || 'None'}\n\nView the contact: ${link}`,
                   html: html`<h2>Contact assigned to you</h2>
