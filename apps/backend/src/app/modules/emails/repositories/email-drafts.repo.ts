@@ -16,9 +16,29 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
     return Number(res?.count ?? 0);
   }
 
-  /** One draft by id, tenant-scoped, with the row's real column types (the generic getOneBy infers `{}`). */
-  public getByIdForTenant(tenant_id: string, id: string) {
-    return this.getSelect().selectAll().where('tenant_id', '=', tenant_id).where('id', '=', id).executeTakeFirst();
+  /**
+   * One of this user's own drafts, with the row's real column types (the generic getOneBy infers `{}`).
+   *
+   * Drafts are private to the person writing them — the Drafts folder lists only your own — so every
+   * read, update and delete by id is limited to `user_id` as well. Another user's draft id finds nothing.
+   */
+  public getOwnDraft(tenant_id: string, user_id: string, id: string) {
+    return this.getSelect()
+      .selectAll()
+      .where('tenant_id', '=', tenant_id)
+      .where('user_id', '=', user_id)
+      .where('id', '=', id)
+      .executeTakeFirst();
+  }
+
+  /** Deletes one of this user's own drafts. Returns false when they have no draft with this id. */
+  public async deleteOwnDraft(tenant_id: string, user_id: string, id: string): Promise<boolean> {
+    const res = await this.getDelete()
+      .where('tenant_id', '=', tenant_id)
+      .where('user_id', '=', user_id)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return Number(res.numDeletedRows ?? 0) > 0;
   }
 
   public listByUser(tenant_id: string, campaign_id: string, user_id: string, limit?: number, offset?: number) {
@@ -52,27 +72,38 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
       body_delta?: unknown;
     },
   ) {
-    const row: OperationDataType<'email_drafts', 'insert'> = {
-      tenant_id,
-      campaign_id,
-      user_id,
+    const content = {
       to_list: draft.to_list || [],
       cc_list: draft.cc_list || [],
       bcc_list: draft.bcc_list || [],
       subject: draft.subject ?? null,
       body_html: draft.body_html ?? null,
       body_delta: draft.body_delta ?? null,
+    };
+
+    if (draft.id) {
+      // An update changes only the content. The owner and the campaign stay as they were: saving
+      // must not hand someone else's draft to the caller, or move a draft to another campaign.
+      return this.getUpdate()
+        .set({ ...content, updatedby_id: user_id })
+        .where('tenant_id', '=', tenant_id)
+        .where('user_id', '=', user_id)
+        .where('id', '=', draft.id)
+        .returningAll()
+        .executeTakeFirst();
+    }
+
+    const row: OperationDataType<'email_drafts', 'insert'> = {
+      ...content,
+      tenant_id,
+      campaign_id,
+      user_id,
       meta: null,
       thread_id: null,
       is_locked: false,
       createdby_id: user_id,
       updatedby_id: user_id,
     } as OperationDataType<'email_drafts', 'insert'>;
-
-    if (draft.id) {
-      const upd = row as OperationDataType<'email_drafts', 'update'>;
-      return this.update({ tenant_id, id: draft.id, row: upd });
-    }
     return this.add({ row });
   }
 }

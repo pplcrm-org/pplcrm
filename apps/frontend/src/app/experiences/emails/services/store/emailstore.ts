@@ -81,7 +81,9 @@ export class EmailsStore {
 
   public readonly isBodyExpanded = this.state.isBodyExpanded;
 
-  private debouncedSelectedEmailId = debounced(this.state.currentSelectedEmailId, 1000);
+  // `selectedMailId`, not the raw selection: a selected draft must never be marked as read, because
+  // its id names a different record in the emails table.
+  private debouncedSelectedEmailId = debounced(this.state.selectedMailId, 1000);
 
   constructor() {
     effect(() => {

@@ -1,6 +1,6 @@
 import { env } from '../../../env';
 import { getAllEmailFolders } from '../../config/email-folders.config';
-import { AppError, BadRequestError, InternalError, NotFoundError } from '../../errors/app-errors';
+import { AppError, BadRequestError, ForbiddenError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { EmailAttachmentsRepo } from './repositories/email-attachments.repo';
 import { EmailBodiesRepo } from './repositories/email-body.repo';
 import { EmailCommentsRepo } from './repositories/email-comments.repo';
@@ -10,6 +10,7 @@ import { EmailRepo } from './repositories/email.repo';
 import { BaseController } from '../../lib/base.controller';
 import type { EmailStatus } from '../../../../../../libs/common/src/lib/emails';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
+import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import type { Models, TypeTenantId } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { Selectable } from 'kysely';
 import type { EmailDraftType } from '../../../../../../libs/common/src/lib/models';
@@ -279,17 +280,19 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     tenant_id: string,
     _email_id: string,
     comment_id: string,
-    user_id?: string,
+    user_id: string,
     role?: string | null,
   ) {
     try {
       // Scope by the comment's OWN email, not the client-supplied email_id — otherwise a pinned
       // user could pass an in-scope email_id alongside an out-of-scope comment_id.
-      if (user_id) {
-        const comment = await this.commentsRepo.findEmailIdOfComment(tenant_id, comment_id);
-        if (comment) {
-          await this.assertInboxCampaignScope(tenant_id, user_id, role, String(comment.email_id));
-        }
+      const comment = await this.commentsRepo.findEmailAndAuthorOfComment(tenant_id, comment_id);
+      if (!comment) throw new NotFoundError('Comment not found');
+      await this.assertInboxCampaignScope(tenant_id, user_id, role, String(comment.email_id));
+      // A comment is removed by the person who wrote it. Admins and owners may also remove one,
+      // so an unwanted comment can be taken down after its author has left.
+      if (String(comment.author_id) !== String(user_id) && !isPrivilegedRole(role)) {
+        throw new ForbiddenError('You can only delete your own comments.');
       }
       const deleted = await this.commentsRepo.delete({ tenant_id, id: comment_id /*, email_id */ });
       if (!deleted) throw new NotFoundError('Comment not found');
@@ -304,7 +307,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
     await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id });
     try {
-      const deleted = await this.draftsRepo.delete({ tenant_id, id });
+      const deleted = await this.draftsRepo.deleteOwnDraft(tenant_id, user_id, id);
       if (!deleted) throw new NotFoundError('Draft not found');
       return deleted;
     } catch (err) {
@@ -425,7 +428,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     const pin = await this.resolveCampaignScope(tenant_id, user_id, role);
     await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id: value });
     try {
-      const draft = await this.draftsRepo.getByIdForTenant(tenant_id, value);
+      const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, value);
       if (!draft) throw new NotFoundError('Draft not found');
       return {
         id: draft.id,
@@ -461,12 +464,12 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         };
       }
 
-      // If no body exists, attempt to load from drafts table
-      const draft = (await this.draftsRepo.getOneBy('id', { tenant_id, value })) as EmailDraftType | undefined;
+      // If no body exists, attempt to load from drafts table — the caller's own drafts only.
+      const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, value);
       if (draft)
         return {
           email_id: value,
-          body_html: sanitizeHtml(draft.body_html),
+          body_html: sanitizeHtml(draft.body_html ?? ''),
           body_delta: draft.body_delta ?? null,
         } as any;
 
@@ -550,15 +553,15 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         return { email: emailWithHeaders, comments, attachments, person };
       }
 
-      // Fallback to draft if regular email not found
-      const draft = (await this.draftsRepo.getOneBy('id', { tenant_id, value: id })) as EmailDraftType | undefined;
+      // Fallback to draft if regular email not found — the caller's own drafts only.
+      const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, id);
       if (draft)
         return {
           email: {
             id: draft.id,
-            to_list: (draft.to_list || []).map((e: string) => ({ email: e })),
-            cc_list: (draft.cc_list || []).map((e: string) => ({ email: e })),
-            bcc_list: (draft.bcc_list || []).map((e: string) => ({ email: e })),
+            to_list: jsonStringArray(draft.to_list).map((e) => ({ email: e })),
+            cc_list: jsonStringArray(draft.cc_list).map((e) => ({ email: e })),
+            bcc_list: jsonStringArray(draft.bcc_list).map((e) => ({ email: e })),
             from_email: null,
             subject: draft.subject,
           },
@@ -729,6 +732,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         draft.body_html = sanitizeHtml(draft.body_html);
       }
       const saved = await this.draftsRepo.saveDraft(tenant_id, campaign_id, user_id, draft);
+      // An update that matched nothing: the draft was deleted, or it is someone else's.
+      if (!saved && draft.id) throw new NotFoundError('Draft not found');
       if (!saved) throw new InternalError('Failed to save draft');
       return saved;
     } catch (err) {

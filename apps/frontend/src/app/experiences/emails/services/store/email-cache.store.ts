@@ -11,9 +11,9 @@ export class EmailCacheStore {
   private readonly queryClient = inject(QueryClient);
 
   private readonly emailQuery = injectQuery(() => ({
-    queryKey: ['email', this.state.currentSelectedEmailId()],
+    queryKey: ['email', this.state.selectedMailId()],
     queryFn: async () => {
-      const id = this.state.currentSelectedEmailId();
+      const id = this.state.selectedMailId();
       if (!id) return { body: '', header: null };
       const res = (await this.svc.getEmailWithHeaders(id)) as unknown as {
         body?: { body_html?: string } | null;
@@ -24,19 +24,19 @@ export class EmailCacheStore {
         header: res?.header ?? null,
       };
     },
-    enabled: !!this.state.currentSelectedEmailId(),
+    enabled: !!this.state.selectedMailId(),
     staleTime: 1000 * 60 * 5, // 5 minutes cache TTL
   }));
 
   private readonly activitiesQuery = injectQuery(() => ({
-    queryKey: ['email-activities', this.state.currentSelectedEmailId()],
+    queryKey: ['email-activities', this.state.selectedMailId()],
     queryFn: async () => {
-      const id = this.state.currentSelectedEmailId();
+      const id = this.state.selectedMailId();
       if (!id) return [];
       const rows = await this.svc.getActivities(id);
       return rows ?? [];
     },
-    enabled: !!this.state.currentSelectedEmailId(),
+    enabled: !!this.state.selectedMailId(),
     staleTime: 1000 * 60 * 5,
   }));
 
@@ -45,7 +45,7 @@ export class EmailCacheStore {
       const key = emailId ? String(emailId) : null;
       if (!key) return undefined;
 
-      if (key === this.state.currentSelectedEmailId()) {
+      if (key === this.state.selectedMailId()) {
         return this.emailQuery.data()?.body;
       }
 
@@ -58,7 +58,7 @@ export class EmailCacheStore {
       const key = emailId ? String(emailId) : null;
       if (!key) return undefined;
 
-      if (key === this.state.currentSelectedEmailId()) {
+      if (key === this.state.selectedMailId()) {
         return this.emailQuery.data()?.header;
       }
 
@@ -71,7 +71,7 @@ export class EmailCacheStore {
       const key = emailId ? String(emailId) : null;
       if (!key) return undefined;
 
-      if (key === this.state.currentSelectedEmailId()) {
+      if (key === this.state.selectedMailId()) {
         return this.activitiesQuery.data();
       }
 
