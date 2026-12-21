@@ -63,7 +63,7 @@ interface ManualLink {
           <div class="flex flex-col items-center gap-2 rounded-box border border-dashed border-base-300 p-6">
             <pc-icon name="exclamation-triangle" [size]="6" />
             <p class="text-xs text-base-content/60">Could not load the roster — try again</p>
-            <button type="button" class="btn btn-outline btn-xs cursor-pointer" (click)="loadRoster()">
+            <button type="button" class="btn btn-outline btn-primary btn-xs cursor-pointer" (click)="loadRoster()">
               Try again
             </button>
           </div>

@@ -196,7 +196,7 @@
       } @else {
       <span class="text-xs text-base-content/50">No signature yet.</span>
       }
-      <label class="btn btn-outline btn-xs gap-1" [class.btn-disabled]="uploadingSignature()">
+      <label class="btn btn-outline btn-primary btn-xs gap-1" [class.btn-disabled]="uploadingSignature()">
         @if (uploadingSignature()) { <span class="loading loading-spinner loading-xs"></span> } @else {
         <pc-icon name="arrow-up-tray" [size]="3"></pc-icon>
         } {{ receiptSignatureFileId() ? 'Replace' : 'Upload' }}
@@ -218,7 +218,7 @@
     </p>
     <button
       type="button"
-      class="btn btn-outline btn-sm gap-2 self-end"
+      class="btn btn-outline btn-primary btn-sm gap-2 self-end"
       [disabled]="previewingReceipt()"
       (click)="previewReceipt()"
       title="Opens a SPECIMEN-watermarked sample rendered from the saved settings"

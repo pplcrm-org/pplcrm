@@ -292,13 +292,12 @@
   <section class="card border border-base-300 bg-base-100">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
       <h2 class="text-sm font-semibold">Doors</h2>
-      <div role="tablist" class="tabs tabs-box tabs-xs">
-        @for (f of doorFilters; track f.key) {
-        <button role="tab" class="tab" [class.tab-active]="doorFilter() === f.key" (click)="doorFilter.set(f.key)">
-          {{ f.label }} ({{ doorCounts()[f.key] }})
-        </button>
-        }
-      </div>
+      <pc-tab-bar
+        [tabs]="doorFilterTabs()"
+        [activeTab]="doorFilter()"
+        (activeTabChange)="selectDoorFilter($event)"
+        label="Filter doors"
+      />
     </div>
     <div class="overflow-x-auto">
       <table class="table pc-table">
@@ -393,9 +392,9 @@
   </p>
   <div class="flex gap-2">
     @if (failure === 'failed') {
-    <button type="button" class="btn btn-sm btn-outline btn-neutral" (click)="load()">Try again</button>
+    <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="load()">Try again</button>
     }
-    <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-neutral">All turfs</a>
+    <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-primary">All turfs</a>
   </div>
 </div>
 } @else {

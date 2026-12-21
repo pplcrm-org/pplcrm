@@ -267,13 +267,12 @@
   <!-- Field report -->
   <section>
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" class="tabs tabs-box tabs-sm">
-        @for (r of ranges; track r.key) {
-        <button role="tab" class="tab" [class.tab-active]="reportRange() === r.key" (click)="setRange(r.key)">
-          {{ r.label }}
-        </button>
-        }
-      </div>
+      <pc-tab-bar
+        [tabs]="rangeTabs"
+        [activeTab]="reportRange()"
+        (activeTabChange)="selectRangeTab($event)"
+        label="Report range"
+      />
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="exportReport()">
         <pc-icon name="arrow-down-tray" [size]="4" />
         Export CSV
@@ -323,25 +322,13 @@
     <div class="card mb-4 border border-base-300 bg-base-100">
       <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
         <h3 class="text-sm font-semibold">Coverage</h3>
-        <div role="tablist" class="tabs tabs-box tabs-xs">
-          <button
-            role="tab"
-            class="tab"
-            [class.tab-active]="coverageView() === 'map'"
-            (click)="coverageView.set('map')"
-          >
-            Street map
-          </button>
-          <!-- The tab is named with the campaign's own word for the area, sent by the server. -->
-          <button
-            role="tab"
-            class="tab"
-            [class.tab-active]="coverageView() === 'boundary'"
-            (click)="coverageView.set('boundary')"
-          >
-            {{ coverageByLabel() }}
-          </button>
-        </div>
+        <!-- The boundary tab is named with the campaign's own word for the area, sent by the server. -->
+        <pc-tab-bar
+          [tabs]="coverageTabs()"
+          [activeTab]="coverageView()"
+          (activeTabChange)="selectCoverageTab($event)"
+          label="Coverage view"
+        />
       </div>
       <div class="p-4 pt-0">
         @if (coverageView() === 'map') {

@@ -31,6 +31,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 
 /** Stripe statuses that mean the latest invoice was not paid. */
 const PAYMENT_PROBLEM_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
@@ -75,7 +76,7 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
 
 @Component({
   selector: 'pc-billing-settings',
-  imports: [DatePipe, Icon, StatusBadge],
+  imports: [DatePipe, Icon, StatusBadge, TabBar],
   templateUrl: './billing-settings.html',
   host: {
     '(window:pageshow)': 'onPageShow($event)',
@@ -302,6 +303,17 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     const index = bracketIndexForSubscribers(plan.key, this.sliderValue());
     if (index === null) return null;
     return `billed annually as $${this.formatCount(annualPriceForQuantity(plan.key, index))}`;
+  }
+
+  /** The Monthly / Annual toggle, rendered as pill tabs. */
+  protected readonly intervalTabs: PcTabOption[] = [
+    { id: 'month', label: 'Monthly' },
+    { id: 'year', label: 'Annual' },
+  ];
+
+  /** Maps an interval tab id back to its typed billing interval. */
+  protected selectIntervalTab(id: string): void {
+    if (id === 'month' || id === 'year') this.setBillingInterval(id);
   }
 
   protected setBillingInterval(interval: BillingInterval): void {

@@ -55,14 +55,18 @@
       </div>
     </div>
     } @empty { @if (periodsLoadFailed()) {
-    <div class="text-xs text-error italic py-2 text-center space-y-1">
+    <div class="text-xs text-error py-2 text-center space-y-1">
       <div>We couldn’t load donation periods.</div>
-      <button type="button" class="btn btn-xs btn-outline" (click)="retryLoadPeriods()">Try again</button>
+      <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="retryLoadPeriods()">Try again</button>
     </div>
     } @else {
-    <div class="text-xs text-base-content/50 italic py-2 text-center">
-      No periods defined. Using fallback annual limit.
-    </div>
+    <!-- No projected action: the header's "Add period" button sits directly above. -->
+    <pc-empty-state
+      icon="calendar"
+      title="No donation periods yet"
+      hint="The fallback annual limit applies until you add one."
+      [bordered]="false"
+    />
     } }
   </div>
 

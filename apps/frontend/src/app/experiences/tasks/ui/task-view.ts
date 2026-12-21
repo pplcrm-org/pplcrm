@@ -109,8 +109,7 @@ export class TaskView {
   protected isEditingDueDate = signal(false);
   protected tempDetails = signal('');
   protected readonly isSavingDetails = signal(false);
-  protected readonly defaultDetails =
-    '<p class="italic text-base-content/40">No details or description provided. Click here to add descriptions...</p>';
+  protected readonly defaultDetails = '<p class="text-base-content/50">No description yet. Click here to add one.</p>';
   private readonly activityHistory = viewChild<RecordActivities>('activityHistory');
 
   private refreshActivities() {

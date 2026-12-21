@@ -180,15 +180,13 @@ export class PersonView {
   });
 
   /**
-   * Address plus the household's area on the active campaign's own boundary map, e.g.
-   * "312 Alder Street … · Ward 3" for a municipal race and "… · Ottawa Centre" for a federal one.
-   * The area is dropped when the address has not been placed on a map.
+   * The household's area on the active campaign's own boundary map, e.g. "Ward 3" for a municipal
+   * race and "Ottawa Centre" for a federal one. Shown as a chip under the address. Null when the
+   * person has no address or the address has not been placed on a map.
    */
-  protected readonly addressDisplay = computed(() => {
-    const base = this.addressString();
-    if (base === 'No Address Assigned') return base;
-    const area = electoralAreaSuffix(this.householdResource.value(), this.campaignContext.seatLabel());
-    return area ? `${base} · ${area}` : base;
+  protected readonly addressArea = computed<string | null>(() => {
+    if (this.addressString() === 'No Address Assigned') return null;
+    return electoralAreaSuffix(this.householdResource.value(), this.campaignContext.seatLabel()) || null;
   });
 
   /**

@@ -111,7 +111,7 @@
       @if (hasEmail() && !readonlyContext()) { @if (activeSubscription()?.status === 'subscribed') {
       <button
         type="button"
-        class="btn btn-ghost btn-xs"
+        class="btn btn-outline btn-primary btn-xs"
         [disabled]="saving()"
         (click)="setSubscription('unsubscribed')"
         i18n
@@ -121,7 +121,7 @@
       } @else if (activeSubscription()?.status !== 'pending') {
       <button
         type="button"
-        class="btn btn-ghost btn-xs"
+        class="btn btn-outline btn-primary btn-xs"
         [disabled]="saving()"
         (click)="setSubscription('subscribed')"
         i18n
@@ -194,7 +194,8 @@
     </div>
     }
 
-    <label class="flex flex-col gap-1">
+    <!-- Half width, matching the paired selects above it in this card. -->
+    <label class="flex flex-col gap-1 sm:w-[calc(50%-0.375rem)]">
       <span class="text-[11px] font-medium text-base-content/60" i18n>Senior (65+)</span>
       <select
         class="select select-bordered select-sm w-full"

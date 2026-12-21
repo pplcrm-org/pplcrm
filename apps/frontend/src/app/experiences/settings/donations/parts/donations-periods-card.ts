@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, min } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { DonationsService } from '../../../../services/api/donations-service';
@@ -30,7 +31,7 @@ import { DonationsSettingsState } from '../donations-settings.state';
  */
 @Component({
   selector: 'pc-donations-periods-card',
-  imports: [FormField, Icon, StatusBadge],
+  imports: [EmptyState, FormField, Icon, StatusBadge],
   templateUrl: './donations-periods-card.html',
   styleUrl: '../donations-settings.css',
   host: { class: 'contents' },

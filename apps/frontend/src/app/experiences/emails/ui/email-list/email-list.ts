@@ -206,7 +206,7 @@ export class EmailList {
           {
             label: email.is_favourite ? 'Unstar' : 'Star',
             icon: (email.is_favourite ? 'star-filled' : 'star') as PcIconNameType,
-            iconClass: email.is_favourite ? 'text-amber-500' : 'text-base-content/60',
+            iconClass: email.is_favourite ? 'text-warning' : 'text-base-content/60',
             action: () => void this.toggleFavourite(),
           },
           {

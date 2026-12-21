@@ -57,8 +57,10 @@
         <pc-icon name="information-circle" [size]="5"></pc-icon>
         <span>You’re exploring <strong>demo data</strong>. Everything is safe to change or delete.</span>
       </div>
-      <a routerLink="/dashboard" class="underline transition-colors text-xs font-semibold whitespace-nowrap"
-        >Exit from the dashboard</a
+      <!-- Same door as the dashboard demo card's primary action: the go-live wizard removes the
+           demo data, then walks plan, address and sending identity. -->
+      <a routerLink="/go-live" class="underline transition-colors text-xs font-semibold whitespace-nowrap"
+        >Set up my workspace</a
       >
     </div>
     }

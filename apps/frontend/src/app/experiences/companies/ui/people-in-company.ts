@@ -19,7 +19,7 @@ type PersonListItem = PersonRow & { full_name: string };
   imports: [RouterModule],
   template: `<div class="flex flex-col">
     @if (!peopleInCompany().length && !isLoading()) {
-      <p i18n class="py-2 text-sm italic text-base-content/40">No people linked to this company yet.</p>
+      <p i18n class="py-2 text-sm text-base-content/60">No people linked to this company yet.</p>
     }
     @for (person of peopleInCompany(); track person.id) {
       <a

@@ -104,7 +104,7 @@ export class HouseholdView {
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Households', route: '/households' },
-    { label: this.addressString() },
+    { label: this.streetLine() },
   ]);
 
   // Address
@@ -123,6 +123,29 @@ export class HouseholdView {
     if (locationParts.length) parts.push(locationParts.join(', ').trim());
 
     return parts.join(', ').trim() || 'No Address Assigned';
+  });
+
+  /**
+   * The street part of the address ("160 Cooper Street", "Apt 4 12 Main Street"). It is the page
+   * title and the breadcrumb, matching how the Households grid names the record. Falls back to the
+   * full address when the record has no structured street fields.
+   */
+  protected readonly streetLine = computed(() => {
+    const raw = this.household();
+    if (!raw || raw.is_placeholder) return this.addressString();
+    const street = [raw.apt ? `Apt ${raw.apt}` : null, raw.street_num, raw.street1, raw.street2]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    return street || this.addressString();
+  });
+
+  /** "Ottawa, ON K2P 0E8": the rest of the address, which leads the header subtitle. */
+  protected readonly localityLine = computed(() => {
+    const h = this.household();
+    if (!h || h.is_placeholder) return '';
+    const region = [h.state, h.zip].filter(Boolean).join(' ');
+    return [h.city, region].filter(Boolean).join(', ');
   });
 
   /** Short "City, State" for the map address chip. */
@@ -181,11 +204,17 @@ export class HouseholdView {
     }
   }
 
-  /** Header subtitle — "Ward 4 · 3 people · Canvassed May 2" (§6). Parts drop out honestly when absent. */
+  /**
+   * Header subtitle: "Ottawa, ON K2P 0E8 · Ward 4 · 3 people · Canvassed May 2 by Dana: home" (§6).
+   * Parts drop out when absent. The locality is only added when the title is the short street line,
+   * so the address is never printed twice.
+   */
   protected readonly subtitle = computed(() => {
     const h = this.household();
     if (!h || h.is_placeholder) return null;
     const parts: string[] = [];
+    const locality = this.localityLine();
+    if (locality && this.streetLine() !== this.addressString()) parts.push(locality);
     const area = this.electoralAreaLabel();
     if (area) parts.push(area);
     const n = this.peopleCount();
@@ -194,9 +223,9 @@ export class HouseholdView {
     if (canvass) {
       // The endpoint already returns outcome and canvasser; showing only the date threw them away.
       let line = `Canvassed ${this.formatCanvassDate(canvass.knocked_at)}`;
+      if (canvass.canvasser_name) line += ` by ${canvass.canvasser_name}`;
       const outcome = this.knockOutcomeLabel(canvass.outcome);
-      if (outcome) line += ` — ${outcome}`;
-      if (canvass.canvasser_name) line += `, by ${canvass.canvasser_name}`;
+      if (outcome) line += `: ${outcome}`;
       parts.push(line);
     }
     return parts.join(' · ');

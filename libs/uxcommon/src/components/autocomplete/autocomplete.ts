@@ -26,7 +26,7 @@ import { debounce } from '../../../../common/src';
           <li>
             <button
               type="button"
-              class="w-full cursor-pointer pl-4 text-left hover:bg-gray-200 focus-visible:-outline-offset-2!"
+              class="w-full cursor-pointer pl-4 text-left hover:bg-base-200 focus-visible:-outline-offset-2!"
               (click)="pick(match, $event)"
               (blur)="onFocusLeft($event)"
             >

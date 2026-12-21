@@ -156,24 +156,12 @@
 
       <!-- Monthly / Annual billing toggle -->
       <div class="flex items-center gap-2">
-        <div role="tablist" class="tabs tabs-box tabs-sm">
-          <button
-            role="tab"
-            class="tab"
-            [class.tab-active]="billingInterval() === 'month'"
-            (click)="setBillingInterval('month')"
-          >
-            Monthly
-          </button>
-          <button
-            role="tab"
-            class="tab"
-            [class.tab-active]="billingInterval() === 'year'"
-            (click)="setBillingInterval('year')"
-          >
-            Annual
-          </button>
-        </div>
+        <pc-tab-bar
+          [tabs]="intervalTabs"
+          [activeTab]="billingInterval()"
+          (activeTabChange)="selectIntervalTab($event)"
+          label="Billing interval"
+        />
         <span class="badge badge-success badge-outline badge-sm whitespace-nowrap">{{ annualBadge }}</span>
       </div>
     </div>
