@@ -38,6 +38,7 @@ import {
   getSocialBgColor,
   getSocialIconColor,
   getTemplateBlocks,
+  type TemplatePreset,
   compileBlocksToHtml,
   compileBlocksToPlainText,
 } from './newsletter-templates';
@@ -648,7 +649,7 @@ export class VisualNewsletterEditorComponent implements OnInit {
     this.plainTextContent.set(text);
   }
 
-  protected loadTemplate(preset: 'welcome' | 'product' | 'newsletter' | 'empty', triggerPropagate = true): void {
+  protected loadTemplate(preset: TemplatePreset, triggerPropagate = true): void {
     const tpl = getTemplateBlocks(preset).map(upgradeParagraphBlock);
     this.blocks.set(tpl);
     this.selectedBlockId.set(tpl[0]?.id || null);

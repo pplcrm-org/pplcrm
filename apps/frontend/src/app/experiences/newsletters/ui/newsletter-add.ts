@@ -257,7 +257,7 @@ export class NewsletterAddComponent implements OnInit {
       void this.loadDraft(this.editId);
     } else {
       // Land directly in the wizard with the default template applied; not a user edit.
-      this.compose.applyTemplate('welcome');
+      this.compose.applyTemplate('empty');
       this.dirty.set(false);
     }
   }

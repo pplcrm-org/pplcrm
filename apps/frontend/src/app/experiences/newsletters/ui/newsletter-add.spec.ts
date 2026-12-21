@@ -44,7 +44,15 @@ describe('NewsletterAddComponent', () => {
     snapshotSignal: () => Record<string, unknown>;
   };
 
-  const validDetails = { subject: 'Big News', fromName: 'Jane', fromAddress: 'jane@example.com' };
+  // Finished content: the default empty-canvas heading ("Newsletter title") is an unreplaced
+  // placeholder, which the send check blocks.
+  const validDetails = {
+    subject: 'Big News',
+    fromName: 'Jane',
+    fromAddress: 'jane@example.com',
+    htmlContent: '<h1>Spring canvass</h1><p>We start knocking on doors this Saturday at 10.</p>',
+    plainTextContent: 'Spring canvass. We start knocking on doors this Saturday at 10.',
+  };
 
   const savedTemplate = {
     id: 'tpl-1',
@@ -161,18 +169,18 @@ describe('NewsletterAddComponent', () => {
     expect(component['compose'].availableTags()).toEqual([{ id: 't1', name: 'volunteer', usage: 10 }]);
   });
 
-  it('lands on the template step with the welcome template preselected', () => {
+  it('lands on the template step with the empty canvas preselected', () => {
     expect(component['currentStep']()).toBe(1);
     expect(component['currentStepId']()).toBe('template');
-    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'welcome' });
+    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'empty' });
     // The auto-applied default is not a user edit, so the leave guard stays quiet.
     expect(component['dirty']()).toBe(false);
   });
 
   it('populates the html/plain text content when a template is selected', () => {
-    templateStep()['selectTemplate']('product');
+    templateStep()['selectTemplate']('event');
 
-    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'product' });
+    expect(component['compose'].selectedTemplate()).toEqual({ kind: 'preset', id: 'event' });
     expect(component['regularPayload']().htmlContent).toContain('You’re invited');
     expect(component['regularPayload']().plainTextContent).toContain('You’re invited');
   });
@@ -509,7 +517,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('offers saving, discarding or staying when leaving with an in-progress draft', async () => {
-    templateStep()['selectTemplate']('product'); // a real user edit marks the wizard dirty
+    templateStep()['selectTemplate']('event'); // a real user edit marks the wizard dirty
 
     await expect(component.canDeactivate()).resolves.toBe(false); // choose() resolves null = Keep editing
 
@@ -526,7 +534,7 @@ describe('NewsletterAddComponent', () => {
 
   it('saves the draft and then leaves when you pick Save draft on the way out', async () => {
     patchPayload(validDetails);
-    templateStep()['selectTemplate']('product');
+    templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
 
     await expect(component.canDeactivate()).resolves.toBe(true);
@@ -539,7 +547,7 @@ describe('NewsletterAddComponent', () => {
 
   it('keeps you on the wizard when the leave-time draft save fails', async () => {
     patchPayload(validDetails);
-    templateStep()['selectTemplate']('product');
+    templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('save');
     mockNewslettersSvc.add.mockRejectedValueOnce(new Error('Save failed'));
 
@@ -550,7 +558,7 @@ describe('NewsletterAddComponent', () => {
   });
 
   it('discards the draft when you pick Discard draft', async () => {
-    templateStep()['selectTemplate']('product');
+    templateStep()['selectTemplate']('event');
     mockConfirmDlg.choose.mockResolvedValueOnce('discard');
 
     await expect(component.canDeactivate()).resolves.toBe(true);

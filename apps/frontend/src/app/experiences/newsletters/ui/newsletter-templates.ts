@@ -73,150 +73,234 @@ export function getSocialIconColor(platform: string, style: string): string {
   return '#4b5563';
 }
 
-export function compileTemplateHtml(preset: 'welcome' | 'product' | 'newsletter' | 'empty'): string {
-  const blockList = getTemplateBlocks(preset);
-  return compileBlocksToHtml(blockList);
+/** The built-in starting templates offered on the wizard's Template step. */
+export type TemplatePreset =
+  'empty' | 'newsletter' | 'appeal' | 'event' | 'action' | 'election-day' | 'thanks' | 'welcome';
+
+export function compileTemplateHtml(preset: TemplatePreset): string {
+  return compileBlocksToHtml(getTemplateBlocks(preset));
 }
 
-export function compileTemplatePlainText(preset: 'welcome' | 'product' | 'newsletter' | 'empty'): string {
-  const blockList = getTemplateBlocks(preset);
-  return compileBlocksToPlainText(blockList);
+export function compileTemplatePlainText(preset: TemplatePreset): string {
+  return compileBlocksToPlainText(getTemplateBlocks(preset));
 }
 
-export function getTemplateBlocks(preset: 'welcome' | 'product' | 'newsletter' | 'empty'): EmailBlock[] {
-  if (preset === 'welcome') {
-    return [
-      {
-        id: 'w1',
-        type: 'spacer',
-        styles: { height: '20' },
-      },
-      {
-        id: 'w2',
-        type: 'heading',
-        content: 'Welcome',
-        styles: { textAlign: 'center', fontSize: '28px', color: '#1f2937', paddingTop: '10', paddingBottom: '10' },
-      },
-      {
-        id: 'w3',
-        type: 'image',
-        imageUrl: 'assets/newsletters/welcome_banner.png',
-        imageAlt: 'Waving team welcome banner',
-        imageWidth: '100%',
-        styles: { textAlign: 'center', paddingTop: '10', paddingBottom: '10' },
-      },
-      {
-        id: 'w4',
-        type: 'text',
-        content:
-          'Hi {FirstName|there},\n\nThanks for joining our mailing list. What would you like to hear about? Reply to this email and let us know.',
-        styles: { textAlign: 'left', fontSize: '16px', color: '#4b5563', paddingTop: '15', paddingBottom: '15' },
-      },
-    ];
-  } else if (preset === 'product') {
-    return [
-      {
-        id: 'p1',
-        type: 'spacer',
-        styles: { height: '15' },
-      },
-      {
-        id: 'p2',
-        type: 'heading',
-        content: 'You’re invited',
-        styles: { textAlign: 'center', fontSize: '32px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
-      },
-      {
-        id: 'p3',
-        type: 'image',
-        imageUrl: 'assets/newsletters/product_banner.png',
-        imageAlt: 'Visual builder rocket announcement',
-        imageWidth: '100%',
-        styles: { textAlign: 'center', paddingTop: '15', paddingBottom: '15' },
-      },
-      {
-        id: 'p4',
-        type: 'text',
-        content:
-          'Hi {FirstName|there},\n\nWe’d love to see you at our next event. If you’d like to join us, reply and let us know how many people are coming.',
-        styles: { textAlign: 'left', fontSize: '16px', color: '#374151', paddingTop: '10', paddingBottom: '15' },
-      },
-    ];
-  } else if (preset === 'newsletter') {
-    return [
-      {
-        id: 'n1',
-        type: 'heading',
-        content: 'Weekly update',
-        styles: { textAlign: 'center', fontSize: '28px', color: '#111827', paddingTop: '15', paddingBottom: '5' },
-      },
-      {
-        id: 'n2',
-        type: 'divider',
-        styles: { borderColor: '#111827', borderWidth: '2', paddingTop: '5', paddingBottom: '15' },
-      },
-      {
-        id: 'n3-h1',
-        type: 'heading',
-        content: 'This week',
-        styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
-      },
-      {
-        id: 'n3-t1',
-        type: 'text',
-        content: 'Share one thing your team did this week and who it helped.',
-        styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
-      },
-      {
-        id: 'n3-d1',
-        type: 'divider',
-        styles: { borderColor: '#e5e7eb', borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
-      },
-      {
-        id: 'n3-h2',
-        type: 'heading',
-        content: 'Coming up',
-        styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
-      },
-      {
-        id: 'n3-t2',
-        type: 'text',
-        content: 'Add the date, time and location of your next event.',
-        styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
-      },
-      {
-        id: 'n3-d2',
-        type: 'divider',
-        styles: { borderColor: '#e5e7eb', borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
-      },
-      {
-        id: 'n3-h3',
-        type: 'heading',
-        content: 'How to help',
-        styles: { textAlign: 'left', fontSize: '18px', color: '#111827', paddingTop: '10', paddingBottom: '5' },
-      },
-      {
-        id: 'n3-t3',
-        type: 'text',
-        content: 'Describe one task a volunteer can take on and how to sign up.',
-        styles: { textAlign: 'left', fontSize: '15px', color: '#374151', paddingTop: '5', paddingBottom: '10' },
-      },
-      {
-        id: 'n3-d3',
-        type: 'divider',
-        styles: { borderColor: '#e5e7eb', borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
-      },
-    ];
-  } else {
-    return [
-      {
-        id: 'e1',
-        type: 'heading',
-        content: 'Newsletter title',
-        styles: { textAlign: 'center', fontSize: '24px', color: '#1f2937', paddingTop: '20', paddingBottom: '20' },
-      },
-    ];
-  }
+// Shared look for the starting templates: dark headings, grey body copy, one blue button style.
+const HEADING_COLOR = '#111827';
+const BODY_COLOR = '#374151';
+const BUTTON_COLOR = '#2563eb';
+const RULE_COLOR = '#e5e7eb';
+
+function headingBlock(
+  id: string,
+  content: string,
+  fontSize: string,
+  textAlign: 'left' | 'center' = 'left',
+): EmailBlock {
+  return {
+    id,
+    type: 'heading',
+    content,
+    styles: { textAlign, fontSize, color: HEADING_COLOR, paddingTop: '10', paddingBottom: '5' },
+  };
+}
+
+function textBlock(id: string, content: string): EmailBlock {
+  return {
+    id,
+    type: 'text',
+    content,
+    styles: { textAlign: 'left', fontSize: '16px', color: BODY_COLOR, paddingTop: '5', paddingBottom: '10' },
+  };
+}
+
+/**
+ * A button with no link: the template cannot know the page, so the compiled href is `#` until the
+ * user pastes one into the button's Link field. The copy next to each button says so.
+ */
+function buttonBlock(id: string, label: string): EmailBlock {
+  return {
+    id,
+    type: 'button',
+    content: label,
+    styles: {
+      textAlign: 'center',
+      backgroundColor: BUTTON_COLOR,
+      color: '#ffffff',
+      borderRadius: '6',
+      fontSize: '16px',
+      paddingTop: '10',
+      paddingBottom: '15',
+    },
+  };
+}
+
+function dividerBlock(id: string): EmailBlock {
+  return {
+    id,
+    type: 'divider',
+    styles: { borderColor: RULE_COLOR, borderWidth: '1', paddingTop: '10', paddingBottom: '10' },
+  };
+}
+
+/**
+ * The blocks of each built-in template. The body copy is writing prompts, not finished text: each
+ * says what to write in that spot, and the Help Center tells users to replace them before sending.
+ * No template carries a real or example link (newsletter-templates.spec.ts checks this).
+ */
+const TEMPLATE_BLOCKS: Record<TemplatePreset, () => EmailBlock[]> = {
+  empty: () => [
+    {
+      id: 'e1',
+      type: 'heading',
+      content: 'Newsletter title',
+      styles: { textAlign: 'center', fontSize: '24px', color: '#1f2937', paddingTop: '20', paddingBottom: '20' },
+    },
+  ],
+
+  newsletter: () => [
+    {
+      id: 'n1',
+      type: 'heading',
+      content: 'Weekly update',
+      styles: { textAlign: 'center', fontSize: '28px', color: HEADING_COLOR, paddingTop: '15', paddingBottom: '5' },
+    },
+    {
+      id: 'n2',
+      type: 'divider',
+      styles: { borderColor: HEADING_COLOR, borderWidth: '2', paddingTop: '5', paddingBottom: '15' },
+    },
+    headingBlock('n3-h1', 'This week', '18px'),
+    textBlock('n3-t1', 'Share one thing your team did this week and who it helped.'),
+    dividerBlock('n3-d1'),
+    headingBlock('n3-h2', 'Coming up', '18px'),
+    textBlock('n3-t2', 'Add the date, time and location of your next event.'),
+    dividerBlock('n3-d2'),
+    headingBlock('n3-h3', 'How to help', '18px'),
+    textBlock('n3-t3', 'Describe one task a volunteer can take on and how to sign up.'),
+    dividerBlock('n3-d3'),
+  ],
+
+  appeal: () => [
+    headingBlock('a1', 'Help us reach our goal', '26px'),
+    textBlock(
+      'a2',
+      'Hi {FirstName|there},\n\nStart with one short story that shows why this matters now: a person you met, a problem you saw, or a decision that is coming up.',
+    ),
+    textBlock(
+      'a3',
+      'Then say exactly what a gift pays for. "$50 prints 500 flyers" is more convincing than "every dollar helps."',
+    ),
+    textBlock(
+      'a4',
+      'State your goal and your deadline, for example: "We need to raise $5,000 by Friday." Then select the button below and paste the link to your donation page.',
+    ),
+    buttonBlock('a5', 'Donate now'),
+    textBlock('a6', 'Thank you,\n\nYour name\nYour role'),
+    textBlock('a7', 'P.S. Repeat the ask in one sentence. Many readers look at the P.S. before anything else.'),
+  ],
+
+  event: () => [
+    headingBlock('v1', 'You’re invited', '30px', 'center'),
+    textBlock(
+      'v2',
+      'Hi {FirstName|there},\n\nIn one or two sentences, say what the event is and why people should come.',
+    ),
+    dividerBlock('v3'),
+    textBlock('v4', 'When: add the date and the start and end times.\nWhere: add the address and how to get there.'),
+    dividerBlock('v5'),
+    textBlock(
+      'v6',
+      'Ask people to RSVP so you know how many to expect. Paste your RSVP or event page link into the button.',
+    ),
+    buttonBlock('v7', 'RSVP'),
+  ],
+
+  action: () => [
+    headingBlock('t1', 'Action needed', '26px'),
+    textBlock(
+      't2',
+      'Hi {FirstName|there},\n\nIn two or three sentences, explain what is happening and when the decision will be made.',
+    ),
+    headingBlock('t3', 'What you can do', '18px'),
+    textBlock(
+      't4',
+      'Ask for one action and say how long it takes, for example: sign the petition (1 minute), call your councillor, or come to Tuesday’s meeting. Paste the link to the petition, form or page into the button.',
+    ),
+    buttonBlock('t5', 'Take action'),
+    textBlock('t6', 'Tell people what happens after they act and when you will send an update.'),
+  ],
+
+  'election-day': () => [
+    headingBlock('g1', 'How to vote', '28px', 'center'),
+    textBlock('g2', 'Hi {FirstName|there},\n\nAdd the election date and the hours the polls are open.'),
+    dividerBlock('g3'),
+    headingBlock('g4', 'Where to vote', '18px'),
+    textBlock(
+      'g5',
+      'Tell people how to find their polling place: the address on their voter card, or the election agency’s lookup page. Paste that page’s link into the button.',
+    ),
+    buttonBlock('g6', 'Find your polling place'),
+    headingBlock('g7', 'Can’t vote on election day?', '18px'),
+    textBlock('g8', 'Add the dates and places for advance or early voting, if there are any.'),
+    headingBlock('g9', 'What to bring', '18px'),
+    textBlock('g10', 'List the identification your election agency accepts.'),
+    headingBlock('g11', 'Need a ride?', '18px'),
+    textBlock(
+      'g12',
+      'If your team drives people to the polls, say how to ask for a ride: reply to this email or call your office.',
+    ),
+  ],
+
+  thanks: () => [
+    headingBlock('k1', 'Thank you', '30px', 'center'),
+    textBlock(
+      'k2',
+      'Hi {FirstName|there},\n\nSay what you are thanking people for: a campaign, an event, or a year of support.',
+    ),
+    headingBlock('k3', 'What we did together', '18px'),
+    textBlock(
+      'k4',
+      'Give two or three numbers people can picture, such as doors knocked, calls made, dollars raised or people who came.',
+    ),
+    headingBlock('k5', 'What comes next', '18px'),
+    textBlock('k6', 'Tell people what happens next and how they can stay involved.'),
+    textBlock('k7', 'With thanks,\n\nYour name'),
+  ],
+
+  welcome: () => [
+    {
+      id: 'w1',
+      type: 'spacer',
+      styles: { height: '20' },
+    },
+    {
+      id: 'w2',
+      type: 'heading',
+      content: 'Welcome',
+      styles: { textAlign: 'center', fontSize: '28px', color: '#1f2937', paddingTop: '10', paddingBottom: '10' },
+    },
+    {
+      id: 'w3',
+      type: 'image',
+      imageUrl: 'assets/newsletters/welcome_banner.png',
+      imageAlt: 'Waving team welcome banner',
+      imageWidth: '100%',
+      styles: { textAlign: 'center', paddingTop: '10', paddingBottom: '10' },
+    },
+    {
+      id: 'w4',
+      type: 'text',
+      content:
+        'Hi {FirstName|there},\n\nThanks for joining our mailing list. What would you like to hear about? Reply to this email and let us know.',
+      styles: { textAlign: 'left', fontSize: '16px', color: '#4b5563', paddingTop: '15', paddingBottom: '15' },
+    },
+  ],
+};
+
+/** A fresh copy of a built-in template's blocks (callers may mutate it). */
+export function getTemplateBlocks(preset: TemplatePreset): EmailBlock[] {
+  return TEMPLATE_BLOCKS[preset]();
 }
 
 export function compileBlocksToHtml(blockList: EmailBlock[]): string {

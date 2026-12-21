@@ -154,6 +154,68 @@ describe('lintNewsletterContent boundaries and robustness', () => {
   });
 });
 
+describe('lintNewsletterContent: unfinished content', () => {
+  const body = `<p>${'Real update text. '.repeat(15)}</p>`;
+  const lint = (html: string) => lintNewsletterContent({ subject: 'October update', html: body + html });
+
+  it.each([
+    ['#', '<a href="#">Donate now</a>'],
+    ['an empty href', '<a href="">RSVP</a>'],
+    ['example.com', '<a href="https://example.com">Click Here</a>'],
+    ['www.example.org', '<a href="https://www.example.org/page">Read more</a>'],
+    ['a bare social home page', '<a href="https://facebook.com"><span>F</span></a>'],
+  ])('blocks a link to %s', (_label, link) => {
+    const findings = lint(link);
+    expect(codes(findings)).toEqual(['placeholder-links']);
+    expect(computeScore(findings)).toBeLessThan(PREFLIGHT_BLOCK);
+  });
+
+  it('names the button and the social network in the message', () => {
+    const [f] = lint('<a href="#">Donate now</a><a href="https://twitter.com/">x</a>');
+    expect(f?.message).toContain('"Donate now"');
+    expect(f?.message).toContain('the X (Twitter) icon');
+    expect(f?.message).toMatch(/^2 links or buttons do not/);
+  });
+
+  it('accepts real pages, social profiles, merge-tag links and example.org subdomains', () => {
+    const findings = lint(
+      '<a href="https://vote-jane.ca/donate">Donate</a>' +
+        '<a href="https://facebook.com/votejane">F</a>' +
+        '<a href="{UnsubscribeUrl}">Unsubscribe</a>' +
+        '<a href="https://vote-jane.example.org/rsvp">RSVP</a>',
+    );
+    expect(findings).toEqual([]);
+  });
+
+  it('blocks a template prompt left in the text, even with edits around it', () => {
+    const findings = lint(
+      '<p>Hi Sam,<br><br>Add the election date and the hours the polls are open. See you there.</p>',
+    );
+    expect(codes(findings)).toEqual(['template-prompts-left']);
+    expect(findings[0]?.message).toContain('"Add the election date and the hours the polls are open."');
+    expect(computeScore(findings)).toBeLessThan(PREFLIGHT_BLOCK);
+  });
+
+  it('matches prompts through entities, curly quotes and changed case', () => {
+    const findings = lint(
+      '<p>tell people how to find their polling place. Paste that page&rsquo;s link into the button.</p>',
+    );
+    expect(codes(findings)).toEqual(['template-prompts-left']);
+    expect(findings[0]?.message).toContain('polling place');
+    expect(findings[0]?.message).toContain("Paste that page's link");
+  });
+
+  it('flags placeholder lines only when they stand alone', () => {
+    expect(codes(lint('<p>With thanks,<br><br>Your name<br>Your role</p>'))).toEqual(['template-prompts-left']);
+    expect(codes(lint('<table><tr><td> Newsletter title </td></tr></table>'))).toEqual(['template-prompts-left']);
+    expect(lint('<p>Your name is on the list, and Your role matters.</p>')).toEqual([]);
+  });
+
+  it('ignores prompts that only appear inside HTML comments', () => {
+    expect(lint('<!-- Add the election date and the hours the polls are open. -->')).toEqual([]);
+  });
+});
+
 describe('computeScore + bands', () => {
   it('clamps to 0 and maps bands at the exact thresholds', () => {
     expect(computeScore([{ code: 'x', severity: 'block', message: '', hint: '', deduction: 500 }])).toBe(0);

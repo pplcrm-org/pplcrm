@@ -13,7 +13,7 @@ import { compileTemplateHtml } from '../newsletter-templates';
 import { TemplateThumbComponent } from '../template-thumb';
 
 /**
- * Step 1 of the newsletter wizard: the four built-in starting templates and the workspace's saved
+ * Step 1 of the newsletter wizard: the built-in starting templates and the workspace's saved
  * templates. Choosing one overwrites the draft's content and marks the draft as changed; a saved
  * template can also be deleted from here.
  *

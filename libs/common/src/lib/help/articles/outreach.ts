@@ -36,7 +36,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Open [Newsletters](/newsletters) and click New newsletter',
             detail:
-              'Preview the templates and choose one, or start with a blank canvas. Replace any writing prompts with your own text before sending.',
+              'Start from the empty canvas, or preview a template and choose one: weekly digest, fundraising appeal, event invitation, action alert, election day reminder, thank you or welcome email. Templates contain writing prompts that say what to put in each spot. Replace every prompt with your own text, and paste your own link into every button, before sending.',
           },
           {
             title: 'Design in the visual editor',
@@ -349,6 +349,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           '**Body:** keep the HTML under ~100KB (Gmail clips beyond that and hides your footer), and keep a healthy balance of real text to images. A plain-text version is generated automatically for every send.',
           '**Images:** upload JPEG, PNG or GIF files (see [Create and send a newsletter](/help/newsletters)) or use regular `https://` addresses, keep each comfortably under 200KB where you can, and give every image alt text — that is what people see while images load or stay blocked.',
           '**Links:** link real destinations on domains you control — no URL shorteners, no bare IP addresses, and make the visible text match where the link goes.',
+          '**Finished content:** every button, linked image and social icon must go to a real page, not `#`, `example.com` or a social network’s home page, and every template writing prompt and placeholder (such as “Your name”) must be replaced. Either problem alone keeps the score below 50, so the newsletter cannot be sent until you fix it.',
         ],
       },
       {

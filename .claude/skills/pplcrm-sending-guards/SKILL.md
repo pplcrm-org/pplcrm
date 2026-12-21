@@ -155,7 +155,12 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
      `NewslettersController.sendNewsletter` directly after `assertTenantMaySendNewsletter`. A
      deliverability score 0–100 is assembled from explainable deductions: the shared deterministic
      lint (`libs/common/src/lib/preflight-lint.ts` — subject patterns, base64/oversize HTML,
-     shortener/raw-IP/anchor-mismatch links, image-only bodies) plus a Claude content review
+     shortener/raw-IP/anchor-mismatch links, image-only bodies, and unfinished content: links to
+     `#`/empty/example.com/bare social home pages (`placeholder-links`) and built-in template
+     prompts left in the text (`template-prompts-left`, prompt list in
+     `libs/common/src/lib/newsletter-template-prompts.ts`, kept in step with the frontend
+     templates by `newsletter-templates.spec.ts`); each unfinished-content finding alone drops the
+     score below 50) plus a Claude content review
      (`@anthropic-ai/sdk`, `messages.parse` + `zodOutputFormat(AiPreflightVerdictObj)`, model
      `env.anthropicModel` default claude-opus-4-8). Bands live in
      `libs/common/src/lib/schemas/content-check.schema.ts`: `PREFLIGHT_GOOD = 80`,
