@@ -94,9 +94,16 @@ export class NewsletterComposeState {
       this.excludeTagsList().length > 0,
   );
 
+  /**
+   * Counts the user's changes. Autosave watches it to know when to save, and a save clears `dirty`
+   * only if this has not moved while the save was in flight (a change made during it is not in it).
+   */
+  public readonly revision = signal(0);
+
   /** Records that the user has changed something, so the leave guard asks before the work is lost. */
   public markDirty(): void {
     if (!this.dirty()) this.dirty.set(true);
+    this.revision.update((n) => n + 1);
   }
 
   /** The display name of the template the draft currently starts from. */

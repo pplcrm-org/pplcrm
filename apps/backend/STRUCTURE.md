@@ -598,6 +598,7 @@ apps/
             comments.controller.ts
             controller.ts
             subtasks.controller.ts
+            task-email-details.ts
             trpc.router.ts
           teams/
             repositories/

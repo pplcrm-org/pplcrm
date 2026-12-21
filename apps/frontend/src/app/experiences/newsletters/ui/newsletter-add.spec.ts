@@ -1,8 +1,9 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TRPCClientError } from '@trpc/client';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
@@ -25,6 +26,7 @@ describe('NewsletterAddComponent', () => {
   let mockTagsSvc: { getAll: ReturnType<typeof vi.fn> };
   let mockNewslettersSvc: {
     add: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
     send: ReturnType<typeof vi.fn>;
     sendTest: ReturnType<typeof vi.fn>;
@@ -105,6 +107,7 @@ describe('NewsletterAddComponent', () => {
     };
     mockNewslettersSvc = {
       add: vi.fn().mockResolvedValue({ id: 'nl-1' }),
+      update: vi.fn().mockResolvedValue({ id: 'nl-1' }),
       getById: vi.fn().mockResolvedValue(null),
       send: vi.fn().mockResolvedValue({ success: true }),
       sendTest: vi.fn().mockResolvedValue({ to: 'me@example.com', delivered: 1 }),
@@ -473,7 +476,9 @@ describe('NewsletterAddComponent', () => {
 
     await component['saveDraft']();
 
-    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }));
+    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }), {
+      silent: false,
+    });
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Saved draft "Big News". Find it in Newsletters');
     expect(mockRouter.navigate).toHaveBeenCalled();
   });
@@ -526,7 +531,9 @@ describe('NewsletterAddComponent', () => {
 
     await expect(component.canDeactivate()).resolves.toBe(true);
 
-    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }));
+    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }), {
+      silent: false,
+    });
     expect(component['dirty']()).toBe(false);
   });
 
@@ -554,5 +561,189 @@ describe('NewsletterAddComponent', () => {
   it('navigates to the parent route on close', () => {
     component['close']();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['../'], { relativeTo: mockActivatedRoute });
+  });
+
+  describe('autosave', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A user edit: the same path every step takes (it marks the wizard dirty). */
+    function edit(subject: string): void {
+      patchPayload({ subject });
+      component['compose'].markDirty();
+      TestBed.tick(); // runs the effect that tells autosave about the change
+    }
+
+    function statusText(): string {
+      fixture.detectChanges();
+      const el: HTMLElement | null = fixture.nativeElement.querySelector('[data-testid="autosave-status"]');
+      return el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    }
+
+    it('creates no draft for a wizard that was opened and left unchanged', async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect(mockNewslettersSvc.add).not.toHaveBeenCalled();
+      expect(statusText()).toBe('');
+    });
+
+    it('saves a few seconds after a change, silently and without closing the wizard', async () => {
+      edit('Spring update');
+      expect(statusText()).toBe('Unsaved changes. Saving in a few seconds.');
+
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'draft', subject: 'Spring update' }),
+        { silent: true },
+      );
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(component['dirty']()).toBe(false);
+      expect(statusText()).toMatch(/^Saved at /);
+    });
+
+    it('updates the draft it created on every later save instead of creating another', async () => {
+      edit('First');
+      await vi.advanceTimersByTimeAsync(3_000);
+      edit('Second');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.update).toHaveBeenCalledWith('nl-1', expect.objectContaining({ subject: 'Second' }), {
+        silent: true,
+      });
+
+      // Save draft after an autosave updates the same draft too.
+      await component['saveDraft']();
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.update).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a failed autosave in the status line, not as a toast, and tries again', async () => {
+      mockNewslettersSvc.add.mockRejectedValueOnce(new Error('The server is not responding.'));
+      edit('Spring update');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+      expect(statusText()).toBe('Not saved. The server is not responding. Trying again in 30 seconds.');
+      expect(component['dirty']()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(2);
+      expect(component['dirty']()).toBe(false);
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+    });
+
+    it('says plainly that pplCRM did not answer when the save got no reply', async () => {
+      mockNewslettersSvc.add.mockRejectedValueOnce(new TRPCClientError('fetch failed'));
+      edit('Spring update');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(statusText()).toBe('Not saved. pplCRM did not answer. Trying again in 30 seconds.');
+    });
+
+    it('does not autosave while a send is in progress', async () => {
+      patchPayload(validDetails);
+      let answer: (value: boolean) => void = () => undefined;
+      mockConfirmDlg.confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => (answer = resolve)));
+      component['currentStep'].set(4);
+      component['furthestStep'].set(4);
+
+      const sending = component['sendRegular']();
+      edit('Big News'); // a change while the send confirm is open
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mockNewslettersSvc.add).not.toHaveBeenCalled();
+
+      answer(false); // Keep editing
+      await sending;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('never runs two saves at once', async () => {
+      let finish: (value: unknown) => void = () => undefined;
+      mockNewslettersSvc.add.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      edit('One');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(statusText()).toBe('Saving…');
+
+      // Save draft pressed while the autosave is still writing waits for it.
+      const manual = component['saveDraft']();
+      edit('Two');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.update).not.toHaveBeenCalled();
+
+      finish({ id: 'nl-1' });
+      await manual;
+      // The manual save ran after it, as an update of the draft the autosave created.
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.update).toHaveBeenCalledWith('nl-1', expect.objectContaining({ subject: 'Two' }), {
+        silent: false,
+      });
+    });
+
+    it('keeps a change made during a save marked as unsaved', async () => {
+      let finish: (value: unknown) => void = () => undefined;
+      mockNewslettersSvc.add.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      edit('One');
+      await vi.advanceTimersByTimeAsync(3_000);
+      edit('Two');
+      finish({ id: 'nl-1' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(component['dirty']()).toBe(true);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(mockNewslettersSvc.update).toHaveBeenCalledWith('nl-1', expect.objectContaining({ subject: 'Two' }), {
+        silent: true,
+      });
+      expect(component['dirty']()).toBe(false);
+    });
+
+    it('asks the browser to warn before the tab closes only while changes are unsaved', async () => {
+      const clean = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(clean);
+      expect(clean.defaultPrevented).toBe(false);
+
+      edit('Spring update');
+      const dirty = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(dirty);
+      expect(dirty.defaultPrevented).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(3_000);
+      const saved = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(saved);
+      expect(saved.defaultPrevented).toBe(false);
+    });
+
+    it('does not autosave while the leave prompt is open, and names the saved draft in it', async () => {
+      edit('One');
+      await vi.advanceTimersByTimeAsync(3_000); // the draft now exists
+      edit('Two');
+      let answer: (value: string | null) => void = () => undefined;
+      mockConfirmDlg.choose.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+      const leaving = component.canDeactivate();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mockNewslettersSvc.update).not.toHaveBeenCalled();
+      expect(mockConfirmDlg.choose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          choices: [
+            { label: 'Save changes', value: 'save', variant: 'info' },
+            { label: 'Discard changes', value: 'discard', variant: 'warning' },
+          ],
+        }),
+      );
+
+      answer('discard');
+      await expect(leaving).resolves.toBe(true);
+    });
   });
 });

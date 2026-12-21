@@ -2,6 +2,7 @@ import type { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { Editor } from '@tiptap/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '../../settings/services/settings-service';
@@ -62,6 +63,25 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(component['activeTab']()).toBe('edit');
     });
 
+    it('should open an old plain-text paragraph with the same words and without writing the draft', async () => {
+      const blocks: EmailBlock[] = [
+        { id: 'old-1', type: 'text', content: 'Hi {FirstName|there},\n\nTom & Ann <3 our <b> tag' },
+      ];
+      const html = `<html><body><!-- PPLCRM_VISUAL_BLOCKS_DATA: ${encodeURIComponent(JSON.stringify(blocks))} --></body></html>`;
+
+      await createComponent(html);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const restored = component['blocks']()[0];
+      expect(restored?.contentFormat).toBe('html');
+      expect(restored?.content).toBe('Hi {FirstName|there},<br><br>Tom &amp; Ann &lt;3 our &lt;b&gt; tag');
+      const editing: HTMLElement | null = fixture.nativeElement.querySelector('pc-inline-block-text .tiptap');
+      expect(editing?.innerText ?? editing?.textContent).toContain('Tom & Ann <3 our <b> tag');
+      // Loading never writes: the stored draft changes only on the user's next edit.
+      expect(component.htmlContent()).toBe(html);
+    });
+
     it('should import simple legacy HTML into blocks and stay in visual mode', async () => {
       const legacyHtml = '<h1>June update</h1><p>Canvass season opens Saturday.</p><p>Survey results are in.</p>';
 
@@ -73,7 +93,7 @@ describe('VisualNewsletterEditorComponent', () => {
     });
 
     it('should switch to code mode only when legacy HTML cannot survive the block round-trip', async () => {
-      const legacyHtml = `<html><body>${'<p>See <a href="https://example.com">this link</a></p>'.repeat(5)}</body></html>`;
+      const legacyHtml = `<html><body>${'<p>See <span style="color:red">this</span></p>'.repeat(5)}</body></html>`;
 
       await createComponent(legacyHtml);
 
@@ -338,45 +358,75 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(updated?.content ?? '').toContain('{FirstName}');
     });
 
-    /** Selects a paragraph block, renders its editor, and hands back the block + its textarea. */
-    function selectTextBlock(text: string): { block: EmailBlock; field: HTMLTextAreaElement } {
+    /** Selects a paragraph block, renders its in-place editor, and hands back the block + its Tiptap editor. */
+    async function selectTextBlock(html: string): Promise<{ block: EmailBlock; editor: Editor }> {
       const block = component['blocks']().find((b) => b.type === 'text');
       if (!block) throw new Error('Expected the welcome template to seed a text block');
-      block.content = text;
+      block.content = html;
+      block.contentFormat = 'html';
       component['selectBlock'](block.id);
       fixture.detectChanges();
+      await fixture.whenStable();
 
-      const field = fixture.nativeElement.querySelector('textarea');
-      if (!(field instanceof HTMLTextAreaElement)) throw new Error('Expected the text block editor to render');
-      return { block, field };
+      const el: unknown = fixture.nativeElement.querySelector('pc-inline-block-text .tiptap');
+      if (el instanceof HTMLElement && 'editor' in el && el.editor instanceof Editor)
+        return { block, editor: el.editor };
+      throw new Error('Expected the paragraph editor to render');
     }
 
-    it('should insert the placeholder at the caret when the content field has focus', () => {
-      const { block, field } = selectTextBlock('Hello there');
-      field.focus();
-      field.setSelectionRange(6, 6); // right before "there"
+    const contentOf = (block: EmailBlock): string | undefined =>
+      component['blocks']().find((b) => b.id === block.id)?.content;
+
+    it('should insert the placeholder at the caret when the text has focus', async () => {
+      const { block, editor } = await selectTextBlock('Hello there');
+      editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+      editor.chain().focus().setTextSelection(7).run(); // right before "there"
 
       component['insertVariable'](block, 'FirstName');
 
-      expect(component['blocks']().find((b) => b.id === block.id)?.content).toBe('Hello {FirstName}there');
+      expect(contentOf(block)).toBe('Hello {FirstName}there');
     });
 
-    it('should replace the selected text when the caret spans a range', () => {
-      const { block, field } = selectTextBlock('Hello there');
-      field.focus();
-      field.setSelectionRange(6, 11); // "there"
+    it('should replace the selected text when the caret spans a range', async () => {
+      const { block, editor } = await selectTextBlock('Hello there');
+      editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+      editor.chain().focus().setTextSelection({ from: 7, to: 12 }).run(); // "there"
 
       component['insertVariable'](block, 'FirstName');
 
-      expect(component['blocks']().find((b) => b.id === block.id)?.content).toBe('Hello {FirstName}');
+      expect(contentOf(block)).toBe('Hello {FirstName}');
     });
 
-    it('should append the placeholder when the content field never had focus', () => {
-      const { block } = selectTextBlock('Hello there');
+    it('should append the placeholder when the text was never focused', async () => {
+      const { block } = await selectTextBlock('Hello <strong>there</strong>');
 
       component['insertVariable'](block, 'FirstName');
 
-      expect(component['blocks']().find((b) => b.id === block.id)?.content).toBe('Hello there{FirstName}');
+      expect(contentOf(block)).toBe('Hello <strong>there{FirstName}</strong>');
+    });
+
+    it('should store what is typed on the email as sanitized paragraph HTML', async () => {
+      const { block, editor } = await selectTextBlock('Hello');
+      editor.chain().focus('end').insertContent(' <b>world</b><span style="color:red">!</span>').run();
+
+      expect(contentOf(block)).toBe('Hello <strong>world</strong>!');
+      expect(component.htmlContent()).toContain('Hello <strong>world</strong>!');
+    });
+
+    it('should not show a text field for headings, paragraphs or buttons in the side panel', async () => {
+      await selectTextBlock('Hello');
+      const panel: HTMLElement = fixture.nativeElement;
+      expect(panel.querySelector('textarea')).toBeNull();
+      expect(panel.textContent).toContain('Type on the email to change this text.');
+    });
+
+    it('should return focus to the block Edit button when Escape is pressed in the text', async () => {
+      const { block, editor } = await selectTextBlock('Hello');
+      editor.commands.focus('end');
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      const editButton = fixture.nativeElement.querySelector(`[data-block-edit="${block.id}"]`);
+      expect(document.activeElement).toBe(editButton);
     });
 
     it('should resolve a known variable to its mock value in preview text', () => {
@@ -499,6 +549,142 @@ describe('VisualNewsletterEditorComponent', () => {
       finish({ ok: true, url: IMAGE_URL });
       await first;
       expect(component['uploadingBlockId']()).toBeNull();
+    });
+  });
+
+  describe('undo and redo', () => {
+    const blocks: EmailBlock[] = [
+      { id: 'h1', type: 'heading', content: 'Title' },
+      { id: 'p1', type: 'text', content: 'Body', contentFormat: 'html' },
+      { id: 'd1', type: 'divider' },
+    ];
+
+    beforeEach(async () => {
+      await createComponent(
+        `<html><body><!-- PPLCRM_VISUAL_BLOCKS_DATA: ${encodeURIComponent(JSON.stringify(blocks))} --></body></html>`,
+      );
+    });
+
+    function toolbarButton(label: 'Undo' | 'Redo'): HTMLButtonElement {
+      fixture.detectChanges();
+      const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+      const match = buttons.find((b) => b.textContent?.trim() === label);
+      if (!match) throw new Error(`No ${label} button`);
+      return match;
+    }
+
+    function pressKey(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    }
+
+    /** Ctrl+Z, or ⌘Z on a Mac (jsdom reports whichever platform the tests run on). */
+    function undoKeys(shift = false): KeyboardEventInit {
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+      return { key: shift ? 'Z' : 'z', shiftKey: shift, ctrlKey: !mac, metaKey: mac };
+    }
+
+    it('starts with Undo and Redo disabled, and explains why', () => {
+      expect(toolbarButton('Undo').disabled).toBe(true);
+      expect(toolbarButton('Redo').disabled).toBe(true);
+      expect(component['undoTip']()).toBe('Nothing to undo yet');
+    });
+
+    it('brings a deleted block back, selects it, and passes the restored HTML on', () => {
+      component['deleteBlock']('p1');
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'd1']);
+      expect(toolbarButton('Undo').disabled).toBe(false);
+      expect(component['undoTip']()).toContain('Undo delete block');
+
+      toolbarButton('Undo').click();
+
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1', 'd1']);
+      expect(component['selectedBlockId']()).toBe('p1');
+      expect(component.htmlContent()).toContain('Body');
+      expect(toolbarButton('Redo').disabled).toBe(false);
+
+      toolbarButton('Redo').click();
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'd1']);
+    });
+
+    it('undoes and redoes with the keyboard when the cursor is not in a text field', () => {
+      component['deleteBlock']('d1');
+
+      const undoEvent = pressKey(document.body, undoKeys());
+      expect(undoEvent.defaultPrevented).toBe(true);
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1', 'd1']);
+
+      pressKey(document.body, undoKeys(true));
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1']);
+    });
+
+    it('leaves the key to the field when the cursor is in a text field', () => {
+      component['deleteBlock']('d1');
+      const input = document.createElement('input');
+      input.type = 'text';
+      document.body.appendChild(input);
+      const editable = document.createElement('div');
+      editable.setAttribute('contenteditable', 'true');
+      document.body.appendChild(editable);
+
+      const inInput = pressKey(input, undoKeys());
+      const inEditable = pressKey(editable, undoKeys());
+
+      expect(inInput.defaultPrevented).toBe(false);
+      expect(inEditable.defaultPrevented).toBe(false);
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1']);
+      input.remove();
+      editable.remove();
+    });
+
+    it('counts typing in one field as one step', () => {
+      const heading = component['blocks']()[0] as EmailBlock;
+      for (const text of ['T', 'Ti', 'Tit', 'New title']) component['onInlineTextChange'](heading, text);
+
+      component['undo']();
+      expect(component['blocks']()[0]?.content).toBe('Title');
+      expect(component['canUndo']()).toBe(false);
+    });
+
+    it('makes typing in another block a step of its own', () => {
+      const [heading, paragraph] = component['blocks']() as [EmailBlock, EmailBlock];
+      component['onInlineTextChange'](heading, 'Heading edit');
+      component['selectBlock']('p1');
+      component['onInlineTextChange'](paragraph, 'Paragraph edit');
+
+      component['undo']();
+      expect(component['blocks']()[0]?.content).toBe('Heading edit');
+      expect(component['blocks']()[1]?.content).toBe('Body');
+    });
+
+    it('undoes a style change, a move and an added block', () => {
+      const heading = component['blocks']()[0] as EmailBlock;
+      component['setBlockStyle'](heading, 'color', {
+        target: Object.assign(document.createElement('input'), { value: '#ff0000' }),
+      } as unknown as Event);
+      component['moveBlockDown'](0);
+      component['addBlockAt']('spacer', 0);
+
+      component['undo']();
+      expect(component['blocks']().map((b) => b.id)).toEqual(['p1', 'h1', 'd1']);
+      component['undo']();
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1', 'd1']);
+      component['undo']();
+      expect(component['blocks']()[0]?.styles?.color).toBeUndefined();
+    });
+
+    it('hides Undo and Redo in the code view, where the HTML is edited by hand', () => {
+      component['deleteBlock']('d1');
+      component['toggleEditorMode']();
+      fixture.detectChanges();
+
+      const labels = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b) =>
+        (b as HTMLButtonElement).textContent?.trim(),
+      );
+      expect(labels).not.toContain('Undo');
+      pressKey(document.body, undoKeys());
+      expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1']);
     });
   });
 });

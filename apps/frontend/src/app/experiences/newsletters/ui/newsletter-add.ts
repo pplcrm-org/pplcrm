@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { email, form, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -9,6 +9,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../../auth/auth-service';
+import { isBrowserOffline, isServerUnreachable } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { NewslettersService } from '../services/newsletters-service';
@@ -31,6 +32,7 @@ import {
   type VerifiedDomainEntry,
 } from './newsletter-add.model';
 import { NewsletterComposeState } from './newsletter-add.state';
+import { DraftAutosave, autosaveStatusView, type AutosaveOutcome } from './newsletter-autosave';
 import { NewsletterAddAudienceStepComponent } from './parts/newsletter-add-audience-step';
 import { NewsletterAddContentStepComponent } from './parts/newsletter-add-content-step';
 import { NewsletterAddReviewStepComponent } from './parts/newsletter-add-review-step';
@@ -64,6 +66,7 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
   ],
   providers: [NewsletterComposeState],
   templateUrl: './newsletter-add.html',
+  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
 })
 export class NewsletterAddComponent implements OnInit {
   private readonly alertSvc = inject(AlertService);
@@ -148,7 +151,31 @@ export class NewsletterAddComponent implements OnInit {
    * a step you already completed — otherwise "Back" silently throws away progress you can see.
    */
   protected readonly furthestStep = signal<StepIndex>(1);
+  /** True while Save draft (or the leave prompt's save) is writing; drives that button's spinner. */
   protected readonly saving = signal(false);
+  /** True from the moment Send is pressed (its confirm dialog included) until the send ends. */
+  private readonly sending = signal(false);
+  /** True while the leave prompt is open, so autosave does not save what the user may discard. */
+  private readonly leaving = signal(false);
+  /** The draft write in flight, manual or automatic. Only one runs at a time. */
+  private inFlight: Promise<AutosaveOutcome> | null = null;
+
+  /** Saves the draft a few seconds after each change; see DraftAutosave. */
+  private readonly autosave = new DraftAutosave({
+    isDirty: () => this.dirty(),
+    blockedReason: () => {
+      if (this.sending()) return 'A send is in progress.';
+      if (this.leaving()) return 'The leave prompt is open.';
+      if (this.isEditing && !this.editLoaded()) return 'The draft is still loading.';
+      return null;
+    },
+    save: () => this.writeDraftSerial('auto'),
+  });
+
+  /** The words next to Save draft: whether the work is saved, being saved, or why it is not. */
+  protected readonly autosaveStatus = computed(() =>
+    autosaveStatusView(this.autosave.state(), this.dirty(), this.isEditing, this.timeFormatter),
+  );
 
   // --- Shared state this component also reads and writes (see NewsletterComposeState) ---
 
@@ -212,6 +239,14 @@ export class NewsletterAddComponent implements OnInit {
     return typeof value === 'string' && value.trim().length > 0;
   });
 
+  constructor() {
+    // Every change the user makes (the revision counter) restarts the autosave countdown.
+    effect(() => {
+      if (this.compose.revision() > 0) untracked(() => this.autosave.changed());
+    });
+    inject(DestroyRef).onDestroy(() => this.autosave.dispose());
+  }
+
   public ngOnInit(): void {
     void this.compose.loadLists();
     void this.compose.loadTags();
@@ -234,20 +269,38 @@ export class NewsletterAddComponent implements OnInit {
    */
   public async canDeactivate(): Promise<boolean> {
     if (!this.dirty()) return true;
-    const choice = await this.confirmDlg.choose<LeaveChoice>({
-      title: 'Leave without saving?',
-      message:
-        'Your changes to your draft newsletter (template, audience and copy) are not saved yet. Save it as a draft to keep working on it later.',
-      variant: 'warning',
-      choices: [
-        { label: 'Save draft', value: 'save', variant: 'info' },
-        { label: 'Discard draft', value: 'discard', variant: 'warning' },
-      ],
-      cancelText: 'Keep editing',
-    });
+    // Once the draft exists on the server (opened from Newsletters, or autosaved), leaving without
+    // saving loses only the latest changes, not the draft; the prompt says which.
+    const draftExists = this.editId !== null;
+    this.leaving.set(true);
+    let choice: LeaveChoice | null;
+    try {
+      choice = await this.confirmDlg.choose<LeaveChoice>({
+        title: 'Leave without saving?',
+        message: draftExists
+          ? 'Your latest changes to this draft newsletter are not saved yet. Discarding them keeps the draft as it was last saved.'
+          : 'Your changes to your draft newsletter (template, audience and copy) are not saved yet. Save it as a draft to keep working on it later.',
+        variant: 'warning',
+        choices: [
+          { label: draftExists ? 'Save changes' : 'Save draft', value: 'save', variant: 'info' },
+          { label: draftExists ? 'Discard changes' : 'Discard draft', value: 'discard', variant: 'warning' },
+        ],
+        cancelText: 'Keep editing',
+      });
+    } finally {
+      this.leaving.set(false);
+    }
     // A failed save keeps the user on the wizard with their work intact (the toast says why).
     if (choice === 'save') return this.persistDraft();
     return choice === 'discard';
+  }
+
+  /**
+   * Closing or reloading the tab is not a route change, so canDeactivate never sees it. The
+   * browser's own leave prompt is the only warning possible there; it cannot offer to save.
+   */
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.dirty() || this.inFlight !== null) event.preventDefault();
   }
 
   // --- Step navigation ------------------------------------------------------
@@ -369,39 +422,95 @@ export class NewsletterAddComponent implements OnInit {
   /**
    * Writes the wizard's current state as a draft and reports whether it landed. Kept separate from
    * saveDraft() so the leave guard can save without navigating itself (the router is already
-   * navigating), and can keep the user here when the save fails.
+   * navigating), and can keep the user here when the save fails. Never closes the wizard.
    */
   private async persistDraft(): Promise<boolean> {
     if (this.saving()) return false;
     // Edit mode: never write an empty payload over the draft before hydration lands.
     if (this.isEditing && !this.editLoaded()) return false;
-    const raw = this.regularPayload();
-    const subject = raw.subject || 'Untitled draft';
+    const subject = this.regularPayload().subject || 'Untitled draft';
+    const createdNow = this.editId === null;
     this.saving.set(true);
     try {
-      if (this.editId) {
-        await this.newslettersSvc.update(this.editId, this.buildPayload('draft'));
-      } else {
-        await this.newslettersSvc.add(this.buildPayload('draft'));
+      const outcome = await this.writeDraftSerial('manual');
+      if (!outcome.ok) {
+        this.alertSvc.showError(outcome.reason);
+        return false;
       }
-      this.dirty.set(false);
+      this.autosave.savedElsewhere();
       // Edit mode closes onto the draft's own page; create mode closes onto the list.
       this.alertSvc.showSuccess(
-        this.editId ? `Saved draft "${subject}"` : `Saved draft "${subject}". Find it in Newsletters`,
+        createdNow ? `Saved draft "${subject}". Find it in Newsletters` : `Saved draft "${subject}"`,
       );
       return true;
-    } catch (err) {
-      this.alertSvc.showError(errorMessage(err, 'We could not save your draft. Try again.'));
-      return false;
     } finally {
       this.saving.set(false);
     }
   }
 
+  /**
+   * Writes the draft once any write already in flight has finished, so two saves never run at the
+   * same time and the second one sees the id the first one created.
+   */
+  private async writeDraftSerial(mode: 'manual' | 'auto'): Promise<AutosaveOutcome> {
+    while (this.inFlight) await this.inFlight;
+    // Autosave has nothing to do if the write it waited for already saved everything.
+    if (mode === 'auto' && !this.dirty()) return { ok: true };
+    const write = this.writeDraft(mode);
+    this.inFlight = write;
+    try {
+      return await write;
+    } finally {
+      if (this.inFlight === write) this.inFlight = null;
+    }
+  }
+
+  /**
+   * One draft write. The first one in create mode creates the newsletter and remembers its id, so
+   * every later save (automatic or not) updates that draft instead of creating another.
+   */
+  private async writeDraft(mode: 'manual' | 'auto'): Promise<AutosaveOutcome> {
+    const silent = mode === 'auto';
+    const revision = this.compose.revision();
+    try {
+      if (this.editId) {
+        await this.newslettersSvc.update(this.editId, this.buildPayload('draft'), { silent });
+      } else {
+        const created = await this.newslettersSvc.add(this.buildPayload('draft'), { silent });
+        const id = extractId(created);
+        if (id) this.editId = id;
+      }
+      // A change made while the write was in flight is not in it, so it stays unsaved.
+      if (this.compose.revision() === revision) this.dirty.set(false);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: this.saveFailureReason(err) };
+    }
+  }
+
+  /** The sentence that says why a draft write failed. */
+  private saveFailureReason(err: unknown): string {
+    if (isBrowserOffline()) return 'You appear to be offline.';
+    // The shared no-reply wording ("check before trying again") is written for one-off actions;
+    // a draft save is retried on its own, so it only needs to say what happened.
+    if (isServerUnreachable(err)) return 'pplCRM did not answer.';
+    return errorMessage(err, 'We could not save your draft. Try again.');
+  }
+
   // --- Send / schedule (with preflight) -------------------------------------
 
   protected async sendRegular(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.sending()) return;
+    // Autosave stays off from here (the confirm dialog included) until the send has ended.
+    this.sending.set(true);
+    try {
+      await this.sendRegularInner();
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  private async sendRegularInner(): Promise<void> {
     if (this.isEditing && !this.editLoaded()) return;
     if (!this.validateDetails()) {
       this.goToStepId('audience');
@@ -447,6 +556,9 @@ export class NewsletterAddComponent implements OnInit {
 
     this.saving.set(true);
     try {
+      // An autosave that started before Send was pressed finishes first, so its create (if it is
+      // one) is not repeated below.
+      while (this.inFlight) await this.inFlight;
       let targetId: string | null = this.editId;
       if (this.editId) {
         await this.newslettersSvc.update(this.editId, this.buildPayload(scheduled ? 'scheduled' : 'draft'));

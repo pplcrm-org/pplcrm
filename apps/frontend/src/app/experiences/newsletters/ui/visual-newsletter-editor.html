@@ -33,6 +33,37 @@
         </div>
       </div>
 
+      <!-- Undo / Redo for the blocks. The wrappers carry the tooltip because a disabled button gets no
+           hover, and a greyed button should still say why it is greyed. -->
+      @if (editorMode() === 'visual') {
+      <div class="join" role="group" aria-label="Undo and redo">
+        <span class="tooltip tooltip-bottom" [attr.data-tip]="undoTip()">
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost join-item"
+            [disabled]="!canUndo()"
+            [attr.aria-label]="undoTip()"
+            (click)="undo()"
+          >
+            <pc-icon name="arrow-uturn-left" [size]="4"></pc-icon>
+            Undo
+          </button>
+        </span>
+        <span class="tooltip tooltip-bottom" [attr.data-tip]="redoTip()">
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost join-item"
+            [disabled]="!canRedo()"
+            [attr.aria-label]="redoTip()"
+            (click)="redo()"
+          >
+            <pc-icon name="arrow-uturn-right" [size]="4"></pc-icon>
+            Redo
+          </button>
+        </span>
+      </div>
+      }
+
       <div class="flex items-center gap-2">
         <span class="pc-eyebrow">Editor:</span>
         <button
@@ -84,16 +115,19 @@
               [class.border-primary]="selectedBlockId() === block.id"
               [class.border-transparent]="selectedBlockId() !== block.id"
               [class.hover:border-primary/50]="selectedBlockId() !== block.id"
+              [class.animate-saved-flash]="flashedBlockId() === block.id"
               (click)="selectBlock(block.id, $event)"
             >
               <div *cdkDragPlaceholder class="pc-drop-indicator"></div>
-              <!-- Keyboard way to select a block: the block holds other buttons, so it cannot be one itself. -->
+              <!-- Keyboard way to select a block: the block holds other buttons, so it cannot be one itself.
+                   For a text block it also puts the caret at the end of the text; Escape returns here. -->
               <button
                 type="button"
                 class="btn btn-primary btn-xs pointer-events-none absolute left-2 -top-3 z-20 opacity-0 focus-visible:opacity-100"
-                (click)="selectBlock(block.id, $event)"
+                [attr.data-block-edit]="block.id"
+                (click)="isTextBlock(block) ? startEditing(block, $event) : selectBlock(block.id, $event)"
               >
-                Edit {{ block.type }} block
+                Edit {{ block.type === 'text' ? 'paragraph' : block.type }} block
               </button>
               <!-- "+" insertion seam (inserts before this block) -->
               <div class="group/seam absolute -top-2 inset-x-0 h-4 z-20" (click)="$event.stopPropagation()">
@@ -186,11 +220,27 @@
                     [style.color]="block.styles?.color || '#1f2937'"
                     [style.font-size]="block.styles?.fontSize || '24px'"
                     [style.text-align]="block.styles?.textAlign || 'center'"
-                    class="font-sans font-bold px-6 leading-tight select-none"
-                    [innerHTML]="
-                                            resolveVariablesForPreview(block.content || 'Heading Block', false)
-                                          "
-                  ></td>
+                    class="font-sans font-bold px-6 leading-tight"
+                  >
+                    @if (selectedBlockId() === block.id) {
+                    <pc-inline-block-text
+                      #inlineText
+                      class="block"
+                      mode="plain"
+                      label="Heading text"
+                      placeholder="Heading"
+                      [value]="block.content ?? ''"
+                      (valueChange)="onInlineTextChange(block, $event)"
+                      (done)="onInlineTextDone(block)"
+                    ></pc-inline-block-text>
+                    } @else {
+                    <div
+                      class="cursor-text select-none"
+                      (click)="startEditing(block, $event)"
+                      [innerHTML]="resolveVariablesForPreview(block.content || 'Heading', false)"
+                    ></div>
+                    }
+                  </td>
                 </tr>
               </table>
               }
@@ -205,14 +255,27 @@
                     [style.color]="block.styles?.color || '#4b5563'"
                     [style.font-size]="block.styles?.fontSize || '16px'"
                     [style.text-align]="block.styles?.textAlign || 'left'"
-                    class="font-sans px-6 leading-relaxed whitespace-pre-wrap select-none"
-                    [innerHTML]="
-                                            resolveVariablesForPreview(
-                                              block.content || 'Click here to write some text...',
-                                              false
-                                            )
-                                          "
-                  ></td>
+                    class="font-sans px-6 leading-relaxed"
+                  >
+                    @if (selectedBlockId() === block.id) {
+                    <pc-inline-block-text
+                      #inlineText
+                      class="block"
+                      mode="rich"
+                      label="Paragraph text"
+                      placeholder="Write your message here"
+                      [value]="block.content ?? ''"
+                      (valueChange)="onInlineTextChange(block, $event)"
+                      (done)="onInlineTextDone(block)"
+                    ></pc-inline-block-text>
+                    } @else {
+                    <div
+                      class="cursor-text select-none [&_a]:underline"
+                      (click)="startEditing(block, $event)"
+                      [innerHTML]="paragraphPreviewHtml(block) || 'Click here to write some text'"
+                    ></div>
+                    }
+                  </td>
                 </tr>
               </table>
               }
@@ -270,13 +333,28 @@
                           [style.border-radius.px]="block.styles?.borderRadius || 6"
                         >
                           <span
-                            class="inline-block px-6 py-3 font-sans font-bold select-none text-decoration-none"
+                            class="inline-block px-6 py-3 font-sans font-bold text-decoration-none"
                             [style.color]="block.styles?.color || '#ffffff'"
                             [style.font-size]="block.styles?.fontSize || '16px'"
-                            [innerHTML]="
-                                                    resolveVariablesForPreview(block.content || 'Click Me', true)
-                                                  "
                           >
+                            @if (selectedBlockId() === block.id) {
+                            <pc-inline-block-text
+                              #inlineText
+                              class="inline-block min-w-8"
+                              mode="plain"
+                              label="Button text"
+                              placeholder="Button text"
+                              [value]="block.content ?? ''"
+                              (valueChange)="onInlineTextChange(block, $event)"
+                              (done)="onInlineTextDone(block)"
+                            ></pc-inline-block-text>
+                            } @else {
+                            <span
+                              class="cursor-text select-none"
+                              (click)="startEditing(block, $event)"
+                              [innerHTML]="resolveVariablesForPreview(block.content || 'Click Me', true)"
+                            ></span>
+                            }
                           </span>
                         </td>
                       </tr>
@@ -487,23 +565,7 @@
         <!-- HEADING AND TEXT EDIT FIELDS -->
         @if (block.type === 'heading' || block.type === 'text') {
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Text Content</label>
-          @if (block.type === 'heading') {
-          <input
-            #contentField
-            type="text"
-            class="input input-bordered w-full input-sm"
-            [value]="block.content ?? ''"
-            (input)="setBlockText(block, 'content', $event)"
-          />
-          } @else {
-          <textarea
-            #contentField
-            class="textarea textarea-bordered w-full textarea-sm min-h-24"
-            [value]="block.content ?? ''"
-            (input)="setBlockText(block, 'content', $event)"
-          ></textarea>
-          }
+          <ng-container *ngTemplateOutlet="typeOnEmail; context: { $implicit: block }"></ng-container>
 
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
@@ -674,14 +736,7 @@
         <!-- BUTTON EDIT FIELDS -->
         @if (block.type === 'button') {
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Button Text</label>
-          <input
-            #contentField
-            type="text"
-            class="input input-bordered w-full input-sm"
-            [value]="block.content ?? ''"
-            (input)="setBlockText(block, 'content', $event)"
-          />
+          <ng-container *ngTemplateOutlet="typeOnEmail; context: { $implicit: block }"></ng-container>
 
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
@@ -833,7 +888,7 @@
               type="text"
               class="input input-bordered input-xs w-full font-mono"
               [value]="social.url"
-              (input)="setSocialUrl(social, $event)"
+              (input)="setSocialUrl(block, social, $event)"
               placeholder="https://..."
             />
           </div>
@@ -894,3 +949,19 @@
     </div>
   </aside>
 </div>
+
+<!-- Replaces the old text field: the text of a heading, paragraph or button is typed on the email. -->
+<ng-template #typeOnEmail let-block>
+  <div class="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 p-2.5">
+    <pc-icon name="pencil-square" [size]="4" class="mt-0.5 shrink-0 text-primary"></pc-icon>
+    <div class="flex flex-col gap-2">
+      <p class="leading-relaxed">
+        @if (block.type === 'text') { Type on the email to change this text. Select words to make them bold, italic or a
+        link. } @else { Type on the email to change this text. }
+      </p>
+      <button type="button" class="btn btn-outline btn-primary btn-xs self-start" (click)="startEditing(block)">
+        Edit text
+      </button>
+    </div>
+  </div>
+</ng-template>

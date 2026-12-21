@@ -13,11 +13,6 @@ to load, and it rewrote itself on nearly every commit. See repomix.config.json.)
 apps/
   frontend/
     src/
-      __mocks__/
-        environment.mock.ts
-        environment.prod.mock.ts
-        html.mock.ts
-        svg.mock.ts
       app/
         auth/
           cancel-deletion-page/
@@ -294,6 +289,9 @@ apps/
               newsletters-service.ts
             ui/
               parts/
+                inline-block-text.css
+                inline-block-text.html
+                inline-block-text.ts
                 newsletter-add-audience-step.html
                 newsletter-add-audience-step.ts
                 newsletter-add-content-step.html
@@ -309,9 +307,12 @@ apps/
               newsletter-add.model.ts
               newsletter-add.state.ts
               newsletter-add.ts
+              newsletter-autosave.ts
+              newsletter-block-history.ts
               newsletter-block-ops.ts
               newsletter-detail.html
               newsletter-detail.ts
+              newsletter-rich-text.ts
               newsletter-templates.ts
               newsletters-page.html
               newsletters-page.ts
