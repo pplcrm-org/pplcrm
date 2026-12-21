@@ -673,6 +673,7 @@ apps/
           public-pages.ts
         testing/
           pretend-time-zone.ts
+        app-version.ts
         app.config.ts
         app.routes.ts
         app.ts
