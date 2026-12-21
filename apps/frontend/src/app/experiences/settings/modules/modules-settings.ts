@@ -12,6 +12,7 @@ import {
   type OrgMode,
 } from '@common';
 
+import { APP_VERSION } from '../../../app-version';
 import { OrgModeService } from '../../../services/org-mode.service';
 
 /** What each optional module is, in one line, for the toggle row. */
@@ -58,6 +59,7 @@ export class ModulesSettings {
   private readonly orgMode = inject(OrgModeService);
   private readonly alerts = inject(AlertService);
 
+  protected readonly appVersion = APP_VERSION;
   protected readonly modes = ORG_MODES;
   protected readonly modules = OPTIONAL_MODULES;
   protected readonly modeLabels = ORG_MODE_LABELS;
