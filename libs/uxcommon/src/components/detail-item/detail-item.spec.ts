@@ -42,11 +42,15 @@ describe('DetailItem Component', () => {
     fixture.componentRef.setInput('label', 'Phone');
     fixture.componentRef.setInput('value', '');
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('span.italic')).nativeElement.textContent.trim()).toBe('Not provided');
+    expect(fixture.debugElement.query(By.css('span[data-empty]')).nativeElement.textContent.trim()).toBe(
+      'Not provided',
+    );
 
     fixture.componentRef.setInput('value', undefined);
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('span.italic')).nativeElement.textContent.trim()).toBe('Not provided');
+    expect(fixture.debugElement.query(By.css('span[data-empty]')).nativeElement.textContent.trim()).toBe(
+      'Not provided',
+    );
   });
 
   it('with link set, clicking the value emits linkClicked once', () => {
@@ -71,7 +75,7 @@ describe('DetailItem Component', () => {
     fixture.detectChanges();
 
     expect(fixture.debugElement.query(By.css('button'))).toBeNull();
-    expect(fixture.debugElement.query(By.css('span.italic'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('span[data-empty]'))).toBeTruthy();
   });
 
   it('without link set, the value is not clickable', () => {
@@ -141,7 +145,7 @@ describe('DetailItem Component', () => {
     const labelEl = fixture.debugElement.query(By.css('span.pc-eyebrow'));
     expect(labelEl.nativeElement.textContent.trim()).toBe('Test Label');
 
-    const valueEl = fixture.debugElement.query(By.css('span.italic'));
+    const valueEl = fixture.debugElement.query(By.css('span[data-empty]'));
     expect(valueEl.nativeElement.textContent.trim()).toBe('Not provided');
   });
 

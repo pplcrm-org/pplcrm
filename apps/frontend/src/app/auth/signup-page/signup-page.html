@@ -39,7 +39,9 @@
       />
     </label>
     @if (firstName.dirty() && firstName.invalid()) {
-    <span class="label-text-alt text-error -my-2 pb-2">First name is required</span>
+    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
+      >First name is required</span
+    >
     }
 
     <label class="input w-full validator">
@@ -54,7 +56,7 @@
     </label>
     <span class="label-text-alt text-neutral-300">Joining an existing workspace? Ask an admin for an invitation.</span>
     @if (organization.dirty() && organization.invalid()) {
-    <span class="label-text-alt text-error -my-2 pb-2"
+    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
       >Enter your organization’s name, or “Self” if you work alone.</span
     >
     }
@@ -136,8 +138,12 @@
         }
       </select>
     </label>
+    <!-- Inline errors on this card use the error hue mixed toward white: the auth card is pinned to one
+         dark glass look in both themes, where plain text-error is too dark to read. -->
     @if (submitAttempted() && !modeChosen()) {
-    <span class="label-text-alt text-error -my-2 pb-2">Please choose what kind of organization this is</span>
+    <span class="label-text-alt text-[color-mix(in_oklab,var(--color-error)_40%,white)] -my-2 pb-2"
+      >Please choose what kind of organization this is</span
+    >
     } @else if (signUpData().mode; as chosenMode) {
     <span class="label-text-alt text-neutral-100 -my-2 pb-2 opacity-70">{{ modeDescriptions[chosenMode] }}</span>
     }

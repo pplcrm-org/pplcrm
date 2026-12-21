@@ -40,7 +40,7 @@
     <div class="flex flex-col items-center justify-center gap-3 py-10 text-center" role="alert">
       <pc-icon name="exclamation-triangle" [size]="6" class="text-error"></pc-icon>
       <h4 class="font-bold text-sm text-base-content">We couldn’t load overdue conversations.</h4>
-      <button type="button" class="btn btn-sm btn-outline btn-neutral" (click)="retryEmails.emit()">Try again</button>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="retryEmails.emit()">Try again</button>
     </div>
     } @else if (emailsState() === 'loading') {
     <div class="flex items-center justify-center gap-2 py-10 text-sm text-base-content/60" role="status">
@@ -108,7 +108,7 @@
     <div class="flex justify-center mt-4">
       <button
         type="button"
-        class="btn btn-sm btn-outline btn-neutral gap-2 cursor-pointer hover:btn-primary"
+        class="btn btn-sm btn-outline btn-primary gap-2 cursor-pointer"
         [disabled]="isLoadingEmails()"
         (click)="loadMoreEmails.emit()"
       >
@@ -124,7 +124,7 @@
     <div class="flex flex-col items-center justify-center gap-3 py-10 text-center" role="alert">
       <pc-icon name="exclamation-triangle" [size]="6" class="text-error"></pc-icon>
       <h4 class="font-bold text-sm text-base-content">We couldn’t load overdue tasks.</h4>
-      <button type="button" class="btn btn-sm btn-outline btn-neutral" (click)="retryTasks.emit()">Try again</button>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="retryTasks.emit()">Try again</button>
     </div>
     } @else if (tasksState() === 'loading') {
     <div class="flex items-center justify-center gap-2 py-10 text-sm text-base-content/60" role="status">
@@ -182,7 +182,7 @@
     <div class="flex justify-center mt-4">
       <button
         type="button"
-        class="btn btn-sm btn-outline btn-neutral gap-2 cursor-pointer hover:btn-primary"
+        class="btn btn-sm btn-outline btn-primary gap-2 cursor-pointer"
         [disabled]="isLoadingTasks()"
         (click)="loadMoreTasks.emit()"
       >

@@ -28,7 +28,7 @@ import { PcIconNameType } from '@icons/icons.index';
             @if (value()) {
               {{ value() }}
             } @else {
-              <span class="italic text-base-content/30">Not provided</span>
+              <span class="text-base-content/40" data-empty>Not provided</span>
             }
           </span>
         }

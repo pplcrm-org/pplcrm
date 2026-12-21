@@ -34,7 +34,9 @@
   <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
     <button type="button" class="btn btn-outline btn-accent" (click)="onClosed()" [disabled]="busy()">Cancel</button>
     @if (canUsePasskey()) {
-    <button type="button" class="btn btn-outline" (click)="usePasskey()" [disabled]="busy()">Use a passkey</button>
+    <button type="button" class="btn btn-outline btn-primary" (click)="usePasskey()" [disabled]="busy()">
+      Use a passkey
+    </button>
     }
     <button type="submit" form="reauth-form" class="btn btn-primary" [disabled]="busy()">
       @if (busy()) {

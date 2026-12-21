@@ -265,7 +265,13 @@ export class CanvassingPage implements OnInit {
   /** Turf whose join QR is on screen (null = closed) — the group-canvass entry point. */
   protected readonly qrTarget = signal<TurfListItem | null>(null);
 
-  protected readonly ranges = RANGES;
+  /** Field-report range row, as pill tabs (ids are the range keys). */
+  protected readonly rangeTabs: PcTabOption[] = RANGES.map((r) => ({ id: r.key, label: r.label }));
+  /** Coverage card's view switch; the boundary tab uses the campaign's own word for the area. */
+  protected readonly coverageTabs = computed<PcTabOption[]>(() => [
+    { id: 'map', label: 'Street map' },
+    { id: 'boundary', label: this.coverageByLabel() },
+  ]);
   protected readonly statusLabel = TURF_STATUS_LABEL;
   protected readonly statusHint = TURF_STATUS_HINT;
   protected readonly statusTone = TURF_STATUS_TONE;
@@ -612,6 +618,16 @@ export class CanvassingPage implements OnInit {
     if (tab === 'requests' && !this.orgMode.isEnabled('deliveries')) return;
     this.tab.set(tab);
     if (tab === 'report' && !this.report()) void this.loadReport();
+  }
+
+  /** Maps a range tab id back to its typed range key. */
+  protected selectRangeTab(id: string): void {
+    const range = RANGES.find((r) => r.key === id);
+    if (range) this.setRange(range.key);
+  }
+
+  protected selectCoverageTab(id: string): void {
+    if (id === 'map' || id === 'boundary') this.coverageView.set(id);
   }
 
   protected setRange(range: ReportRange): void {

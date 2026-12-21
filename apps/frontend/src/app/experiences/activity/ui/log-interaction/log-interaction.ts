@@ -1,4 +1,4 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { INTERACTION_TYPE_LABELS, INTERACTION_TYPES } from '@common';
 import type { InteractionType } from '@common';
 import { Icon } from '@icons/icon';
@@ -7,6 +7,9 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+
+/** Feeds the unique `id`/`anchor-name` pair each instance needs to anchor its popover menu. */
+let nextLogInteractionId = 0;
 
 interface InteractionOption {
   value: InteractionType;
@@ -26,6 +29,19 @@ interface InteractionOption {
   selector: 'pc-log-interaction',
   imports: [Icon, ModalShell],
   templateUrl: './log-interaction.html',
+  styles: `
+    :host {
+      display: inline-block;
+    }
+
+    /* Near the bottom of the viewport, drop the menu above the trigger. Scoped to sm+
+       so the pc-dropdown-sheet fallback below sm is not overridden (mirrors pc-row-actions). */
+    @media (width >= 40rem) {
+      ul[popover] {
+        position-try-fallbacks: flip-block;
+      }
+    }
+  `,
 })
 export class LogInteraction {
   /** DB table the record lives in: 'persons' | 'households' | 'companies'. */
@@ -35,6 +51,11 @@ export class LogInteraction {
 
   /** Emitted after a successful log so the host can reload its feed. */
   public readonly logged = output<void>();
+
+  private readonly menu = viewChild.required<ElementRef<HTMLElement>>('menu');
+
+  protected readonly anchorName = `--pc-log-interaction-${nextLogInteractionId}`;
+  protected readonly menuId = `pc-log-interaction-${nextLogInteractionId++}`;
 
   private readonly activitySvc = inject(ActivityService);
   private readonly alertSvc = inject(AlertService);
@@ -56,10 +77,10 @@ export class LogInteraction {
     this.selected.set(option);
     this.note.set('');
     this.open.set(true);
-    // Close the DaisyUI dropdown (it stays open until the trigger loses focus).
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    // A click inside the popover menu is not a light-dismiss, so close it explicitly.
+    // (The `in` guard keeps this safe in test DOMs without the Popover API.)
+    const menu = this.menu().nativeElement;
+    if ('hidePopover' in menu) menu.hidePopover();
   }
 
   /**

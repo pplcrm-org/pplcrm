@@ -9,6 +9,7 @@ import { PcMap } from '@uxcommon/components/map/map';
 import type { PcMapMarker, PcMapPolygon, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
 import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
+import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 
@@ -123,6 +124,7 @@ const MAX_PIN_LABEL = 99;
     RecordActivities,
     AssignTurfDialog,
     JoinCodePanel,
+    TabBar,
   ],
   templateUrl: './turf-detail-page.html',
 })
@@ -163,7 +165,6 @@ export class TurfDetailPage {
   protected readonly statusHint = TURF_STATUS_HINT;
   protected readonly modeLabel = TURF_MODE_LABELS;
   protected readonly modeTone = TURF_MODE_TONE;
-  protected readonly doorFilters = DOOR_FILTERS;
   protected readonly doorLabel = DOOR_LABEL;
 
   constructor() {
@@ -243,6 +244,18 @@ export class TurfDetailPage {
       not_yet: all.filter((d) => d.status === 'not_yet').length,
     };
   });
+
+  /** The door filter row as pill tabs, each badged with its door count. */
+  protected readonly doorFilterTabs = computed<PcTabOption[]>(() => {
+    const counts = this.doorCounts();
+    return DOOR_FILTERS.map((f) => ({ id: f.key, label: f.label, badge: counts[f.key] }));
+  });
+
+  /** Maps a door filter tab id back to its typed filter key. */
+  protected selectDoorFilter(id: string): void {
+    const filter = DOOR_FILTERS.find((f) => f.key === id);
+    if (filter) this.doorFilter.set(filter.key);
+  }
 
   /**
    * A pin per geocoded door. Doors still to walk carry their walking number so the map

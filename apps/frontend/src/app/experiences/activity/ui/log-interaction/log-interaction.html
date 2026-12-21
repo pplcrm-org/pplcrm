@@ -1,24 +1,32 @@
-<!-- Split-button: primary action opens the menu of interaction types -->
-<div class="dropdown dropdown-end">
-  <div tabindex="0" role="button" class="btn btn-outline btn-primary btn-sm flex-nowrap gap-1.5 whitespace-nowrap">
-    <pc-icon name="plus" [size]="4"></pc-icon>
-    <span>{{ label() }}</span>
-    <pc-icon name="chevron-down" [size]="4"></pc-icon>
-  </div>
-  <ul
-    tabindex="0"
-    class="dropdown-content menu z-10 mt-1 w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
-  >
-    @for (option of options; track option.value) {
-    <li>
-      <button type="button" class="gap-2 btn-xs text-xs" (click)="choose(option)">
-        <pc-icon [name]="option.icon" [size]="4" class="text-primary"></pc-icon>
-        {{ option.label }}
-      </button>
-    </li>
-    }
-  </ul>
-</div>
+<!-- Split-button: primary action opens the menu of interaction types. Popover-mode
+     dropdown (design principles §4): a focus-based .dropdown closes in Safari before
+     the item's click fires. -->
+<button
+  type="button"
+  class="btn btn-outline btn-primary btn-sm flex-nowrap gap-1.5 whitespace-nowrap"
+  [attr.popovertarget]="menuId"
+  [style.anchor-name]="anchorName"
+>
+  <pc-icon name="plus" [size]="4"></pc-icon>
+  <span>{{ label() }}</span>
+  <pc-icon name="chevron-down" [size]="4"></pc-icon>
+</button>
+<ul
+  #menu
+  popover
+  [id]="menuId"
+  [style.position-anchor]="anchorName"
+  class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-52 sm:rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+>
+  @for (option of options; track option.value) {
+  <li>
+    <button type="button" class="gap-2 btn-xs text-xs" (click)="choose(option)">
+      <pc-icon [name]="option.icon" [size]="4" class="text-primary"></pc-icon>
+      {{ option.label }}
+    </button>
+  </li>
+  }
+</ul>
 
 <!-- Note-capture modal for the chosen interaction type -->
 @if (open() && selected(); as option) {

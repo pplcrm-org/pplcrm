@@ -172,7 +172,7 @@ describe('HouseholdView', () => {
     });
     expect(component['subtitle']()).toContain('Canvassed');
     // The endpoint's outcome and canvasser fields render too — they used to be discarded.
-    expect(component['subtitle']()).toContain('home, by Dana');
+    expect(component['subtitle']()).toContain('by Dana: home');
 
     // "conversation" reads as "spoke" in the subtitle.
     component['lastCanvass'].set({
