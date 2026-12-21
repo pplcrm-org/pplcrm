@@ -1,3 +1,4 @@
+import { TEMPLATE_PLACEHOLDER_LINES, TEMPLATE_PROMPT_PHRASES } from './newsletter-template-prompts';
 import type { AiPreflightVerdict, PreflightFinding, PreflightSeverity } from './schemas/content-check.schema';
 
 /**
@@ -36,6 +37,10 @@ const DEDUCT = {
   suspiciousProtocol: 25,
   aiDeceptionFlags: 10,
   aiDisallowedContent: 90,
+  // Unfinished content is not a deliverability risk, but sending it is always a mistake, so each
+  // of these on its own drops the score below PREFLIGHT_BLOCK and stops the send until fixed.
+  placeholderLinks: 55,
+  templatePromptsLeft: 55,
 } as const;
 
 const SUBJECT_MAX_CHARS = 70;
@@ -55,6 +60,24 @@ const AI_RISK_MAX_DEDUCTION = 40;
 const AI_RISK_WARN_AT = 60;
 // Below this confidence a disallowed-content verdict is advisory, not score-capping.
 const AI_DISALLOWED_MIN_CONFIDENCE = 0.6;
+
+// Reserved example domains (RFC 2606). A new button block links to https://example.com until the
+// writer changes it. Only the bare domains: test fixtures elsewhere use subdomains of them.
+const EXAMPLE_HOSTS = new Set(['example.com', 'example.org', 'example.net']);
+
+// A new social block links to each network's home page until the writer pastes their own profile.
+const SOCIAL_HOME_HOSTS: Record<string, string> = {
+  'facebook.com': 'Facebook',
+  'twitter.com': 'X (Twitter)',
+  'x.com': 'X (Twitter)',
+  'linkedin.com': 'LinkedIn',
+  'instagram.com': 'Instagram',
+  'youtube.com': 'YouTube',
+};
+
+// How many examples a finding's message quotes.
+const MAX_EXAMPLES_QUOTED = 3;
+const PROMPT_QUOTE_CHARS = 60;
 
 // Widely-abused URL shorteners. Curated and small on purpose — extend it, don't import a huge list.
 const URL_SHORTENER_HOSTS = new Set([
@@ -133,6 +156,68 @@ function extractAnchors(html: string): AnchorRef[] {
     anchors.push({ href: (m[2] ?? '').trim(), text: (m[3] ?? '').replace(/<[^>]+>/g, ' ').trim() });
   }
   return anchors;
+}
+
+/**
+ * Why a link goes nowhere useful, or null when it has a real destination. Merge-tag hrefs such as
+ * `{UnsubscribeUrl}` and mailto:/tel: links are real destinations.
+ */
+function placeholderLinkLabel(anchor: AnchorRef): string | null {
+  const href = anchor.href;
+  const label = anchor.text.replace(/\s+/g, ' ').trim();
+  const named = label ? `"${label.slice(0, PROMPT_QUOTE_CHARS)}"` : 'a link with no text';
+  if (href === '' || href === '#') return named;
+  const url = parseUrl(href);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (EXAMPLE_HOSTS.has(host)) return named;
+  const network = SOCIAL_HOME_HOSTS[host];
+  if (network && (url.pathname === '' || url.pathname === '/') && !url.search) return `the ${network} icon`;
+  return null;
+}
+
+/** Lower-cases, straightens curly quotes and decodes the entities the composer writes, for matching. */
+function normalizeForMatch(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;|&#34;|&ldquo;|&rdquo;/gi, '"')
+    .replace(/&#39;|&#x27;|&apos;|&lsquo;|&rsquo;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** The email's visible text split into lines at line breaks and block ends, each normalized. */
+function visibleLinesOf(html: string): string[] {
+  return html
+    .replace(/<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<br\s*\/?>|<\/(p|div|td|th|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .split('\n')
+    .map(normalizeForMatch)
+    .filter((line) => line.length > 0);
+}
+
+const NORMALIZED_PROMPT_PHRASES = TEMPLATE_PROMPT_PHRASES.map(normalizeForMatch);
+const NORMALIZED_PLACEHOLDER_LINES = TEMPLATE_PLACEHOLDER_LINES.map(normalizeForMatch);
+
+/** The template prompts and placeholders still in the email, as the template wrote them. */
+function templatePromptsIn(html: string): string[] {
+  const text = normalizeForMatch(visibleTextOf(html));
+  const found = TEMPLATE_PROMPT_PHRASES.filter((_, i) => text.includes(NORMALIZED_PROMPT_PHRASES[i] ?? ''));
+  const lines = new Set(visibleLinesOf(html));
+  found.push(...TEMPLATE_PLACEHOLDER_LINES.filter((_, i) => lines.has(NORMALIZED_PLACEHOLDER_LINES[i] ?? '')));
+  return found;
+}
+
+function quoteList(items: string[]): string {
+  const shown = items.slice(0, MAX_EXAMPLES_QUOTED).join(', ');
+  const more = items.length - MAX_EXAMPLES_QUOTED;
+  return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
 interface ImgRef {
@@ -369,6 +454,39 @@ function lintBody(html: string, out: PreflightFinding[]): void {
         DEDUCT.anchorDomainMismatch,
         `Link text claims one site but points to another (e.g. "${mismatched[0]?.text.slice(0, 60)}").`,
         'Make the visible text match the real destination — mismatches are the signature phishing pattern.',
+      ),
+    );
+  }
+
+  lintCompletion(html, anchors, out);
+}
+
+/** Unfinished content: links and buttons that go nowhere, and template prompts left in the text. */
+function lintCompletion(html: string, anchors: AnchorRef[], out: PreflightFinding[]): void {
+  const deadLinks = anchors.map(placeholderLinkLabel).filter((label): label is string => label != null);
+  if (deadLinks.length > 0) {
+    const n = deadLinks.length;
+    out.push(
+      finding(
+        'placeholder-links',
+        'block',
+        DEDUCT.placeholderLinks,
+        `${n} link${n === 1 ? '' : 's'} or button${n === 1 ? '' : 's'} do${n === 1 ? 'es' : ''} not go to a real page: ${quoteList(deadLinks)}.`,
+        'Select each one in the editor and paste the full address of the page people should reach, starting with https://.',
+      ),
+    );
+  }
+
+  const prompts = templatePromptsIn(html);
+  if (prompts.length > 0) {
+    const quoted = prompts.map((p) => `"${p.length > PROMPT_QUOTE_CHARS ? `${p.slice(0, PROMPT_QUOTE_CHARS)}…` : p}"`);
+    out.push(
+      finding(
+        'template-prompts-left',
+        'block',
+        DEDUCT.templatePromptsLeft,
+        `The email still contains template text you have not replaced: ${quoteList(quoted)}.`,
+        'Each template prompt says what to write in that spot. Replace it with your own text, and your own name in the sign-off.',
       ),
     );
   }

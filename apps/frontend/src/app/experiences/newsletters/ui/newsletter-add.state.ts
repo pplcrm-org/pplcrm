@@ -56,7 +56,7 @@ export class NewsletterComposeState {
   });
 
   /** The template the draft currently starts from; the review step shows its name. */
-  public readonly selectedTemplate = signal<TemplateSelection>({ kind: 'preset', id: 'welcome' });
+  public readonly selectedTemplate = signal<TemplateSelection>({ kind: 'preset', id: 'empty' });
 
   // --- Saved templates ("Your templates") -----------------------------------
 

@@ -1,3 +1,4 @@
+import { lintNewsletterContent } from '@common';
 import { describe, it, expect } from 'vitest';
 import {
   compileBlocksToHtml,
@@ -9,6 +10,7 @@ import {
   getTemplateBlocks,
   type EmailBlock,
 } from './newsletter-templates';
+import { TEMPLATE_OPTIONS } from './newsletter-add.model';
 
 describe('newsletter-templates', () => {
   describe('getTemplateBlocks', () => {
@@ -17,9 +19,10 @@ describe('newsletter-templates', () => {
       expect(blocks.map((b) => b.type)).toEqual(['spacer', 'heading', 'image', 'text']);
     });
 
-    it('should return the product template blocks', () => {
-      const blocks = getTemplateBlocks('product');
-      expect(blocks[1]?.content).toBe('You’re invited');
+    it('should return the event invitation blocks, ending in an RSVP button', () => {
+      const blocks = getTemplateBlocks('event');
+      expect(blocks[0]?.content).toBe('You’re invited');
+      expect(blocks.at(-1)).toMatchObject({ type: 'button', content: 'RSVP' });
     });
 
     it('should return the newsletter digest template blocks', () => {
@@ -214,8 +217,66 @@ describe('newsletter-templates', () => {
     });
   });
 
+  describe('built-in template list', () => {
+    it('shows the empty canvas first', () => {
+      expect(TEMPLATE_OPTIONS[0]?.id).toBe('empty');
+    });
+
+    it('lists every preset exactly once', () => {
+      const ids = TEMPLATE_OPTIONS.map((t) => t.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).toHaveLength(8);
+    });
+
+    it.each(TEMPLATE_OPTIONS.map((t) => t.id))('gives every block of the %s preset a unique id', (preset) => {
+      const ids = getTemplateBlocks(preset).map((b) => b.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it.each(TEMPLATE_OPTIONS.map((t) => t.id))('returns a fresh copy of the %s preset each call', (preset) => {
+      expect(getTemplateBlocks(preset)).not.toBe(getTemplateBlocks(preset));
+    });
+
+    it('labels every button in a preset', () => {
+      for (const { id } of TEMPLATE_OPTIONS) {
+        for (const block of getTemplateBlocks(id).filter((b) => b.type === 'button')) {
+          expect(block.content?.trim()).toBeTruthy();
+        }
+      }
+    });
+  });
+
+  describe('unfinished-content check (preflight-lint) against the templates', () => {
+    const lintCodes = (html: string): string[] => lintNewsletterContent({ subject: 'Update', html }).map((f) => f.code);
+
+    // The check's prompt list lives in libs/common (newsletter-template-prompts.ts). Every prompt
+    // paragraph must be caught on its own, so editing the rest of the email does not hide it.
+    const promptBlocks = TEMPLATE_OPTIONS.filter((t) => t.id !== 'welcome').flatMap((t) =>
+      getTemplateBlocks(t.id)
+        .filter((b) => b.type === 'text' || (t.id === 'empty' && b.type === 'heading'))
+        .map((b) => [`${t.id} ${b.id}`, b] as const),
+    );
+
+    it.each(promptBlocks)('catches the %s prompt when it is left unchanged', (_label, block) => {
+      expect(lintCodes(compileBlocksToHtml([block]))).toContain('template-prompts-left');
+    });
+
+    it.each(TEMPLATE_OPTIONS.filter((t) => getTemplateBlocks(t.id).some((b) => b.type === 'button')).map((t) => t.id))(
+      'blocks the %s template until its buttons get links',
+      (preset) => {
+        expect(lintCodes(compileTemplateHtml(preset))).toContain('placeholder-links');
+      },
+    );
+
+    it('finds nothing unfinished in the welcome template', () => {
+      const found = lintCodes(compileTemplateHtml('welcome'));
+      expect(found).not.toContain('template-prompts-left');
+      expect(found).not.toContain('placeholder-links');
+    });
+  });
+
   describe('compileTemplateHtml / compileTemplatePlainText', () => {
-    it.each(['welcome', 'product', 'newsletter'] as const)('keeps dummy links out of the %s preset', (preset) => {
+    it.each(TEMPLATE_OPTIONS.map((t) => t.id))('keeps dummy links out of the %s preset', (preset) => {
       for (const part of [compileTemplateHtml(preset), compileTemplatePlainText(preset)]) {
         expect(part).not.toMatch(/example\.com|https:\/\/(facebook|twitter|linkedin|instagram)\.com/);
       }

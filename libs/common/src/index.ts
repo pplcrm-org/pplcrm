@@ -822,6 +822,7 @@ export {
   preflightHashInput,
 } from './lib/preflight-lint';
 export type { PreflightInput } from './lib/preflight-lint';
+export { TEMPLATE_PLACEHOLDER_LINES, TEMPLATE_PROMPT_PHRASES } from './lib/newsletter-template-prompts';
 
 export {
   SPECIAL_FOLDERS,

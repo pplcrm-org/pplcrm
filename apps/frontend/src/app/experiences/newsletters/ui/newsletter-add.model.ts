@@ -2,13 +2,14 @@ import type { AiReviewStatus, PreflightBand, PreflightFinding } from '@common';
 import type { PcIconNameType } from '@icons/icons.index';
 
 import type { NewslettersService } from '../services/newsletters-service';
+import type { TemplatePreset } from './newsletter-templates';
 
 /**
  * Types and fixed copy shared by the newsletter wizard (`newsletter-add.ts`), its shared state
  * (`newsletter-add.state.ts`) and its step components (`parts/`).
  */
 
-export type TemplatePreset = 'welcome' | 'product' | 'newsletter' | 'empty';
+export type { TemplatePreset } from './newsletter-templates';
 
 /** What the Template step has selected: a built-in preset or a user-saved template. */
 export type TemplateSelection = { kind: 'preset'; id: TemplatePreset } | { kind: 'saved'; id: string };
@@ -68,7 +69,10 @@ export interface VerifiedDomainEntry {
   status?: string;
 }
 
-/** Sentence-case, heroicon-backed metadata for the four starting templates. */
+/**
+ * Sentence-case, heroicon-backed metadata for the built-in starting templates, in the order the
+ * Template step shows them. The empty canvas comes first and is the wizard's default.
+ */
 export const TEMPLATE_OPTIONS: ReadonlyArray<{
   id: TemplatePreset;
   name: string;
@@ -76,16 +80,10 @@ export const TEMPLATE_OPTIONS: ReadonlyArray<{
   icon: PcIconNameType;
 }> = [
   {
-    id: 'welcome',
-    name: 'Welcome email',
-    description: 'A short welcome with a personal greeting.',
-    icon: 'envelope',
-  },
-  {
-    id: 'product',
-    name: 'Announcement',
-    description: 'Invite people to an event and ask them to RSVP.',
-    icon: 'megaphone',
+    id: 'empty',
+    name: 'Empty canvas',
+    description: 'Start with a heading and add your own content.',
+    icon: 'document',
   },
   {
     id: 'newsletter',
@@ -94,10 +92,40 @@ export const TEMPLATE_OPTIONS: ReadonlyArray<{
     icon: 'queue-list',
   },
   {
-    id: 'empty',
-    name: 'Empty canvas',
-    description: 'Start with a heading and add your own content.',
-    icon: 'document',
+    id: 'appeal',
+    name: 'Fundraising appeal',
+    description: 'A story, a specific goal and deadline, and a donate button.',
+    icon: 'currency-dollar',
+  },
+  {
+    id: 'event',
+    name: 'Event invitation',
+    description: 'When and where, with an RSVP button.',
+    icon: 'calendar',
+  },
+  {
+    id: 'action',
+    name: 'Action alert',
+    description: 'Ask supporters to take one action now: sign, call or show up.',
+    icon: 'megaphone',
+  },
+  {
+    id: 'election-day',
+    name: 'Election day reminder',
+    description: 'When and where to vote, what to bring, and how to get a ride.',
+    icon: 'map-pin',
+  },
+  {
+    id: 'thanks',
+    name: 'Thank you',
+    description: 'Thank supporters and show what you achieved together.',
+    icon: 'hand-thumb-up',
+  },
+  {
+    id: 'welcome',
+    name: 'Welcome email',
+    description: 'A short welcome with a personal greeting.',
+    icon: 'envelope',
   },
 ];
 
