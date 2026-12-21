@@ -129,6 +129,24 @@
     <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="saveDraft()">
       @if (saving()) { <span class="loading loading-spinner loading-xs"></span> } Save draft
     </button>
+    <!-- Autosave narrates its own state (saving, saved, or why not); a failure is told here, never as a toast.
+         The words stay in the body text colour: the light theme's warning and success colours are too
+         pale to read as text on white (about 2:1), so they colour only the marker beside the words.
+         Error red is dark enough to colour the words too. -->
+    <p class="text-xs" role="status" aria-live="polite" data-testid="autosave-status">
+      @if (autosaveStatus(); as status) {
+      <span
+        class="flex items-center gap-1.5"
+        [class.text-base-content/70]="status.tone !== 'error'"
+        [class.text-error]="status.tone === 'error'"
+      >
+        @switch (status.tone) { @case ('warning') {
+        <span class="status status-warning" aria-hidden="true"></span>
+        } @case ('success') { <pc-icon name="check-circle" [size]="3" class="text-success"></pc-icon> } @case ('error')
+        { <pc-icon name="exclamation-triangle" [size]="3"></pc-icon> } @default {} } {{ status.text }}
+      </span>
+      }
+    </p>
     <div class="flex-1"></div>
     @if (!isLastStep()) {
     <button type="button" class="btn btn-primary btn-sm" (click)="handleNext()">

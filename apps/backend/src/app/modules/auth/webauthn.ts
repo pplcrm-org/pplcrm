@@ -1,5 +1,5 @@
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
-import type { AuthenticationResponseJSON, AuthenticatorTransportFuture } from '@simplewebauthn/types';
+import type { AuthenticationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
 
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
@@ -45,7 +45,7 @@ export async function checkPasskeyResponse(
       id: passkey.credential_id,
       publicKey: Buffer.from(passkey.public_key, 'base64url'),
       counter: Number(passkey.counter),
-      transports: (passkey.transports as AuthenticatorTransportFuture[] | null) ?? undefined,
+      transports: (passkey.transports as AuthenticatorTransport[] | null) ?? undefined,
     },
     requireUserVerification,
   });

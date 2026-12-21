@@ -5,9 +5,9 @@ import {
 } from '@simplewebauthn/server';
 import type {
   AuthenticationResponseJSON,
-  AuthenticatorTransportFuture,
+  AuthenticatorTransport,
   RegistrationResponseJSON,
-} from '@simplewebauthn/types';
+} from '@simplewebauthn/server';
 
 import { randomBytes } from 'crypto';
 
@@ -94,7 +94,7 @@ export class PasskeyController {
       attestationType: 'none',
       excludeCredentials: existingPasskeys.map((pk) => ({
         id: pk.credential_id,
-        transports: (pk.transports as AuthenticatorTransportFuture[] | null) ?? undefined,
+        transports: (pk.transports as AuthenticatorTransport[] | null) ?? undefined,
       })),
       authenticatorSelection: {
         residentKey: 'preferred',

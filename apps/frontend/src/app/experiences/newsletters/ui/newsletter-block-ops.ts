@@ -1,3 +1,4 @@
+import { isImportableParagraph, legacyTextToParagraphHtml, sanitizeParagraphHtml } from './newsletter-rich-text';
 import type { EmailBlock } from './newsletter-templates';
 
 /** The block type vocabulary of the visual editor (deliberately small). */
@@ -65,7 +66,8 @@ export function createBlock(type: EmailBlockType): EmailBlock {
     styles.fontSize = '24px';
     styles.color = '#1f2937';
   } else if (type === 'text') {
-    newBlock.content = 'Write your custom message paragraph here. Support multiple paragraphs and inline styling.';
+    newBlock.content = 'Write your message here. Select words to make them bold, italic or a link.';
+    newBlock.contentFormat = 'html';
     styles.fontSize = '16px';
     styles.color = '#4b5563';
     styles.textAlign = 'left';
@@ -108,8 +110,8 @@ const IMPORTED_HEADING_SIZES: Record<string, string> = {
   h6: '16px',
 };
 
-/** True when the element holds only text and <br> — i.e. its content survives a plain-text
- * round-trip. Links or inline formatting would be silently dropped, so they disqualify. */
+/** True when the element holds only text and <br>, i.e. its content survives a plain-text
+ * round-trip. Headings are plain text, so links or inline formatting in one disqualify it. */
 function isPlainInline(el: Element): boolean {
   return Array.from(el.childNodes).every((child) => {
     if (child.nodeType === Node.TEXT_NODE) return true;
@@ -128,9 +130,10 @@ function textWithBreaks(el: Element): string {
 /**
  * Best-effort import of legacy/foreign HTML (no embedded block model) into editor blocks, so
  * the visual editor stays the default wherever possible. Deliberately conservative: only
- * top-level headings, plain paragraphs, and <hr> map; anything whose content would not survive
- * the round-trip (links, images, tables, divs, inline formatting) returns null and the editor
- * falls back to raw-HTML mode instead of silently losing content.
+ * top-level plain headings, paragraphs (text with bold, italic, links and line breaks), and <hr>
+ * map; anything whose content would not survive the round-trip (images, tables, divs, spans, other
+ * formatting, a link whose address cannot be used) returns null and the editor falls back to
+ * raw-HTML mode instead of silently losing content.
  */
 export function tryImportHtmlToBlocks(html: string): EmailBlock[] | null {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -142,7 +145,7 @@ export function tryImportHtmlToBlocks(html: string): EmailBlock[] | null {
       const text = (node.textContent ?? '').trim();
       if (text) {
         const block = createBlock('text');
-        block.content = text;
+        block.content = legacyTextToParagraphHtml(text);
         blocks.push(block);
       }
       continue;
@@ -155,9 +158,9 @@ export function tryImportHtmlToBlocks(html: string): EmailBlock[] | null {
       block.content = textWithBreaks(node);
       block.styles = { ...block.styles, textAlign: 'left', fontSize: IMPORTED_HEADING_SIZES[tag] };
       blocks.push(block);
-    } else if (tag === 'p' && isPlainInline(node)) {
+    } else if (tag === 'p' && isImportableParagraph(node)) {
       const block = createBlock('text');
-      block.content = textWithBreaks(node);
+      block.content = sanitizeParagraphHtml(node.innerHTML);
       blocks.push(block);
     } else if (tag === 'hr') {
       blocks.push(createBlock('divider'));

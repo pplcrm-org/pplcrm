@@ -31,11 +31,18 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  public add(row: AddMarketingEmailType) {
+  /**
+   * `opts.silent` leaves a failure to the caller instead of the app-wide error toast (autosave
+   * reports it in its status line, and must not toast every few seconds).
+   */
+  public add(row: AddMarketingEmailType, opts?: SaveCallOpts) {
     // A newsletter is created in the context the user is working in (§15);
     // the backend falls back to the office context when none is known.
     const campaignId = this.campaignContext.activeCampaignId();
-    return this.api.newsletters.create.mutate(campaignId ? { ...row, campaign_id: campaignId } : row);
+    const input = campaignId ? { ...row, campaign_id: campaignId } : row;
+    return opts?.silent
+      ? this.api.newsletters.create.mutate(input, SILENT_CALL)
+      : this.api.newsletters.create.mutate(input);
   }
 
   public addMany(_rows: AddMarketingEmailType[]) {
@@ -85,8 +92,11 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return [];
   }
 
-  public update(id: string, data: UpdateMarketingEmailType) {
-    return this.api.newsletters.update.mutate({ id, data });
+  /** `opts.silent`: see add(). */
+  public update(id: string, data: UpdateMarketingEmailType, opts?: SaveCallOpts) {
+    return opts?.silent
+      ? this.api.newsletters.update.mutate({ id, data }, SILENT_CALL)
+      : this.api.newsletters.update.mutate({ id, data });
   }
 
   public send(id: string): Promise<any> {
@@ -236,3 +246,12 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     }
   }
 }
+
+/** Options for the create and update calls. */
+export interface SaveCallOpts {
+  /** Do not show the app-wide error toast on failure; the caller reports it. */
+  silent?: boolean;
+}
+
+/** The tRPC call options that skip the app-wide error toast. */
+const SILENT_CALL = { context: { skipErrorHandler: true } };

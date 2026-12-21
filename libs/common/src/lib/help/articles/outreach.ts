@@ -41,7 +41,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Design in the visual editor',
             detail:
-              'Drag blocks from the Blocks panel onto the canvas, or click one to add it. Rearrange blocks by their drag handle, and use the plus button between blocks to insert one exactly where you want it. What you see is what subscribers get.',
+              'Drag blocks from the Blocks panel onto the canvas, or click one to add it. Rearrange blocks by their drag handle, and use the plus button between blocks to insert one exactly where you want it. To change the words of a heading, paragraph or button, click them on the email and type. What you see is what subscribers get.',
           },
           {
             title: 'Name it clearly',
@@ -53,11 +53,45 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Personalize with merge fields',
-        text: 'Drop a merge field like `{FirstName}` into your copy and each recipient sees their own value. Supported fields are `{FirstName}`, `{LastName}`, `{Name}`, `{Email}` and `{Phone}`. Add a fallback after a pipe for people missing that detail. `{FirstName|there}` becomes "there" when the first name is blank.',
+        text: 'Drop a merge field like `{FirstName}` into your copy and each recipient sees their own value. The merge field buttons in the Customize panel insert one where your cursor is. A merge field is always formatted as one piece: making part of it bold makes all of it bold. Supported fields are `{FirstName}`, `{LastName}`, `{Name}`, `{Email}` and `{Phone}`. Add a fallback after a pipe for people missing that detail. `{FirstName|there}` becomes "there" when the first name is blank.',
+      },
+      { kind: 'h2', id: 'format-text', text: 'Type and format your text' },
+      {
+        kind: 'p',
+        text: 'Click the words of a heading, paragraph or button on the email and type. The Customize panel keeps the size, color, alignment and spacing of the selected block. From the keyboard, press Tab until a block shows its **Edit** button, then press Enter to start typing at the end of its text. Press Escape when you are done.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Bold, italic and links work in paragraphs.** While you type in a paragraph, a small toolbar appears above it. Select words and click **B** or **I**, or press Ctrl+B or Ctrl+I (⌘B or ⌘I on a Mac). Headings and button labels are plain text.',
+          '**Add a link.** Select the words, click the link button or press Ctrl+K (⌘K on a Mac), type the address and press Enter. You can leave out `https://`; it is added for you, and the line under the field shows the exact address. An email address such as `jo@example.org` becomes a link that writes an email to it. If no words are selected, the address itself is added as the linked text.',
+          '**Change or remove a link.** Click inside the linked words and open the link field again. Change the address, or click **Remove link**.',
+          '**Paste from Word or a web page.** Bold, italic, links and line breaks are kept. Fonts, colors, sizes and other formatting are removed, so the email keeps its own look.',
+          '**Enter starts a new line** in a paragraph. In a heading or button label, Enter finishes editing.',
+        ],
+      },
+      { kind: 'h2', id: 'undo', text: 'Undo a change' },
+      {
+        kind: 'p',
+        text: 'Deleted a block by mistake? Click **Undo** in the bar above the email, or press Ctrl+Z (⌘Z on a Mac). **Redo** (Ctrl+Shift+Z, or ⌘Shift+Z on a Mac) puts the change back. Hover over either button to see which change it will undo or redo. The block that comes back is selected and flashes briefly.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Undo covers the design:** adding, deleting, duplicating and moving blocks, their text, and every setting in the Customize panel. It goes back up to 50 changes.',
+          '**Typing in one field is one change.** Undo takes back everything you typed there at once, not one letter at a time.',
+          '**In a text field, the keys undo your typing.** While your cursor is in a field or in the text on the email, Ctrl+Z undoes typing in that field only. Click outside the field, or press Escape, to undo whole changes again.',
+          '**Undo is for this visit to the Content step.** It does not cover the HTML view, and it starts fresh when you go to another step or open the draft again.',
+        ],
+      },
+      { kind: 'h2', id: 'autosave', text: 'Your draft saves itself' },
+      {
+        kind: 'p',
+        text: 'Once you change something, the newsletter is saved as a draft a few seconds after you stop typing, and at least every 20 seconds while you keep going. The line next to **Save draft** says where things stand: **Unsaved changes**, **Saving…**, **Saved at** a time, or **Not saved** with the reason. A failed save is tried again after 30 seconds, and it does not interrupt you. If you close the tab before your latest changes are saved, your browser asks before it closes. A newsletter you open and leave without changing is not saved, so it does not add an empty draft.',
       },
       {
         kind: 'p',
-        text: 'Not ready to send? **Save draft** keeps your work, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
+        text: 'Not ready to send? **Save draft** saves right away and closes the editor, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
       },
       { kind: 'h2', id: 'images', text: 'Add images' },
       {
@@ -402,7 +436,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'write', text: 'Write a message' },
       {
         kind: 'p',
-        text: 'The composer has a formatting toolbar: undo and redo, font and size, bold, italic, underline, strikethrough, quote, text color, alignment, numbered and bulleted lists, attachments, links and images. Press `Ctrl+K` (`⌘K` on a Mac) to add a link to the selected text. Paste or drop a PNG or JPEG image to put it in the message itself. Alignment, font, size and color are written into the message as inline styles, which most email programs show. On a phone the toolbar is hidden and you write plain text.',
+        text: 'The composer has a formatting toolbar: undo and redo, font and size, bold, italic, underline, strikethrough, quote, text color, alignment, numbered and bulleted lists, attachments, links and images. Press `Ctrl+K` (`⌘K` on a Mac) to add a link to the selected text. Paste a PNG, JPEG or GIF image, or drop one on the message text, to put it in the message itself. To attach files, use the attachment button or drag the files onto the compose window: a dashed outline shows where they will go. Any file dropped outside the message text, and any file that is not an image, is attached. Alignment, font, size and color are written into the message as inline styles, which most email programs show. On a phone the toolbar is hidden and you write plain text.',
       },
       {
         kind: 'callout',

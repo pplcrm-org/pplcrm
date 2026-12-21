@@ -107,7 +107,8 @@ describe('createBlock', () => {
 
   it('should create left-aligned paragraph text', () => {
     const block = createBlock('text');
-    expect(block.content).toContain('Write your custom message');
+    expect(block.content).toContain('Write your message here');
+    expect(block.contentFormat).toBe('html');
     expect(block.styles?.fontSize).toBe('16px');
     expect(block.styles?.textAlign).toBe('left');
   });
@@ -169,9 +170,25 @@ describe('tryImportHtmlToBlocks', () => {
     expect(blocks?.[3]?.styles?.fontSize).toBe('20px');
   });
 
-  it('should preserve <br> inside a paragraph as a newline', () => {
+  it('should keep <br> inside a paragraph as a line break', () => {
     const blocks = tryImportHtmlToBlocks('<p>Line one<br>Line two</p>');
-    expect(blocks?.[0]?.content).toBe('Line one\nLine two');
+    expect(blocks?.[0]?.content).toBe('Line one<br>Line two');
+    expect(blocks?.[0]?.contentFormat).toBe('html');
+  });
+
+  it('should import paragraphs with bold, italic and links, keeping their formatting', () => {
+    const blocks = tryImportHtmlToBlocks(
+      '<p>See <a href="https://x.com" target="_blank">our <b>site</b></a>, <i>today</i>, {FirstName|there}.</p>',
+    );
+    expect(blocks?.map((b) => b.type)).toEqual(['text']);
+    expect(blocks?.[0]?.content).toBe(
+      'See <a href="https://x.com">our <strong>site</strong></a>, <em>today</em>, {FirstName|there}.',
+    );
+  });
+
+  it('should escape stray top-level text that looks like markup', () => {
+    const blocks = tryImportHtmlToBlocks('Tom &amp; Ann &lt;3');
+    expect(blocks?.[0]?.content).toBe('Tom &amp; Ann &lt;3');
   });
 
   it('should wrap stray top-level text in a text block', () => {
@@ -181,8 +198,11 @@ describe('tryImportHtmlToBlocks', () => {
   });
 
   it('should refuse content that would not survive the round-trip', () => {
-    expect(tryImportHtmlToBlocks('<p>See <a href="https://x.com">link</a></p>')).toBeNull();
-    expect(tryImportHtmlToBlocks('<p>Some <strong>bold</strong> text</p>')).toBeNull();
+    expect(tryImportHtmlToBlocks('<p>Some <span style="color:red">red</span> text</p>')).toBeNull();
+    expect(tryImportHtmlToBlocks('<p>Some <u>underlined</u> text</p>')).toBeNull();
+    expect(tryImportHtmlToBlocks('<p>An <img src="x.png" alt="x"> image</p>')).toBeNull();
+    expect(tryImportHtmlToBlocks('<p>A <a href="javascript:alert(1)">bad link</a></p>')).toBeNull();
+    expect(tryImportHtmlToBlocks('<h2>Some <strong>bold</strong> heading</h2>')).toBeNull();
     expect(tryImportHtmlToBlocks('<table><tr><td>cell</td></tr></table>')).toBeNull();
     expect(tryImportHtmlToBlocks('<div><p>wrapped</p></div>')).toBeNull();
   });

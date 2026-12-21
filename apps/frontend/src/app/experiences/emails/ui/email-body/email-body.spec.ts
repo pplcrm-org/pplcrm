@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '@frontend/auth/auth-service';
@@ -48,7 +48,7 @@ describe('EmailBody', () => {
     TestBed.configureTestingModule({
       imports: [EmailBody],
       providers: [
-        provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        provideTanStackQuery(() => new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         { provide: AlertService, useValue: alerts },
         { provide: AuthService, useValue: { getUserSignal: () => signal({ id: '1' }) } },
         { provide: EmailsService, useValue: service },

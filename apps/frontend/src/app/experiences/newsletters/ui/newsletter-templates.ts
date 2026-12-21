@@ -1,7 +1,15 @@
+import { escapeHtmlText, paragraphBlockHtml, paragraphBlockPlainText } from './newsletter-rich-text';
+
 export interface EmailBlock {
   id: string;
   type: 'heading' | 'text' | 'image' | 'button' | 'divider' | 'spacer' | 'social';
+  /**
+   * Headings and button labels: plain text. Paragraphs: limited HTML (bold, italic, links, line
+   * breaks) when `contentFormat` is 'html', otherwise the old plain-text format with `\n` line breaks.
+   */
   content?: string;
+  /** 'html' on paragraphs saved in the current format. Absent means old plain text (see upgradeParagraphBlock). */
+  contentFormat?: 'html';
   styles?: {
     color?: string;
     backgroundColor?: string;
@@ -229,12 +237,12 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
             <td style="padding: ${pTop}px 24px ${pBottom}px 24px; color: ${color}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: ${fSize}; font-weight: bold; text-align: ${tAlign}; line-height: 1.3;">
-              ${block.content || ''}
+              ${escapeHtmlText(block.content || '')}
             </td>
           </tr>
         </table>`;
     } else if (block.type === 'text') {
-      const textContent = (block.content || '').replace(/\n/g, '<br />');
+      const textContent = paragraphBlockHtml(block);
       blocksHtml += `
         <!-- Block: Text -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -278,7 +286,7 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
                 <tr>
                   <td align="center" valign="middle" bgcolor="${bg}" style="border-radius: ${radius}px;">
                     <a href="${btnLink}" target="_blank" style="display: inline-block; padding: 12px 24px; color: ${color}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: ${fSize}; font-weight: bold; text-decoration: none; border-radius: ${radius}px;">
-                      ${block.content || ''}
+                      ${escapeHtmlText(block.content || '')}
                     </a>
                   </td>
                 </tr>
@@ -412,7 +420,7 @@ export function compileBlocksToPlainText(blockList: EmailBlock[]): string {
     if (block.type === 'heading') {
       text += `\n\n${block.content || ''}\n====================\n`;
     } else if (block.type === 'text') {
-      text += `\n\n${block.content || ''}\n`;
+      text += `\n\n${paragraphBlockPlainText(block)}\n`;
     } else if (block.type === 'image') {
       text += `\n\n[Image: ${block.imageAlt || ''}] (${block.imageUrl || ''})\n`;
     } else if (block.type === 'button') {

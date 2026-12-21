@@ -1,0 +1,80 @@
+@if (showToolbar()) {
+<div
+  class="pc-overlay pc-inline-text-toolbar absolute left-2 -top-10 z-30 flex items-center gap-0.5 rounded-box p-1 text-base-content"
+  role="toolbar"
+  aria-label="Text formatting"
+  (mousedown)="keepFocus($event)"
+  (focusout)="onFocusOut($event)"
+>
+  <button
+    type="button"
+    class="pc-inline-text-btn tooltip font-bold"
+    [attr.data-tip]="'Bold (' + modKey + 'B)'"
+    aria-label="Bold"
+    [attr.aria-pressed]="active().bold"
+    (click)="toggleBold()"
+  >
+    B
+  </button>
+  <button
+    type="button"
+    class="pc-inline-text-btn tooltip italic font-serif"
+    [attr.data-tip]="'Italic (' + modKey + 'I)'"
+    aria-label="Italic"
+    [attr.aria-pressed]="active().italic"
+    (click)="toggleItalic()"
+  >
+    I
+  </button>
+  <span class="mx-0.5 h-4 w-px bg-base-300" aria-hidden="true"></span>
+  <button
+    type="button"
+    class="pc-inline-text-btn tooltip"
+    [attr.data-tip]="'Link (' + modKey + 'K)'"
+    aria-label="Link"
+    [attr.aria-pressed]="active().link || linkRow() !== null"
+    (click)="openLinkRow()"
+  >
+    <pc-rte-glyph name="link"></pc-rte-glyph>
+  </button>
+</div>
+} @if (linkRow(); as row) {
+<div
+  class="pc-overlay absolute left-2 top-full z-30 mt-1.5 flex w-96 max-w-[calc(100%-1rem)] flex-col gap-1.5 rounded-box p-3 text-xs text-base-content"
+  (focusout)="onFocusOut($event)"
+>
+  <label class="font-semibold" for="pc-inline-link-address">Web address</label>
+  <input
+    #linkInput
+    id="pc-inline-link-address"
+    type="text"
+    class="input input-bordered input-sm w-full"
+    [class.input-error]="row.error !== null"
+    [value]="row.value"
+    placeholder="example.org"
+    autocomplete="off"
+    [attr.aria-invalid]="row.error !== null"
+    [attr.aria-describedby]="row.error !== null ? 'pc-inline-link-error' : 'pc-inline-link-target'"
+    (input)="setLinkValue($event)"
+    (keydown)="onLinkKeydown($event)"
+  />
+  @if (row.error !== null) {
+  <p id="pc-inline-link-error" class="flex items-start gap-1.5 text-error">
+    <pc-icon name="exclamation-circle" [size]="4" class="shrink-0"></pc-icon>
+    <span>{{ row.error }}</span>
+  </p>
+  } @else if (resolvedLink(); as href) {
+  <p id="pc-inline-link-target" class="text-base-content/70">
+    Links to <span class="break-all font-mono text-base-content">{{ href }}</span>
+  </p>
+  }
+  <div class="mt-1 flex justify-end gap-1.5">
+    <button type="button" class="btn btn-outline btn-accent btn-xs" (click)="cancelLink()">Cancel</button>
+    @if (active().link) {
+    <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="removeLink()">Remove link</button>
+    }
+    <button type="button" class="btn btn-primary btn-xs" (click)="applyLink()">Add link</button>
+  </div>
+</div>
+}
+<div #content class="pc-inline-text-content" (focusout)="onFocusOut($event)"></div>

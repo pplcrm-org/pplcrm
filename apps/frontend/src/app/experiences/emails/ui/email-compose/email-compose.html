@@ -3,142 +3,166 @@
   single-line input inside it, which sent the email from To, Cc, Bcc and Subject. With no form
   there is nothing to submit: the only way to send is to press the Send button.
 -->
-<div class="flex flex-col gap-3 h-full overflow-y-auto pr-3">
-  <!-- Header -->
-  <div class="flex justify-between">
-    <div class="text-base"></div>
-    <div class="flex items-center gap-2">
-      <button type="button" class="btn btn-ghost btn-md text-error" title="Delete draft" (click)="delete()">
-        <pc-icon name="trash" class="mr-1"></pc-icon>
+<div
+  class="relative h-full"
+  (dragenter)="onDragEnter($event)"
+  (dragleave)="onDragLeave($event)"
+  (dragover)="onDragOver($event)"
+  (drop)="onDrop($event)"
+>
+  <!-- Shown while files are dragged over the compose window. pointer-events-none lets the drop reach
+     the element under it, so the editor can still take an image dropped on the message text. -->
+  @if (dragOver()) {
+  <div
+    class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-primary bg-base-100/90 text-center"
+    data-testid="compose-drop-area"
+  >
+    <pc-icon name="attach-fat" [size]="6" class="text-primary"></pc-icon>
+    <p class="font-medium text-base-content">Drop files to attach them</p>
+    <p class="text-sm text-base-content/70">Images dropped on the message text go into the message.</p>
+  </div>
+  }
+  <div class="flex flex-col gap-3 h-full overflow-y-auto pr-3">
+    <!-- Header -->
+    <div class="flex justify-between">
+      <div class="text-base"></div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn btn-ghost btn-md text-error" title="Delete draft" (click)="delete()">
+          <pc-icon name="trash" class="mr-1"></pc-icon>
+        </button>
+        <button type="button" class="btn btn-ghost btn-md" title="Discard changes" (click)="discard()">
+          <pc-icon name="x-circle" class="mr-1"></pc-icon>
+        </button>
+        <button type="button" class="btn btn-ghost btn-md" title="Save draft" (click)="saveDraft()">
+          <pc-icon name="save" class="mr-1"></pc-icon>
+        </button>
+        <span
+          class="tooltip-left"
+          [class.tooltip]="sendBlock() !== null"
+          [attr.data-tip]="sendBlock()?.message ?? null"
+        >
+          <button
+            type="button"
+            class="btn btn-primary btn-md"
+            [disabled]="sending() || !canSend()"
+            [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
+            (click)="onSend()"
+          >
+            <pc-icon name="paper-airplane" class="mr-1"></pc-icon>Send
+          </button>
+        </span>
+      </div>
+    </div>
+
+    <!-- Why Send is unavailable. Always on screen, so it is readable on touch and with the fields collapsed. -->
+    @if (sendBlock(); as block) {
+    <p
+      class="text-[11px] text-right"
+      [id]="sendBlockId"
+      [class]="block.kind === 'invalid-address' ? 'text-error' : 'text-base-content/70'"
+    >
+      {{ block.message }}
+    </p>
+    }
+
+    <!-- Collapsible Recipients/Subject -->
+    <div class="border border-neutral rounded-md">
+      <!-- Header row with toggle -->
+      <button
+        type="button"
+        class="flex w-full items-center justify-between cursor-pointer px-3 py-2 bg-base-200"
+        [attr.aria-expanded]="showHeader()"
+        (click)="toggleHeader()"
+      >
+        <span class="font-medium">Recipients & Subject</span>
+        <pc-swap
+          swapOnIcon="expand-content"
+          swapOffIcon="collapse-content"
+          animation="flip"
+          [checked]="showHeader()"
+          [size]="4"
+          [decorative]="true"
+        ></pc-swap>
       </button>
-      <button type="button" class="btn btn-ghost btn-md" title="Discard changes" (click)="discard()">
-        <pc-icon name="x-circle" class="mr-1"></pc-icon>
-      </button>
-      <button type="button" class="btn btn-ghost btn-md" title="Save draft" (click)="saveDraft()">
-        <pc-icon name="save" class="mr-1"></pc-icon>
-      </button>
-      <span class="tooltip-left" [class.tooltip]="sendBlock() !== null" [attr.data-tip]="sendBlock()?.message ?? null">
+
+      <!-- Collapsible body -->
+      @if (showHeader()) {
+      <div class="p-3 space-y-2">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <input
+            class="input-pplcrm w-full"
+            placeholder="To (comma or semicolon separated)"
+            [attr.aria-invalid]="form.to().invalid() ? 'true' : null"
+            [formField]="form.to"
+          />
+          <input
+            class="input-pplcrm w-full"
+            placeholder="Cc"
+            [attr.aria-invalid]="form.cc().invalid() ? 'true' : null"
+            [formField]="form.cc"
+          />
+          <input
+            class="input-pplcrm w-full"
+            placeholder="Bcc"
+            [attr.aria-invalid]="form.bcc().invalid() ? 'true' : null"
+            [formField]="form.bcc"
+          />
+        </div>
+
+        <input class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
+      </div>
+      }
+    </div>
+
+    <!-- Editor card: one-row toolbar + scrollable editor -->
+    <div class="rounded-lg border border-base-300 flex flex-col h-full min-h-0 overflow-hidden">
+      <pc-rich-text-editor
+        class="flex-1"
+        toolbar="email"
+        label="Message"
+        placeholder="Write your message…"
+        [showFontControls]="showHeader()"
+        [value]="payload().html"
+        (valueChange)="onBodyChanged($event)"
+      >
+        <button
+          pcRteToolbarExtra
+          type="button"
+          class="pc-rte-btn tooltip"
+          data-tip="Attach files"
+          aria-label="Attach files"
+          (click)="triggerAttach()"
+        >
+          <pc-icon name="attach-fat" [size]="4"></pc-icon>
+        </button>
+      </pc-rich-text-editor>
+    </div>
+    <input #fileInput type="file" class="hidden" multiple (change)="onFileChoose($event)" />
+
+    <!-- Attachment list -->
+    @if (attachments().length) {
+    <ul class="mt-2 space-y-1 max-h-40">
+      <li class="text-xs opacity-70">Attachments: {{ attachments().length }} file(s) • {{ totalSize()| fileSize }}</li>
+      @for (f of attachments(); track f.name + ':' + f.size + ':' + f.lastModified; let i = $index) {
+      <li class="flex items-center justify-between rounded-md border border-base-300 px-2 py-1">
+        <div class="flex items-center gap-2 min-w-0">
+          <pc-attachment-icon [filename]="f.name" class="shrink-0"></pc-attachment-icon>
+          <span class="truncate">{{ f.name }}</span>
+          <span class="text-xs opacity-60">({{ (f.size / 1024) | number:'1.0-0' }} KB)</span>
+        </div>
+
         <button
           type="button"
-          class="btn btn-primary btn-md"
-          [disabled]="sending() || !canSend()"
-          [attr.aria-describedby]="sendBlock() ? sendBlockId : null"
-          (click)="onSend()"
+          class="cursor-pointer hover:text-error tooltip tooltip-left"
+          data-tip="Remove attachment"
+          [attr.aria-label]="'Remove attachment ' + f.name"
+          (click)="removeAttachment(i)"
         >
-          <pc-icon name="paper-airplane" class="mr-1"></pc-icon>Send
+          <pc-icon name="attach-file-off" [size]="4"></pc-icon>
         </button>
-      </span>
-    </div>
-  </div>
-
-  <!-- Why Send is unavailable. Always on screen, so it is readable on touch and with the fields collapsed. -->
-  @if (sendBlock(); as block) {
-  <p
-    class="text-[11px] text-right"
-    [id]="sendBlockId"
-    [class]="block.kind === 'invalid-address' ? 'text-error' : 'text-base-content/70'"
-  >
-    {{ block.message }}
-  </p>
-  }
-
-  <!-- Collapsible Recipients/Subject -->
-  <div class="border border-neutral rounded-md">
-    <!-- Header row with toggle -->
-    <button
-      type="button"
-      class="flex w-full items-center justify-between cursor-pointer px-3 py-2 bg-base-200"
-      [attr.aria-expanded]="showHeader()"
-      (click)="toggleHeader()"
-    >
-      <span class="font-medium">Recipients & Subject</span>
-      <pc-swap
-        swapOnIcon="expand-content"
-        swapOffIcon="collapse-content"
-        animation="flip"
-        [checked]="showHeader()"
-        [size]="4"
-        [decorative]="true"
-      ></pc-swap>
-    </button>
-
-    <!-- Collapsible body -->
-    @if (showHeader()) {
-    <div class="p-3 space-y-2">
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-        <input
-          class="input-pplcrm w-full"
-          placeholder="To (comma or semicolon separated)"
-          [attr.aria-invalid]="form.to().invalid() ? 'true' : null"
-          [formField]="form.to"
-        />
-        <input
-          class="input-pplcrm w-full"
-          placeholder="Cc"
-          [attr.aria-invalid]="form.cc().invalid() ? 'true' : null"
-          [formField]="form.cc"
-        />
-        <input
-          class="input-pplcrm w-full"
-          placeholder="Bcc"
-          [attr.aria-invalid]="form.bcc().invalid() ? 'true' : null"
-          [formField]="form.bcc"
-        />
-      </div>
-
-      <input class="input-pplcrm p-3 w-full" placeholder="Subject" [formField]="form.subject" />
-    </div>
+      </li>
+      }
+    </ul>
     }
   </div>
-
-  <!-- Editor card: one-row toolbar + scrollable editor -->
-  <div class="rounded-lg border border-base-300 flex flex-col h-full min-h-0 overflow-hidden">
-    <pc-rich-text-editor
-      class="flex-1"
-      toolbar="email"
-      label="Message"
-      placeholder="Write your message…"
-      [showFontControls]="showHeader()"
-      [value]="payload().html"
-      (valueChange)="onBodyChanged($event)"
-    >
-      <button
-        pcRteToolbarExtra
-        type="button"
-        class="pc-rte-btn tooltip"
-        data-tip="Attach files"
-        aria-label="Attach files"
-        (click)="triggerAttach()"
-      >
-        <pc-icon name="attach-fat" [size]="4"></pc-icon>
-      </button>
-    </pc-rich-text-editor>
-  </div>
-  <input #fileInput type="file" class="hidden" multiple (change)="onFileChoose($event)" />
-
-  <!-- Attachment list -->
-  @if (attachments().length) {
-  <ul class="mt-2 space-y-1 max-h-40">
-    <li class="text-xs opacity-70">Attachments: {{ attachments().length }} file(s) • {{ totalSize()| fileSize }}</li>
-    @for (f of attachments(); track f.name + ':' + f.size + ':' + f.lastModified; let i = $index) {
-    <li class="flex items-center justify-between rounded-md border border-base-300 px-2 py-1">
-      <div class="flex items-center gap-2 min-w-0">
-        <pc-attachment-icon [filename]="f.name" class="shrink-0"></pc-attachment-icon>
-        <span class="truncate">{{ f.name }}</span>
-        <span class="text-xs opacity-60">({{ (f.size / 1024) | number:'1.0-0' }} KB)</span>
-      </div>
-
-      <button
-        type="button"
-        class="cursor-pointer hover:text-error tooltip tooltip-left"
-        data-tip="Remove attachment"
-        [attr.aria-label]="'Remove attachment ' + f.name"
-        (click)="removeAttachment(i)"
-      >
-        <pc-icon name="attach-file-off" [size]="4"></pc-icon>
-      </button>
-    </li>
-    }
-  </ul>
-  }
 </div>

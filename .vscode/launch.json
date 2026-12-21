@@ -19,9 +19,9 @@
     {
       "type": "node",
       "request": "launch",
-      "name": "Debug Backend (TS-Node)",
+      "name": "Debug Backend (tsx)",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["--loader", "ts-node/esm", "--no-warnings", "--inspect-brk", "apps/backend/src/main.ts"],
+      "runtimeArgs": ["--import", "tsx", "--no-warnings", "--inspect-brk", "apps/backend/src/main.ts"],
       "envFile": "${workspaceFolder}/.env",
       "cwd": "${workspaceFolder}",
       "skipFiles": ["<node_internals>/**"]

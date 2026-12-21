@@ -2,7 +2,6 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
-import sensible from '@fastify/sensible';
 import * as Sentry from '@sentry/node';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 
@@ -98,7 +97,6 @@ export class FastifyServer {
     // Security headers (CSP, HSTS, nosniff, frame-ancestors, referrer-policy). See
     // security-headers.ts for why each directive is set the way it is.
     this.server.register(helmet, helmetOptions);
-    this.server.register(sensible);
     this.server.register(multipart, {
       limits: {
         fileSize: 50 * 1024 * 1024, // 50MB

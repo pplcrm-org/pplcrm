@@ -1,5 +1,5 @@
 import { generateAuthenticationOptions } from '@simplewebauthn/server';
-import type { AuthenticationResponseJSON, AuthenticatorTransportFuture } from '@simplewebauthn/types';
+import type { AuthenticationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
 
 import { REAUTH_FAILED_REASON } from '../../../../../../libs/common/src';
 import type { IAuthKeyPayload, ReauthProofType, ReauthPurpose } from '../../../../../../libs/common/src';
@@ -53,7 +53,7 @@ export async function getReauthPasskeyOptions(auth: IAuthKeyPayload, purpose: Re
     userVerification: 'required',
     allowCredentials: passkeys.map((passkey) => ({
       id: passkey.credential_id,
-      transports: (passkey.transports as AuthenticatorTransportFuture[] | null) ?? undefined,
+      transports: (passkey.transports as AuthenticatorTransport[] | null) ?? undefined,
     })),
   });
   storeChallenge(challengeKey(auth, purpose), options.challenge);

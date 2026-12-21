@@ -1,6 +1,6 @@
 import type { ApplicationConfig } from '@angular/core';
 import { ErrorHandler, inject, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
-import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query';
 import { ENVIRONMENT } from './environment-token';
 import {
   PreloadAllModules,
@@ -32,7 +32,7 @@ export function initSession(authService: AuthService) {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: ENVIRONMENT, useValue: environment },
-    provideTanStackQuery(new QueryClient()),
+    provideTanStackQuery(() => new QueryClient()),
     provideGoogleMapsLoader(() => ({
       apiKey: inject(ENVIRONMENT).googleMapsApiKey,
       // 'drawing' is deliberately NOT loaded. Google removed DrawingManager from the Maps

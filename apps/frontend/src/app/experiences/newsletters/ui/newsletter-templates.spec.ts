@@ -80,10 +80,40 @@ describe('newsletter-templates', () => {
       expect(html).toContain('text-align: left');
     });
 
-    it('should convert newlines in text blocks to <br />', () => {
-      const blocks: EmailBlock[] = [{ id: '1', type: 'text', content: 'Line one\nLine two' }];
+    it('should convert newlines in old plain-text paragraphs to <br> and escape their markup characters', () => {
+      const blocks: EmailBlock[] = [{ id: '1', type: 'text', content: 'Line one\nTom & Ann <3' }];
       const html = compileBlocksToHtml(blocks);
-      expect(html).toContain('Line one<br />Line two');
+      expect(html).toContain('Line one<br>Tom &amp; Ann &lt;3');
+    });
+
+    it('should sanitize paragraph HTML instead of escaping it', () => {
+      const blocks: EmailBlock[] = [
+        {
+          id: '1',
+          type: 'text',
+          contentFormat: 'html',
+          content:
+            'Hi {FirstName|there}, <strong>join</strong> <em>us</em> at <a href="https://example.org" onclick="x()">our site</a><script>alert(1)</script><span style="color:red">!</span>',
+        },
+      ];
+      // The embedded block data (removed at send time) holds the raw input; check the email body only.
+      const [html = ''] = compileBlocksToHtml(blocks).split('<!-- PPLCRM_VISUAL_BLOCKS_DATA');
+      expect(html).toContain(
+        'Hi {FirstName|there}, <strong>join</strong> <em>us</em> at <a href="https://example.org">our site</a>!',
+      );
+      expect(html).not.toContain('<script>');
+      expect(html).not.toContain('onclick');
+      expect(html).not.toContain('<span');
+    });
+
+    it('should escape heading and button text', () => {
+      const blocks: EmailBlock[] = [
+        { id: '1', type: 'heading', content: 'Tom & Ann <b>{FirstName|friend}</b>' },
+        { id: '2', type: 'button', content: '<i>Go</i>', linkUrl: 'https://example.org' },
+      ];
+      const html = compileBlocksToHtml(blocks);
+      expect(html).toContain('Tom &amp; Ann &lt;b&gt;{FirstName|friend}&lt;/b&gt;');
+      expect(html).toContain('&lt;i&gt;Go&lt;/i&gt;');
     });
 
     it('should wrap an image in a link when linkUrl is set', () => {
@@ -128,6 +158,24 @@ describe('newsletter-templates', () => {
   });
 
   describe('compileBlocksToPlainText', () => {
+    it('should write paragraph links as "text (url)" and keep line breaks and merge fields', () => {
+      const text = compileBlocksToPlainText([
+        {
+          id: '1',
+          type: 'text',
+          contentFormat: 'html',
+          content:
+            'Hi {FirstName|there},<br><strong>Sign up</strong> at <a href="https://example.org/v">our site</a> or <a href="mailto:jo@example.org">email Jo</a>.',
+        },
+      ]);
+      expect(text).toBe('Hi {FirstName|there},\nSign up at our site (https://example.org/v) or email Jo.');
+    });
+
+    it('should keep old plain-text paragraphs exactly as written', () => {
+      const text = compileBlocksToPlainText([{ id: '1', type: 'text', content: 'Tom & Ann\n<3 {Name}' }]);
+      expect(text).toBe('Tom & Ann\n<3 {Name}');
+    });
+
     it('should render a heading with an underline', () => {
       const text = compileBlocksToPlainText([{ id: '1', type: 'heading', content: 'Title' }]);
       expect(text).toContain('Title');

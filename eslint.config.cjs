@@ -29,7 +29,6 @@ module.exports = [
       '**/coverage/**',
       '**/eslint.config.cjs',
       '**/postcss.config.*',
-      'jest.preset.cjs',
       '**/index.html',
       '**/vite.config.*.timestamp*',
       '**/vitest.config.*.timestamp*',

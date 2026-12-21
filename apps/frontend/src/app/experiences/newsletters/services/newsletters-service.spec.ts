@@ -161,6 +161,18 @@ describe('NewslettersService', () => {
     expect(result).toEqual({ id: '1', name: 'Updated' });
   });
 
+  it('skips the app-wide error toast on a silent save (autosave reports its own failures)', async () => {
+    mockApi.newsletters.update.mutate.mockResolvedValue({ id: '1' });
+    mockApi.newsletters.create.mutate.mockResolvedValue({ id: '2' });
+
+    await service.update('1', { name: 'Draft' } as never, { silent: true });
+    await service.add({ name: 'Draft' } as never, { silent: true });
+
+    const silent = { context: { skipErrorHandler: true } };
+    expect(mockApi.newsletters.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Draft' } }, silent);
+    expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Draft' }), silent);
+  });
+
   it('should send a newsletter', async () => {
     mockApi.newsletters.send.mutate.mockResolvedValue({ success: true });
 

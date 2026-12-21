@@ -1,0 +1,52 @@
+/* Global (ViewEncapsulation.None): ProseMirror creates the editing area's DOM itself.
+   Every selector is scoped under .pc-inline-text. The text inherits the block's own font, size and
+   color, so what is typed looks the same as the email. */
+
+.pc-inline-text .pc-inline-text-area {
+  outline: none;
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.pc-inline-text .pc-inline-text-area p {
+  margin: 0;
+}
+.pc-inline-text .pc-inline-text-area a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* Shown in the empty text while it is being edited. */
+.pc-inline-text .pc-inline-text-area p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+/* A merge field, as written, so it can be edited exactly. */
+.pc-inline-text .pc-merge-token {
+  border-bottom: 1px dashed currentColor;
+  font-weight: 600;
+}
+
+.pc-inline-text .pc-inline-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-field);
+  color: var(--color-base-content);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pc-inline-text .pc-inline-text-btn:hover {
+  background-color: var(--color-base-200);
+}
+.pc-inline-text .pc-inline-text-btn[aria-pressed='true'] {
+  background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+  color: var(--color-primary);
+}
