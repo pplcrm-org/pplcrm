@@ -12,14 +12,14 @@ export class EmailCommentsRepo extends BaseRepository<'email_comments'> {
     return this.getManyBy('email_id', { tenant_id, value: email_id });
   }
 
-  /** The email a comment was written on. */
-  public findEmailIdOfComment(
+  /** The email a comment was written on, and who wrote it. */
+  public findEmailAndAuthorOfComment(
     tenant_id: string,
     comment_id: string,
-  ): Promise<Pick<Selectable<Models['email_comments']>, 'email_id'> | undefined> {
+  ): Promise<Pick<Selectable<Models['email_comments']>, 'email_id' | 'author_id'> | undefined> {
     return this.db
       .selectFrom('email_comments')
-      .select('email_id')
+      .select(['email_id', 'author_id'])
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', comment_id)
       .executeTakeFirst();

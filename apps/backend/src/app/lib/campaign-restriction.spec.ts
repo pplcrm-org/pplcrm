@@ -318,6 +318,7 @@ async function purge(): Promise<void> {
     'email_attachments',
     'files',
     'email_drafts',
+    'email_comments',
     'emails',
     'event_registrations',
     'event_ticket_types',
@@ -937,6 +938,73 @@ describe('campaign restriction', () => {
       await canvassing(admin).retire(rec.y.turf);
       expect((await readRow('turfs', rec.y.turf))?.['status']).toBe('retired');
       expect((await readRow('turf_assignments', rec.y.assignment))?.['status']).toBe('revoked');
+    });
+  });
+
+  // Drafts belong to the person writing them, and a comment to the person who wrote it — inside a
+  // campaign as well as across campaigns. Both callers here can open the office campaign.
+  describe("another person's drafts and comments in the same campaign", () => {
+    const mail = (c: Caller) => EmailsRouter.createCaller(ctx(c));
+    const draftOf = (c: Caller, subject: string): Promise<string> =>
+      insert('email_drafts', {
+        campaign_id: rec.office.campaign,
+        user_id: c.userId,
+        to_list: JSON.stringify([]),
+        subject,
+        createdby_id: c.userId,
+        updatedby_id: c.userId,
+      });
+    const commentBy = (c: Caller): Promise<string> =>
+      insert('email_comments', {
+        email_id: rec.office.email,
+        author_id: c.userId,
+        comment: `Comment by ${c.label}`,
+        createdby_id: c.userId,
+        updatedby_id: c.userId,
+      });
+    const notFound = { code: 'NOT_FOUND' };
+
+    it("cannot read, change or delete someone else's draft", async () => {
+      const draft = await draftOf(admin, 'Admin draft');
+      const editor = mail(unassigned);
+
+      await expect(editor.getDraft(draft)).rejects.toMatchObject(notFound);
+      await expect(
+        editor.saveDraft({ campaignId: rec.office.campaign, id: draft, subject: 'Taken' }),
+      ).rejects.toMatchObject(notFound);
+      await expect(editor.deleteDraft({ id: draft })).rejects.toMatchObject(notFound);
+      // The email reads used to fall back to any draft with the requested id.
+      await expect(editor.getEmailBody(draft)).rejects.toMatchObject(notFound);
+
+      const row = await readRow('email_drafts', draft);
+      expect(row?.['subject']).toBe('Admin draft');
+      expect(String(row?.['user_id'])).toBe(admin.userId);
+    });
+
+    it('saving your own draft keeps its owner and campaign', async () => {
+      const draft = await draftOf(admin, 'Before');
+      await mail(admin).saveDraft({ campaignId: rec.x.campaign, id: draft, subject: 'After' });
+
+      const row = await readRow('email_drafts', draft);
+      expect(row?.['subject']).toBe('After');
+      expect(String(row?.['user_id'])).toBe(admin.userId);
+      expect(String(row?.['campaign_id'])).toBe(rec.office.campaign);
+    });
+
+    it("lets an Editor delete only their own comments, and an Admin delete anyone's", async () => {
+      const adminComment = await commentBy(admin);
+      await expect(
+        mail(unassigned).deleteComment({ email_id: rec.office.email, comment_id: adminComment }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(await readRow('email_comments', adminComment)).toBeDefined();
+
+      const editorComment = await commentBy(unassigned);
+      await mail(unassigned).deleteComment({ email_id: rec.office.email, comment_id: editorComment });
+      expect(await readRow('email_comments', editorComment)).toBeUndefined();
+
+      const anotherEditorComment = await commentBy(unassigned);
+      await mail(admin).deleteComment({ email_id: rec.office.email, comment_id: anotherEditorComment });
+      expect(await readRow('email_comments', anotherEditorComment)).toBeUndefined();
     });
   });
 });

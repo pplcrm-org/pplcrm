@@ -1,6 +1,6 @@
 import { computed, signal, Service, linkedSignal } from '@angular/core';
 
-import { ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
+import { ALL_FOLDERS, ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 
 @Service()
@@ -12,10 +12,23 @@ export class EmailStateStore {
     computation: () => null,
   });
 
+  /**
+   * The selected id when it names an email; null while the Drafts folder is open.
+   *
+   * In Drafts the selection is a DRAFT id, and drafts are numbered apart from emails, so draft 5
+   * and email 5 are different records. Anything that loads, marks or shows an email reads this
+   * instead of `currentSelectedEmailId`: sending a draft's id to an email endpoint marked an
+   * unrelated email as read, or failed with "Email not found". A draft is opened in the compose
+   * window, which loads it with `getDraft`.
+   */
+  public readonly selectedMailId = computed(() =>
+    this.activeFolderId() === ALL_FOLDERS.DRAFTS ? null : this.currentSelectedEmailId(),
+  );
+
   public readonly emailsById = signal<Record<string, EmailType>>({});
 
   public readonly currentSelectedEmail = computed(() => {
-    const id = this.currentSelectedEmailId();
+    const id = this.selectedMailId();
     return id ? (this.emailsById()[id] ?? null) : null;
   });
 

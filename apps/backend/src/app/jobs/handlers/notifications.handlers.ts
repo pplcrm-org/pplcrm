@@ -657,23 +657,29 @@ export async function handleCheckDueTasks(db: Kysely<Models>): Promise<void> {
 
 /** Not executed — only used to derive the row type each keyset page returns. */
 function dueTasksBaseQuery(db: Kysely<Models>, now: Date) {
-  return db
-    .selectFrom('tasks')
-    .innerJoin('authusers', 'authusers.id', 'tasks.assigned_to')
-    .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-    .select([
-      'tasks.id as task_id',
-      'tasks.tenant_id as tenant_id',
-      'tasks.name as task_name',
-      'tasks.due_at',
-      'tasks.details',
-      'authusers.id as user_id',
-      'authusers.email as user_email',
-      'authusers.first_name',
-      'profiles.preferences as profile_preferences',
-    ])
-    .where('tasks.status', 'not in', ['done', 'archived'])
-    .where('tasks.due_at', '<=', now);
+  return (
+    db
+      .selectFrom('tasks')
+      .innerJoin('authusers', 'authusers.id', 'tasks.assigned_to')
+      .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
+      .select([
+        'tasks.id as task_id',
+        'tasks.tenant_id as tenant_id',
+        'tasks.name as task_name',
+        'tasks.due_at',
+        'tasks.details',
+        'authusers.id as user_id',
+        'authusers.email as user_email',
+        'authusers.first_name',
+        'profiles.preferences as profile_preferences',
+      ])
+      .where('tasks.status', 'not in', ['done', 'archived'])
+      .where('tasks.due_at', '<=', now)
+      // A deactivated or deleted user has no access to the workspace any more, so they get no
+      // digest of its tasks — the email would hand task names to someone who was locked out.
+      .where('authusers.deleted_at', 'is', null)
+      .where('authusers.deactivated_at', 'is', null)
+  );
 }
 
 type DueTaskRow = Awaited<ReturnType<ReturnType<typeof dueTasksBaseQuery>['execute']>>[number];

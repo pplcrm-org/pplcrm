@@ -133,7 +133,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       updatedby_id: auth.user_id,
     } as OperationDataType<'tasks', 'insert'>;
     const task = await this.add(row);
-    if (task && payload.assigned_to) {
+    // Assigning a task to yourself stays silent — you already know.
+    if (task && payload.assigned_to && String(payload.assigned_to) !== String(auth.user_id)) {
       try {
         const assignedTo = payload.assigned_to;
         const assignee = await findAssigneeForNotification(this.getRepo().db, auth.tenant_id, assignedTo);
@@ -154,6 +155,9 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
             await this.mailService.sendMail({
               to: assignee.email,
               subject: `New task assigned: ${payload.name}`,
+              // Attributes the message to the workspace: the send gate checks it and a bounce
+              // can be traced back to it. Without it the gate let a suspended workspace send.
+              tenant_id: auth.tenant_id,
               notificationSettingsLink: true,
               text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${payload.name}".\n\nDetails:\n${details.text}\n\nView the task: ${env.appUrl}/tasks/${task.id}`,
               html: html`<h2>New task assigned</h2>
@@ -240,7 +244,13 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     const rowWithUpdatedBy = { ...row, updatedby_id: auth.user_id } as OperationDataType<'tasks', 'update'>;
     const updated = await this.update({ tenant_id: auth.tenant_id, id, row: rowWithUpdatedBy });
 
-    if (updated && row.assigned_to && row.assigned_to !== existingTask?.assigned_to) {
+    if (
+      updated &&
+      row.assigned_to &&
+      row.assigned_to !== existingTask?.assigned_to &&
+      // Assigning a task to yourself stays silent — you already know.
+      String(row.assigned_to) !== String(auth.user_id)
+    ) {
       try {
         const assignedTo = row.assigned_to;
         const assignee = await findAssigneeForNotification(this.getRepo().db, auth.tenant_id, assignedTo);
@@ -261,6 +271,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
             await this.mailService.sendMail({
               to: assignee.email,
               subject: `New task assigned: ${updated.name}`,
+              // See addTask: the send gate and bounce attribution both need the workspace.
+              tenant_id: auth.tenant_id,
               notificationSettingsLink: true,
               text: `Hi ${assignee.first_name},\n\n${auth.name} assigned you the task "${updated.name}".\n\nDetails:\n${details.text}\n\nView the task: ${env.appUrl}/tasks/${id}`,
               html: html`<h2>New task assigned</h2>
