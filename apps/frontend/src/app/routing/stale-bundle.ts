@@ -25,12 +25,13 @@
 export const STALE_BUNDLE_MESSAGE =
   'That page could not be loaded. Refresh the page to pick up the latest version of the app.';
 
-/** How the four engines word a failed dynamic `import()`, lowercased. */
+/** How the engines word a failed dynamic `import()`, lowercased. */
 const STALE_BUNDLE_MESSAGES = [
   'failed to fetch dynamically imported module', // Chrome / Edge
   'error loading dynamically imported module', // Firefox
   'importing a module script failed', // Safari
   'failed to load module script', // Chrome, when the response MIME type is wrong
+  'is not a valid javascript mime type', // Safari, when the response MIME type is wrong
 ] as const;
 
 const RELOAD_MARKER_KEY = 'pplcrm.stale-bundle-reload';

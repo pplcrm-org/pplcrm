@@ -11,6 +11,10 @@ describe('isStaleBundleError', () => {
       'Chrome MIME refusal',
       'Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of "text/html".',
     ],
+    [
+      'Safari MIME refusal',
+      "'text/html' is not a valid JavaScript MIME type for module script 'https://app.pplcrm.com/chunk-DpRChVxP.js'.",
+    ],
   ])('recognises the %s wording', (_engine, message) => {
     expect(isStaleBundleError(new TypeError(message))).toBe(true);
   });
