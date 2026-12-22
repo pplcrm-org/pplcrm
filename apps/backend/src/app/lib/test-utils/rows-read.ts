@@ -18,8 +18,15 @@ interface PlanNode {
 }
 
 export interface RowsRead {
-  /** Rows every scan produced or discarded, plus the pairs every join compared and discarded. */
+  /**
+   * Rows every scan produced or discarded, plus the pairs every join compared and discarded.
+   * Includes rows of specs running at the same time: Postgres may read a small table whole, once
+   * per row of a page, whenever autovacuum has just analyzed it. Compare two totals with a wide
+   * margin; for a fixed limit use `rowsFrom` the table the case is about.
+   */
   total: number;
+  /** Rows the scans of one table produced or discarded. */
+  rowsFrom: (table: string) => number;
   /** How many times the plan started a scan of each table. */
   scansOf: (table: string) => number;
 }
@@ -64,14 +71,19 @@ export async function countRowsRead(tenantId: string, run: () => Promise<unknown
     if (reads.length === 0) throw new Error('countRowsRead: no SELECT statement was sent');
     let total = 0;
     const scans = new Map<string, number>();
+    const rows = new Map<string, number>();
     const visit = (node: PlanNode): void => {
       const loops = node['Actual Loops'];
       if (node['Node Type'].endsWith('Scan') && node['Node Type'] !== 'Bitmap Index Scan') {
-        total +=
+        const scanned =
           loops *
           (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0) + (node['Rows Removed by Index Recheck'] ?? 0));
+        total += scanned;
         const table = node['Relation Name'];
-        if (table) scans.set(table, (scans.get(table) ?? 0) + loops);
+        if (table) {
+          scans.set(table, (scans.get(table) ?? 0) + loops);
+          rows.set(table, (rows.get(table) ?? 0) + scanned);
+        }
       }
       total += loops * (node['Rows Removed by Join Filter'] ?? 0);
       node.Plans?.forEach(visit);
@@ -84,6 +96,6 @@ export async function countRowsRead(tenantId: string, run: () => Promise<unknown
       if (!plan) throw new Error('countRowsRead: Postgres returned no plan');
       visit(plan);
     }
-    return { total, scansOf: (table) => scans.get(table) ?? 0 };
+    return { total, rowsFrom: (table) => rows.get(table) ?? 0, scansOf: (table) => scans.get(table) ?? 0 };
   });
 }

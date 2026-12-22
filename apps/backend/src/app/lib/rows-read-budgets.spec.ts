@@ -226,7 +226,8 @@ describe('looking up a few people does not read every person', () => {
     await seedPeople(ws, LARGE);
     await updatePlannerStatistics();
     const read = await countRowsRead(ws.tenantId, () => findOne(ws));
-    expect(read.total).toBeLessThan(LARGE / 10);
+    expect(read.rowsFrom('persons')).toBeGreaterThan(0);
+    expect(read.rowsFrom('persons')).toBeLessThan(LARGE / 10);
   });
 
   it('the senders on one inbox page', async () => {
@@ -235,7 +236,8 @@ describe('looking up a few people does not read every person', () => {
     await seedPeople(ws, MANY_PEOPLE);
     await updatePlannerStatistics();
     const read = await countRowsRead(ws.tenantId, () => inboxPage(ws));
-    expect(read.total).toBeLessThan(MANY_PEOPLE / 10);
+    expect(read.rowsFrom('persons')).toBeGreaterThan(0);
+    expect(read.rowsFrom('persons')).toBeLessThan(MANY_PEOPLE / 10);
   });
 
   it('activity statistics for one page of the people list', async () => {
