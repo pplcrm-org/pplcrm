@@ -192,25 +192,25 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
     return query.executeTakeFirst();
   }
 
-  /** When the event starts. */
-  public async findEventStartTime(input: {
+  /** When the event starts and whether its reminders are on. */
+  public async findReminderSettings(input: {
     tenant_id: string;
     id: string;
-  }): Promise<Pick<Selectable<Models['volunteer_events']>, 'start_time'> | undefined> {
+  }): Promise<Pick<Selectable<Models['volunteer_events']>, 'send_reminder' | 'start_time'> | undefined> {
     return this.db
       .selectFrom('volunteer_events')
-      .select(['start_time'])
+      .select(['send_reminder', 'start_time'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .executeTakeFirst();
   }
 
   /** The shifts of an event whose volunteers are still due to come. */
-  public async findSignedUpShifts(input: {
-    tenant_id: string;
-    event_id: string;
-  }): Promise<Pick<Selectable<Models['volunteer_shifts']>, 'id' | 'person_id'>[]> {
-    return this.db
+  public async findSignedUpShifts(
+    input: { tenant_id: string; event_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['volunteer_shifts']>, 'id' | 'person_id'>[]> {
+    return (trx ?? this.db)
       .selectFrom('volunteer_shifts')
       .select(['id', 'person_id'])
       .where('tenant_id', '=', input.tenant_id)

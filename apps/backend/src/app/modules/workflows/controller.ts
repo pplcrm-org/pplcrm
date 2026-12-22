@@ -8,8 +8,12 @@ import { Transaction } from 'kysely';
 import type { Kysely } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
+import { automationEmailProblemQuick, type AutomationEmailContent } from '../../lib/mail/automation-email-check';
+
+/** The subject stored for an email step that was saved without one. */
+const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
 function alreadyEnrolledError(): TRPCError {
   return new TRPCError({ code: 'BAD_REQUEST', message: 'This person is already enrolled in this workflow.' });
@@ -101,6 +105,26 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     return this.resolveCreatorAndUpdater(input.tenant_id, workflow);
   }
 
+  /**
+   * Refuses emails that score too low to send, for an automation that is (or is being) turned on.
+   * Drafts and paused automations are not checked, so unfinished work can always be saved. The
+   * worker checks again before sending, which also covers automations turned on through update().
+   */
+  private async assertEmailStepsSendable(
+    tenantId: string,
+    steps: readonly (AutomationEmailContent & { kind: string })[],
+  ): Promise<void> {
+    for (const [index, step] of steps.entries()) {
+      if (step.kind !== 'send_email') continue;
+      const problem = await automationEmailProblemQuick(this.getRepo().db, tenantId, step);
+      if (problem !== null) {
+        throw new PreconditionFailedError(
+          `Step ${index + 1} cannot be used while this automation is on. ${problem} To save it unfinished, pause the automation first.`,
+        );
+      }
+    }
+  }
+
   public async getSteps(tenantId: string, workflowId: string, trx?: Transaction<Models>) {
     const steps = await this.stepsRepo.findStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
     return steps.map((s) => ({
@@ -128,6 +152,20 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     userId: string,
     options: { confirmRemoveAll?: boolean } = {},
   ) {
+    const current = await this.getRepo().findTriggerAndStatus({ tenant_id: tenantId, id: workflowId });
+    if (current?.status === 'active') {
+      await this.assertEmailStepsSendable(
+        tenantId,
+        // The same values the insert below stores, so this checks what will be sent.
+        steps.map((step) => ({
+          kind: step.kind,
+          subject: step.subject || DEFAULT_EMAIL_SUBJECT,
+          html_content: step.html_content || null,
+          plain_text_content: step.plain_text_content || null,
+        })),
+      );
+    }
+
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
@@ -171,7 +209,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
               config: step.config ? JSON.stringify(step.config) : null,
               delay_days: isWait ? Number(step.delay_days || 0) : 0,
               delay_unit: isWait ? step.delay_unit || 'days' : 'days',
-              subject: isEmail ? step.subject || 'Automated message' : null,
+              subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
               preview_text: isEmail ? step.preview_text || null : null,
               html_content: isEmail ? step.html_content || null : null,
               plain_text_content: isEmail ? step.plain_text_content || null : null,
@@ -558,6 +596,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   // status='active' filter) and the worker (which skips paused workflows); it does not touch
   // enrollments already mid-sequence.
   public async setStatus(tenantId: string, workflowId: string, status: 'active' | 'paused', userId: string) {
+    if (status === 'active') {
+      await this.assertEmailStepsSendable(
+        tenantId,
+        await this.stepsRepo.findStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }),
+      );
+    }
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
@@ -565,6 +609,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         if (!workflow) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Automation not found.' });
         }
+        // Same guard as add() and update(): without it the list page's switch turned on a date
+        // automation that has no date, which then never ran.
+        const stored = await this.getRepo().findTriggerAndStatus({ tenant_id: tenantId, id: workflowId }, trx);
+        WorkflowsController.assertDateArrivesConfig(stored?.trigger_type, status, stored?.trigger_event_id);
 
         await this.getRepo().setWorkflowStatus({ tenant_id: tenantId, id: workflowId, status, user_id: userId }, trx);
 
@@ -717,7 +765,7 @@ function stepContentSignature(step: StepContentFields): string {
     config: step.config ?? null,
     delay_days: isWait ? Number(step.delay_days || 0) : 0,
     delay_unit: isWait ? step.delay_unit || 'days' : 'days',
-    subject: isEmail ? step.subject || 'Automated message' : null,
+    subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
     preview_text: isEmail ? step.preview_text || null : null,
     html_content: isEmail ? step.html_content || null : null,
     plain_text_content: isEmail ? step.plain_text_content || null : null,

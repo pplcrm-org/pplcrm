@@ -10,6 +10,7 @@ import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { REMINDER_LEAD_MS, rescheduleReminders } from '../../lib/jobs/reminder-jobs';
 import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
 import { RegistrationJobsRepo } from './repositories/registration-jobs.repo';
 import { PublicRsvpRepo } from './repositories/public-rsvp.repo';
@@ -20,9 +21,6 @@ const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 // public endpoint don't accumulate in-process for the life of the server.
 const RSVP_RATE_LIMIT_MAX = 5;
 const RSVP_RATE_LIMIT_WINDOW_MS = 60 * 1000;
-
-/** The reminder goes out this long before the event starts. */
-const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
 
 /** The emails queued for one registration. */
 const REGISTRATION_JOBS = ['send-event-registration-confirmation', 'send-event-reminder'] as const;
@@ -201,6 +199,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       ...(payload.fields !== undefined ? { fields: JSON.stringify(payload.fields) as unknown as string[] } : {}),
       updatedby_id: auth.user_id,
     } as OperationDataType<'events', 'update'>;
+    const before = await this.getRepo().findReminderSettings({ tenant_id: auth.tenant_id, id });
     let result;
     try {
       result = await this.update({ tenant_id: auth.tenant_id, id, row });
@@ -211,53 +210,44 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       throw err;
     }
 
-    // Manage pending reminder jobs when the toggle changes
-    if (payload.send_reminder === false) {
-      try {
-        await this.registrationJobs.deletePendingRemindersForEvent({
-          tenant_id: auth.tenant_id,
-          event_id: String(id),
-        });
-      } catch (err) {
-        logger.error({ err }, 'Failed to clean up pending event reminders');
-      }
-    } else if (payload.send_reminder === true) {
-      try {
-        const event = await this.getRepo().findEventStartTime({ tenant_id: auth.tenant_id, id });
-
-        if (event) {
-          const startMs = new Date(event.start_time).getTime();
-          const nowMs = Date.now();
-          if (startMs > nowMs) {
-            const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            const registrations = await this.getRepo().findRegisteredRegistrations({
-              tenant_id: auth.tenant_id,
-              event_id: id,
-            });
-
-            for (const reg of registrations) {
-              await this.registrationJobs.deletePendingReminderForRegistration({
-                tenant_id: auth.tenant_id,
-                registration_id: String(reg.id),
-              });
-
-              await this.registrationJobs.queueRegistrationJob({
-                tenant_id: auth.tenant_id,
-                type: 'send-event-reminder',
-                registration_id: String(reg.id),
-                event_id: String(id),
-                person_id: String(reg.person_id),
-                run_at: runAt,
-              });
-            }
-          }
-        }
-      } catch (err) {
-        logger.error({ err }, 'Failed to re-schedule event reminders');
-      }
+    // Only when this save moved the start or switched reminders on or off. The form sends every field
+    // on every save, so doing this each time emailed everyone again in the last 24 hours.
+    try {
+      await this.syncReminders(id, before, auth);
+    } catch (err) {
+      logger.error({ err }, 'Failed to re-schedule event reminders');
     }
 
     return result;
+  }
+
+  private async syncReminders(
+    id: string,
+    before: { start_time: Date; send_reminder: boolean } | undefined,
+    auth: IAuthKeyPayload,
+  ): Promise<void> {
+    await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const event = await this.getRepo().lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(id) });
+        const startTime = new Date(event.start_time);
+        const startChanged = before ? new Date(before.start_time).getTime() !== startTime.getTime() : false;
+        const wasOn = before?.send_reminder !== false;
+        const isOn = event.send_reminder !== false;
+        if (isOn === wasOn && !startChanged) return;
+
+        const people = isOn
+          ? await this.getRepo().findRegisteredRegistrations({ tenant_id: auth.tenant_id, event_id: event.id }, trx)
+          : [];
+        await rescheduleReminders(trx, {
+          tenant_id: auth.tenant_id,
+          event_id: event.id,
+          type: 'send-event-reminder',
+          start_time: startTime,
+          start_changed: startChanged,
+          targets: people.map((p) => ({ id: String(p.id), person_id: String(p.person_id) })),
+        });
+      });
   }
 
   // Ticket types and registrations. They carry no campaign of their own, so each staff method below
@@ -471,7 +461,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     const nowMs = Date.now();
     if (event.send_reminder === false || startMs <= nowMs) return;
     const runAt = new Date(Math.max(nowMs, startMs - REMINDER_LEAD_MS));
-    await this.queueRegistrationJob(trx, target, 'send-event-reminder', runAt);
+    await this.queueRegistrationJob(trx, target, 'send-event-reminder', runAt, new Date(event.start_time));
   }
 
   private async queueRegistrationJob(
@@ -479,6 +469,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     target: { tenant_id: string; event_id: string; person_id: string; registration_id: string },
     type: RegistrationJob,
     run_at: Date,
+    start_time?: Date,
   ): Promise<void> {
     await this.registrationJobs.queueRegistrationJob(
       {
@@ -488,6 +479,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         event_id: target.event_id,
         person_id: target.person_id,
         run_at,
+        start_time,
       },
       trx,
     );

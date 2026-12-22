@@ -91,7 +91,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Not ready to send? **Save draft** saves right away and closes the editor, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
+        text: 'Not ready to send? **Save draft** saves right away and closes the editor, and the newsletter waits on the [Newsletters](/newsletters) list as a **Draft**. Click its name to open it, or **Edit draft** (on the list row or on its page) to pick up where you left off in the editor. If you chose **Schedule for later** and picked a date and a time, the draft keeps them, but it is not sent at that time until you open it and schedule it. Creating and editing newsletters needs a desktop browser; on a phone you can still review drafts, view reports and send a finished draft.',
       },
       { kind: 'h2', id: 'images', text: 'Add images' },
       {
@@ -613,6 +613,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Every automation email includes an unsubscribe link and counts towards your monthly allowance and sending limits. If sending is paused when the step starts, the step waits and retries.',
+      },
+      {
+        kind: 'p',
+        text: 'Each **Send email** step is held to the same [deliverability score](/help/deliverability) as a newsletter. An email that scores **below 50** is not sent. A common cause is a button that goes nowhere or template text you have not replaced. You cannot save such an email in an automation that is on, or turn that automation back on from the list. The full check, including the AI review, runs when the step is first due. If the email is blocked then, **Recent runs** shows the reason and the people at that step wait. After you correct the email, they receive the corrected version, usually within an hour. **Notify team** steps are not checked.',
       },
       {
         kind: 'p',

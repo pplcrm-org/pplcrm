@@ -390,6 +390,37 @@ describe('handleExportCsv grid filters', () => {
     expect(csv).toContain(bobEmail);
   });
 
+  it('writes the Name and Address columns the People grid shows', async () => {
+    await db
+      .updateTable('households')
+      .set({ street_num: '12', street1: 'Elm St', city: 'Ottawa' })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', householdId)
+      .execute();
+
+    for (const options of [{}, { tags: ['donor'] }]) {
+      const lines = (await runPersonsExport(options, ['name', 'address', 'email'])).trim().split('\n');
+      expect(lines[0]).toBe('name,address,email');
+      expect(lines).toContain(`Alice Matcher,"12 Elm St, Ottawa",${aliceEmail}`);
+    }
+  });
+
+  it.each([
+    ['name', 'desc'],
+    ['address', 'asc'],
+    ['tags', 'asc'],
+  ])('exports every row when the grid is sorted by the computed column %s', async (colId, sort) => {
+    const lines = (await runPersonsExport({ sortModel: [{ colId, sort }] }, ['first_name'])).trim().split('\n');
+
+    expect(lines.slice(1).sort()).toEqual(['Alice', 'Bob']);
+  });
+
+  it('orders a People export sorted by Name as the grid does', async () => {
+    const csv = await runPersonsExport({ sortModel: [{ colId: 'name', sort: 'desc' }] }, ['first_name']);
+
+    expect(csv.trim().split('\n')).toEqual(['first_name', 'Bob', 'Alice']);
+  });
+
   it('the filtered path matches rows by id without leaking id into the CSV', async () => {
     const csv = await runPersonsExport({ tags: ['donor'] }, ['email']);
 

@@ -86,6 +86,14 @@ function stripeEventDate(createdUnix: unknown): Date | undefined {
   return createdMs > 0 && createdMs <= Date.now() ? new Date(createdMs) : undefined;
 }
 
+/** The campaign whose donation form started this checkout, or null for one started any other way. */
+function metadataCampaignId(session: { metadata?: { campaignId?: unknown } | null }): string | null {
+  return session.metadata?.campaignId ? String(session.metadata.campaignId) : null;
+}
+
+/** Stripe's dispute statuses for a bank's inquiry: warning_needs_response, _under_review, _closed. */
+const DISPUTE_INQUIRY_STATUS_PREFIX = 'warning_';
+
 export class WebhookEventWorker {
   private isRunning = false;
   private timer: NodeJS.Timeout | null = null;
@@ -464,7 +472,13 @@ export class WebhookEventWorker {
           const isInvoiceFailed =
             isConnectEvent && eventType === 'invoice.payment_failed' && invoiceSubscription !== null;
           const isChargeRefunded = eventType === 'charge.refunded';
-          const isDisputeCreated = eventType === 'charge.dispute.created';
+          // A bank's question about a payment (status `warning_*`) also arrives as a dispute. No money
+          // is taken, so the gift and its receipt stand. If the bank turns it into a chargeback, the
+          // money is taken and `charge.dispute.funds_withdrawn` follows for the same dispute.
+          const isDisputeInquiry = String(stripeObj?.status ?? '').startsWith(DISPUTE_INQUIRY_STATUS_PREFIX);
+          const isDisputeOpened =
+            (eventType === 'charge.dispute.created' && !isDisputeInquiry) ||
+            eventType === 'charge.dispute.funds_withdrawn';
           const isDisputeClosed = eventType === 'charge.dispute.closed';
 
           // An OLDER event can run after a newer one for the same Stripe object was already
@@ -522,6 +536,7 @@ export class WebhookEventWorker {
               mapStripeBillingAddress(stripeObj.customer_details?.address),
               stripeEventDate(payload.created),
               stripeObj.currency,
+              metadataCampaignId(stripeObj),
             );
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
@@ -548,6 +563,7 @@ export class WebhookEventWorker {
                 createdBy,
                 undefined,
                 stripeObj.currency,
+                metadataCampaignId(stripeObj),
               );
             }
           } else if (isInvoicePaid) {
@@ -597,7 +613,9 @@ export class WebhookEventWorker {
                 }
                 await donations.recordSuccessfulDonation(
                   String(pledge.tenant_id),
-                  String(pledge.person_id),
+                  // Null when the donor's record is gone: the card was still charged, so the gift is
+                  // recorded with the name kept on the pledge.
+                  pledge.person_id ? String(pledge.person_id) : null,
                   amountPaidCents,
                   invoiceId,
                   pledge.state || '',
@@ -611,6 +629,7 @@ export class WebhookEventWorker {
                   mapStripeBillingAddress(stripeObj.customer_address),
                   stripeEventDate(payload.created),
                   stripeObj.currency,
+                  pledge.campaign_id ? String(pledge.campaign_id) : null,
                 );
               }
             } else if (!pledge && amountPaidCents > 0 && isConnectEvent) {
@@ -735,7 +754,7 @@ export class WebhookEventWorker {
                 applicationFeeId: String(stripeObj.application_fee),
               });
             }
-          } else if (isDisputeCreated && eventRecord.tenant_id) {
+          } else if (isDisputeOpened && eventRecord.tenant_id) {
             // Chargeback opened — funds are withheld, so stop counting the gift toward totals.
             const tenantId = String(eventRecord.tenant_id);
             const donations = new DonationsService();

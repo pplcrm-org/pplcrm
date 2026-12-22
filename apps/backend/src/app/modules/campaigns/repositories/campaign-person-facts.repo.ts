@@ -6,6 +6,20 @@ import type { Models, OperationDataType } from '../../../../../../../libs/common
 import type { SupportLevel, VotingStatus, FactSource } from '../../../../../../../libs/common/src';
 
 /**
+ * `ON CONFLICT` assignments that take the new values unless the stored fact was recorded later. The
+ * comparison is part of the write, so two answers arriving together still end with the newer one.
+ */
+function keepNewer(fact: 'support' | 'voting', columns: readonly string[], recordedAt: Date) {
+  const storedAt = sql.ref(`campaign_person_facts.${fact}_recorded_at`);
+  return Object.fromEntries(
+    columns.map((column) => [
+      column,
+      sql`CASE WHEN ${storedAt} > ${recordedAt} THEN ${sql.ref(`campaign_person_facts.${column}`)} ELSE ${sql.ref(`excluded.${column}`)} END`,
+    ]),
+  );
+}
+
+/**
  * Campaign-scoped person facts (§15): support level + voting status, one row per
  * (campaign, person). No row / NULL field = Unknown. Upserts touch only the
  * fields the caller provided — a knock that records support must not wipe an
@@ -26,10 +40,16 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
       support_level?: SupportLevel | null;
       voting_status?: VotingStatus | null;
       source: FactSource;
+      /**
+       * When the answer was given, for a source that can arrive late (a phone that was offline).
+       * A stored value recorded after this time is kept. Leave out to record the value as of now.
+       */
+      recorded_at?: Date;
     },
     trx?: Transaction<Models>,
   ) {
     const now = new Date();
+    const recordedAt = input.recorded_at ?? now;
     const hasSupport = input.support_level !== undefined;
     const hasVoting = input.voting_status !== undefined;
     if (!hasSupport && !hasVoting) return undefined;
@@ -39,7 +59,7 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
           support_level: input.support_level,
           support_source: input.support_level == null ? null : input.source,
           support_recorded_by: input.support_level == null ? null : input.user_id,
-          support_recorded_at: input.support_level == null ? null : now,
+          support_recorded_at: input.support_level == null ? null : recordedAt,
         }
       : {};
     const votingFields = hasVoting
@@ -47,7 +67,7 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
           voting_status: input.voting_status,
           voting_source: input.voting_status == null ? null : input.source,
           voting_recorded_by: input.voting_status == null ? null : input.user_id,
-          voting_recorded_at: input.voting_status == null ? null : now,
+          voting_recorded_at: input.voting_status == null ? null : recordedAt,
         }
       : {};
 
@@ -65,8 +85,8 @@ export class CampaignPersonFactsRepo extends BaseRepository<'campaign_person_fac
       .values(row)
       .onConflict((oc) =>
         oc.columns(['tenant_id', 'campaign_id', 'person_id']).doUpdateSet({
-          ...supportFields,
-          ...votingFields,
+          ...(input.recorded_at ? keepNewer('support', Object.keys(supportFields), recordedAt) : supportFields),
+          ...(input.recorded_at ? keepNewer('voting', Object.keys(votingFields), recordedAt) : votingFields),
           updatedby_id: input.user_id,
           updated_at: now,
         }),

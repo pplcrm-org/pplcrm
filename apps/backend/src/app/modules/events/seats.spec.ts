@@ -305,4 +305,56 @@ describe('Seats at an event', () => {
     });
     expect(await attempt).toMatchObject({ status: 'registered' });
   });
+
+  describe('when the event is edited after reminders went out', () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+    const markSent = () =>
+      db
+        .updateTable('background_jobs')
+        .set({ status: 'completed' })
+        .where('tenant_id', '=', tenant_id)
+        .where('status', '=', 'pending')
+        .execute();
+    /** An event that starts in 10 hours, whose one person has already been reminded. */
+    const remindedEvent = async () => {
+      const event = await addEvent(null);
+      const start_time = inHours(10);
+      await controller.updateEvent(event.id, { start_time, end_time: inHours(12), send_reminder: true }, auth);
+      await add(event.id, await addPerson());
+      expect(await reminders()).toHaveLength(1);
+      await markSent();
+      return { ...event, start_time };
+    };
+
+    it('sends nothing again when the start time stays the same', async () => {
+      const event = await remindedEvent();
+      await controller.updateEvent(event.id, { start_time: event.start_time, send_reminder: true }, auth);
+      expect(await reminders()).toEqual([]);
+      // Nor after reminders are switched off and on again.
+      await controller.updateEvent(event.id, { send_reminder: false }, auth);
+      await controller.updateEvent(event.id, { send_reminder: true }, auth);
+      expect(await reminders()).toEqual([]);
+    });
+
+    it('still reminds someone who joins afterwards, once', async () => {
+      const event = await remindedEvent();
+      await add(event.id, await addPerson());
+      await controller.updateEvent(event.id, { start_time: event.start_time, send_reminder: true }, auth);
+      expect(await reminders()).toHaveLength(1);
+    });
+
+    it('reminds everyone of a new start time', async () => {
+      const event = await remindedEvent();
+      await controller.updateEvent(event.id, { start_time: inHours(9), send_reminder: true }, auth);
+      expect(await reminders()).toHaveLength(1);
+    });
+
+    it('moves the waiting reminder when the start time moves', async () => {
+      const event = await addEvent(null);
+      await add(event.id, await addPerson());
+      const start_time = new Date('2099-06-12T18:00:00.000Z');
+      await controller.updateEvent(event.id, { start_time, end_time: new Date('2099-06-12T20:00:00.000Z') }, auth);
+      expect(await reminders()).toEqual(['2099-06-11T18:00:00.000Z']);
+    });
+  });
 });

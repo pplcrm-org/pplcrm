@@ -347,7 +347,7 @@ export class TurfCuttingService extends CanvassingService {
 
     // Drop doors no longer in the list; their knock rows persist (history kept).
     const removed = current.filter((h) => !members.has(h));
-    // Add new list members that fall in this turf's own area and aren't in ANY turf yet.
+    // Add new list members that fall in this turf's own area and that no other turf covers.
     const boundaryMapMissing = turf.boundary_name != null && turf.boundary_set_id == null;
     const inArea = boundaryMapMissing
       ? []
@@ -378,7 +378,8 @@ export class TurfCuttingService extends CanvassingService {
   }
 
   /**
-   * Which of the matching doors a refresh adds: the ones no turf holds, within the turf's limits.
+   * Which of the matching doors a refresh adds: the ones a new cut would also count as free (no turf
+   * in use, of this campaign and mode, covers them), within the turf's limits.
    * Runs inside the refresh's transaction, after the lock and after the departing doors are gone.
    */
   private async doorsToAdd(
@@ -388,10 +389,14 @@ export class TurfCuttingService extends CanvassingService {
     candidates: readonly DoorPoint[],
   ): Promise<RefreshSelection> {
     if (candidates.length === 0) return { household_ids: [], leftOut: 0 };
-    const assigned = await this.turfHouseholds.getAssignedHouseholdIds(
-      { tenant_id: auth.tenant_id, household_ids: candidates.map((d) => d.household_id) },
-      trx,
-    );
+    const household_ids = candidates.map((d) => d.household_id);
+    const assigned =
+      turf.campaign_id == null
+        ? await this.turfHouseholds.getAssignedHouseholdIds({ tenant_id: auth.tenant_id, household_ids }, trx)
+        : await this.turfHouseholds.getCoveredHouseholdIds(
+            { tenant_id: auth.tenant_id, campaign_id: turf.campaign_id, mode: turf.mode, household_ids },
+            trx,
+          );
     const staying = await this.turfHouseholds.getDoors({ tenant_id: auth.tenant_id, turf_id: turf.id }, trx);
     return selectDoorsForRefresh({
       candidates: candidates.filter((d) => !assigned.has(d.household_id)),
@@ -412,7 +417,7 @@ export class TurfCuttingService extends CanvassingService {
    * reached through the same endpoint (the mode dispatch above).
    *
    * Adds: pool requests (approved, matching purpose, carried by nothing) whose located door
-   * falls in this turf's own area and sits in no turf yet — claimed inside the transaction with
+   * falls in this turf's own area and that no other outing is delivering to — claimed inside the transaction with
    * the same `WHERE turf_id IS NULL` guard the cut uses, so a concurrent cut and a refresh
    * cannot both take one house. Removes: doors this turf no longer carries any request for
    * (the office declined the request mid-outing and the pointer was cleared). Doors whose

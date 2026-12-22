@@ -218,6 +218,7 @@ export class PublicSubmissionService extends WebFormsService {
     assertRequiredFieldsPresent(form.form_type, fieldArray, payload);
     const donation = await this.checkDonation({
       formType: form.form_type,
+      campaignId: form.campaign_id != null ? String(form.campaign_id) : undefined,
       payload,
       tenantId,
       email,
@@ -296,6 +297,8 @@ export class PublicSubmissionService extends WebFormsService {
    */
   private async checkDonation(args: {
     formType: string;
+    /** The form's campaign, whose contribution limit applies. */
+    campaignId: string | undefined;
     payload: SubmissionPayload;
     tenantId: string;
     email: string;
@@ -303,7 +306,7 @@ export class PublicSubmissionService extends WebFormsService {
     clientIp: string;
     opts?: PublicSubmitOptions;
   }): Promise<DonationTerms> {
-    const { formType, payload, tenantId, email, turnstileToken, clientIp, opts } = args;
+    const { formType, campaignId, payload, tenantId, email, turnstileToken, clientIp, opts } = args;
     // Parse and validate donation fields if form is a donation or recurring_donation form
     const isRecurring = formType === 'recurring_donation';
     let donationCents = 0;
@@ -316,7 +319,7 @@ export class PublicSubmissionService extends WebFormsService {
       const currency = await donations.getWorkspaceCurrency(tenantId);
       donationCents = parseDonationAmount(payload, isRecurring, currency);
 
-      // Before the lookup below: its answer can state what the person with this email already gave.
+      // Before the lookup below: its answer depends on what the person with this email already gave.
       if (!opts?.skipBotCheck) await assertTurnstilePassed(turnstileToken, clientIp);
 
       // Check if email already exists to run eligibility checks
@@ -330,10 +333,11 @@ export class PublicSubmissionService extends WebFormsService {
         existing ? String(existing.id) : '0',
         donationCents,
         { country, state },
-        { isRecurring },
+        { isRecurring, campaignId },
       );
       if (!check.eligible) {
-        throw new BadRequestError(check.reason);
+        // Not `reason`: it states what the person with this email address has already given.
+        throw new BadRequestError(check.publicReason);
       }
 
       // Last check before anything is written, so that a refused submission is not counted.
@@ -491,6 +495,8 @@ export class PublicSubmissionService extends WebFormsService {
   }): Promise<{ redirect_url?: string | null }> {
     const { form, tenant, tenantId, resolvedPersonId, resolvedCreatorId } = args;
     const { donationCents, country, state } = args.donation;
+    // The gift is recorded under the form's campaign once Stripe reports the payment.
+    const publicForm = { campaignId: form.campaign_id != null ? String(form.campaign_id) : null };
     const donations = new DonationsService();
     const successUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/success?checkout_session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${env.apiUrl.replace(/\/$/, '')}/api/forms/d/${form.slug}?t=${encodeURIComponent(tenant.slug)}&checkout_cancel=true`;
@@ -502,6 +508,7 @@ export class PublicSubmissionService extends WebFormsService {
         donationCents,
         { country, state },
         { successUrl, cancelUrl },
+        publicForm,
       );
       return { redirect_url: checkoutInit.url };
     } else {
@@ -511,6 +518,7 @@ export class PublicSubmissionService extends WebFormsService {
         donationCents,
         { country, state },
         { successUrl, cancelUrl },
+        publicForm,
       );
       return { redirect_url: checkoutSession.url };
     }

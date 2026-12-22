@@ -142,7 +142,16 @@ describe('DonationsSettingsComponent card components', () => {
         { provide: AlertService, useValue: alerts },
         {
           provide: CampaignContextService,
-          useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaign: () => null },
+          useValue: {
+            ensureLoaded: vi.fn().mockResolvedValue(undefined),
+            activeCampaign: () => null,
+            activeCampaignId: () => '1',
+            campaigns: () => [
+              { id: '1', name: 'Office', status: 'active' },
+              { id: '2', name: 'Spring election', status: 'active' },
+              { id: '3', name: 'Old election', status: 'archived' },
+            ],
+          },
         },
       ],
     });
@@ -197,6 +206,13 @@ describe('DonationsSettingsComponent card components', () => {
 
     expect(donations.updateDonationPeriod).toHaveBeenCalledWith({ id: '7', is_active: false });
     expect(donations.getDonationPeriods).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers every open campaign for a new period, with the one being worked in chosen', async () => {
+    await press('Add Period');
+    const select = find<HTMLSelectElement>('#period_campaign');
+    expect([...select.options].map((o) => o.text.trim())).toEqual(['Office', 'Spring election']);
+    expect(select.value).toBe('1');
   });
 
   it('writes the fallback limit typed in the periods card to the page, and Save sends it', async () => {

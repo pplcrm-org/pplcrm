@@ -311,7 +311,7 @@ function resendVerificationEmail() {
   return publicProcedure.input(z.object({ email: z.string().trim().email() })).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
     await checkSharedRateLimit(`${ip}:resendVerification`, 5, MIN15);
-    await checkSharedRateLimit(`resendVerification:${input.email}`, 5, MIN15);
+    await checkSharedRateLimit(`resendVerification:${input.email.toLowerCase()}`, 5, MIN15);
     return controller.resendVerificationEmail(input.email);
   });
 }

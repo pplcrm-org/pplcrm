@@ -5,7 +5,12 @@ import { env } from '../../env';
  * and donations (Connect direct charges on tenant connected accounts via `{ stripeAccount }`
  * request options). Lives in lib/ so neither module imports from the other. */
 const stripeSecretKey = env.stripeSecretKey;
-export const stripe = stripeSecretKey && !stripeSecretKey.includes('MockKey') ? new Stripe(stripeSecretKey) : null;
+/** Longest one request to Stripe may take. The library's own default is 80 seconds. */
+const STRIPE_TIMEOUT_MS = 30_000;
+export const stripe =
+  stripeSecretKey && !stripeSecretKey.includes('MockKey')
+    ? new Stripe(stripeSecretKey, { timeout: STRIPE_TIMEOUT_MS })
+    : null;
 export const isMockMode = stripe === null;
 
 export function getStripe(): Stripe {

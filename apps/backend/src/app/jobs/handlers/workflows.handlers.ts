@@ -12,6 +12,7 @@ import type { IAuthKeyPayload, WorkflowExitCondition, WorkflowMessageClass, Work
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../lib/statement-timeout';
@@ -25,6 +26,7 @@ import {
   needsPhoneVerification,
   remainingSendAllowance,
 } from '../../modules/newsletters/send-guards';
+import { newsletterPreflight } from '../../modules/newsletters/preflight.service';
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
@@ -39,6 +41,60 @@ class SkipStepError extends Error {}
 /** The tenant temporarily can't send (paused/suspended/payment hold/allowance exhausted).
  * The enrollment is deferred an hour WITHOUT advancing — the email is delayed, never lost. */
 class RetryLaterError extends Error {}
+
+/** The step's own content scores too low to send. The person waits at the step, as with
+ * RetryLaterError, and the reason is recorded once so the automation's owner can see it. Once the
+ * email is corrected, everyone waiting receives the corrected version. */
+class ContentBlockedError extends RetryLaterError {}
+
+/** Results of the content check for one workflow's "Send email" steps, by content hash: the
+ * reason the email must not be sent, or null when it may be. */
+type EmailContentProblems = ReadonlyMap<string, string | null>;
+
+/**
+ * Checks every "Send email" step of a workflow that is switched on. Runs before the enrollment's
+ * transaction opens, because a first check of new content can wait many seconds for the AI review.
+ */
+async function checkWorkflowEmails(
+  db: Kysely<Models>,
+  tenantId: string,
+  workflowId: string,
+): Promise<EmailContentProblems> {
+  const steps = await db
+    .selectFrom('workflow_steps')
+    .innerJoin('workflows', (join) =>
+      join
+        .onRef('workflows.id', '=', 'workflow_steps.workflow_id')
+        .onRef('workflows.tenant_id', '=', 'workflow_steps.tenant_id'),
+    )
+    .select(['workflow_steps.subject', 'workflow_steps.html_content', 'workflow_steps.plain_text_content'])
+    .where('workflow_steps.tenant_id', '=', tenantId)
+    .where('workflow_steps.workflow_id', '=', workflowId)
+    .where('workflow_steps.kind', '=', 'send_email')
+    .where('workflows.status', '!=', 'paused')
+    .execute();
+  const problems = new Map<string, string | null>();
+  for (const step of steps) {
+    problems.set(automationEmailHash(step), await newsletterPreflight.automationEmailProblem(db, tenantId, step));
+  }
+  return problems;
+}
+
+/** Records why an email is being held back, once per person, step and reason. */
+async function recordContentBlockOnce(trx: Transaction<Models>, run: Parameters<typeof recordRun>[1]): Promise<void> {
+  const existing = await trx
+    .selectFrom('workflow_runs')
+    .select('id')
+    .where('tenant_id', '=', run.tenantId)
+    .where('enrollment_id', '=', run.enrollmentId)
+    .where('step_number', '=', run.stepNumber)
+    .where('status', '=', 'failed')
+    .where('error', '=', run.error)
+    .limit(1)
+    .executeTakeFirst();
+  if (!existing) await recordRun(trx, run);
+}
+
 // Guard against a malformed sequence (e.g. an accidental cycle of zero-delay steps) monopolising
 // a worker tick. A real sequence pauses at each `wait`, so this only ever bites pathological data.
 const MAX_ACTIONS_PER_TICK = 50;
@@ -79,6 +135,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   // wizard step away from having those contacts removed. So demo workspaces defer here —
   // exactly like a plan miss — and their enrollments start running once the demo data is gone.
   const automationsAllowedByTenant = new Map<string, boolean>();
+  const emailProblemsByWorkflow = new Map<string, EmailContentProblems>();
 
   for (const enrollment of pendingEnrollments) {
     try {
@@ -113,6 +170,13 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
           .where('id', '=', enrollment.id)
           .execute();
         continue;
+      }
+
+      const workflowKey = `${tenantId}:${enrollment.workflow_id}`;
+      let emailProblems = emailProblemsByWorkflow.get(workflowKey);
+      if (!emailProblems) {
+        emailProblems = await checkWorkflowEmails(db, tenantId, String(enrollment.workflow_id));
+        emailProblemsByWorkflow.set(workflowKey, emailProblems);
       }
 
       await db.transaction().execute(async (trx) => {
@@ -255,6 +319,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
               person: person ?? null,
               step,
               messageClass: workflow.message_class,
+              emailProblems,
             });
             if (!outcome.runRecorded) {
               await recordRun(trx, {
@@ -277,6 +342,18 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
             // Tenant-level sending block: defer the whole enrollment an hour without advancing
             // or recording a run — a welcome email during a payment hold is late, not lost.
             if (err instanceof RetryLaterError) {
+              if (err instanceof ContentBlockedError) {
+                await recordContentBlockOnce(trx, {
+                  tenantId: lockedEnrollment.tenant_id,
+                  workflowId: lockedEnrollment.workflow_id,
+                  enrollmentId: lockedEnrollment.id,
+                  personId: lockedEnrollment.person_id,
+                  stepNumber: step.step_number,
+                  stepKind: step.kind,
+                  status: 'failed',
+                  error: err.message,
+                });
+              }
               await trx
                 .updateTable('workflow_enrollments')
                 .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
@@ -285,7 +362,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 .execute();
               logger.info(
                 { workflowId: lockedEnrollment.workflow_id, reason: err.message },
-                'Automation send deferred — tenant sending blocked or allowance exhausted',
+                'Automation send deferred — sending blocked, allowance exhausted, or email content not sendable',
               );
               return;
             }
@@ -803,6 +880,8 @@ export interface ActionContext {
   step: Selectable<Models['workflow_steps']>;
   /** The workflow's message class — decides which consent branch and which send gates apply. */
   messageClass: WorkflowMessageClass;
+  /** Content check results for this workflow's emails (see checkWorkflowEmails). */
+  emailProblems?: EmailContentProblems;
 }
 
 interface ActionOutcome {
@@ -897,6 +976,15 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         { enrollmentId: ctx.enrollmentId },
       );
       if (!consent.ok) throw new SkipStepError(consent.reason);
+
+      // This email goes to a contact, so it must reach the same minimum score as a newsletter.
+      // (notify_team only writes an in-app notification for a user and is not checked.)
+      if (ctx.emailProblems) {
+        const problem = ctx.emailProblems.get(automationEmailHash(step));
+        // Edited after this run checked it: the next attempt checks the new content.
+        if (problem === undefined) throw new RetryLaterError('The email changed while this step was running');
+        if (problem !== null) throw new ContentBlockedError(problem);
+      }
 
       // Automation emails obey the same tenant sending gates and caps as newsletters — an
       // automation must not be a side-channel around pauses, holds, or the plan meter.

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { Transaction } from 'kysely';
+import { sql } from 'kysely';
 
 import { hashToken } from '../../../lib/token-hash';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -33,6 +34,18 @@ export interface TurfCanvasser {
   expires_at: string | null;
 }
 
+/**
+ * False for an assignment whose turf belongs to an archived campaign. The volunteer's access stops
+ * while the campaign is archived; the row stays active, so unarchiving gives the access back.
+ */
+const CAMPAIGN_NOT_ARCHIVED = sql<boolean>`NOT EXISTS (
+  SELECT 1 FROM turfs
+  JOIN campaigns ON campaigns.id = turfs.campaign_id AND campaigns.tenant_id = turfs.tenant_id
+  WHERE turfs.id = turf_assignments.turf_id
+    AND turfs.tenant_id = turf_assignments.tenant_id
+    AND campaigns.status = 'archived'
+)`;
+
 /** A high-entropy, URL-safe Companion token (the bearer credential). */
 export function generateTurfToken(): string {
   return randomBytes(24).toString('base64url');
@@ -47,9 +60,12 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
    * This volunteer's live assignment on one turf — the membership check behind every
    * session-first request. Tenant-scoped, unlike `resolveByToken`, because the caller
    * already knows the tenant from their session.
+   *
+   * `usable_only` leaves out an assignment in an archived campaign. Pass it wherever the answer lets
+   * the volunteer read or write; leave it out to ask whether the row exists.
    */
   public async findActiveForVolunteer(
-    input: { tenant_id: string; turf_id: string; volunteer_person_id: string },
+    input: { tenant_id: string; turf_id: string; volunteer_person_id: string; usable_only?: boolean },
     trx?: Transaction<Models>,
   ): Promise<ResolvedAssignment | null> {
     const row = await this.getSelect(trx)
@@ -58,11 +74,12 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
       .where('turf_id', '=', input.turf_id)
       .where('volunteer_person_id', '=', input.volunteer_person_id)
       .where('status', '=', 'active')
+      .$if(input.usable_only === true, (qb) => qb.where(CAMPAIGN_NOT_ARCHIVED))
       .executeTakeFirst();
     return row ? this.toResolved(row) : null;
   }
 
-  /** Every turf this volunteer is currently on. */
+  /** Every turf this volunteer is currently on, except those of an archived campaign. */
   public async activeTurfIdsForVolunteer(
     input: { tenant_id: string; volunteer_person_id: string },
     trx?: Transaction<Models>,
@@ -72,6 +89,7 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
       .where('tenant_id', '=', input.tenant_id)
       .where('volunteer_person_id', '=', input.volunteer_person_id)
       .where('status', '=', 'active')
+      .where(CAMPAIGN_NOT_ARCHIVED)
       .execute();
     return rows.map((r) => String(r.turf_id));
   }
@@ -223,6 +241,7 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
         ])
         .where('token_hash', '=', hashToken(token))
         .where('status', '=', 'active')
+        .where(CAMPAIGN_NOT_ARCHIVED)
         .executeTakeFirst(),
     );
     return row ? this.toResolved(row) : null;

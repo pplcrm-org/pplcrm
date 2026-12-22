@@ -543,7 +543,8 @@ boundary_set_id })` fetches lat/lng plus each door's area name, joined from
 applies and every door comes back with `boundaryName: null`). **Refresh doors
 from list** re-runs this, drops doors that left the list (knock rows persist —
 history kept) and adds new members that fall in the **same area of the same
-map** and are not yet in any turf.
+map** and are not covered by another turf (`getCoveredHouseholdIds`, the same rule
+cutting uses, so a door in a retired turf can be added).
 
 It only works on a turf with a `list_id`, i.e. one that was **cut**; `addTurf`
 accepts an optional `list_id` but `updateTurf` cannot attach one afterwards, so a
@@ -570,7 +571,8 @@ resolved `tenant_id` + `turf_id`. The `X-Companion-Session` header proves WHO �
 `getCompanionTurf`/`postCompanionResults` call
 `CompanionAccessController.requireSession(...)` against the assignment's
 `volunteer_person_id` (verified device + admin-approved volunteer). Expired
-(`expires_at`) or revoked assignments read as a uniform dead link.
+(`expires_at`) or revoked assignments read as a uniform dead link. So do assignments
+of an archived campaign; they open again if the campaign is unarchived.
 
 - **API**: `GET /api/canvass/t/:token` → `CompanionTurfPayload` (campaign name,
   script + issue vocabulary, canvasser identity, walk-ordered households with
@@ -590,7 +592,9 @@ resolved `tenant_id` + `turf_id`. The `X-Companion-Session` header proves WHO �
   `campaign_person_facts` (supporter→strong, non_supporter→against,
   not_voting/already_voted→voting_status); `wants_yard_sign` → a `source='canvass'`
   `delivery_requests` row unless the household already has an open one;
-  `set_dnc` → `persons.do_not_contact`; contact capture fills blanks only;
+  `set_dnc` → `persons.do_not_contact`; contact capture fills blanks only (an email
+  that already belongs to another person goes to `email2`); a survey recorded before
+  the stored fact (`recorded_at`) does not overwrite it;
   `subscribe` → `campaign_subscriptions` with `consent_source='canvass'`;
   `wants_volunteer` → sets `persons.volunteer_status = 'prospective'` when it is
   NULL (first-class status, §15 — not a tag; + 'Added at door' tag on person_create);

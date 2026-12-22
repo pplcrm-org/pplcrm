@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../../env';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -224,6 +224,17 @@ describe('postmark webhook route (bounce/spam suppressions)', () => {
     const { statusCode } = await post([makeEvent({ Email: email })]);
 
     expect(statusCode).toBe(200);
+    expect(await suppressionsForTenant()).toHaveLength(1);
+  });
+
+  it('answers 503 when a suppression could not be stored for a reason that can pass, so Postmark sends it again', async () => {
+    const insert = vi.spyOn(db, 'insertInto').mockImplementationOnce(() => {
+      throw new Error('Connection terminated unexpectedly');
+    });
+    const event = makeEvent();
+    expect((await post([event])).statusCode).toBe(503);
+    insert.mockRestore();
+    expect((await post([event])).statusCode).toBe(200);
     expect(await suppressionsForTenant()).toHaveLength(1);
   });
 });

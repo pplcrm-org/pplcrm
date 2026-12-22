@@ -47,8 +47,8 @@ void (async () => await server.serve())();
 onShutdown(async () => {
   if (runsJobs) {
     logger.info('Stopping background workers…');
-    await worker.stop();
-    await webhookWorker.stop();
+    // Together: each may wait up to 15 seconds, and shutdown.ts ends the process after 25.
+    await Promise.all([worker.stop(), webhookWorker.stop()]);
   }
   logger.info('Closing DB…');
   await server.close();

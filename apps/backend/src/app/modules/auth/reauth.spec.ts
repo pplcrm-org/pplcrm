@@ -364,7 +364,7 @@ describe('the workspace two-factor requirement', () => {
     await settings(owner).upsert({ entries: [{ key: 'organization.name', value: 'Other name' }] });
   });
 
-  it('counts wrong passwords like a sign-in does', async () => {
+  it('limits wrong passwords', async () => {
     const attempt = (reauth: ReauthProofType) =>
       settings(owner).upsert({ entries: [{ key: MFA_REQUIRED_SETTING_KEY, value: false }], reauth });
     for (let i = 0; i < 20; i++) await attempt(WRONG_PASSWORD).catch(() => undefined);
@@ -419,12 +419,13 @@ describe('wrong passwords', () => {
     vi.setSystemTime(Math.floor(Date.now() / LIMIT_WINDOW_MS) * LIMIT_WINDOW_MS + MINUTE_MS);
   });
 
-  it('are limited per account together with sign-in, and the right password is then refused too', async () => {
+  it('are limited per user, apart from sign-in, and the right password is then refused too', async () => {
     const controller = new AuthController();
+    // Somebody else guessing at the sign-in page does not use up the owner's own attempts.
     for (let i = 0; i < 4; i++) {
       await expect(controller.signIn({ email: owner.email, password: 'Wrong-Password-1' })).rejects.toThrow();
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       await expectRefused(auth(owner).scheduleTenantDeletion({ reauth: WRONG_PASSWORD }), /not correct/i);
     }
     await expectRefused(auth(owner).scheduleTenantDeletion({ reauth: PASSWORD_PROOF }), /too many/i);

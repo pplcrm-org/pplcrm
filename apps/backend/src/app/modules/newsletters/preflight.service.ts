@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { Kysely, Transaction } from 'kysely';
@@ -11,7 +9,6 @@ import {
   computeScore,
   lintNewsletterContent,
   preflightBand,
-  preflightHashInput,
   type AiPreflightVerdict,
   type PreflightFinding,
   type PreflightResult,
@@ -22,6 +19,13 @@ import { env } from '../../../env';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
+import {
+  blockedEmailMessage,
+  cachedEmailCheck,
+  contentHashOf,
+  hasEmailContent,
+  type AutomationEmailContent,
+} from '../../lib/mail/automation-email-check';
 import { htmlToPlainText } from '../../lib/mail/newsletter-render';
 
 /**
@@ -79,12 +83,6 @@ interface CheckOptions {
   rateLimitAi: boolean;
 }
 
-export function contentHashOf(subject: string, html: string, plainText: string | null | undefined): string {
-  return createHash('sha256')
-    .update(preflightHashInput(subject, html, plainText))
-    .digest('hex');
-}
-
 export class NewsletterPreflightService {
   /**
    * Send-time content gate, called from NewslettersController.sendNewsletter after the tenant
@@ -136,6 +134,31 @@ export class NewsletterPreflightService {
         `Deliverability score ${score} — fix the items flagged in the preflight check before sending.`,
       );
     }
+  }
+
+  /**
+   * Why a "Send email" step of an automation must not be sent, or null when it may be. These
+   * emails go to contacts, so they are held to the same minimum score as newsletters.
+   *
+   * Pass the step's stored content, never the version with a contact's details filled in: the
+   * result is cached by content, so one stored email costs one AI review however many people get
+   * it. The AI call can take many seconds; never call this inside a transaction.
+   */
+  public async automationEmailProblem(db: Db, tenantId: string, email: AutomationEmailContent): Promise<string | null> {
+    if (!hasEmailContent(email)) return null;
+    const cached = await cachedEmailCheck(db, tenantId, email);
+    if (cached) return cached.band === 'blocked' ? blockedEmailMessage(email, cached.score, cached.findings) : null;
+    const result = await this.check(
+      db,
+      tenantId,
+      {
+        subject: email.subject ?? '',
+        html: email.html_content ?? '',
+        plainText: email.plain_text_content ?? undefined,
+      },
+      { includeSpamAssassin: false, rateLimitAi: false },
+    );
+    return result.band === 'blocked' ? blockedEmailMessage(email, result.score, result.findings) : null;
   }
 
   /** Interactive preflight behind the composer's "Check deliverability" button. */

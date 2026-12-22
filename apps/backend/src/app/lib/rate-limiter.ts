@@ -24,6 +24,18 @@ function sweep(now: number): void {
 }
 
 /**
+ * Add a hit and return the hits still in the window. Only the newest `limit + 1` are kept: that is
+ * enough to know the caller is over the limit, and a caller that keeps sending cannot grow the list.
+ */
+function recordHit(key: string, limit: number, windowMs: number, now: number): number[] {
+  const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
+  hits.push(now);
+  const kept = hits.slice(-(limit + 1));
+  store.set(key, kept);
+  return kept;
+}
+
+/**
  * Record a hit and report whether the caller is now over the limit, without throwing.
  *
  * This is the same counter `checkRateLimit` uses — including the sweep above — and exists for the
@@ -34,18 +46,14 @@ function sweep(now: number): void {
 export function isRateLimited(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
   sweep(now);
-  const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
-  hits.push(now);
-  store.set(key, hits);
+  const hits = recordHit(key, limit, windowMs, now);
   return hits.length > limit;
 }
 
 export function checkRateLimit(key: string, limit: number, windowMs: number): void {
   const now = Date.now();
   sweep(now);
-  const hits = (store.get(key) ?? []).filter((t) => now - t < windowMs);
-  hits.push(now);
-  store.set(key, hits);
+  const hits = recordHit(key, limit, windowMs, now);
   if (hits.length > limit) throw tooManyRequests(hits[0] ?? now, windowMs, now);
 }
 

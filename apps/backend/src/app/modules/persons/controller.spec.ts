@@ -276,6 +276,40 @@ describe('PersonsController', () => {
     expect(personRow).toBeUndefined();
   });
 
+  it('refuses to delete a person whose monthly gift is still charged, forced or not, until it is cancelled', async () => {
+    const donorId = await createPerson(db, tenantId, campaignId, householdId, userId);
+    const otherId = await createPerson(db, tenantId, campaignId, householdId, userId);
+    const pledge = await db
+      .insertInto('donation_pledges')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        person_id: donorId,
+        stripe_subscription_id: `sub_delete_${donorId}`,
+        monthly_amount: 2500,
+        currency: 'CAD',
+        status: 'past_due',
+        first_name: 'Dana',
+        last_name: 'Donor',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    for (const force of [false, true]) {
+      await expect(controller.deleteMany(tenantId, [otherId, donorId], force)).rejects.toThrow(
+        /Dana Donor has a monthly gift that is still being charged/,
+      );
+    }
+    const kept = await db.selectFrom('persons').select('id').where('id', 'in', [donorId, otherId]).execute();
+    expect(kept).toHaveLength(2);
+
+    await db.updateTable('donation_pledges').set({ status: 'cancelled' }).where('id', '=', pledge.id).execute();
+    expect(await controller.delete(tenantId, donorId, userId)).toBe(true);
+    await db.deleteFrom('donation_pledges').where('id', '=', pledge.id).execute();
+  });
+
   it('should delete a single person via delete() and log the activity', async () => {
     const personId = await createPerson(db, tenantId, campaignId, householdId, userId);
 

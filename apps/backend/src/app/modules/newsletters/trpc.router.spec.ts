@@ -81,8 +81,18 @@ describe('NewslettersRouter', () => {
         id: '3',
         row: expect.objectContaining({ name: 'Updated Name', updatedby_id: '1' }),
       }),
+      { skipActivity: false },
     );
     expect(result).toEqual(mockUpdated);
+  });
+
+  it('keeps an autosave out of the activity log', async () => {
+    const spy = vi.spyOn(NewslettersController.prototype, 'update').mockResolvedValue({ id: '3' } as any);
+
+    const caller = NewslettersRouter.createCaller({ auth } as any);
+    await caller.update({ id: '3', data: { name: 'Draft' }, autosave: true });
+
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ id: '3' }), { skipActivity: true });
   });
 
   // MAIL-3: the status decides whether `send` may claim a newsletter, so a client may only ever
@@ -119,10 +129,12 @@ describe('NewslettersRouter', () => {
     expect(spy).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ row: expect.objectContaining({ status: 'draft' }) }),
+      { skipActivity: false },
     );
     expect(spy).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ row: expect.objectContaining({ status: 'scheduled' }) }),
+      { skipActivity: false },
     );
   });
 

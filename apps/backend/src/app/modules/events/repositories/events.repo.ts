@@ -170,25 +170,25 @@ export class EventsRepo extends BaseRepository<'events'> {
       .execute();
   }
 
-  /** When the event starts. */
-  public async findEventStartTime(input: {
+  /** When the event starts and whether its reminders are on. */
+  public async findReminderSettings(input: {
     tenant_id: string;
     id: string;
-  }): Promise<Pick<Selectable<Models['events']>, 'start_time'> | undefined> {
+  }): Promise<Pick<Selectable<Models['events']>, 'send_reminder' | 'start_time'> | undefined> {
     return this.db
       .selectFrom('events')
-      .select(['start_time'])
+      .select(['send_reminder', 'start_time'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .executeTakeFirst();
   }
 
   /** The registrations of an event whose people are still due to come. */
-  public async findRegisteredRegistrations(input: {
-    tenant_id: string;
-    event_id: string;
-  }): Promise<Pick<Selectable<Models['event_registrations']>, 'id' | 'person_id'>[]> {
-    return this.db
+  public async findRegisteredRegistrations(
+    input: { tenant_id: string; event_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['event_registrations']>, 'id' | 'person_id'>[]> {
+    return (trx ?? this.db)
       .selectFrom('event_registrations')
       .select(['id', 'person_id'])
       .where('tenant_id', '=', input.tenant_id)

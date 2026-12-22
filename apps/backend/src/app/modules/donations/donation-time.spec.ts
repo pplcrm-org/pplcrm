@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { torontoDateString } from '../../lib/pdf/pdf-common';
-import { DONATION_TIME_ZONE, torontoDateRange, torontoYear, torontoYearRange } from './donation-time';
+import {
+  DONATION_TIME_ZONE,
+  monthlyPaymentsThrough,
+  torontoDateRange,
+  torontoMonthStart,
+  torontoYear,
+  torontoYearRange,
+} from './donation-time';
 
 // Pure date arithmetic: no database. None of it may read the process time zone — production runs in
 // UTC and developers' machines in Toronto time — so the whole file runs once per zone listed here
@@ -16,6 +23,26 @@ const oneMsBefore = (date: Date): Date => new Date(date.getTime() - 1);
 describe.each(PROCESS_ZONES)('donation-time — process TZ=%s', (processZone) => {
   beforeAll(() => {
     process.env['TZ'] = processZone;
+  });
+
+  it.each([
+    ['2026-01-01', '2026-12-31', 12],
+    ['2026-10-22', '2026-12-31', 3],
+    ['2026-12-31', '2026-12-31', 1],
+    ['2026-03-20', '2026-06-19', 3],
+    ['2026-03-20', '2026-06-20', 4],
+    ['2026-01-31', '2026-02-28', 2],
+    ['2026-11-15', '2027-02-10', 3],
+    ['2026-06-02', '2026-06-01', 0],
+  ])('counts the monthly payments from %s to %s as %i', (today, lastDay, payments) => {
+    expect(monthlyPaymentsThrough(lastDay, new Date(`${today}T17:00:00Z`))).toBe(payments);
+  });
+
+  it('starts a month at midnight in Toronto, across a year boundary', () => {
+    // 02:00 UTC on 1 January is still 31 December in Toronto.
+    const now = new Date('2027-01-01T02:00:00Z');
+    expect(iso(torontoMonthStart(now, 0))).toBe('2026-12-01T05:00:00.000Z');
+    expect(iso(torontoMonthStart(new Date('2027-01-15T12:00:00Z'), -1))).toBe('2026-12-01T05:00:00.000Z');
   });
 
   afterAll(() => {

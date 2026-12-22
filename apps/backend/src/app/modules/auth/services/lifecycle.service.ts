@@ -101,8 +101,9 @@ export class AuthLifecycleService extends AuthServiceBase {
     // expiry — so a tampered timestamp fails the MAC and a genuine but stale one fails here.
     const expectedToken = this.makeDeletionCancelToken(tenantId, new Date(Number(expiresMs)));
     const expected = Buffer.from(expectedToken);
-    const provided = Buffer.from(token.length === expected.length ? token : expectedToken); // same length for safe compare
-    if (token.length !== expectedToken.length || !timingSafeEqual(expected, provided)) {
+    const provided = Buffer.from(token);
+    // Lengths in bytes: timingSafeEqual throws when they differ, and one character can be several bytes.
+    if (provided.length !== expected.length || !timingSafeEqual(expected, provided)) {
       throw new BadRequestError('Invalid or expired cancellation link.');
     }
     if (Number(expiresMs) < Date.now()) {

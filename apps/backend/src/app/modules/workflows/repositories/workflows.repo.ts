@@ -104,11 +104,11 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
   }
 
   /** The trigger, status and trigger target stored for one workflow. */
-  public findTriggerAndStatus(input: {
-    tenant_id: string;
-    id: string;
-  }): Promise<Pick<WorkflowRow, 'trigger_type' | 'status' | 'trigger_event_id'> | undefined> {
-    return this.db
+  public findTriggerAndStatus(
+    input: { tenant_id: string; id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<WorkflowRow, 'trigger_type' | 'status' | 'trigger_event_id'> | undefined> {
+    return (trx ?? this.db)
       .selectFrom('workflows')
       .select(['trigger_type', 'status', 'trigger_event_id'])
       .where('tenant_id', '=', input.tenant_id)

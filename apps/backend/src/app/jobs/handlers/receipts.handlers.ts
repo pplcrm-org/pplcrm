@@ -5,7 +5,12 @@ import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { DonationReceiptsController } from '../../modules/donations/receipts/controller';
-import { coverageYearRef, ReceiptsRepo, type ReceiptRow } from '../../modules/donations/repositories/receipts.repo';
+import {
+  coverageYearRef,
+  ReceiptsRepo,
+  type ReceiptRow,
+  type StatementRunRow,
+} from '../../modules/donations/repositories/receipts.repo';
 import { logger } from '../../logger';
 import { buildStatementPdf } from '../../lib/pdf/statement-pdf';
 import { TransactionalEmailService, type MailAttachment } from '../../lib/mail/transactional-mail.service';
@@ -13,6 +18,7 @@ import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send
 import { StorageService } from '../../lib/storage.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { findUserToNotify } from '../../lib/tenant-members';
+import { OUTSIDE_SERVICE_MAX_ATTEMPTS, outsideServiceRetryDelayMs } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { html, type TrustedHtml } from '../../lib/html-escape';
@@ -272,7 +278,7 @@ export async function renderAndDeliverReceipt(
     const sentAt = new Date();
     await trx
       .updateTable('donation_receipts')
-      .set({ emailed_at: sentAt, updated_at: sentAt })
+      .set({ emailed_at: sentAt, email_failed_at: null, email_error: null, updated_at: sentAt })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', receiptId)
       .execute();
@@ -421,6 +427,7 @@ async function enqueueContinuation(
   job: JobPayloadOf<'run-year-end-statements'>,
   cursor: string | null,
   delayMs: number,
+  retry: number = job.retry ?? 0,
 ): Promise<void> {
   await db
     .insertInto('background_jobs')
@@ -428,47 +435,129 @@ async function enqueueContinuation(
       tenant_id: job.tenant_id,
       queue: 'default',
       status: 'pending',
-      payload: JSON.stringify({ ...job, cursor }),
+      payload: JSON.stringify({ ...job, cursor, retry }),
       run_at: new Date(Date.now() + delayMs),
       max_attempts: 3,
     })
     .execute();
 }
 
-/**
- * Year-end documents generated but not yet emailed (donor has an email) — heals cap-interrupted
- * donors. Covers both kinds the run produces: a cap can interrupt after a tax receipt is written
- * just as easily as after a summary.
- *
- * Matched on the COVERAGE year. A cumulative receipt for 2025 gifts carries year = 2026, the year
- * its serial was issued in, so the old `year = job.year` test never found one and a tax receipt the
- * hourly cap had blocked stayed stored and unsent forever.
- */
-async function emailPendingStatements(
-  db: Kysely<Models>,
-  tenantId: string,
-  year: number,
-  userId: string,
-): Promise<number> {
-  const pending = await db
-    .selectFrom('donation_receipts')
-    .select(['id'])
-    .where('tenant_id', '=', tenantId)
-    .where('kind', 'in', ['statement', 'cumulative'])
-    .where(coverageYearRef(), '=', year)
-    .where('status', '=', 'issued')
-    .where('emailed_at', 'is', null)
-    .where('donor_email', 'is not', null)
-    .limit(STATEMENT_BATCH_DONORS)
-    .execute();
-  let emailed = 0;
-  for (const row of pending) {
-    const outcome = await renderAndDeliverReceipt(db, tenantId, String(row.id), { email: true, userId });
-    if (outcome === 'emailed') emailed += 1;
-  }
-  return emailed;
+/** Failures in a row after which the mail or storage service is taken to be down. */
+const FAILURES_IN_A_ROW_LIMIT = 3;
+
+/** Postmark's answer when it refuses this message or this address; sending it again changes nothing. */
+const POSTMARK_REFUSED = /^Postmark API responded with status 422\b/;
+
+/** The most useful text in a delivery error: the mail service wraps the provider's own message. */
+function deliveryErrorText(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  return err.cause instanceof Error ? err.cause.message : err.message;
 }
 
+/** What staff read when a run stops because this workspace may not send email. */
+function blockedRunMessage(err: TransactionalSendBlockedError): string {
+  switch (err.reason) {
+    case 'suspended':
+      return 'Workspace is suspended — statements cannot be emailed.';
+    case 'demo_mode':
+      return 'Demo data is still loaded, so donors cannot be emailed. Remove the demo data, then rerun.';
+    default:
+      return 'Sending is paused for this workspace — resolve the pause, then rerun.';
+  }
+}
+
+interface RunCounters {
+  generated: number;
+  official: number;
+  emailed: number;
+  skippedNoEmail: number;
+  failed: number;
+}
+
+/**
+ * Delivers the documents of one execution of a run. One document that cannot be delivered never
+ * stops the others:
+ *  - a refused address is recorded on its receipt and not tried again in this run;
+ *  - any other failure may pass, so the document is left waiting and the run tries it again later.
+ *    On the run's last try (`giveUp`) it is recorded on the receipt instead.
+ * Only a blocked send (TransactionalSendBlockedError) is thrown, for the caller to handle.
+ */
+class YearEndDelivery {
+  /** True once a document was left waiting because of a failure that may pass. */
+  public leftWaiting = false;
+  private failuresInARow = 0;
+
+  constructor(
+    private readonly db: Kysely<Models>,
+    private readonly repo: ReceiptsRepo,
+    private readonly job: JobPayloadOf<'run-year-end-statements'>,
+    private readonly counters: RunCounters,
+    private readonly giveUp: boolean,
+  ) {}
+
+  /** Whether to stop for now: several documents in a row failed, so the service is probably down. */
+  public get serviceSeemsDown(): boolean {
+    return !this.giveUp && this.failuresInARow >= FAILURES_IN_A_ROW_LIMIT;
+  }
+
+  public resetFailuresInARow(): void {
+    this.failuresInARow = 0;
+  }
+
+  public async deliver(receiptId: string): Promise<void> {
+    const { tenant_id: tenantId, user_id: userId } = this.job;
+    try {
+      const outcome = await renderAndDeliverReceipt(this.db, tenantId, receiptId, { email: true, userId });
+      if (outcome === 'emailed') this.counters.emailed += 1;
+      this.failuresInARow = 0;
+    } catch (err) {
+      if (err instanceof TransactionalSendBlockedError) throw err;
+      const reason = deliveryErrorText(err);
+      const refused = POSTMARK_REFUSED.test(reason);
+      logger.error({ err, tenantId, receiptId, year: this.job.year, refused }, 'Year-end document not delivered');
+      // A refusal is an answer, so the service is up.
+      this.failuresInARow = refused ? 0 : this.failuresInARow + 1;
+      if (!refused && !this.giveUp) {
+        this.leftWaiting = true;
+        return;
+      }
+      // Each of the two writes only when it applies: PDF missing, or PDF stored and email not sent.
+      await this.repo.markRenderFailed(tenantId, receiptId, reason);
+      await this.repo.markEmailFailed(tenantId, receiptId, reason);
+      this.counters.failed += 1;
+    }
+  }
+}
+
+/**
+ * Deliver documents an earlier execution or an earlier run generated but did not deliver. Returns
+ * true when there may be more than this batch reached.
+ */
+async function deliverWaitingDocuments(
+  repo: ReceiptsRepo,
+  delivery: YearEndDelivery,
+  job: JobPayloadOf<'run-year-end-statements'>,
+  run: StatementRunRow,
+): Promise<boolean> {
+  const waiting = await repo.listUndeliveredYearEndDocuments(
+    job.tenant_id,
+    job.year,
+    new Date(run.created_at),
+    STATEMENT_BATCH_DONORS,
+  );
+  for (const row of waiting) {
+    if (delivery.serviceSeemsDown) break;
+    await delivery.deliver(String(row.id));
+  }
+  return waiting.length === STATEMENT_BATCH_DONORS;
+}
+
+/**
+ * One execution of a year-end run. It ends in one of three ways: the run is finished ('completed'
+ * or 'failed'), or a follow-up job is queued, or it throws and the worker retries it. When the
+ * worker gives the job up, `yearEndRunFailureHook` marks the run failed. A run is therefore never
+ * left 'running' with nothing working on it, which would refuse every later run of that year.
+ */
 export async function handleRunYearEndStatements(
   job: JobPayloadOf<'run-year-end-statements'>,
   db: Kysely<Models>,
@@ -477,12 +566,7 @@ export async function handleRunYearEndStatements(
   const controller = new DonationReceiptsController();
   const repo = new ReceiptsRepo();
 
-  const run = await db
-    .selectFrom('receipt_statement_runs')
-    .selectAll()
-    .where('tenant_id', '=', tenantId)
-    .where('id', '=', job.run_id)
-    .executeTakeFirst();
+  const run = await repo.findStatementRun(tenantId, job.run_id);
   if (!run || run.status !== 'running') return; // cancelled or already finished
 
   // A paused/suspended tenant cannot email donors; fail the run visibly instead of stalling.
@@ -501,7 +585,7 @@ export async function handleRunYearEndStatements(
     return;
   }
 
-  const counters = {
+  const counters: RunCounters = {
     generated: run.generated_count,
     official: run.official_count,
     emailed: run.emailed_count,
@@ -509,6 +593,18 @@ export async function handleRunYearEndStatements(
     failed: run.failed_count,
   };
   let cursor = job.cursor ?? run.cursor_person_id ?? null;
+  const saveProgress = (): Promise<void> =>
+    updateRunCounters(db, tenantId, job.run_id, {
+      cursor_person_id: cursor,
+      generated_count: counters.generated,
+      official_count: counters.official,
+      emailed_count: counters.emailed,
+      skipped_no_email: counters.skippedNoEmail,
+      failed_count: counters.failed,
+    });
+
+  const retry = job.retry ?? 0;
+  const delivery = new YearEndDelivery(db, repo, job, counters, retry >= OUTSIDE_SERVICE_MAX_ATTEMPTS - 1);
 
   // Whether this workspace can issue official tax receipts at all, decided ONCE for the execution:
   // the check reads every receipts.* setting, and per donor it would repeat that read for the whole
@@ -516,66 +612,69 @@ export async function handleRunYearEndStatements(
   // for a workspace that issues no tax receipts.
   const issuanceSettings = await controller.cumulativeIssuanceSettings(tenantId);
 
+  let moreWaiting: boolean;
+  let moreDonors: boolean;
   try {
     // First, deliver documents a previous execution generated but could not email (cap hit).
-    counters.emailed += await emailPendingStatements(db, tenantId, job.year, job.user_id);
+    moreWaiting = await deliverWaitingDocuments(repo, delivery, job, run);
+    await saveProgress();
+    // A few documents that always fail collect at the front of that list and look like an outage.
+    // The donors below decide whether it is one.
+    delivery.resetFailuresInARow();
 
     const donors = await repo.listStatementDonors(tenantId, job.year, cursor, STATEMENT_BATCH_DONORS);
+    moreDonors = donors.length === STATEMENT_BATCH_DONORS;
     for (const { person_id } of donors) {
+      if (delivery.serviceSeemsDown) {
+        moreDonors = true;
+        break;
+      }
+      let receipt: ReceiptRow | null = null;
       try {
-        const receipt = await controller.generateYearEndDocumentForDonor(
+        receipt = await controller.generateYearEndDocumentForDonor(
           tenantId,
           person_id,
           job.year,
           job.user_id,
           issuanceSettings,
         );
-        if (receipt) {
-          counters.generated += 1;
-          if (receipt.kind === 'cumulative') counters.official += 1;
-          const outcome = await renderAndDeliverReceipt(db, tenantId, receipt.id, {
-            email: true,
-            userId: job.user_id,
-          });
-          if (outcome === 'emailed') counters.emailed += 1;
-          else if (!receipt.donor_email) counters.skippedNoEmail += 1;
-        }
       } catch (err) {
-        if (err instanceof TransactionalSendBlockedError) throw err; // handled below — defer
         counters.failed += 1;
         logger.error({ err, tenantId, personId: person_id, year: job.year }, 'Year-end document failed for donor');
       }
+      if (receipt) {
+        counters.generated += 1;
+        if (receipt.kind === 'cumulative') counters.official += 1;
+        if (!receipt.donor_email) counters.skippedNoEmail += 1;
+      }
+      // Before the delivery: the document exists now, so if the delivery is cut short the pass
+      // above picks it up, and this donor is not counted twice.
       cursor = person_id;
-      await updateRunCounters(db, tenantId, job.run_id, {
-        cursor_person_id: cursor,
-        generated_count: counters.generated,
-        official_count: counters.official,
-        emailed_count: counters.emailed,
-        skipped_no_email: counters.skippedNoEmail,
-        failed_count: counters.failed,
-      });
-    }
-
-    if (donors.length === STATEMENT_BATCH_DONORS) {
-      await enqueueContinuation(db, job, cursor, 0);
-      return;
+      if (receipt) await delivery.deliver(String(receipt.id));
+      await saveProgress();
     }
   } catch (err) {
-    if (err instanceof TransactionalSendBlockedError) {
-      // Hourly contact cap: progress is already persisted per donor; resume when the window rolls.
-      logger.warn({ tenantId, year: job.year }, 'Statement run hit the hourly mail cap — deferring');
-      await updateRunCounters(db, tenantId, job.run_id, {
-        cursor_person_id: cursor,
-        generated_count: counters.generated,
-        official_count: counters.official,
-        emailed_count: counters.emailed,
-        skipped_no_email: counters.skippedNoEmail,
-        failed_count: counters.failed,
-      });
-      await enqueueContinuation(db, job, cursor, RATE_CAP_DEFER_MS);
+    if (!(err instanceof TransactionalSendBlockedError)) throw err;
+    await saveProgress();
+    if (err.reason !== 'rate_capped') {
+      await repo.failRunningStatementRun(tenantId, job.run_id, blockedRunMessage(err));
       return;
     }
-    throw err;
+    // Hourly contact cap: progress is already persisted per donor; resume when the window rolls.
+    logger.warn({ tenantId, year: job.year }, 'Statement run hit the hourly mail cap — deferring');
+    await enqueueContinuation(db, job, cursor, RATE_CAP_DEFER_MS);
+    return;
+  }
+
+  // Wait only when nothing else can be done now: the service seems down, or the documents left
+  // waiting are all that remains. On the last try nothing is left waiting, so this ends.
+  if (delivery.serviceSeemsDown || (delivery.leftWaiting && !moreDonors)) {
+    await enqueueContinuation(db, job, cursor, outsideServiceRetryDelayMs(retry + 1), retry + 1);
+    return;
+  }
+  if (moreDonors || moreWaiting) {
+    await enqueueContinuation(db, job, cursor, 0);
+    return;
   }
 
   // Recount the print pile from the table rather than trusting increments across continuations.
@@ -668,6 +767,29 @@ export const receiptPdfFailureHook: JobFailureHook = {
   matches: (payload) =>
     payload.type === 'render-receipt-pdf' && Boolean(payload.receipt_id) && Boolean(payload.tenant_id),
   async onPermanentFailure({ errorMsg, payload }) {
-    await new ReceiptsRepo().markRenderFailed(String(payload.tenant_id), String(payload.receipt_id), errorMsg);
+    const repo = new ReceiptsRepo();
+    // Each writes only when it applies: PDF missing, or PDF stored and email not sent.
+    await repo.markRenderFailed(String(payload.tenant_id), String(payload.receipt_id), errorMsg);
+    if (payload.email === true) {
+      await repo.markEmailFailed(String(payload.tenant_id), String(payload.receipt_id), errorMsg);
+    }
+  },
+};
+
+/**
+ * End the run when its job is given up. A run left 'running' refuses every later run of that year
+ * ("already in progress"), so staff could never send the remaining documents.
+ */
+export const yearEndRunFailureHook: JobFailureHook = {
+  name: 'year-end-run',
+  requiresRowMarkedFailed: true,
+  matches: (payload) =>
+    payload.type === 'run-year-end-statements' && Boolean(payload.run_id) && Boolean(payload.tenant_id),
+  async onPermanentFailure({ payload }) {
+    await new ReceiptsRepo().failRunningStatementRun(
+      String(payload.tenant_id),
+      String(payload.run_id),
+      'The run stopped before it finished. Run the year again: donors who already have a document are not sent a second one.',
+    );
   },
 };

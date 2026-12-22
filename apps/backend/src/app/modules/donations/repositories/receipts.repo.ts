@@ -252,10 +252,71 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
   public async markRenderFailed(tenantId: string, receiptId: string, error: string): Promise<void> {
     await this.db
       .updateTable('donation_receipts')
-      .set({ pdf_failed_at: new Date(), pdf_error: error.slice(0, 500), updated_at: new Date() })
+      .set({ pdf_failed_at: sql`now()`, pdf_error: error.slice(0, 500), updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', receiptId)
       .where('file_id', 'is', null)
+      .execute();
+  }
+
+  /**
+   * Record that a stored document's email was given up on. Changes nothing when the PDF is missing
+   * (that is `markRenderFailed`), the email went out after all, or there is no address to send to.
+   */
+  public async markEmailFailed(tenantId: string, receiptId: string, error: string): Promise<void> {
+    await this.db
+      .updateTable('donation_receipts')
+      // The database's clock, because the year-end run compares this with its own start time.
+      .set({ email_failed_at: sql`now()`, email_error: error.slice(0, 500), updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', receiptId)
+      .where('status', '=', 'issued')
+      .where('file_id', 'is not', null)
+      .where('donor_email', 'is not', null)
+      .where('emailed_at', 'is', null)
+      .execute();
+  }
+
+  /**
+   * Year-end documents for `year` that still have work to do: no PDF stored, or an address on file
+   * and no email sent. Documents given up on since `since` are left out, so one refused address is
+   * tried once per run; an earlier run's failures are offered again. Oldest first.
+   *
+   * Matched on the COVERAGE year: a cumulative receipt for 2025 gifts carries year = 2026, the year
+   * its serial was issued in.
+   */
+  public listUndeliveredYearEndDocuments(
+    tenantId: string,
+    year: number,
+    since: Date,
+    limit: number,
+  ): Promise<Pick<ReceiptRow, 'id'>[]> {
+    return this.db
+      .selectFrom('donation_receipts')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('kind', 'in', ['statement', 'cumulative'])
+      .where(coverageYearRef(), '=', year)
+      .where('status', '=', 'issued')
+      .where(({ eb, and, or }) =>
+        // `> ''` leaves out both NULL and an empty address, neither of which can be emailed.
+        or([eb('file_id', 'is', null), and([eb('emailed_at', 'is', null), eb('donor_email', '>', '')])]),
+      )
+      .where(({ eb, or }) => or([eb('email_failed_at', 'is', null), eb('email_failed_at', '<', since)]))
+      .where(({ eb, or }) => or([eb('pdf_failed_at', 'is', null), eb('pdf_failed_at', '<', since)]))
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute();
+  }
+
+  /** End a run that is still marked running, with the reason staff read on the receipts page. */
+  public async failRunningStatementRun(tenantId: string, runId: string, error: string): Promise<void> {
+    await this.db
+      .updateTable('receipt_statement_runs')
+      .set({ status: 'failed', error, updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', runId)
+      .where('status', '=', 'running')
       .execute();
   }
 
@@ -451,7 +512,14 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     if (filters.year) query = query.where(coverageYearRef(), '=', filters.year);
     if (filters.status) query = query.where('status', '=', filters.status);
     if (filters.kinds?.length) query = query.where('kind', 'in', [...filters.kinds]);
-    if (filters.needsAttention) query = query.where('reissue_required', '=', true);
+    if (filters.needsAttention) {
+      query = query.where(({ eb, or, and }) =>
+        or([
+          eb('reissue_required', '=', true),
+          and([eb('status', '=', 'issued'), eb('email_failed_at', 'is not', null)]),
+        ]),
+      );
+    }
 
     return query
       .orderBy('issued_at', 'desc')

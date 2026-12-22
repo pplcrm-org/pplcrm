@@ -492,10 +492,11 @@ describe('web-forms public route (/api/forms)', () => {
       monthly = vi
         .spyOn(DonationsService.prototype, 'createRecurringCheckoutSession')
         .mockResolvedValue({ url: 'https://checkout.example/monthly' });
-      // Above the largest online gift, so the workspace's own limit does not decide these tests.
+      // Above a year of the largest online monthly gift (12 × 10,000), so the workspace's own limit
+      // does not decide these tests.
       await db
         .insertInto('settings')
-        .values({ tenant_id: seed.tenantId, key: 'donations.limit', value: JSON.stringify(50_000) })
+        .values({ tenant_id: seed.tenantId, key: 'donations.limit', value: JSON.stringify(200_000) })
         .execute();
     });
 

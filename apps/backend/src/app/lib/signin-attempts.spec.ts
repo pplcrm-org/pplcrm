@@ -6,11 +6,16 @@ import { UnauthorizedError } from '../errors/app-errors';
 import { AuthController } from '../modules/auth/controller';
 import { BaseRepository } from './base.repo';
 import { hashPassword } from './password-hash';
-import { assertSignInAttemptsRemaining, clearSignInAttempts, recordFailedSignIn } from './signin-attempts';
+import {
+  MAX_FAILED_ATTEMPTS,
+  assertSignInAttemptsRemaining,
+  clearSignInAttempts,
+  recordFailedSignIn,
+} from './signin-attempts';
 
 /**
- * Per-account sign-in throttling (security finding M1): 10 failed attempts per account per
- * 15-minute window, counted durably in the `rate_limits` table.
+ * Per-account sign-in throttling (security finding M1): a fixed number of failed attempts per
+ * account and 15-minute window, counted durably in the `rate_limits` table.
  *
  * The property that must never regress silently: exceeding the limit raises the SAME
  * UNAUTHORIZED error a wrong password raises. A distinct "account locked" response would
@@ -27,7 +32,8 @@ vi.mock('./hibp', () => ({
   getPwnedCount: vi.fn().mockResolvedValue(0),
 }));
 
-const MAX_FAILED_ATTEMPTS = 10;
+/** What the sign-in route allows one address per window (trpc.router.ts). */
+const PER_ADDRESS_LIMIT = 10;
 const WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD = 'Correct-Horse-Battery-42!';
 
@@ -95,13 +101,19 @@ describe('sign-in attempt throttling (finding M1)', () => {
       }
     });
 
-    it('still admits the attempt after nine failures (boundary)', async () => {
+    it('still admits the last allowed attempt (boundary)', async () => {
       const email = trackedEmail();
       await recordFailures(email, MAX_FAILED_ATTEMPTS - 1);
       await expect(assertSignInAttemptsRemaining(email)).resolves.toBe(MAX_FAILED_ATTEMPTS - 1);
     });
 
-    it('blocks the account after the tenth failure with the same generic error as a wrong password', async () => {
+    it('one address cannot lock an account (AUTH-8)', async () => {
+      const email = trackedEmail();
+      await recordFailures(email, PER_ADDRESS_LIMIT);
+      await expect(assertSignInAttemptsRemaining(email)).resolves.toBe(PER_ADDRESS_LIMIT);
+    });
+
+    it('blocks the account once the attempts are used up, with the same generic error as a wrong password', async () => {
       const email = trackedEmail();
       await recordFailures(email, MAX_FAILED_ATTEMPTS);
 
@@ -207,8 +219,8 @@ describe('sign-in attempt throttling (finding M1)', () => {
 
       await expect(controller.signIn({ email, password: 'anything-at-all-1!' })).rejects.toThrow(UnauthorizedError);
 
-      // Still exactly 10: a blocked attempt never reached recordFailedSignIn. (This pins the
-      // ordering — were the check after the failure path, the count would now be 11.)
+      // Still exactly the limit: a blocked attempt never reached recordFailedSignIn. (This pins the
+      // ordering — were the check after the failure path, the count would be one higher.)
       const row = await db
         .selectFrom('rate_limits')
         .select('count')
@@ -242,11 +254,13 @@ describe('sign-in attempt throttling (finding M1)', () => {
       const email = trackedEmail();
       await seedUser(email);
 
-      for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+      const real = 3;
+      await recordFailures(email, MAX_FAILED_ATTEMPTS - real);
+      for (let i = 0; i < real; i++) {
         await expect(controller.signIn({ email, password: `wrong-${i}-password!` })).rejects.toThrow(UnauthorizedError);
       }
 
-      // Attempt 11 with the CORRECT password: locked.
+      // The next attempt, with the CORRECT password: locked.
       await expect(controller.signIn({ email, password: PASSWORD })).rejects.toThrow(UnauthorizedError);
     });
   });

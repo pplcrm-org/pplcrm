@@ -181,32 +181,42 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
      claim). `PreflightResult.aiStatus`: 'reviewed' | 'unavailable' (key unset/API error,
      fail-open) | 'not_required' (only the composer's local quick check). Composer UI: score
      gauge + findings card on Review & send, "Check deliverability" next to Send test email.
-     1c. **Sender gate (this newsletter's own From address)** — in `NewslettersController.sendNewsletter`,
-     directly after the content gate. Distinct from the tenant-default check in step 1: that one
-     reads `communications.default_from_email`; this one reads the `from_email` stored on THIS
-     newsletter (set in the composer, nullable). A null `from_email` is exempt — the send falls
-     back to the tenant default already checked in step 1. A non-null one is validated by the
-     shared rule in `apps/backend/src/app/lib/mail/from-address-policy.ts`
-     (`isSendableFromAddress`/`loadFromAddressPolicy`): sendable only if its domain is a
-     `communications.verified_domains` entry with `status: 'verified'`, or it equals this tenant's
-     own address on the shared platform sending domain (`isOwnSharedSendingAddress`, keyed off
-     `tenants.slug` — never just the domain, since the platform domain is shared across tenants).
-     Fails → FORBIDDEN with `unsendableFromAddressMessage` (names the domain to verify, or offers
-     switching to the pplCRM address with this one as Reply-to). The settings save path
-     (`settings/controller.ts`) enforces the identical rule on `communications.default_from_email`,
-     so an address that saves as the workspace default is guaranteed to pass this check too.
-     Single-address ("click the link we emailed you", `communications.verified_emails`) verification
-     is deliberately NOT sufficient on its own here — it proves ownership, not DMARC alignment, which
-     is a property of the domain. The composer's From picker (`newsletter-add.ts` `fromOptions`, whose rules are
-     `sendableFromAddresses` in `newsletter-add.helpers.ts`)
-     offers exactly the addresses this gate accepts, so a value that saves is a value that sends;
-     it can be legitimately empty (domain verified but no qualifying address configured yet, or
-     nothing verified at all) — the composer does not require a choice in that case and simply
-     sends from the workspace default. The newsletters LIST page (`newsletters-page.ts`) does not
-     duplicate any of this: it disabled Send on "no click-verified sender" until 2026-08-08, which
-     was wrong once a verified domain alone became sufficient — that client-side check was removed
-     rather than re-implemented, so a blocked send is now reported by this gate's FORBIDDEN error
-     (surfaced as a toast), not by a pre-disabled button.
+     **Automations use the same score for `send_email` steps only** (they go to contacts;
+     `notify_team` is an in-app notification for a user and is not checked). Two places:
+     - `WorkflowsController.saveSteps` (automation active) and `setStatus('active')` refuse with
+       `automationEmailProblemQuick` (`lib/mail/automation-email-check.ts`): cached result or lint
+       only, no AI call. `update()` deliberately does not check, because the editor calls it before
+       `saveSteps` and the stored steps are the old ones at that moment.
+     - `handleProcessDripWorkflows` runs the full check (`newsletterPreflight.automationEmailProblem`)
+       before opening the enrollment transaction, on the stored content, never the personalised one,
+       so one email costs one AI review. A blocked email records one `failed` run with the reason and
+       the enrollment stays at the step and retries hourly; it sends once the content is corrected.
+       1c. **Sender gate (this newsletter's own From address)** — in `NewslettersController.sendNewsletter`,
+       directly after the content gate. Distinct from the tenant-default check in step 1: that one
+       reads `communications.default_from_email`; this one reads the `from_email` stored on THIS
+       newsletter (set in the composer, nullable). A null `from_email` is exempt — the send falls
+       back to the tenant default already checked in step 1. A non-null one is validated by the
+       shared rule in `apps/backend/src/app/lib/mail/from-address-policy.ts`
+       (`isSendableFromAddress`/`loadFromAddressPolicy`): sendable only if its domain is a
+       `communications.verified_domains` entry with `status: 'verified'`, or it equals this tenant's
+       own address on the shared platform sending domain (`isOwnSharedSendingAddress`, keyed off
+       `tenants.slug` — never just the domain, since the platform domain is shared across tenants).
+       Fails → FORBIDDEN with `unsendableFromAddressMessage` (names the domain to verify, or offers
+       switching to the pplCRM address with this one as Reply-to). The settings save path
+       (`settings/controller.ts`) enforces the identical rule on `communications.default_from_email`,
+       so an address that saves as the workspace default is guaranteed to pass this check too.
+       Single-address ("click the link we emailed you", `communications.verified_emails`) verification
+       is deliberately NOT sufficient on its own here — it proves ownership, not DMARC alignment, which
+       is a property of the domain. The composer's From picker (`newsletter-add.ts` `fromOptions`, whose rules are
+       `sendableFromAddresses` in `newsletter-add.helpers.ts`)
+       offers exactly the addresses this gate accepts, so a value that saves is a value that sends;
+       it can be legitimately empty (domain verified but no qualifying address configured yet, or
+       nothing verified at all) — the composer does not require a choice in that case and simply
+       sends from the workspace default. The newsletters LIST page (`newsletters-page.ts`) does not
+       duplicate any of this: it disabled Send on "no click-verified sender" until 2026-08-08, which
+       was wrong once a verified domain alone became sufficient — that client-side check was removed
+       rather than re-implemented, so a blocked send is now reported by this gate's FORBIDDEN error
+       (surfaced as a toast), not by a pre-disabled button.
 2. **Per batch, in the worker** — `handleSendNewsletter` (`jobs/handlers/newsletter.handlers.ts`)
    re-loads the tenant every batch:
    - Paused/suspended mid-send → newsletter `status = 'paused'`, resume point saved in
@@ -318,7 +328,8 @@ all the person's `campaign_subscriptions` to unsubscribed) in a server-appended 
 
 **Scheduled newsletters:** `process_scheduled_newsletters` (5-min cron,
 `jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through
-`sendNewsletter`, so guards + preflight run at fire time; failures revert to draft + notify.
+`sendNewsletter`, so guards + preflight run at fire time; refusals revert to draft + notify. A temporary error
+leaves the row scheduled and the next run retries, for up to an hour past its send time.
 Scheduling itself flows through generic CRUD add/update, so `NewslettersController.add/update`
 validate server-side (`assertSchedulable`): setting `status='scheduled'` requires a non-null,
 future `send_date` (BAD_REQUEST otherwise) — a NULL date would never match the cron's

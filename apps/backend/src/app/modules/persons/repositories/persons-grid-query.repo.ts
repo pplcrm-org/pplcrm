@@ -79,10 +79,10 @@ const SORTABLE_PERSON_ALIASES: readonly string[] = [
  * The Name column's text, as `persons-grid.ts` builds it. Never NULL: a person without a name gives
  * an empty string.
  */
-const PERSON_NAME_SQL = `concat_ws(' ', nullif(btrim(persons.first_name), ''), nullif(btrim(persons.last_name), ''))`;
+export const PERSON_NAME_SQL = `concat_ws(' ', nullif(btrim(persons.first_name), ''), nullif(btrim(persons.last_name), ''))`;
 
 /** The Address column's text ("Apt 4 12 Elm St, Ottawa"), as `persons-grid.ts` builds it. Never NULL. */
-const PERSON_ADDRESS_SQL = `concat_ws(', ',
+export const PERSON_ADDRESS_SQL = `concat_ws(', ',
   nullif(concat_ws(' ',
     'Apt ' || nullif(btrim(households.apt), ''),
     nullif(btrim(households.street_num), ''),

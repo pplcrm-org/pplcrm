@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiPreflightVerdict } from '@common';
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
-import { NewsletterPreflightService, contentHashOf } from './preflight.service';
+import { contentHashOf } from '../../lib/mail/automation-email-check';
+import { NewsletterPreflightService } from './preflight.service';
 
 const CLEAN_HTML =
   '<h1>October update</h1>' +

@@ -123,6 +123,15 @@ describe('export column allow-list', () => {
     expect(result.columns).toEqual(['last_name', 'first_name']);
   });
 
+  it('keeps the People grid’s Name and Address columns, but adds them only when asked', () => {
+    expect(resolveExportColumns('persons', ['name', 'address', 'tags'])).toEqual({
+      columns: ['name', 'address'],
+      dropped: ['tags'],
+    });
+    expect(resolveExportColumns('persons', []).columns).not.toContain('name');
+    expect(resolveExportColumns('households', ['address', 'city']).columns).toEqual(['city']);
+  });
+
   it('returns nothing for a table with no allow-list, so the job refuses it', () => {
     expect(resolveExportColumns('sessions', ['id']).columns).toEqual([]);
   });

@@ -596,6 +596,9 @@ export class PersonView {
       return;
     }
     const address = { country, state };
+    // The gift joins the campaign being worked in, and that campaign's own limit applies.
+    const activeCampaignId = this.campaignContext.activeCampaignId();
+    const campaign = activeCampaignId ? { campaign_id: activeCampaignId } : {};
 
     this.isCheckingEligibility.set(true);
 
@@ -604,6 +607,7 @@ export class PersonView {
         personId: this.id(),
         amountCents,
         address,
+        ...campaign,
       });
 
       if (!eligibility.eligible) {
@@ -620,6 +624,7 @@ export class PersonView {
         personId: this.id(),
         amountCents,
         address,
+        ...campaign,
       });
 
       if (session && session.url) {

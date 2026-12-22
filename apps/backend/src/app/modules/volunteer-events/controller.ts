@@ -14,6 +14,7 @@ import { TRPCError } from '@trpc/server';
 import { publicOrgName } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { REMINDER_LEAD_MS, rescheduleReminders } from '../../lib/jobs/reminder-jobs';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
@@ -26,9 +27,6 @@ const SIGNUP_RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 // (SHIFT_STATUS_OPTIONS in apps/frontend/.../workflows/ui/workflow-form.ts). 'signed_up' is
 // deliberately absent — signups fire the separate 'volunteer_signup' trigger.
 const AUTOMATION_SHIFT_STATUSES: readonly string[] = ['attended', 'no_show', 'cancelled'];
-
-/** The reminder goes out this long before the event starts. */
-const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
 
 type LockedEvent = Awaited<ReturnType<VolunteerEventsRepo['lockEvent']>>;
 
@@ -136,55 +134,51 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       ...(fields !== undefined ? { fields: JSON.stringify(fields) as unknown as string[] } : {}),
       updatedby_id: auth.user_id,
     } as OperationDataType<'volunteer_events', 'update'>;
+    const before = await this.getRepo().findReminderSettings({ tenant_id: auth.tenant_id, id });
     const result = await this.update({
       tenant_id: auth.tenant_id,
       id,
       row,
     });
 
-    if (payload.send_reminder === false) {
-      try {
-        await this.reminderJobs.deletePendingRemindersForEvent({ tenant_id: auth.tenant_id, event_id: String(id) });
-      } catch (err) {
-        logger.error({ err }, 'Failed to clean up pending reminders for disabled event reminders');
-      }
-    } else if (payload.send_reminder === true) {
-      try {
-        // Fetch all signed up shifts for this event
-        const shifts = await this.getRepo().findSignedUpShifts({ tenant_id: auth.tenant_id, event_id: id });
-
-        // Fetch event start time
-        const event = await this.getRepo().findEventStartTime({ tenant_id: auth.tenant_id, id });
-
-        if (event) {
-          const startMs = new Date(event.start_time).getTime();
-          const nowMs = Date.now();
-          if (startMs > nowMs) {
-            const runAt = new Date(Math.max(nowMs, startMs - 24 * 60 * 60 * 1000));
-            for (const shift of shifts) {
-              // Delete existing pending reminder for safety
-              await this.reminderJobs.deletePendingReminderForShift({
-                tenant_id: auth.tenant_id,
-                shift_id: String(shift.id),
-              });
-
-              // Queue new reminder
-              await this.reminderJobs.queueShiftReminder({
-                tenant_id: auth.tenant_id,
-                shift_id: String(shift.id),
-                event_id: String(id),
-                person_id: String(shift.person_id),
-                run_at: runAt,
-              });
-            }
-          }
-        }
-      } catch (err) {
-        logger.error({ err }, 'Failed to re-schedule shift reminders for event');
-      }
+    // Only when this save moved the start or switched reminders on or off. The form sends every field
+    // on every save, so doing this each time emailed everyone again in the last 24 hours.
+    try {
+      await this.syncReminders(id, before, auth);
+    } catch (err) {
+      logger.error({ err }, 'Failed to re-schedule shift reminders');
     }
 
     return result;
+  }
+
+  private async syncReminders(
+    id: string,
+    before: { start_time: Date; send_reminder: boolean } | undefined,
+    auth: IAuthKeyPayload,
+  ): Promise<void> {
+    await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const event = await this.getRepo().lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(id) });
+        const startTime = new Date(event.start_time);
+        const startChanged = before ? new Date(before.start_time).getTime() !== startTime.getTime() : false;
+        const wasOn = before?.send_reminder !== false;
+        const isOn = event.send_reminder !== false;
+        if (isOn === wasOn && !startChanged) return;
+
+        const people = isOn
+          ? await this.getRepo().findSignedUpShifts({ tenant_id: auth.tenant_id, event_id: event.id }, trx)
+          : [];
+        await rescheduleReminders(trx, {
+          tenant_id: auth.tenant_id,
+          event_id: event.id,
+          type: 'send-shift-reminder',
+          start_time: startTime,
+          start_changed: startChanged,
+          targets: people.map((p) => ({ id: String(p.id), person_id: String(p.person_id) })),
+        });
+      });
   }
 
   public async getShiftsForEvent(event_id: string, auth: IAuthKeyPayload) {
@@ -321,6 +315,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         event_id: target.event_id,
         person_id: target.person_id,
         run_at: new Date(Math.max(nowMs, startMs - REMINDER_LEAD_MS)),
+        start_time: new Date(event.start_time),
       },
       trx,
     );
@@ -359,7 +354,9 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         { tenant_id: auth.tenant_id, id, row: payload, user_id: auth.user_id },
         trx,
       );
-      if (payload.status) {
+      // Only on a real change: the shift form sends the status on every save, and inside the last 24
+      // hours a reminder queued again goes out at once.
+      if (payload.status && payload.status !== before.status) {
         const target: ShiftTarget = {
           tenant_id: auth.tenant_id,
           event_id: event.id,

@@ -346,9 +346,8 @@ export class CompanionTurfService extends CanvassingService {
    * reach, it does not cross campaigns. A volunteer with no assignment yet is the case
    * roaming exists FOR: approval is the trust decision, so they bootstrap from the
    * campaign their join code named, or from every active campaign in the workspace when
-   * they came in some other way. Archived campaigns are read-only history and are never
-   * a bootstrap, but an existing assignment in one still counts — that turf is already
-   * theirs and the picker must keep showing it.
+   * they came in some other way. Archived campaigns are read-only history: they are never
+   * a bootstrap, and `mineIds` already leaves out the volunteer's turfs in one.
    *
    * Both the picker and self-claim read this, so a listed turf is always claimable.
    */

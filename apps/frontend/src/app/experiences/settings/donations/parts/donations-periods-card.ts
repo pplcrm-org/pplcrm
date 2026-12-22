@@ -1,10 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, min } from '@angular/forms/signals';
+import { DEFAULT_DONATION_LIMIT_DOLLARS } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
+import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { DonationsService } from '../../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { dollarsToCents } from '../../../../shared/dollars-to-cents';
@@ -41,6 +43,18 @@ export class DonationsPeriodsCardComponent {
   private readonly donationsSvc = inject(DonationsService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly state = inject(DonationsSettingsState);
+  private readonly campaignContext = inject(CampaignContextService);
+
+  /** Each campaign has its own limits, so with more than one the card says whose limit a period is. */
+  protected readonly hasSeveralCampaigns = computed(() => this.campaignContext.campaigns().length > 1);
+  protected readonly openCampaigns = computed(() =>
+    this.campaignContext.campaigns().filter((c) => c.status !== 'archived'),
+  );
+  private readonly pickedCampaignId = signal<string | null>(null);
+  /** The campaign a new period is for: the one picked, or else the one being worked in. */
+  protected readonly newPeriodCampaignId = computed(
+    () => this.pickedCampaignId() ?? this.campaignContext.activeCampaignId(),
+  );
 
   protected readonly donationLimit = this.state.donationLimit;
 
@@ -51,7 +65,7 @@ export class DonationsPeriodsCardComponent {
   protected readonly newPeriodName = signal('');
   protected readonly newPeriodStartDate = signal('');
   protected readonly newPeriodEndDate = signal('');
-  protected readonly newPeriodLimit = signal<number | null>(1000);
+  protected readonly newPeriodLimit = signal<number | null>(DEFAULT_DONATION_LIMIT_DOLLARS);
   /** Binds the period-limit number input; native number parsing yields null when cleared. */
   protected readonly newPeriodLimitForm = form(this.newPeriodLimit, (p) => {
     min(p, 1);
@@ -64,6 +78,14 @@ export class DonationsPeriodsCardComponent {
     const limit = Number(this.donationLimit());
     return !Number.isFinite(limit) || limit <= 0;
   });
+
+  protected pickCampaign(id: string): void {
+    this.pickedCampaignId.set(id);
+  }
+
+  protected campaignName(period: DonationPeriod): string {
+    return this.campaignContext.campaigns().find((c) => c.id === String(period.campaign_id))?.name ?? '';
+  }
 
   /** Template-facing retry for the failed-load empty state. */
   protected retryLoadPeriods(): void {
@@ -94,6 +116,7 @@ export class DonationsPeriodsCardComponent {
       return;
     }
 
+    const campaignId = this.newPeriodCampaignId();
     this.isSavingPeriod.set(true);
     try {
       await this.donationsSvc.createDonationPeriod({
@@ -101,12 +124,13 @@ export class DonationsPeriodsCardComponent {
         start_date: start,
         end_date: endDate,
         limit_amount: dollarsToCents(limit),
+        ...(campaignId ? { campaign_id: campaignId } : {}),
       });
       this.alerts.showSuccess(`Donation period "${name}" created`);
       this.newPeriodName.set('');
       this.newPeriodStartDate.set('');
       this.newPeriodEndDate.set('');
-      this.newPeriodLimit.set(1000);
+      this.newPeriodLimit.set(DEFAULT_DONATION_LIMIT_DOLLARS);
       this.showAddPeriod.set(false);
       await this.state.loadPeriods();
     } catch (err) {

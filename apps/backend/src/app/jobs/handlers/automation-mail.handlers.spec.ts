@@ -4,7 +4,7 @@ vi.mock('../../../env', () => ({
   env: { apiUrl: 'https://api.test', sharedSecret: 'test-secret', sendgridFreeTierSubuser: '', sendgridApiKey: '' },
 }));
 
-import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
+import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
 import { buildAutomationFooter, handleSendAutomationEmail } from './automation-mail.handlers';
 
 describe('buildAutomationFooter', () => {
@@ -123,12 +123,14 @@ describe('handleSendAutomationEmail quota metering', () => {
     expect(metered[0].values['recipient_count']).toBe(1);
     // The run row was written as 'pending' when the job was queued; delivery settles it.
     const settled = updates.filter((u) => u.table === 'workflow_runs');
-    expect(settled).toHaveLength(1);
-    expect(settled[0].values['status']).toBe('success');
+    // First the "not confirmed" record written before the send, then the result.
+    expect(settled.map((u) => u.values['status'])).toEqual(['failed', 'success']);
   });
 
   it('consumes no quota when the delivery fails', async () => {
-    vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockRejectedValue(new Error('sendgrid 500'));
+    vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockRejectedValue(
+      new NewsletterSendError('sendgrid 500', false),
+    );
     const { db, inserts, updates } = makeFakeDb(tables());
     await expect(handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true })).rejects.toThrow(
       'sendgrid 500',
@@ -136,8 +138,47 @@ describe('handleSendAutomationEmail quota metering', () => {
     expect(inserts.filter((i) => i.table === 'newsletter_send_log')).toHaveLength(0);
     // ...and the run says so rather than continuing to claim the email was sent.
     const settled = updates.filter((u) => u.table === 'workflow_runs');
+    expect(settled.map((u) => u.values['status'])).toEqual(['failed', 'failed']);
+    expect(settled[1].values['error']).toBe('sendgrid 500');
+  });
+
+  it('does not ask for a retry when the email may have been sent, and records that', async () => {
+    vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockRejectedValue(
+      new NewsletterSendError('timed out', true),
+    );
+    const { db, updates } = makeFakeDb(tables());
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
+    const settled = updates.filter((u) => u.table === 'workflow_runs');
     expect(settled).toHaveLength(1);
     expect(settled[0].values['status']).toBe('failed');
+    expect(String(settled[0].values['error'])).toMatch(/may have been sent/);
+  });
+
+  it.each([
+    ['sent', { status: 'success', error: null }],
+    [
+      'possibly sent',
+      {
+        status: 'failed',
+        error: 'The mail provider did not confirm this email. It may have been sent, so it was not sent again.',
+      },
+    ],
+  ])('does not send again when an earlier attempt already %s it', async (_label, state) => {
+    const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+    const { db, updates } = makeFakeDb({ ...tables(), workflow_runs: { person_id: 'p1', ...state } });
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+  });
+
+  it('sends again when the earlier attempt is known to have failed', async () => {
+    const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+    const { db } = makeFakeDb({
+      ...tables(),
+      workflow_runs: { person_id: 'p1', status: 'failed', error: 'sendgrid 500' },
+    });
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
+    expect(sendSpy).toHaveBeenCalledTimes(1);
   });
 
   it('does not double-count legacy jobs that were metered at enqueue time', async () => {
@@ -198,7 +239,6 @@ describe('handleSendAutomationEmail quota metering', () => {
     await handleSendAutomationEmail(db as any, { ...PAYLOAD, messageClass: 'relationship', meterOnSend: true });
     expect(sendSpy).toHaveBeenCalledTimes(1);
     const settled = updates.filter((u) => u.table === 'workflow_runs');
-    expect(settled).toHaveLength(1);
-    expect(settled[0].values['status']).toBe('success');
+    expect(settled.at(-1)?.values['status']).toBe('success');
   });
 });

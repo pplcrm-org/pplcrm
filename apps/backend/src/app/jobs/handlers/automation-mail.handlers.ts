@@ -3,7 +3,8 @@ import type { Kysely } from 'kysely';
 import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
-import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
+import type { SendNewsletterOptions } from '../../lib/mail/newsletter-mail.service';
+import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
 import { hasPaymentHold, loadSendingTenant, logAutomationSend } from '../../modules/newsletters/send-guards';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 
@@ -11,6 +12,15 @@ const mailService = new NewsletterEmailService();
 
 /** Longest run error text kept — the automations screens show it inline. */
 const MAX_RUN_ERROR_LENGTH = 500;
+
+/**
+ * Stored as the run's error from just before the email is handed to the mail provider until the
+ * outcome is known. If nothing replaces it (the process stopped, the answer never arrived), it is the
+ * record of what is known, and it tells a retry not to send: one missing email is better than the same
+ * email twice, as for newsletters.
+ */
+const DELIVERY_NOT_CONFIRMED =
+  'The mail provider did not confirm this email. It may have been sent, so it was not sent again.';
 
 /**
  * Settle the `workflow_runs` row this delivery job belongs to.
@@ -70,6 +80,8 @@ export interface SendAutomationEmailPayload {
  * 'success' or 'skipped', and anything thrown is recorded as 'failed' before being re-thrown so
  * the worker can still retry. A retry that succeeds overwrites the 'failed'; a job that runs out
  * of attempts leaves it there, which is what the automations screens should show.
+ *
+ * An email is retried only while it is known not to have been sent. See DELIVERY_NOT_CONFIRMED.
  */
 export async function handleSendAutomationEmail(
   db: Kysely<Models>,
@@ -146,7 +158,7 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
   }
   const run = await db
     .selectFrom('workflow_runs')
-    .select('person_id')
+    .select(['person_id', 'status', 'error'])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', payload.workflowRunId)
     .executeTakeFirst();
@@ -158,6 +170,14 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     logger.info(
       { tenantId, workflowRunId: payload.workflowRunId },
       'Automation run no longer exists at delivery time — dropping queued automation email',
+    );
+    return;
+  }
+  // An earlier attempt sent it, or may have: the job ran again because its result was not recorded.
+  if (run.status === 'success' || (run.status === 'failed' && run.error === DELIVERY_NOT_CONFIRMED)) {
+    logger.warn(
+      { tenantId, workflowRunId: payload.workflowRunId, status: run.status },
+      'Automation email was already handed to the mail provider — not sending it again',
     );
     return;
   }
@@ -213,7 +233,9 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     settingsMap['communications.footer_disclaimer'],
   );
 
-  const delivered = await mailService.sendNewsletter({
+  await settleRun(db, tenantId, payload.workflowRunId, 'failed', DELIVERY_NOT_CONFIRMED);
+
+  const message: SendNewsletterOptions = {
     fromName,
     fromEmail,
     replyTo,
@@ -231,7 +253,19 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     // above. The token has no campaignId, so the route stops every campaign, matching the
     // footer link in this same email.
     subscriptionTracking: false,
-  });
+  };
+  let delivered: number;
+  try {
+    delivered = await mailService.sendNewsletter(message);
+  } catch (err) {
+    // Known not to have been sent: the caller records the failure and the job tries again.
+    if (!(err instanceof NewsletterSendError) || !err.deliveryUnknown) throw err;
+    logger.error(
+      { err, tenantId, workflowRunId: payload.workflowRunId },
+      'Automation email may or may not have been sent — not sending it again',
+    );
+    return;
+  }
 
   // Nothing accepted means the address was empty or a duplicate inside this single-recipient
   // request — retrying cannot change that, so record it and stop rather than throw.
@@ -246,13 +280,19 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     return;
   }
 
-  await settleRun(db, tenantId, payload.workflowRunId, 'success', null);
-
-  // Meter the send only after SendGrid accepted it — a job that fails (and exhausts its
-  // retries) must not consume the tenant's allowance. Legacy jobs without `meterOnSend` were
-  // already metered at enqueue time; logging them again would double-count.
-  if (payload.meterOnSend) {
-    await logAutomationSend(db, tenantId);
+  // The email is out. A failed write from here on must not fail the job, because the caller would
+  // record the run as failed and the retry would send the email again.
+  try {
+    await settleRun(db, tenantId, payload.workflowRunId, 'success', null);
+    // Meter the send only after SendGrid accepted it — a job that fails (and exhausts its
+    // retries) must not consume the tenant's allowance. Legacy jobs without `meterOnSend` were
+    // already metered at enqueue time; logging them again would double-count.
+    if (payload.meterOnSend) await logAutomationSend(db, tenantId);
+  } catch (err) {
+    logger.error(
+      { err, tenantId, workflowRunId: payload.workflowRunId },
+      'Automation email was sent but its result could not be recorded',
+    );
   }
 }
 

@@ -50,7 +50,17 @@ export class AuthSessionService extends AuthServiceBase {
       // eslint-disable-next-line local/no-unscoped-db-query
       const session = await this.sessions.db
         .selectFrom('sessions')
-        .select(['id', 'user_id', 'tenant_id', 'session_id', 'expires_at', 'last_used_at', 'status'])
+        .select([
+          'id',
+          'user_id',
+          'tenant_id',
+          'session_id',
+          'expires_at',
+          'last_used_at',
+          'status',
+          'ip_address',
+          'user_agent',
+        ])
         .where('refresh_token', '=', refreshHash)
         .where('status', 'in', ['active', 'rotated'])
         .executeTakeFirst();
@@ -111,6 +121,10 @@ export class AuthSessionService extends AuthServiceBase {
         tenant_id: String(session.tenant_id),
         name: user.first_name ?? '',
         existingExpiresAt: session.expires_at ?? null,
+        // The device and address of the sign-in, not of this request: the two-factor check skips its
+        // code for an address with an active session, and only a sign-in may add one.
+        ipAddress: session.ip_address ?? undefined,
+        userAgent: session.user_agent ?? undefined,
       });
       if (session.status === 'active') {
         await this.sessions.markRotatedBySessionHash(session.session_id, String(session.tenant_id));

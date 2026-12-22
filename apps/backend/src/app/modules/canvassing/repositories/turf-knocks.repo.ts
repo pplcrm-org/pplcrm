@@ -78,7 +78,7 @@ export interface LastDoorKnock {
 
 const CONVERSATION = 'conversation';
 
-/** The append-only "outcome toggled off" marker — a reset, not a visit. */
+/** The append-only "outcome toggled off" marker — a reset, not a visit, so visit counts leave it out. */
 const CLEARED = 'cleared';
 
 /** Payload bound for the live board's day-of-knocks read, far above any real day. */
@@ -175,6 +175,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where(turfInCallersCampaign(input.tenant_id, 'turf_id'))
       .where('knocked_at', '>=', input.from)
       .where('knocked_at', '<', input.to)
+      .where('outcome', '<>', CLEARED)
       .select(() => [
         sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
@@ -341,7 +342,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .groupBy('household_id')
       .select([
         'household_id',
-        sql<number>`COUNT(*)`.as('attempts'),
+        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CLEARED})`.as('attempts'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
         sql<string>`(ARRAY_AGG(outcome ORDER BY knocked_at DESC))[1]`.as('last_outcome'),
         sql<string | null>`(ARRAY_AGG(response ORDER BY knocked_at DESC))[1]`.as('last_response'),
@@ -438,7 +439,8 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where('turf_knocks.tenant_id', '=', tenant_id)
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
-      .where('turf_knocks.knocked_at', '<', input.to);
+      .where('turf_knocks.knocked_at', '<', input.to)
+      .where('turf_knocks.outcome', '<>', CLEARED);
 
     const totals = await base
       .select(() => [
@@ -496,6 +498,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
+      .where('turf_knocks.outcome', '<>', CLEARED)
       .groupBy(['ta.team_id', 'teams.name'])
       .select([
         'ta.team_id as team_id',
@@ -524,6 +527,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
+      .where('turf_knocks.outcome', '<>', CLEARED)
       .groupBy('turfs.mode')
       .select([
         'turfs.mode as mode',

@@ -631,6 +631,118 @@ describe('mergePersons re-points everything that names the source person', () =>
       'when the cursor id was merged away — the missing id simply never matches.',
   };
 
+  describe('the household the merged-away person leaves empty', () => {
+    /** Merges a person living alone in a new household; returns that household's id. */
+    async function mergeAwayFromOwnHousehold(prepare?: (householdId: string) => Promise<void>): Promise<string> {
+      const householdId = rand();
+      await db
+        .insertInto('households')
+        .values({
+          id: householdId,
+          tenant_id: seed.tenantId,
+          campaign_id: seed.campaignId,
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .execute();
+      const target = await addPerson('Target');
+      const source = await addPerson('Source');
+      await db
+        .updateTable('persons')
+        .set({ household_id: householdId })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', source.id)
+        .execute();
+      await prepare?.(householdId);
+      await repo.mergePersons({
+        tenant_id: seed.tenantId,
+        target_id: target.id,
+        source_id: source.id,
+        user_id: seed.userId,
+      });
+      return householdId;
+    }
+
+    async function householdExists(id: string): Promise<boolean> {
+      const row = await db
+        .selectFrom('households')
+        .select('id')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      return row != null;
+    }
+
+    it('is deleted when nothing else refers to it', async () => {
+      expect(await householdExists(await mergeAwayFromOwnHousehold())).toBe(false);
+    });
+
+    it('is kept when it is the workspace placeholder, which stays linked to the workspace', async () => {
+      const id = await mergeAwayFromOwnHousehold(async (householdId) => {
+        await db
+          .updateTable('tenants')
+          .set({ placeholder_household_id: householdId })
+          .where('id', '=', seed.tenantId)
+          .execute();
+      });
+      expect(await householdExists(id)).toBe(true);
+      const tenant = await db
+        .selectFrom('tenants')
+        .select('placeholder_household_id')
+        .where('id', '=', seed.tenantId)
+        .executeTakeFirstOrThrow();
+      expect(String(tenant.placeholder_household_id)).toBe(id);
+    });
+
+    it('is kept, with its delivery request, when the address is owed a yard sign', async () => {
+      const id = await mergeAwayFromOwnHousehold(async (householdId) => {
+        await db
+          .insertInto('delivery_requests')
+          .values({
+            tenant_id: seed.tenantId,
+            campaign_id: seed.campaignId,
+            household_id: householdId,
+            source: 'manual',
+            status: 'approved',
+            createdby_id: seed.userId,
+            updatedby_id: seed.userId,
+          })
+          .execute();
+      });
+      expect(await householdExists(id)).toBe(true);
+      const requests = await db
+        .selectFrom('delivery_requests')
+        .select('household_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      expect(requests.map((r: { household_id: unknown }) => String(r.household_id))).toEqual([id]);
+      await db.deleteFrom('delivery_requests').where('tenant_id', '=', seed.tenantId).execute();
+    });
+
+    it('is kept, in its turf, when it is a door in one', async () => {
+      const turfId = await addTurf();
+      const id = await mergeAwayFromOwnHousehold(async (householdId) => {
+        await db
+          .insertInto('turf_households')
+          .values({
+            tenant_id: seed.tenantId,
+            turf_id: turfId,
+            household_id: householdId,
+            createdby_id: seed.userId,
+            updatedby_id: seed.userId,
+          })
+          .execute();
+      });
+      expect(await householdExists(id)).toBe(true);
+      const doors = await db
+        .selectFrom('turf_households')
+        .select('household_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      expect(doors.map((d: { household_id: unknown }) => String(d.household_id))).toEqual([id]);
+    });
+  });
+
   it('fails when a new column names a person and the merge was not taught about it', async () => {
     // Two sources, because neither alone is enough:
     //

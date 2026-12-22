@@ -114,6 +114,27 @@ export class NewsletterSendService extends NewsletterService {
     });
   }
 
+  /**
+   * Bring the smart lists a newsletter includes or excludes up to date, and wait for it. Their saved
+   * members are otherwise only as recent as the last refresh. Throws when a refresh fails. Returns how
+   * many lists were refreshed.
+   *
+   * A resend refreshes only the lists it excludes: its audience is the people the original went to,
+   * so someone who started matching an included list since then must not be added.
+   */
+  public async refreshTargetLists(
+    tenant_id: string,
+    newsletter: Record<string, unknown>,
+    userId: string,
+  ): Promise<number> {
+    const targets = await this.getRepo().findTargetListModes({ tenant_id, newsletter_id: String(newsletter['id']) });
+    const isResend = newsletter['resend_of_id'] != null && newsletter['resend_of_id'] !== '';
+    const ids = targets.filter((t) => !isResend || t.mode === 'exclude').map((t) => String(t.list_id));
+    if (ids.length === 0) return 0;
+    const { ListsController } = await import('../../lists/controller');
+    return new ListsController().refreshSmartPeopleLists(tenant_id, ids, userId);
+  }
+
   public async sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
     // Sending is locked during the demo test drive (no plan yet, no sender identity).
     await assertNotDemoMode(this.getRepo().db, tenant_id);
@@ -145,8 +166,15 @@ export class NewsletterSendService extends NewsletterService {
     // Count the unique recipients this send will mail: on a resume, only those after the resume
     // point. Counted rather than computed as "total minus offset", because the audience may have
     // changed since the newsletter was paused.
-    const countResult = await this.getRepo().countDistinctRecipientEmails(baseQuery, resumeCursor);
-    const recipientsToMail = Number(countResult?.count || 0);
+    const countRecipients = async (): Promise<number> =>
+      Number((await this.getRepo().countDistinctRecipientEmails(baseQuery, resumeCursor))?.count || 0);
+    let recipientsToMail = await countRecipients();
+    // The send job refreshes the smart lists before the first email. Only an apparently empty
+    // audience is refreshed here, so that a list whose first matches are new is not refused.
+    if (recipientsToMail === 0 && resumeCursor === null) {
+      const refreshed = await this.refreshTargetLists(tenant_id, newsletter, userId);
+      if (refreshed > 0) recipientsToMail = await countRecipients();
+    }
 
     // A resume with nobody left is allowed: the job finds no one to mail and marks it sent.
     if (recipientsToMail === 0 && resumeCursor === null) {

@@ -32,6 +32,18 @@ const sendTestSchema = z.object({
 export const NewslettersRouter = router({
   ...crud,
 
+  // Replaces the shared update: the composer saves the draft every few seconds while someone types,
+  // and those saves (`autosave`) are not written to the activity log.
+  update: authProcedure
+    .input(z.object({ id: idSchema, data: UpdateMarketingEmailObj, autosave: z.boolean().optional() }))
+    .mutation(({ input, ctx }) => {
+      const data: Record<string, unknown> = input.data;
+      return newsletters.update(
+        { tenant_id: ctx.auth.tenant_id, id: input.id, row: { ...data, updatedby_id: ctx.auth.user_id } },
+        { skipActivity: input.autosave === true },
+      );
+    }),
+
   getReport: authProcedure.input(idSchema).query(({ input, ctx }) => newsletters.getReport(ctx.auth.tenant_id, input)),
 
   createClickersList: authProcedure

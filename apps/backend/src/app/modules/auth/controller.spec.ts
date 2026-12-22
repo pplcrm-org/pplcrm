@@ -478,6 +478,27 @@ describe('AuthController', () => {
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
+  it('keeps the device and address of the sign-in when a session is renewed', async () => {
+    const owner = await signUpOwner(controller, db);
+    const tokens = await controller.signIn(
+      { email: owner.email, password: 'StrongPassword123!' },
+      '203.0.113.7',
+      'Spec Browser',
+    );
+    if (!('auth_token' in tokens)) throw new Error('expected tokens');
+    await controller.renewAuthToken(tokens.refresh_token);
+
+    const active = await db
+      .selectFrom('sessions')
+      .select(['ip_address', 'user_agent'])
+      .where('user_id', '=', owner.id)
+      .where('status', '=', 'active')
+      .where('user_agent', '=', 'Spec Browser')
+      .execute();
+    expect(active).toEqual([{ ip_address: '203.0.113.7', user_agent: 'Spec Browser' }]);
+    await cleanup(db, owner.id, owner.tenant_id);
+  });
+
   it('should renew tokens with a valid refresh token and reject an invalid one', async () => {
     const owner = await signUpOwner(controller, db);
     const tokens = await controller.signIn({ email: owner.email, password: 'StrongPassword123!' });
@@ -829,6 +850,21 @@ describe('AuthController', () => {
     await expect(controller.adminDeactivateUser(authFor(owner), member.id)).rejects.toThrow(BadRequestError);
 
     // Reactivation restores access.
+    // Not while the plan's seats are all taken: the free plan has a small fixed number of them.
+    const setPlan = (subscription_plan: string) =>
+      db.updateTable('tenants').set({ subscription_plan }).where('id', '=', owner.tenant_id).execute();
+    await setPlan('free');
+    const { seatLimit, seatsUsed } = await controller.getSeatUsage(authFor(owner));
+    if (seatLimit == null) throw new Error('expected a plan with a seat limit');
+    const fillers = Array.from({ length: Math.max(0, seatLimit - seatsUsed) }, (_, i) => ({
+      tenant_id: owner.tenant_id,
+      email: `filler-${i}-${rand()}@example.com`,
+      password: 'not-a-real-hash',
+      role: 'viewer',
+    }));
+    if (fillers.length > 0) await db.insertInto('authusers').values(fillers).execute();
+    await expect(controller.adminReactivateUser(authFor(owner), member.id)).rejects.toThrow(/seat/);
+    await setPlan('movement');
     await expect(controller.adminReactivateUser(authFor(owner), member.id)).resolves.toMatchObject({ success: true });
     await expect(controller.adminReactivateUser(authFor(owner), member.id)).rejects.toThrow(BadRequestError);
     const restored = await controller.signIn({ email: member.email, password: memberPassword });

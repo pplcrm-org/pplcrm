@@ -677,6 +677,13 @@ async function repointUserActivity(trx: Transaction<Models>, { input }: PersonMe
 /**
  * Deletes the merged-away person's household, with its tag and list rows, when nobody lives there
  * any more. Must run after the merged-away person has been deleted.
+ *
+ * Two kinds of household stay even when empty:
+ * - The workspace's placeholder household. Deleting it clears `tenants.placeholder_household_id`
+ *   (ON DELETE SET NULL), and then nobody without an address can be added.
+ * - An address with delivery requests, turf doors or door knocks. The delete would remove the
+ *   first two and blank the notes on the third, and they describe the address, not the person: moving
+ *   them to the kept person's household would send a yard sign to a different house.
  */
 async function deleteSourceHouseholdIfEmpty(
   trx: Transaction<Models>,
@@ -684,30 +691,48 @@ async function deleteSourceHouseholdIfEmpty(
 ): Promise<void> {
   // 11. Clean up empty household if source's household is now empty
   const sourceHhId = source.household_id;
-  if (sourceHhId && sourceHhId !== target.household_id) {
-    const remainingHhMembers = await trx
-      .selectFrom('persons')
-      .select('id')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('household_id', '=', sourceHhId)
-      .execute();
-    if (remainingHhMembers.length === 0) {
-      // Clean up orphaned household associations before deletion
-      await trx
-        .deleteFrom('map_households_tags')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('household_id', '=', sourceHhId)
-        .execute();
-      await trx
-        .deleteFrom('map_lists_households')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('household_id', '=', sourceHhId)
-        .execute();
-      await trx
-        .deleteFrom('households')
-        .where('tenant_id', '=', input.tenant_id)
-        .where('id', '=', sourceHhId)
-        .execute();
-    }
-  }
+  if (!sourceHhId || sourceHhId === target.household_id) return;
+
+  const removable = await trx
+    .selectFrom('households')
+    .select('households.id')
+    .where('households.tenant_id', '=', input.tenant_id)
+    .where('households.id', '=', sourceHhId)
+    .where((eb) =>
+      eb.not(
+        eb.or([
+          eb.exists(
+            eb
+              .selectFrom('tenants')
+              .select('tenants.id')
+              .where('tenants.id', '=', input.tenant_id)
+              .whereRef('tenants.placeholder_household_id', '=', 'households.id'),
+          ),
+          ...(['persons', 'delivery_requests', 'turf_households', 'turf_knocks'] as const).map((table) =>
+            eb.exists(
+              eb
+                .selectFrom(table)
+                .select('household_id')
+                .where('tenant_id', '=', input.tenant_id)
+                .where('household_id', '=', sourceHhId),
+            ),
+          ),
+        ]),
+      ),
+    )
+    .executeTakeFirst();
+  if (!removable) return;
+
+  // Clean up orphaned household associations before deletion
+  await trx
+    .deleteFrom('map_households_tags')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('household_id', '=', sourceHhId)
+    .execute();
+  await trx
+    .deleteFrom('map_lists_households')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('household_id', '=', sourceHhId)
+    .execute();
+  await trx.deleteFrom('households').where('tenant_id', '=', input.tenant_id).where('id', '=', sourceHhId).execute();
 }

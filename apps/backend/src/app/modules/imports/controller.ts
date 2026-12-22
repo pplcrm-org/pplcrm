@@ -180,6 +180,12 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     const wantsPeopleDeletion = Boolean(input.deletePeople || input.deleteContacts);
     if (wantsPeopleDeletion) {
       await this.assertNoIssuedReceipts(auth.tenant_id, stats.id);
+      if (await this.importedRecords.hasOngoingPledges(auth.tenant_id, stats.id)) {
+        throw new BadRequestError(
+          "Some people from this import have a monthly gift that is still running, so they can't be deleted. " +
+            'Cancel those monthly gifts first. Otherwise their cards would still be charged.',
+        );
+      }
     }
     const wantsHouseholdDeletion = Boolean(input.deleteHouseholds);
     const wantsCompanyDeletion = Boolean(input.deleteCompanies);
@@ -222,16 +228,14 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
         // 2. Delete households
         if (wantsHouseholdDeletion) {
-          await this.importedRecords.deleteTagLinksOfImportedHouseholds(trx, auth.tenant_id, stats.id);
-          // Also clean up list associations before household deletion
-          await this.importedRecords.deleteListLinksOfImportedHouseholds(trx, auth.tenant_id, stats.id);
-          await this.importedRecords.deleteImportedHouseholds(trx, auth.tenant_id, stats.id);
-        } else {
-          await this.householdsRepo.clearFileIdForImport(
-            { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
-            trx,
-          );
+          await this.importedRecords.deleteEmptyImportedHouseholds(trx, auth.tenant_id, stats.id);
         }
+        // Every household kept, whether by choice or because somebody lives there, is no longer
+        // attributed to an import that is about to be gone.
+        await this.householdsRepo.clearFileIdForImport(
+          { tenant_id: auth.tenant_id, import_id: stats.id, user_id: auth.user_id },
+          trx,
+        );
 
         // 3. Delete companies
         if (wantsCompanyDeletion) {

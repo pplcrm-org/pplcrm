@@ -4,6 +4,12 @@ import { DEFAULT_CURRENCY, type WorkspaceCurrency } from './money';
  * Limits on a gift a donor makes online, one-time or monthly, in the workspace's currency. Gifts
  * that staff record by hand are not limited by these.
  */
+/**
+ * What one person may give to one campaign in a calendar year, in dollars, when the workspace has
+ * set no limit of its own (`donations.limit`) and the campaign has no active limit period.
+ */
+export const DEFAULT_DONATION_LIMIT_DOLLARS = 2_400;
+
 export const ONLINE_DONATION_MIN_CENTS = 5_00;
 export const ONLINE_DONATION_MAX_CENTS = 10_000_00;
 

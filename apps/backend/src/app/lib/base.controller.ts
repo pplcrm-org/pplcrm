@@ -191,7 +191,14 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     return this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id });
   }
 
-  public async update(input: { tenant_id: string; id: string; row: OperationDataType<T, 'update'> }) {
+  public async update(
+    input: { tenant_id: string; id: string; row: OperationDataType<T, 'update'> },
+    /** `skipActivity`: write no activity-log entry, for saves a screen makes on its own. */
+    options: { skipActivity?: boolean } = {},
+  ) {
+    if (options.skipActivity) {
+      return this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row });
+    }
     let original: Record<string, unknown> | undefined;
     try {
       original = (await this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id })) as

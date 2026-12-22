@@ -103,6 +103,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     user_id: idSchema,
     year: z.number().int(),
     cursor: idSchema.nullish(),
+    // How many times the run has already waited for a temporary failure to pass.
+    retry: z.number().int().nonnegative().optional(),
   }),
   // ── Lists / companies / maintenance ─────────────────────────────────────
   z.object({
@@ -378,6 +380,9 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     html: z.string(),
     text: z.string(),
     unsubscribeUrl: z.string(),
+    // Decides which consent rules the handler applies again before it sends. Without it here the
+    // parse removed the field, and marketing emails were checked against the looser rules.
+    messageClass: z.enum(['relationship', 'marketing']).optional(),
     // Present on jobs enqueued since quota moved to delivery-time metering: the handler logs
     // the send into newsletter_send_log only when this is set (and the send succeeded). Absent
     // on legacy jobs, which were already metered at enqueue time.
@@ -393,6 +398,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('zapier_trigger'),
     tenant_id: idSchema,
     event_type: z.enum(ZAPIER_EVENT_TYPES),
+    // The one webhook this job calls. Missing on older rows, which stand for every webhook.
+    subscription_id: idSchema.optional(),
     data: z.record(z.string(), z.unknown()).default({}),
   }),
   z.object({

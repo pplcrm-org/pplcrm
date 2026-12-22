@@ -32,6 +32,14 @@ export class TurfAssignmentService extends CanvassingService {
   ): Promise<{ token: string; sent: VolunteerLinkSendResult }> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: input.turf_id });
     if (!turf) throw new NotFoundError('Turf not found');
+    // Its doors may have been cut into other turfs since, so sending someone would double them up.
+    if (turf.status === 'retired') {
+      throw new BadRequestError('A retired turf cannot be assigned. Cut new turfs for its doors instead.');
+    }
+    // A link into an archived campaign does not open, so none is sent.
+    if (turf.campaign_id != null) {
+      await this.campaignsRepo.assertWritable({ tenant_id: auth.tenant_id, campaign_id: String(turf.campaign_id) });
+    }
     const teamId = input.team_id != null ? String(input.team_id) : null;
     const volunteerPersonId = String(input.volunteer_person_id);
 

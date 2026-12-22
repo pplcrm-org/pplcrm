@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
-import { IMPORT_CONTINUATION_PRIORITY, claimNextPendingJob } from './job-claim';
+import { ACCOUNT_MAIL_PRIORITY, IMPORT_CONTINUATION_PRIORITY, claimNextPendingJob } from './job-claim';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test reaches the shared Kysely handle
 const db = (BaseRepository as any)._db;
@@ -108,6 +108,26 @@ describe('claimNextPendingJob (per-tenant in-flight fairness)', () => {
     const claimed = await claimNextPendingJob(db, 'test-worker', 2);
     expect(String(claimed?.tenant_id)).toBe(a);
     expect(String(claimed?.id)).toBe(aPending);
+  });
+
+  it('claims account mail of a tenant that is at its cap', async () => {
+    const busy = await tenant();
+    await insertJob(busy, 'processing');
+    await insertJob(busy, 'processing');
+    await insertJob(busy, 'pending');
+    const inserted = await insertJob(busy, 'pending');
+    // The exact priority, because the exemption is for that value and not for anything above it. A
+    // negative id, because other specs leave account mail of the same priority in the queue.
+    const reset = `-${inserted}`;
+    createdJobs.push(reset);
+    await db
+      .updateTable('background_jobs')
+      .set({ id: reset, priority: ACCOUNT_MAIL_PRIORITY })
+      .where('id', '=', inserted)
+      .execute();
+
+    const claimed = await claimNextPendingJob(db, 'test-worker', 2);
+    expect(String(claimed?.id)).toBe(reset);
   });
 
   it('never throttles system jobs (tenant_id = null)', async () => {

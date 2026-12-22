@@ -110,7 +110,7 @@ describe('WorkflowsGridComponent', () => {
     await component['toggleStatus'](component['rows']()[0] as never, new Event('change'));
 
     expect(component['rows']()[0].status).toBe('active'); // optimistic flip rolled back
-    expect(alertStub.showError).toHaveBeenCalledWith('Could not change the automation status. Please try again.');
+    expect(alertStub.showError).toHaveBeenCalledWith('server said no');
     expect(svc.triggerRefresh).not.toHaveBeenCalled();
   });
 });

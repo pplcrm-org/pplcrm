@@ -116,9 +116,12 @@ export class WorkflowsGridComponent implements OnInit {
         ...s,
         active: this.rows().filter((r) => r.status === 'active').length,
       }));
-    } catch {
+    } catch (err) {
       this.patchRow(row.id, { status: row.status });
-      this.alertSvc.showError('Could not change the automation status. Please try again.');
+      // The server says which step or setting stops the automation from being turned on.
+      this.alertSvc.showError(
+        err instanceof Error && err.message ? err.message : 'Could not change the automation status. Please try again.',
+      );
     } finally {
       release();
     }

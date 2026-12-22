@@ -291,7 +291,7 @@ live separately):
       `https://api.pplcrm.com/api/donations/webhook`, subscribed to: `checkout.session.completed`,
       `invoice.payment_succeeded`, `invoice.payment_failed`, `customer.subscription.updated`,
       `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`,
-      `charge.dispute.closed`, `account.updated`. Its signing secret is
+      `charge.dispute.funds_withdrawn`, `charge.dispute.closed`, `account.updated`. Its signing secret is
       `STRIPE_CONNECT_WEBHOOK_SECRET` (distinct from the billing endpoint's `STRIPE_WEBHOOK_SECRET`).
 - [ ] Cost note: Express-dashboard connected accounts carry Stripe's per-**monthly-active**-account
       fee (~US$2) — priced into the Express choice (decided 2026-07-16).
@@ -333,6 +333,14 @@ live separately):
   lists the failed events and changes nothing; add event ids, or `--all`, to queue them again.
   Re-processing an event does not record a payment twice.
 
+- **Go back to an earlier backend build.** Every deploy keeps its image, tagged with the commit:
+  `az containerapp update -n <api app> -g <resource group> --image ghcr.io/<owner>/<repo>/backend:<full commit SHA>`,
+  then check that `/healthz` reports that commit. This does not undo database migrations; they are
+  additive, so an earlier build normally runs on the newer schema, but read the migrations added since
+  that commit first. The next push to `main` deploys the newest code again, so revert the faulty commit too.
+- [ ] Turn on recovery of deleted files on the production storage account (7 days). It is in
+      `infra/azure/main.bicep`, which is deployed by hand, so either deploy that or run:
+      `az storage account blob-service-properties update --account-name <storage account> -g <resource group> --enable-delete-retention true --delete-retention-days 7 --enable-container-delete-retention true --container-delete-retention-days 7`
 - [ ] Confirm the in-process worker/cron is running (background jobs draining; no stuck `background_jobs`).
 - [x] Set up alerting on `/healthz` failures, Container App restarts, and DB connection saturation
       (keep `DB_POOL_MAX` under Postgres `max_connections`). **Done in bicep, deployed by CI** —

@@ -20,6 +20,7 @@ import { tenantMayAcceptDonations } from './donation-guards';
 import {
   DonationsService,
   type DonationEligibility,
+  type EligibilityOptions,
   type RecurringCheckoutResult,
   type ReversedStatus,
 } from './services/donations.service';
@@ -390,24 +391,33 @@ export class DonationsController extends BaseController<'donations', DonationsRe
 
   /**
    * Perform eligibility checks based on limit and residency restrictions.
-   * For recurring donations, pass monthlyAmountCents and remainingMonths to enforce
-   * the total commitment against the period limit.
+   * For a monthly gift pass the monthly amount and `isRecurring`; see DonationsService.checkEligibility.
    */
-  public checkEligibility(
+  public async checkEligibility(
     tenantId: string,
     personId: string,
     amountCents: number,
     address: { country?: string; state?: string },
-    options?: { isRecurring?: boolean; remainingMonths?: number },
+    options?: EligibilityOptions,
   ): Promise<DonationEligibility> {
-    return this.service.checkEligibility(tenantId, personId, amountCents, address, options);
+    // The campaign comes from the browser here, so it is checked before it is used.
+    const campaignId = await this.campaignsRepo.resolveForWrite({
+      tenant_id: tenantId,
+      campaign_id: options?.campaignId,
+    });
+    return this.service.checkEligibility(tenantId, personId, amountCents, address, { ...options, campaignId });
   }
 
   /**
-   * Get donation stats for a person relative to the active limit window.
+   * Get donation stats for a person relative to the limit window of the caller's campaign (or the office).
    */
   public async getDonationStats(tenantId: string, personId: string) {
-    const { limitCents, cumulative, periodName } = await this.service.resolveLimitWindow(tenantId, personId);
+    const campaignId = await this.campaignsRepo.resolveForWrite({ tenant_id: tenantId });
+    const { limitCents, cumulative, periodName } = await this.service.resolveLimitWindow(
+      tenantId,
+      personId,
+      campaignId,
+    );
     return {
       cumulativeAmount: cumulative / 100,
       limitAmount: limitCents / 100,
@@ -452,8 +462,9 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     amountCents: number,
     address: { country?: string; state?: string },
     customUrls?: { successUrl?: string; cancelUrl?: string },
+    campaignId?: string,
   ): Promise<{ url: string | null }> {
-    return this.service.createCheckoutSession(auth, personId, amountCents, address, customUrls);
+    return this.service.createCheckoutSession(auth, personId, amountCents, address, customUrls, undefined, campaignId);
   }
 
   // ── Recurring Subscription Checkout ─────────────────────────────────────────
@@ -464,8 +475,17 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     monthlyAmountCents: number,
     address: { country?: string; state?: string },
     customUrls?: { successUrl?: string; cancelUrl?: string },
+    campaignId?: string,
   ): Promise<RecurringCheckoutResult> {
-    return this.service.createRecurringCheckoutSession(auth, personId, monthlyAmountCents, address, customUrls);
+    return this.service.createRecurringCheckoutSession(
+      auth,
+      personId,
+      monthlyAmountCents,
+      address,
+      customUrls,
+      undefined,
+      campaignId,
+    );
   }
 
   // ── Confirm Flows ────────────────────────────────────────────────────────────
@@ -514,6 +534,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       mapStripeBillingAddress(session.customer_details?.address),
       undefined,
       session.currency,
+      session.metadata?.['campaignId'],
     );
     return { success: true, donation: record };
   }
@@ -579,6 +600,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     campaignId?: string,
     /** The currency Stripe is charging. Absent means the workspace's own. */
     chargedCurrency?: string | null,
+    /** The campaign whose donation form took the payment, read back from Stripe. */
+    paidCampaignId?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
     return this.service.recordNewPledge(
       tenantId,
@@ -591,6 +614,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       userId,
       campaignId,
       chargedCurrency,
+      paidCampaignId,
     );
   }
 
@@ -668,6 +692,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     receivedAt?: Date,
     /** The currency Stripe charged. Absent means the workspace's own. */
     chargedCurrency?: string | null,
+    /** The campaign whose donation form took the payment, read back from Stripe. */
+    paidCampaignId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     return this.service.recordSuccessfulDonation(
       tenantId,
@@ -684,6 +710,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       address,
       receivedAt,
       chargedCurrency,
+      paidCampaignId,
     );
   }
 

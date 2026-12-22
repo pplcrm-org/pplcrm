@@ -14,6 +14,7 @@ export const DONATION_TIME_ZONE = 'America/Toronto';
 
 const JANUARY = 1;
 const FIRST_OF_MONTH = 1;
+export const MONTHS_PER_YEAR = 12;
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** A span of time that includes `start` and stops just before `endExclusive`. */
@@ -38,6 +39,12 @@ export function torontoYearRange(year: number): InstantRange {
   };
 }
 
+/** The first instant of the Toronto month that is `monthsLater` months after the one `date` is in. */
+export function torontoMonthStart(date: Date, monthsLater: number): Date {
+  const { year, month } = calendarParts(torontoDateString(date));
+  return localDateStartUtc(year, month + monthsLater, FIRST_OF_MONTH, DONATION_TIME_ZONE);
+}
+
 /**
  * The Toronto days `firstDay` to `lastDay` inclusive, both "YYYY-MM-DD": from 00:00 on `firstDay`
  * up to, but not including, 00:00 on the day after `lastDay`. A null `lastDay` means the range
@@ -50,12 +57,30 @@ export function torontoDateRange(firstDay: string, lastDay: string | null): { st
   };
 }
 
-/** 00:00 in Toronto on the calendar date "YYYY-MM-DD", moved forward by `daysLater` whole days. */
-function torontoDayStart(calendarDate: string, daysLater: number): Date {
+/**
+ * How many monthly payments fall from today to `lastDay` ("YYYY-MM-DD") inclusive in Toronto, when the
+ * first is taken today and the others on the same day of each later month (on the month's last day
+ * when it is shorter, as Stripe does). 0 when `lastDay` is over.
+ */
+export function monthlyPaymentsThrough(lastDay: string, now: Date): number {
+  const today = calendarParts(torontoDateString(now));
+  const last = calendarParts(lastDay);
+  const daysInLastMonth = new Date(Date.UTC(last.year, last.month, 0)).getUTCDate();
+  const monthsApart = (last.year - today.year) * MONTHS_PER_YEAR + (last.month - today.month);
+  const paymentDayInLastMonth = Math.min(today.day, daysInLastMonth);
+  return Math.max(0, last.day >= paymentDayInLastMonth ? monthsApart + 1 : monthsApart);
+}
+
+function calendarParts(calendarDate: string): { year: number; month: number; day: number } {
   const match = CALENDAR_DATE.exec(calendarDate);
   if (!match) {
     throw new RangeError(`Expected a calendar date as YYYY-MM-DD, got "${calendarDate}".`);
   }
-  const [, year, month, day] = match;
-  return localDateStartUtc(Number(year), Number(month), Number(day) + daysLater, DONATION_TIME_ZONE);
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+/** 00:00 in Toronto on the calendar date "YYYY-MM-DD", moved forward by `daysLater` whole days. */
+function torontoDayStart(calendarDate: string, daysLater: number): Date {
+  const { year, month, day } = calendarParts(calendarDate);
+  return localDateStartUtc(year, month, day + daysLater, DONATION_TIME_ZONE);
 }

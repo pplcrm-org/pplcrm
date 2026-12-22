@@ -108,6 +108,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     address: { country?: string; state?: string };
     isRecurring?: boolean;
     remainingMonths?: number;
+    /** The campaign the gift is for; its own limit applies. Omitted means the office. */
+    campaign_id?: string;
   }) {
     return this.api.donations.checkEligibility.query(payload);
   }
@@ -116,6 +118,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     personId: string;
     amountCents: number;
     address: { country?: string; state?: string };
+    campaign_id?: string;
   }) {
     return this.api.donations.createCheckout.mutate(payload);
   }
@@ -167,6 +170,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     personId: string;
     monthlyAmountCents: number;
     address: { country?: string; state?: string };
+    campaign_id?: string;
   }) {
     return this.api.donations.createRecurringCheckout.mutate(payload);
   }
@@ -209,6 +213,8 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     start_date: string;
     end_date?: string | null;
     limit_amount: number;
+    /** The campaign the limit is for. Omitted means the office. */
+    campaign_id?: string;
   }) {
     return this.api.donations.createDonationPeriod.mutate(payload);
   }

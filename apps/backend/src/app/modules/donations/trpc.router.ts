@@ -4,7 +4,7 @@ import {
   authProcedure as baseAuthProcedure,
   router,
 } from '../../../trpc';
-import { getAllOptions } from '../../../../../../libs/common/src';
+import { getAllOptions, idSchema } from '../../../../../../libs/common/src';
 import {
   ConfirmMockDonationObj,
   ConfirmMockPledgeObj,
@@ -82,12 +82,15 @@ export const DonationsRouter = router({
         }),
         isRecurring: z.boolean().optional(),
         remainingMonths: z.number().optional(),
+        // Each campaign has its own limit (§15); omitted means the caller's campaign or the office.
+        campaign_id: idSchema.optional(),
       }),
     )
     .query(({ ctx, input }) =>
       controller.checkEligibility(ctx.auth.tenant_id, input.personId, input.amountCents, input.address, {
         isRecurring: input.isRecurring,
         remainingMonths: input.remainingMonths,
+        campaignId: input.campaign_id,
       }),
     ),
 
@@ -100,10 +103,18 @@ export const DonationsRouter = router({
           country: z.string().optional(),
           state: z.string().optional(),
         }),
+        campaign_id: idSchema.optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
-      controller.createCheckoutSession(ctx.auth, input.personId, input.amountCents, input.address),
+      controller.createCheckoutSession(
+        ctx.auth,
+        input.personId,
+        input.amountCents,
+        input.address,
+        undefined,
+        input.campaign_id,
+      ),
     ),
 
   /** Country + residency-acknowledged flag + Connect readiness for the donation UI disclaimer. */
@@ -139,10 +150,18 @@ export const DonationsRouter = router({
           country: z.string().optional(),
           state: z.string().optional(),
         }),
+        campaign_id: idSchema.optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
-      controller.createRecurringCheckoutSession(ctx.auth, input.personId, input.monthlyAmountCents, input.address),
+      controller.createRecurringCheckoutSession(
+        ctx.auth,
+        input.personId,
+        input.monthlyAmountCents,
+        input.address,
+        undefined,
+        input.campaign_id,
+      ),
     ),
 
   /** Local Mock Mode only — the controller refuses it wherever mock payments are not opted into. */

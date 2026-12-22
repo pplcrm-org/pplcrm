@@ -99,6 +99,7 @@ function makeFakeDb(data: Record<string, unknown>) {
     const b: Record<string, unknown> = {};
     const chain = (): Record<string, unknown> => b;
     for (const m of [
+      'innerJoin',
       'select',
       'selectAll',
       'where',

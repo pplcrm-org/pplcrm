@@ -1,8 +1,22 @@
 import type { Kysely } from 'kysely';
+import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { ConflictError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
+import { OutsideServiceError } from '../../lib/jobs/job-errors';
+import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
+import { findStaffAlertRecipient } from '../../lib/tenant-members';
+import { runWithTenant } from '../../lib/tenant-context';
 import { logger } from '../../logger';
 import { assertSafeOutboundUrl, resolveSafeOutboundHost } from '../../lib/outbound-url-guard';
+
+/** Webhooks one workspace may have, over all events. */
+export const MAX_SUBSCRIPTIONS_PER_TENANT = 100;
+const HTTP_GONE = 410;
+/** See `ZapierService.removeIfDead`. */
+const DEAD_WEBHOOK_FAILED_EVENTS = 5;
+const DEAD_WEBHOOK_MIN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const DEAD_WEBHOOK_WINDOW_MS = 6 * 24 * 60 * 60 * 1000;
 
 export const ZAPIER_EVENT_TYPES = [
   'person_created',
@@ -42,25 +56,45 @@ export async function queueZapierTrigger(
   event_type: ZapierEventType,
   data: Record<string, unknown>,
 ): Promise<void> {
-  const sub = await db
+  const subs = await db
     .selectFrom('zapier_subscriptions')
     .select('id')
     .where('tenant_id', '=', tenant_id)
     .where('event_type', '=', event_type)
-    .executeTakeFirst();
+    .execute();
+  if (subs.length === 0) return;
 
-  if (!sub) return;
+  // One job per webhook, so that each is retried on its own and one that fails cannot make the
+  // others receive the event twice.
+  await insertDeliveryJobs(
+    db,
+    tenant_id,
+    event_type,
+    data,
+    subs.map((sub) => String(sub.id)),
+  );
+}
 
+async function insertDeliveryJobs(
+  db: Kysely<Models>,
+  tenant_id: string,
+  event_type: ZapierEventType,
+  data: Record<string, unknown>,
+  subscriptionIds: string[],
+): Promise<void> {
+  if (subscriptionIds.length === 0) return;
   await db
     .insertInto('background_jobs')
-    .values({
-      tenant_id,
-      queue: 'default',
-      status: 'pending',
-      payload: JSON.stringify({ type: 'zapier_trigger', tenant_id, event_type, data }),
-      run_at: new Date(),
-      max_attempts: 5,
-    })
+    .values(
+      subscriptionIds.map((subscription_id) => ({
+        tenant_id,
+        queue: 'default',
+        status: 'pending' as const,
+        payload: JSON.stringify({ type: 'zapier_trigger', tenant_id, event_type, data, subscription_id }),
+        run_at: new Date(),
+        max_attempts: 5,
+      })),
+    )
     .execute();
 }
 
@@ -88,6 +122,15 @@ export class ZapierService {
     // tenant could otherwise aim it at the cloud metadata endpoint or a loopback port.
     // Rejected here for a clear error; re-checked at request time against DNS rebinding.
     assertSafeOutboundUrl(webhook_url);
+    // Subscribing the same URL to the same event again is always allowed: it adds nothing.
+    const existing = await this.getSubscriptions(tenant_id);
+    const isNew = !existing.some((sub) => sub.event_type === event_type && sub.webhook_url === webhook_url);
+    if (isNew && existing.length >= MAX_SUBSCRIPTIONS_PER_TENANT) {
+      throw new ConflictError(
+        `This workspace already has ${MAX_SUBSCRIPTIONS_PER_TENANT} webhooks, which is the limit. ` +
+          `Remove one you no longer use, then try again.`,
+      );
+    }
     const row = await this.db
       .insertInto('zapier_subscriptions')
       .values({ tenant_id, event_type, webhook_url })
@@ -114,36 +157,135 @@ export class ZapierService {
     await this.db.deleteFrom('zapier_subscriptions').where('tenant_id', '=', tenant_id).where('id', '=', id).execute();
   }
 
-  async fireTrigger(tenant_id: string, event_type: ZapierEventType, data: Record<string, unknown>): Promise<void> {
-    const subs = await this.db
+  /**
+   * Send one event to one webhook. Throws an `OutsideServiceError` when it was not accepted, so the
+   * job is tried again over about 8.5 hours. A 410 answer means the webhook is gone for good (the
+   * REST-hooks contract), so the subscription is removed.
+   */
+  async fireTrigger(
+    tenant_id: string,
+    event_type: ZapierEventType,
+    data: Record<string, unknown>,
+    subscription_id?: string,
+  ): Promise<void> {
+    if (subscription_id === undefined) {
+      // A job queued before each webhook had its own.
+      const subs = (await this.getSubscriptions(tenant_id)).filter((sub) => sub.event_type === event_type);
+      await insertDeliveryJobs(
+        this.db,
+        tenant_id,
+        event_type,
+        data,
+        subs.map((sub) => String(sub.id)),
+      );
+      return;
+    }
+
+    const sub = await this.db
       .selectFrom('zapier_subscriptions')
       .select('webhook_url')
       .where('tenant_id', '=', tenant_id)
-      .where('event_type', '=', event_type)
-      .execute();
+      .where('id', '=', subscription_id)
+      .executeTakeFirst();
+    if (!sub) return; // Unsubscribed since the event.
 
-    for (const sub of subs) {
-      try {
-        // Re-resolve immediately before the request: a hostname that was public when
-        // subscribed can be re-pointed at an internal address afterwards.
-        await resolveSafeOutboundHost(sub.webhook_url);
-        const response = await fetch(sub.webhook_url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-          // Never follow a redirect — a public URL that 302s to 169.254.169.254 would
-          // otherwise walk straight past the checks above.
-          redirect: 'manual',
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!response.ok) {
-          // The URL is a bearer secret (anyone holding a Zapier/Make hook URL can post to
-          // it), so log the tenant and event, never the target. See finding M9.
-          logger.error({ tenant_id, event_type, status: response.status }, '[ZapierTrigger] POST failed');
-        }
-      } catch (err: unknown) {
-        logger.error({ tenant_id, event_type, err }, '[ZapierTrigger] POST error');
-      }
+    // The URL is a bearer secret (anyone holding a Zapier/Make hook URL can post to it), so log the
+    // tenant, event and subscription, never the target. See finding M9.
+    const context = { tenant_id, event_type, subscription_id };
+    let status: number;
+    try {
+      // Re-resolve immediately before the request: a hostname that was public when
+      // subscribed can be re-pointed at an internal address afterwards.
+      await resolveSafeOutboundHost(sub.webhook_url);
+      const response = await fetch(sub.webhook_url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        // Never follow a redirect — a public URL that 302s to 169.254.169.254 would
+        // otherwise walk straight past the checks above.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15000),
+      });
+      status = response.status;
+    } catch (err: unknown) {
+      logger.warn({ ...context, err }, '[ZapierTrigger] POST error');
+      throw new OutsideServiceError('The webhook could not be reached');
     }
+
+    if (status >= 200 && status < 300) return;
+    if (status === HTTP_GONE) {
+      logger.info(context, '[ZapierTrigger] Webhook answered 410 Gone — removing the subscription');
+      await this.unsubscribeById(tenant_id, subscription_id);
+      return;
+    }
+    logger.warn({ ...context, status }, '[ZapierTrigger] POST failed');
+    throw new OutsideServiceError(`The webhook answered with status ${status}`);
+  }
+
+  /**
+   * Called when one event could not be delivered in all its attempts. Removes the webhook, and tells
+   * the workspace, once at least DEAD_WEBHOOK_FAILED_EVENTS events were given up with none delivered
+   * since the first of them, and the first was given up at least DEAD_WEBHOOK_MIN_AGE_MS ago.
+   */
+  async removeIfDead(tenant_id: string, subscription_id: string): Promise<void> {
+    const jobs = (status: 'completed' | 'failed') =>
+      this.db
+        .selectFrom('background_jobs')
+        .where('tenant_id', '=', tenant_id)
+        .where('status', '=', status)
+        .where(sql`payload->>'type'`, '=', 'zapier_trigger')
+        .where(sql`payload->>'subscription_id'`, '=', subscription_id);
+
+    const lastDelivered = await jobs('completed')
+      .select((eb) => eb.fn.max('updated_at').as('at'))
+      .executeTakeFirst();
+    // Finished jobs are deleted after 7 days, so an older failure may have been followed by a delivery
+    // that no longer shows.
+    const windowStart = Date.now() - DEAD_WEBHOOK_WINDOW_MS;
+    const since = new Date(Math.max(windowStart, lastDelivered?.at ? new Date(lastDelivered.at).getTime() : 0));
+    const failures = await jobs('failed')
+      .select((eb) => [eb.fn.countAll<string>().as('count'), eb.fn.min('updated_at').as('first')])
+      .where('updated_at', '>', since)
+      .executeTakeFirst();
+    if (Number(failures?.count ?? 0) < DEAD_WEBHOOK_FAILED_EVENTS || !failures?.first) return;
+    if (Date.now() - new Date(failures.first).getTime() < DEAD_WEBHOOK_MIN_AGE_MS) return;
+
+    await this.db.transaction().execute(async (trx) => {
+      const removed = await trx
+        .deleteFrom('zapier_subscriptions')
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', subscription_id)
+        .returning('event_type')
+        .executeTakeFirst();
+      if (!removed) return;
+      logger.warn({ tenant_id, subscription_id }, '[ZapierTrigger] Webhook removed after repeated failures');
+      const user = await findStaffAlertRecipient(trx, tenant_id);
+      if (!user) return;
+      await trx
+        .insertInto('notifications')
+        .values({
+          tenant_id,
+          user_id: user.id,
+          title: 'A webhook was switched off',
+          message:
+            `A Zapier or webhook connection for the event "${removed.event_type}" stopped accepting data, ` +
+            `so pplCRM no longer calls it. To start it again, switch the Zap off and on, or subscribe the webhook again.`,
+          type: 'warning',
+          read: false,
+        })
+        .execute();
+    });
   }
 }
+
+/** Removes a webhook that keeps failing. See `ZapierService.removeIfDead`. */
+export const zapierTriggerFailureHook: JobFailureHook = {
+  name: 'zapier-trigger',
+  requiresRowMarkedFailed: true,
+  matches: (payload) => payload['type'] === 'zapier_trigger' && payload['subscription_id'] != null,
+  async onPermanentFailure({ payload }) {
+    const tenantId = String(payload['tenant_id']);
+    const subscriptionId = String(payload['subscription_id']);
+    await runWithTenant(tenantId, () => new ZapierService().removeIfDead(tenantId, subscriptionId));
+  },
+};

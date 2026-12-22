@@ -9,6 +9,8 @@ export interface OneTimeCheckoutParams {
   amountCents: number;
   address: { country?: string; state?: string };
   customUrls?: { successUrl?: string; cancelUrl?: string };
+  /** The campaign whose donation form started this checkout; the webhook records the gift under it. */
+  campaignId?: string | null;
 }
 
 /**
@@ -38,7 +40,7 @@ export class StripeDonationProcessor {
   }
 
   public async createOneTimeCheckout(params: OneTimeCheckoutParams): Promise<{ url: string | null }> {
-    const { tenantId, userId, personId, amountCents, address, customUrls } = params;
+    const { tenantId, userId, personId, amountCents, address, customUrls, campaignId } = params;
 
     if (isMockMode) {
       const mockSessionId = 'cs_mock_' + Math.random().toString(36).substring(7);
@@ -85,6 +87,7 @@ export class StripeDonationProcessor {
           residencyProvince: address.state || '',
           residencyCountry: address.country || '',
           createdBy: userId,
+          ...(campaignId ? { campaignId } : {}),
         },
       },
       { stripeAccount: this.config.accountId },

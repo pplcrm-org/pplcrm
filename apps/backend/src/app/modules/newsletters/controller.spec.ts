@@ -4,7 +4,8 @@ import { BaseController } from '../../lib/base.controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { executeJob } from '../../jobs/job-handlers';
 import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
-import { NewsletterPreflightService, contentHashOf } from './preflight.service';
+import { contentHashOf } from '../../lib/mail/automation-email-check';
+import { NewsletterPreflightService } from './preflight.service';
 import { loadSendingTenant, remainingSendAllowance } from './send-guards';
 
 // This file enqueues real `send-newsletter` rows and leaves them pending, which makes them
@@ -450,6 +451,39 @@ describe('NewslettersController Asynchronous Sending', () => {
 
     const tenant = await loadSendingTenant(db, tenantId);
     expect(await remainingSendAllowance(db, tenant, new Date())).toBe(100);
+  });
+
+  it('writes an activity entry for a save by a person, and none for an autosave', async () => {
+    const id = String(Math.floor(Math.random() * 100000000) + 10000000);
+    await db
+      .insertInto('newsletters')
+      .values({
+        id,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Autosaved',
+        status: 'draft',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    const entries = async () =>
+      (
+        await db
+          .selectFrom('user_activity')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('entity', '=', 'newsletters')
+          .where('entity_id', '=', id)
+          .execute()
+      ).length;
+    const save = (name: string, skipActivity: boolean) =>
+      controller.update({ tenant_id: tenantId, id, row: { name, updatedby_id: userId } }, { skipActivity });
+
+    await save('Typed a little', true);
+    expect(await entries()).toBe(0);
+    await save('Pressed save', false);
+    expect(await entries()).toBe(1);
   });
 
   it('freezes scored content once a newsletter is queuing/sending/sent (preflight TOCTOU guard)', async () => {
@@ -1130,11 +1164,14 @@ describe('NewslettersController scheduling validation', () => {
     expect(baseUpdate).toHaveBeenCalledTimes(1);
     // The scheduled status and the future send date reach the base update unchanged, for the
     // right tenant and newsletter.
-    expect(baseUpdate).toHaveBeenCalledWith({
-      tenant_id: '1',
-      id: '7',
-      row: expect.objectContaining({ status: 'scheduled', send_date: FUTURE }),
-    });
+    expect(baseUpdate).toHaveBeenCalledWith(
+      {
+        tenant_id: '1',
+        id: '7',
+        row: expect.objectContaining({ status: 'scheduled', send_date: FUTURE }),
+      },
+      {},
+    );
   });
 
   it('update: leaves non-scheduling edits of a scheduled newsletter alone even when its time has come', async () => {

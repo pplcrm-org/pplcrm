@@ -205,6 +205,7 @@ export const router = trpc.router;
 
 import { BaseRepository } from './app/lib/base.repo';
 import { resolveCampaignPin } from './app/lib/campaign-pin';
+import { assertWithinRateLimit, isRateLimited } from './app/lib/rate-limiter';
 import { runAcrossTenants, runWithTenant } from './app/lib/tenant-context';
 import { hashToken } from './app/lib/token-hash';
 
@@ -275,6 +276,14 @@ const VIEWER_ALLOWED_MUTATIONS = [
   'setEmailReadStatus',
 ];
 
+/**
+ * Calls one signed-in user may make per minute, over all their tabs. Far above what the pages send
+ * (a page load is some tens of calls); it stops a script or a page stuck in a loop from taking the
+ * database connections of every workspace (PLAT-4).
+ */
+const MAX_CALLS_PER_USER = 900;
+const CALL_WINDOW_MS = 60_000;
+
 const isAuthed = middleware(async (opts) => {
   const { ctx } = opts;
 
@@ -283,6 +292,15 @@ const isAuthed = middleware(async (opts) => {
   }
   // Capture the narrowed, non-null auth so the closure below keeps the narrowing.
   const auth = ctx.auth;
+
+  // Before any query. A refused call is not counted, so a page that keeps retrying recovers.
+  const rateKey = `user:${auth.user_id}:calls`;
+  try {
+    assertWithinRateLimit(rateKey, MAX_CALLS_PER_USER, CALL_WINDOW_MS);
+  } catch (err) {
+    throw toTRPCError(err);
+  }
+  isRateLimited(rateKey, MAX_CALLS_PER_USER, CALL_WINDOW_MS);
 
   // S-1 (schema review 2026-07-06 §6): bind the tenant to the async context for
   // the remainder of the request. The runtime pool's onReserveConnection hook

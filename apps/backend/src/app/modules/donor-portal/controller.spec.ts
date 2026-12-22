@@ -527,6 +527,49 @@ describe('DonorPortalController (integration)', () => {
     });
   });
 
+  describe('a raised monthly amount and the yearly limit of $1,200', () => {
+    beforeEach(async () => {
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key: 'donations.limit', value: JSON.stringify(1200) })
+        .execute();
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-22T16:00:00Z') });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const giveThisYear = (amount: number, campaignId = seed.campaignId) =>
+      db
+        .insertInto('donations')
+        .values({
+          tenant_id: seed.tenantId,
+          campaign_id: campaignId,
+          person_id: seed.personId,
+          amount,
+          status: 'succeeded',
+          created_at: new Date('2026-03-01T16:00:00Z'),
+        })
+        .execute();
+
+    it('counts the new amount for the payments left this calendar year', async () => {
+      await giveThisYear(100_000);
+      // The October payment is taken; November and December are left: $1,000 + 2 × $100 = $1,200.
+      const pledge = await addPledge({ next_billing_date: new Date('2026-11-05T16:00:00Z') });
+      await expect(controller.changePledgeAmount(link, pledge.id, 10_000)).resolves.toMatchObject({ status: 'ok' });
+    });
+
+    it('refuses when those payments pass the limit', async () => {
+      await giveThisYear(100_001);
+      const pledge = await addPledge({ next_billing_date: new Date('2026-11-05T16:00:00Z') });
+      await expect(controller.changePledgeAmount(link, pledge.id, 10_000)).rejects.toThrow('contribution limit');
+    });
+
+    it('refuses an amount that passes the limit over the next full year', async () => {
+      const pledge = await addPledge({ next_billing_date: new Date('2027-01-05T16:00:00Z') });
+      await expect(controller.changePledgeAmount(link, pledge.id, 10_001)).rejects.toThrow('over a full year');
+    });
+  });
+
   // ── Emails to the donor about a changed monthly gift ────────────────────────
 
   describe('emails the donor', () => {

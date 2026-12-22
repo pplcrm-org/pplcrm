@@ -60,6 +60,13 @@ export interface DonorPortalSummary {
   yard_sign: { status: string } | null;
 }
 
+/** When the next payment of a monthly gift is taken; now when that is unknown or already past. */
+function nextPaymentDate(pledge: Pick<Selectable<Models['donation_pledges']>, 'next_billing_date'>): Date {
+  const now = new Date();
+  const next = pledge.next_billing_date;
+  return next && next > now ? next : now;
+}
+
 /**
  * The donor self-service portal: everything behind /g/:token. The bearer token resolves the
  * tenant AND the person (PortalLinksRepo.resolveByToken); every query below is then scoped by
@@ -339,16 +346,17 @@ export class DonorPortalController {
       throw new PreconditionFailedError('This monthly gift is no longer active, so its amount cannot change.');
     }
 
-    // Contribution-limit + residency gate, exactly as a new recurring gift would be checked.
+    // Contribution-limit + residency gate: the new amount for each payment still to come, from the
+    // next one on. What was already paid counts through the donor's recorded gifts.
     if (monthlyAmountCents > Number(pledge.monthly_amount)) {
       const eligibility = await this.donations.checkEligibility(
         link.tenant_id,
         link.person_id,
-        monthlyAmountCents - Number(pledge.monthly_amount),
+        monthlyAmountCents,
         { state: pledge.state ?? undefined, country: pledge.country ?? undefined },
-        { isRecurring: true, remainingMonths: 12 },
+        { isRecurring: true, campaignId: String(pledge.campaign_id), nextPayment: nextPaymentDate(pledge) },
       );
-      if (!eligibility.eligible) throw new BadRequestError(eligibility.reason);
+      if (!eligibility.eligible) throw new BadRequestError(eligibility.publicReason);
     }
 
     if (pledge.stripe_subscription_id && !pledge.stripe_subscription_id.startsWith('sub_mock_') && !isMockMode) {

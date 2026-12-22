@@ -92,10 +92,10 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return [];
   }
 
-  /** `opts.silent`: see add(). */
+  /** `opts.silent`: see add(). A silent save is an autosave, which the activity log leaves out. */
   public update(id: string, data: UpdateMarketingEmailType, opts?: SaveCallOpts) {
     return opts?.silent
-      ? this.api.newsletters.update.mutate({ id, data }, SILENT_CALL)
+      ? this.api.newsletters.update.mutate({ id, data, autosave: true }, SILENT_CALL)
       : this.api.newsletters.update.mutate({ id, data });
   }
 

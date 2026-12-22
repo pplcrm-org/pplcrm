@@ -163,7 +163,7 @@ export async function notifyNewsletterPaused(
   }
 }
 
-/** A send was refused before the first email by the last content check. Tells the person who sent it. */
+/** A send was refused before the first email by the last checks. Tells the person who sent it. */
 export async function notifyNewsletterReturnedToDraft(
   trx: Trx,
   input: { tenantId: string; newsletterId: string; senderId: string; refusal: string | null },
@@ -179,7 +179,7 @@ export async function notifyNewsletterReturnedToDraft(
     .where('deleted_at', 'is', null)
     .executeTakeFirst();
   const why = input.refusal
-    ? `The deliverability check refused it: ${input.refusal}`
+    ? input.refusal
     : 'The deliverability check could not be completed. Open the newsletter and send it again.';
   await deliver(trx, {
     tenantId: input.tenantId,

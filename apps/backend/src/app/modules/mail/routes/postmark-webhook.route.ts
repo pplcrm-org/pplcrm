@@ -12,6 +12,16 @@ const TOKEN_HEADER = 'x-postmark-webhook-token';
 /** Hard-failure bounce types — the address is dead, not temporarily unavailable. */
 const HARD_BOUNCE_TYPES = new Set(['HardBounce', 'BadEmailAddress']);
 
+/**
+ * Postgres error classes caused by the event itself: data exception (22), constraint violation (23).
+ * Postmark sending it again would fail the same way. Anything else (connection, timeout) can pass.
+ */
+const PERMANENT_SQLSTATE = /^(22|23)/;
+
+function isPermanentFailure(err: unknown): boolean {
+  return err instanceof Error && 'code' in err && PERMANENT_SQLSTATE.test(String(err.code));
+}
+
 /** Shape of a Postmark bounce/spam webhook payload (inbound/untrusted — all optional). */
 interface PostmarkEvent {
   RecordType?: string;
@@ -46,6 +56,7 @@ const postmarkWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
     const events = Array.isArray(body) ? body : body ? [body] : [];
 
     let processed = 0;
+    let retryableFailures = 0;
     for (const ev of events) {
       const recordType = ev?.RecordType ?? '';
       const email = (ev?.Email ?? '').toLowerCase().trim();
@@ -74,9 +85,14 @@ const postmarkWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         );
         processed++;
       } catch (err) {
-        req.log.error(err, `Failed to record Postmark suppression for ${email}`);
+        const permanent = isPermanentFailure(err);
+        if (!permanent) retryableFailures++;
+        req.log.error(err, `Failed to record a Postmark suppression (${permanent ? 'skipped' : 'asking for a retry'})`);
       }
     }
+
+    // Postmark sends the event again after any answer but 200. Storing a suppression twice is harmless.
+    if (retryableFailures > 0) return reply.code(503).send({ error: 'Some events were not processed' });
 
     return reply.code(200).send({ success: true, processed });
   });

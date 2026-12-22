@@ -495,6 +495,28 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
+  /**
+   * The name on a monthly gift Stripe can still charge for one of the listed people, or undefined
+   * when there is none. `past_due` is being retried and `unpaid` resumes once the card is updated, so
+   * only `cancelled` is over. Not limited to the caller's campaign: a gift they cannot see still
+   * charges.
+   */
+  public findPersonStillCharged(
+    input: { tenant_id: string; person_ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<{ first_name: string | null; last_name: string | null } | undefined> {
+    return trx
+      .selectFrom('donation_pledges')
+      .select(['first_name', 'last_name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', 'in', input.person_ids)
+      .where('status', '!=', 'cancelled')
+      .where('stripe_subscription_id', 'is not', null)
+      .where('stripe_subscription_id', 'not like', 'sub\\_mock\\_%')
+      .limit(1)
+      .executeTakeFirst();
+  }
+
   /** The teams whose captain is one of the listed people, inside the caller's transaction. */
   public findTeamsCaptainedBy(
     input: { tenant_id: string; person_ids: string[] },

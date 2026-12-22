@@ -8,6 +8,7 @@ import type {
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
+import { sql } from 'kysely';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 
@@ -33,6 +34,13 @@ const KNOCK_RESPONSE_TO_VOTING: Partial<Record<KnockResponse, VotingStatus>> = {
  * per person, matched by this prefix rather than by a flag column.
  */
 const DATA_ERROR_TASK_PREFIX = 'Check door data:';
+
+const POSTGRES_UNIQUE_VIOLATION = '23505';
+const EMAIL_SAVEPOINT = 'door_email';
+
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === POSTGRES_UNIQUE_VIOLATION;
+}
 
 /** What a recorded door result changes elsewhere in the CRM: tasks, campaign facts, subscriptions, requests. */
 export class CompanionSideEffectsService extends CanvassingService {
@@ -153,6 +161,8 @@ export class CompanionSideEffectsService extends CanvassingService {
       /** "via Canvass Companion (name)" — carried so a delivery logged here says who made it. */
       via: string;
       survey: CompanionSurveyType;
+      /** When the volunteer recorded it, which can be hours before a phone without signal sends it. */
+      recorded_at: Date;
     },
   ): Promise<string | undefined> {
     const { tenant_id, turf_id, household_id, actor, survey } = input;
@@ -175,6 +185,7 @@ export class CompanionSideEffectsService extends CanvassingService {
           ...(support ? { support_level: support } : {}),
           ...(voting ? { voting_status: voting } : {}),
           source: 'canvass',
+          recorded_at: input.recorded_at,
         },
         trx,
       );
@@ -262,16 +273,16 @@ export class CompanionSideEffectsService extends CanvassingService {
           .where('tenant_id', '=', tenant_id)
           .where('id', '=', personId)
           .executeTakeFirst();
-        const updates: Record<string, unknown> = {};
-        if (survey.contact_phone && !person?.mobile) updates['mobile'] = survey.contact_phone;
-        if (survey.contact_email && !person?.email) updates['email'] = survey.contact_email;
-        if (Object.keys(updates).length > 0) {
+        if (survey.contact_phone && !person?.mobile) {
           await trx
             .updateTable('persons')
-            .set({ ...updates, updatedby_id: actor, updated_at: new Date() })
+            .set({ mobile: survey.contact_phone, updatedby_id: actor, updated_at: new Date() })
             .where('tenant_id', '=', tenant_id)
             .where('id', '=', personId)
             .execute();
+        }
+        if (survey.contact_email && !person?.email) {
+          await this.saveDoorEmail(trx, { tenant_id, person_id: personId, actor, email: survey.contact_email });
         }
       }
 
@@ -341,5 +352,40 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     return warning;
+  }
+
+  /**
+   * Save an email address given at the door as the person's main address. Two people in a workspace
+   * cannot share a main address, and couples often give the same one, so an address that is already
+   * somebody else's is saved as this person's second email instead, where staff see it on the record.
+   *
+   * The write runs inside a savepoint: a refused statement would otherwise undo the whole survey.
+   * Trying it, rather than looking first, also covers someone else saving the address at the same time.
+   */
+  private async saveDoorEmail(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; actor: string; email: string },
+  ): Promise<void> {
+    await sql`SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
+    try {
+      await trx
+        .updateTable('persons')
+        .set({ email: input.email, updatedby_id: input.actor, updated_at: new Date() })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.person_id)
+        .execute();
+      await sql`RELEASE SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
+    } catch (err: unknown) {
+      if (!isUniqueViolation(err)) throw err;
+      await sql`ROLLBACK TO SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
+      await sql`RELEASE SAVEPOINT ${sql.raw(EMAIL_SAVEPOINT)}`.execute(trx);
+      await trx
+        .updateTable('persons')
+        .set({ email2: input.email, updatedby_id: input.actor, updated_at: new Date() })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', '=', input.person_id)
+        .where((eb) => eb.or([eb('email2', 'is', null), eb('email2', '=', '')]))
+        .execute();
+    }
   }
 }

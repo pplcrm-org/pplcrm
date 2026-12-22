@@ -3,8 +3,9 @@ import { exportFailureHook } from './handlers/export.handlers';
 import { importFailureHook } from './handlers/import.handlers';
 import { geocodeFailureHook } from './handlers/maintenance.handlers';
 import { newsletterSendFailureHook } from './handlers/newsletter.handlers';
-import { receiptPdfFailureHook } from './handlers/receipts.handlers';
+import { receiptPdfFailureHook, yearEndRunFailureHook } from './handlers/receipts.handlers';
 import { googleSyncFailureHook, msSyncFailureHook } from './handlers/sync.handlers';
+import { zapierTriggerFailureHook } from '../modules/zapier/zapier.service';
 import type { JobFailureHook, PermanentJobFailure } from '../lib/jobs/job-failure-hook';
 
 /** Every job type that has a record to update when its job is given up. */
@@ -12,10 +13,12 @@ export const JOB_FAILURE_HOOKS: readonly JobFailureHook[] = [
   importFailureHook,
   exportFailureHook,
   receiptPdfFailureHook,
+  yearEndRunFailureHook,
   msSyncFailureHook,
   googleSyncFailureHook,
   geocodeFailureHook,
   newsletterSendFailureHook,
+  zapierTriggerFailureHook,
 ];
 
 /**

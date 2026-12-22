@@ -209,19 +209,19 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
       opts,
     );
 
-  const enqueueOneTimeCheckout = (): Promise<string> =>
+  const enqueueOneTimeCheckout = (metadata: Record<string, unknown> = {}): Promise<string> =>
     enqueue('checkout.session.completed', {
       id: sessionId,
       payment_intent: paymentIntentId,
-      metadata: { tenantId, personId, amount: String(GIFT_CENTS), createdBy: adminId },
+      metadata: { tenantId, personId, amount: String(GIFT_CENTS), createdBy: adminId, ...metadata },
     });
 
-  const enqueueRecurringCheckout = (): Promise<string> =>
+  const enqueueRecurringCheckout = (metadata: Record<string, unknown> = {}): Promise<string> =>
     enqueue('checkout.session.completed', {
       id: sessionId,
       subscription: subscriptionId,
       customer: 'cus_ordering',
-      metadata: { ...ourSubscriptionMetadata(), isRecurring: 'true', createdBy: adminId },
+      metadata: { ...ourSubscriptionMetadata(), isRecurring: 'true', createdBy: adminId, ...metadata },
     });
 
   const enqueueRefund = (charge: Record<string, unknown> = {}): Promise<string> =>
@@ -236,7 +236,11 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
       ...charge,
     });
 
-  const enqueueDispute = (phase: 'created' | 'closed', status: string, created = CREATED_UNIX): Promise<string> =>
+  const enqueueDispute = (
+    phase: 'created' | 'funds_withdrawn' | 'closed',
+    status: string,
+    created = CREATED_UNIX,
+  ): Promise<string> =>
     enqueue(
       `charge.dispute.${phase}`,
       { id: `dp_${suffix}`, status, charge: `ch_${suffix}`, payment_intent: paymentIntentId },
@@ -446,6 +450,80 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
       expect((await gifts()).map((g) => g.status)).toEqual([finalStatus]);
     });
   }
+
+  it('leaves the gift alone for a bank inquiry, and marks it disputed if the bank then takes the money', async () => {
+    await attempt(await enqueueOneTimeCheckout());
+    const inquiry = await enqueueDispute('created', 'warning_needs_response');
+    await attempt(inquiry);
+    expect((await eventRow(inquiry)).status).toBe('processed');
+    expect((await gifts()).map((g) => g.status)).toEqual(['succeeded']);
+
+    await attempt(await enqueueDispute('funds_withdrawn', 'needs_response', CREATED_UNIX + 50));
+    expect((await gifts()).map((g) => g.status)).toEqual(['disputed']);
+  });
+
+  it('leaves the gift alone when a bank inquiry is closed', async () => {
+    await attempt(await enqueueOneTimeCheckout());
+    await attempt(await enqueueDispute('created', 'warning_needs_response'));
+    await attempt(await enqueueDispute('closed', 'warning_closed', CREATED_UNIX + 100));
+    expect((await gifts()).map((g) => g.status)).toEqual(['succeeded']);
+  });
+
+  describe('gifts from a campaign’s donation form', () => {
+    let electionId: string;
+
+    beforeEach(async () => {
+      const row = await db
+        .insertInto('campaigns')
+        .values({
+          tenant_id: tenantId,
+          admin_id: adminId,
+          name: 'Ward 4 election',
+          kind: 'election',
+          createdby_id: adminId,
+          updatedby_id: adminId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      electionId = String(row.id);
+    });
+
+    const giftCampaigns = async (): Promise<string[]> => {
+      const rows = await db.selectFrom('donations').select('campaign_id').where('tenant_id', '=', tenantId).execute();
+      return rows.map((r: any) => String(r.campaign_id));
+    };
+
+    it('records a one-time gift under the campaign, even one archived since', async () => {
+      await db.updateTable('campaigns').set({ status: 'archived' }).where('id', '=', electionId).execute();
+      await attempt(await enqueueOneTimeCheckout({ campaignId: electionId }));
+      expect(await giftCampaigns()).toEqual([electionId]);
+    });
+
+    it('records a monthly gift and its payments under the campaign', async () => {
+      await attempt(await enqueueRecurringCheckout({ campaignId: electionId }));
+      expect((await pledgeRows()).map((p) => String(p.campaign_id))).toEqual([electionId]);
+      await attempt(await enqueueInvoice());
+      expect(await giftCampaigns()).toEqual([electionId]);
+    });
+
+    it.each(['999999999999', 'not-an-id'])('ignores %j, which is not a campaign of this workspace', async (id) => {
+      await attempt(await enqueueOneTimeCheckout({ campaignId: id }));
+      const [campaign] = await giftCampaigns();
+      expect(campaign).toBeDefined();
+      expect(campaign).not.toBe(electionId);
+      expect(campaign).not.toBe(id);
+    });
+
+    it('records a payment on a monthly gift whose donor was deleted', async () => {
+      await attempt(await enqueueRecurringCheckout({ campaignId: electionId }));
+      await db.updateTable('donation_pledges').set({ person_id: null }).where('tenant_id', '=', tenantId).execute();
+      await attempt(await enqueueInvoice());
+      const rows = await db.selectFrom('donations').selectAll().where('tenant_id', '=', tenantId).execute();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].person_id).toBeNull();
+      expect(rows[0].status).toBe('succeeded');
+    });
+  });
 
   it('N-9: an unmatched dispute closes quietly, but fails when the event for its gift also failed', async () => {
     const stranger = await enqueueDispute('created', 'needs_response');

@@ -21,7 +21,8 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
   }
 
   /**
-   * Return the single active period that covers today, or null if none defined.
+   * Return the campaign's active period that covers today, or null if it has none. Each campaign has
+   * its own limits, so another campaign's period is never used.
    * If multiple active periods overlap today, returns the most recently started one.
    *
    * "Today" is the calendar date in Toronto, the zone every donation date is read in (see
@@ -33,6 +34,7 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
    */
   public async getActivePeriodForToday(
     tenantId: string,
+    campaignId: string,
     now: Date = new Date(),
   ): Promise<Selectable<Models['donation_periods']> | null> {
     const today = sql<Date>`${torontoDateString(now)}::date`;
@@ -40,6 +42,7 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
       .selectFrom('donation_periods')
       .selectAll()
       .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
       .where('is_active', '=', true)
       .where('start_date', '<=', today)
       .where((eb) => eb.or([eb('end_date', 'is', null), eb('end_date', '>=', today)]))

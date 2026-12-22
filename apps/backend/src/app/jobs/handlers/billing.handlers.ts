@@ -7,7 +7,7 @@ import { scheduleNextRun } from '../../lib/jobs/reschedule';
 export async function handleZapierTrigger(payload: JobPayloadOf<'zapier_trigger'>): Promise<void> {
   const { ZapierService } = await import('../../modules/zapier/zapier.service');
   const zapierService = new ZapierService();
-  await zapierService.fireTrigger(payload.tenant_id, payload.event_type, payload.data);
+  await zapierService.fireTrigger(payload.tenant_id, payload.event_type, payload.data, payload.subscription_id);
 }
 
 export async function handleCheckUsageLimits(

@@ -6,7 +6,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
-import { torontoDateRange, torontoYearRange } from '../donation-time';
+import { torontoDateRange, torontoMonthStart, torontoYearRange } from '../donation-time';
 
 /**
  * What document covers a gift, derived from donation_receipt_items ⋈ donation_receipts. Year-end
@@ -167,7 +167,13 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    * The year is the calendar year in Toronto (see donation-time.ts), the same zone the receipt
    * prints the gift date in — not the server's zone, which is UTC in production.
    */
-  public async getPersonCumulativeDonations(tenantId: string, personId: string, year: number): Promise<number> {
+  public async getPersonCumulativeDonations(
+    tenantId: string,
+    personId: string,
+    year: number,
+    /** Counts only gifts to this campaign. Omitted: gifts to every campaign. */
+    campaignId?: string,
+  ): Promise<number> {
     const { start, endExclusive } = torontoYearRange(year);
 
     const result = await this.getSelect()
@@ -177,13 +183,14 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .where('status', '=', 'succeeded')
       .where('created_at', '>=', start)
       .where('created_at', '<', endExclusive)
+      .$if(campaignId !== undefined, (qb) => qb.where('campaign_id', '=', campaignId ?? ''))
       .executeTakeFirst();
 
     return Number(result?.total || 0);
   }
 
   /**
-   * Get the cumulative sum of successful donations for a person within an explicit date range.
+   * Get the cumulative sum of a person's successful donations to one campaign within an explicit date range.
    * Used when a donation_period has been configured.
    *
    * `firstDay` and `lastDay` are calendar dates, "YYYY-MM-DD" — the period's `start_date` and
@@ -194,6 +201,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   public async getPersonCumulativeDonationsForPeriod(
     tenantId: string,
     personId: string,
+    campaignId: string,
     firstDay: string,
     lastDay: string | null,
   ): Promise<number> {
@@ -202,6 +210,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .select(({ fn }) => [fn.sum<string | number>('kept_amount').as('total')])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
+      .where('campaign_id', '=', campaignId)
       .where('status', '=', 'succeeded')
       .where('created_at', '>=', start);
 
@@ -222,8 +231,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   ): Promise<(Selectable<Models['donations']> & DonationReceiptState)[]> {
     // Campaigns §15 — same pin as the ledger: a campaign-pinned Editor or Viewer opening a donor's
     // person page sees only their own campaign's gifts. Null for admins/owners and background
-    // callers. (The cumulative-total queries above stay deliberately cross-campaign — contribution
-    // limits are per-donor, not per-campaign.)
+    // callers. (The cumulative-total queries above take the campaign as an argument: each
+    // campaign has its own contribution limit.)
     const campaignId = this.campaignPin();
     const rows = await this.getSelect()
       .selectAll()
@@ -351,9 +360,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
   /**
    * The header tiles of the donations page in one place, computed in SQL so the page no longer
-   * needs every donation row client-side. Months are calendar months in the server's timezone
-   * (UTC in production) — a gift recorded near midnight on the month boundary may land in the
-   * neighbouring month compared to the browser's local clock.
+   * needs every donation row client-side. Months are calendar months in Toronto, the zone
+   * every donation date is read in (donation-time.ts).
    */
   public async getLedgerSummary(
     tenantId: string,
@@ -367,8 +375,9 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     acknowledgedThisMonth: number;
     activePledgeCount: number;
   }> {
-    const monthStart = sql`date_trunc('month', now())`;
-    const prevMonthStart = sql`date_trunc('month', now()) - interval '1 month'`;
+    const now = new Date();
+    const monthStart = sql`${torontoMonthStart(now, 0)}::timestamptz`;
+    const prevMonthStart = sql`${torontoMonthStart(now, -1)}::timestamptz`;
 
     // Campaigns §15 — the tiles must add up to the rows the same caller can see in the ledger, so
     // they take the caller's campaign pin too (null for admins/owners, who see the whole tenant).

@@ -350,12 +350,28 @@ export interface ResolvedExportColumns {
 }
 
 /**
+ * Columns a grid shows that are not columns of the table, which the export job can work out in SQL.
+ * Without them a queued People export arrived with no names: the grid shows one Name column and
+ * hides the first- and last-name columns. Included only when asked for. The SQL for each one is in
+ * jobs/handlers/export.handlers.ts.
+ */
+export const EXPORT_COMPUTED_COLUMNS = { persons: ['name', 'address'] } as const;
+
+/** Whether `column` of `table` is one of `EXPORT_COMPUTED_COLUMNS`. */
+export function isComputedPersonColumn(
+  table: string,
+  column: string,
+): column is (typeof EXPORT_COMPUTED_COLUMNS.persons)[number] {
+  return table === 'persons' && EXPORT_COMPUTED_COLUMNS.persons.some((name) => name === column);
+}
+
+/**
  * Decide which columns an export of `table` may emit.
  *
- * A requested column that is not on the table's allow-list is **dropped**, not rejected, for two
- * reasons. First, the shipped People grid legitimately asks for `name` and `address`, which are
- * display columns computed in the browser and not columns of `persons` at all — rejecting unknown
- * names would break the main export path immediately. Second, a background job's only channel for
+ * A requested column that is not on the table's allow-list, and not a computed one, is **dropped**,
+ * not rejected, for two reasons. First, grids legitimately ask for display columns the job cannot
+ * produce (`tags`, `support_level`) — rejecting unknown names would break the main export path
+ * immediately. Second, a background job's only channel for
  * refusing work is to mark the `data_exports` row failed, and the Exports page renders that as a
  * red "Failed" badge with no reason text, so a rejection would reach the user as an unexplained
  * dead end. Dropped names are logged by the job.
@@ -371,7 +387,7 @@ export function resolveExportColumns(table: string, requested: readonly string[]
   const kept: string[] = [];
   const dropped: string[] = [];
   for (const column of requested) {
-    if (allowedSet.has(column)) {
+    if (allowedSet.has(column) || isComputedPersonColumn(table, column)) {
       if (!kept.includes(column)) kept.push(column);
     } else {
       dropped.push(column);

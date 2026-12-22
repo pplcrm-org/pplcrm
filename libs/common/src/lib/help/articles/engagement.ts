@@ -45,7 +45,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused).',
+        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused). A bank sometimes asks about a payment before taking any money back. The gift and its receipt stay as they are unless that becomes a chargeback.',
+      },
+      {
+        kind: 'p',
+        text: 'A gift made on a campaign’s donation form is recorded under that campaign, and so is every payment of a monthly gift started there. This stays true after the campaign is archived. A person with a monthly gift that is still being charged cannot be deleted: cancel the gift under [Monthly pledges](/donations/pledges) first.',
       },
       {
         kind: 'p',
@@ -138,7 +142,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           'An online gift, one-time or monthly, must be between **5.00 and 10,000.00** in your workspace’s currency. The same limits apply when a donor changes a monthly amount on their giving page. Gifts you enter with **Record donation** are not held to these limits.',
           'Your donation pages together can start at most **30 payments per hour**. After that, a donor is told that nothing was charged and to try again later.',
-          'Your own contribution limit and residency rules still apply, so a gift inside these limits can still be refused.',
+          'Your own contribution limit and residency rules still apply, so a gift inside these limits can still be refused. Each campaign has its own contribution limit, and only gifts to that campaign count toward it. Until you set one under [Workspace → Donations](/workspace/donations), the limit is **2,400 a year** per person for each campaign.',
+          'A monthly gift is checked against your contribution limit by adding up the payments left in the limit period, or in the calendar year if you have not set a period. With a yearly limit, twelve payments must fit it too, because the gift continues into the next year. A donor who raises a monthly gift on their giving page is checked the same way, using the new amount from the next payment on.',
         ],
       },
       { kind: 'h2', id: 'security-check', text: 'The security check on donation pages' },
@@ -221,7 +226,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year only fills in donors who do not already have a document for it.',
+        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed.',
+      },
+      {
+        kind: 'p',
+        text: 'If a donor’s email address is refused, the run continues with everyone else. The document is marked **Email failed**, and the **Failed** column of the run counts it. Turn on **Needs attention only** to list these documents, then download the PDF and send it yourself. If the mail service is briefly unavailable, the run waits and tries again on its own for several hours.',
       },
       { kind: 'h2', id: 'issuing', text: 'Issuing a tax receipt on request' },
       {
@@ -438,7 +447,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
+        text: 'Webhooks out: `POST /api/zapier/subscribe` with a JSON body of `event_type` and `hook_url` registers an HTTPS URL to be called whenever the event happens — `person_created`, `person_updated`, `person_deleted`, `person_tag_added` or `person_tag_removed`. It returns an `id`; `DELETE /api/zapier/subscribe/<id>` stops that webhook. Several webhooks can listen to the same event, so more than one Zap or service can subscribe at once. A workspace can have up to **100** webhooks. If a webhook does not accept an event, pplCRM tries again for about eight hours. A webhook that answers `410 Gone`, or that keeps failing for several days, is removed. Any service that can send HTTP requests and receive webhooks — Zapier included — can drive all of this. Keyed requests are limited to **120 per minute per workspace**.',
       },
       {
         kind: 'callout',

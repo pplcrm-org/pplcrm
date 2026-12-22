@@ -95,7 +95,6 @@ export class HouseholdsMergeRepo extends BaseRepository<'households'> {
       'country',
       'home_phone',
       'notes',
-      'file_id',
     ] as const;
 
     for (const field of fields) {
@@ -108,6 +107,13 @@ export class HouseholdsMergeRepo extends BaseRepository<'households'> {
       ) {
         targetUpdate[field] = sourceVal;
       }
+    }
+
+    // `file_id` names the import that created a household, and deleting that import can delete every
+    // household carrying its id. So the kept household never takes the other one's id, and keeps its
+    // own only when both came from the same import. The person merge follows the same rule.
+    if (target.file_id != null && (source.file_id == null || String(source.file_id) !== String(target.file_id))) {
+      targetUpdate['file_id'] = null;
     }
 
     if (Object.keys(targetUpdate).length > 0) {

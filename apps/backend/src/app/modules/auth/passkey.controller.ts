@@ -160,6 +160,10 @@ export class PasskeyController {
     // here too or a refused workspace could walk in with one.
     await assertTenantApprovedForSignIn(tenantId);
 
+    if (user.deletion_scheduled_at) {
+      await this.passkeysRepo.cancelScheduledDeletion({ user_id: userId, tenant_id: tenantId });
+    }
+
     return createTokens({
       user_id: userId,
       tenant_id: tenantId,

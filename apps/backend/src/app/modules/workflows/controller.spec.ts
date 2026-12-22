@@ -412,6 +412,26 @@ describe('WorkflowsController Integration', () => {
     expect(updated.next_run_at).toBeNull();
   });
 
+  it('refuses an email that scores too low while the automation is on, and saves it while paused', async () => {
+    const unfinished = [
+      {
+        kind: 'send_email' as const,
+        subject: 'Welcome',
+        html_content: '<p>Thank you.</p><p><a href="https://example.com">Donate</a></p>',
+      },
+    ];
+    const activeId = await seedWorkflow(db, { tenantId, userId, status: 'active' });
+    await expect(controller.saveSteps(tenantId, activeId, unfinished, userId)).rejects.toThrow(
+      /Step 1 cannot be used while this automation is on.*deliverability score/,
+    );
+    expect(await controller.getSteps(tenantId, activeId)).toHaveLength(0);
+
+    await controller.setStatus(tenantId, activeId, 'paused', userId);
+    await controller.saveSteps(tenantId, activeId, unfinished, userId);
+    expect(await controller.getSteps(tenantId, activeId)).toHaveLength(1);
+    await expect(controller.setStatus(tenantId, activeId, 'active', userId)).rejects.toThrow(/deliverability score/);
+  });
+
   it('should throw NOT_FOUND when cancelling a missing enrollment', async () => {
     await expect(controller.cancelEnrollment(tenantId, '999999999', userId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -535,6 +555,15 @@ describe('WorkflowsController — date_arrives activation guard', () => {
     await expect(
       controller.update({ tenant_id: tenantId, id: String((draft as { id: unknown }).id), row: { status: 'active' } }),
     ).rejects.toThrow(/campaign, a days-before value and a list/);
+  });
+
+  it('refuses the list page’s status switch while the stored config is missing', async () => {
+    const draft = await controller.add(row({ status: 'draft', trigger_event_id: null }));
+    const id = String((draft as { id: unknown }).id);
+    await expect(controller.setStatus(tenantId, id, 'active', userId)).rejects.toThrow(
+      /campaign, a days-before value and a list/,
+    );
+    await expect(controller.setStatus(tenantId, id, 'paused', userId)).resolves.toMatchObject({ status: 'paused' });
   });
 
   it('lets the same flip through once the stored config is valid', async () => {

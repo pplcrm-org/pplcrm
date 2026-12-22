@@ -1067,6 +1067,132 @@ describe('CanvassingController', () => {
     expect(bobPerson.do_not_contact).toBe(true);
   });
 
+  /** One turf holding the first door's residents, a volunteer on it, and a way to send surveys. */
+  async function surveyAtFirstDoor() {
+    await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 40 });
+    const turfs = await controller.getTurfs(auth);
+    const homeId = s.householdIds[0]!;
+    const doors = await Promise.all(turfs.map((t) => doorsOf(db, s.tenantId, t.id)));
+    const turf = turfs[doors.findIndex((ids) => ids.includes(homeId))];
+    if (!turf) throw new Error('expected a turf with the first door');
+    const { token } = await controller.assignTurf(auth, {
+      turf_id: turf.id,
+      team_id: null,
+      volunteer_person_id: s.volunteerPersonId,
+    });
+    const session = await mintApprovedSession(db, s.tenantId, s.volunteerPersonId, s.userId);
+    const send = (
+      person_id: string,
+      answers: { support?: 'supporter' | 'non_supporter'; set_dnc?: boolean; contact_email?: string },
+      recorded_at: string | null = null,
+    ) =>
+      controller.postCompanionResults(token, session, [
+        {
+          op_id: `op-${rand()}`,
+          recorded_at,
+          type: 'survey',
+          payload: {
+            household_id: homeId,
+            person_id,
+            support: answers.support ?? null,
+            issues: [],
+            wants_volunteer: false,
+            wants_yard_sign: false,
+            set_dnc: answers.set_dnc ?? false,
+            subscribe: false,
+            ...(answers.contact_email ? { contact_email: answers.contact_email } : {}),
+          },
+        },
+      ]);
+    return { turf, token, session, send };
+  }
+
+  it('saves a survey whose email already belongs to someone else, as the person’s second email', async () => {
+    const { send } = await surveyAtFirstDoor();
+    const [alice, bob] = s.residentIds as [string, string];
+    await send(alice, { contact_email: 'shared@home.test' });
+    // Upper case: the address is unique whatever its case.
+    const { acks } = await send(bob, { support: 'supporter', set_dnc: true, contact_email: 'Shared@home.test' });
+    expect(acks.map((a) => a.status)).toEqual(['applied']);
+
+    const people = await db
+      .selectFrom('persons')
+      .select(['id', 'email', 'email2', 'do_not_contact'])
+      .where('tenant_id', '=', s.tenantId)
+      .where('id', 'in', [alice, bob])
+      .execute();
+    const byId = new Map(people.map((p) => [String(p.id), p]));
+    expect(byId.get(alice)).toMatchObject({ email: 'shared@home.test', email2: null });
+    expect(byId.get(bob)).toMatchObject({ email: null, email2: 'shared@home.test', do_not_contact: true });
+    const knock = await db
+      .selectFrom('turf_knocks')
+      .select(['response', 'contact_email'])
+      .where('tenant_id', '=', s.tenantId)
+      .where('person_id', '=', bob)
+      .executeTakeFirstOrThrow();
+    expect(knock).toEqual({ response: 'supporter', contact_email: 'shared@home.test' });
+  });
+
+  it('keeps the newer support level when an older survey arrives late', async () => {
+    const { send } = await surveyAtFirstDoor();
+    const alice = s.residentIds[0]!;
+    const support = async () =>
+      (
+        await db
+          .selectFrom('campaign_person_facts')
+          .select('support_level')
+          .where('tenant_id', '=', s.tenantId)
+          .where('person_id', '=', alice)
+          .executeTakeFirstOrThrow()
+      ).support_level;
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60 * 1000).toISOString();
+
+    await send(alice, { support: 'supporter' }, hoursAgo(1));
+    await send(alice, { support: 'non_supporter' }, hoursAgo(5));
+    expect(await support()).toBe('strong');
+    await send(alice, { support: 'non_supporter' }, null);
+    expect(await support()).toBe('against');
+  });
+
+  it('closes a volunteer’s turf while its campaign is archived, and opens it again after', async () => {
+    const { turf, token, session } = await surveyAtFirstDoor();
+    const setStatus = (status: 'active' | 'archived') =>
+      db
+        .updateTable('campaigns')
+        .set({ status })
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', s.campaignId)
+        .execute();
+
+    await setStatus('archived');
+    await expect(controller.getCompanionTurf(token, session)).rejects.toThrow('invalid or has been retired');
+    await expect(controller.getCompanionTurfBySession(session, turf.id)).rejects.toThrow('not on this turf');
+    expect((await controller.getMyTurfs(session)).mine).toEqual([]);
+    await expect(
+      controller.assignTurf(auth, { turf_id: turf.id, team_id: null, volunteer_person_id: s.volunteer2PersonId }),
+    ).rejects.toThrow('archived');
+
+    await setStatus('active');
+    expect((await controller.getCompanionTurf(token, session)).turf_id).toBe(turf.id);
+  });
+
+  it('does not count an undone tap as another visit', async () => {
+    const { token, session } = await surveyAtFirstDoor();
+    const household_id = s.householdIds[0]!;
+    await controller.postCompanionResults(token, session, [
+      {
+        op_id: `op-${rand()}`,
+        recorded_at: null,
+        type: 'door_outcome',
+        payload: { household_id, outcome: 'no_answer' },
+      },
+      { op_id: `op-${rand()}`, recorded_at: null, type: 'clear_outcome', payload: { household_id } },
+    ]);
+    const report = await controller.getFieldReport(auth, { range: 'campaign' });
+    expect(report.doors).toBe(1);
+    expect(report.topCanvassers[0]?.doors).toBe(1);
+  });
+
   it('carries prior ID, unit and yard-sign standing out to the walk list', async () => {
     // A walk list is useful on its first morning only if it shows what the CRM already
     // knows — otherwise every door reads "no ID" until your own team has knocked it.
@@ -1878,6 +2004,9 @@ describe('CanvassingController', () => {
       const res = await controller.cutTurfs(auth, cut);
       expect(res.already_in_turf).toBe(40 - doors.length);
       await expect(controller.updateTurf(auth, turf.id, { status: 'draft' })).rejects.toThrow('retired turf');
+      await expect(
+        controller.assignTurf(auth, { turf_id: turf.id, team_id: null, volunteer_person_id: s.volunteerPersonId }),
+      ).rejects.toThrow('retired turf');
     });
 
     it('does not count turfs of another mode or another campaign', async () => {
@@ -2652,6 +2781,22 @@ describe('CanvassingController', () => {
       const allDoors = doorSets.flat();
       expect(allDoors).toContain(newcomer);
       expect(allDoors).not.toContain(orphan.household_id);
+    });
+
+    it('refresh from the pool takes a house that is also a door in a canvassing turf', async () => {
+      const [first, newcomer] = s.householdIds as [string, string];
+      // One area for both houses, so the outing's own area never keeps the second one out.
+      await db.deleteFrom('household_districts').where('tenant_id', '=', s.tenantId).execute();
+      await db.deleteFrom('boundary_sets').where('tenant_id', '=', s.tenantId).execute();
+      await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 40 });
+      await seedApproved([first]);
+      await controller.cutTurfs(auth, { doors_per_turf: 20, mode: 'delivery' });
+      const outing = (await controller.getTurfs(auth)).find((t) => t.mode === 'delivery');
+      if (!outing) throw new Error('expected a delivery outing');
+      await seedApproved([newcomer]);
+
+      expect(await controller.refreshFromList(auth, outing.id)).toMatchObject({ added: 1, left_out: 0 });
+      expect((await doorsOf(db, s.tenantId, outing.id)).sort()).toEqual([first, newcomer].sort());
     });
 
     it("the delivery door taps: deliver writes the knock and flips the carried request; couldn't-deliver and undo follow", async () => {

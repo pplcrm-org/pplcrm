@@ -679,6 +679,115 @@ describe('ImportsController Delete Import logic', () => {
     });
   });
 
+  describe('deleting an import with its households', () => {
+    const rand = () => String(Math.floor(Math.random() * 100000000) + 10000000);
+    let importId: string;
+
+    beforeEach(async () => {
+      importId = rand();
+      await db
+        .insertInto('data_imports')
+        .values({
+          id: importId,
+          tenant_id: tenantId,
+          file_name: 'homes.csv',
+          source: 'people',
+          row_count: 1,
+          inserted_count: 1,
+          error_count: 0,
+          skipped_count: 0,
+          households_created: 2,
+          status: 'completed',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+    });
+
+    async function addImportedHousehold(): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('households')
+        .values({
+          id,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          file_id: importId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      return id;
+    }
+
+    async function addResident(household_id: string, file_id: string | null): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('persons')
+        .values({
+          id,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          household_id,
+          first_name: 'Resident',
+          file_id,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      return id;
+    }
+
+    it('keeps a household where somebody else lives, and deletes the ones left empty', async () => {
+      const emptied = await addImportedHousehold();
+      const occupied = await addImportedHousehold();
+      await addResident(emptied, importId);
+      await addResident(occupied, importId);
+      const neighbour = await addResident(occupied, null);
+
+      await controller.deleteImport({ id: importId, deletePeople: true, deleteHouseholds: true }, auth);
+
+      const households = await db
+        .selectFrom('households')
+        .select(['id', 'file_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', [emptied, occupied])
+        .execute();
+      expect(households.map((h: { id: unknown }) => String(h.id))).toEqual([occupied]);
+      expect(households[0].file_id).toBeNull();
+      const people = await db.selectFrom('persons').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(people.map((p: { id: unknown }) => String(p.id))).toEqual([neighbour]);
+    });
+
+    it('refuses to delete people whose monthly gift is still running', async () => {
+      const donor = await addResident(householdId, importId);
+      const pledge = await db
+        .insertInto('donation_pledges')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          person_id: donor,
+          stripe_subscription_id: `sub_${rand()}`,
+          monthly_amount: 2500,
+          status: 'active',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      await expect(controller.deleteImport({ id: importId, deletePeople: true }, auth)).rejects.toThrow(
+        'monthly gift that is still running',
+      );
+      await db.updateTable('donation_pledges').set({ status: 'cancelled' }).where('id', '=', pledge.id).execute();
+      await controller.deleteImport({ id: importId, deletePeople: true }, auth);
+
+      const people = await db.selectFrom('persons').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(people).toEqual([]);
+      await db.deleteFrom('donation_pledges').where('tenant_id', '=', tenantId).execute();
+    });
+  });
+
   it('should only clear file_id when deleting import without checkboxes checked', async () => {
     const importId = String(Math.floor(Math.random() * 100000000) + 10000000);
     await db

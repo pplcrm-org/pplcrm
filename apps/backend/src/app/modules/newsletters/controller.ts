@@ -148,11 +148,14 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     }
   }
 
-  public override async update(input: {
-    tenant_id: string;
-    id: string;
-    row: OperationDataType<'newsletters', 'update'>;
-  }) {
+  public override async update(
+    input: {
+      tenant_id: string;
+      id: string;
+      row: OperationDataType<'newsletters', 'update'>;
+    },
+    options: { skipActivity?: boolean } = {},
+  ) {
     const rowObj = input.row as Record<string, unknown>;
     // The current row is needed by both the frozen-content and the scheduling checks — fetch it
     // lazily, at most once.
@@ -207,7 +210,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       this.assertSchedulable(effectiveSendDate, rowObj['status'] === 'scheduled' || providesSendDate);
     }
 
-    const result = await super.update(input);
+    const result = await super.update(input, options);
     if (setsStatus && result === undefined) {
       // The write that sets a status only matches a row still in draft/scheduled, so no row came
       // back. Either the newsletter does not exist for this tenant (the generic update's ordinary
@@ -329,6 +332,10 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       return response;
     }
     return super.exportCsv(input, auth);
+  }
+
+  public refreshTargetLists(tenant_id: string, newsletter: Record<string, unknown>, userId: string): Promise<number> {
+    return this.sendService.refreshTargetLists(tenant_id, newsletter, userId);
   }
 
   public buildRecipientQuery(tenant_id: string, newsletter: Record<string, unknown>): Promise<any> {

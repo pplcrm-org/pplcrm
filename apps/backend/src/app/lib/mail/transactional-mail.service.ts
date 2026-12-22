@@ -5,6 +5,7 @@ import { InternalError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { BaseRepository } from '../base.repo';
 import { escapeHtml, type TrustedHtml } from '../html-escape';
+import { ACCOUNT_MAIL_PRIORITY } from '../jobs/job-claim';
 import { LOGO_CID, LOGO_PNG_BASE64 } from './logo-asset';
 import { assertTenantMaySendTransactional, type MailAudience } from './transactional-send-guard';
 
@@ -312,6 +313,7 @@ export class TransactionalEmailService {
     // that the Kysely model types as `string | null`; a typed handle would reject it.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see NOTE above; BigInt tenant_id vs Kysely string-id model. pplcrm-any-exceptions
     const dbClient = (trx || BaseRepository.dbInstance) as any;
+    const audience = options.audience ?? this.defaultAudience;
     await dbClient
       .insertInto('background_jobs')
       .values({
@@ -325,12 +327,13 @@ export class TransactionalEmailService {
           text: options.text,
           html: String(options.html),
           tenant_id: options.tenant_id ?? null,
-          audience: options.audience ?? this.defaultAudience,
+          audience,
           notificationSettingsLink: options.notificationSettingsLink ?? null,
           retry_blocked_until: options.retryBlockedUntil?.toISOString() ?? null,
         }),
         run_at: new Date(),
         max_attempts: 5,
+        ...(audience === 'account' ? { priority: ACCOUNT_MAIL_PRIORITY } : {}),
       })
       .execute();
   }

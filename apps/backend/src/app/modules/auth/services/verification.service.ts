@@ -14,6 +14,9 @@ import type { AuthCodePurpose } from '../repositories/authusers.repo';
 import { RESET_EFFECT_NOTE, PASSWORD_RESET_CODE_MAX_AGE_MS, INVITE_ACTIVATION_MAX_AGE_MS } from '../auth-constants';
 import { AuthServiceBase } from './auth-service-base';
 
+/** The same minimum as the sign-up and new-password pages. */
+const MIN_PASSWORD_LENGTH = 8;
+
 /** Email verification and password reset. */
 export class AuthVerificationService extends AuthServiceBase {
   public async resendVerificationEmail(email: string) {
@@ -251,6 +254,9 @@ export class AuthVerificationService extends AuthServiceBase {
   }
 
   public async validateNewPassword(password: string): Promise<void> {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      throw new BadRequestError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
+    }
     if (COMMON_PASSWORDS.has(password.toLowerCase())) {
       throw new BadRequestError('This password is too common. Please choose a different password.');
     }

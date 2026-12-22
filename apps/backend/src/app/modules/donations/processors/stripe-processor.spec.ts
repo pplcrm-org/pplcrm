@@ -68,6 +68,19 @@ describe('StripeDonationProcessor.createOneTimeCheckout (Connect direct charge)'
     );
   });
 
+  it('carries the campaign of the donation form that started the checkout', async () => {
+    state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_campaign' });
+    await new StripeDonationProcessor({ accountId: 'acct_42', feePercent: 1 }).createOneTimeCheckout({
+      tenantId: '42',
+      userId: '7',
+      personId: '99',
+      amountCents: 5000,
+      address: {},
+      campaignId: '314',
+    });
+    expect(state.createSession.mock.calls[0]?.[0].metadata.campaignId).toBe('314');
+  });
+
   it('charges in the workspace currency', async () => {
     state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_gbp' });
 

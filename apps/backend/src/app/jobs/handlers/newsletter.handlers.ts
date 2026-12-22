@@ -3,7 +3,9 @@ import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { TRPCError } from '@trpc/server';
 import { ConflictError, InternalError, PreconditionFailedError } from '../../errors/app-errors';
+import { isAppErrorLike } from '../../errors/to-trpc-errors';
 import type { NewsletterAttachment, NewsletterRecipient } from '../../lib/mail/newsletter-mail.service';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
 import {
@@ -48,6 +50,7 @@ import { SHORTEST_EVENT_RETENTION_DAYS } from '../../modules/newsletters/service
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import {
   hasPaymentHold,
+  assertTenantMaySendNewsletter,
   loadSendingTenant,
   logNewsletterBatch,
   remainingSendAllowance,
@@ -66,6 +69,8 @@ const RATE_CAP_DEFER_MS = 15 * 60 * 1000;
 // every other tenant's jobs. After this many batches in one execution the send hands its remainder
 // to a continuation job with run_at = now, so the slot is released and the send resumes immediately.
 const MAX_BATCHES_PER_EXECUTION = 10;
+// How long past its send time a scheduled newsletter keeps being tried after temporary errors.
+const SCHEDULED_SEND_GIVE_UP_MS = 60 * 60 * 1000;
 // The yield is not a backoff: the continuation is runnable the moment a slot frees up.
 const YIELD_DEFER_MS = 0;
 
@@ -74,6 +79,16 @@ type RecipientRow = Pick<
   Selectable<Models['persons']>,
   'email' | 'first_name' | 'home_phone' | 'id' | 'last_name' | 'mobile'
 >;
+
+/**
+ * The message of a deliberate refusal to send (a failed check, a limit, a paused workspace), or null
+ * for anything else, such as a database error. A refusal repeats until somebody changes something and
+ * its message is written for the user. Anything else can pass, and its message must not be shown.
+ */
+function sendRefusalMessage(err: unknown): string | null {
+  if (err instanceof TRPCError) return err.code === 'INTERNAL_SERVER_ERROR' ? null : err.message;
+  return isAppErrorLike(err) && err.status < 500 ? err.message : null;
+}
 
 export async function handleSendNewsletter(
   payload: JobPayloadOf<'send-newsletter'>,
@@ -142,6 +157,12 @@ export async function handleSendNewsletter(
     deliveredCount,
   });
 
+  // Before the first email, work out who is in the targeted smart lists now. Never on a send that has
+  // started: it must finish with the audience it started with. When a refresh fails the job fails and
+  // is tried again, because the old members may miss new people or mail people who are now excluded.
+  const isFirstBatch = offset === 0 && cursor === null;
+  const refreshedLists = isFirstBatch ? await controller.refreshTargetLists(tenantId, newsletter, userId) : 0;
+
   const [countResult] = await executeWithStatementTimeout<{ count: string }>(
     db,
     LONG_STATEMENT_TIMEOUT_MS,
@@ -158,6 +179,15 @@ export async function handleSendNewsletter(
     // refuse to send it and revert to draft rather than blasting unscored content.
     const { newsletterPreflight } = await import('../../modules/newsletters/preflight.service');
     try {
+      if (refreshedLists > 0) {
+        if (totalRecipients === 0) {
+          throw new PreconditionFailedError('No one who can be emailed matches its lists and tags any more.');
+        }
+        // The plan and daily limits were checked against the audience before the refresh.
+        if (totalRecipients > Number(newsletter.total_recipients ?? 0)) {
+          await assertTenantMaySendNewsletter(db, tenantId, totalRecipients);
+        }
+      }
       await newsletterPreflight.assertNewsletterContentSendable(db, tenantId, {
         id: newsletterId,
         subject: newsletter.subject ?? null,
@@ -165,9 +195,12 @@ export async function handleSendNewsletter(
         plain_text_content: newsletter.plain_text_content ?? null,
       });
     } catch (err) {
+      const refusal = sendRefusalMessage(err);
+      // A temporary error: let the job try again instead of putting the newsletter back to draft.
+      if (refusal === null) throw err;
       logger.warn(
         { err, tenantId, newsletterId },
-        'Newsletter content failed the send-time re-check — reverting to draft instead of sending',
+        'Newsletter failed the send-time re-check — reverting to draft instead of sending',
       );
       const { notifyNewsletterReturnedToDraft } = await import('../../modules/newsletters/pause-notifications');
       await db.transaction().execute(async (trx) => {
@@ -183,7 +216,7 @@ export async function handleSendNewsletter(
           tenantId,
           newsletterId,
           senderId: userId,
-          refusal: err instanceof PreconditionFailedError ? err.message : null,
+          refusal,
         });
       });
       return;
@@ -755,6 +788,9 @@ export async function buildNewsletterAttachments(
  * fire time (not at schedule time), and the `queuing` status it sets is itself the dedupe
  * against the next tick.
  *
+ * A temporary error (the database, the network) leaves it scheduled, and the next run tries again,
+ * for up to SCHEDULED_SEND_GIVE_UP_MS after its send time.
+ *
  * A newsletter that cannot fire (preflight turned blocked, tenant paused/suspended/payment hold,
  * allowance exhausted) reverts to draft with send_date cleared — it must not silently re-fire —
  * and the scheduling user is told via an in-app notification plus an email.
@@ -766,7 +802,7 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
   // eslint-disable-next-line local/no-unscoped-db-query
   const due = await db
     .selectFrom('newsletters')
-    .select(['id', 'tenant_id', 'name', 'updatedby_id'])
+    .select(['id', 'tenant_id', 'name', 'send_date', 'updatedby_id'])
     .where('status', '=', 'scheduled')
     .where('send_date', '<=', now)
     .limit(50)
@@ -793,7 +829,14 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
           );
           continue;
         }
-        const reason = err instanceof Error ? err.message : String(err);
+        const refusal = sendRefusalMessage(err);
+        if (refusal === null) {
+          const lateMs = row.send_date ? now.getTime() - new Date(row.send_date).getTime() : 0;
+          const willRetry = lateMs < SCHEDULED_SEND_GIVE_UP_MS;
+          logger.error({ err, tenantId, newsletterId, willRetry }, '[scheduled-newsletter] Failed to start the send');
+          if (willRetry) continue;
+        }
+        const reason = refusal ?? 'Something went wrong on our side and trying again did not help.';
         const reverted = await db
           .updateTable('newsletters')
           .set({ status: 'draft', send_date: null, updated_at: new Date() })

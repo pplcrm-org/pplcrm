@@ -13,9 +13,11 @@ newsletter audience, a canvassing universe, or a form's follow-up.
 | **Smart** (`is_dynamic`) | Re-runs `lists.definition` against live data. `map_lists_persons` is a _cache_ refreshed by the `refresh_list` job. |
 | **Static**               | Ran its rules once at creation; `map_lists_persons` is the truth and only changes by hand.                          |
 
-Refresh happens three ways: a `refresh_list` background job (on create and on definition
-update), the explicit Refresh button, and a lazy enqueue in `ListsController.getOneById`
-when a smart list is >24h stale. `getCurrentMembers()` bypasses the cache entirely and
+Refresh happens four ways: a `refresh_list` background job (on create and on definition
+update), the explicit Refresh button, a lazy enqueue in `ListsController.getOneById`
+when a smart list is >24h stale, and the newsletter send job, which refreshes every targeted
+smart list and waits for it before the first email (`refreshTargetLists`; a resend refreshes only
+its excluded lists, and a send that has started refreshes none). `getCurrentMembers()` bypasses the cache entirely and
 re-runs the rules — that is what downstream consumers (turf cutting, automations, CSV
 import) should call.
 

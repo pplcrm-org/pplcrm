@@ -4,7 +4,8 @@ import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
-import { handleRunYearEndStatements, renderAndDeliverReceipt } from './receipts.handlers';
+import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
+import { handleRunYearEndStatements, renderAndDeliverReceipt, yearEndRunFailureHook } from './receipts.handlers';
 
 // Generates statement rows with committed transactions on the shared Postgres.
 useExclusiveDbLock(DB_TEST_LOCKS.RECEIPT_COUNTERS);
@@ -266,6 +267,141 @@ describe('year-end statement batch', () => {
       .executeTakeFirstOrThrow();
     expect(after.file_id).not.toBeNull();
     expect(after.emailed_at).not.toBeNull();
+  });
+
+  const runJob = (extra: Record<string, unknown> = {}) =>
+    ({
+      type: 'run-year-end-statements',
+      tenant_id: tenantId,
+      run_id: runId,
+      user_id: userId,
+      year: YEAR,
+      ...extra,
+    }) as Parameters<typeof handleRunYearEndStatements>[0];
+  const runRow = () =>
+    db
+      .selectFrom('receipt_statement_runs')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', runId)
+      .executeTakeFirstOrThrow();
+  const statementOf = (personId: string) =>
+    db
+      .selectFrom('donation_receipts')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('person_id', '=', personId)
+      .executeTakeFirstOrThrow();
+  /** The follow-up jobs queued by a run, oldest first. */
+  const followUps = async (): Promise<any[]> => {
+    const rows = await db
+      .selectFrom('background_jobs')
+      .select(['payload', 'run_at'])
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id', 'asc')
+      .execute();
+    return rows.filter((row: any) => row.payload.type === 'run-year-end-statements');
+  };
+  /** What the mail service throws: its own error, with the provider's answer as the cause. */
+  const mailError = (status: number) =>
+    Object.assign(new Error('Failed to send transactional email'), {
+      cause: new Error(`Postmark API responded with status ${status}: {"Message":"inactive recipient"}`),
+    });
+
+  it('records a refused address on its receipt, finishes the run, and offers it again only in a new run', async () => {
+    const sendMail = vi.mocked(TransactionalEmailService.prototype.sendMail);
+    // Only the donor's address is refused; the staff notice at the end still goes out.
+    sendMail.mockImplementation(async (mail) => {
+      if (mail.to === 'donor@example.com') throw mailError(422);
+    });
+    await handleRunYearEndStatements(runJob(), db);
+
+    const run = await runRow();
+    expect(run.status).toBe('completed');
+    expect(run.generated_count).toBe(2);
+    expect(run.emailed_count).toBe(0);
+    expect(run.failed_count).toBe(1);
+    expect(await followUps()).toHaveLength(0);
+    const refused = await statementOf(personWithEmail);
+    expect(refused.email_failed_at).not.toBeNull();
+    expect(refused.email_error).toContain('inactive recipient');
+    expect(refused.emailed_at).toBeNull();
+
+    // A new run tries it again, and a successful send clears the failure.
+    sendMail.mockResolvedValue(undefined);
+    const rerun = await db
+      .insertInto('receipt_statement_runs')
+      .values({
+        tenant_id: tenantId,
+        year: YEAR,
+        status: 'running',
+        donors_total: 2,
+        requested_by: userId,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await handleRunYearEndStatements(runJob({ run_id: String(rerun.id) }), db);
+    const sent = await statementOf(personWithEmail);
+    expect(sent.emailed_at).not.toBeNull();
+    expect(sent.email_failed_at).toBeNull();
+    expect(sent.email_error).toBeNull();
+  });
+
+  it('waits and tries again after a temporary failure, then records it on the last try', async () => {
+    const sendMail = vi.mocked(TransactionalEmailService.prototype.sendMail);
+    sendMail.mockImplementation(async (mail) => {
+      if (mail.to === 'donor@example.com') throw mailError(503);
+    });
+    await handleRunYearEndStatements(runJob(), db);
+
+    expect((await runRow()).status).toBe('running');
+    expect((await statementOf(personWithEmail)).email_failed_at).toBeNull();
+    const [followUp] = await followUps();
+    expect(followUp.payload.retry).toBe(1);
+    expect(new Date(followUp.run_at).getTime()).toBeGreaterThan(Date.now() + 60_000);
+
+    await handleRunYearEndStatements(runJob({ retry: 4 }), db);
+    const run = await runRow();
+    expect(run.status).toBe('completed');
+    expect(run.failed_count).toBe(1);
+    expect((await statementOf(personWithEmail)).email_error).toContain('503');
+    expect(await followUps()).toHaveLength(1);
+  });
+
+  it('continues after the hourly cap and sends each donor one email', async () => {
+    const sendMail = vi.mocked(TransactionalEmailService.prototype.sendMail);
+    sendMail.mockImplementation(async (mail) => {
+      if (mail.to === 'donor@example.com') throw new TransactionalSendBlockedError('cap', 'rate_capped');
+    });
+    await handleRunYearEndStatements(runJob(), db);
+    expect((await runRow()).status).toBe('running');
+    const [followUp] = await followUps();
+
+    sendMail.mockReset().mockResolvedValue(undefined);
+    await handleRunYearEndStatements(followUp.payload, db);
+    const run = await runRow();
+    expect(run.status).toBe('completed');
+    expect(run.generated_count).toBe(2);
+    expect(run.emailed_count).toBe(1);
+    expect(sendMail.mock.calls.filter(([mail]) => mail.to === 'donor@example.com')).toHaveLength(1);
+  });
+
+  it('marks the run failed when its job is given up, so the year can be run again', async () => {
+    const payload = { ...runJob() } as Record<string, unknown>;
+    expect(yearEndRunFailureHook.matches(payload)).toBe(true);
+    await yearEndRunFailureHook.onPermanentFailure({
+      cause: 'attempts-exhausted',
+      db,
+      errorMsg: 'boom',
+      jobId: '1',
+      payload,
+      rowMarkedFailed: true,
+    });
+    const run = await runRow();
+    expect(run.status).toBe('failed');
+    expect(run.error).toContain('Run the year again');
   });
 
   it('fails the run visibly when sending is paused instead of stalling', async () => {

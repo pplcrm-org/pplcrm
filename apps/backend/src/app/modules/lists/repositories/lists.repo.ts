@@ -232,6 +232,20 @@ export class ListsRepo extends BaseRepository<'lists'> {
       .executeTakeFirst();
   }
 
+  /** Which of these lists are smart lists of people: the ones whose saved members can be out of date. */
+  public async findSmartPeopleListIds(tenantId: string, ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('lists')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', ids)
+      .where('object', '=', 'people')
+      .where('is_dynamic', '=', true)
+      .execute();
+    return rows.map((row) => String(row.id));
+  }
+
   /** One list's name and built-in key (null for a list a user made). */
   public async findNameAndSystemKey(
     tenantId: string,

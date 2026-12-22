@@ -332,6 +332,41 @@ describe('mergeHouseholds moves everything that names the source household', () 
     expect(String(person.household_id)).toBe(String(target));
   });
 
+  it('never leaves the survivor carrying the id of an import that did not create both', async () => {
+    const importA = rand();
+    const importB = rand();
+    const setImport = (id: string, file_id: string) =>
+      db
+        .updateTable('households')
+        .set({ file_id })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', id)
+        .execute();
+    const importOf = async (id: string): Promise<string | null> => {
+      const row = await db
+        .selectFrom('households')
+        .select('file_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      return row.file_id == null ? null : String(row.file_id);
+    };
+    const cases: [string | null, string | null, string | null][] = [
+      [null, importA, null],
+      [importA, null, null],
+      [importA, importB, null],
+      [importA, importA, importA],
+    ];
+    for (const [ofTarget, ofSource, expected] of cases) {
+      const target = await addHousehold('10 Target St');
+      const source = await addHousehold('10 Target Street');
+      if (ofTarget) await setImport(target, ofTarget);
+      if (ofSource) await setImport(source, ofSource);
+      await merge(target, source);
+      expect(await importOf(target)).toBe(expected);
+    }
+  });
+
   it('moves canvass knocks recorded at the source address, which the delete cascade would erase', async () => {
     const target = await addHousehold('12 Knock Rd');
     const source = await addHousehold('12 Knock Road');

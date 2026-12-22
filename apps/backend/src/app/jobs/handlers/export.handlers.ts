@@ -26,13 +26,16 @@ import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import {
   ALLOWED_EXPORT_TABLES,
   ELECTORAL_AREA_EXPORT_TABLE,
+  EXPORT_TABLE_COLUMNS,
   electoralExportColumns,
+  isComputedPersonColumn,
   resolveExportColumns,
   type ElectoralExportColumn,
 } from '../../modules/exports/export-tables';
 import { exportFilterProblem } from '../../modules/exports/export-filters';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
+import { PERSON_ADDRESS_SQL, PERSON_NAME_SQL } from '../../modules/persons/repositories/persons-grid-query.repo';
 import { PersonsRepo } from '../../modules/persons/repositories/persons.repo';
 import { HouseholdRepo } from '../../modules/households/repositories/households.repo';
 import { CompaniesRepo } from '../../modules/companies/repositories/companies.repo';
@@ -284,6 +287,30 @@ async function resolveElectoralExportColumns(
   );
 }
 
+/** One value of the household of the person being exported. `value` is a constant from this file or the People grid. */
+const ofPersonsHousehold = (value: string): RawBuilder<string | null> =>
+  sql<string | null>`(SELECT ${sql.raw(value)} FROM households
+    WHERE households.id = persons.household_id AND households.tenant_id = persons.tenant_id)`;
+
+/** The People grid's Name and Address columns, with the same text the grid shows. */
+const PERSON_COMPUTED_COLUMNS: Readonly<Record<'name' | 'address', RawBuilder<string | null>>> = {
+  name: sql<string | null>`${sql.raw(PERSON_NAME_SQL)}`,
+  address: ofPersonsHousehold(PERSON_ADDRESS_SQL),
+};
+
+/**
+ * What a sort on one grid column orders the export by, following the grid. Empty for a column the
+ * export query does not have, such as a count or a tag list: an unknown name would make Postgres
+ * refuse the query and fail the whole export, so the file is left in its default order instead.
+ */
+function exportSortTargets(table: string, colId: string): Array<string | RawBuilder<string | null>> {
+  if (EXPORT_TABLE_COLUMNS[table]?.includes(colId)) return [colId];
+  if (table === 'persons' && colId === 'name') return ['first_name', 'last_name'];
+  if (table === 'persons' && colId === 'address') return [ofPersonsHousehold('households.street1')];
+  if (table === 'households' && colId === 'household') return ['street1', 'street_num'];
+  return [];
+}
+
 /**
  * The export's column query, run on `db`: allow-listed columns, tenant and campaign scope, sort.
  * Appends one entry to `csvColumns` per boundary map for a households export.
@@ -346,7 +373,9 @@ async function buildExportQuery(
     let dynamic: AnyQB = db.selectFrom(table as keyof Models);
     // The columns to select. Starts as the allow-listed table columns; a households export then
     // appends one aggregate per boundary map.
-    const selectList: Array<string | AliasedRawBuilder<string | null, string>> = [...csvColumns];
+    const selectList: Array<string | AliasedRawBuilder<string | null, string>> = csvColumns.map((column) =>
+      isComputedPersonColumn(table, column) ? PERSON_COMPUTED_COLUMNS[column].as(column) : column,
+    );
 
     // A households CSV used to carry `district`, `precinct` and `ward` as plain columns of the
     // table, and lost them when electoral geography moved into `household_districts`. Restore
@@ -415,12 +444,11 @@ async function buildExportQuery(
   }
 
   // Apply sort
-  if (opts.sortModel?.length) {
-    for (const s of opts.sortModel) {
-      if (s?.colId) {
-        query = query.orderBy(s.colId, s.sort === 'desc' ? 'desc' : 'asc');
-      }
-    }
+  const sortTerms = (opts.sortModel ?? []).flatMap((term) =>
+    exportSortTargets(table, term?.colId ?? '').map((target) => ({ target, desc: term.sort === 'desc' })),
+  );
+  if (sortTerms.length > 0) {
+    for (const { target, desc } of sortTerms) query = query.orderBy(target, desc ? 'desc' : 'asc');
   } else {
     const sortCol = table === 'user_activity' ? 'user_activity.created_at' : 'created_at';
     query = query.orderBy(sortCol, 'desc');

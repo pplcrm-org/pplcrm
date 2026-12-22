@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
@@ -19,6 +19,7 @@ async function cleanTenant(db: any, tenantId: string, _personId: string) {
     .execute();
   await db.deleteFrom('donations').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('donation_pledges').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('donation_periods').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
@@ -188,6 +189,115 @@ describe('DonationsController Unit & Integration', () => {
       const check = await controller.checkEligibility(tenantId, personId, 60000, {});
       expect(check.eligible).toBe(false);
       expect(check.reason).toContain('exceeds the maximum limit of');
+      // Staff read what this person already gave; the public page must not say it.
+      expect(check.reason).toContain('Already donated: $1000');
+      expect(check.publicReason).toContain('contribution limit of $1500');
+      expect(check.publicReason).not.toContain('1000');
+      expect(check.publicReason).not.toContain('additional allowed');
+    });
+
+    describe('each campaign has its own limit', () => {
+      const otherCampaign = async (): Promise<string> => {
+        const row = await db
+          .insertInto('campaigns')
+          .values({
+            tenant_id: tenantId,
+            admin_id: userId,
+            name: 'Election',
+            kind: 'election',
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return String(row.id);
+      };
+      const give = (toCampaign: string, amount: number) =>
+        db
+          .insertInto('donations')
+          .values({ tenant_id: tenantId, campaign_id: toCampaign, person_id: personId, amount, status: 'succeeded' })
+          .execute();
+      const mayGive = async (toCampaign: string, cents: number) =>
+        (await controller.checkEligibility(tenantId, personId, cents, {}, { campaignId: toCampaign })).eligible;
+
+      it('allows $2,400 a year when the workspace set no limit, and ignores gifts to other campaigns', async () => {
+        const election = await otherCampaign();
+        await give(campaignId, 240_000);
+        expect(await mayGive(campaignId, 500)).toBe(false);
+        expect(await mayGive(election, 240_000)).toBe(true);
+        expect(await mayGive(election, 240_001)).toBe(false);
+      });
+
+      it('uses a limit period only for the campaign it belongs to', async () => {
+        const election = await otherCampaign();
+        await controller.createDonationPeriod(tenantId, userId, {
+          name: 'Writ period',
+          start_date: '2020-01-01',
+          limit_amount: 10_000,
+          campaign_id: election,
+        });
+        expect(await mayGive(election, 10_001)).toBe(false);
+        expect(await mayGive(campaignId, 10_001)).toBe(true);
+      });
+    });
+
+    describe('monthly gifts under the yearly limit', () => {
+      const LIMIT_DOLLARS = 1200;
+
+      beforeEach(async () => {
+        await db
+          .insertInto('settings')
+          .values({
+            tenant_id: tenantId,
+            key: 'donations.limit',
+            value: JSON.stringify(LIMIT_DOLLARS) as any,
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .execute();
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const giveInOctober = async (alreadyGivenCents: number) => {
+        // Only the clock: the database driver needs its real timers.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-22T16:00:00Z') });
+        await db
+          .insertInto('donations')
+          .values({
+            tenant_id: tenantId,
+            campaign_id: campaignId,
+            person_id: personId,
+            amount: alreadyGivenCents,
+            status: 'succeeded',
+            created_at: new Date('2026-03-01T16:00:00Z'),
+          })
+          .execute();
+      };
+
+      it('counts only the payments left this year', async () => {
+        await giveInOctober(90_000);
+        // October, November and December: $900 + 3 × $100 is exactly the limit.
+        expect(
+          (await controller.checkEligibility(tenantId, personId, 10_000, {}, { isRecurring: true })).eligible,
+        ).toBe(true);
+      });
+
+      it('refuses when the payments left this year pass the limit', async () => {
+        await giveInOctober(90_001);
+        const check = await controller.checkEligibility(tenantId, personId, 10_000, {}, { isRecurring: true });
+        expect(check.eligible).toBe(false);
+        expect(check.publicReason).not.toContain('900');
+      });
+
+      it('refuses an amount that passes the limit over a full year', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T17:00:00Z') });
+        const check = await controller.checkEligibility(tenantId, personId, 10_001, {}, { isRecurring: true });
+        expect(check.eligible).toBe(false);
+        expect(check.reason).toContain('over a full year');
+      });
     });
 
     it('should block donation if residency restrictions are violated', async () => {

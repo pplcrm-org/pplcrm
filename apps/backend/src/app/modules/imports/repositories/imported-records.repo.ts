@@ -122,6 +122,21 @@ export class ImportedRecordsRepo extends BaseRepository<'persons'> {
     return Number(issued?.cnt ?? 0);
   }
 
+  /** Whether anyone one import created has a monthly gift that Stripe may still charge. */
+  public async hasOngoingPledges(tenantId: string, importId: string): Promise<boolean> {
+    const pledge = await this.db
+      .selectFrom('donation_pledges')
+      .innerJoin('persons', 'persons.id', 'donation_pledges.person_id')
+      .select('donation_pledges.id')
+      .where('donation_pledges.tenant_id', '=', tenantId)
+      .where('persons.tenant_id', '=', tenantId)
+      .where('donation_pledges.status', '!=', 'cancelled')
+      .where('persons.file_id', '=', importId)
+      .limit(1)
+      .executeTakeFirst();
+    return pledge != null;
+  }
+
   // ---- Deleting what an import created ---------------------------------------------------
   // Every id is derivable from `file_id`, so dependent tables are cleared with
   // `IN (SELECT id … WHERE file_id = …)` and no id array leaves the database.
@@ -170,16 +185,46 @@ export class ImportedRecordsRepo extends BaseRepository<'persons'> {
     await trx.deleteFrom('persons').where('tenant_id', '=', tenantId).where('file_id', '=', importId).execute();
   }
 
-  private importedHouseholdIdsQuery(trx: Transaction<Models>, tenantId: string, importId: string) {
+  /**
+   * The households one import created that can go with it: nobody lives there (any more), and it is
+   * not the workspace's placeholder household. Run after the import's people are deleted.
+   */
+  private removableHouseholdIdsQuery(trx: Transaction<Models>, tenantId: string, importId: string) {
     return trx
       .selectFrom('households')
       .select('households.id')
       .where('households.tenant_id', '=', tenantId)
-      .where('households.file_id', '=', importId);
+      .where('households.file_id', '=', importId)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('persons')
+              .select('persons.id')
+              .where('persons.tenant_id', '=', tenantId)
+              .whereRef('persons.household_id', '=', 'households.id'),
+          ),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('tenants')
+              .select('tenants.id')
+              .where('tenants.id', '=', tenantId)
+              .whereRef('tenants.placeholder_household_id', '=', 'households.id'),
+          ),
+        ),
+      );
   }
 
-  /** Remove every tag from the households one import created. */
-  public async deleteTagLinksOfImportedHouseholds(
+  /**
+   * Delete the empty households one import created, with their tags and list rows. A household where
+   * somebody outside the import lives stays as it is, still carrying the import's `file_id`: the
+   * caller clears that next. A person must have a household, so deleting it would be refused.
+   */
+  public async deleteEmptyImportedHouseholds(
     trx: Transaction<Models>,
     tenantId: string,
     importId: string,
@@ -187,26 +232,18 @@ export class ImportedRecordsRepo extends BaseRepository<'persons'> {
     await trx
       .deleteFrom('map_households_tags')
       .where('tenant_id', '=', tenantId)
-      .where('household_id', 'in', this.importedHouseholdIdsQuery(trx, tenantId, importId))
+      .where('household_id', 'in', this.removableHouseholdIdsQuery(trx, tenantId, importId))
       .execute();
-  }
-
-  /** Remove the households one import created from every list. */
-  public async deleteListLinksOfImportedHouseholds(
-    trx: Transaction<Models>,
-    tenantId: string,
-    importId: string,
-  ): Promise<void> {
     await trx
       .deleteFrom('map_lists_households')
       .where('tenant_id', '=', tenantId)
-      .where('household_id', 'in', this.importedHouseholdIdsQuery(trx, tenantId, importId))
+      .where('household_id', 'in', this.removableHouseholdIdsQuery(trx, tenantId, importId))
       .execute();
-  }
-
-  /** Delete the households one import created. */
-  public async deleteImportedHouseholds(trx: Transaction<Models>, tenantId: string, importId: string): Promise<void> {
-    await trx.deleteFrom('households').where('tenant_id', '=', tenantId).where('file_id', '=', importId).execute();
+    await trx
+      .deleteFrom('households')
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', this.removableHouseholdIdsQuery(trx, tenantId, importId))
+      .execute();
   }
 
   private importedCompanyIdsQuery(trx: Transaction<Models>, tenantId: string, importId: string) {

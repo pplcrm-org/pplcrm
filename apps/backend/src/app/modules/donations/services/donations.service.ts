@@ -1,5 +1,6 @@
 import {
   CA_PROVINCES,
+  DEFAULT_DONATION_LIMIT_DOLLARS,
   STRIPE_CONNECT_COUNTRIES,
   US_STATES,
   formatMoney,
@@ -19,7 +20,7 @@ import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { assertTenantMayAcceptDonations, type SettingsLookup } from '../donation-guards';
-import { torontoYear } from '../donation-time';
+import { MONTHS_PER_YEAR, monthlyPaymentsThrough, torontoYear } from '../donation-time';
 import { StripeDonationProcessor } from '../processors/stripe-processor';
 import { DonationReceiptsController } from '../receipts/controller';
 import { DonationRelatedRepo } from '../repositories/donation-related.repo';
@@ -80,8 +81,45 @@ function regionCodeMatchesState(code: string, state: string): boolean {
   return state === code || (dash > 0 && state === code.slice(dash + 1));
 }
 
+/** A campaign id as stored in Stripe metadata; anything else must not reach a bigint column. */
+const CAMPAIGN_ID = /^\d{1,18}$/;
+
+/** Payments counted for a monthly gift under a period with no end date, which has no last payment. */
+const OPEN_PERIOD_PAYMENTS = MONTHS_PER_YEAR;
+
+/** Monthly payments that fall inside the limit window when the next one is taken at `firstPayment`. */
+function paymentsInWindow(window: DonationLimitWindow, firstPayment: Date): number {
+  return window.lastDay === null ? OPEN_PERIOD_PAYMENTS : monthlyPaymentsThrough(window.lastDay, firstPayment);
+}
+
+/** How `checkEligibility` measures a gift. */
+export interface EligibilityOptions {
+  /** The amount is monthly. */
+  isRecurring?: boolean;
+  /** Replaces the count of payments that fall inside the limit window. */
+  remainingMonths?: number;
+  /** The campaign the gift is for. Omitted: the caller's own campaign, or the office. */
+  campaignId?: string;
+  /** For a monthly gift that already exists: when its next payment is taken. */
+  nextPayment?: Date;
+}
+
 /** What `checkEligibility` answers: whether the gift may be taken, and why not when it may not. */
-export type DonationEligibility = { eligible: boolean; reason: string } | { eligible: boolean; reason?: undefined };
+export type DonationEligibility =
+  | {
+      eligible: boolean;
+      /** For staff. A limit refusal states what this person has already given. */
+      reason: string;
+      /** For a visitor to a public page, who may have typed someone else's email address. */
+      publicReason: string;
+    }
+  | { eligible: boolean; reason?: undefined; publicReason?: undefined };
+
+/** What a checkout started from a public donation form adds to one started by staff. */
+export interface PublicFormCheckout {
+  /** The campaign the form belongs to. The gift is recorded under it once Stripe reports payment. */
+  campaignId: string | null;
+}
 
 /** What `createRecurringCheckoutSession` answers: where to send the donor (`mock` only in Mock Mode). */
 export type RecurringCheckoutResult = { url: string; mock: boolean } | { url: string | null; mock?: undefined };
@@ -91,6 +129,8 @@ export interface DonationLimitWindow {
   limitCents: number;
   cumulative: number;
   periodName: string | null;
+  /** Last day of the window as YYYY-MM-DD. Null for a period with no end date. */
+  lastDay: string | null;
 }
 
 /**
@@ -166,13 +206,17 @@ export class DonationsService {
   }
 
   /**
-   * Resolve the active limit window for the tenant.
-   * Returns { limitCents, cumulative } using the donation_period if one is active,
-   * or falling back to the legacy calendar-year setting.
+   * The limit one person is held to for gifts to one campaign, and what they have given to that
+   * campaign inside it. Each campaign has its own limit, so gifts to other campaigns do not count.
+   * Uses the campaign's active donation_period, or else the workspace's calendar-year limit.
    */
-  public async resolveLimitWindow(tenantId: string, personId: string): Promise<DonationLimitWindow> {
+  public async resolveLimitWindow(
+    tenantId: string,
+    personId: string,
+    campaignId: string,
+  ): Promise<DonationLimitWindow> {
     const now = new Date();
-    const activePeriod = await this.periodsRepo.getActivePeriodForToday(tenantId, now);
+    const activePeriod = await this.periodsRepo.getActivePeriodForToday(tenantId, campaignId, now);
 
     if (activePeriod) {
       // `start_date` / `end_date` are `date` columns: read the calendar date they store, and let the
@@ -180,6 +224,7 @@ export class DonationsService {
       const cumulative = await this.getRepo().getPersonCumulativeDonationsForPeriod(
         tenantId,
         personId,
+        campaignId,
         dateColumnString(activePeriod.start_date),
         activePeriod.end_date ? dateColumnString(activePeriod.end_date) : null,
       );
@@ -187,45 +232,63 @@ export class DonationsService {
         limitCents: Number(activePeriod.limit_amount),
         cumulative,
         periodName: activePeriod.name,
+        lastDay: activePeriod.end_date ? dateColumnString(activePeriod.end_date) : null,
       };
     }
 
     // Fallback: calendar year + legacy settings
     const limitVal = await this.getSettingVal(tenantId, 'donations.limit');
-    const limitSetting = limitVal !== undefined && limitVal !== null ? Number(limitVal) : 1000;
+    const limitSetting =
+      limitVal !== undefined && limitVal !== null ? Number(limitVal) : DEFAULT_DONATION_LIMIT_DOLLARS;
     // The current year in Toronto, not on the server: the server is in UTC, where the new year
     // starts five hours early, and for those hours this year's gifts would stop counting.
     const currentYear = torontoYear(now);
-    const cumulative = await this.getRepo().getPersonCumulativeDonations(tenantId, personId, currentYear);
-    return { limitCents: limitSetting * 100, cumulative, periodName: null };
+    const cumulative = await this.getRepo().getPersonCumulativeDonations(tenantId, personId, currentYear, campaignId);
+    return { limitCents: limitSetting * 100, cumulative, periodName: null, lastDay: `${currentYear}-12-31` };
   }
 
   /**
    * Perform eligibility checks based on limit and residency restrictions.
-   * For recurring donations, pass monthlyAmountCents and remainingMonths to enforce
-   * the total commitment against the period limit.
+   *
+   * A monthly gift (`isRecurring`) is measured as the payments that fall inside the limit window: from
+   * today to the end of the period or of the calendar year. The yearly limit starts again in January,
+   * so there a full year of payments must fit the limit too. `remainingMonths` replaces that count.
+   * For a changed monthly gift pass its new amount and `nextPayment`.
    */
   public async checkEligibility(
     tenantId: string,
     personId: string,
     amountCents: number,
     address: { country?: string; state?: string },
-    options?: { isRecurring?: boolean; remainingMonths?: number },
+    options?: EligibilityOptions,
   ): Promise<DonationEligibility> {
-    const { limitCents, cumulative, periodName } = await this.resolveLimitWindow(tenantId, personId);
+    const campaignId = options?.campaignId ?? (await this.campaignsRepo.resolveForWrite({ tenant_id: tenantId }));
+    const window = await this.resolveLimitWindow(tenantId, personId, campaignId);
+    const { limitCents, cumulative, periodName } = window;
+    // A changed monthly gift can have no payment left in the window; a new gift always has one.
+    const fewestPayments = options?.nextPayment ? 0 : 1;
+    const payments = options?.isRecurring
+      ? (options.remainingMonths ?? paymentsInWindow(window, options.nextPayment ?? new Date()))
+      : 1;
+    const effectiveAmount = amountCents * Math.max(fewestPayments, payments);
 
-    // For recurring: check total commitment (monthly × remaining months) against limit
-    const effectiveAmount =
-      options?.isRecurring && options?.remainingMonths ? amountCents * options.remainingMonths : amountCents;
-
-    if (cumulative + effectiveAmount > limitCents) {
+    if (effectiveAmount > 0 && cumulative + effectiveAmount > limitCents) {
       const allowedAmount = Math.max(0, limitCents - cumulative) / 100;
       const periodLabel = periodName ? `during the "${periodName}" period` : 'this year';
       const limitLabel = limitCents / 100;
       return {
         eligible: false,
         reason: `Donation exceeds the maximum limit of $${limitLabel} ${periodLabel}. Already donated: $${cumulative / 100}. Maximum additional allowed: $${allowedAmount}.`,
+        publicReason: options?.isRecurring
+          ? `This monthly gift would go over this organization's contribution limit of $${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`
+          : `This gift would go over this organization's contribution limit of $${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`,
       };
+    }
+
+    const isYearlyLimit = periodName === null;
+    if (options?.isRecurring && isYearlyLimit && amountCents * MONTHS_PER_YEAR > limitCents) {
+      const reason = `A monthly gift of $${amountCents / 100} adds up to $${(amountCents * MONTHS_PER_YEAR) / 100} over a full year, which exceeds the maximum limit of $${limitCents / 100} per year.`;
+      return { eligible: false, reason, publicReason: reason };
     }
 
     // Residency check
@@ -243,10 +306,8 @@ export class DonationsService {
       if (allowedCountries) {
         const countriesList = allowedCountries.split(',').map((c) => normalizeCountryCode(c));
         if (!country || !countriesList.includes(country)) {
-          return {
-            eligible: false,
-            reason: `Donor must reside in one of the allowed countries: ${allowedCountries}.`,
-          };
+          const reason = `Donor must reside in one of the allowed countries: ${allowedCountries}.`;
+          return { eligible: false, reason, publicReason: reason };
         }
       }
 
@@ -269,15 +330,28 @@ export class DonationsService {
           return regionCodeMatchesState(r, state);
         });
         if (!matched) {
-          return {
-            eligible: false,
-            reason: `Donor must reside in one of the allowed provinces/states: ${regionsList.join(', ')}.`,
-          };
+          const reason = `Donor must reside in one of the allowed provinces/states: ${regionsList.join(', ')}.`;
+          return { eligible: false, reason, publicReason: reason };
         }
       }
     }
 
     return { eligible: true };
+  }
+
+  /**
+   * The campaign a checkout is for. Its limit is checked, and its id travels with the payment so the
+   * gift is recorded under the same campaign. A form's own campaign is used as stored.
+   */
+  private async resolveCheckoutCampaign(
+    tenantId: string,
+    publicForm: PublicFormCheckout | undefined,
+    staffCampaignId: string | undefined,
+  ): Promise<string> {
+    return (
+      publicForm?.campaignId ??
+      (await this.campaignsRepo.resolveForWrite({ tenant_id: tenantId, campaign_id: staffCampaignId }))
+    );
   }
 
   // ── One-time Checkout ────────────────────────────────────────────────────────
@@ -288,13 +362,17 @@ export class DonationsService {
     amountCents: number,
     address: { country?: string; state?: string },
     customUrls?: { successUrl?: string; cancelUrl?: string },
+    publicForm?: PublicFormCheckout,
+    /** For a checkout started by staff: the campaign they are working in. */
+    staffCampaignId?: string,
   ): Promise<{ url: string | null }> {
     // Fail-closed residency gate FIRST — an org that hasn't confirmed residency can't take money.
     await assertTenantMayAcceptDonations(this.settingsLookup, auth.tenant_id);
 
-    const eligibility = await this.checkEligibility(auth.tenant_id, personId, amountCents, address);
+    const campaignId = await this.resolveCheckoutCampaign(auth.tenant_id, publicForm, staffCampaignId);
+    const eligibility = await this.checkEligibility(auth.tenant_id, personId, amountCents, address, { campaignId });
     if (!eligibility.eligible) {
-      throw new BadRequestError(eligibility.reason);
+      throw new BadRequestError(publicForm ? eligibility.publicReason : eligibility.reason);
     }
 
     // Connect gate: fails closed unless onboarding is complete (mock mode passes with no account).
@@ -311,22 +389,11 @@ export class DonationsService {
       amountCents,
       address,
       customUrls,
+      campaignId,
     });
   }
 
   // ── Recurring Subscription Checkout ─────────────────────────────────────────
-
-  /**
-   * Calculate remaining months in the active donation period from today.
-   * Returns null if the period is open-ended.
-   */
-  private getRemainingMonths(endDate: Date | null): number | null {
-    if (!endDate) return null;
-    const now = new Date();
-    const diffMs = endDate.getTime() - now.getTime();
-    if (diffMs <= 0) return 0;
-    return Math.ceil(diffMs / (1000 * 60 * 60 * 24 * 30));
-  }
 
   public async createRecurringCheckoutSession(
     auth: { tenant_id: string; user_id: string },
@@ -334,20 +401,20 @@ export class DonationsService {
     monthlyAmountCents: number,
     address: { country?: string; state?: string },
     customUrls?: { successUrl?: string; cancelUrl?: string },
+    publicForm?: PublicFormCheckout,
+    /** For a checkout started by staff: the campaign they are working in. */
+    staffCampaignId?: string,
   ): Promise<RecurringCheckoutResult> {
     // Fail-closed residency gate FIRST (same as one-time).
     await assertTenantMayAcceptDonations(this.settingsLookup, auth.tenant_id);
 
-    // Determine remaining months for limit enforcement
-    const activePeriod = await this.periodsRepo.getActivePeriodForToday(auth.tenant_id);
-    const remainingMonths = activePeriod?.end_date ? this.getRemainingMonths(new Date(activePeriod.end_date)) : null;
-
+    const campaignId = await this.resolveCheckoutCampaign(auth.tenant_id, publicForm, staffCampaignId);
     const eligibility = await this.checkEligibility(auth.tenant_id, personId, monthlyAmountCents, address, {
       isRecurring: true,
-      remainingMonths: remainingMonths ?? 12,
+      campaignId,
     });
     if (!eligibility.eligible) {
-      throw new BadRequestError(eligibility.reason);
+      throw new BadRequestError(publicForm ? eligibility.publicReason : eligibility.reason);
     }
 
     // Connect gate: fails closed unless onboarding is complete (mock mode passes with no account).
@@ -372,6 +439,8 @@ export class DonationsService {
     // Create a one-off price for this amount (monthly) — a Connect direct charge on the tenant's
     // account; the platform fee on recurring gifts is percent-only (application_fee_percent).
     const currency = await this.resolveStripeCurrency(auth.tenant_id);
+    // The webhook records the pledge under this campaign, and every later payment under the pledge's.
+    const campaignMetadata = { campaignId };
     const session = await getStripe().checkout.sessions.create(
       {
         payment_method_types: ['card'],
@@ -402,6 +471,7 @@ export class DonationsService {
             residencyProvince: address.state || '',
             residencyCountry: address.country || '',
             createdBy: auth.user_id,
+            ...campaignMetadata,
           },
         },
         metadata: {
@@ -412,6 +482,7 @@ export class DonationsService {
           residencyCountry: address.country || '',
           createdBy: auth.user_id,
           isRecurring: 'true',
+          ...campaignMetadata,
         },
       },
       { stripeAccount: accountId },
@@ -421,6 +492,27 @@ export class DonationsService {
   }
 
   // ── Recording what the payment provider reports ──────────────────────────────
+
+  /**
+   * The campaign a gift or pledge is recorded under. `paidCampaignId` is the campaign whose donation
+   * form took the payment, read back from Stripe. It is used even when that campaign has since been
+   * archived: the donor was charged, and a refusal here would leave the payment unrecorded. An id
+   * that is not one of this workspace's campaigns is ignored, because whoever created the Stripe
+   * session chose it. Without it, `campaignId` or the caller's own campaign or the office applies.
+   */
+  private async resolveGiftCampaign(
+    tenantId: string,
+    campaignId: string | undefined,
+    paidCampaignId: string | null | undefined,
+  ): Promise<string> {
+    if (paidCampaignId) {
+      const known =
+        CAMPAIGN_ID.test(paidCampaignId) && (await this.relatedRepo.findCampaignKindAndSeat(tenantId, paidCampaignId));
+      if (known) return paidCampaignId;
+      logger.warn({ tenantId, paidCampaignId }, 'Payment names a campaign this workspace does not have; ignoring it');
+    }
+    return this.campaignsRepo.resolveForWrite({ tenant_id: tenantId, campaign_id: campaignId });
+  }
 
   public async recordNewPledge(
     tenantId: string,
@@ -434,6 +526,8 @@ export class DonationsService {
     campaignId?: string,
     /** The currency Stripe is charging. Absent means the workspace's own. */
     chargedCurrency?: string | null,
+    /** The campaign whose donation form took the payment; see resolveGiftCampaign. */
+    paidCampaignId?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
     const existing = await this.pledgesRepo.findByStripeSubscriptionId(tenantId, stripeSubscriptionId);
 
@@ -441,10 +535,7 @@ export class DonationsService {
 
     // Which fund the pledge belongs to (§15); Stripe-path pledges without an
     // explicit campaign land in the office context.
-    const resolvedCampaignId = await this.campaignsRepo.resolveForWrite({
-      tenant_id: tenantId,
-      campaign_id: campaignId,
-    });
+    const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
 
     const person = await this.relatedRepo.findPersonNameAndEmail(tenantId, personId);
 
@@ -500,7 +591,8 @@ export class DonationsService {
    */
   public async recordSuccessfulDonation(
     tenantId: string,
-    personId: string,
+    /** Null only for a payment on a pledge whose donor's record is gone. */
+    personId: string | null,
     amountCents: number,
     sessionId: string | null,
     province: string,
@@ -525,15 +617,16 @@ export class DonationsService {
     receivedAt?: Date,
     /** The currency Stripe charged. Absent means the workspace's own. */
     chargedCurrency?: string | null,
+    /** The campaign whose donation form took the payment; see resolveGiftCampaign. */
+    paidCampaignId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     // Which fund the gift belongs to (§15); Stripe-path gifts without an
     // explicit campaign land in the office context.
-    const resolvedCampaignId = await this.campaignsRepo.resolveForWrite({
-      tenant_id: tenantId,
-      campaign_id: campaignId,
-    });
+    const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
 
-    const person = await this.relatedRepo.findPersonNameAndEmail(tenantId, personId);
+    // The donor's name and email now, or the copy kept on the pledge when the donor's record is gone.
+    const pledgeDonor = !personId && pledgeId ? await this.pledgesRepo.findPledgeById(tenantId, pledgeId) : undefined;
+    const person = personId ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId) : pledgeDonor;
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const { isFirstGift, record } = await this.getRepo()
@@ -594,21 +687,23 @@ export class DonationsService {
         // "Donor" is derived from donations data (§15) — no tag to maintain.
 
         // Best effort: a failed activity entry must not lose the gift (see the repo method).
-        await this.relatedRepo.insertPersonActivityBestEffort(
-          {
-            tenant_id: tenantId,
-            user_id: userId,
-            person_id: personId,
-            activity: `Collected a donation of $${amountCents / 100}`,
-          },
-          trx,
-        );
+        if (personId) {
+          await this.relatedRepo.insertPersonActivityBestEffort(
+            {
+              tenant_id: tenantId,
+              user_id: userId,
+              person_id: personId,
+              activity: `Collected a donation of $${amountCents / 100}`,
+            },
+            trx,
+          );
+        }
 
         // No pledge at all, or the pledge's first successful gift.
         return { isFirstGift: !earlierPledgeGift, record: inserted };
       });
 
-    if (isFirstGift) {
+    if (isFirstGift && personId) {
       try {
         // Starts the 'donation_recorded' automations (the trigger name in the Zod enum + UI card).
         await emitDomainEvent({ type: 'donation.first_gift_recorded', tenantId, personId });

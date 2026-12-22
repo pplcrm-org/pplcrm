@@ -453,7 +453,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Create** a campaign before the race, with a start date and election day.',
           '**Carry over** can copy support levels and, with explicit confirmation, subscriptions between contexts. It excludes voting status. Verify permission for each use. Never transfer constituency data to a campaign.',
           '**Check** the active campaign before importing data or sending messages.',
-          '**Archive** a completed campaign to retain its history. Assigned users revert to the permanent context. Review their access before archiving. You can unarchive later.',
+          '**Archive** a completed campaign to retain its history. Assigned users revert to the permanent context. Volunteers lose access to its canvassing turfs, and results a phone has not sent yet are refused, so ask them to sync first. Review their access before archiving. You can unarchive later, which opens the canvassing turfs to them again. Delivery outings are retired for good.',
         ],
       },
       {

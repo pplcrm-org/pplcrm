@@ -78,6 +78,7 @@ export class TurfLookupsService extends CanvassingService {
       tenant_id: session.tenant_id,
       turf_id: turfId,
       volunteer_person_id: session.person_id,
+      usable_only: true,
     });
     if (!mine) throw new NotFoundError('You are not on this turf.');
     if (mine.expires_at && mine.expires_at < new Date()) {

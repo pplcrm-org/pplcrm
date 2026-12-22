@@ -239,6 +239,22 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     }
   }
 
+  /**
+   * Recompute the saved members of every smart list of people among these ids, and wait for it.
+   * A newsletter reads the saved members, so it calls this before it mails anyone. Throws when a
+   * refresh fails: the caller must not go on with the old members. Returns how many were refreshed.
+   */
+  public async refreshSmartPeopleLists(tenant_id: string, ids: string[], user_id: string): Promise<number> {
+    const smartIds = await this.getRepo().findSmartPeopleListIds(tenant_id, ids);
+    for (const id of smartIds) {
+      // Marked first, because reading a list that was last refreshed over a day ago queues a second
+      // refresh unless one is already running.
+      await this.getRepo().update({ tenant_id, id, row: { status: 'refreshing', updatedby_id: user_id } });
+      await this.executeListRefresh(tenant_id, id, user_id);
+    }
+    return smartIds.length;
+  }
+
   public async getListStats(auth: IAuthKeyPayload, id: string): Promise<any> {
     const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
     if (!list) {

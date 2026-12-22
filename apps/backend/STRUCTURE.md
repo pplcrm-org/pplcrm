@@ -39,6 +39,9 @@ apps/
           2026-12-20-newsletter-images.ts
           2026-12-20-z-newsletter-images-updated-at.ts
           2026-12-21-email-reply-markers.ts
+          2026-12-22-receipt-email-failure.ts
+          2026-12-22-restore-placeholder-households.ts
+          2026-12-22-store-emails-lowercase.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -99,6 +102,7 @@ apps/
             job-payloads.ts
             job-runtime.ts
             newsletter-send-state.ts
+            reminder-jobs.ts
             reschedule.ts
             stripe-event-order.ts
             stripe-event-owner.ts
@@ -108,6 +112,7 @@ apps/
             webhook-worker.ts
             worker.ts
           mail/
+            automation-email-check.ts
             automation-render.ts
             disposable-email-domains.ts
             email-verifier.service.ts
@@ -140,6 +145,7 @@ apps/
             db-test-isolation.ts
             exclusive-db-lock.ts
             query-counter.ts
+            rows-read.ts
             stripe-invoice-fixtures.ts
           address-normalize.ts
           all-tenants-connection.ts
@@ -535,6 +541,7 @@ apps/
               newsletter-report.service.ts
               newsletter-send.service.ts
               newsletter-service.base.ts
+              newsletter-statistics.ts
             controller.ts
             pause-notifications.ts
             preflight.service.ts

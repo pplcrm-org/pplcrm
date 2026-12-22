@@ -49,8 +49,8 @@ param opsAlertSmsCountryCode string = '1'
 @description('Resource id of the pplcrm-api Container App (hand-created, not in bicep). Empty = skip the Container App metric alerts.')
 param containerAppResourceId string = ''
 
-@description('Alert when active Postgres connections exceed this. B1ms max_connections is ~50.')
-param pgConnectionAlertThreshold int = 40
+@description('Alert when active Postgres connections exceed this. B1ms allows 50 and keeps 15 for Azure, so 35 are usable. One backend process uses at most 14.')
+param pgConnectionAlertThreshold int = 28
 
 // Normal running cost is about CAD 21/month (one idle-billed 0.5 vCPU / 1 GiB replica; Postgres on
 // the 12-month free offer until about July 2027, then about CAD 46/month). November 2026 billed
@@ -265,12 +265,22 @@ var pgAlerts = [
     description: 'Postgres storage above 80% — plan a size bump before it fills.'
   }
   {
+    // The server is a burstable size: with no credits left its CPU is throttled, and cpu_percent does
+    // not have to reach 90 when that happens.
+    key: 'cpu-credits'
+    metricName: 'cpu_credits_remaining'
+    operator: 'LessThan'
+    threshold: 30
+    timeAggregation: 'Average'
+    description: 'Postgres has few CPU credits left and will be throttled when they run out.'
+  }
+  {
     key: 'connections'
     metricName: 'active_connections'
     operator: 'GreaterThan'
     threshold: pgConnectionAlertThreshold
     timeAggregation: 'Maximum'
-    description: 'Postgres active connections near max_connections (~50 on B1ms).'
+    description: 'Postgres active connections near the usable limit (35 on B1ms).'
   }
 ]
 

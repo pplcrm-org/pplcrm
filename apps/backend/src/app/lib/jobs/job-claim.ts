@@ -8,7 +8,7 @@ export type ClaimedJob = Selectable<Models['background_jobs']>;
  * thousands of geocode/workflow-trigger jobs (all enqueued "now", so `run_at` cannot break the
  * tie) before it enqueues its continuation; without a priority the continuation queues behind its
  * own predecessor's fan-out and a 100,000-row import stalls for many minutes between segments.
- * Deliberately the only above-default producer: everything else stays FIFO, and the per-tenant
+ * Apart from {@link ACCOUNT_MAIL_PRIORITY} everything else stays FIFO, and the per-tenant
  * in-flight cap below still applies to prioritized jobs, so one tenant's import chain cannot
  * starve other tenants — it only overtakes jobs, most of them its own fan-out, never occupies
  * extra pool slots.
@@ -16,10 +16,17 @@ export type ClaimedJob = Selectable<Models['background_jobs']>;
 export const IMPORT_CONTINUATION_PRIORITY = 10;
 
 /**
+ * Claim priority for mail about somebody's own account: password resets, email verification,
+ * invitations. A person is waiting for it and it is sent in about a second, so it goes ahead of the
+ * whole queue and is not held back by the per-tenant cap below (JOB-8).
+ */
+export const ACCOUNT_MAIL_PRIORITY = 20;
+
+/**
  * Claim the next runnable background job, honoring per-tenant in-flight fairness.
  *
  * Order: `priority DESC, id ASC` — the queue is global FIFO except for the rare jobs enqueued
- * above the default priority 0 (see IMPORT_CONTINUATION_PRIORITY). One tenant that enqueues a
+ * above the default priority 0 (see the two constants above). One tenant that enqueues a
  * huge batch (a mass import's geocoding, a large sync) would still sit at the front and starve
  * every other tenant's latency-sensitive jobs (transactional mail, sends). To prevent that, a
  * single tenant may hold at most `inFlightCap` jobs in `processing` at once; tenants already at
@@ -56,7 +63,13 @@ export async function claimNextPendingJob(
       .where('status', '=', 'pending')
       .where('run_at', '<=', new Date());
     if (busyTenantIds.length > 0) {
-      query = query.where((eb) => eb.or([eb('tenant_id', 'is', null), eb('tenant_id', 'not in', busyTenantIds)]));
+      query = query.where((eb) =>
+        eb.or([
+          eb('tenant_id', 'is', null),
+          eb('tenant_id', 'not in', busyTenantIds),
+          eb('priority', '=', ACCOUNT_MAIL_PRIORITY),
+        ]),
+      );
     }
 
     const pendingJob = await query

@@ -33,6 +33,7 @@ export interface TaxCreditTier {
 
 export interface DonationPeriod {
   id: string;
+  campaign_id: string;
   name: string;
   start_date: string;
   end_date: string | null;

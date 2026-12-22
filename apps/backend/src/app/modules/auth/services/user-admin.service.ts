@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
 import { DEFAULT_AUTH_ROLE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, InviteAuthUserType, getAllOptionsType } from '../../../../../../../libs/common/src';
@@ -100,6 +101,8 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (!authUser.deactivated_at && !authUser.deletion_scheduled_at) {
       throw new BadRequestError('This account is already active.');
     }
+    // A deactivated account holds no seat, so bringing it back takes one, like an invitation.
+    await this.assertSeatAvailable(auth.tenant_id, 'reactivating this one');
 
     await repo.transaction().execute(async (trx) => {
       await trx
@@ -339,7 +342,8 @@ export class AuthUserAdminService extends AuthServiceBase {
       return;
     }
 
-    // Find the oldest active user to promote — never a tombstoned (deleted) row.
+    // Promote somebody who has confirmed their email address, an admin before anybody else, and then
+    // the account that has existed longest. Never a tombstoned (deleted) row.
     let query = trx
       .selectFrom('authusers')
       .select(['id'])
@@ -352,10 +356,14 @@ export class AuthUserAdminService extends AuthServiceBase {
       query = query.where('id', '!=', excludeUserId);
     }
 
-    const oldestUser = await query.orderBy('created_at', 'asc').executeTakeFirst();
+    const successor = await query
+      .orderBy(sql`verified is true`, 'desc')
+      .orderBy(sql`role is not distinct from 'admin'`, 'desc')
+      .orderBy('created_at', 'asc')
+      .executeTakeFirst();
 
-    if (oldestUser) {
-      await trx.updateTable('authusers').set({ role: 'owner' }).where('id', '=', oldestUser.id).execute();
+    if (successor) {
+      await trx.updateTable('authusers').set({ role: 'owner' }).where('id', '=', successor.id).execute();
     } else if (isRoleChange) {
       throw new BadRequestError('The system must have at least one owner.');
     }
@@ -374,6 +382,31 @@ export class AuthUserAdminService extends AuthServiceBase {
       })),
       count: result.count,
     };
+  }
+
+  /** Refuses when every staff seat of the plan is taken. `action` ends the sentence shown to the user. */
+  private async assertSeatAvailable(tenantId: string, action: string): Promise<void> {
+    const tenant = await this.getRepo()
+      .db.selectFrom('tenants')
+      .select(['subscription_plan', 'subscription_quantity'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    const seatLimit = getPlanLimits(tenant?.subscription_plan ?? null, tenant?.subscription_quantity ?? 1).seats;
+    if (!Number.isFinite(seatLimit)) return;
+
+    const seatRow = await this.getRepo()
+      .db.selectFrom('authusers')
+      .select((eb) => eb.fn.countAll().as('cnt'))
+      .where('tenant_id', '=', tenantId)
+      .where('deletion_scheduled_at', 'is', null)
+      .where('deactivated_at', 'is', null)
+      .executeTakeFirst();
+    if (Number(seatRow?.cnt ?? 0) >= seatLimit) {
+      throw new ForbiddenError(
+        `Your plan includes ${seatLimit} staff seat${seatLimit === 1 ? '' : 's'}, all of which are in use. ` +
+          `Upgrade your plan or deactivate a user before ${action}.`,
+      );
+    }
   }
 
   /** Seat usage for the invite/users UI: plan name, seat limit, and seats consumed (invited counts too). */
@@ -451,30 +484,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     // including still-pending invites, holds a seat (matches getSeatUsage and the billing usage
     // check), so a full workspace must free or buy a seat before adding another — otherwise the
     // limit is only ever measured after the fact by the async usage job.
-    const seatTenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select(['subscription_plan', 'subscription_quantity'])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
-    const seatLimit = getPlanLimits(
-      seatTenant?.subscription_plan ?? null,
-      seatTenant?.subscription_quantity ?? 1,
-    ).seats;
-    if (Number.isFinite(seatLimit)) {
-      const seatRow = await this.getRepo()
-        .db.selectFrom('authusers')
-        .select((eb) => eb.fn.countAll().as('cnt'))
-        .where('tenant_id', '=', auth.tenant_id)
-        .where('deletion_scheduled_at', 'is', null)
-        .where('deactivated_at', 'is', null)
-        .executeTakeFirst();
-      if (Number(seatRow?.cnt ?? 0) >= seatLimit) {
-        throw new ForbiddenError(
-          `Your plan includes ${seatLimit} staff seat${seatLimit === 1 ? '' : 's'}, all of which are in use. ` +
-            `Upgrade your plan or deactivate a user before inviting another.`,
-        );
-      }
-    }
+    await this.assertSeatAvailable(auth.tenant_id, 'inviting another');
 
     // Fall back to the tenant's configured default invite role when the caller didn't specify
     // one, and to the least-privileged working role when the tenant has not configured one.

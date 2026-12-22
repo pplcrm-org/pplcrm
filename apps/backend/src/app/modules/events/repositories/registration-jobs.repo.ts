@@ -9,17 +9,6 @@ export class RegistrationJobsRepo extends BaseRepository<'background_jobs'> {
     super('background_jobs');
   }
 
-  /** Remove every reminder still waiting to be sent for one event. */
-  public async deletePendingRemindersForEvent(input: { tenant_id: string; event_id: string }): Promise<void> {
-    await this.db
-      .deleteFrom('background_jobs')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('status', '=', 'pending')
-      .where(sql`payload->>'type'`, '=', 'send-event-reminder')
-      .where(sql`payload->>'eventId'`, '=', input.event_id)
-      .execute();
-  }
-
   /** Remove the reminder still waiting to be sent for one registration. */
   public async deletePendingReminderForRegistration(input: {
     tenant_id: string;
@@ -57,6 +46,8 @@ export class RegistrationJobsRepo extends BaseRepository<'background_jobs'> {
       event_id: string;
       person_id: string;
       run_at: Date;
+      /** Recorded on a reminder, so that a later save can tell which start time was announced. */
+      start_time?: Date;
     },
     trx?: Transaction<Models>,
   ): Promise<void> {
@@ -73,6 +64,7 @@ export class RegistrationJobsRepo extends BaseRepository<'background_jobs'> {
           eventId: input.event_id,
           personId: input.person_id,
           tenantId: input.tenant_id,
+          ...(input.start_time ? { startTime: input.start_time.toISOString() } : {}),
         }),
         run_at: input.run_at,
       })

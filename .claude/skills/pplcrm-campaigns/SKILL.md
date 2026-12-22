@@ -166,6 +166,9 @@ layers a workspace's households are matched against.
   explicit id (exists, tenant-owned, ACTIVE) or falls back to the office. Campaign-scoped fact
   writes go through `assertWritable` (archived → BadRequestError). One deliberate exception:
   a double-opt-in confirmation still lands after its campaign is archived.
+- Gifts from a campaign's donation form are recorded under that campaign: the campaign id travels in
+  the Stripe metadata and `resolveGiftCampaign` reads it back. The Stripe webhook accepts an archived
+  campaign too, because the money has already been taken.
 
 ## Lifecycle & carry-over
 

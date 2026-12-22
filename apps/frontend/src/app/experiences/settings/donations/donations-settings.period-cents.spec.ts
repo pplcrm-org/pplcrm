@@ -18,6 +18,7 @@ describe('DonationsSettings: a new donation period', () => {
       newPeriodStartDate: signal('2026-01-01'),
       newPeriodEndDate: signal(''),
       newPeriodLimit: signal(dollars),
+      newPeriodCampaignId: signal('5'),
       isSavingPeriod: signal(false),
       showAddPeriod: signal(true),
       state: { loadPeriods: vi.fn().mockResolvedValue(undefined) },
@@ -27,5 +28,6 @@ describe('DonationsSettings: a new donation period', () => {
 
     expect(createDonationPeriod).toHaveBeenCalledTimes(1);
     expect(createDonationPeriod.mock.calls[0]?.[0].limit_amount).toBe(cents);
+    expect(createDonationPeriod.mock.calls[0]?.[0].campaign_id).toBe('5');
   });
 });

@@ -1150,6 +1150,10 @@ export interface DonationReceipts extends RecordType {
   pdf_error: string | null;
   issued_at: Generated<Timestamp>;
   emailed_at: Timestamp | null;
+  /** When the email was given up on: a refused address, or a failure that outlasted its retries. Cleared by a later send. */
+  email_failed_at: Timestamp | null;
+  /** Why the email failed (truncated), shown to admins. */
+  email_error: string | null;
 }
 
 /** Gifts covered by a receipt/statement; amounts and dates are frozen snapshots. */

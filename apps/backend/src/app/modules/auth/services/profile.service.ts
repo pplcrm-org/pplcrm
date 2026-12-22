@@ -330,6 +330,10 @@ export class AuthProfileService extends AuthServiceBase {
         if (data.role === 'owner') {
           throw new ForbiddenError('Admins cannot promote a non-owner to an owner.');
         }
+        // While an owner confirms a new email address their role reads 'viewer'.
+        if (isRoleChange && existingUser.previous_email && existingUser.previous_role === 'owner') {
+          throw new ForbiddenError('Admins cannot demote an owner.');
+        }
       }
     }
 
@@ -410,6 +414,8 @@ export class AuthProfileService extends AuthServiceBase {
     if (data.last_name !== undefined) row['last_name'] = data.last_name ?? '';
     // Validated as a real role above — never coalesce to null here.
     if (data.role !== undefined) row['role'] = data.role;
+    // Confirming a pending email change restores previous_role, which would undo this decision.
+    if (isRoleChange && existingUser.previous_email) row['previous_role'] = data.role;
     // Campaigns §15 — campaign assignment is an admin/owner decision; users never
     // reassign themselves (that would be self-service context switching).
     if (data.campaign_id !== undefined) {

@@ -6,7 +6,7 @@ import type { IAuthKeyPayload, ReauthProofType, ReauthPurpose } from '../../../.
 import { ForbiddenError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { verifyPassword } from '../../lib/password-hash';
-import { clearSignInAttempts, takeSignInAttempt } from '../../lib/signin-attempts';
+import { clearConfirmAttempts, takeConfirmAttempt } from '../../lib/signin-attempts';
 import { hashToken } from '../../lib/token-hash';
 import { consumeChallenge, storeChallenge } from '../../lib/webauthn-challenges';
 import { logger } from '../../logger';
@@ -88,20 +88,19 @@ export async function assertReauthenticated(
 async function assertPassword(auth: IAuthKeyPayload, password: string): Promise<void> {
   const user = await BaseRepository.dbInstance
     .selectFrom('authusers')
-    .select(['email', 'password'])
+    .select(['password'])
     .where('id', '=', auth.user_id)
     .where('tenant_id', '=', auth.tenant_id)
     .executeTakeFirst();
   if (!user) throw refused('We could not confirm it is you. Sign in again, then retry.');
 
-  // The same per-account counter as sign-in, so a stolen session does not get extra guesses.
-  if (!(await takeSignInAttempt(user.email))) {
+  if (!(await takeConfirmAttempt(auth.user_id))) {
     throw refused('Too many wrong passwords. Wait 15 minutes, then try again.');
   }
   if (!(await verifyPassword(password, user.password))) {
     throw refused('That password is not correct. Try again.');
   }
-  await clearSignInAttempts(user.email);
+  await clearConfirmAttempts(auth.user_id);
 }
 
 async function assertPasskey(

@@ -26,6 +26,8 @@ import { logger } from '../../logger';
 const INVOICE_OUTCOME_TYPES = ['invoice.paid', 'invoice.payment_succeeded', 'invoice.payment_failed'];
 /** Newer events that make a `charge.dispute.created` for the same dispute out of date. */
 const DISPUTE_TYPES = ['charge.dispute.created', 'charge.dispute.closed'];
+/** Events that mark a gift disputed. Out of date once a newer one of DISPUTE_TYPES was processed. */
+const DISPUTE_OPENED_TYPES = ['charge.dispute.created', 'charge.dispute.funds_withdrawn'];
 const SUBSCRIPTION_TYPE_PREFIX = 'customer.subscription.';
 
 /**
@@ -35,7 +37,7 @@ const SUBSCRIPTION_TYPE_PREFIX = 'customer.subscription.';
 function supersedingTypes(eventType: string): { prefix: string } | { types: string[] } | null {
   if (eventType.startsWith(SUBSCRIPTION_TYPE_PREFIX)) return { prefix: SUBSCRIPTION_TYPE_PREFIX };
   if (eventType === 'invoice.payment_failed') return { types: INVOICE_OUTCOME_TYPES };
-  if (eventType === 'charge.dispute.created') return { types: DISPUTE_TYPES };
+  if (DISPUTE_OPENED_TYPES.includes(eventType)) return { types: DISPUTE_TYPES };
   return null;
 }
 

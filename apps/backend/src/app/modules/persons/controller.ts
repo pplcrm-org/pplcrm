@@ -13,7 +13,7 @@ import {
 } from '../../../../../../libs/common/src';
 import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controller';
 import type { QueryParams } from '../../lib/base.repo';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
@@ -210,6 +210,16 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
     const result = await this.getRepo()
       .transaction()
       .execute(async (trx) => {
+        // Deleting the person would not stop Stripe: the card would go on being charged for a gift
+        // with no donor. `force` does not skip this; it answers the team captain question below.
+        const charged = await this.getRepo().findPersonStillCharged({ tenant_id, person_ids: idsToDelete }, trx);
+        if (charged) {
+          const name = [charged.first_name, charged.last_name].filter(Boolean).join(' ') || 'Someone you selected';
+          throw new PreconditionFailedError(
+            `${name} has a monthly gift that is still being charged. Cancel it under Donations → Monthly pledges, then delete the person.`,
+          );
+        }
+
         // Check if any person is a team captain
         const captainedTeams = await this.getRepo().findTeamsCaptainedBy({ tenant_id, person_ids: idsToDelete }, trx);
 

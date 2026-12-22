@@ -137,4 +137,44 @@ describe('scheduled newsletter "not sent" notice', () => {
       expect(emailedTo()).toEqual([`olive-${ownerId}@example.com`]);
     },
   );
+
+  describe('when starting the send fails for a reason that is not a refusal', () => {
+    const newsletter = () =>
+      ctx.trx
+        .selectFrom('newsletters')
+        .select(['status', 'send_date'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', newsletterId)
+        .executeTakeFirstOrThrow();
+
+    beforeEach(() => {
+      vi.spyOn(NewslettersController.prototype, 'sendNewsletter').mockImplementation(async (_tenant, id) => {
+        if (id !== newsletterId) throw new ConflictError('not this test');
+        throw new Error('timeout exceeded when trying to connect');
+      });
+    });
+
+    it('stays scheduled for the next run, and tells nobody', async () => {
+      await handleProcessScheduledNewsletters(ctx.trx);
+
+      expect((await newsletter()).status).toBe('scheduled');
+      expect(await notices()).toEqual([]);
+    });
+
+    it('goes back to draft an hour after its send time, without showing the internal error', async () => {
+      await ctx.trx
+        .updateTable('newsletters')
+        .set({ send_date: new Date(Date.now() - 61 * 60_000) })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', newsletterId)
+        .execute();
+
+      await handleProcessScheduledNewsletters(ctx.trx);
+
+      expect(await newsletter()).toMatchObject({ status: 'draft', send_date: null });
+      const mail = enqueueMail.mock.calls.find((call) => call[0].tenant_id === tenantId)?.[0];
+      expect(mail?.text).toContain('Something went wrong on our side');
+      expect(mail?.text).not.toContain('timeout exceeded');
+    });
+  });
 });

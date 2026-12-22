@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { Kysely, Transaction } from 'kysely';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The drip handler reschedules itself through the cron row in background_jobs; that is not
 // what these tests are about, so the side effect is stubbed and the real constants flow through.
@@ -11,6 +11,7 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import { handleProcessDripWorkflows } from './workflows.handlers';
 
 /**
@@ -57,7 +58,17 @@ function asHandlerDb(trx: Transaction<Models>): Kysely<Models> {
   }) as unknown as Kysely<Models>;
 }
 
-async function seed(typedTrx: Transaction<Models>): Promise<{
+interface SeedStep {
+  kind: string;
+  config: Record<string, unknown>;
+  subject?: string;
+  html_content?: string;
+}
+
+async function seed(
+  typedTrx: Transaction<Models>,
+  customSteps?: SeedStep[],
+): Promise<{
   tenantId: string;
   workflowId: string;
   enrollmentId: string;
@@ -133,11 +144,13 @@ async function seed(typedTrx: Transaction<Models>): Promise<{
       updatedby_id: userId,
       name: 'Failing sequence',
       trigger_type: 'manual',
+      // Relationship mail needs no subscription, so an email step is not skipped for consent.
+      message_class: 'relationship',
       status: 'active',
       trigger_event_id: null,
     })
     .execute();
-  const steps: { kind: string; config: Record<string, unknown> }[] = [
+  const steps: SeedStep[] = customSteps ?? [
     // 1: violates fk_notifications_user — a SQL error that aborts the transaction.
     { kind: 'notify_team', config: { notify_user_id: MISSING_ID } },
     // 2: the configured tag was deleted — skipped, never an insert into map_peoples_tags.
@@ -155,6 +168,8 @@ async function seed(typedTrx: Transaction<Models>): Promise<{
         step_number: i + 1,
         kind: step.kind,
         config: JSON.stringify(step.config),
+        subject: step.subject ?? null,
+        html_content: step.html_content ?? null,
         delay_days: 0,
         delay_unit: 'days',
       })
@@ -222,5 +237,95 @@ describe('handleProcessDripWorkflows — a step that fails with a SQL error', ()
       .where('created_by_workflow_id', '=', workflowId)
       .execute();
     expect(tasks.map((t) => t.name)).toEqual(['Call Ada']);
+  });
+});
+
+describe('handleProcessDripWorkflows — an email that scores too low to send', () => {
+  const ctx = useTestTransaction();
+
+  beforeEach(() => {
+    vi.spyOn(NewsletterPreflightService.prototype, 'aiReview').mockResolvedValue(null);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const LONG_AGO = new Date('1990-01-01T00:00:00Z');
+  const UNFINISHED = '<p>Thank you for signing up.</p><p><a href="https://example.com">Donate</a></p>';
+  const FINISHED = '<p>Thank you for signing up.</p><p><a href="https://vote-jane.example.org/give">Donate</a></p>';
+
+  async function runsOf(tenantId: string): Promise<{ step_kind: string; status: string; error: string | null }[]> {
+    return ctx.trx
+      .selectFrom('workflow_runs')
+      .select(['step_kind', 'status', 'error'])
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id', 'asc')
+      .execute();
+  }
+
+  async function makeDue(tenantId: string): Promise<void> {
+    await ctx.trx
+      .updateTable('workflow_enrollments')
+      .set({ next_run_at: LONG_AGO })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+  }
+
+  it('keeps the person at the step, records the reason once, and moves on when the email is corrected', async () => {
+    const { tenantId, workflowId, enrollmentId } = await seed(ctx.trx, [
+      { kind: 'send_email', config: {}, subject: 'Welcome', html_content: UNFINISHED },
+    ]);
+    const db = asHandlerDb(ctx.trx);
+    await handleProcessDripWorkflows(db);
+    await makeDue(tenantId);
+    await handleProcessDripWorkflows(db);
+
+    const blocked = await runsOf(tenantId);
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]).toMatchObject({ step_kind: 'send_email', status: 'failed' });
+    expect(blocked[0]?.error).toMatch(/"Welcome" has a deliverability score of \d+\..*not go to a real page/);
+    const waiting = await ctx.trx
+      .selectFrom('workflow_enrollments')
+      .select(['status', 'current_step_number', 'next_run_at'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', enrollmentId)
+      .executeTakeFirstOrThrow();
+    expect(waiting).toMatchObject({ status: 'active', current_step_number: 1 });
+    expect(new Date(waiting.next_run_at ?? 0).getTime()).toBeGreaterThan(Date.now());
+
+    await ctx.trx
+      .updateTable('workflow_steps')
+      .set({ html_content: FINISHED })
+      .where('tenant_id', '=', tenantId)
+      .where('workflow_id', '=', workflowId)
+      .execute();
+    await makeDue(tenantId);
+    await handleProcessDripWorkflows(db);
+    // The corrected email passes the content check and stops at the next requirement instead:
+    // this workspace has no verified sending domain.
+    const after = await runsOf(tenantId);
+    expect(after).toHaveLength(2);
+    expect(after[1]?.error).toMatch(/Verify a sending domain/);
+  });
+
+  it('checks one stored email once, however many times the step runs', async () => {
+    const { tenantId } = await seed(ctx.trx, [
+      { kind: 'send_email', config: {}, subject: 'Welcome', html_content: UNFINISHED },
+    ]);
+    const db = asHandlerDb(ctx.trx);
+    await handleProcessDripWorkflows(db);
+    await makeDue(tenantId);
+    await handleProcessDripWorkflows(db);
+    expect(vi.mocked(NewsletterPreflightService.prototype.aiReview)).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not check a notification to a user', async () => {
+    const { tenantId } = await seed(ctx.trx, [
+      { kind: 'notify_team', config: { notify_user_id: MISSING_ID }, subject: 'Welcome', html_content: UNFINISHED },
+    ]);
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+    expect(vi.mocked(NewsletterPreflightService.prototype.aiReview)).not.toHaveBeenCalled();
+    const runs = await runsOf(tenantId);
+    expect(runs[0]?.error).not.toMatch(/deliverability score/);
   });
 });

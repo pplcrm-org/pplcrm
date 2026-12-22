@@ -232,27 +232,35 @@ describe.each(PROCESS_ZONES)('donation year and period boundaries — process TZ
     await insertGift(AFTER_PERIOD, 4000);
 
     expect(
-      await donationsRepo.getPersonCumulativeDonationsForPeriod(tenantId, personId, PERIOD_FIRST_DAY, PERIOD_LAST_DAY),
+      await donationsRepo.getPersonCumulativeDonationsForPeriod(
+        tenantId,
+        personId,
+        campaignId,
+        PERIOD_FIRST_DAY,
+        PERIOD_LAST_DAY,
+      ),
     ).toBe(320);
     // An open-ended period has a start and no end.
-    expect(await donationsRepo.getPersonCumulativeDonationsForPeriod(tenantId, personId, PERIOD_FIRST_DAY, null)).toBe(
-      4320,
-    );
+    expect(
+      await donationsRepo.getPersonCumulativeDonationsForPeriod(tenantId, personId, campaignId, PERIOD_FIRST_DAY, null),
+    ).toBe(4320);
   });
 
   it('a period is active from midnight Toronto time on its first day to the end of its last day', async () => {
     await insertPeriod();
 
-    expect(await periodsRepo.getActivePeriodForToday(tenantId, BEFORE_PERIOD)).toBeNull();
-    expect((await periodsRepo.getActivePeriodForToday(tenantId, PERIOD_FIRST_HOUR))?.name).toBe(PERIOD_NAME);
-    expect((await periodsRepo.getActivePeriodForToday(tenantId, PERIOD_LAST_HOUR))?.name).toBe(PERIOD_NAME);
-    expect(await periodsRepo.getActivePeriodForToday(tenantId, AFTER_PERIOD)).toBeNull();
+    expect(await periodsRepo.getActivePeriodForToday(tenantId, campaignId, BEFORE_PERIOD)).toBeNull();
+    expect((await periodsRepo.getActivePeriodForToday(tenantId, campaignId, PERIOD_FIRST_HOUR))?.name).toBe(
+      PERIOD_NAME,
+    );
+    expect((await periodsRepo.getActivePeriodForToday(tenantId, campaignId, PERIOD_LAST_HOUR))?.name).toBe(PERIOD_NAME);
+    expect(await periodsRepo.getActivePeriodForToday(tenantId, campaignId, AFTER_PERIOD)).toBeNull();
   });
 
   it('the period dates read back from the database are the calendar dates that were stored', async () => {
     await insertPeriod();
 
-    const period = await periodsRepo.getActivePeriodForToday(tenantId, PERIOD_LAST_HOUR);
+    const period = await periodsRepo.getActivePeriodForToday(tenantId, campaignId, PERIOD_LAST_HOUR);
     // This is the conversion the controller applies before asking for the period total.
     expect(period?.start_date && dateColumnString(period.start_date)).toBe(PERIOD_FIRST_DAY);
     expect(period?.end_date && dateColumnString(period.end_date)).toBe(PERIOD_LAST_DAY);

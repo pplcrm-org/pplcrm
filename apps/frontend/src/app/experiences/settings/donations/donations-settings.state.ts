@@ -1,6 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { RECEIPT_REGIME_IDS, STRIPE_CONNECT_COUNTRIES, type ReceiptRegimeId, type StripeConnectCountry } from '@common';
+import {
+  DEFAULT_DONATION_LIMIT_DOLLARS,
+  RECEIPT_REGIME_IDS,
+  STRIPE_CONNECT_COUNTRIES,
+  type ReceiptRegimeId,
+  type StripeConnectCountry,
+} from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
@@ -51,7 +57,7 @@ export class DonationsSettingsState {
   public readonly residencyAcknowledged = signal(false);
   public readonly residencyContext = signal<ResidencyContext | null>(null);
 
-  public readonly donationLimit = signal(1000);
+  public readonly donationLimit = signal(DEFAULT_DONATION_LIMIT_DOLLARS);
   public readonly restrictResidency = signal(false);
   public readonly taxCreditTiers = signal<TaxCreditTier[]>([]);
 
@@ -151,7 +157,7 @@ export class DonationsSettingsState {
   }
 
   private loadValues() {
-    this.donationLimit.set(this.settingsSvc.getValue<number>('donations.limit', 1000));
+    this.donationLimit.set(this.settingsSvc.getValue<number>('donations.limit', DEFAULT_DONATION_LIMIT_DOLLARS));
     this.restrictResidency.set(this.settingsSvc.getValue<boolean>('donations.restrict_residency', false));
     this.residencyAcknowledged.set(this.settingsSvc.getValue<boolean>('donations.residency_acknowledged', false));
 

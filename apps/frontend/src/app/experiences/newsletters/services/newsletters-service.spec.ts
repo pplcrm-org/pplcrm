@@ -169,7 +169,10 @@ describe('NewslettersService', () => {
     await service.add({ name: 'Draft' } as never, { silent: true });
 
     const silent = { context: { skipErrorHandler: true } };
-    expect(mockApi.newsletters.update.mutate).toHaveBeenCalledWith({ id: '1', data: { name: 'Draft' } }, silent);
+    expect(mockApi.newsletters.update.mutate).toHaveBeenCalledWith(
+      { id: '1', data: { name: 'Draft' }, autosave: true },
+      silent,
+    );
     expect(mockApi.newsletters.create.mutate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Draft' }), silent);
   });
 
