@@ -154,14 +154,9 @@ describe('query budgets: round trips do not grow with record count', () => {
     expect(mapInserts(small)).toBe(1);
     expect(mapInserts(large)).toBe(1);
 
-    // The TOTAL does grow with the number of people: measured 2026-12-17 at 14 queries for 5 ids
-    // and 104 for 50, i.e. 2 per person (the per-person tag_added workflow trigger and Zapier
-    // trigger) on top of a fixed 4. At the 2,000-id bulk cap that is about 4,000 round trips in
-    // one request (REVIEW11.md, finding T11-17). This ceiling does not bless that cost; it stops
-    // it getting worse unnoticed. When the side effects are batched, tighten it to `toBe(0)`.
-    const MAX_QUERIES_PER_PERSON = 2;
-    const perPerson = (large.total - small.total) / (LARGE - SMALL);
-    expect(perPerson).toBeLessThanOrEqual(MAX_QUERIES_PER_PERSON);
+    // The automation and Zapier work is queued in batches, so the total does not grow either
+    // (REVIEW9 DATA-9; before 2026-12-22 it was 2 queries per person).
+    expectSameBudget(small, large);
   });
 
   it('tags.getAllWithCounts uses the same number of queries for 3 tags and for 30', async () => {

@@ -192,7 +192,13 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       );
   }
 
-  public override async deleteMany(tenant_id: string, idsToDelete: string[], force?: boolean): Promise<boolean> {
+  /** `bulkBy` is the user to record in the activity log. `delete` leaves it out and logs its own entry. */
+  public override async deleteMany(
+    tenant_id: string,
+    idsToDelete: string[],
+    force?: boolean,
+    bulkBy?: string,
+  ): Promise<boolean> {
     if (!idsToDelete?.length) return false;
 
     let personSnapshots: Array<{
@@ -254,16 +260,30 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       });
 
     try {
-      for (const p of personSnapshots) {
+      if (personSnapshots.length > 0) {
         await emitDomainEvent({
-          type: 'person.deleted',
+          type: 'people.deleted',
           tenantId: tenant_id,
-          personId: String(p.id),
-          person: { email: p.email, first_name: p.first_name, last_name: p.last_name },
+          people: personSnapshots.map((p) => ({ ...p, id: String(p.id) })),
         });
       }
     } catch (e) {
       logger.error({ err: e }, 'Failed to announce deleted person(s) to Zapier');
+    }
+
+    if (bulkBy && result && personSnapshots.length > 0) {
+      try {
+        await this.userActivity.log({
+          tenant_id,
+          user_id: bulkBy,
+          activity: 'delete',
+          entity: 'persons',
+          quantity: personSnapshots.length,
+          metadata: { action: 'bulk_delete', count: personSnapshots.length },
+        });
+      } catch (e) {
+        logger.error({ err: e }, 'Failed to log bulk delete person activity');
+      }
     }
 
     return result;

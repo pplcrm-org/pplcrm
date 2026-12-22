@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { PersonsController } from './controller';
 import { PersonsService } from './services/persons.service';
 import { HouseholdsController } from '../households/controller';
 
@@ -137,6 +138,9 @@ describe('bulk tag attach', () => {
     // BOTH tenants' campaigns reference the first tenant's user as admin (fk_admin_id), so all
     // campaign rows must go before any authusers row does.
     for (const tid of [tenantId, otherTenantId]) {
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tid).execute();
+      await db.deleteFrom('zapier_subscriptions').where('tenant_id', '=', tid).execute();
+      await db.deleteFrom('workflows').where('tenant_id', '=', tid).execute();
       await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tid).execute();
       await db.deleteFrom('map_households_tags').where('tenant_id', '=', tid).execute();
       await db.deleteFrom('user_activity').where('tenant_id', '=', tid).execute();
@@ -177,6 +181,72 @@ describe('bulk tag attach', () => {
       .where('tenant_id', '=', otherTenantId)
       .execute();
     expect(foreignRows).toHaveLength(0);
+  });
+
+  const jobs = async (type: string): Promise<Record<string, unknown>[]> => {
+    const rows = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+    return rows
+      .map((r: { payload: Record<string, unknown> }) => r.payload)
+      .filter((p: Record<string, unknown>) => p['type'] === type);
+  };
+
+  const subscribe = (event_type: string) =>
+    db
+      .insertInto('zapier_subscriptions')
+      .values({ tenant_id: tenantId, event_type, webhook_url: 'https://hooks.zapier.com/spec' })
+      .execute();
+
+  it('queues the automations and the Zapier messages for the newly tagged people only', async () => {
+    const svc = new PersonsService();
+    await svc.attachTag(personA, 'bulk-tag', 'tag', auth());
+    await db
+      .insertInto('workflows')
+      .values({
+        tenant_id: tenantId,
+        name: 'Welcome',
+        trigger_type: 'tag_added',
+        status: 'active',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await subscribe('person_tag_added');
+
+    await svc.attachTagToMany([personA, personB, foreignPersonId], 'bulk-tag', 'tag', auth());
+
+    const automationJobs = await jobs('trigger_tag_added');
+    expect(automationJobs).toHaveLength(1);
+    expect(automationJobs[0]?.['pairs']).toEqual([
+      expect.objectContaining({ person_id: personB, tag_name: 'bulk-tag' }),
+    ]);
+    expect((await jobs('zapier_trigger')).map((j) => j['data'])).toEqual([
+      { person_id: personB, tag_name: 'bulk-tag', tag_type: 'tag' },
+    ]);
+  });
+
+  it('queues nothing when no automation and no Zap listens', async () => {
+    await new PersonsService().attachTagToMany([personA, personB], 'bulk-tag', 'tag', auth());
+    expect(await jobs('trigger_tag_added')).toEqual([]);
+    expect(await jobs('zapier_trigger')).toEqual([]);
+  });
+
+  it('bulk delete writes one activity entry with the count, and one Zapier message per person', async () => {
+    await subscribe('person_deleted');
+
+    await new PersonsController().deleteMany(tenantId, [personA, personB, foreignPersonId], false, userId);
+
+    const log = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'quantity', 'user_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .execute();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ activity: 'delete', user_id: userId });
+    expect(Number(log[0].quantity)).toBe(2);
+    expect((await jobs('zapier_trigger')).map((j) => (j['data'] as { id: string }).id).sort()).toEqual(
+      [personA, personB].sort(),
+    );
   });
 
   it('households variant skips the placeholder household instead of refusing the batch', async () => {

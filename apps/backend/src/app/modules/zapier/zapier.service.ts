@@ -50,12 +50,26 @@ function pickPersonFields(p: Record<string, unknown>): Record<string, unknown> {
 
 export { pickPersonFields };
 
+/** Rows per INSERT. A statement may carry 65,535 values, and one job uses six. */
+const DELIVERY_INSERT_BATCH = 1_000;
+
 export async function queueZapierTrigger(
   db: Kysely<Models>,
   tenant_id: string,
   event_type: ZapierEventType,
   data: Record<string, unknown>,
 ): Promise<void> {
+  await queueZapierTriggers(db, tenant_id, event_type, [data]);
+}
+
+/** The same event for many records: the webhooks are read once, and the jobs are inserted in batches. */
+export async function queueZapierTriggers(
+  db: Kysely<Models>,
+  tenant_id: string,
+  event_type: ZapierEventType,
+  records: Record<string, unknown>[],
+): Promise<void> {
+  if (records.length === 0) return;
   const subs = await db
     .selectFrom('zapier_subscriptions')
     .select('id')
@@ -64,29 +78,25 @@ export async function queueZapierTrigger(
     .execute();
   if (subs.length === 0) return;
 
-  // One job per webhook, so that each is retried on its own and one that fails cannot make the
-  // others receive the event twice.
-  await insertDeliveryJobs(
-    db,
-    tenant_id,
-    event_type,
-    data,
-    subs.map((sub) => String(sub.id)),
-  );
+  // One job per webhook and record, so that each is retried on its own and one that fails cannot
+  // make the others receive the event twice.
+  const deliveries = records.flatMap((data) => subs.map((sub) => ({ data, subscription_id: String(sub.id) })));
+  for (let i = 0; i < deliveries.length; i += DELIVERY_INSERT_BATCH) {
+    await insertDeliveryJobs(db, tenant_id, event_type, deliveries.slice(i, i + DELIVERY_INSERT_BATCH));
+  }
 }
 
 async function insertDeliveryJobs(
   db: Kysely<Models>,
   tenant_id: string,
   event_type: ZapierEventType,
-  data: Record<string, unknown>,
-  subscriptionIds: string[],
+  deliveries: Array<{ data: Record<string, unknown>; subscription_id: string }>,
 ): Promise<void> {
-  if (subscriptionIds.length === 0) return;
+  if (deliveries.length === 0) return;
   await db
     .insertInto('background_jobs')
     .values(
-      subscriptionIds.map((subscription_id) => ({
+      deliveries.map(({ data, subscription_id }) => ({
         tenant_id,
         queue: 'default',
         status: 'pending' as const,
@@ -170,14 +180,7 @@ export class ZapierService {
   ): Promise<void> {
     if (subscription_id === undefined) {
       // A job queued before each webhook had its own.
-      const subs = (await this.getSubscriptions(tenant_id)).filter((sub) => sub.event_type === event_type);
-      await insertDeliveryJobs(
-        this.db,
-        tenant_id,
-        event_type,
-        data,
-        subs.map((sub) => String(sub.id)),
-      );
+      await queueZapierTrigger(this.db, tenant_id, event_type, data);
       return;
     }
 

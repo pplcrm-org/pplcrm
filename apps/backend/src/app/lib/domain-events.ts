@@ -29,7 +29,12 @@ export type DomainEvent =
   /** `person` is the stored row, when the emitter has it. */
   | (PersonEvent & { origin: DomainEventOrigin; person?: Record<string, unknown>; type: 'person.created' })
   | (PersonEvent & { person: Record<string, unknown>; type: 'person.updated' })
-  | (PersonEvent & { person: Record<string, unknown>; type: 'person.deleted' })
+  /** One event for the whole action, so that deleting 2,000 people is not announced 2,000 times. */
+  | {
+      people: Array<{ email: string | null; first_name: string | null; id: string; last_name: string | null }>;
+      tenantId: string;
+      type: 'people.deleted';
+    }
   | (PersonEvent & {
       origin: DomainEventOrigin;
       tagId: string;
@@ -37,6 +42,15 @@ export type DomainEvent =
       tagType?: string;
       type: 'person.tag_added';
     })
+  /** One tag added to many people at once. `personIds` holds only those who did not have it yet. */
+  | {
+      personIds: string[];
+      tagId: string;
+      tagName: string;
+      tagType: string;
+      tenantId: string;
+      type: 'people.tag_added';
+    }
   | (PersonEvent & { tagName: string; tagType: string; type: 'person.tag_removed' })
   | (PersonEvent & { status: 'subscribed' | 'unsubscribed'; type: 'person.subscription_changed' })
   | (PersonEvent & { listId: string; type: 'person.joined_list' })

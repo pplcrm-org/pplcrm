@@ -10,11 +10,15 @@ import { WorkflowsController } from './workflows/controller';
  * for every spec file by `src/test-setup/domain-events.ts`, exactly as `main.ts` installs them.
  */
 
-const mocks = vi.hoisted(() => ({ queueZapierTrigger: vi.fn(() => Promise.resolve()) }));
+const mocks = vi.hoisted(() => ({
+  queueZapierTrigger: vi.fn(() => Promise.resolve()),
+  queueZapierTriggers: vi.fn(() => Promise.resolve()),
+}));
 
 vi.mock('./zapier/zapier.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./zapier/zapier.service')>()),
   queueZapierTrigger: mocks.queueZapierTrigger,
+  queueZapierTriggers: mocks.queueZapierTriggers,
 }));
 
 describe('domain event subscribers', () => {
@@ -22,6 +26,7 @@ describe('domain event subscribers', () => {
 
   beforeEach(() => {
     mocks.queueZapierTrigger.mockClear();
+    mocks.queueZapierTriggers.mockClear();
     triggerWorkflow = vi.spyOn(WorkflowsController.prototype, 'triggerWorkflow').mockResolvedValue(undefined);
   });
 
@@ -131,11 +136,11 @@ describe('domain event subscribers', () => {
     expect(mocks.queueZapierTrigger).not.toHaveBeenCalled();
   });
 
-  it('tells Zapier about an updated, a deleted and an untagged person', async () => {
+  it('tells Zapier about an updated and an untagged person, and about several deleted people at once', async () => {
     const person = { id: '20', email: 'ada@example.com', first_name: 'Ada', last_name: 'L' };
 
     await emitDomainEvent({ type: 'person.updated', tenantId: '10', personId: '20', person });
-    await emitDomainEvent({ type: 'person.deleted', tenantId: '10', personId: '20', person });
+    await emitDomainEvent({ type: 'people.deleted', tenantId: '10', people: [person, { ...person, id: '21' }] });
     await emitDomainEvent({
       type: 'person.tag_removed',
       tenantId: '10',
@@ -146,15 +151,12 @@ describe('domain event subscribers', () => {
 
     expect(mocks.queueZapierTrigger.mock.calls.map((call: unknown[]) => call[2])).toEqual([
       'person_updated',
-      'person_deleted',
       'person_tag_removed',
     ]);
-    expect(mocks.queueZapierTrigger).toHaveBeenCalledWith(expect.anything(), '10', 'person_deleted', {
-      id: '20',
-      email: 'ada@example.com',
-      first_name: 'Ada',
-      last_name: 'L',
-    });
+    expect(mocks.queueZapierTriggers).toHaveBeenCalledExactlyOnceWith(expect.anything(), '10', 'person_deleted', [
+      person,
+      { ...person, id: '21' },
+    ]);
     expect(triggerWorkflow).not.toHaveBeenCalled();
   });
 });

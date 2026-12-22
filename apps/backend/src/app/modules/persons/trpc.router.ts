@@ -87,7 +87,7 @@ function deleteMany() {
   return authProcedure.input(deleteManyInput).mutation(({ input, ctx }) => {
     const ids = Array.isArray(input) ? input : input.ids;
     const force = Array.isArray(input) ? false : !!input.force;
-    return persons.deleteMany(ctx.auth.tenant_id, ids, force);
+    return persons.deleteMany(ctx.auth.tenant_id, ids, force, ctx.auth.user_id);
   });
 }
 

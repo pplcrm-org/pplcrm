@@ -3,8 +3,12 @@ import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import type { JobPayloadOf } from '../../../lib/jobs/job-payloads';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/** People per `trigger_tag_added` job, the same as a CSV import uses. */
+const TAG_ADDED_JOB_SIZE = 500;
 
 type WorkflowRow = Selectable<Models['workflows']>;
 
@@ -207,6 +211,35 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
     }
 
     return query.execute();
+  }
+
+  /** Queues `trigger_tag_added` jobs for these people, at most TAG_ADDED_JOB_SIZE in each. */
+  public async queueTagAddedJobs(
+    input: { tenant_id: string; tag_id: string; tag_name: string; personIds: string[] },
+    db: Transaction<Models> | Kysely<Models>,
+  ): Promise<void> {
+    const { tenant_id, tag_id, tag_name, personIds } = input;
+    const payloads: JobPayloadOf<'trigger_tag_added'>[] = [];
+    for (let i = 0; i < personIds.length; i += TAG_ADDED_JOB_SIZE) {
+      payloads.push({
+        type: 'trigger_tag_added',
+        tenant_id,
+        pairs: personIds.slice(i, i + TAG_ADDED_JOB_SIZE).map((person_id) => ({ person_id, tag_id, tag_name })),
+      });
+    }
+    if (payloads.length === 0) return;
+    await db
+      .insertInto('background_jobs')
+      .values(
+        payloads.map((payload) => ({
+          tenant_id,
+          queue: 'default',
+          status: 'pending' as const,
+          payload: JSON.stringify(payload),
+          run_at: new Date(),
+        })),
+      )
+      .execute();
   }
 
   /** The tenant's admin user id (`tenants.admin_id`). */

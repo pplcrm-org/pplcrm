@@ -140,6 +140,17 @@ describe('ZapierService subscriptions (database invariants)', () => {
     );
   });
 
+  it('splits a job that names no webhook into one job per webhook', async () => {
+    const { id } = await service.subscribe(tenantId, 'person_created', 'https://hooks.zapier.com/a');
+
+    await service.fireTrigger(tenantId, 'person_created', { id: '1' });
+
+    const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+    expect(jobs.map((j: { payload: unknown }) => j.payload)).toEqual([
+      expect.objectContaining({ subscription_id: id, data: { id: '1' } }),
+    ]);
+  });
+
   it.each([500, 429, 404])('asks for a retry when the webhook answers %i', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
     const { id } = await service.subscribe(tenantId, 'person_created', 'https://hooks.zapier.com/a');

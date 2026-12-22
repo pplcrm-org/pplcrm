@@ -11,8 +11,7 @@ export class PersonTagsService extends PersonsServiceBase {
    * The mapping write is ONE INSERT … SELECT with a NOT EXISTS guard (same shape as the tag
    * merge in tags.repo.ts): selecting from `persons` also confirms every id belongs to this
    * tenant, and RETURNING person_id yields exactly the people who were NEWLY tagged, so the
-   * per-person side effects attachTag performs (tag_added workflow trigger, Zapier trigger)
-   * fire only for them. The activity log gets one entry with the count, not N entries.
+   * tag_added automations and Zapier are told only about them, through background jobs. The activity log gets one entry with the count, not N entries.
    * The id array is capped at MAX_BULK_IDS by the router input.
    */
   public async attachTagToMany(
@@ -41,57 +40,50 @@ export class PersonTagsService extends PersonsServiceBase {
       throw new InternalError('Failed to add the tag');
     }
     const tagId = String(tag.id);
-    const db = this.personsRepo.db;
-
-    const inserted = await db
-      .insertInto('map_peoples_tags')
-      .columns(['tenant_id', 'person_id', 'tag_id', 'createdby_id', 'updatedby_id'])
-      .expression(
-        db
-          .selectFrom('persons as p')
-          .select((eb) => [
-            eb.val(auth.tenant_id).as('tenant_id'),
-            eb.ref('p.id').as('person_id'),
-            eb.val(tagId).as('tag_id'),
-            eb.val(auth.user_id).as('createdby_id'),
-            eb.val(auth.user_id).as('updatedby_id'),
-          ])
-          .where('p.tenant_id', '=', auth.tenant_id)
-          .where('p.id', 'in', person_ids)
-          .where((eb) =>
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom('map_peoples_tags as m')
-                  .select('m.tag_id')
-                  .where('m.tenant_id', '=', auth.tenant_id)
-                  .whereRef('m.person_id', '=', 'p.id')
-                  .where('m.tag_id', '=', tagId),
+    // The automation and Zapier jobs are queued in the same transaction as the tags, so neither
+    // can be stored without the other.
+    const newlyTagged = await this.personsRepo.transaction().execute(async (trx) => {
+      const inserted = await trx
+        .insertInto('map_peoples_tags')
+        .columns(['tenant_id', 'person_id', 'tag_id', 'createdby_id', 'updatedby_id'])
+        .expression(
+          trx
+            .selectFrom('persons as p')
+            .select((eb) => [
+              eb.val(auth.tenant_id).as('tenant_id'),
+              eb.ref('p.id').as('person_id'),
+              eb.val(tagId).as('tag_id'),
+              eb.val(auth.user_id).as('createdby_id'),
+              eb.val(auth.user_id).as('updatedby_id'),
+            ])
+            .where('p.tenant_id', '=', auth.tenant_id)
+            .where('p.id', 'in', person_ids)
+            .where((eb) =>
+              eb.not(
+                eb.exists(
+                  eb
+                    .selectFrom('map_peoples_tags as m')
+                    .select('m.tag_id')
+                    .where('m.tenant_id', '=', auth.tenant_id)
+                    .whereRef('m.person_id', '=', 'p.id')
+                    .where('m.tag_id', '=', tagId),
+                ),
               ),
             ),
-          ),
-      )
-      .returning('person_id')
-      .execute();
-    const newlyTagged = inserted.map((r) => String(r.person_id));
+        )
+        .returning('person_id')
+        .execute();
+      const personIds = inserted.map((r) => String(r.person_id));
+      if (personIds.length > 0) {
+        await emitDomainEvent(
+          { type: 'people.tag_added', tenantId: auth.tenant_id, personIds, tagId, tagName: name, tagType: type },
+          trx,
+        );
+      }
+      return personIds;
+    });
 
     if (newlyTagged.length > 0) {
-      for (const personId of newlyTagged) {
-        try {
-          // Starts the tag_added automations and tells Zapier.
-          await emitDomainEvent({
-            type: 'person.tag_added',
-            tenantId: auth.tenant_id,
-            personId,
-            tagId,
-            tagName: name,
-            tagType: type,
-            origin: 'crm',
-          });
-        } catch (err) {
-          logger.error({ err }, 'Failed to announce an added tag to automations and Zapier');
-        }
-      }
       try {
         await this.userActivity.log({
           tenant_id: auth.tenant_id,

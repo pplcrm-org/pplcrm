@@ -580,6 +580,25 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     await this.triggerWorkflow(tenantId, personId, 'tag_added', tagId, trx);
   }
 
+  /**
+   * The tag_added trigger for one tag added to many people. The enrolments are left to background
+   * jobs (the ones a CSV import uses), because each takes several queries. Nothing is queued when
+   * no active automation listens to this tag.
+   */
+  public async queueTagAddedTriggers(
+    input: { tenantId: string; tagId: string; tagName: string; personIds: string[] },
+    db: Transaction<Models> | Kysely<Models>,
+  ): Promise<void> {
+    const { tenantId, tagId, tagName, personIds } = input;
+    if (personIds.length === 0) return;
+    const listening = await this.getRepo().findActiveWorkflowsForTrigger(
+      { tenant_id: tenantId, trigger_type: 'tag_added', trigger_event_id: tagId },
+      db,
+    );
+    if (listening.length === 0) return;
+    await this.getRepo().queueTagAddedJobs({ tenant_id: tenantId, tag_id: tagId, tag_name: tagName, personIds }, db);
+  }
+
   /** New consent state → the same automations the legacy subscriber tags fired. */
   public async triggerSubscriptionChanged(
     tenantId: string,

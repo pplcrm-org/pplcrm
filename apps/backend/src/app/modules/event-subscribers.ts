@@ -23,7 +23,7 @@ async function defaultDb(): Promise<DomainEventDb> {
 
 /** Start an automation's matching workflows for this person. */
 async function triggerWorkflow(
-  event: DomainEvent,
+  event: Extract<DomainEvent, { personId: string }>,
   triggerType: string,
   triggerEventId: string | null,
   db?: DomainEventDb,
@@ -44,6 +44,13 @@ function installWorkflowSubscribers(): void {
     await (db
       ? workflows.triggerTagAdded(event.tenantId, event.personId, event.tagId, event.tagName, db)
       : workflows.triggerTagAdded(event.tenantId, event.personId, event.tagId, event.tagName));
+  });
+  onDomainEvent('people.tag_added', async (event, db) => {
+    const { WorkflowsController } = await import('./workflows/controller');
+    await new WorkflowsController().queueTagAddedTriggers(
+      { tenantId: event.tenantId, tagId: event.tagId, tagName: event.tagName, personIds: event.personIds },
+      db ?? (await defaultDb()),
+    );
   });
   onDomainEvent('person.subscription_changed', async (event, db) => {
     const { WorkflowsController } = await import('./workflows/controller');
@@ -98,14 +105,23 @@ function installZapierSubscribers(): void {
       pickPersonFields(event.person),
     );
   });
-  onDomainEvent('person.deleted', async (event, db) => {
-    const { queueZapierTrigger } = await import('./zapier/zapier.service');
-    await queueZapierTrigger(db ?? (await defaultDb()), event.tenantId, 'person_deleted', {
-      id: event.personId,
-      email: event.person['email'],
-      first_name: event.person['first_name'],
-      last_name: event.person['last_name'],
-    });
+  onDomainEvent('people.deleted', async (event, db) => {
+    const { queueZapierTriggers } = await import('./zapier/zapier.service');
+    await queueZapierTriggers(
+      db ?? (await defaultDb()),
+      event.tenantId,
+      'person_deleted',
+      event.people.map(({ id, email, first_name, last_name }) => ({ id, email, first_name, last_name })),
+    );
+  });
+  onDomainEvent('people.tag_added', async (event, db) => {
+    const { queueZapierTriggers } = await import('./zapier/zapier.service');
+    await queueZapierTriggers(
+      db ?? (await defaultDb()),
+      event.tenantId,
+      'person_tag_added',
+      event.personIds.map((person_id) => ({ person_id, tag_name: event.tagName, tag_type: event.tagType })),
+    );
   });
   onDomainEvent('person.tag_added', async (event, db) => {
     const { queueZapierTrigger } = await import('./zapier/zapier.service');
