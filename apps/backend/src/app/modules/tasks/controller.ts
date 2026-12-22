@@ -17,7 +17,7 @@ import type { QueryParams } from '../../lib/base.repo';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
-import { assertAssigneeInTenant, findAssigneeForNotification } from '../../lib/tenant-members';
+import { assertAssigneeInTenant, findUserToNotify } from '../../lib/tenant-members';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
@@ -137,7 +137,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     if (task && payload.assigned_to && String(payload.assigned_to) !== String(auth.user_id)) {
       try {
         const assignedTo = payload.assigned_to;
-        const assignee = await findAssigneeForNotification(this.getRepo().db, auth.tenant_id, assignedTo);
+        const assignee = await findUserToNotify(this.getRepo().db, auth.tenant_id, assignedTo);
         if (assignee) {
           if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
             const notificationsRepo = new NotificationsRepo();
@@ -253,7 +253,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     ) {
       try {
         const assignedTo = row.assigned_to;
-        const assignee = await findAssigneeForNotification(this.getRepo().db, auth.tenant_id, assignedTo);
+        const assignee = await findUserToNotify(this.getRepo().db, auth.tenant_id, assignedTo);
         if (assignee) {
           if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
             const notificationsRepo = new NotificationsRepo();

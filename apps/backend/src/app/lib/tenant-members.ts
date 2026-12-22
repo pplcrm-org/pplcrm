@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely';
+import { sql } from 'kysely';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BadRequestError } from '../errors/app-errors';
 
@@ -16,7 +17,7 @@ import { BadRequestError } from '../errors/app-errors';
  *    missing notification rather than an error — the app layer needs its own scope.
  *
  * Use {@link assertAssigneeInTenant} on the write path (prevention) and
- * {@link findAssigneeForNotification} on the notify path (defence in depth).
+ * {@link findUserToNotify} on the notify path (defence in depth).
  */
 
 /** The assignee fields every "you were assigned X" notification needs. */
@@ -50,11 +51,12 @@ export async function assertAssigneeInTenant(
 }
 
 /**
- * Load the assignee's notification details, scoped to the tenant. Returns undefined when the
- * assignee is not a member, or is deactivated or deleted (their access is revoked, so they are
- * told nothing about the workspace), in which case the caller simply sends nothing.
+ * Load one user's notification details (address, first name, preferences), scoped to the tenant.
+ * Used for every staff notice: "you were assigned X", "your export/import/statements are ready".
+ * Returns undefined when the user is not a member, or is deactivated or deleted (their access is
+ * revoked, so they are told nothing about the workspace), in which case the caller sends nothing.
  */
-export async function findAssigneeForNotification(
+export async function findUserToNotify(
   db: Kysely<Models>,
   tenantId: string,
   assignedTo: string,
@@ -68,4 +70,30 @@ export async function findAssigneeForNotification(
     .where('authusers.deleted_at', 'is', null)
     .where('authusers.deactivated_at', 'is', null)
     .executeTakeFirst();
+}
+
+/**
+ * Pick the staff user who receives a workspace-level alert when there is no specific person to
+ * tell (a public form submission, or a scheduled newsletter whose last editor has since left).
+ *
+ * Live, active users only, owners before admins before everyone else, oldest account first as a
+ * deterministic tie-break. Without an ORDER BY, Postgres may return a different row on each run.
+ */
+export async function findStaffAlertRecipient(
+  db: Kysely<Models>,
+  tenantId: string,
+): Promise<{ id: string; email: string; first_name: string } | null> {
+  const recipient = await db
+    .selectFrom('authusers')
+    .select(['id', 'email', 'first_name'])
+    .where('tenant_id', '=', tenantId)
+    .where('deleted_at', 'is', null)
+    .where('deactivated_at', 'is', null)
+    .orderBy(sql`case authusers.role when 'owner' then 0 when 'admin' then 1 else 2 end`)
+    .orderBy('authusers.id', 'asc')
+    .limit(1)
+    .executeTakeFirst();
+
+  if (!recipient || !recipient.email) return null;
+  return { id: String(recipient.id), email: recipient.email, first_name: recipient.first_name ?? '' };
 }

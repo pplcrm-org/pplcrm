@@ -21,6 +21,7 @@ import { StorageService } from '../../lib/storage.service';
 import { applyColumnMapping, isSameRecord, openCsvStream, type CsvDelimiter } from '../../lib/csv-import/csv-stream';
 import { toStoredImportRow, type StoredImportRow } from '../../lib/import-rows';
 import { notificationEnabled } from '../../lib/profile-preferences';
+import { findUserToNotify } from '../../lib/tenant-members';
 import { sendMailOrDrop } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import type { EmailVerificationSummary } from '../../lib/mail/email-verifier.service';
@@ -200,12 +201,8 @@ async function sendImportSummaryEmail(
   verification: EmailVerificationSummary | null,
 ): Promise<void> {
   try {
-    const user = await db
-      .selectFrom('authusers')
-      .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-      .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-      .where('authusers.id', '=', payload.user_id)
-      .executeTakeFirst();
+    // Live members of this workspace only: a user deactivated while the import ran is not told.
+    const user = await findUserToNotify(db, payload.tenant_id, payload.user_id);
 
     if (user && user.email) {
       if (notificationEnabled(user.profile_preferences, 'import_summary')) {

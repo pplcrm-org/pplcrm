@@ -337,6 +337,56 @@ describe('Navbar Component', () => {
     expect(mockNotificationsSvc.getLatest).toHaveBeenCalled();
   });
 
+  // Read in another tab: the badge drops, and the list must drop its stale unread rows too.
+  it('should refetch notifications on refreshCount when the count decreases', async () => {
+    component.unreadCount.set(3);
+    mockNotificationsSvc.getLatest.mockClear();
+    mockNotificationsSvc.getUnreadCount.mockResolvedValue(1);
+    mockNotificationsSvc.getLatest.mockResolvedValue([]);
+
+    await component['refreshCount']();
+
+    expect(mockNotificationsSvc.getLatest).toHaveBeenCalled();
+  });
+
+  describe('opening the notifications panel', () => {
+    const focusEvent = (panel: HTMLElement, from: HTMLElement | null): FocusEvent => {
+      const event = new FocusEvent('focusin', { relatedTarget: from });
+      Object.defineProperty(event, 'currentTarget', { value: panel });
+      return event;
+    };
+
+    // The poll reloads only when the count changes, so a notification that arrives in the same
+    // minute another is read leaves the count unchanged. Opening the panel must still show it.
+    it('reloads the list on open even when it already has items', async () => {
+      component.notifications.set([{ id: 'old', title: 'Old' }]);
+      mockNotificationsSvc.getLatest.mockClear();
+      mockNotificationsSvc.getLatest.mockResolvedValue([
+        { id: 'new', title: 'New' },
+        { id: 'old', title: 'Old' },
+      ]);
+      const panel = document.createElement('div');
+
+      component['onNotificationOpen'](focusEvent(panel, document.body));
+      await vi.waitFor(() => expect(component.notifications()).toHaveLength(2));
+
+      expect(mockNotificationsSvc.getLatest).toHaveBeenCalledWith({ limit: 5, offset: 0 });
+    });
+
+    // Focus moving between items inside the open panel is not an open: reloading there would
+    // throw away the pages loaded by scrolling.
+    it('does not reload when focus moves inside the open panel', () => {
+      mockNotificationsSvc.getLatest.mockClear();
+      const panel = document.createElement('div');
+      const item = document.createElement('button');
+      panel.appendChild(item);
+
+      component['onNotificationOpen'](focusEvent(panel, item));
+
+      expect(mockNotificationsSvc.getLatest).not.toHaveBeenCalled();
+    });
+  });
+
   it('should compute avatar initials from the user name', () => {
     expect(component['userInitials']()).toBeDefined();
   });

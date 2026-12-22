@@ -5,7 +5,7 @@ import { TRPCError } from '@trpc/server';
 import { BadRequestError } from '../../../errors/app-errors';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { notificationEnabled } from '../../../lib/profile-preferences';
-import { assertAssigneeInTenant, findAssigneeForNotification } from '../../../lib/tenant-members';
+import { assertAssigneeInTenant, findUserToNotify } from '../../../lib/tenant-members';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import { TagsRepo } from '../../tags/repositories/tags.repo';
@@ -180,7 +180,7 @@ export class PersonsService {
       if (payload.assigned_to && String(payload.assigned_to) !== String(auth.user_id)) {
         try {
           const assigneeId = String(payload.assigned_to);
-          const assignee = await findAssigneeForNotification(this.personsRepo.db, auth.tenant_id, assigneeId);
+          const assignee = await findUserToNotify(this.personsRepo.db, auth.tenant_id, assigneeId);
           if (assignee) {
             const createdPerson = result as Record<string, unknown>;
             const personName =
@@ -292,7 +292,7 @@ export class PersonsService {
           try {
             // String conversion ensures precision is maintained down to the database driver level
             const assigneeId = String(newAssigneeId);
-            const assignee = await findAssigneeForNotification(this.personsRepo.db, auth.tenant_id, assigneeId);
+            const assignee = await findUserToNotify(this.personsRepo.db, auth.tenant_id, assigneeId);
 
             if (assignee) {
               const personName =

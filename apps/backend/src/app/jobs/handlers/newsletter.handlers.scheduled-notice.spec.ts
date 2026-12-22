@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BadRequestError, ConflictError } from '../../errors/app-errors';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { NewslettersController } from '../../modules/newsletters/controller';
+import { handleProcessScheduledNewsletters } from './newsletter.handlers';
+
+// The cron re-queues itself through scheduleNextRun, which opens its own transaction; that cannot
+// run inside this test's transaction. The rescheduling is not what this spec is about.
+vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/jobs/reschedule')>();
+  return { ...actual, scheduleNextRun: vi.fn().mockResolvedValue(undefined) };
+});
+
+const rand = (): string => String(Math.floor(Math.random() * 100000000) + 1000000);
+
+/**
+ * When a scheduled newsletter cannot be sent, it goes back to drafts and someone is told.
+ *
+ * The notice used to go to the newsletter's last editor whoever they were. A deactivated or deleted
+ * editor was emailed workspace news they can no longer act on, and no active user learned the
+ * newsletter did not go out. The bell entry also had no link. Now the last editor is told if they
+ * are still a live member; otherwise the workspace's owner is.
+ */
+describe('scheduled newsletter "not sent" notice', () => {
+  const ctx = useTestTransaction();
+  let tenantId: string;
+  let ownerId: string;
+  let editorId: string;
+  let newsletterId: string;
+  let enqueueMail: ReturnType<typeof vi.spyOn<TransactionalEmailService, 'enqueueMail'>>;
+
+  const addUser = async (id: string, role: string, firstName: string): Promise<void> => {
+    await ctx.trx
+      .insertInto('authusers')
+      .values({
+        id,
+        tenant_id: tenantId,
+        email: `${firstName.toLowerCase()}-${id}@example.com`,
+        password: 'password',
+        first_name: firstName,
+        last_name: 'Tester',
+        role,
+        verified: true,
+        createdby_id: id,
+        updatedby_id: id,
+      })
+      .execute();
+  };
+
+  /** Bell entries written for this test's workspace. */
+  const notices = () =>
+    ctx.trx
+      .selectFrom('notifications')
+      .select(['user_id', 'link', 'title'])
+      .where('tenant_id', '=', tenantId)
+      .execute();
+
+  /** Addresses the notice email went to, for this test's workspace only. */
+  const emailedTo = (): string[] =>
+    enqueueMail.mock.calls.filter((call) => call[0].tenant_id === tenantId).map((call) => call[0].to);
+
+  beforeEach(async () => {
+    tenantId = rand();
+    ownerId = rand();
+    editorId = rand();
+    newsletterId = rand();
+    const campaignId = rand();
+
+    await ctx.trx.insertInto('tenants').values({ id: tenantId, name: 'Scheduled Notice Tenant' }).execute();
+    await addUser(ownerId, 'owner', 'Olive');
+    await addUser(editorId, 'user', 'Eddie');
+    await ctx.trx
+      .insertInto('campaigns')
+      .values({
+        id: campaignId,
+        tenant_id: tenantId,
+        admin_id: ownerId,
+        name: 'Office',
+        kind: 'office',
+        createdby_id: ownerId,
+        updatedby_id: ownerId,
+      })
+      .execute();
+    await ctx.trx
+      .insertInto('newsletters')
+      .values({
+        id: newsletterId,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Spring update',
+        subject: 'Hello',
+        html_content: '<p>Hi</p>',
+        status: 'scheduled',
+        send_date: new Date(Date.now() - 60_000),
+        createdby_id: ownerId,
+        updatedby_id: editorId,
+      })
+      .execute();
+
+    // The cron reads every workspace. Anything that is not this test's newsletter is reported as
+    // already claimed, which the cron skips without writing; this test's newsletter is refused.
+    vi.spyOn(NewslettersController.prototype, 'sendNewsletter').mockImplementation(async (_tenant, id) => {
+      if (id !== newsletterId) throw new ConflictError('not this test');
+      throw new BadRequestError('The sender address is not verified.');
+    });
+    enqueueMail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('tells the last editor, and the bell entry opens the draft', async () => {
+    await handleProcessScheduledNewsletters(ctx.trx);
+
+    expect(await notices()).toEqual([
+      { user_id: editorId, link: `/newsletters/${newsletterId}/edit`, title: 'Scheduled newsletter not sent' },
+    ]);
+    expect(emailedTo()).toEqual([`eddie-${editorId}@example.com`]);
+  });
+
+  it.each([['deactivated_at'], ['deleted_at']] as const)(
+    'tells the workspace owner instead when the last editor has %s set',
+    async (column) => {
+      await ctx.trx
+        .updateTable('authusers')
+        .set({ [column]: new Date() })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', editorId)
+        .execute();
+
+      await handleProcessScheduledNewsletters(ctx.trx);
+
+      expect((await notices()).map((n) => n.user_id)).toEqual([ownerId]);
+      expect(emailedTo()).toEqual([`olive-${ownerId}@example.com`]);
+    },
+  );
+});
