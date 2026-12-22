@@ -111,6 +111,9 @@ const PERSON_COMPUTED_FILTER_COLUMNS: Readonly<Record<string, string>> = {
   address: PERSON_ADDRESS_SQL,
 };
 
+/** The activity-history columns, as the people queries select them from the stats lateral. */
+const PERSON_STATS_REFS = PERSON_STATS_RULE_FIELDS.map((field) => `pstats.${field}` as const);
+
 /** The Name column shows first and last name together, so a sort on it is a sort on both. */
 function expandPersonSort(sortModel: SortModelType[] | undefined): SortModelType[] {
   return (sortModel ?? []).flatMap((term) =>
@@ -244,11 +247,11 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
     // A backend full scan reads fixed-size batches walked by primary key; everything else — which
     // is every request that arrived over tRPC — is clamped to one page as before.
     const isFullScan = input.fullScan != null;
-    // The activity-history rule fields (engagement-stats.ts): a normal page's data query always
-    // carries their lateral so the preview rows hold the columns the rules filter on; a
-    // membership full scan and the count attach it only when a rule actually reads one.
+    // The activity-history rule fields (engagement-stats.ts). Every query here attaches their
+    // lateral only when a filter or rule reads one, because Postgres then computes it for every
+    // matching person, before the sort and LIMIT. A normal page still returns the columns (the list
+    // builder's preview reads them): withPersonStats adds them for the people on the page.
     const needsStats = referencesStatsFields(filterModel, advModel, PERSON_STATS_RULE_FIELDS);
-    const dataIncludesStats = !isFullScan || needsStats;
     const page = isFullScan ? { offset: 0, limit: FULL_SCAN_BATCH_SIZE } : resolvePageWindow(options);
     // The keyset cursor, flattened to a plain string so the guarded `.where` below needs neither a
     // cast nor a non-null assertion. An id is never the empty string, so '' means "no cursor".
@@ -508,7 +511,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
     }
 
     // Data query
-    const rows = await applyFilters(this.getSelect(trx), true, dataIncludesStats)
+    const rows = await applyFilters(this.getSelect(trx), true, needsStats)
       .select((eb) => [
         'persons.id',
         'persons.first_name',
@@ -554,17 +557,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         ...areaSetOuterSelects(areaSetColumns),
         // Activity-history stats — selected as well as filtered on, because the list builder's
         // live preview evaluates the same rules client-side against these rows.
-        ...(dataIncludesStats
-          ? [
-              'pstats.last_donation_days',
-              'pstats.donation_total_year',
-              'pstats.has_active_pledge',
-              'pstats.last_knock_days',
-              'pstats.last_newsletter_open_days',
-              'pstats.last_event_days',
-              'pstats.last_shift_days',
-            ]
-          : []),
+        ...(needsStats ? PERSON_STATS_REFS : []),
         // Whether this person's household is in the campaign's own territory. Reads the household
         // joined above, so a person with no household answers 'unknown' rather than a wrong 'no'.
         seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt),
@@ -611,17 +604,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'hd_areas.electoral_area',
         'hd_areas.any_electoral_area',
         ...areaSetRefs(areaSetColumns),
-        ...(dataIncludesStats
-          ? [
-              'pstats.last_donation_days',
-              'pstats.donation_total_year',
-              'pstats.has_active_pledge',
-              'pstats.last_knock_days',
-              'pstats.last_newsletter_open_days',
-              'pstats.last_event_days',
-              'pstats.last_shift_days',
-            ]
-          : []),
+        ...(needsStats ? PERSON_STATS_REFS : []),
         // Grouped because the seat-status expression above reads it off the joined household row.
         'households.boundary_checked_at',
       ])
@@ -647,6 +630,31 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       .limit(page.limit)
       .execute();
 
-    return { count: totalCount ?? rows.length, rows };
+    const pageRows = isFullScan || needsStats ? rows : await this.withPersonStats(rows, tenantId, campaignId, trx);
+    return { count: totalCount ?? rows.length, rows: pageRows };
+  }
+
+  /** Adds the activity-history columns to one page of people, reading only those people. */
+  private async withPersonStats(
+    rows: Record<string, unknown>[],
+    tenantId: string,
+    campaignId: string,
+    trx?: Transaction<Models>,
+  ): Promise<Record<string, unknown>[]> {
+    if (rows.length === 0) return rows;
+    const ids = rows.map((row) => String(row['id']));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
+    const people = this.getSelect(trx) as any;
+    const stats: Record<string, unknown>[] = await people
+      .leftJoinLateral(
+        (eb: any) => personStatsLateral(eb, campaignId),
+        (join: any) => join.onTrue(),
+      )
+      .select(['persons.id', ...PERSON_STATS_REFS])
+      .where('persons.tenant_id', '=', tenantId)
+      .where('persons.id', 'in', ids)
+      .execute();
+    const statsById = new Map(stats.map((stat) => [String(stat['id']), stat]));
+    return rows.map((row) => ({ ...row, ...statsById.get(String(row['id'])) }));
   }
 }

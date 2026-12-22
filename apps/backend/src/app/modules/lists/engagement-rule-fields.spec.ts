@@ -386,4 +386,23 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
     expect(row?.['has_active_pledge']).toBe(true);
     expect(Number(row?.['last_knock_days'])).toBe(3);
   });
+
+  it('a page without a rule carries the same rows as a page whose rule reads the statistics', async () => {
+    // Without such a rule the statistics come from a second query for the people on the page.
+    const page = async (advancedFilterModel?: ReturnType<typeof ruleModel>) =>
+      (
+        await personsRepo.getAllWithAddress({
+          tenant_id: s.tenantId,
+          options: { campaignId: s.campaignA, advancedFilterModel },
+        })
+      ).rows;
+    const plain = await page();
+    const active = await page(ruleModel('has_active_pledge', 'eq', 'true'));
+    const quiet = await page(ruleModel('has_active_pledge', 'eq', 'false'));
+    expect(active).toHaveLength(1);
+    expect(quiet).toHaveLength(1);
+    expect(plain).toHaveLength(2);
+    expect(plain).toEqual(expect.arrayContaining([...active, ...quiet]));
+    expect(active[0]).toMatchObject({ last_event_days: expect.any(Number), last_shift_days: expect.any(Number) });
+  });
 });

@@ -238,13 +238,13 @@ describe('looking up a few people does not read every person', () => {
     expect(read.total).toBeLessThan(MANY_PEOPLE / 10);
   });
 
-  // KNOWN DEFECT DATA-1 (REVIEW9.md): the sorted people list computes the activity statistics of
-  // every matching person, not only of the page it returns. When fixed, change it.fails to it.
-  it.fails('activity statistics for one page of the people list', async () => {
+  it('activity statistics for one page of the people list', async () => {
     const ws = await createWorkspace();
     await seedPeople(ws, LARGE);
     await updatePlannerStatistics();
     const read = await countRowsRead(ws.tenantId, () => sortedPeople(ws));
+    // At least once: the page still has to carry the statistics.
+    expect(read.scansOf('donation_pledges')).toBeGreaterThan(0);
     expect(read.scansOf('donation_pledges')).toBeLessThanOrEqual(PAGE);
   });
 });
