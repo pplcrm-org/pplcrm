@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isRegularFolderId, isSpecialFolderId } from '../emails';
+import { ALL_FOLDERS, isRegularFolderId, isSpecialFolderId } from '../emails';
 
 /**
  * The six storable folder ids (Sent/Spam/Trash/Drafts/Outbox/Inbox). The only
@@ -8,6 +8,24 @@ import { isRegularFolderId, isSpecialFolderId } from '../emails';
  * is no email_folders table; folders are code-defined in EMAIL_FOLDERS).
  */
 export const regularFolderIdSchema = z.string().refine(isRegularFolderId, 'Unknown folder');
+
+/**
+ * The folders a person can file an email into by hand: Inbox, Spam and Trash. Drafts, Outbox and
+ * Sent hold only mail the CRM itself writes there (unsent drafts live in email_drafts, not
+ * emails), so an email moved into one of them would sit where no view lists it.
+ */
+export const MOVABLE_FOLDER_IDS = [ALL_FOLDERS.INBOX, ALL_FOLDERS.SPAM, ALL_FOLDERS.TRASH] as const;
+
+/** One of MOVABLE_FOLDER_IDS. */
+export type MovableFolderId = (typeof MOVABLE_FOLDER_IDS)[number];
+
+export const movableFolderIdSchema = z.enum(MOVABLE_FOLDER_IDS, { message: 'Mail cannot be moved to that folder' });
+
+/** Inbox list order by date sent. Omitted means newest first. */
+export const inboxSortSchema = z.enum(['newest', 'oldest']);
+
+/** Most addresses on one line (To, Cc or Bcc) of a draft. */
+export const MAX_DRAFT_RECIPIENTS = 100;
 
 /** Any folder id, including the virtual query-filter folders — valid for reads. */
 export const folderIdSchema = z.string().refine((v) => isRegularFolderId(v) || isSpecialFolderId(v), 'Unknown folder');
@@ -20,6 +38,31 @@ export const EmailCommentObj = z.object({
   created_at: z.date(),
 });
 
+/**
+ * How a compose answers an earlier email: Reply, Reply all or Forward. Kept on a saved draft
+ * (`email_drafts.meta.answering`) so a draft reopened later still threads and marks the original.
+ */
+export const ANSWER_KINDS = ['reply', 'reply-all', 'forward'] as const;
+export type AnswerKind = (typeof ANSWER_KINDS)[number];
+
+export const EmailAnswerLinkObj = z.object({
+  emailId: z.string().regex(/^\d{1,19}$/, 'Invalid email id'),
+  kind: z.enum(ANSWER_KINDS),
+});
+export type EmailAnswerLink = z.infer<typeof EmailAnswerLinkObj>;
+
+/**
+ * What the send route wrote on the original after an accepted Reply / Reply all / Forward, so the
+ * inbox can show the marker at once. Returned beside the sent email as `answered_original`.
+ */
+export interface EmailAnswerMark {
+  email_id: string;
+  kind: 'reply' | 'forward';
+  at: string;
+  by_id: string;
+  by_name: string | null;
+}
+
 export const EmailDraftObj = z.object({
   id: z.string(),
   to_list: z.array(z.string()),
@@ -28,6 +71,8 @@ export const EmailDraftObj = z.object({
   subject: z.string().optional(),
   body_html: z.string().optional(),
   body_delta: z.unknown().optional(),
+  /** The email this draft answers, when it was started with Reply / Reply all / Forward. */
+  answering: EmailAnswerLinkObj.optional(),
   updated_at: z.date(),
 });
 
@@ -61,4 +106,13 @@ export const EmailObj = z.object({
   is_read: z.boolean().optional(),
   sender_first_name: z.string().nullish(),
   sender_last_name: z.string().nullish(),
+  /** Last answered: by a CRM reply (replied_by_id set) or a reply found in the mailbox's Sent (null). */
+  replied_at: z.date().nullish(),
+  replied_by_id: z.string().nullish(),
+  /** "First Last" of replied_by_id, for the marker; null when unknown. */
+  replied_by_name: z.string().nullish(),
+  /** Last forwarded from the CRM. */
+  forwarded_at: z.date().nullish(),
+  forwarded_by_id: z.string().nullish(),
+  forwarded_by_name: z.string().nullish(),
 });

@@ -6,6 +6,9 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
+import { AuthService } from '../../../../auth/auth-service';
+import { type AnswerMarker, answerMarkers } from '../../services/answer-marker';
+import type { EmailSortOrder } from '../../services/store/email-folders.store';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { PcIconNameType } from '@icons/icons.index';
@@ -36,6 +39,7 @@ export class EmailList {
   private readonly store = inject(EmailsStore);
   private readonly alertSvc = inject(AlertService);
   private readonly printer = inject(EmailPrinter);
+  private readonly auth = inject(AuthService);
 
   public readonly scrollContainer = viewChild<ElementRef<HTMLUListElement>>('scrollContainer');
 
@@ -44,6 +48,8 @@ export class EmailList {
   public readonly reply = output<EmailType>();
   public readonly replyAll = output<EmailType>();
   public readonly forward = output<EmailType>();
+  /** A row of the Drafts folder to delete. Its id is a DRAFT id, so it must never reach an email endpoint. */
+  public readonly deleteDraft = output<EmailType>();
 
   public readonly showContextMenu = signal<boolean>(false);
   public readonly contextMenuPosition = signal<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -68,17 +74,14 @@ export class EmailList {
     }
   }
 
-  public readonly sortOrder = signal<'newest' | 'oldest'>('newest');
+  /** The server sorts the folder, so every page that loads follows the chosen order. */
+  public readonly sortOrder = this.store.sortOrder;
 
-  public readonly sortedEmails = computed(() => {
-    const list = [...this.emails()];
-    const order = this.sortOrder();
-    return list.sort((a, b) => {
-      const timeA = new Date(a.date_sent || a.updated_at).getTime();
-      const timeB = new Date(b.date_sent || b.updated_at).getTime();
-      return order === 'newest' ? timeB - timeA : timeA - timeB;
-    });
-  });
+  public readonly sortedEmails = this.emails;
+
+  protected setSortOrder(order: EmailSortOrder): void {
+    void this.store.setSortOrder(order);
+  }
 
   constructor() {
     let lastFolderId: string | null = null;
@@ -126,6 +129,11 @@ export class EmailList {
     });
   }
 
+  /** The row's replied / forwarded marker (a reply wins over a forward); null when it has none. */
+  protected answerMarker(email: EmailType): AnswerMarker | null {
+    return answerMarkers(email, this.auth.getUser()?.id)[0] ?? null;
+  }
+
   public isSelected(id: string): boolean {
     return this.store.currentSelectedEmailId() === id;
   }
@@ -168,6 +176,25 @@ export class EmailList {
   get menuSections(): ContextMenuSection[] {
     const email = this.contextMenuEmail();
     if (!email) return [];
+
+    // A Drafts row is a draft, not an email: its id numbers a different table, so every email
+    // action (read, star, done, delete, print) would act on an unrelated email with the same id.
+    if (this.currentFolderId() === ALL_FOLDERS.DRAFTS) {
+      return [
+        {
+          show: true,
+          items: [
+            { label: 'Edit draft', icon: 'pencil-square', action: () => this.handleEditDraft() },
+            {
+              label: 'Delete draft',
+              icon: 'trash',
+              iconClass: 'text-error',
+              action: () => this.handleDeleteDraft(),
+            },
+          ],
+        },
+      ];
+    }
 
     return [
       // Section 1: Actions
@@ -261,6 +288,18 @@ export class EmailList {
         getUserErrorMessage(err, 'This email could not be loaded for printing. Please try again.'),
       );
     }
+  }
+
+  protected handleEditDraft(): void {
+    const email = this.contextMenuEmail();
+    this.closeContextMenu();
+    if (email) this.selectEmail(email);
+  }
+
+  protected handleDeleteDraft(): void {
+    const email = this.contextMenuEmail();
+    this.closeContextMenu();
+    if (email) this.deleteDraft.emit(email);
   }
 
   protected handleReply(): void {

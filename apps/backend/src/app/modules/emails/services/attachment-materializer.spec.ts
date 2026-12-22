@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
+import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
 import { materializeAttachment } from './attachment-materializer';
 
 // Attachments synced without their payload are fetched here, on first click. What matters:
@@ -270,5 +271,73 @@ describe('materializeAttachment (integration)', () => {
     // Hashed and deduped before upload — the second fetch must not write a second blob.
     expect(uploadSpy).toHaveBeenCalledTimes(1);
     expect(await attachmentFileId(first.id)).toBe(await attachmentFileId(second.id));
+  });
+
+  it('refuses a Spam attachment even when its payload is already stored', async () => {
+    const file = await db
+      .insertInto('files')
+      .values({
+        tenant_id: tenantId,
+        filename: 'report.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 10,
+        storage_key: `emails/attachments/${rand()}_report.pdf`,
+        sha256_hex: rand() + rand(),
+        uploaded_by: userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const attachment = await seedDeferredAttachment({
+      folderId: SPAM,
+      providerId: 'google:MSG_MOVED_TO_SPAM',
+      fileId: String(file.id),
+    });
+
+    expect(await materializeAttachment(db, tenantId, attachment)).toEqual({ status: 'forbidden' });
+  });
+
+  describe('Microsoft message whose ids changed after a folder move', () => {
+    const content = Buffer.from('graph attachment bytes');
+
+    /** Graph answers: the stored attachment id is gone; the current message lists the file under a new id. */
+    function stubGraph(list: Array<{ id: string; name: string; size: number }>) {
+      const urls: string[] = [];
+      vi.spyOn(MsOAuthService.prototype, 'getValidToken').mockResolvedValue('ms-token');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: unknown) => {
+          const url = decodeURIComponent(input instanceof Request ? input.url : String(input));
+          urls.push(url);
+          if (url.includes('/attachments/REMOTE_REF_1')) {
+            return Response.json({ error: { code: 'ErrorItemNotFound', message: 'gone' } }, { status: 404 });
+          }
+          if (url.includes('/attachments?')) return Response.json({ value: list });
+          return Response.json({ contentBytes: content.toString('base64') });
+        }),
+      );
+      return urls;
+    }
+
+    it('finds the attachment on the current message by name and size', async () => {
+      const urls = stubGraph([
+        { id: 'OTHER', name: 'other.pdf', size: 4096 },
+        { id: 'NEW_ID', name: 'report.pdf', size: 4096 },
+      ]);
+      const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'ms:NEW_MSG' });
+
+      const result = await materializeAttachment(db, tenantId, attachment);
+
+      expect(result.status).toBe('ok');
+      expect(urls.some((u) => u.includes('/me/messages/NEW_MSG/attachments/NEW_ID'))).toBe(true);
+      expect(await attachmentFileId(attachment.id)).not.toBeNull();
+    });
+
+    it('reports unavailable when no attachment matches by name and size', async () => {
+      stubGraph([{ id: 'NEW_ID', name: 'report.pdf', size: 1 }]);
+      const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'ms:NEW_MSG' });
+
+      expect((await materializeAttachment(db, tenantId, attachment)).status).toBe('unavailable');
+      expect(await attachmentFileId(attachment.id)).toBeNull();
+    });
   });
 });

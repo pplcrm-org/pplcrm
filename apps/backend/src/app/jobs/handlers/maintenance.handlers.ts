@@ -344,30 +344,57 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
     for (const [tenantId, emailIds] of idsByTenant) {
       const attachmentFiles = await db
         .selectFrom('email_attachments')
-        .select('file_id')
-        .distinct()
+        .select(['email_id', 'file_id'])
         .where('tenant_id', '=', tenantId)
         .where('email_id', 'in', emailIds)
         .where('file_id', 'is not', null)
         .execute();
-      const fileIds = attachmentFiles.map((r) => String(r.file_id)).filter((id) => id !== 'null');
 
       const bodies = await db
         .selectFrom('email_bodies')
-        .select('storage_key')
+        .select(['email_id', 'storage_key'])
         .where('tenant_id', '=', tenantId)
         .where('email_id', 'in', emailIds)
         .where('storage_key', 'is not', null)
         .execute();
-      const bodyKeys = bodies.map((r) => String(r.storage_key)).filter((k) => k !== 'null');
 
-      const res = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        trx.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', 'in', emailIds).executeTakeFirst(),
+      // The delete repeats every condition of the candidate query. A person can comment on,
+      // assign, star or close one of these messages — or the sync can re-attach it — between the
+      // select above and this statement; deleting by id alone destroyed that work. Only the rows
+      // still eligible right now are deleted, and only their storage is purged below.
+      const deleted = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+        trx
+          .deleteFrom('emails')
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', emailIds)
+          .where('detached_at', 'is not', null)
+          .where('detached_at', '<', sql<Date>`now() - make_interval(days => ${DETACHED_EMAIL_RETENTION_DAYS})`)
+          .where('assigned_to', 'is', null)
+          .where('is_favourite', '=', false)
+          .where((eb) => eb.or([eb('status', 'is', null), eb('status', '<>', 'closed')]))
+          .where((eb) =>
+            eb.not(
+              eb.exists(
+                eb
+                  .selectFrom('email_comments as c')
+                  .select('c.id')
+                  .where('c.tenant_id', '=', tenantId)
+                  .whereRef('c.email_id', '=', 'emails.id'),
+              ),
+            ),
+          )
+          .returning('id')
+          .execute(),
       );
-      rowsDeleted += Number(res.numDeletedRows ?? 0n);
+      rowsDeleted += deleted.length;
+      const deletedIds = new Set(deleted.map((r) => String(r.id)));
 
+      const fileIds = [
+        ...new Set(attachmentFiles.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.file_id))),
+      ];
       await purgeUnreferencedFiles(db, storageService, tenantId, fileIds);
 
+      const bodyKeys = bodies.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.storage_key));
       for (const key of bodyKeys) {
         try {
           await storageService.delete(key);

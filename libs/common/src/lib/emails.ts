@@ -77,6 +77,13 @@ export type ServerEmail = {
   date_sent?: string | Date | null;
   sender_first_name?: string | null;
   sender_last_name?: string | null;
+  /** The reply / forward marker (see EmailObj). */
+  replied_at?: string | Date | null;
+  replied_by_id?: string | null;
+  replied_by_name?: string | null;
+  forwarded_at?: string | Date | null;
+  forwarded_by_id?: string | null;
+  forwarded_by_name?: string | null;
 };
 
 export type SpecialFolderId = OnlyVirtual['id'];

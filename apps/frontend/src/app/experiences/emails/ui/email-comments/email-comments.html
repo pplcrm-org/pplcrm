@@ -76,7 +76,14 @@
     }
     <div class="mt-2 flex items-center justify-end gap-2">
       <button type="button" class="btn btn-sm" (click)="newComment.set('')">Clear</button>
-      <button type="button" class="btn btn-sm btn-primary" (click)="addComment()">Add Comment</button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        [disabled]="saving() || !newComment().trim()"
+        (click)="addComment()"
+      >
+        Add Comment
+      </button>
     </div>
   </div>
 </div>

@@ -85,7 +85,8 @@ export class EmailComments {
     const em = this.email();
     const text = this.newComment().trim();
     const author = this.meId;
-    if (!em?.id || !text || !author) return;
+    // One comment per click: a second click or Cmd+Enter while the first is saving would add it twice.
+    if (!em?.id || !text || !author || this.saving()) return;
 
     this.saving.set(true);
     try {

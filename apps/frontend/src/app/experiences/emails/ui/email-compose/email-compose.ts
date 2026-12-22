@@ -3,10 +3,13 @@ import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormField, form, maxLength, validate } from '@angular/forms/signals';
 import { emailSchema } from '@common';
+import type { EmailAnswerLink } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { AttachmentIconComponent } from '@icons/attachment-icon'; // your <pc-attachment-icon>
 import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { Swap } from '@uxcommon/components/swap/swap';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 import {
   RichTextEditor,
@@ -14,6 +17,7 @@ import {
   isOverEditorBody,
 } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 
+import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
 
 /** RFC 5322 practical ceiling for a header line. */
@@ -66,7 +70,14 @@ function carriesFiles(e: DragEvent): boolean {
 export class ComposeEmailComponent {
   private actions = inject(EmailActionsStore);
   private dialogs = inject(ConfirmDialogService);
+  private readonly alerts = inject(AlertService);
   private draftIdSignal = signal<string | null>(null);
+  /**
+   * The email this compose answers (Reply / Reply all / Forward). Sent with the email, so a reply
+   * joins the original conversation and the original is marked replied / forwarded once the send
+   * is accepted. Saved with a draft and restored when the draft is reopened.
+   */
+  private readonly answering = signal<EmailAnswerLink | undefined>(undefined);
 
   public readonly finished = output<void>();
 
@@ -91,6 +102,16 @@ export class ComposeEmailComponent {
   /** Id of the line that says why Send is unavailable; the Send button points at it for screen readers. */
   public sendBlockId = `compose-${Math.random().toString(36).slice(2)}-send-block`;
   public sending = signal(false);
+  /** True while a draft save is on its way; the Save button is disabled meanwhile. */
+  public readonly savingDraft = signal(false);
+  /**
+   * The draft save in progress, if any. Saves run one after another, so a second click on Save
+   * updates the draft the first one created instead of creating another, and Send waits for it
+   * before it reads the draft id (otherwise the draft saved a moment earlier was left behind).
+   */
+  private pendingSave: Promise<void> | null = null;
+  /** Anything the user would lose by closing the window: an edit, or an attached file. */
+  public readonly hasUnsavedWork = computed(() => this.form().dirty() || this.attachments().length > 0);
   public showHeader = signal(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
   public showMore = signal(false);
   public totalSize = computed(() => Math.round(this.attachments().reduce((s, f) => s + f.size, 0)));
@@ -133,6 +154,7 @@ export class ComposeEmailComponent {
         void this.loadDraft(id);
       } else {
         this.draftIdSignal.set(null);
+        this.answering.set(undefined);
         this.payload.set({ ...EMPTY_COMPOSE });
         this.form().reset();
         this.attachments.set([]);
@@ -143,6 +165,7 @@ export class ComposeEmailComponent {
     effect(() => {
       const value = this.initial();
       if (!value) return;
+      this.answering.set(answeringOf(value));
       this.payload.set({
         to: value.to ?? '',
         cc: value.cc ?? '',
@@ -155,8 +178,7 @@ export class ComposeEmailComponent {
 
   public async delete(): Promise<void> {
     const draftId = this.draftIdSignal();
-    const isDirty = this.form().dirty();
-    if (!isDirty && !draftId) {
+    if (!this.hasUnsavedWork() && !draftId) {
       this.finished.emit();
       return;
     }
@@ -187,6 +209,8 @@ export class ComposeEmailComponent {
 
   public async loadDraft(id: string): Promise<void> {
     const d = await this.actions.getDraft(id);
+    // The email the draft answers, so its send still threads and marks the original.
+    this.answering.set(d.answering);
     this.payload.set({
       to: (d.to_list || []).join(', '),
       cc: (d.cc_list || []).join(', '),
@@ -249,6 +273,10 @@ export class ComposeEmailComponent {
 
   public async onSend(): Promise<void> {
     if (!this.canSend() || this.sending()) return;
+    this.sending.set(true);
+    // A draft save still on its way would otherwise finish after the send and leave a draft of
+    // an email that has gone out.
+    await this.pendingSave?.catch(() => undefined);
     const v = this.payload();
     const input: ComposePayload = {
       to: this.parseEmails(v.to),
@@ -257,8 +285,15 @@ export class ComposeEmailComponent {
       subject: v.subject,
       html: v.html,
       attachments: this.attachments(),
+      draftId: this.draftIdSignal() ?? undefined,
     };
-    this.sending.set(true);
+    const link = this.answering();
+    if (link?.kind === 'forward') {
+      input.forwardOfEmailId = link.emailId;
+    } else if (link) {
+      input.inReplyToEmailId = link.emailId;
+      input.replyAll = link.kind === 'reply-all';
+    }
     try {
       // Resolves as soon as the server has accepted the email, and rejects only when the server
       // refused it or never answered. The folder reload after a send is the store's own
@@ -274,9 +309,12 @@ export class ComposeEmailComponent {
         }
       }
       this.finished.emit(); // close only once the send has actually succeeded
-    } catch {
+    } catch (e) {
       // The email was not sent. EmailActionsStore.sendEmail already showed the error toast; keep
-      // the composer open so the user's message and attachments are not lost.
+      // the composer open so the user's message and attachments are not lost. When the server
+      // kept the text in a draft, later saves must update that draft rather than add another.
+      const keptDraftId = draftIdOfSendError(e);
+      if (keptDraftId) this.draftIdSignal.set(keptDraftId);
     } finally {
       this.sending.set(false);
     }
@@ -288,7 +326,63 @@ export class ComposeEmailComponent {
     this.attachments.set(arr);
   }
 
-  public async saveDraft(): Promise<void> {
+  public saveDraft(): Promise<void> {
+    const previous = this.pendingSave ?? Promise.resolve();
+    const run = previous
+      .catch(() => undefined)
+      .then(() => this.writeDraft())
+      .finally(() => {
+        if (this.pendingSave === run) {
+          this.pendingSave = null;
+          this.savingDraft.set(false);
+        }
+      });
+    this.pendingSave = run;
+    this.savingDraft.set(true);
+    return run;
+  }
+
+  /**
+   * Asks before the window closes for another email. Saved drafts do not keep attachments, so
+   * attached files would be lost without a word: with files attached the user decides. Other
+   * edits are saved as a draft, as before.
+   *
+   * @returns true when the window may close.
+   */
+  public async confirmLeave(): Promise<boolean> {
+    const files = this.attachments().length;
+    const dirty = this.form().dirty();
+    if (files > 0) {
+      const fileWord = files === 1 ? 'the attached file' : `the ${files} attached files`;
+      const ok = await this.dialogs.confirm({
+        title: 'Leave this email?',
+        message: dirty
+          ? `Drafts do not keep attachments. Your draft will be saved without ${fileWord}.`
+          : `Drafts do not keep attachments, so ${fileWord} will be removed.`,
+        variant: 'warning',
+        confirmText: dirty ? 'Save draft and leave' : 'Leave',
+        cancelText: 'Keep editing',
+        emphasizeCancel: true,
+        allowBackdropClose: false,
+      });
+      if (!ok) return false;
+    }
+    if (dirty) await this.saveDraft();
+    else await this.pendingSave;
+    return true;
+  }
+
+  /** The Save button: saves, and says so when the save fails. */
+  protected async onSaveDraftClick(): Promise<void> {
+    try {
+      await this.saveDraft();
+    } catch (e) {
+      console.error('Failed to save draft', e);
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t save your draft. Please try again.'));
+    }
+  }
+
+  private async writeDraft(): Promise<void> {
     const v = this.payload();
     const input: DraftPayload = {
       id: this.draftIdSignal() ?? undefined,
@@ -297,6 +391,7 @@ export class ComposeEmailComponent {
       bcc: this.parseEmails(v.bcc),
       subject: v.subject,
       html: v.html,
+      answering: this.answering() ?? null,
     };
     const res = await this.actions.saveDraft(input);
     this.draftIdSignal.set(res.id);
@@ -333,10 +428,28 @@ export class ComposeEmailComponent {
   }
 }
 
+/** The email a reply answers, and whether it answers everyone on it. */
+export type ComposeReplyLink = {
+  emailId: string;
+  replyAll: boolean;
+};
+
+/** The answer link a prefill describes: a reply wins over a forward. */
+function answeringOf(value: ComposeInitial): EmailAnswerLink | undefined {
+  if (value.inReplyTo) {
+    return { emailId: value.inReplyTo.emailId, kind: value.inReplyTo.replyAll ? 'reply-all' : 'reply' };
+  }
+  return value.forwardOf ? { emailId: value.forwardOf, kind: 'forward' } : undefined;
+}
+
 export type ComposeInitial = {
   bcc?: string;
   cc?: string;
   html?: string;
+  /** Set for Reply and Reply all only; a forward or a new email starts its own conversation. */
+  inReplyTo?: ComposeReplyLink;
+  /** Set for Forward: the email forwarded, so it is marked forwarded once the send is accepted. */
+  forwardOf?: string;
   subject?: string;
   to?: string;
 };
@@ -345,7 +458,15 @@ export type ComposePayload = {
   attachments: File[];
   bcc: string[];
   cc: string[];
+  /** The composer's saved draft, if any: a failed send updates it instead of creating another. */
+  draftId?: string;
   html: string;
+  /** The email this one replies to, so it joins that conversation. */
+  inReplyToEmailId?: string;
+  /** With `inReplyToEmailId`: the reply went to everyone on the original. */
+  replyAll?: boolean;
+  /** The email this one forwards, so it is marked forwarded. */
+  forwardOfEmailId?: string;
   subject: string;
   to: string[];
 };
@@ -357,6 +478,8 @@ export type SendBlock = {
 };
 
 export type DraftPayload = {
+  /** The email the draft answers; null when it answers none. */
+  answering?: EmailAnswerLink | null;
   bcc: string[];
   cc: string[];
   html: string;

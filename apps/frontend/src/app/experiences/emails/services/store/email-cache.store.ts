@@ -158,6 +158,15 @@ export class EmailCacheStore {
     void this.queryClient.invalidateQueries({ queryKey: ['email', key] });
   }
 
+  /**
+   * Marks an email's activity list out of date, so the open panel fetches it again. Called after
+   * every change that writes an activity (assign, status, comment, trash, move, restore); the
+   * list is otherwise kept for five minutes and showed none of the user's own changes.
+   */
+  public invalidateActivities(emailId: EmailId): void {
+    void this.queryClient.invalidateQueries({ queryKey: ['email-activities', String(emailId)] });
+  }
+
   public replaceHeader(emailId: EmailId, header: any): void {
     const key = String(emailId);
     this.queryClient.setQueryData<{ body: string; header: any }>(['email', key], (old) => {

@@ -22,6 +22,28 @@ import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
 import { materializeAttachment } from '../services/attachment-materializer';
 import { extractBodyText, previewTextFrom } from '../services/email-body-text';
+import { attachFileToGraphDraft } from './graph-attachment-upload';
+import { type AnswerTarget, markOriginalAnswered, parseForwardTarget } from './answer-marker';
+import {
+  type ThreadHeaders,
+  fetchGmailOriginal,
+  loadReplyOriginal,
+  parseReplyTarget,
+  providerIdOf,
+  threadHeaderLines,
+  threadHeadersFor,
+  threadHeadersOf,
+} from './reply-threading';
+import {
+  type IncomingAttachment,
+  type UploadedEmailFile,
+  discardLocalEmail,
+  discardUnrecordedBlobs,
+  prepareOutboundAttachments,
+  saveUnsentAsDraft,
+} from './outbound-attachments';
+
+export type { UploadedEmailFile } from './outbound-attachments';
 
 /** Max addresses per header. Well above any real send, low enough to bound the raw MIME. */
 const MAX_RECIPIENTS_PER_FIELD = 100;
@@ -57,7 +79,34 @@ function isDeadlineAbort(err: unknown): boolean {
 }
 
 const UNCONFIRMED_SEND_MESSAGE =
-  'We could not confirm that your email was sent. It may have gone through. Check your Sent folder before trying again. The message was kept in Drafts.';
+  'We could not confirm that your email was sent. It may have gone through. Check your Sent folder before trying again.';
+
+/**
+ * What the error message says about the copy kept in Drafts. Drafts hold text only, so when the
+ * email had attachments the person is told to add them again.
+ */
+export function draftNote(draftId: string | null, hadAttachments: boolean): string {
+  if (!draftId) return '';
+  return hadAttachments
+    ? ' The text was saved to Drafts, but the attachments were not: add them again before sending.'
+    : ' The message was saved to Drafts.';
+}
+
+/** Error code on the 413 the send route returns, so the client can tell it apart. */
+const TOO_LARGE_CODE = 'FST_REQ_FILE_TOO_LARGE';
+
+/**
+ * A Message-ID for mail we compose, placed on the outgoing message and stored with our copy so
+ * the next sync can match the provider's Sent copy back to it. The domain is the sender's when it
+ * is a plain hostname, so the header is valid RFC 5322 and looks like the sender's own mail.
+ */
+export function newMessageId(fromEmail: string): string {
+  const domain = fromEmail.split('@').pop()?.toLowerCase() ?? '';
+  const safeDomain = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain)
+    ? domain
+    : 'pplcrm.com';
+  return `<${crypto.randomUUID()}@${safeDomain}>`;
+}
 
 /**
  * Once the send request has left, only a clear refusal means "not sent". A dropped connection or a
@@ -108,17 +157,15 @@ async function recordAsSent(
   return { ...email, ...sent };
 }
 
-/** Keep the message for another try. A failure here must not replace the answer about the send. */
-async function keepInDrafts(db: Kysely<Models>, log: FastifyBaseLogger, email: SavedEmail): Promise<void> {
+/**
+ * Best effort: remove the Graph draft a refused send left in the person's Outlook Drafts. Never
+ * throws, so it cannot replace the answer about the send.
+ */
+async function deleteGraphDraft(client: Client, draftId: string, log: FastifyBaseLogger): Promise<void> {
   try {
-    await db
-      .updateTable('emails')
-      .set({ folder_id: ALL_FOLDERS.DRAFTS, updated_at: new Date() })
-      .where('tenant_id', '=', email.tenant_id)
-      .where('id', '=', email.id)
-      .execute();
+    await client.api(`/me/messages/${draftId}`).options(sendTimeout()).delete();
   } catch (err) {
-    log.error(err, `Could not move email ${email.id} to Drafts`);
+    log.warn(err, `Could not delete Graph draft ${draftId} after a refused send`);
   }
 }
 
@@ -172,6 +219,53 @@ function stripHeaderBreaks(value: string): string {
 }
 
 /**
+ * The `raw_headers` we store for a message we compose. Message-ID stays on the first line: the
+ * generated `email_headers.internet_message_id` column reads it from there.
+ */
+function composedRawHeaders(h: {
+  messageId: string;
+  subject: string;
+  fromName: string;
+  fromEmail: string;
+  to: string[];
+  thread?: ThreadHeaders;
+}): string {
+  return (
+    `Message-ID: ${h.messageId}\r\n` +
+    threadHeaderLines(h.thread) +
+    `Subject: ${stripHeaderBreaks(h.subject)}\r\nFrom: "${stripHeaderBreaks(h.fromName)}" <${stripHeaderBreaks(h.fromEmail)}>\r\n` +
+    `To: ${h.to.join(', ')}\r\nDate: ${new Date().toUTCString()}\r\n`
+  );
+}
+
+/**
+ * Best effort: rewrite the stored headers of our copy (a new Message-ID or thread headers learnt
+ * after it was saved). Never throws: the stored copy is a record, not the send.
+ */
+async function rewriteStoredHeaders(
+  db: Kysely<Models>,
+  log: FastifyBaseLogger,
+  tenantId: string,
+  emailId: string,
+  h: Parameters<typeof composedRawHeaders>[0],
+): Promise<void> {
+  try {
+    await db
+      .updateTable('email_headers')
+      .set({
+        headers_json: JSON.stringify({ internetMessageId: h.messageId }),
+        raw_headers: composedRawHeaders(h),
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', tenantId)
+      .where('email_id', '=', emailId)
+      .execute();
+  } catch (err) {
+    log.error(err, `Could not update the stored headers of email ${emailId}`);
+  }
+}
+
+/**
  * Queue a post-send mailbox sync so the Sent copy and any new folders show up.
  *
  * This used to be `syncSvc.syncTenant(...).catch(log)` — a detached promise doing long HTTP work
@@ -209,6 +303,10 @@ export function buildRawMime(options: {
   subject: string;
   html: string;
   attachments: { filename: string; content: Buffer; contentType: string }[];
+  /** `<id@domain>`; the header is left out when absent. */
+  messageId?: string;
+  /** In-Reply-To / References of a reply; left out when absent. */
+  thread?: ThreadHeaders;
 }): Buffer {
   const boundary = `----=_Part_${crypto.randomBytes(8).toString('hex')}_${Date.now()}`;
   const headers: string[] = [];
@@ -234,6 +332,15 @@ export function buildRawMime(options: {
   const base64Subject = Buffer.from(options.subject).toString('base64');
   headers.push(`Subject: =?utf-8?B?${base64Subject}?=`);
 
+  if (options.messageId) {
+    headers.push(`Message-ID: ${assertHeaderSafe(options.messageId, 'Message-ID')}`);
+  }
+  if (options.thread) {
+    headers.push(`In-Reply-To: ${assertHeaderSafe(options.thread.inReplyTo, 'In-Reply-To')}`);
+    // Folded one id per line, so a long chain never passes the 998-character line limit.
+    const refs = options.thread.references.map((id) => assertHeaderSafe(id, 'References'));
+    if (refs.length > 0) headers.push(`References: ${refs.join('\r\n ')}`);
+  }
   headers.push(`MIME-Version: 1.0`);
   headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
   headers.push('');
@@ -268,17 +375,6 @@ const MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 const storageService = new StorageService();
 
-/** A file already uploaded to storage, ready to be persisted as an email attachment. */
-interface UploadedEmailFile {
-  filename: string;
-  content_type: string;
-  size_bytes: number;
-  storage_key: string;
-  sha256_hex: string;
-  cid: string | null;
-  is_inline: boolean;
-}
-
 let _oauthSvc: MsOAuthService | null = null;
 
 function getOAuthService(db: Kysely<Models>) {
@@ -306,7 +402,8 @@ export async function saveLocalEmail(
   subject: string,
   html: string,
   uploadedFiles: UploadedEmailFile[],
-  providerMessageId: string,
+  internetMessageId: string = newMessageId(fromEmail),
+  thread?: ThreadHeaders,
 ) {
   return db.transaction().execute(async (trx: Transaction<Models>) => {
     // 1. Insert into emails table (Outbox)
@@ -319,7 +416,8 @@ export async function saveLocalEmail(
         from_email: fromEmail,
         to_email: toList.join(', '),
         subject: subject,
-        provider_message_id: providerMessageId,
+        // Set to `google:<id>` / `ms:<id>` once the provider has the message, never before.
+        provider_message_id: null,
         // Mail we composed gets the same snippet treatment as mail we received, or the Sent
         // folder would be the one place in the inbox with a blank second line.
         preview_text: previewTextFrom(extractBodyText(html)),
@@ -378,6 +476,10 @@ export async function saveLocalEmail(
 
       if (existingFile) {
         fileId = String(existingFile.id);
+      } else if (uFile.storage_key == null) {
+        // The request found these bytes stored before uploading, and they are gone now (deleted
+        // in between). Fail the save; the caller asks the person to try again.
+        throw new Error(`The stored copy of attachment ${uFile.filename} disappeared before it could be reused`);
       } else {
         const fileResult = await trx
           .insertInto('files')
@@ -416,8 +518,14 @@ export async function saveLocalEmail(
     }
 
     // 4. Insert headers
-    const internetMessageId = `<${crypto.randomUUID()}@pplcrm.local>`;
-    const rawHeaders = `Message-ID: ${internetMessageId}\r\nSubject: ${stripHeaderBreaks(subject)}\r\nFrom: "${stripHeaderBreaks(fromName)}" <${stripHeaderBreaks(fromEmail)}>\r\nTo: ${toList.join(', ')}\r\nDate: ${new Date().toUTCString()}\r\n`;
+    const rawHeaders = composedRawHeaders({
+      messageId: internetMessageId,
+      subject,
+      fromName,
+      fromEmail,
+      to: toList,
+      thread,
+    });
 
     await trx
       .insertInto('email_headers')
@@ -477,6 +585,16 @@ export async function saveLocalEmail(
 
     return createdEmail;
   });
+}
+
+/**
+ * The type to serve an inline (`cid:`) attachment under, or null when it must not render inline:
+ * images only, and never SVG, which can carry script.
+ */
+export function inlineImageType(contentType: string | null | undefined): string | null {
+  const base = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!/^image\/[a-z0-9][a-z0-9.+-]*$/.test(base) || base === 'image/svg+xml') return null;
+  return base;
 }
 
 type AttachmentAccess = { ok: true; tenantId: string } | { ok: false; status: 401 | 403; error: string };
@@ -558,34 +676,41 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     const fromName = `${user.first_name} ${user.last_name || ''}`.trim();
 
     // Parse multipart request parts
-    const parts = req.parts();
     const fields: Record<string, string> = {};
-    const files: Array<{ filename: string; fieldname: string; mimetype: string; buffer: Buffer }> = [];
+    const files: IncomingAttachment[] = [];
+    const tooLarge = () =>
+      reply.status(413).send({
+        status: 'error',
+        code: TOO_LARGE_CODE,
+        message: `Attachments exceed the ${Math.floor(MAX_TOTAL_ATTACHMENT_BYTES / (1024 * 1024))} MB total limit for one email.`,
+      });
 
-    // Reject oversized sends while reading parts, before the whole set is buffered. The global
+    // Reject oversized sends while reading, before the whole set is buffered. The global
     // multipart config allows 10 × 50 MB, but Gmail rejects raw messages near 35 MB and Graph is
     // similar — and the Gmail path re-encodes the full message as base64 (+33%), so anything
     // above this cap could only fail later at the provider after the memory was already spent.
+    // Bytes are counted as each chunk arrives, so at most the cap is ever held in memory, and
+    // busboy stops any single file at the same cap.
     let totalAttachmentBytes = 0;
-    for await (const part of parts) {
-      if (part.type === 'file') {
-        const buffer = await part.toBuffer();
-        totalAttachmentBytes += buffer.length;
-        if (totalAttachmentBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-          return reply.status(413).send({
-            status: 'error',
-            message: `Attachments exceed the ${Math.floor(MAX_TOTAL_ATTACHMENT_BYTES / (1024 * 1024))} MB total limit for one email.`,
-          });
+    try {
+      for await (const part of req.parts({ limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES } })) {
+        if (part.type === 'file') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of part.file) {
+            const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+            totalAttachmentBytes += bytes.length;
+            if (totalAttachmentBytes > MAX_TOTAL_ATTACHMENT_BYTES) return tooLarge();
+            chunks.push(bytes);
+          }
+          if (part.file.truncated) return tooLarge();
+          files.push({ filename: part.filename, mimetype: part.mimetype, buffer: Buffer.concat(chunks) });
+        } else {
+          fields[part.fieldname] = String(part.value);
         }
-        files.push({
-          filename: part.filename,
-          fieldname: part.fieldname,
-          mimetype: part.mimetype,
-          buffer,
-        });
-      } else {
-        fields[part.fieldname] = String(part.value);
       }
+    } catch (err) {
+      if (err instanceof Error && 'code' in err && err.code === TOO_LARGE_CODE) return tooLarge();
+      throw err;
     }
 
     // §15 — the active campaign context is sent by the client; the outbound
@@ -610,29 +735,24 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     const bccList = parseRecipientField(fields.bcc, 'bcc');
     const subject = fields.subject || '';
     const html = sanitizeHtml(fields.html || '');
+    // The composer's own draft, if it has one: a failed send updates it instead of adding another.
+    const composerDraftId = fields.draftId && /^\d+$/.test(fields.draftId) ? fields.draftId : undefined;
+    // The email a Reply / Reply all answers, so this one joins its conversation.
+    const replyTarget = parseReplyTarget(fields);
+    // The email this one answers, for the "replied / forwarded" marker: a reply, else a forward.
+    const forwardOfEmailId = replyTarget ? undefined : parseForwardTarget(fields);
+    const answerTarget: AnswerTarget | undefined = replyTarget
+      ? { emailId: replyTarget.emailId, kind: 'reply' }
+      : forwardOfEmailId
+        ? { emailId: forwardOfEmailId, kind: 'forward' }
+        : undefined;
+    /** Marks the original once the provider has accepted this email; see answer-marker.ts. */
+    const markAnswered = () =>
+      answerTarget
+        ? markOriginalAnswered(db, fastify.log, { tenantId, campaignId, userId, target: answerTarget })
+        : Promise.resolve(undefined);
 
-    // Upload attachment files to storage outside transaction
-    const uploadedFiles: UploadedEmailFile[] = [];
-
-    for (const file of files) {
-      const sha256_hex = crypto.createHash('sha256').update(file.buffer).digest('hex');
-      const fileUUID = crypto.randomUUID();
-      const storage_key = `emails/attachments/${fileUUID}_${file.filename}`;
-
-      await storageService.upload(storage_key, file.buffer, file.mimetype);
-
-      uploadedFiles.push({
-        filename: file.filename,
-        content_type: file.mimetype,
-        size_bytes: file.buffer.length,
-        storage_key,
-        sha256_hex,
-        cid: null,
-        is_inline: false,
-      });
-    }
-
-    // Check if user has connected Microsoft and/or Google accounts
+    // Check if user has connected Microsoft and/or Google accounts — before anything is stored.
     const msToken = await db
       .selectFrom('ms_oauth_tokens')
       .select(['user_id', 'ms_email'])
@@ -658,37 +778,6 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       });
     }
 
-    // Save outbound email to database under Outbox folder '10' initially
-    const fallbackPreview =
-      html
-        .replace(/<[^>]*>/g, '')
-        .substring(0, 100)
-        .trim() || '';
-    let emailRow: Awaited<ReturnType<typeof saveLocalEmail>>;
-    try {
-      emailRow = await saveLocalEmail(
-        db,
-        tenantId,
-        campaignId,
-        userId,
-        fromEmail,
-        fromName,
-        toList,
-        ccList,
-        bccList,
-        subject,
-        html,
-        uploadedFiles,
-        fallbackPreview,
-      );
-    } catch (err) {
-      fastify.log.error(err, 'Failed to save outbound email to database');
-      return reply.jsendError(
-        requestFailureText(err, 'Your email could not be saved, so it was not sent. Please try again.'),
-        500,
-      );
-    }
-
     // Determine send method prioritizing matching address
     let sendMethod: 'ms' | 'google' = 'ms';
     if (hasMsConnected && hasGoogleConnected) {
@@ -703,18 +792,109 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       sendMethod = 'google';
     }
 
+    // The email being answered: only one in this send's own campaign counts. Anything else sends
+    // without threading, the same as a new email, so the answer says nothing about other campaigns.
+    const replyOriginal = replyTarget
+      ? await loadReplyOriginal(db, tenantId, campaignId, replyTarget.emailId)
+      : undefined;
+    // Graph cannot be told In-Reply-To; it threads only by replying to its own copy of the original
+    // (createReply), so the headers are stored for Graph once that has happened.
+    const graphReplyToId = sendMethod === 'ms' ? providerIdOf(replyOriginal, 'ms') : null;
+    let thread = sendMethod === 'google' ? threadHeadersOf(replyOriginal) : undefined;
+
+    // Store the attachments only now, uploading just the bytes not already stored. Every refusal
+    // above returns before any storage is written.
+    let prepared: UploadedEmailFile[];
+    let uploadedKeys: string[];
+    try {
+      ({ prepared, uploadedKeys } = await prepareOutboundAttachments(db, storageService, fastify.log, tenantId, files));
+    } catch (err) {
+      fastify.log.error(err, 'Failed to store outbound email attachments');
+      return reply.jsendError(
+        requestFailureText(err, 'Your attachments could not be stored, so the email was not sent. Please try again.'),
+        500,
+      );
+    }
+
+    // One Message-ID, on the outgoing message and on our copy, so the next sync matches them.
+    const internetMessageId = newMessageId(fromEmail);
+
+    // Save outbound email to database under Outbox folder '10' initially
+    let emailRow: SavedEmail;
+    try {
+      emailRow = await saveLocalEmail(
+        db,
+        tenantId,
+        campaignId,
+        userId,
+        fromEmail,
+        fromName,
+        toList,
+        ccList,
+        bccList,
+        subject,
+        html,
+        prepared,
+        internetMessageId,
+        thread,
+      );
+    } catch (err) {
+      fastify.log.error(err, 'Failed to save outbound email to database');
+      await discardUnrecordedBlobs(db, storageService, fastify.log, tenantId, uploadedKeys);
+      return reply.jsendError(
+        requestFailureText(err, 'Your email could not be saved, so it was not sent. Please try again.'),
+        500,
+      );
+    }
+    // A blob can go unrecorded even after a successful save, when another request stored the
+    // same bytes first and the save reused that file.
+    await discardUnrecordedBlobs(db, storageService, fastify.log, tenantId, uploadedKeys);
+    const localEmailId = String(emailRow.id);
+
     // Set just before the request that sends the email.
     let sendRequested = false;
     const outcomeUnknown = (err: unknown) => isDeadlineAbort(err) || (sendRequested && !isClearRefusal(err));
+
+    /**
+     * The email was refused, or may not have gone out. Keep its text in the sender's Drafts (the
+     * `email_drafts` table, which is what the Drafts folder lists), remove our local copy with its
+     * stored attachments, and say which of the two happened.
+     */
+    const answerUnsent = async (err: unknown, refusedFallback: string) => {
+      const unknownOutcome = outcomeUnknown(err);
+      const draftId = await saveUnsentAsDraft(fastify.log, {
+        tenantId,
+        campaignId,
+        userId,
+        draftId: composerDraftId,
+        to: toList,
+        cc: ccList,
+        bcc: bccList,
+        subject,
+        html,
+        answering: replyTarget
+          ? { emailId: replyTarget.emailId, kind: replyTarget.replyAll ? 'reply-all' : 'reply' }
+          : forwardOfEmailId
+            ? { emailId: forwardOfEmailId, kind: 'forward' }
+            : null,
+      });
+      await discardLocalEmail(db, storageService, fastify.log, tenantId, localEmailId);
+      const note = draftNote(draftId, files.length > 0);
+      const message = unknownOutcome
+        ? UNCONFIRMED_SEND_MESSAGE + note
+        : requestFailureText(err, refusedFallback) + note;
+      return reply.jsendError(message, 400, undefined, draftId ? { draftId } : undefined);
+    };
 
     // Dispatch the email synchronously
     try {
       if (sendMethod === 'ms') {
         const oauthSvc = getOAuthService(db);
         let msDraftId: string | null = null;
+        let client: Client | null = null;
         try {
           const accessToken = await oauthSvc.getValidToken(tenantId, campaignId);
-          const client = Client.init({
+          client = Client.init({
             authProvider: (done) => done(null, accessToken),
           });
 
@@ -735,7 +915,36 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             })),
           };
 
-          const createdDraft = await client.api('/me/messages').options(sendTimeout()).post(msDraftMessage);
+          // A reply starts from Graph's own reply draft, so Outlook sets In-Reply-To / References
+          // and files it in the original conversation. Our subject, recipients and body (which
+          // already quotes the original) then replace what Graph put in the draft.
+          let createdDraft: { id: string; internetMessageId?: string } | null = null;
+          if (graphReplyToId) {
+            const action = replyTarget?.replyAll ? 'createReplyAll' : 'createReply';
+            try {
+              const replyDraft = await client
+                .api(`/me/messages/${encodeURIComponent(graphReplyToId)}/${action}`)
+                .options(sendTimeout())
+                .post({});
+              msDraftId = replyDraft.id;
+              const patched = await client
+                .api(`/me/messages/${encodeURIComponent(String(msDraftId))}`)
+                .options(sendTimeout())
+                .patch(msDraftMessage);
+              createdDraft = {
+                id: replyDraft.id,
+                internetMessageId: patched?.internetMessageId ?? replyDraft.internetMessageId,
+              };
+              thread = threadHeadersOf(replyOriginal);
+            } catch (err) {
+              // The original moved or was deleted upstream (its id changed): send unthreaded.
+              const status = err instanceof Error && 'statusCode' in err ? err.statusCode : undefined;
+              if (status !== 404 || msDraftId) throw err;
+              fastify.log.warn(`Replied-to Graph message is gone; sending email ${localEmailId} unthreaded`);
+            }
+          }
+          createdDraft ??= await client.api('/me/messages').options(sendTimeout()).post(msDraftMessage);
+          if (!createdDraft) throw new Error('Microsoft Graph did not return the created draft');
           msDraftId = createdDraft.id;
           const graphInternetMessageId = createdDraft.internetMessageId;
 
@@ -744,34 +953,32 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             .updateTable('emails')
             .set({ provider_message_id: `ms:${msDraftId}`, updated_at: new Date() })
             .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
+            .where('id', '=', localEmailId)
             .execute();
 
           if (graphInternetMessageId) {
-            const rawHeaders = `Message-ID: ${graphInternetMessageId}\r\nSubject: ${stripHeaderBreaks(subject)}\r\nFrom: "${stripHeaderBreaks(fromName)}" <${stripHeaderBreaks(fromEmail)}>\r\nTo: ${toList.join(', ')}\r\nDate: ${new Date().toUTCString()}\r\n`;
             await db
               .updateTable('email_headers')
               .set({
                 headers_json: JSON.stringify({ internetMessageId: graphInternetMessageId }),
-                raw_headers: rawHeaders,
+                raw_headers: composedRawHeaders({
+                  messageId: graphInternetMessageId,
+                  subject,
+                  fromName,
+                  fromEmail,
+                  to: toList,
+                  thread,
+                }),
                 updated_at: new Date(),
               })
               .where('tenant_id', '=', tenantId)
-              .where('email_id', '=', String(emailRow.id))
+              .where('email_id', '=', localEmailId)
               .execute();
           }
 
-          // Upload attachments
+          // Upload attachments (an upload session for anything Graph will not take in one request).
           for (const file of files) {
-            await client
-              .api(`/me/messages/${msDraftId}/attachments`)
-              .options(sendTimeout())
-              .post({
-                '@odata.type': '#microsoft.graph.fileAttachment',
-                name: file.filename,
-                contentType: file.mimetype,
-                contentBytes: file.buffer.toString('base64'),
-              });
+            await attachFileToGraphDraft(client, String(msDraftId), file, sendTimeout);
           }
 
           // Send draft
@@ -779,40 +986,33 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           await client.api(`/me/messages/${msDraftId}/send`).options(sendTimeout()).post({});
 
           const finalEmail = await recordAsSent(db, fastify.log, emailRow, null);
+          const answeredOriginal = await markAnswered();
 
           // Sync folders/Sent items through the outbox so the work survives a deploy.
           try {
             await queueMailboxSync(db, 'ms_sync', tenantId, campaignId, userId);
           } catch (err) {
-            fastify.log.error(err, `Failed to queue mailbox sync after sending email ${emailRow.id}`);
+            fastify.log.error(err, `Failed to queue mailbox sync after sending email ${localEmailId}`);
           }
 
           try {
             const { queueUsageLimitCheck } = await import('../../billing/usage-limits');
             await queueUsageLimitCheck(tenantId, db);
           } catch (_err) {
-            fastify.log.error(_err, `Failed to trigger usage check after sending MS email ${emailRow.id}`);
+            fastify.log.error(_err, `Failed to trigger usage check after sending MS email ${localEmailId}`);
           }
 
-          return reply.jsendSuccess(finalEmail);
-        } catch (err) {
-          fastify.log.error(err, `Failed to send email via Microsoft Graph for email ${emailRow.id}`);
-          if (outcomeUnknown(err)) {
-            // Graph may have accepted the send. Deleting the local row and saying "failed" would
-            // invite a duplicate, so keep the message in Drafts and say the outcome is unknown.
-            await keepInDrafts(db, fastify.log, emailRow);
-            return reply.jsendError(UNCONFIRMED_SEND_MESSAGE, 400);
-          }
-          // A definite provider refusal — clean up the local email.
-          await db
-            .deleteFrom('emails')
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', String(emailRow.id))
-            .execute();
-          return reply.jsendError(
-            requestFailureText(err, 'Your email could not be sent through Microsoft. Please try again.'),
-            400,
+          return reply.jsendSuccess(
+            answeredOriginal ? { ...finalEmail, answered_original: answeredOriginal } : finalEmail,
           );
+        } catch (err) {
+          fastify.log.error(err, `Failed to send email via Microsoft Graph for email ${localEmailId}`);
+          // A definite refusal leaves the draft we created in the person's Outlook Drafts. When the
+          // outcome is unknown it stays: Graph may have sent it, and then it is no longer a draft.
+          if (client && msDraftId && !outcomeUnknown(err)) {
+            await deleteGraphDraft(client, msDraftId, fastify.log);
+          }
+          return await answerUnsent(err, 'Your email could not be sent through Microsoft.');
         }
       } else if (sendMethod === 'google') {
         const oauthSvc = new GoogleOAuthService(db, {
@@ -823,6 +1023,30 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
         try {
           const accessToken = await oauthSvc.getValidToken(tenantId, campaignId);
+
+          // A reply to a Gmail message: Gmail gives its thread (so the Sent copy lands in the same
+          // conversation) and its References, which the sync does not store.
+          let threadId: string | undefined;
+          const gmailOriginalId = providerIdOf(replyOriginal, 'google');
+          if (gmailOriginalId) {
+            const info = await fetchGmailOriginal(accessToken, gmailOriginalId, fastify.log);
+            threadId = info.threadId;
+            const messageId = replyOriginal?.messageId ?? info.messageId;
+            if (messageId) {
+              const better = threadHeadersFor(messageId, info.references ?? replyOriginal?.references ?? []);
+              if (better.references.join(' ') !== thread?.references.join(' ')) {
+                thread = better;
+                await rewriteStoredHeaders(db, fastify.log, tenantId, localEmailId, {
+                  messageId: internetMessageId,
+                  subject,
+                  fromName,
+                  fromEmail,
+                  to: toList,
+                  thread,
+                });
+              }
+            }
+          }
 
           const rawMessageBuffer = buildRawMime({
             fromName,
@@ -837,6 +1061,8 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
               content: file.buffer,
               contentType: file.mimetype,
             })),
+            messageId: internetMessageId,
+            thread,
           });
 
           // base64url is the unpadded URL-safe alphabet Gmail expects; encoding it directly
@@ -853,6 +1079,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             },
             body: JSON.stringify({
               raw: rawBase64Url,
+              ...(threadId ? { threadId } : {}),
             }),
             signal: AbortSignal.timeout(SEND_REQUEST_TIMEOUT_MS),
           });
@@ -870,37 +1097,32 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
             emailRow,
             gmailData.id ? `google:${gmailData.id}` : null,
           );
+          const answeredOriginal = await markAnswered();
 
           try {
             await queueMailboxSync(db, 'google_sync', tenantId, campaignId, userId);
           } catch (err) {
-            fastify.log.error(err, `Failed to queue mailbox sync after sending Google email ${emailRow.id}`);
+            fastify.log.error(err, `Failed to queue mailbox sync after sending Google email ${localEmailId}`);
           }
 
           try {
             const { queueUsageLimitCheck } = await import('../../billing/usage-limits');
             await queueUsageLimitCheck(tenantId, db);
           } catch (_err) {
-            fastify.log.error(_err, `Failed to trigger usage check after sending Google email ${emailRow.id}`);
+            fastify.log.error(_err, `Failed to trigger usage check after sending Google email ${localEmailId}`);
           }
 
-          return reply.jsendSuccess(finalEmail);
-        } catch (err) {
-          fastify.log.error(err, `Failed to send email via Google for email ${emailRow.id}`);
-          await keepInDrafts(db, fastify.log, emailRow);
-
-          return reply.jsendError(
-            outcomeUnknown(err)
-              ? UNCONFIRMED_SEND_MESSAGE
-              : requestFailureText(err, 'Your email could not be sent through Google. It is saved in Drafts.'),
-            400,
+          return reply.jsendSuccess(
+            answeredOriginal ? { ...finalEmail, answered_original: answeredOriginal } : finalEmail,
           );
+        } catch (err) {
+          fastify.log.error(err, `Failed to send email via Google for email ${localEmailId}`);
+          return await answerUnsent(err, 'Your email could not be sent through Google.');
         }
       }
     } catch (err) {
-      fastify.log.error(err, `Unexpected error in send task for email ${emailRow.id}`);
-      // Clean up local email
-      await db.deleteFrom('emails').where('tenant_id', '=', tenantId).where('id', '=', String(emailRow.id)).execute();
+      fastify.log.error(err, `Unexpected error in send task for email ${localEmailId}`);
+      await discardLocalEmail(db, storageService, fastify.log, tenantId, localEmailId);
       return reply.jsendError(
         requestFailureText(err, 'Your email could not be sent because of a problem on our side. Please try again.'),
         500,
@@ -958,8 +1180,11 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       try {
         const buffer = await storageService.download(file.storage_key);
-        reply.type(file.mime_type || 'application/octet-stream');
-        reply.header('Content-Disposition', attachmentDisposition(file.filename));
+        // The attachment row's own name and type. The `files` row is shared by every attachment
+        // with the same bytes, so its name can be another email's — even another campaign's.
+        reply.type(attachment.content_type || file.mime_type || 'application/octet-stream');
+        reply.header('Content-Disposition', attachmentDisposition(attachment.filename || file.filename));
+        reply.header('X-Content-Type-Options', 'nosniff');
         return reply.send(buffer);
       } catch (_err) {
         fastify.log.error(_err);
@@ -1016,7 +1241,16 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       try {
         const buffer = await storageService.download(file.storage_key);
-        reply.type(file.mime_type || 'application/octet-stream');
+        // The sender chose this type. Only raster images render inline; anything else (HTML, SVG,
+        // a script) would run on our origin, so it is served as a download instead.
+        const inlineType = inlineImageType(attachment.content_type || file.mime_type);
+        if (inlineType) {
+          reply.type(inlineType);
+        } else {
+          reply.type('application/octet-stream');
+          reply.header('Content-Disposition', attachmentDisposition(attachment.filename || file.filename));
+        }
+        reply.header('X-Content-Type-Options', 'nosniff');
         // Private: inline attachments are tenant-scoped and token-gated.
         reply.header('Cache-Control', 'private, max-age=31536000');
         return reply.send(buffer);

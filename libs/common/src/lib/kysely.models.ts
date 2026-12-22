@@ -1417,6 +1417,16 @@ interface Emails extends RecordType {
    * folder listings. NULL means still present upstream. See the 2026-08-01 detached-at migration.
    */
   detached_at: Timestamp | null;
+  /**
+   * When this email was last answered: by a Reply / Reply all sent from the CRM (set once the
+   * provider accepted it), or by a reply written in the mailbox itself and found in Sent by the sync.
+   */
+  replied_at: Timestamp | null;
+  /** Who sent that reply from the CRM; NULL when it was written in Gmail/Outlook directly. */
+  replied_by_id: string | null;
+  /** When this email was last forwarded from the CRM (mailbox forwards are not detected). */
+  forwarded_at: Timestamp | null;
+  forwarded_by_id: string | null;
   status: EmailStatus | null;
   /**
    * When the message is dated — denormalized from `email_headers.date_sent`, falling back to this

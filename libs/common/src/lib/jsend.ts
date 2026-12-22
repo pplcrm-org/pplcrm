@@ -1,5 +1,7 @@
 export interface JSendErrorInterface {
   code?: string | number;
+  /** Optional details the JSend spec allows on an error (e.g. the draft a failed send was kept in). */
+  data?: unknown;
   message: string;
   status: 'error';
 }

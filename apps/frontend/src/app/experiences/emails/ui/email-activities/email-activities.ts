@@ -5,6 +5,7 @@ import { PcIconNameType } from '@icons/icons.index';
 
 import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { ALL_FOLDERS, FOLDER_BY_ID } from '../../../../../../../../libs/common/src/lib/emails';
 
 @Component({
   selector: 'pc-email-activities',
@@ -31,7 +32,7 @@ export class EmailActivities {
     });
   }
 
-  protected readonly activities = computed<any[]>(() => {
+  protected readonly activities = computed<EmailActivityRow[]>(() => {
     const em = this.email();
     if (!em) return [];
     return this.store.getEmailActivitiesById(em.id)() ?? [];
@@ -61,8 +62,8 @@ export class EmailActivities {
     }
   }
 
-  protected getActivityIcon(activity: string): PcIconNameType {
-    switch (activity) {
+  protected getActivityIcon(act: EmailActivityRow | string): PcIconNameType {
+    switch (activityKind(act)) {
       case 'assign':
         return 'user-plus';
       case 'unassign':
@@ -70,15 +71,29 @@ export class EmailActivities {
       case 'close':
         return 'check-circle';
       case 'reopen':
+      case 'restore':
         return 'arrow-path';
+      case 'trash':
+        return 'trash';
+      case 'delete-forever':
+        return 'trash-forever';
+      case 'star':
+      case 'unstar':
+        return 'star';
+      case 'comment':
+        return 'chat-bubble-bottom-center-text';
+      case 'reply':
+        return 'reply';
+      case 'forward':
+        return 'forward';
       default:
         return 'information-circle';
     }
   }
 
-  protected getActivityDotClass(activity: string): string {
+  protected getActivityDotClass(act: EmailActivityRow | string): string {
     // Semantic tokens so the timeline reads correctly in both themes (§7.1).
-    switch (activity) {
+    switch (activityKind(act)) {
       case 'assign':
         return 'bg-info/15 text-info';
       case 'unassign':
@@ -86,17 +101,26 @@ export class EmailActivities {
       case 'close':
         return 'bg-success/15 text-success';
       case 'reopen':
+      case 'restore':
         return 'bg-warning/15 text-warning';
+      case 'trash':
+      case 'delete-forever':
+        return 'bg-error/15 text-error';
+      case 'star':
+        return 'bg-warning/15 text-warning';
+      case 'reply':
+      case 'forward':
+        return 'bg-info/15 text-info';
       default:
         return 'bg-base-300 text-base-content/40';
     }
   }
 
-  protected getActivityLabel(act: any): string {
-    const meta = act.metadata ?? {};
-    switch (act.activity) {
+  protected getActivityLabel(act: EmailActivityRow): string {
+    const meta = metadataOf(act);
+    switch (activityKind(act)) {
       case 'assign': {
-        const name = meta['assigned_to_name'] ?? 'someone';
+        const name = typeof meta['assigned_to_name'] === 'string' ? meta['assigned_to_name'] : 'someone';
         return `assigned this email to ${name}`;
       }
       case 'unassign':
@@ -105,8 +129,98 @@ export class EmailActivities {
         return 'closed this email';
       case 'reopen':
         return 'reopened this email';
+      case 'trash':
+        return 'moved this email to Trash';
+      case 'delete-forever':
+        return 'deleted this email permanently';
+      case 'restore':
+        return 'restored this email from Trash';
+      case 'star':
+        return 'starred this email';
+      case 'unstar':
+        return 'unstarred this email';
+      case 'comment':
+        return 'commented on this email';
+      case 'reply':
+        return 'replied to this email';
+      case 'forward':
+        return 'forwarded this email';
+      case 'move': {
+        const folder = FOLDER_BY_ID[String(meta['folder_id']) as keyof typeof FOLDER_BY_ID];
+        return folder ? `moved this email to ${folder.name}` : 'moved this email to another folder';
+      }
       default:
         return `performed ${act.activity} on this email`;
     }
+  }
+}
+
+/** One row of an email's activity list, as the server returns it. */
+export interface EmailActivityRow {
+  activity: string;
+  created_at?: string | Date | null;
+  first_name?: string | null;
+  id?: string | number;
+  last_name?: string | null;
+  metadata?: unknown;
+}
+
+type ActivityKind =
+  | 'assign'
+  | 'unassign'
+  | 'close'
+  | 'reopen'
+  | 'trash'
+  | 'delete-forever'
+  | 'restore'
+  | 'star'
+  | 'unstar'
+  | 'comment'
+  | 'reply'
+  | 'forward'
+  | 'move'
+  | 'other';
+
+function metadataOf(act: EmailActivityRow): Record<string, unknown> {
+  const meta = act.metadata;
+  if (typeof meta === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(meta);
+      return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : {};
+}
+
+/**
+ * What an activity row records. 'delete' and 'update' rows are told apart by their metadata:
+ * the server writes 'delete' for both a move to Trash and a permanent delete, and 'update' for
+ * a restore, a star, a comment and a move to another folder.
+ */
+export function activityKind(act: EmailActivityRow | string): ActivityKind {
+  const row: EmailActivityRow = typeof act === 'string' ? { activity: act } : act;
+  const meta = metadataOf(row);
+  switch (row.activity) {
+    case 'assign':
+    case 'unassign':
+    case 'close':
+    case 'reopen':
+      return row.activity;
+    case 'delete':
+      if (meta['permanent'] === true) return 'delete-forever';
+      return String(meta['folder_id']) === ALL_FOLDERS.TRASH ? 'trash' : 'other';
+    case 'update':
+      if (meta['action'] === 'restore') return 'restore';
+      if (meta['action'] === 'comment') return 'comment';
+      if (meta['action'] === 'reply') return 'reply';
+      if (meta['action'] === 'forward') return 'forward';
+      if (meta['is_favourite'] === true) return 'star';
+      if (meta['is_favourite'] === false) return 'unstar';
+      if (meta['folder_id'] != null) return String(meta['folder_id']) === ALL_FOLDERS.TRASH ? 'trash' : 'move';
+      return 'other';
+    default:
+      return 'other';
   }
 }

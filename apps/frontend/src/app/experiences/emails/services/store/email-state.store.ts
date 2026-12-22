@@ -2,6 +2,7 @@ import { computed, signal, Service, linkedSignal } from '@angular/core';
 
 import { ALL_FOLDERS, ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { answerFieldsOf } from '../answer-marker';
 
 @Service()
 export class EmailStateStore {
@@ -26,6 +27,13 @@ export class EmailStateStore {
   );
 
   public readonly emailsById = signal<Record<string, EmailType>>({});
+
+  /**
+   * The email the user chose (clicked, moved to with the keyboard, or opened from a link). Only
+   * this one is marked as read after it has been open for a moment; an email the list selects on
+   * its own (the first row of a folder, or the next row after a delete) stays unread.
+   */
+  public readonly chosenEmailId = signal<string | null>(null);
 
   public readonly currentSelectedEmail = computed(() => {
     const id = this.selectedMailId();
@@ -119,8 +127,19 @@ export class EmailStateStore {
     this.emailsById.update((m) => ({ ...m, [emailKey]: value }));
   }
 
-  public selectEmail(email: EmailType | { id: EmailId } | null): void {
-    this.currentSelectedEmailId.set(email ? String(email.id) : null);
+  /** @param opts.chosen true when the user picked this email, so it may be marked as read. */
+  public selectEmail(email: EmailType | { id: EmailId } | null, opts?: { chosen?: boolean }): void {
+    const id = email ? String(email.id) : null;
+    this.currentSelectedEmailId.set(id);
+    this.chosenEmailId.set(opts?.chosen ? id : null);
+  }
+
+  /** Forgets every loaded email and the selection; used when the active campaign changes. */
+  public clearLoadedMail(): void {
+    this.emailsById.set({});
+    this.emailIdsByFolderId.set({});
+    this.hasAttachmentByEmailId.set({});
+    this.selectEmail(null);
   }
 
   public setEmailsForFolder(folderId: string, serverEmails: ServerEmail[], append = false): void {
@@ -155,6 +174,7 @@ export class EmailStateStore {
           is_read: !!(s as any).is_read,
           sender_first_name: s.sender_first_name ?? undefined,
           sender_last_name: s.sender_last_name ?? undefined,
+          ...answerFieldsOf(s),
         };
 
         next[id] = e;

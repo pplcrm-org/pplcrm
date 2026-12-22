@@ -6,7 +6,7 @@ import { EmailsService } from '../../services/emails-service';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailStateStore } from '../../services/store/email-state.store';
 import { EmailBody } from '../email-body/email-body';
-import { ComposeEmailComponent, ComposeInitial } from '../email-compose/email-compose';
+import { ComposeEmailComponent, ComposeInitial, ComposeReplyLink } from '../email-compose/email-compose';
 import { EmailDetails } from '../email-details/email-details';
 import { EmailFolderList } from '../email-folder-list/email-folder-list';
 import { EmailList } from '../email-list/email-list';
@@ -16,6 +16,18 @@ import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails'
 import { effectivePlanKey, planAllowsFeature } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
+import {
+  type OriginalMessage,
+  buildForwardBody,
+  buildReplyBody,
+  prefixedSubject,
+  readHeader,
+  replyAllRecipients,
+  replyTargets,
+} from '../../services/reply-builder';
+import { answerFieldsOf } from '../../services/answer-marker';
 import { RouterLink } from '@angular/router';
 
 @Component({
@@ -46,6 +58,8 @@ export class EmailClient {
   protected readonly store = inject(EmailsStore);
   private readonly stateStore = inject(EmailStateStore);
   private readonly emailSvc = inject(EmailsService);
+  private readonly dialogs = inject(ConfirmDialogService);
+  private readonly campaignContext = inject(CampaignContextService);
 
   protected composePrefill = signal<ComposeInitial | null>(null);
   protected draftIdToLoad = signal<string | null>(null);
@@ -92,6 +106,21 @@ export class EmailClient {
         void untracked(() => this.loadEmailData(id));
       }
     });
+
+    // Switching campaign while the inbox is open: the stores outlive the page and hold the
+    // previous campaign's mail, so clear it and reload. The first run is the page opening, which
+    // the folder list already handles.
+    let seenCampaign: string | null | undefined = undefined;
+    effect(() => {
+      const campaignId = this.campaignContext.activeCampaignId();
+      if (seenCampaign !== undefined && campaignId !== seenCampaign) {
+        untracked(() => {
+          this.closeCompose();
+          this.store.enterInbox().catch((e: unknown) => console.error('Failed to reload the inbox', e));
+        });
+      }
+      seenCampaign = campaignId;
+    });
   }
 
   /** Router query-param input (`?email=<id>`); name matches the binding, no alias. */
@@ -119,7 +148,7 @@ export class EmailClient {
             updated_at: new Date(res.email.updated_at),
             date_sent: res.email.date_sent ? new Date(res.email.date_sent) : undefined,
             is_favourite: !!res.email.is_favourite,
-            attachment_count: res.email.attachment_count ?? 0,
+            attachment_count: res.attachments?.length ?? 0,
             status: res.email.status || 'open',
             from_email: res.email.from_email ?? undefined,
             to_email: res.email.to_email ?? undefined,
@@ -127,8 +156,9 @@ export class EmailClient {
             preview: res.email.preview ?? undefined,
             preview_text: res.email.preview_text ?? undefined,
             assigned_to: res.email.assigned_to ?? undefined,
-            has_attachment: !!res.email.has_attachment,
+            has_attachment: (res.attachments?.length ?? 0) > 0,
             is_read: !!(res.email as any).is_read,
+            ...answerFieldsOf(res.email),
           };
 
           // Add to store's normalized map so it is available immediately
@@ -136,7 +166,7 @@ export class EmailClient {
 
           // Select the folder and email
           this.store.selectFolder(folder);
-          this.store.selectEmail(emailObj);
+          this.store.selectEmail(emailObj, { chosen: true });
           this.mobileView.set('detail');
         }
       }
@@ -159,30 +189,16 @@ export class EmailClient {
     this.composePrefill.set(null);
   }
 
-  public newEmail() {
-    this.openCompose();
+  public newEmail(): Promise<void> {
+    return this.openCompose();
   }
 
   public async onEmail(email: EmailType | null): Promise<void> {
     const folderId = this.store.currentSelectedFolderId();
-    if (this.isComposing()) {
-      try {
-        const c = this.composer();
-        if (c?.form().dirty()) {
-          await c.saveDraft();
-        }
-      } catch (e) {
-        console.error('Failed to save draft', e);
-        this.alertSvc.showError('We couldn’t save your draft. Copy your message before closing this window.');
-        // Abort the function here.
-        // Do not close the composer or navigate to the new email.
-        return;
-      }
-      this.closeCompose();
-    }
+    if (!(await this.leaveCompose())) return;
 
     // Always update the store selection so the list can reflect it
-    this.store.selectEmail(email);
+    this.store.selectEmail(email, { chosen: true });
     this.mobileView.set('detail');
 
     // In the drafts folder, also open the composer for the selected draft
@@ -192,15 +208,55 @@ export class EmailClient {
     }
   }
 
+  /**
+   * Closes the compose window if the user agrees: files attached to it are not kept in a draft,
+   * so the composer asks first, and other edits are saved as a draft.
+   *
+   * @returns false when the window stays open (the user chose to keep editing, or the save failed).
+   */
+  private async leaveCompose(): Promise<boolean> {
+    if (!this.isComposing()) return true;
+    const c = this.composer();
+    try {
+      if (c && !(await c.confirmLeave())) return false;
+    } catch (e) {
+      console.error('Failed to save draft', e);
+      this.alertSvc.showError('We couldn’t save your draft. Copy your message before closing this window.');
+      return false;
+    }
+    this.closeCompose();
+    return true;
+  }
+
+  /** Deletes a draft chosen from the Drafts list's menu, through the drafts endpoint. */
+  public async onDeleteDraft(draft: EmailType): Promise<void> {
+    const ok = await this.dialogs.confirm({
+      title: 'Delete this draft?',
+      message: 'The draft will be permanently removed.',
+      variant: 'danger',
+      icon: 'trash',
+      confirmText: 'Delete draft',
+      cancelText: 'Cancel',
+      allowBackdropClose: false,
+    });
+    if (!ok) return;
+    const id = String(draft.id);
+    try {
+      await this.store.deleteDraft(id);
+      // The draft may be the one open in the compose window: close it without saving it again.
+      if (this.draftIdToLoad() === id) this.closeCompose();
+    } catch (e) {
+      console.error('Failed to delete draft', e);
+    }
+  }
+
   public onFolder(folder: EmailFolderType): void {
     this.store.selectFolder(folder);
     this.mobileView.set('list');
   }
 
-  public mobileGoBack(): void {
-    if (this.isComposing()) {
-      this.closeCompose();
-    }
+  public async mobileGoBack(): Promise<void> {
+    if (!(await this.leaveCompose())) return;
     if (this.mobileView() === 'detail') {
       this.mobileView.set('list');
     } else if (this.mobileView() === 'list') {
@@ -208,46 +264,117 @@ export class EmailClient {
     }
   }
 
-  public onForward(email: EmailType) {
-    const subject = email.subject?.startsWith('Fwd:') ? email.subject : `Fwd: ${email.subject}`;
-    this.openCompose({ subject });
-  }
-
-  public onReply(email: EmailType) {
-    const subject = email.subject?.startsWith('Re:') ? email.subject : `Re: ${email.subject}`;
-    this.openCompose({ to: email.from_email || '', subject });
-  }
-
-  public async onReplyAll(email: EmailType) {
-    const header = this.store.getEmailHeaderById(email.id)();
-    const recipients = new Set<string>();
-
-    const currentUser = await this.authService.getCurrentUser();
-    const currentUserEmail = currentUser.email.toLowerCase(); // Safe without ?.
-
-    if (email.from_email) recipients.add(email.from_email);
-
-    header?.email?.to_list?.forEach((r: any) => {
-      if (r?.email) recipients.add(r.email);
+  public async onForward(email: EmailType): Promise<void> {
+    const forwardOf = this.replyLink(email, false)?.emailId;
+    const original = await this.loadOriginal(email);
+    await this.openCompose({
+      subject: prefixedSubject('Fwd:', email.subject),
+      html: original ? buildForwardBody(original) : '',
+      forwardOf,
     });
-    header?.email?.cc_list?.forEach((r: any) => {
-      if (r?.email) recipients.add(r.email);
-    });
-
-    const to = Array.from(recipients)
-      .filter((e) => e && e.toLowerCase() !== currentUserEmail)
-      .join(', ');
-
-    const subject = email.subject?.startsWith('Re:') ? email.subject : `Re: ${email.subject}`;
-    this.openCompose({ to, subject });
   }
 
-  public openCompose(prefill?: ComposeInitial | null) {
+  public async onReply(email: EmailType): Promise<void> {
+    const inReplyTo = this.replyLink(email, false);
+    const original = await this.loadOriginal(email);
+    const to = original ? replyTargets(original) : email.from_email ? [email.from_email] : [];
+    await this.openCompose({
+      to: to.join(', '),
+      subject: prefixedSubject('Re:', email.subject),
+      html: original ? buildReplyBody(original) : '',
+      inReplyTo,
+    });
+  }
+
+  public async onReplyAll(email: EmailType): Promise<void> {
+    const inReplyTo = this.replyLink(email, true);
+    const original = (await this.loadOriginal(email)) ?? this.fallbackOriginal(email);
+    const own = await this.ownAddresses();
+    const { to, cc } = replyAllRecipients(original, own);
+    await this.openCompose({
+      to: to.join(', '),
+      cc: cc.join(', '),
+      subject: prefixedSubject('Re:', email.subject),
+      html: original.html ? buildReplyBody(original) : '',
+      inReplyTo,
+    });
+  }
+
+  public async openCompose(prefill?: ComposeInitial | null): Promise<void> {
+    // Opening another compose replaces the one on screen, so it is left the same way as when
+    // another email is clicked.
+    if (!(await this.leaveCompose())) return;
     this.isBodyExpanded.set(false); // ensure body overlay is closed
     this.draftIdToLoad.set(null);
     this.composePrefill.set(prefill ?? null);
     this.isComposing.set(true);
     this.mobileView.set('detail');
+  }
+
+  /**
+   * Which email a reply (or forward) answers, so the send can thread it and mark the original.
+   * Nothing in the Drafts folder: the id
+   * there names a draft, and drafts are numbered separately from emails.
+   */
+  private replyLink(email: EmailType, replyAll: boolean): ComposeReplyLink | undefined {
+    if (this.store.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS) return undefined;
+    return { emailId: String(email.id), replyAll };
+  }
+
+  /**
+   * The message being answered, with its Reply-To header, recipients and body. Null when it
+   * cannot be loaded: the reply then opens without a quote rather than not at all.
+   */
+  private async loadOriginal(email: EmailType): Promise<OriginalMessage | null> {
+    try {
+      const { body, header } = await this.store.loadEmailWithHeaders(email.id);
+      const stored: unknown = header?.email;
+      const fields = isRecord(stored) ? stored : {};
+      const dateValue = fields['date_sent'] ?? email.date_sent ?? email.updated_at;
+      return {
+        fromEmail: stringOr(fields['from_email'], email.from_email ?? null),
+        fromName: stringOr(fields['from_name'], email.from_name ?? null),
+        replyTo: readHeader(fields['headers_json'], 'reply-to'),
+        subject: email.subject ?? null,
+        date: dateValue ? new Date(String(dateValue)) : null,
+        toList: recipientAddresses(fields['to_list']),
+        ccList: recipientAddresses(fields['cc_list']),
+        html: body ?? '',
+      };
+    } catch (e) {
+      console.warn('Could not load the original message to quote it', e);
+      return null;
+    }
+  }
+
+  private fallbackOriginal(email: EmailType): OriginalMessage {
+    return {
+      fromEmail: email.from_email ?? null,
+      fromName: email.from_name ?? null,
+      replyTo: null,
+      subject: email.subject ?? null,
+      date: null,
+      toList: [],
+      ccList: [],
+      html: '',
+    };
+  }
+
+  /** The signed-in user's address and the campaign's connected mailboxes: a reply to all leaves them out. */
+  private async ownAddresses(): Promise<string[]> {
+    const own: string[] = [];
+    try {
+      const user = await this.authService.getCurrentUser();
+      if (user?.email) own.push(user.email);
+    } catch {
+      // Without the user's address the reply simply keeps it; the user can remove it.
+    }
+    try {
+      own.push(...(await this.emailSvc.getConnectedMailboxAddresses()));
+    } catch {
+      // Same: a mailbox address that cannot be read stays in the list.
+    }
+    return own;
   }
 
   public toggleExpanded(): void {
@@ -273,7 +400,7 @@ export class EmailClient {
     switch (ev.key) {
       case 'c':
         ev.preventDefault();
-        this.openCompose();
+        void this.openCompose();
         return;
       case 'j':
         ev.preventDefault();
@@ -292,7 +419,7 @@ export class EmailClient {
     switch (ev.key) {
       case 'r':
         ev.preventDefault();
-        this.onReply(email);
+        void this.onReply(email);
         return;
       case 'a':
         ev.preventDefault();
@@ -300,7 +427,7 @@ export class EmailClient {
         return;
       case 'f':
         ev.preventDefault();
-        this.onForward(email);
+        void this.onForward(email);
         return;
       case 'e':
         ev.preventDefault();
@@ -320,7 +447,8 @@ export class EmailClient {
         return;
       case '#':
         ev.preventDefault();
-        void this.store.deleteEmail(email.id);
+        // Asks first when the email is in Trash (delete forever). The store shows any failure.
+        this.store.deleteEmail(email.id).catch(() => undefined);
         return;
       case 'Enter':
       case 'o':
@@ -355,4 +483,20 @@ export class EmailClient {
     if (target.isContentEditable) return true;
     return target.getAttribute('role') === 'textbox';
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function stringOr(value: unknown, fallback: string | null): string | null {
+  return typeof value === 'string' && value ? value : fallback;
+}
+
+/** The addresses of a stored recipient list (`[{ email, name }]` or plain strings). */
+function recipientAddresses(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((r: unknown) => (typeof r === 'string' ? r : isRecord(r) && typeof r['email'] === 'string' ? r['email'] : ''))
+    .filter(Boolean);
 }

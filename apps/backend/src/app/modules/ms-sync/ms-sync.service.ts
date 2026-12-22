@@ -3,15 +3,17 @@ import { Client } from '@microsoft/microsoft-graph-client';
 import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { MsOAuthService } from './ms-oauth.service';
-import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
+import { ALL_FOLDERS, allowsInlineImages } from '../../../../../../libs/common/src/lib/emails';
 import type { IngestableEmail } from '../emails/services/email-ingester.service';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
 import {
   FolderRetryList,
+  MailboxSyncRun,
   parseSyncState,
   recordFailedSave,
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
+import { plainTextToHtml } from '../emails/services/email-body-text';
 import { logger } from '../../logger';
 
 const MAX_MESSAGES_PER_SYNC = 50;
@@ -19,8 +21,10 @@ const MAX_MESSAGES_PER_SYNC = 50;
 /**
  * Backstop on one folder's page walk (× $top above = messages per folder per run). Pages are
  * ingested as they arrive, so this bounds time and Graph quota rather than memory. When the cap
- * is hit the walk stops without a delta link and without the reconciliation sweep — both need the
- * complete listing — and the next scheduled sync picks the folder up again.
+ * is hit the walk stops without the reconciliation sweep (it needs the complete listing), and the
+ * page it would have read next is stored as the folder's position, so the next scheduled sync
+ * continues from there. It used to keep the old position, so a folder with more changes than the
+ * cap re-read the same pages on every run and never caught up.
  */
 const MAX_PAGES_PER_FOLDER_SYNC = 200;
 
@@ -30,6 +34,91 @@ const MAX_PAGES_PER_FOLDER_SYNC = 200;
  * job timeout. Everything after the initial window arrives incrementally via the delta link.
  */
 const INITIAL_SYNC_WINDOW_HOURS = 48;
+
+/**
+ * Ask Graph for HTML bodies. Without it Graph returns a text-only message as `contentType: 'text'`,
+ * and plain text handed on as HTML loses anything in angle brackets and its line breaks.
+ */
+const PREFER_HTML_BODY = 'outlook.body-content-type="html"';
+
+/** Metadata only, so the listing does not carry every payload inline. */
+const ATTACHMENT_SELECT = 'id,name,contentType,size,isInline';
+/**
+ * `contentId` is declared on fileAttachment, not on the base attachment type the listing returns,
+ * so Graph may refuse to $select it there (400). The listing then falls back to ATTACHMENT_SELECT
+ * and reads each inline attachment on its own to learn its content id.
+ */
+const ATTACHMENT_SELECT_WITH_CID = `${ATTACHMENT_SELECT},contentId`;
+
+/**
+ * A stored position that continues an initial (windowed) walk cut off by the page cap:
+ * `resume-initial:<window start, epoch ms>:<next page URL>`. The window start travels with it so
+ * the continued walk keeps the per-message window check — a plain next-page URL would read as an
+ * incremental delta and drop it.
+ */
+const RESUME_INITIAL_PREFIX = 'resume-initial:';
+
+function encodeResumeInitial(windowStart: Date, nextPageUrl: string): string {
+  return `${RESUME_INITIAL_PREFIX}${windowStart.getTime()}:${nextPageUrl}`;
+}
+
+function decodeResumeInitial(position: string): { windowStart: Date; pageUrl: string } | null {
+  if (!position.startsWith(RESUME_INITIAL_PREFIX)) return null;
+  const rest = position.slice(RESUME_INITIAL_PREFIX.length);
+  const sep = rest.indexOf(':');
+  const ms = Number(rest.slice(0, sep));
+  if (sep < 0 || !Number.isFinite(ms)) return null;
+  return { windowStart: new Date(ms), pageUrl: rest.slice(sep + 1) };
+}
+
+/** An attachment as the listing describes it, plus a payload read while learning its content id. */
+interface GraphAttachmentMeta {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+  isInline: boolean;
+  contentId: string | null;
+  odataType: string | null;
+  prefetched: Buffer | null;
+}
+
+function toAttachmentMeta(att: any): GraphAttachmentMeta {
+  return {
+    id: String(att.id ?? ''),
+    name: att.name ?? '',
+    contentType: att.contentType ?? 'application/octet-stream',
+    size: typeof att.size === 'number' ? att.size : 0,
+    isInline: att.isInline === true,
+    contentId: typeof att.contentId === 'string' ? att.contentId : null,
+    odataType: typeof att['@odata.type'] === 'string' ? att['@odata.type'] : null,
+    prefetched: null,
+  };
+}
+
+/** The access token a run's Graph client sends; replaced in place when Graph refuses it. */
+interface GraphAuth {
+  token: string;
+}
+
+/** PidTagInReplyToId, the MAPI property holding a reply's In-Reply-To Message-ID. */
+const IN_REPLY_TO_PROPERTY_ID = 'String 0x1042';
+const IN_REPLY_TO_EXPAND = `singleValueExtendedProperties($filter=id eq '${IN_REPLY_TO_PROPERTY_ID}')`;
+
+/** The In-Reply-To value of a Graph message read with IN_REPLY_TO_EXPAND; null when absent. */
+export function inReplyToOfGraphMessage(res: unknown): string | null {
+  if (typeof res !== 'object' || res === null || !('singleValueExtendedProperties' in res)) return null;
+  const props: unknown = res.singleValueExtendedProperties;
+  if (!Array.isArray(props)) return null;
+  const list: unknown[] = props;
+  for (const p of list) {
+    if (typeof p !== 'object' || p === null || !('id' in p) || !('value' in p)) continue;
+    if (String(p.id).toLowerCase() === IN_REPLY_TO_PROPERTY_ID.toLowerCase() && typeof p.value === 'string') {
+      return p.value;
+    }
+  }
+  return null;
+}
 
 const MESSAGE_SELECT =
   '$select=id,subject,from,toRecipients,ccRecipients,bccRecipients,body,receivedDateTime,hasAttachments,parentFolderId,internetMessageId';
@@ -137,8 +226,15 @@ export class MsSyncService {
   }
 
   public async syncTenant(tenantId: string, campaignId: string, requestedBy: string): Promise<{ inserted: number }> {
-    const accessToken = await this.oauthSvc.getValidToken(tenantId, campaignId);
-    const client = this.buildGraphClient(accessToken);
+    // Taken BEFORE the access token, so a reconnect between the two cannot pair the new account's
+    // token with the old account's row: the first check below would see the change and stop.
+    const run = await MailboxSyncRun.start(this.db, 'ms', tenantId, campaignId);
+    if (!run) return { inserted: 0 }; // disconnected since the job was queued
+    const auth: GraphAuth = { token: await this.oauthSvc.getValidToken(tenantId, campaignId) };
+    const client = this.buildGraphClient(auth);
+    // Every Graph call of the run goes through this: a token that expires or is refused mid-run is
+    // renewed once and the call repeated (renewing throws when the mailbox must be reconnected).
+    const call = <T>(fn: () => Promise<T>): Promise<T> => this.withTokenRenewal(auth, tenantId, campaignId, fn);
     const actorId = await this.ingester.resolveActorId(tenantId, campaignId, requestedBy);
 
     const syncFolders = [
@@ -150,22 +246,31 @@ export class MsSyncService {
 
     // Read stored delta map.
     // A sentinel value { _needs_full_sync: true } signals that all folders must be fully resynced
-    // (set on reconnect or after removeAllLocalEmails). saveDeltaLink overwrites it with real
-    // positions after a successful sync, so no explicit clear is needed.
+    // (set on reconnect or after removeAllLocalEmails). The run overwrites it with real
+    // positions at the first folder checkpoint (MailboxSyncRun.checkpoint), so no explicit clear is needed.
     // The same value also holds, per folder, the messages that could not be saved yet — see
     // FolderRetryList. (A legacy plain URL string is not valid JSON and reads as empty.)
-    const state = parseSyncState(await this.oauthSvc.getDeltaLink(tenantId, campaignId), isDeltaLink);
+    const state = parseSyncState(run.storedState, isDeltaLink);
 
     let inserted = 0;
     const windowStart = new Date(Date.now() - INITIAL_SYNC_WINDOW_HOURS * 60 * 60 * 1000);
 
     for (const folder of syncFolders) {
+      if (!(await run.isCurrent())) return { inserted };
       const folderDeltaLink = state.positions[folder.wellKnownName] || null;
       const retryList = new FolderRetryList(state.retries[folder.wellKnownName]);
 
-      let pageUrl: string | null = folderDeltaLink ?? initialDeltaUrl(folder.wellKnownName, windowStart);
+      // An initial walk the page cap cut off last time carries on where it stopped, with its own
+      // window. Its listing is incomplete by definition, so it never runs the sweep.
+      const resumed = folderDeltaLink ? decodeResumeInitial(folderDeltaLink) : null;
+      let folderWindowStart = resumed?.windowStart ?? windowStart;
+      let continuesCutOffWalk = resumed !== null;
 
-      let isInitialSync = folderDeltaLink === null;
+      let pageUrl: string | null = resumed
+        ? resumed.pageUrl
+        : (folderDeltaLink ?? initialDeltaUrl(folder.wellKnownName, folderWindowStart));
+
+      let isInitialSync = folderDeltaLink === null || resumed !== null;
       let hasMore = true;
 
       // Each page is ingested as it arrives — the $select includes full HTML bodies, so
@@ -179,6 +284,10 @@ export class MsSyncService {
       while (pageUrl && hasMore) {
         if (pagesFetched >= MAX_PAGES_PER_FOLDER_SYNC) {
           truncated = true;
+          // Store the page we would read next, so the next run continues instead of repeating.
+          state.positions[folder.wellKnownName] = isInitialSync
+            ? encodeResumeInitial(folderWindowStart, pageUrl)
+            : pageUrl;
           logger.warn(
             { folder: folder.wellKnownName, pages: pagesFetched },
             'MS Graph sync stopped at the per-folder page cap; the next run will continue',
@@ -189,7 +298,9 @@ export class MsSyncService {
         const url = pageUrl;
         let messages: any[];
         try {
-          const response: any = await graphCallWithRetry(() => client.api(url).options(graphTimeout()).get());
+          const response: any = await call(() =>
+            graphCallWithRetry(() => client.api(url).header('Prefer', PREFER_HTML_BODY).options(graphTimeout()).get()),
+          );
           messages = response.value ?? [];
 
           const nextLink = response['@odata.nextLink'] ?? null;
@@ -214,18 +325,18 @@ export class MsSyncService {
             serverMsIds.clear();
             // Restart bounded, exactly like a first sync — an expired delta link must not become a
             // back door to re-enumerating the whole mailbox.
-            pageUrl = initialDeltaUrl(folder.wellKnownName, windowStart);
+            folderWindowStart = windowStart;
+            continuesCutOffWalk = false;
+            pageUrl = initialDeltaUrl(folder.wellKnownName, folderWindowStart);
             continue;
           }
-          if (getStatusCode(err) === 401) {
-            // Access that was removed is refused here before the access token expires. Renewing it now
-            // tells the two cases apart: it throws when the mailbox must be reconnected, and
-            // otherwise the retry of this job uses the new token.
-            await this.oauthSvc.getValidToken(tenantId, campaignId, { forceRefresh: true });
-          }
+          // A 401 has already been through one token renewal (see withTokenRenewal).
           throw err;
         }
         pagesFetched++;
+        // Checked after the request rather than before it, so a reset, reconnect or disconnect that
+        // landed while the page was in flight still stops the run before anything is filed.
+        if (!(await run.isCurrent())) return { inserted };
 
         // Process this page's messages before fetching the next one
         for (const msg of messages) {
@@ -249,14 +360,21 @@ export class MsSyncService {
           // rather than ingesting it. Cheap here, and it keeps the bound honest either way.
           if (isInitialSync && msg.receivedDateTime) {
             const received = new Date(msg.receivedDateTime);
-            if (!isNaN(received.getTime()) && received < windowStart) continue;
+            if (!isNaN(received.getTime()) && received < folderWindowStart) continue;
           }
 
           try {
-            const wasSaved = await this.saveMessage(client, msg, tenantId, campaignId, actorId, folder.pplcrmId);
+            const wasSaved = await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder);
             if (wasSaved) inserted++;
             retryList.resolve(String(msg.id));
           } catch (err) {
+            const status = getStatusCode(err);
+            if (status === 401 || status === 429) {
+              // Refused because of the account, not the message: keep it for the next run without
+              // using up one of its tries.
+              retryList.postpone([String(msg.id)]);
+              continue;
+            }
             await this.countFailedSave(retryList, String(msg.id), err, tenantId, campaignId, folder.wellKnownName);
           }
         }
@@ -271,7 +389,8 @@ export class MsSyncService {
       // as deleted — and since an expired delta link forces this path, that would silently wipe a
       // long-established mailbox. A truncated walk skips the sweep for the same reason: an
       // incomplete listing would read everything after the cap as deleted.
-      if (isInitialSync && !truncated) {
+      if (isInitialSync && !truncated && !continuesCutOffWalk) {
+        if (!(await run.isCurrent())) return { inserted };
         const localEmails = await this.db
           .selectFrom('emails')
           .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
@@ -281,8 +400,11 @@ export class MsSyncService {
           .where('emails.folder_id', '=', folder.pplcrmId)
           .where('emails.provider_message_id', 'like', 'ms:%')
           .where('emails.detached_at', 'is', null)
+          // A row in the CRM's own Trash was put there by a user, not by the mailbox, so the
+          // mailbox's listing has no say over it.
+          .where('emails.deleted_at', 'is', null)
           .where('email_headers.tenant_id', '=', tenantId)
-          .where('email_headers.date_sent', '>=', windowStart)
+          .where('email_headers.date_sent', '>=', folderWindowStart)
           .execute();
 
         for (const localEmail of localEmails) {
@@ -299,8 +421,8 @@ export class MsSyncService {
       // since is a 404. The initial window does not apply: these were accepted when first listed.
       for (const msgId of retryList.untriedIds()) {
         try {
-          const msg = await this.fetchFromFolder(client, folder.wellKnownName, msgId);
-          if (msg && (await this.saveMessage(client, msg, tenantId, campaignId, actorId, folder.pplcrmId))) inserted++;
+          const msg = await this.fetchFromFolder(client, call, folder.wellKnownName, msgId);
+          if (msg && (await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder))) inserted++;
           retryList.resolve(msgId);
         } catch (err) {
           const status = getStatusCode(err);
@@ -317,8 +439,10 @@ export class MsSyncService {
       }
       state.retries[folder.wellKnownName] = retryList.toJSON();
 
-      // Checkpoint per folder, so a later folder failing does not discard earlier progress.
-      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, serializeSyncState(state));
+      // Checkpoint per folder, so a later folder failing does not discard earlier progress. Written
+      // only if the connection is still the one this run started on (see MailboxSyncRun);
+      // otherwise the run stops here.
+      if (!(await run.checkpoint(serializeSyncState(state)))) return { inserted };
     }
 
     return { inserted };
@@ -329,17 +453,50 @@ export class MsSyncService {
   }
 
   /** One message by id, or null when it is no longer in this folder. */
-  private async fetchFromFolder(client: Client, wellKnownName: string, msgId: string): Promise<any> {
+  private async fetchFromFolder(
+    client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
+    wellKnownName: string,
+    msgId: string,
+  ): Promise<any> {
     try {
-      return await graphCallWithRetry(() =>
-        client
-          .api(`/me/mailFolders/${wellKnownName}/messages/${encodeURIComponent(msgId)}?${MESSAGE_SELECT}`)
-          .options(graphTimeout())
-          .get(),
+      return await call(() =>
+        graphCallWithRetry(() =>
+          client
+            .api(`/me/mailFolders/${wellKnownName}/messages/${encodeURIComponent(msgId)}?${MESSAGE_SELECT}`)
+            .header('Prefer', PREFER_HTML_BODY)
+            .options(graphTimeout())
+            .get(),
+        ),
       );
     } catch (err) {
       if (getStatusCode(err) === 404) return null;
       throw err;
+    }
+  }
+
+  /**
+   * The message's In-Reply-To Message-ID. Graph has no property for it, and a Sent Items copy
+   * usually carries no `internetMessageHeaders` (it never passed through transport), so it is read
+   * from the MAPI property Outlook sets on a reply, PidTagInReplyToId (`String 0x1042`). One extra
+   * request, made only for a message just stored in Sent. Any failure answers null: the original
+   * is then simply not marked.
+   */
+  private async fetchInReplyTo(
+    client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
+    msgId: string,
+  ): Promise<string | null> {
+    try {
+      const res: unknown = await call(() =>
+        client
+          .api(`/me/messages/${encodeURIComponent(msgId)}?$select=id&$expand=${IN_REPLY_TO_EXPAND}`)
+          .options(graphTimeout())
+          .get(),
+      );
+      return inReplyToOfGraphMessage(res);
+    } catch {
+      return null;
     }
   }
 
@@ -357,16 +514,90 @@ export class MsSyncService {
     recordFailedSave(retryList, msgId, err, { provider: 'ms', tenantId, campaignId, folder });
   }
 
+  /**
+   * Run one Graph call; when Graph refuses the access token, renew it once and repeat the call.
+   *
+   * Access that was removed is refused before the token expires, and a long run outlives a token's
+   * hour. Renewing tells the two apart: it throws when the mailbox must be reconnected (which ends
+   * the run), and otherwise the rest of the run uses the new token. A second refusal is thrown.
+   */
+  private async withTokenRenewal<T>(
+    auth: GraphAuth,
+    tenantId: string,
+    campaignId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (getStatusCode(err) !== 401) throw err;
+      auth.token = await this.oauthSvc.getValidToken(tenantId, campaignId, { forceRefresh: true });
+      return await fn();
+    }
+  }
+
+  /**
+   * List a message's attachments as METADATA ONLY.
+   *
+   * `/attachments` without a $select returns `contentBytes` for every attachment, i.e. it downloads
+   * the entire payload set just to find out what is there. Selecting the metadata fields keeps the
+   * listing cheap; the ingester then decides which payloads are worth fetching.
+   *
+   * Throws when the listing fails. The caller must then NOT save the message: saved without its
+   * attachments, it would be deduped on every later sync and the attachments never listed.
+   */
+  private async listAttachments(
+    client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
+    msId: string,
+    folderId: string,
+  ): Promise<GraphAttachmentMeta[]> {
+    const list = async (select: string): Promise<GraphAttachmentMeta[]> => {
+      const res: any = await call(() =>
+        graphCallWithRetry(() =>
+          client.api(`/me/messages/${msId}/attachments?$select=${select}`).options(graphTimeout()).get(),
+        ),
+      );
+      return (Array.isArray(res?.value) ? res.value : []).map(toAttachmentMeta);
+    };
+
+    try {
+      return await list(ATTACHMENT_SELECT_WITH_CID);
+    } catch (err) {
+      if (getStatusCode(err) !== 400) throw err;
+    }
+
+    const attachments = await list(ATTACHMENT_SELECT);
+    // Content ids only matter for rewriting inline images, which Spam never does.
+    if (!allowsInlineImages(folderId)) return attachments;
+    for (const att of attachments) {
+      if (!att.isInline || !att.id) continue;
+      // Read alone, an attachment comes back as its full type with `contentId` — and with its
+      // payload, which is kept so the ingester does not download it a second time.
+      const full: any = await call(() =>
+        graphCallWithRetry(() =>
+          client.api(`/me/messages/${msId}/attachments/${att.id}`).options(graphTimeout()).get(),
+        ),
+      );
+      att.contentId = typeof full?.contentId === 'string' ? full.contentId : null;
+      if (typeof full?.['@odata.type'] === 'string') att.odataType = full['@odata.type'];
+      if (typeof full?.contentBytes === 'string') att.prefetched = Buffer.from(full.contentBytes, 'base64');
+    }
+    return attachments;
+  }
+
   private async saveMessage(
     client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
     msg: any,
     tenantId: string,
     campaignId: string,
     requestedBy: string,
-    folderId: string,
+    folder: { wellKnownName: string; pplcrmId: string },
   ): Promise<boolean> {
     const msId: string = msg.id ?? '';
     if (!msId) return false;
+    const folderId = folder.pplcrmId;
 
     const fromEmail = msg.from?.emailAddress?.address ?? null;
     const toEmail = msg.toRecipients?.[0]?.emailAddress?.address ?? null;
@@ -375,46 +606,36 @@ export class MsSyncService {
     if (isNaN(dateSent.getTime())) {
       dateSent = new Date();
     }
-    const bodyHtml = msg.body?.content ?? '';
+    const content: string = msg.body?.content ?? '';
+    // Graph still answers `text` when it cannot convert; escape it rather than pass it off as HTML.
+    const bodyHtml = String(msg.body?.contentType ?? '').toLowerCase() === 'text' ? plainTextToHtml(content) : content;
 
-    // List Graph attachments as METADATA ONLY.
-    //
-    // `/attachments` without a $select returns `contentBytes` for every attachment, i.e. it
-    // downloads the entire payload set just to find out what is there. Selecting the metadata
-    // fields keeps the listing cheap; the ingester then decides which payloads are worth fetching,
-    // and `fetchContent` pulls an individual one via /$value only when asked.
-    let graphAttachments: any[] = [];
-    const hasCid = bodyHtml && bodyHtml.includes('cid:');
-    if (msg.hasAttachments || hasCid) {
-      try {
-        const attRes = await graphCallWithRetry(() =>
-          client
-            .api(`/me/messages/${msId}/attachments?$select=id,name,contentType,size,isInline,contentId`)
-            .options(graphTimeout())
-            .get(),
-        );
-        graphAttachments = attRes.value ?? [];
-      } catch (err) {
-        logger.error({ err }, `Failed to list attachments for message ${msId}`);
-      }
+    // A message already stored needs nothing listed: ingestion only re-attaches or re-files it.
+    // Delta reports every change (a message read in Outlook, a flag set), so listing here cost one
+    // Graph call per changed message per run for nothing.
+    const alreadyStored = await this.ingester.hasMessage(tenantId, campaignId, msId);
+
+    let graphAttachments: GraphAttachmentMeta[] = [];
+    const hasCid = content.includes('cid:');
+    if (!alreadyStored && (msg.hasAttachments || hasCid)) {
+      graphAttachments = await this.listAttachments(client, call, msId, folderId);
     }
 
     // A $select response may omit `@odata.type`, so only exclude an attachment when we positively
     // know it is not a file (an item or reference attachment has no payload to store).
-    const fileAttachments = graphAttachments.filter((att: any) => {
-      const odataType = att['@odata.type'];
-      return !odataType || odataType === '#microsoft.graph.fileAttachment';
-    });
+    const fileAttachments = graphAttachments.filter(
+      (att) => !att.odataType || att.odataType === '#microsoft.graph.fileAttachment',
+    );
 
     // Map MS Graph attachments to IngestableEmail attachments
-    const attachments = fileAttachments.map((att: any) => ({
+    const attachments = fileAttachments.map((att) => ({
       name: att.name,
       contentType: att.contentType,
       size: att.size,
-      contentId: att.contentId ?? null,
-      isInline: att.isInline ?? false,
-      remoteRef: att.id ?? null,
-      fetchContent: async () => fetchGraphAttachmentContent(client, msId, String(att.id)),
+      contentId: att.contentId,
+      isInline: att.isInline,
+      remoteRef: att.id || null,
+      fetchContent: async () => att.prefetched ?? (await call(() => fetchGraphAttachmentContent(client, msId, att.id))),
     }));
 
     // Map recipients
@@ -443,14 +664,27 @@ export class MsSyncService {
       bodyHtml,
       recipients,
       attachments,
+      // Asked only on a Message-ID collision in this folder (see `ingestEmail`): a 404 from the
+      // folder means the stored id is gone from it — a sent draft's id, or a message moved out and
+      // back in. Any other failure counts as still there, so nothing is re-pointed on a guess.
+      isStillInFolder: async (otherId: string) => {
+        try {
+          return (await this.fetchFromFolder(client, call, folder.wellKnownName, otherId)) !== null;
+        } catch {
+          return true;
+        }
+      },
+      // Asked only for a message newly stored in Sent (a reply written in Outlook marks its original).
+      inReplyTo: () => this.fetchInReplyTo(client, call, msId),
     };
 
     return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, folderId);
   }
 
-  private buildGraphClient(accessToken: string): Client {
+  /** The client reads the token on every request, so a renewal mid-run takes effect at once. */
+  private buildGraphClient(auth: GraphAuth): Client {
     return Client.init({
-      authProvider: (done) => done(null, accessToken),
+      authProvider: (done) => done(null, auth.token),
     });
   }
 }

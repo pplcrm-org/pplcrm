@@ -1,14 +1,18 @@
 import { inject, signal, Service } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CampaignContextService } from '@frontend/services/campaign-context.service';
 
 import { ComposePayload, DraftPayload } from '../../ui/email-compose/email-compose';
-import { EmailsService } from '../emails-service';
+import { EmailsService, draftIdOfSendError } from '../emails-service';
+import { answerPatchOf, answeredOriginalOf } from '../answer-marker';
 import { EmailCacheStore } from './email-cache.store';
 import { EmailFoldersStore } from './email-folders.store';
 import { type EmailId, EmailStateStore } from './email-state.store';
 import { ALL_FOLDERS, EmailStatus } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailDraftType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import type { MovableFolderId } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
 
 /** How long after a send the automatic mailbox sync runs, so the server has had time to dispatch the email. */
 const SYNC_AFTER_SEND_DELAY_MS = 4000;
@@ -21,6 +25,28 @@ const SYNC_AFTER_SEND_DELAY_MS = 4000;
 export const SENT_BUT_NOT_REFRESHED_MESSAGE =
   'Your email was sent. The folder list could not be refreshed, so reload the page to see it.';
 
+/** How many do-not-contact addresses the warning lists by name before summarising the rest. */
+const MAX_LISTED_DNC_ADDRESSES = 10;
+
+/**
+ * Rejection of {@link EmailActionsStore.sendEmail} when the user chose not to send after the
+ * do-not-contact warning. Nothing was sent and no error was shown; the composer stays open.
+ */
+export class SendCancelledError extends Error {
+  constructor() {
+    super('Send cancelled');
+    this.name = 'SendCancelledError';
+  }
+}
+
+/** The warning text naming the do-not-contact recipients. */
+export function doNotContactMessage(addresses: string[]): string {
+  const listed = addresses.slice(0, MAX_LISTED_DNC_ADDRESSES).join(', ');
+  const more = addresses.length - MAX_LISTED_DNC_ADDRESSES;
+  const names = more > 0 ? `${listed} and ${more} more` : listed;
+  return `These recipients are marked do not contact: ${names}. Send anyway?`;
+}
+
 /**
  * Every action here follows one rule: it rejects only when the server refused the change itself
  * (or never answered). The reload of the folder list and counts that follows an accepted change
@@ -32,6 +58,8 @@ export class EmailActionsStore {
   public readonly sendingCount = signal(0);
   private readonly alerts = inject(AlertService);
   private readonly cache = inject(EmailCacheStore);
+  private readonly campaignContext = inject(CampaignContextService);
+  private readonly dialogs = inject(ConfirmDialogService);
   private readonly folders = inject(EmailFoldersStore);
   private readonly state = inject(EmailStateStore);
   private readonly svc = inject(EmailsService);
@@ -47,6 +75,7 @@ export class EmailActionsStore {
   public async addComment(emailId: EmailId, authorId: string, commentText: string): Promise<any> {
     const created = await this.svc.addComment(String(emailId), authorId, commentText);
     this.cache.appendCommentToHeader(emailId, created);
+    this.cache.invalidateActivities(emailId);
     return created;
   }
 
@@ -78,7 +107,7 @@ export class EmailActionsStore {
 
     try {
       await this.svc.deleteComment(key, String(commentId));
-      // success: nothing else to do, UI is already updated
+      this.cache.invalidateActivities(key);
     } catch (e) {
       console.error('deleteComment failed; rolling back', e);
       if (typeof prevHeader !== 'undefined') {
@@ -117,6 +146,7 @@ export class EmailActionsStore {
       throw e;
     }
     this.state.removeEmail(key);
+    this.cache.invalidateActivities(key);
     await this.refreshAfterChange({ folder: true, counts: true });
   }
 
@@ -133,6 +163,7 @@ export class EmailActionsStore {
       throw e;
     }
     this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
+    this.cache.invalidateActivities(key);
     await this.refreshAfterChange({ folder: true, counts: true });
   }
 
@@ -153,20 +184,33 @@ export class EmailActionsStore {
    * or never finishes must not hold the compose window open or be reported as a failed send:
    * the user would press Send again and the recipient would get the email twice (COM-2,
    * REVIEW8.md).
+   *
+   * Before sending, recipients marked do-not-contact are named in a confirm dialog. Inbox mail is
+   * one-to-one, so this is a warning, not a block; choosing Cancel rejects with
+   * {@link SendCancelledError} and shows no error.
    */
   public async sendEmail(input: ComposePayload): Promise<EmailType> {
     this.sendingCount.update((c) => c + 1);
     let created: EmailType;
     try {
-      created = await this.svc.sendEmail(input);
-    } catch (e) {
-      this.alerts.showError(getUserErrorMessage(e, 'Could not send the email. Please try again.'));
-      throw e;
+      if (!(await this.confirmDoNotContact(input))) throw new SendCancelledError();
+      try {
+        created = await this.svc.sendEmail(input);
+      } catch (e) {
+        this.reportSendFailure(e);
+        throw e;
+      }
     } finally {
       this.sendingCount.update((c) => c - 1);
     }
 
     // The email is sent. Nothing from here on can make this method reject.
+    // Show the original as replied / forwarded at once, without waiting for the folder reload.
+    const mark = answeredOriginalOf(created);
+    if (mark) {
+      this.state.patchEmail(mark.email_id, answerPatchOf(mark));
+      this.cache.invalidateActivities(mark.email_id);
+    }
     this.postSendRefresh = this.refreshAfterSend();
     this.scheduleSyncAfterSend();
 
@@ -195,10 +239,11 @@ export class EmailActionsStore {
     await this.updateProperty(key, { is_read: isRead }, () => this.svc.setEmailReadStatus(key, isRead), {
       refreshFolder: false,
       refreshCounts: true,
+      writesActivity: false,
     });
   }
 
-  public async moveToFolder(emailId: EmailId, folderId: string): Promise<void> {
+  public async moveToFolder(emailId: EmailId, folderId: MovableFolderId): Promise<void> {
     const key = String(emailId);
     try {
       await this.svc.moveToFolder(key, folderId);
@@ -207,7 +252,42 @@ export class EmailActionsStore {
       throw e;
     }
     this.state.removeEmail(key);
+    this.cache.invalidateActivities(key);
     await this.refreshAfterChange({ folder: true, counts: true });
+  }
+
+  /**
+   * Asks the server which recipients are do-not-contact and, when any are, asks the user whether
+   * to send anyway. Resolves true to go ahead. A failed check never stops a send: it is logged
+   * and the send continues, because the warning is advisory.
+   */
+  private async confirmDoNotContact(input: ComposePayload): Promise<boolean> {
+    const addresses = [...input.to, ...input.cc, ...input.bcc];
+    if (addresses.length === 0) return true;
+    let doNotContact: string[];
+    try {
+      // The inbox has loaded the campaign context before anything can be composed; reading it
+      // without ensureLoaded() keeps this check from starting a load of its own.
+      const campaignId = this.campaignContext.activeCampaignId();
+      if (!campaignId) return true;
+      const res = await this.svc.api.emails.checkRecipients.mutate(
+        { campaignId, addresses },
+        { context: { skipErrorHandler: true } },
+      );
+      doNotContact = res.doNotContact;
+    } catch (e) {
+      console.warn('The do-not-contact check failed; sending without it', e);
+      return true;
+    }
+    if (doNotContact.length === 0) return true;
+    return this.dialogs.confirm({
+      title: 'Recipients marked do not contact',
+      message: doNotContactMessage(doNotContact),
+      variant: 'warning',
+      confirmText: 'Send anyway',
+      cancelText: 'Don’t send',
+      emphasizeCancel: true,
+    });
   }
 
   /**
@@ -223,7 +303,7 @@ export class EmailActionsStore {
     try {
       const currentFolderId = this.folders.currentSelectedFolderId();
       if (what.folder && currentFolderId) {
-        await this.folders.loadEmailsForFolder(currentFolderId);
+        await this.folders.refreshFolder(currentFolderId);
       }
       if (what.counts) {
         await this.folders.refreshFolderCounts();
@@ -232,6 +312,18 @@ export class EmailActionsStore {
     } catch (e) {
       console.error('The inbox could not be reloaded after a change the server accepted', e);
       return false;
+    }
+  }
+
+  /** Shows why a send failed and, when the route kept the text in a draft, reloads Drafts. */
+  private reportSendFailure(e: unknown): void {
+    this.alerts.showError(getUserErrorMessage(e, 'Could not send the email. Please try again.'));
+    // The route kept the text in a draft: show it in the Drafts count (and list, when open).
+    if (draftIdOfSendError(e)) {
+      void this.refreshAfterChange({
+        folder: this.folders.currentSelectedFolderId() === ALL_FOLDERS.DRAFTS,
+        counts: true,
+      });
     }
   }
 
@@ -260,7 +352,7 @@ export class EmailActionsStore {
     emailKey: string,
     patch: Partial<EmailType>,
     serverCall: () => Promise<unknown>,
-    opts?: { refreshFolder?: boolean; refreshCounts?: boolean },
+    opts?: { refreshFolder?: boolean; refreshCounts?: boolean; writesActivity?: boolean },
   ): Promise<void> {
     const prev = this.state.patchEmail(emailKey, patch);
     if (!prev) {
@@ -274,6 +366,8 @@ export class EmailActionsStore {
       this.state.replaceEmail(emailKey, prev);
       throw e;
     }
+    // Assigning and closing write to the email's activity list; marking read does not.
+    if (opts?.writesActivity ?? true) this.cache.invalidateActivities(emailKey);
     // The server has the new value, so the row keeps it whatever the reload does (RX-7, REVIEW8.md:
     // a failed reload used to put the old value back on screen while the server held the new one).
     await this.refreshAfterChange({

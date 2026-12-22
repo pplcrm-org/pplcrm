@@ -7,12 +7,21 @@ import { SPECIAL_FOLDERS } from '../../../../../../libs/common/src';
 // `graphGet` receives the URL that was passed to `client.api(...)`, so a test can answer
 // per-folder. Tests that do not care keep using `mockResolvedValue`, which ignores the argument.
 const graphGet = vi.fn();
+/** Request headers set on each Graph request, in request order. */
+const graphHeaders: Array<{ url: string; headers: Record<string, string> }> = [];
 const graphApi = vi.fn((url: string) => {
   // `.options()` mirrors GraphRequest's chainable per-request fetch options (the service uses it
-  // to set a timeout signal); the fake ignores the value and returns the same request.
+  // to set a timeout signal); the fake ignores the value and returns the same request. `.header()`
+  // is recorded so a test can check what the service asked for.
+  const headers: Record<string, string> = {};
+  graphHeaders.push({ url, headers });
   const request = {
     get: () => graphGet(url),
     options: () => request,
+    header: (name: string, value: string) => {
+      headers[name] = value;
+      return request;
+    },
   };
   return request;
 });
@@ -21,9 +30,9 @@ vi.mock('@microsoft/microsoft-graph-client', () => ({
   Client: { init: () => ({ api: graphApi }) },
 }));
 
-const { MsSyncService } = await import('./ms-sync.service');
+const { MsSyncService, inReplyToOfGraphMessage } = await import('./ms-sync.service');
 const { EmailIngesterService } = await import('../emails/services/email-ingester.service');
-const { MAX_SAVE_TRIES } = await import('../emails/services/sync-retry-list');
+const { MAX_SAVE_TRIES, MailboxSyncRun } = await import('../emails/services/sync-retry-list');
 
 // The Graph adapter carries the same two invariants as the Gmail one, and the same consequence for
 // getting them wrong: an initial sync must be bounded to 48 hours, and the deletion sweep must only
@@ -43,15 +52,43 @@ describe('MsSyncService initial window (integration)', () => {
   let campaignId: string;
   let savedDeltaLinks: string[];
 
-  function makeOAuthStub(deltaLink: string | null) {
+  const MAILBOX = 'mailbox@example.com';
+  const NEEDS_FULL_SYNC = JSON.stringify({ _needs_full_sync: true });
+
+  /**
+   * Connect the mailbox with `deltaLink` as its stored position, and return a minimal stand-in for
+   * MsOAuthService (only what syncTenant calls). The run reads and writes its position on the real
+   * connection row, so the row has to exist.
+   */
+  async function makeOAuthStub(deltaLink: string | null) {
+    await db
+      .insertInto('ms_oauth_tokens')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        user_id: userId,
+        access_token: 'enc-access',
+        refresh_token: 'enc-refresh',
+        expires_at: new Date(Date.now() + HOUR_MS),
+        ms_email: MAILBOX,
+        delta_link: deltaLink,
+      })
+      .onConflict((oc: any) => oc.columns(['tenant_id', 'campaign_id']).doUpdateSet({ delta_link: deltaLink }))
+      .execute();
     return {
       getValidToken: async () => 'test-token',
+      // Only read as a check that the database still answers, after a message failed to save.
       getDeltaLink: async () => deltaLink,
-      saveDeltaLink: async (_t: string, _c: string, value: string) => {
-        savedDeltaLinks.push(value);
-      },
     };
   }
+
+  const storedRow = async () =>
+    await db
+      .selectFrom('ms_oauth_tokens')
+      .select(['delta_link', 'ms_email'])
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .executeTakeFirst();
 
   /** Every URL the service asked Graph for, in order. */
   const requestedUrls = () => graphApi.mock.calls.map((c) => String(c[0]));
@@ -180,12 +217,23 @@ describe('MsSyncService initial window (integration)', () => {
     savedDeltaLinks = [];
 
     graphApi.mockClear();
+    graphHeaders.length = 0;
     // Empty folders: the state in which a badly-scoped sweep concludes the mailbox was emptied.
     graphGet.mockReset();
     graphGet.mockResolvedValue({ value: [], '@odata.deltaLink': 'https://graph/delta-next' });
 
     vi.spyOn(StorageService.prototype, 'upload').mockResolvedValue(undefined);
     vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    // Record every position the run managed to store.
+    const realCheckpoint = MailboxSyncRun.prototype.checkpoint;
+    vi.spyOn(MailboxSyncRun.prototype, 'checkpoint').mockImplementation(async function (
+      this: InstanceType<typeof MailboxSyncRun>,
+      value: string,
+    ) {
+      const saved = await realCheckpoint.call(this, value);
+      if (saved) savedDeltaLinks.push(value);
+      return saved;
+    });
 
     await db.insertInto('tenants').values({ id: tenantId, name: 'Test Tenant' }).execute();
     await db
@@ -221,13 +269,14 @@ describe('MsSyncService initial window (integration)', () => {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('ms_oauth_tokens').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
 
   it('bounds a first sync to the last 48 hours', async () => {
-    const service = new MsSyncService(db, makeOAuthStub(null) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -241,7 +290,7 @@ describe('MsSyncService initial window (integration)', () => {
   });
 
   it('bounds every initial folder request, so none is unfiltered', async () => {
-    const service = new MsSyncService(db, makeOAuthStub(null) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -254,7 +303,7 @@ describe('MsSyncService initial window (integration)', () => {
 
   it('resumes from the stored delta link instead of rebuilding a windowed URL', async () => {
     const stored = 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=abc';
-    const service = new MsSyncService(db, makeOAuthStub(JSON.stringify({ inbox: stored })) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(JSON.stringify({ inbox: stored }))) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -275,7 +324,7 @@ describe('MsSyncService initial window (integration)', () => {
     });
 
     const stored = 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=expired';
-    const service = new MsSyncService(db, makeOAuthStub(JSON.stringify({ inbox: stored })) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(JSON.stringify({ inbox: stored }))) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -287,7 +336,7 @@ describe('MsSyncService initial window (integration)', () => {
     await seedEmail('OLD_MESSAGE', 24 * 30); // a month old
     await seedEmail('RECENT_MESSAGE', 1); // inside the window
 
-    const service = new MsSyncService(db, makeOAuthStub(JSON.stringify({ _needs_full_sync: true })) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(JSON.stringify({ _needs_full_sync: true }))) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -316,7 +365,7 @@ describe('MsSyncService initial window (integration)', () => {
       '@odata.deltaLink': 'https://graph/delta-next',
     });
 
-    const service = new MsSyncService(db, makeOAuthStub(null) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(null)) as any);
     const result = await service.syncTenant(tenantId, campaignId, userId);
 
     expect(result.inserted).toBe(0);
@@ -337,7 +386,7 @@ describe('MsSyncService initial window (integration)', () => {
       await seedComment(emailId, 'Chased this with the volunteer coordinator');
 
       respondForInbox([{ id: 'ARCHIVED', '@removed': { reason: 'deleted' } }]);
-      const service = new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any);
+      const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
 
       await service.syncTenant(tenantId, campaignId, userId);
 
@@ -358,7 +407,7 @@ describe('MsSyncService initial window (integration)', () => {
       expect(before.map((e: { id: string }) => String(e.id))).toContain(emailId);
 
       respondForInbox([{ id: 'ARCHIVED', '@removed': { reason: 'deleted' } }]);
-      const service = new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any);
+      const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
       await service.syncTenant(tenantId, campaignId, userId);
 
       const after = await repo.getByFolderWithAttachmentFlag(userId, tenantId, campaignId, INBOX);
@@ -373,7 +422,7 @@ describe('MsSyncService initial window (integration)', () => {
       await seedEmail('ARCHIVED', 2, { assigned_to: userId, status: 'open' });
 
       respondForInbox([{ id: 'ARCHIVED', '@removed': { reason: 'deleted' } }]);
-      const service = new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any);
+      const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
       await service.syncTenant(tenantId, campaignId, userId);
 
       const repo = new EmailRepo();
@@ -400,7 +449,7 @@ describe('MsSyncService initial window (integration)', () => {
       expect(before[SENT]).toBe(1);
 
       respondForFolder('sentitems', [{ id: 'ARCHIVED_SENT', '@removed': { reason: 'deleted' } }]);
-      const service = new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any);
+      const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
       await service.syncTenant(tenantId, campaignId, userId);
 
       const after = await repo.getEmailCountsByFolder(userId, tenantId, campaignId);
@@ -422,11 +471,19 @@ describe('MsSyncService initial window (integration)', () => {
       await seedComment(emailId, 'Reply drafted, waiting on the candidate');
 
       respondForInbox([{ id: 'ORIGINAL', '@removed': { reason: 'deleted' } }]);
-      await new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any).syncTenant(tenantId, campaignId, userId);
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
       expect(await isDetached('ORIGINAL')).toBe(true);
 
       respondForInbox([graphMessage('MOVED_BACK', imid)]);
-      await new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any).syncTenant(tenantId, campaignId, userId);
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
 
       const inboxRows = await db
         .selectFrom('emails')
@@ -447,11 +504,19 @@ describe('MsSyncService initial window (integration)', () => {
       await seedComment(emailId, 'Ask the treasurer about this');
 
       respondForInbox([{ id: 'SAME_ID', '@removed': { reason: 'deleted' } }]);
-      await new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any).syncTenant(tenantId, campaignId, userId);
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
       expect(await isDetached('SAME_ID')).toBe(true);
 
       respondForInbox([graphMessage('SAME_ID', '<same-id@example.com>')]);
-      await new MsSyncService(db, makeOAuthStub(storedDeltaMap()) as any).syncTenant(tenantId, campaignId, userId);
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
 
       expect(await isDetached('SAME_ID')).toBe(false);
       expect(await commentsOn(emailId)).toEqual(['Ask the treasurer about this']);
@@ -459,7 +524,7 @@ describe('MsSyncService initial window (integration)', () => {
   });
 
   it('checkpoints after each folder rather than only at the end', async () => {
-    const service = new MsSyncService(db, makeOAuthStub(null) as any);
+    const service = new MsSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -490,7 +555,7 @@ describe('MsSyncService initial window (integration)', () => {
     }
 
     async function run(stored: string | null, requestedBy = userId) {
-      const result = await new MsSyncService(db, makeOAuthStub(stored) as any).syncTenant(
+      const result = await new MsSyncService(db, (await makeOAuthStub(stored)) as any).syncTenant(
         tenantId,
         campaignId,
         requestedBy,
@@ -567,7 +632,8 @@ describe('MsSyncService initial window (integration)', () => {
         throw graphError(401);
       });
       const result = await run(withRetries({ A: 2, B: 3 }));
-      expect(byIdUrls()).toHaveLength(1);
+      // Asked once, then once more after renewing the access token; then left for the next sync.
+      expect(byIdUrls()).toHaveLength(2);
       expect(JSON.parse(result.stored)._retry).toEqual({ inbox: { A: 2, B: 3 } });
     });
 
@@ -578,7 +644,7 @@ describe('MsSyncService initial window (integration)', () => {
         .mockResolvedValueOnce('revoked')
         .mockRejectedValueOnce(new Error('must be reconnected'));
       await expect(
-        new MsSyncService(db, { ...makeOAuthStub(null), getValidToken } as any).syncTenant(
+        new MsSyncService(db, { ...(await makeOAuthStub(null)), getValidToken } as any).syncTenant(
           tenantId,
           campaignId,
           userId,
@@ -592,13 +658,14 @@ describe('MsSyncService initial window (integration)', () => {
       const ingest = vi
         .spyOn(EmailIngesterService.prototype, 'ingestEmail')
         .mockRejectedValue(new Error('connection refused'));
-      const getDeltaLink = vi
-        .fn()
-        .mockResolvedValueOnce(storedDeltaMap())
-        .mockRejectedValue(new Error('connection refused'));
+      const getDeltaLink = vi.fn().mockRejectedValue(new Error('connection refused'));
 
       await expect(
-        new MsSyncService(db, { ...makeOAuthStub(null), getDeltaLink } as any).syncTenant(tenantId, campaignId, userId),
+        new MsSyncService(db, { ...(await makeOAuthStub(null)), getDeltaLink } as any).syncTenant(
+          tenantId,
+          campaignId,
+          userId,
+        ),
       ).rejects.toThrow('connection refused');
       expect(savedDeltaLinks).toEqual([]);
       expect(ingest).toHaveBeenCalledOnce();
@@ -609,5 +676,270 @@ describe('MsSyncService initial window (integration)', () => {
       expect((await run(storedDeltaMap(), 'system')).inserted).toBe(1);
       expect(await survives('SCHEDULED')).toBe(true);
     });
+  });
+
+  it('asks Graph for HTML bodies, and escapes a body Graph still returns as text', async () => {
+    respondForInbox([
+      {
+        ...graphMessage('PLAIN', '<plain@example.com>'),
+        body: { contentType: 'text', content: 'Jane <jane@example.org>\nbye' },
+      },
+    ]);
+    await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+      tenantId,
+      campaignId,
+      userId,
+    );
+
+    const deltaRequests = graphHeaders.filter((r) => r.url.includes('/messages/delta'));
+    expect(deltaRequests.length).toBeGreaterThan(0);
+    for (const r of deltaRequests) expect(r.headers['Prefer']).toBe('outlook.body-content-type="html"');
+
+    const body = await db
+      .selectFrom('email_bodies')
+      .select(['body_html', 'body_text'])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirstOrThrow();
+    expect(body.body_html).toContain('&lt;jane@example.org&gt;');
+    expect(body.body_html).toContain('Jane &lt;jane@example.org&gt;\nbye');
+    expect(body.body_text).toBe('Jane <jane@example.org> bye');
+  });
+
+  describe('attachments', () => {
+    const withAttachment = (id: string) => ({
+      ...graphMessage(id, `<${id}@example.com>`),
+      hasAttachments: true,
+      body: { contentType: 'html', content: '<p>logo <img src="cid:logo@x"></p>' },
+    });
+    const attachmentsListed = () => requestedUrls().filter((u) => u.includes('/attachments?'));
+
+    const storedAttachments = async () =>
+      await db
+        .selectFrom('email_attachments')
+        .select(['filename', 'cid', 'file_id'])
+        .where('tenant_id', '=', tenantId)
+        .execute();
+
+    it('falls back when Graph refuses to $select contentId, and reads it per inline attachment', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?') && url.includes('contentId')) {
+          throw Object.assign(new Error('Bad request'), { statusCode: 400 });
+        }
+        if (url.includes('/attachments?')) {
+          return { value: [{ id: 'ATT1', name: 'logo.png', contentType: 'image/png', size: 4, isInline: true }] };
+        }
+        if (url.includes('/attachments/ATT1')) {
+          return { id: 'ATT1', contentId: 'logo@x', contentBytes: Buffer.from('logo').toString('base64') };
+        }
+        return {
+          value: url.includes('/mailFolders/inbox/') ? [withAttachment('WITH_LOGO')] : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      const atts = await storedAttachments();
+      expect(atts).toHaveLength(1);
+      expect(atts[0].cid).toBe('logo@x');
+      expect(atts[0].file_id).not.toBeNull(); // stored from the payload already read
+      // The metadata listing never asked for payloads, and the payload was read once.
+      for (const url of attachmentsListed()) expect(url).toContain('$select=');
+      expect(requestedUrls().filter((u) => u.includes('/attachments/ATT1'))).toHaveLength(1);
+    });
+
+    it('does not save a message whose attachments could not be listed, and retries it next time', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) throw Object.assign(new Error('unavailable'), { statusCode: 503 });
+        return {
+          value: url.includes('/mailFolders/inbox/') ? [withAttachment('NO_LIST')] : [],
+          '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next`,
+        };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(await survives('NO_LIST')).toBe(false);
+      expect(JSON.parse(String((await storedRow())?.delta_link))._retry).toEqual({ inbox: { NO_LIST: 1 } });
+    });
+
+    it('renews the access token when Graph refuses it while listing attachments', async () => {
+      let refused = false;
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) {
+          if (!refused) {
+            refused = true;
+            throw Object.assign(new Error('expired'), { statusCode: 401 });
+          }
+          return { value: [] };
+        }
+        return {
+          value: url.includes('/mailFolders/inbox/') ? [withAttachment('AFTER_RENEWAL')] : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      const oauth = await makeOAuthStub(storedDeltaMap());
+      const getValidToken = vi.fn().mockResolvedValue('fresh-token');
+      await new MsSyncService(db, { ...oauth, getValidToken } as any).syncTenant(tenantId, campaignId, userId);
+
+      expect(getValidToken).toHaveBeenCalledWith(tenantId, campaignId, { forceRefresh: true });
+      expect(await survives('AFTER_RENEWAL')).toBe(true);
+    });
+
+    it('does not list attachments again for a message already stored', async () => {
+      await seedEmail('KNOWN', 1);
+      respondForInbox([withAttachment('KNOWN')]); // e.g. it was marked read in Outlook
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(attachmentsListed()).toEqual([]);
+    });
+  });
+
+  // A folder with more changes than the page cap used to re-read the same pages on every run:
+  // the cut-off walk kept the old position.
+  describe('the per-folder page cap', () => {
+    const nextPage = (n: number) =>
+      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=p${n}`;
+
+    function endlessInbox() {
+      let page = 0;
+      graphGet.mockImplementation(async (url: string) => {
+        if (!url.includes('/mailFolders/inbox/'))
+          return { value: [], '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=x` };
+        page++;
+        return { value: [], '@odata.nextLink': nextPage(page) };
+      });
+    }
+
+    it('stores the next page as the folder position, so the next run continues', async () => {
+      endlessInbox();
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      const inbox = JSON.parse(String((await storedRow())?.delta_link)).inbox;
+      expect(inbox).toBe(nextPage(200));
+    });
+
+    it('continues a cut-off first sync with its window, and without the sweep', async () => {
+      await seedEmail('RECENT_LOCAL', 1);
+      endlessInbox();
+      await new MsSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+      const stored = String((await storedRow())?.delta_link);
+      const inbox: string = JSON.parse(stored).inbox;
+      expect(inbox.startsWith('resume-initial:')).toBe(true);
+      expect(inbox.endsWith(nextPage(200))).toBe(true);
+
+      // The continuation reads that page, skips mail older than the original window, and does not
+      // treat its partial listing as a full one.
+      graphApi.mockClear();
+      const old = {
+        ...graphMessage('TOO_OLD', '<too-old@example.com>'),
+        receivedDateTime: new Date(Date.now() - 72 * HOUR_MS).toISOString(),
+      };
+      graphGet.mockImplementation(async (url: string) => ({
+        value: url === nextPage(200) ? [old] : [],
+        '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=done`,
+      }));
+      await new MsSyncService(db, (await makeOAuthStub(stored)) as any).syncTenant(tenantId, campaignId, userId);
+
+      expect(requestedUrls()).toContain(nextPage(200));
+      expect(await survives('TOO_OLD')).toBe(false);
+      expect(await isDetached('RECENT_LOCAL')).toBe(false);
+      expect(JSON.parse(String((await storedRow())?.delta_link)).inbox).toContain('$deltatoken=done');
+    });
+  });
+
+  describe('when the connection changes during a run', () => {
+    it('stops and keeps a "Re-sync recent mail" request made meanwhile', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/mailFolders/sentitems/')) {
+          await db
+            .updateTable('ms_oauth_tokens')
+            .set({ delta_link: NEEDS_FULL_SYNC })
+            .where('tenant_id', '=', tenantId)
+            .execute();
+        }
+        return { value: [], '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next` };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(savedDeltaLinks).toHaveLength(1); // the Inbox only
+      expect((await storedRow())?.delta_link).toBe(NEEDS_FULL_SYNC);
+    });
+
+    it('stops when a different account is connected meanwhile, and files none of the old mail', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        const sent = url.includes('/mailFolders/sentitems/');
+        if (sent) {
+          await db
+            .updateTable('ms_oauth_tokens')
+            .set({ ms_email: 'other@example.com', delta_link: NEEDS_FULL_SYNC })
+            .where('tenant_id', '=', tenantId)
+            .execute();
+        }
+        return {
+          value: sent ? [graphMessage('OLD_ACCOUNT', '<old-account@example.com>')] : [],
+          '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next`,
+        };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(await survives('OLD_ACCOUNT')).toBe(false);
+      expect(await storedRow()).toEqual({ delta_link: NEEDS_FULL_SYNC, ms_email: 'other@example.com' });
+    });
+
+    it('a second run that overlaps the first stops instead of overwriting its positions', async () => {
+      const oauth = await makeOAuthStub(storedDeltaMap());
+      const first = await MailboxSyncRun.start(db, 'ms', tenantId, campaignId);
+      const second = await MailboxSyncRun.start(db, 'ms', tenantId, campaignId);
+
+      expect(await first?.checkpoint('{"inbox":"first"}')).toBe(true);
+      expect(await second?.isCurrent()).toBe(false);
+      expect(await second?.checkpoint('{"inbox":"second"}')).toBe(false);
+      expect((await storedRow())?.delta_link).toBe('{"inbox":"first"}');
+      expect(oauth).toBeTruthy();
+    });
+  });
+});
+
+describe('inReplyToOfGraphMessage', () => {
+  it("reads a reply's In-Reply-To from PidTagInReplyToId", () => {
+    expect(
+      inReplyToOfGraphMessage({
+        id: 'm1',
+        singleValueExtendedProperties: [{ id: 'String 0x1042', value: '<orig@example.com>' }],
+      }),
+    ).toBe('<orig@example.com>');
+  });
+
+  it('answers null when the message is not a reply or the answer is not what Graph sends', () => {
+    expect(inReplyToOfGraphMessage({ id: 'm1' })).toBeNull();
+    expect(
+      inReplyToOfGraphMessage({ singleValueExtendedProperties: [{ id: 'String 0x1000', value: 'x' }] }),
+    ).toBeNull();
+    expect(inReplyToOfGraphMessage({ singleValueExtendedProperties: 'nope' })).toBeNull();
+    expect(inReplyToOfGraphMessage(null)).toBeNull();
   });
 });

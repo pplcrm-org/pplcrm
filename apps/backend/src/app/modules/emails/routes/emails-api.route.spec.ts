@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { BadRequestError } from '../../../errors/app-errors';
-import { buildRawMime, parseRecipientField, saveLocalEmail } from './emails-api.route';
+import {
+  buildRawMime,
+  draftNote,
+  inlineImageType,
+  newMessageId,
+  parseRecipientField,
+  saveLocalEmail,
+} from './emails-api.route';
 
 // Integration tests for the outbound-email persistence path.
 //
@@ -88,12 +95,15 @@ describe('saveLocalEmail (integration)', () => {
       'Hello subject',
       '<p>Hello body</p>',
       [],
-      'Hello body',
+      '<given-id@example.com>',
     );
 
     const emailId = String(created.id);
     expect(emailId).toBeTruthy();
     expect(created.folder_id).toBe('10'); // Outbox
+    // The dedupe key holds `google:<id>` / `ms:<id>` once the provider has the message — never
+    // a slice of the body, which used to be written here.
+    expect(created.provider_message_id).toBeNull();
 
     // Body
     const body = await db
@@ -112,6 +122,11 @@ describe('saveLocalEmail (integration)', () => {
       .where('email_id', '=', emailId)
       .executeTakeFirst();
     expect(headers).toBeTruthy();
+    // The Message-ID the caller put on the outgoing message, so the sync can match the Sent copy.
+    expect((headers?.headers_json as { internetMessageId?: string } | undefined)?.internetMessageId).toBe(
+      '<given-id@example.com>',
+    );
+    expect(headers?.raw_headers).toContain('Message-ID: <given-id@example.com>');
 
     // Recipients — this insert was previously missing NOT NULL
     // createdby_id/updatedby_id, which broke every send.
@@ -165,7 +180,6 @@ describe('saveLocalEmail (integration)', () => {
       'With attachment',
       '<p>See attached</p>',
       uploadedFiles,
-      'See attached',
     );
 
     const emailId = String(created.id);
@@ -241,7 +255,6 @@ describe('saveLocalEmail (integration)', () => {
           is_inline: false,
         },
       ],
-      'See attached',
     );
 
     const attachments = await db
@@ -328,9 +341,53 @@ describe('buildRawMime (header safety)', () => {
     expect(() => buildRawMime({ ...base, fromEmail: 'a@b.com>\r\nBcc: attacker@evil.com' })).toThrow(BadRequestError);
   });
 
+  it('puts the given Message-ID on the message', () => {
+    const raw = buildRawMime({ ...base, messageId: '<abc@example.com>' }).toString('utf-8');
+    expect(raw).toContain('Message-ID: <abc@example.com>\r\n');
+    expect(() => buildRawMime({ ...base, messageId: '<a@b.com>\r\nBcc: x@evil.com' })).toThrow(BadRequestError);
+  });
+
   it('base64-encodes the subject, so a line break there cannot reach the headers', () => {
     const raw = buildRawMime({ ...base, subject: 'Hi\r\nBcc: attacker@evil.com' }).toString('utf-8');
     expect(raw).not.toContain('Bcc: attacker@evil.com');
     expect(raw).toContain('Subject: =?utf-8?B?');
+  });
+});
+
+describe('newMessageId', () => {
+  it('uses the sender domain when it is a plain hostname', () => {
+    expect(newMessageId('amira@Example.org')).toMatch(/^<[0-9a-f-]{36}@example\.org>$/);
+  });
+
+  it('falls back to a fixed domain for anything else', () => {
+    expect(newMessageId('odd@[127.0.0.1]')).toMatch(/@pplcrm\.com>$/);
+    expect(newMessageId('no-at-sign')).toMatch(/@pplcrm\.com>$/);
+  });
+});
+
+// Inline (cid:) attachments render on our origin, so only raster images may be served inline.
+describe('inlineImageType', () => {
+  it('allows raster images, normalised', () => {
+    expect(inlineImageType('image/png')).toBe('image/png');
+    expect(inlineImageType('IMAGE/JPEG; name="a.jpg"')).toBe('image/jpeg');
+  });
+
+  it('refuses SVG, HTML and anything else', () => {
+    expect(inlineImageType('image/svg+xml')).toBeNull();
+    expect(inlineImageType('text/html')).toBeNull();
+    expect(inlineImageType('application/javascript')).toBeNull();
+    expect(inlineImageType('')).toBeNull();
+    expect(inlineImageType(null)).toBeNull();
+  });
+});
+
+describe('draftNote', () => {
+  it('says nothing when no draft was saved', () => {
+    expect(draftNote(null, true)).toBe('');
+  });
+
+  it('asks for attachments to be added again', () => {
+    expect(draftNote('1', true)).toContain('add them again');
+    expect(draftNote('1', false)).toBe(' The message was saved to Drafts.');
   });
 });

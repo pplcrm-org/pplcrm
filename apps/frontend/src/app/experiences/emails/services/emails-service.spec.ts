@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { vi } from 'vitest';
-import { EmailsService } from './emails-service';
+import { EmailsService, draftIdOfSendError, readSendResponse } from './emails-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ErrorService } from '../../../services/error.service';
 import { TokenService } from '../../../services/api/token-service';
@@ -413,5 +413,75 @@ describe('EmailsService: the plan refusal of the sidebar Inbox count is not repo
     await expect(real.getFolders()).rejects.toThrow(PLAN_REFUSAL);
 
     expect(handle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EmailsService.sendEmail', () => {
+  let service: EmailsService;
+  let sent: FormData | undefined;
+
+  beforeEach(() => {
+    service = Object.create(EmailsService.prototype) as EmailsService;
+    (service as any).campaignContext = {
+      ensureLoaded: vi.fn().mockResolvedValue(undefined),
+      activeCampaignId: () => 'camp-1',
+    };
+    (service as any).tokenService = { getAuthToken: () => null };
+    sent = undefined;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      sent = init?.body as FormData;
+      return Promise.resolve(Response.json({ status: 'success', data: { id: '7' } }));
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const base = { to: ['ada@example.org'], cc: [], bcc: [], subject: 'Re: Hi', html: '<p>x</p>', attachments: [] };
+
+  it('names the replied-to email and the reply-all flag', async () => {
+    await service.sendEmail({ ...base, inReplyToEmailId: '42', replyAll: true });
+    expect(sent?.get('inReplyToEmailId')).toBe('42');
+    expect(sent?.get('replyAll')).toBe('true');
+  });
+
+  it('leaves both out of a new email', async () => {
+    await service.sendEmail(base);
+    expect(sent?.has('inReplyToEmailId')).toBe(false);
+    expect(sent?.has('replyAll')).toBe(false);
+  });
+});
+
+describe('readSendResponse', () => {
+  const json = (body: unknown, status: number): Response =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+  it('returns the sent email', async () => {
+    await expect(readSendResponse(json({ status: 'success', data: { id: '7' } }, 200))).resolves.toEqual({ id: '7' });
+  });
+
+  it('turns a proxy page (413, 502) into a readable message instead of a JSON parse error', async () => {
+    await expect(readSendResponse(new Response('<html>Too large</html>', { status: 413 }))).rejects.toThrow(
+      /attachments are too large/,
+    );
+    await expect(readSendResponse(new Response('<html>Bad gateway</html>', { status: 502 }))).rejects.toThrow(
+      /server did not respond properly/,
+    );
+  });
+
+  it('uses the route message and carries the draft that kept the text', async () => {
+    const res = json(
+      { status: 'error', message: 'Not sent. The message was saved to Drafts.', data: { draftId: '12' } },
+      400,
+    );
+    const error: unknown = await readSendResponse(res).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('Not sent. The message was saved to Drafts.');
+    expect(draftIdOfSendError(error)).toBe('12');
+  });
+
+  it('reads a plain { error } body', async () => {
+    await expect(readSendResponse(json({ error: 'Shared inbox requires Grassroots' }, 403))).rejects.toThrow(
+      'Shared inbox requires Grassroots',
+    );
   });
 });

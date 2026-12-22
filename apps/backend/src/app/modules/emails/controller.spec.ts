@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EmailsController } from './controller';
-import { BadRequestError, InternalError } from '../../errors/app-errors';
+import { BadRequestError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { EmailTrashRepo } from './repositories/email-trash.repo';
 
@@ -153,6 +153,10 @@ describe('EmailsController Integration', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('email_comments').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_bodies').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_read_states').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('email_trash').where('tenant_id', '=', tenantId).execute();
@@ -198,11 +202,25 @@ describe('EmailsController Integration', () => {
     return assigneeId;
   }
 
+  it('refuses to assign an email to a Viewer', async () => {
+    const assigneeId = await seedAssignee();
+    await db.updateTable('authusers').set({ role: 'viewer' }).where('id', '=', assigneeId).execute();
+    await expect(controller.assignEmail(tenantId, emailId, assigneeId, userId)).rejects.toThrow(/Viewers/);
+    const row = await db.selectFrom('emails').select('assigned_to').where('id', '=', emailId).executeTakeFirst();
+    expect(row?.assigned_to).not.toBe(assigneeId);
+  });
+
   it('assigning an email notifies the assignee in-app and by email', async () => {
     const assigneeId = await seedAssignee();
     const sendSpy = vi.spyOn((controller as any).mailService, 'sendMail').mockResolvedValue(undefined);
 
-    await controller.assignEmail(tenantId, emailId, assigneeId, userId, 'Vol Unteer');
+    // The client-supplied name is ignored: the activity log reads the assignee's own user row.
+    await controller.assignEmail(tenantId, emailId, assigneeId, userId, 'Spoofed <b>Name</b>');
+
+    await vi.waitFor(async () => {
+      const logged = await activitiesFor(emailId);
+      expect(logged.map((a) => a.metadata)).toEqual([{ assigned_to_id: assigneeId, assigned_to_name: 'Vol Unteer' }]);
+    });
 
     const bell = await db
       .selectFrom('notifications')
@@ -487,5 +505,167 @@ describe('EmailsController Integration', () => {
     // Now it should be empty!
     const trashRowsAfterPrimaryKey = await trashRepo.getAll({ tenant_id: tenantId as any });
     expect(trashRowsAfterPrimaryKey.length).toBe(0);
+  });
+
+  /** Activity rows for one email, oldest first. */
+  async function activitiesFor(id: string): Promise<{ activity: string; metadata: unknown }[]> {
+    return db
+      .selectFrom('user_activity')
+      .select(['activity', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'email')
+      .where('entity_id', '=', id)
+      .orderBy('id')
+      .execute();
+  }
+
+  async function seedEmail(folder_id: string, date_sent: Date = new Date()): Promise<string> {
+    const id = rand();
+    await db
+      .insertInto('emails')
+      .values({
+        id,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        folder_id,
+        from_email: 'other@example.com',
+        to_email: 'recipient@example.com',
+        subject: 'Another',
+        preview: 'Preview',
+        is_favourite: false,
+        status: 'open',
+        date_sent,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    return id;
+  }
+
+  const folderOf = async (id: string): Promise<string | undefined> =>
+    (await db.selectFrom('emails').select('folder_id').where('id', '=', id).executeTakeFirst())?.folder_id;
+  const trashRowsOf = async (id: string): Promise<unknown[]> =>
+    db.selectFrom('email_trash').selectAll().where('tenant_id', '=', tenantId).where('email_id', '=', id).execute();
+
+  it('moving to Trash records where the email came from, so restore puts it back', async () => {
+    await controller.moveToFolder(tenantId, emailId, '4', userId, 'owner'); // Spam
+    await controller.moveToFolder(tenantId, emailId, '5', userId, 'owner'); // Trash
+    expect(await trashRowsOf(emailId)).toHaveLength(1);
+
+    expect(await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner')).toBe(1);
+    expect(await folderOf(emailId)).toBe('4');
+    expect(await trashRowsOf(emailId)).toHaveLength(0);
+  });
+
+  it('moving out of Trash clears the old provenance, so a later trash and restore returns to the right folder', async () => {
+    await controller.deleteMany(tenantId as any, [emailId], userId, 'owner'); // Inbox -> Trash
+    await controller.moveToFolder(tenantId, emailId, '4', userId, 'owner'); // Trash -> Spam
+    expect(await trashRowsOf(emailId)).toHaveLength(0);
+
+    const deletedAt = await db.selectFrom('emails').select('deleted_at').where('id', '=', emailId).executeTakeFirst();
+    expect(deletedAt?.deleted_at).toBeNull();
+
+    await controller.deleteMany(tenantId as any, [emailId], userId, 'owner'); // Spam -> Trash
+    await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner');
+    expect(await folderOf(emailId)).toBe('4');
+  });
+
+  it('reports a missing email for setStatus and setFavourite, and logs nothing for it', async () => {
+    const missing = rand();
+    await expect(controller.setStatus(tenantId, missing, 'closed', userId)).rejects.toThrow(NotFoundError);
+    await expect(controller.setFavourite(tenantId, missing, true, userId, 'owner')).rejects.toThrow(NotFoundError);
+    expect(await activitiesFor(missing)).toEqual([]);
+  });
+
+  it('does not answer an email body request with a draft that shares the id', async () => {
+    await db
+      .insertInto('email_drafts')
+      .values({
+        id: emailId,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        user_id: userId,
+        to_list: JSON.stringify([]),
+        subject: 'My draft',
+        body_html: '<p>draft</p>',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await expect(controller.getEmailBody(tenantId, emailId, userId, 'owner')).rejects.toThrow(NotFoundError);
+  });
+
+  it('saves a draft that has recipients, and reads the lists back as arrays', async () => {
+    const saved = await controller.saveDraft(tenantId, campaignId, userId, {
+      to_list: ['a@example.com', 'b@example.com'],
+      cc_list: ['c@example.com'],
+      subject: 'With recipients',
+    });
+    const draft = await db
+      .selectFrom('email_drafts')
+      .select(['to_list', 'cc_list', 'bcc_list'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', String(saved.id))
+      .executeTakeFirstOrThrow();
+    expect(draft).toEqual({ to_list: ['a@example.com', 'b@example.com'], cc_list: ['c@example.com'], bcc_list: [] });
+    await db.deleteFrom('email_drafts').where('tenant_id', '=', tenantId).where('id', '=', String(saved.id)).execute();
+  });
+
+  it('applies a mixed trash and permanent delete as one transaction', async () => {
+    const trashed = await seedEmail('5');
+    vi.spyOn(controller.getRepo(), 'deleteMany').mockRejectedValueOnce(new Error('boom'));
+
+    await expect(controller.deleteMany(tenantId as any, [emailId, trashed], userId, 'owner')).rejects.toThrow('boom');
+
+    // The Inbox email was not left in Trash by the half that ran first.
+    expect(await folderOf(emailId)).toBe('11');
+    expect(await trashRowsOf(emailId)).toHaveLength(0);
+    expect(await folderOf(trashed)).toBe('5');
+  });
+
+  it('logs activity for delete, restore, favourite and comment', async () => {
+    await controller.setFavourite(tenantId, emailId, true, userId, 'owner');
+    await controller.addComment(tenantId, emailId, userId, 'Looks good', 'owner');
+    await controller.deleteMany(tenantId as any, [emailId], userId, 'owner');
+    await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner');
+    const trashed = await seedEmail('5');
+    await controller.deleteMany(tenantId as any, [trashed], userId, 'owner');
+
+    await vi.waitFor(async () => {
+      const logged = await activitiesFor(emailId);
+      expect(logged).toHaveLength(4);
+      expect(logged).toEqual(
+        expect.arrayContaining([
+          { activity: 'update', metadata: { is_favourite: true } },
+          { activity: 'update', metadata: expect.objectContaining({ action: 'comment' }) },
+          { activity: 'delete', metadata: { folder_id: '5' } },
+          { activity: 'update', metadata: { action: 'restore' } },
+        ]),
+      );
+      expect(await activitiesFor(trashed)).toEqual([{ activity: 'delete', metadata: { permanent: true } }]);
+    });
+  });
+
+  it('links a mention notice to the inbox conversation', async () => {
+    await controller.addComment(tenantId, emailId, userId, 'Hi @someone', 'owner');
+    const job = await db
+      .selectFrom('background_jobs')
+      .select('payload')
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    const payload = typeof job?.payload === 'string' ? JSON.parse(job.payload) : job?.payload;
+    expect(payload.commentLink).toMatch(new RegExp(`/inbox\\?email=${emailId}$`));
+  });
+
+  it('lists oldest first when asked, as the exact reverse of newest first', async () => {
+    await seedEmail('11', new Date('2026-01-01T00:00:00Z'));
+    await seedEmail('11', new Date('2026-06-01T00:00:00Z'));
+    await seedEmail('11', new Date('2026-06-01T00:00:00Z'));
+
+    const ids = (rows: any[]) => rows.map((e) => String(e.id));
+    const newest = ids(await controller.getEmails(userId, tenantId, campaignId, '11', 10, 0));
+    const oldest = ids(await controller.getEmails(userId, tenantId, campaignId, '11', 10, 0, 'oldest'));
+    expect(newest).toHaveLength(4);
+    expect(oldest).toEqual([...newest].reverse());
   });
 });

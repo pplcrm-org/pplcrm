@@ -2,7 +2,16 @@ import { createHmac } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../env';
-import { decodeOAuthState, encodeOAuthState } from './oauth-state';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+
+import {
+  OAUTH_NONCE_COOKIE,
+  decodeOAuthState,
+  encodeOAuthState,
+  providerErrorCode,
+  startOAuthState,
+  verifyOAuthNonce,
+} from './oauth-state';
 
 /**
  * The OAuth `state` parameter is the only thing binding a mailbox-connect
@@ -28,6 +37,7 @@ const PAYLOAD = {
   tenantId: '20000002',
   campaignId: '30000003',
   returnTo: '/settings/email',
+  nonce: 'nonce-abc123',
 };
 
 describe('oauth-state', () => {
@@ -44,8 +54,8 @@ describe('oauth-state', () => {
     });
 
     it('omits returnTo when none was supplied', () => {
-      const decoded = decodeOAuthState(encodeOAuthState({ userId: '1', tenantId: '2', campaignId: '3' }));
-      expect(decoded).toEqual({ userId: '1', tenantId: '2', campaignId: '3', returnTo: undefined });
+      const decoded = decodeOAuthState(encodeOAuthState({ userId: '1', tenantId: '2', campaignId: '3', nonce: 'n' }));
+      expect(decoded).toEqual({ userId: '1', tenantId: '2', campaignId: '3', returnTo: undefined, nonce: 'n' });
     });
 
     it('produces a two-part `<data>.<signature>` string', () => {
@@ -146,12 +156,118 @@ describe('oauth-state', () => {
       expect(decodeOAuthState(stateWithBody(null))).toBeNull();
     });
 
-    for (const missing of ['userId', 'tenantId', 'campaignId'] as const) {
+    for (const missing of ['userId', 'tenantId', 'campaignId', 'nonce'] as const) {
       it(`rejects a correctly signed body missing ${missing}`, () => {
         const body: Record<string, unknown> = { ...PAYLOAD, iat: Date.now() };
         delete body[missing];
         expect(decodeOAuthState(stateWithBody(body))).toBeNull();
       });
     }
+  });
+
+  describe('binding to the browser that started the flow', () => {
+    const CALLBACK = 'https://api.example.test/auth/google/callback';
+
+    interface CookieCall {
+      name: string;
+      value?: string;
+      options: Record<string, unknown>;
+    }
+
+    function fakeReply(): { calls: { set: CookieCall[]; clear: CookieCall[] }; reply: FastifyReply } {
+      const calls = { set: [] as CookieCall[], clear: [] as CookieCall[] };
+      const reply = {
+        setCookie: (name: string, value: string, options: Record<string, unknown>) => {
+          calls.set.push({ name, value, options });
+          return reply;
+        },
+        clearCookie: (name: string, options: Record<string, unknown>) => {
+          calls.clear.push({ name, options });
+          return reply;
+        },
+      };
+      return { calls, reply: reply as unknown as FastifyReply };
+    }
+
+    const fakeRequest = (cookies: Record<string, string>): FastifyRequest => ({ cookies }) as unknown as FastifyRequest;
+
+    const BASE = { userId: '1', tenantId: '2', campaignId: '3' };
+
+    it('sets an HttpOnly, Lax nonce cookie scoped to the callback path and puts the same nonce in the state', () => {
+      const { calls, reply } = fakeReply();
+      const state = startOAuthState(reply, 'google', CALLBACK, BASE);
+
+      expect(calls.set).toHaveLength(1);
+      const [set] = calls.set;
+      if (!set) throw new Error('no cookie was set');
+      expect(set.name).toBe(OAUTH_NONCE_COOKIE.google);
+      expect(set.options).toMatchObject({
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        path: '/auth/google/callback',
+      });
+      expect(set.options['domain']).toBeUndefined();
+      expect(decodeOAuthState(state)?.nonce).toBe(set.value);
+      expect((set.value ?? '').length).toBeGreaterThanOrEqual(32);
+    });
+
+    it('does not mark the cookie Secure on a plain-http callback (local dev)', () => {
+      const { calls, reply } = fakeReply();
+      startOAuthState(reply, 'ms', 'http://localhost:3000/auth/ms/callback', BASE);
+      expect(calls.set[0]?.name).toBe(OAUTH_NONCE_COOKIE.ms);
+      expect(calls.set[0]?.options).toMatchObject({ secure: false, path: '/auth/ms/callback' });
+    });
+
+    it('gives each consent link a different nonce', () => {
+      const a = decodeOAuthState(startOAuthState(fakeReply().reply, 'google', CALLBACK, BASE));
+      const b = decodeOAuthState(startOAuthState(fakeReply().reply, 'google', CALLBACK, BASE));
+      expect(a?.nonce).not.toBe(b?.nonce);
+    });
+
+    it('accepts the state only from the browser holding the matching cookie, and clears the cookie', () => {
+      const start = fakeReply();
+      const state = decodeOAuthState(startOAuthState(start.reply, 'google', CALLBACK, BASE));
+      if (!state) throw new Error('state did not decode');
+      const nonce = start.calls.set[0]?.value ?? '';
+
+      const ok = fakeReply();
+      expect(
+        verifyOAuthNonce(fakeRequest({ [OAUTH_NONCE_COOKIE.google]: nonce }), ok.reply, 'google', CALLBACK, state),
+      ).toBe(true);
+      expect(ok.calls.clear).toEqual([
+        expect.objectContaining({
+          name: OAUTH_NONCE_COOKIE.google,
+          options: expect.objectContaining({ path: '/auth/google/callback' }),
+        }),
+      ]);
+    });
+
+    it("refuses a missing cookie, a different nonce, and the other provider's cookie", () => {
+      const start = fakeReply();
+      const state = decodeOAuthState(startOAuthState(start.reply, 'google', CALLBACK, BASE));
+      if (!state) throw new Error('state did not decode');
+      const nonce = start.calls.set[0]?.value ?? '';
+
+      const check = (cookies: Record<string, string>): boolean => {
+        const r = fakeReply();
+        const result = verifyOAuthNonce(fakeRequest(cookies), r.reply, 'google', CALLBACK, state);
+        expect(r.calls.clear).toHaveLength(1);
+        return result;
+      };
+
+      expect(check({})).toBe(false);
+      expect(check({ [OAUTH_NONCE_COOKIE.google]: `${nonce.slice(0, -1)}x` })).toBe(false);
+      expect(check({ [OAUTH_NONCE_COOKIE.google]: 'short' })).toBe(false);
+      expect(check({ [OAUTH_NONCE_COOKIE.ms]: nonce })).toBe(false);
+    });
+  });
+
+  describe('providerErrorCode', () => {
+    it('keeps access_denied and reduces everything else to provider_error', () => {
+      expect(providerErrorCode('access_denied')).toBe('access_denied');
+      expect(providerErrorCode('server_error')).toBe('provider_error');
+      expect(providerErrorCode('<script>alert(1)</script>')).toBe('provider_error');
+    });
   });
 });

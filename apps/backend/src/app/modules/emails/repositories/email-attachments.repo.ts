@@ -1,4 +1,4 @@
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -61,8 +61,9 @@ export class EmailAttachmentsRepo extends BaseRepository<'email_attachments'> {
   public findDistinctFileIdsForEmails(
     tenant_id: string,
     emailIds: string[],
+    trx?: Transaction<Models>,
   ): Promise<Pick<Selectable<Models['email_attachments']>, 'file_id'>[]> {
-    return this.db
+    return (trx ?? this.db)
       .selectFrom('email_attachments')
       .select('file_id')
       .distinct()

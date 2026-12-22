@@ -5,6 +5,10 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
+
+/** Failed status checks in a row after which polling stops and the buttons are enabled again. */
+const MAX_POLL_FAILURES = 3;
 
 @Component({
   selector: 'pc-ms-sync-settings',
@@ -57,7 +61,8 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
     if (params.has('ms_connected')) {
       this.alertSvc.showSuccess('Microsoft account connected.');
     } else if (params.has('ms_error')) {
-      this.connectError.set(params.get('ms_error'));
+      // Fixed text only: the code comes from the URL, which anyone can craft.
+      this.connectError.set(mailboxConnectErrorMessage(params.get('ms_error') ?? '', 'Microsoft'));
     }
 
     await this.loadStatus();
@@ -161,8 +166,12 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
     }
   }
 
+  /** Status checks in a row that failed; polling stops at MAX_POLL_FAILURES. */
+  private pollFailures = 0;
+
   private startPollingStatus() {
     if (this.pollingTimer) return;
+    this.pollFailures = 0;
     this.pollingTimer = setInterval(() => void this.pollStep(), 4000);
     this.destroyRef.onDestroy(() => this.stopPollingStatus());
   }
@@ -170,6 +179,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
   private async pollStep(): Promise<void> {
     try {
       const s = await this.api.msSync.getConnectionStatus.query({ campaignId: this.campaignId() });
+      this.pollFailures = 0;
       this.status.set(s);
       if (!s?.syncing) {
         this.isSyncing.set(false);
@@ -184,7 +194,14 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
       }
     } catch (err) {
       console.error('Error polling sync status:', err);
-      this.stopPollingStatus();
+      // One failed check can be a network blip, so keep polling a few more times. Stopping at the
+      // first failure left isSyncing on, with every button disabled until the page was reloaded.
+      this.pollFailures++;
+      if (this.pollFailures >= MAX_POLL_FAILURES) {
+        this.stopPollingStatus();
+        this.isSyncing.set(false);
+        this.alertSvc.showError('The sync status could not be checked. Reload the page to see it.');
+      }
     }
   }
 

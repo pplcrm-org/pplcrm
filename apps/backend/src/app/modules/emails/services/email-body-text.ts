@@ -64,3 +64,21 @@ export function previewTextFrom(bodyText: string): string | null {
   if (!trimmed) return null;
   return trimmed.length > PREVIEW_TEXT_MAX_CHARS ? trimmed.slice(0, PREVIEW_TEXT_MAX_CHARS) : trimmed;
 }
+
+/**
+ * Turn a plain-text body into HTML that shows the same text.
+ *
+ * Every body is stored and rendered as HTML and goes through the HTML sanitizer, so plain text
+ * handed over as if it were HTML loses whatever looks like a tag (`Jane <jane@example.org>` comes
+ * out as `Jane `) and its line breaks collapse into one paragraph. Escaping it and wrapping it in a
+ * `pre-wrap` block keeps both: the sanitizer sees only text, and the breaks and indentation stay.
+ */
+export function plainTextToHtml(text: string): string {
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+  return `<pre style="white-space: pre-wrap; word-wrap: break-word; font-family: inherit; margin: 0">${escaped}</pre>`;
+}

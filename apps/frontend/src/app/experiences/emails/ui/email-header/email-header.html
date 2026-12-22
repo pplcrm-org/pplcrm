@@ -598,6 +598,17 @@
       </button>
     </div>
   </div>
+  <!-- Replied / forwarded marker: one quiet line each, so the team sees the email was answered. -->
+  @for (marker of answerMarkers(); track marker.kind) {
+  <p class="mt-2 flex items-center gap-1.5 text-xs text-base-content/60" data-testid="email-answer-line">
+    @if (marker.kind === 'forward') {
+    <pc-icon name="forward" [size]="3" class="scale-x-[-1]"></pc-icon>
+    } @else {
+    <pc-icon name="reply" [size]="3"></pc-icon>
+    }
+    <span>{{ marker.line }}</span>
+  </p>
+  }
 </header>
 
 <pc-email-create-task-dialog #createTaskDialog [email]="email()"></pc-email-create-task-dialog>
