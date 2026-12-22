@@ -91,13 +91,16 @@
           <span class="min-w-0 flex-1 truncate text-xs text-base-content/60">{{ email.preview_text }}</span>
           @if (rowStatus(email); as st) {
           <span
-            class="shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
+            class="max-w-[7rem] shrink-0 truncate rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
             [class.bg-warning/15]="st.tone === 'warning'"
             [class.text-warning]="st.tone === 'warning'"
             [class.bg-info/15]="st.tone === 'info'"
             [class.text-info]="st.tone === 'info'"
+            [class.bg-primary/15]="st.tone === 'primary'"
+            [class.text-primary]="st.tone === 'primary'"
             [class.bg-base-300]="st.tone === 'neutral'"
             [class.text-base-content/70]="st.tone === 'neutral'"
+            [attr.title]="st.title ?? null"
             >{{ st.label }}</span
           >
           }

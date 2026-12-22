@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { UserService } from '../../../../services/user.service';
 import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
@@ -21,6 +22,70 @@ const email = (id: string, subject: string, extra: Record<string, unknown> = {})
 const DEC_21 = new Date(new Date().getFullYear(), 11, 21, 15, 4);
 /** The signed-in user the markers compare against. */
 const auth = { provide: AuthService, useValue: { getUser: () => ({ id: '13' }) } };
+/** Workspace users the assignee chip names; two share the first name Alex. */
+const users = {
+  provide: UserService,
+  useValue: {
+    getUsers: () =>
+      Promise.resolve([
+        { id: 'me', first_name: 'Sam', last_name: 'Lee', email: 'sam@example.org' },
+        { id: 'u2', first_name: 'Devon', last_name: 'Clarke', email: 'devon@example.org' },
+        { id: 'u3', first_name: 'Alex', last_name: 'Tremblay', email: 'alex.t@example.org' },
+        { id: 'u4', first_name: 'Alex', last_name: 'Wong', email: 'alex.w@example.org' },
+      ]),
+  },
+};
+
+describe('EmailList assignee chip', () => {
+  const rows = [
+    { ...email('a', 'Mine'), assigned_to: 'me' },
+    { ...email('b', 'Devon'), assigned_to: 'u2' },
+    { ...email('c', 'Alex'), assigned_to: 'u3' },
+    { ...email('d', 'Nobody') },
+    { ...email('e', 'Gone'), assigned_to: 'deleted-user' },
+  ];
+
+  async function chips(folderId: string): Promise<string[]> {
+    TestBed.configureTestingModule({
+      imports: [EmailList],
+      providers: [
+        { provide: EmailPrinter, useValue: {} },
+        { provide: AuthService, useValue: { getUser: () => ({ id: 'me' }) } },
+        users,
+        {
+          provide: EmailsStore,
+          useValue: {
+            emailsInSelectedFolder: signal(rows),
+            currentSelectedFolderId: signal(folderId),
+            currentSelectedEmailId: signal('a'),
+            sortOrder: signal('newest'),
+            isLoadingMore: signal(false),
+            emailsFetching: signal(false),
+            selectEmail: vi.fn(),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(EmailList);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('span.rounded-full')).map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+  }
+
+  it('names the assignee, says "You" for the signed-in user, and adds a last initial to shared first names', async () => {
+    // Sorted newest first; all rows share one date, so the order is stable as given.
+    expect(await chips('11')).toEqual(['You', 'Devon', 'Alex T.', 'Unassigned', 'Assigned']);
+  });
+
+  it('shows no chip in Mine or Unassigned, where the folder already says who owns the rows', async () => {
+    expect(await chips('6')).toEqual([]);
+    TestBed.resetTestingModule();
+    expect(await chips('8')).toEqual([]);
+  });
+});
 
 describe('EmailList rows', () => {
   const selectedId = signal<string | null>('a');
@@ -31,6 +96,7 @@ describe('EmailList rows', () => {
       providers: [
         { provide: EmailPrinter, useValue: {} },
         auth,
+        users,
         {
           provide: EmailsStore,
           useValue: {
@@ -87,6 +153,7 @@ describe('EmailList answered marker', () => {
       providers: [
         { provide: EmailPrinter, useValue: {} },
         auth,
+        users,
         {
           provide: EmailsStore,
           useValue: {
@@ -147,6 +214,7 @@ describe('EmailList selection', () => {
       providers: [
         { provide: EmailPrinter, useValue: {} },
         auth,
+        users,
         {
           provide: EmailsStore,
           useValue: {
@@ -204,6 +272,7 @@ describe('EmailList menu in Drafts', () => {
       providers: [
         { provide: EmailPrinter, useValue: { print: vi.fn() } },
         auth,
+        users,
         {
           provide: EmailsStore,
           useValue: {

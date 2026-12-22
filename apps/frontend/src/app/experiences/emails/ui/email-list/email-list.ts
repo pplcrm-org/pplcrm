@@ -12,6 +12,14 @@ import type { EmailSortOrder } from '../../services/store/email-folders.store';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { PcIconNameType } from '@icons/icons.index';
+import type { IAuthUser } from '@common';
+
+import { UserService } from '../../../../services/user.service';
+
+type RowStatusTone = 'info' | 'neutral' | 'primary' | 'warning';
+
+/** Folders whose name already says who owns every row, so a per-row owner chip repeats it. */
+const OWNER_IMPLIED_FOLDERS: readonly string[] = [ALL_FOLDERS.ASSIGNED_TO_ME, ALL_FOLDERS.UNASSIGNED];
 
 interface ContextMenuItem {
   label: string;
@@ -40,6 +48,32 @@ export class EmailList {
   private readonly alertSvc = inject(AlertService);
   private readonly printer = inject(EmailPrinter);
   private readonly auth = inject(AuthService);
+  private readonly userService = inject(UserService);
+
+  private readonly users = signal<IAuthUser[]>([]);
+
+  /**
+   * Short assignee label per user id: first name, plus last initial when two users share a first name.
+   * Full name goes in the chip's tooltip.
+   */
+  private readonly assigneeNames = computed(() => {
+    const users = this.users();
+    const firstNameCounts = new Map<string, number>();
+    for (const u of users) {
+      const key = u.first_name.trim().toLowerCase();
+      firstNameCounts.set(key, (firstNameCounts.get(key) ?? 0) + 1);
+    }
+    const names = new Map<string, { short: string; full: string }>();
+    for (const u of users) {
+      const first = u.first_name.trim();
+      const last = (u.last_name ?? '').trim();
+      const full = [first, last].filter(Boolean).join(' ') || u.email;
+      const shared = (firstNameCounts.get(first.toLowerCase()) ?? 0) > 1;
+      const short = !first ? full : shared && last ? `${first} ${last.charAt(0)}.` : first;
+      names.set(String(u.id), { short, full });
+    }
+    return names;
+  });
 
   public readonly scrollContainer = viewChild<ElementRef<HTMLUListElement>>('scrollContainer');
 
@@ -84,6 +118,11 @@ export class EmailList {
   }
 
   constructor() {
+    // Names only label the assignee chip; if this fails the chip falls back to "Assigned".
+    this.userService.getUsers().then(
+      (users) => this.users.set(users),
+      () => undefined,
+    );
     let lastFolderId: string | null = null;
     // The selected email, once it has appeared in the list. An email opened from a link is selected
     // before its folder has loaded, and may be older than the first page; neither means "removed".
@@ -138,12 +177,25 @@ export class EmailList {
     return this.store.currentSelectedEmailId() === id;
   }
 
-  /** Triage status chip per row (§5): one pill shape, semantic tint. */
-  protected rowStatus(email: EmailType): { label: string; tone: 'info' | 'neutral' | 'warning' } {
+  /**
+   * Triage status chip per row (§5): one pill shape, semantic tint. An assigned row names its
+   * assignee ("You" for the signed-in user). Hidden in Mine and Unassigned, where the folder
+   * already says who owns every row.
+   */
+  protected rowStatus(email: EmailType): { label: string; tone: RowStatusTone; title?: string } | null {
     if (this.isFolderTrash()) return { label: 'In Trash', tone: 'neutral' };
+    if (OWNER_IMPLIED_FOLDERS.includes(String(this.currentFolderId()))) return null;
     if ((email.status || 'open') === 'closed') return { label: 'Closed', tone: 'neutral' };
-    if (email.assigned_to) return { label: 'Assigned', tone: 'info' };
-    return { label: 'Unassigned', tone: 'warning' };
+    if (!email.assigned_to) return { label: 'Unassigned', tone: 'warning' };
+
+    const assigneeId = String(email.assigned_to);
+    if (assigneeId === String(this.auth.getUser()?.id ?? '')) {
+      return { label: 'You', tone: 'primary', title: 'Assigned to you' };
+    }
+    const name = this.assigneeNames().get(assigneeId);
+    // Names not loaded yet, or the assignee's account is gone: say it is assigned without naming anyone.
+    if (!name) return { label: 'Assigned', tone: 'info' };
+    return { label: name.short, tone: 'info', title: `Assigned to ${name.full}` };
   }
 
   public selectEmail(email: EmailType): void {
