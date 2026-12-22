@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, RouteReuseStrategy } from '@angular/router';
+import { EMPTY } from 'rxjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { CustomRouteReuseStrategy } from '../routing/route-reuse-strategy';
 import { CampaignContextService } from './campaign-context.service';
 import { ErrorService } from './error.service';
 import { TokenService } from './api/token-service';
@@ -57,7 +59,9 @@ describe('CampaignContextService', () => {
         CampaignContextService,
         { provide: ErrorService, useValue: { handle: vi.fn() } },
         { provide: TokenService, useValue: { getAuthToken: vi.fn().mockReturnValue('token') } },
-        { provide: Router, useValue: { navigate: vi.fn(), url: '/' } },
+        { provide: Router, useValue: { navigate: vi.fn(), url: '/', events: EMPTY } },
+        CustomRouteReuseStrategy,
+        { provide: RouteReuseStrategy, useExisting: CustomRouteReuseStrategy },
       ],
     });
 
@@ -123,6 +127,17 @@ describe('CampaignContextService', () => {
 
       expect(mockApi.campaigns.setActiveCampaign.mutate).toHaveBeenCalledWith('c2');
       expect(service.activeCampaignId()).toBe('c2');
+    });
+
+    it('drops list pages kept in memory, which still show the previous campaign', async () => {
+      const cache = TestBed.inject(CustomRouteReuseStrategy);
+      const clear = vi.spyOn(cache, 'clearAllHandlers');
+
+      await service.setActive('c1');
+      expect(clear).not.toHaveBeenCalled();
+
+      await service.setActive('c2');
+      expect(clear).toHaveBeenCalledTimes(1);
     });
 
     it('rolls back to the previous context and rethrows when persisting fails', async () => {

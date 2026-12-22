@@ -12,6 +12,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { DonationReceiptsService } from '../../../../services/api/donation-receipts-service';
 import { CampaignContextService } from '../../../../services/campaign-context.service';
+import { openPendingWindow } from '../../../../shared/pending-window';
 import { FilesService } from '../../../files/services/files.service';
 import { DonationsSettingsState } from '../donations-settings.state';
 
@@ -129,14 +130,16 @@ export class DonationsReceiptsCardComponent {
 
   /** Open a SPECIMEN-watermarked sample PDF rendered from the saved settings. */
   protected async previewReceipt(): Promise<void> {
+    const tab = openPendingWindow();
     this.previewingReceipt.set(true);
     try {
       const { pdfBase64 } = await this.receiptsSvc.previewReceipt();
       const bytes = Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      window.open(url, '_blank', 'noopener');
+      tab.go(url);
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
+      tab.close();
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Save the configuration first');
     } finally {
       this.previewingReceipt.set(false);

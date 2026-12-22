@@ -1,15 +1,23 @@
 <!--
   aria-live on the container, not the toast: the region has to exist in the DOM before a toast is
   inserted into it, or assistive tech has nothing to observe and the announcement is missed.
+
+  popover="manual" lets alerts.ts put the stack in the browser's top layer, above an open <dialog>.
+  `flex` also keeps the container rendered while the popover is closed; `top-auto`, `bg-transparent`
+  and `overflow-visible` undo the browser's default popover styles.
 -->
 <div
+  #stack
+  popover="manual"
   aria-live="polite"
   aria-atomic="false"
-  class="pointer-events-none z-50 flex w-full flex-col items-center gap-2 px-4"
-  [class.absolute]="!isPositionRelative()"
+  class="pointer-events-none z-50 flex w-full overflow-visible bg-transparent flex-col items-center gap-2 px-4"
+  [class.fixed]="!isPositionRelative()"
   [class.left-0]="!isPositionRelative()"
   [class.top-4]="isPositionTop()"
+  [class.top-auto]="isPositionBottom()"
   [class.bottom-4]="isPositionBottom()"
+  [class.bottom-auto]="isPositionTop()"
 >
   @for (alert of alerts(); track alert.id) {
   <div

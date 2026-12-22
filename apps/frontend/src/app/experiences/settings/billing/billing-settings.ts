@@ -111,7 +111,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   protected readonly pendingPlan = signal<PlanKey | null>(null);
   protected readonly portalPending = signal(false);
   protected readonly cancelPending = signal(false);
-  protected readonly busy = computed(() => this.pendingPlan() !== null || this.portalPending() || this.cancelPending());
+  /** True while a click waits for the list of what Free would switch off, before the dialog opens. */
+  private readonly impactPending = signal(false);
+  /** One billing action at a time: every action button on the page is disabled while this is true. */
+  protected readonly busy = computed(
+    () => this.pendingPlan() !== null || this.portalPending() || this.cancelPending() || this.impactPending(),
+  );
 
   /** All three priced tiers, side by side: Free, Grassroots, Movement. Free sat in a separate
    * panel below the paid cards until 2026-07-26 and read as an afterthought — you could not
@@ -251,7 +256,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected ctaDisabled(plan: PlanDef): boolean {
-    if (this.ctaBusy(plan) || this.blockedReason(plan) !== null) return true;
+    if (this.busy() || this.blockedReason(plan) !== null) return true;
     if (!this.isCurrentPlan(plan)) return false;
     // The current plan's card doubles as the monthly↔annual switch when the toggle points at
     // the other interval; with the toggle on the subscribed interval it stays a disabled marker.
@@ -577,11 +582,14 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
    */
   private async downgradeWarning(): Promise<string | null> {
     let impact: { activeAutomations: number; apiKeys: number; publishedForms: number };
+    this.impactPending.set(true);
     try {
       impact = await this.api.billing.getDowngradeImpact.query();
     } catch {
       // Never let a failed advisory lookup block a billing action the user is entitled to take.
       return null;
+    } finally {
+      this.impactPending.set(false);
     }
 
     const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

@@ -49,6 +49,11 @@ export function escapeHtmlText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** Escapes text for a double-quoted HTML attribute, such as an image description or a link address. */
+export function escapeHtmlAttribute(text: string): string {
+  return escapeHtmlText(text).replace(/"/g, '&quot;');
+}
+
 /** An address with an `@`, no scheme and no spaces: what someone types to link an email address. */
 const BARE_EMAIL_RE = /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/;
 
@@ -239,4 +244,45 @@ export function paragraphBlockPlainText(block: EmailBlock): string {
   const html = paragraphBlockHtml(block);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   return plainTextOf(doc.body).replace(/\u00a0/g, ' ');
+}
+
+/** Elements that start and end on their own line in the plain-text part. */
+const PLAIN_TEXT_BLOCK_TAGS = new Set([
+  ...['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote'],
+  ...['table', 'tr', 'section', 'article', 'header', 'footer', 'pre'],
+]);
+
+function documentTextOf(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').replace(/\s+/g, ' ');
+  if (!(node instanceof Element)) return '';
+  const tag = node.tagName.toLowerCase();
+  // Hidden preview text (a preheader) is not part of the message people read.
+  if (HIDDEN_TAGS.has(tag) || /display\s*:\s*none/i.test(node.getAttribute('style') ?? '')) return '';
+  if (tag === 'br') return '\n';
+  if (tag === 'img') return node.getAttribute('alt') ?? '';
+  const inner = Array.from(node.childNodes).map(documentTextOf).join('');
+  if (tag === 'a') {
+    // The same rule as plainTextOf above.
+    const href = (node.getAttribute('href') ?? '').trim();
+    const text = inner.trim();
+    if (!/^https?:\/\//i.test(href) || text === href) return inner;
+    return text ? `${inner} (${href})` : href;
+  }
+  if (tag === 'li') return `\n- ${inner.trim()}`;
+  if (tag === 'td' || tag === 'th') return `${inner} `;
+  return PLAIN_TEXT_BLOCK_TAGS.has(tag) ? `\n\n${inner}\n\n` : inner;
+}
+
+/**
+ * The plain-text part for a whole HTML email someone wrote by hand. Styles, scripts and the page
+ * title are left out: removing tags alone would keep their contents and send them to readers.
+ */
+export function htmlDocumentPlainText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return documentTextOf(doc.body)
+    .split('\n')
+    .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }

@@ -1,4 +1,9 @@
-import { escapeHtmlText, paragraphBlockHtml, paragraphBlockPlainText } from './newsletter-rich-text';
+import {
+  escapeHtmlAttribute,
+  escapeHtmlText,
+  paragraphBlockHtml,
+  paragraphBlockPlainText,
+} from './newsletter-rich-text';
 
 export interface EmailBlock {
   id: string;
@@ -345,9 +350,9 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
         ? `width: ${imgWidth}; max-width: 100%;`
         : `width: 100%; max-width: ${imgWidth};`;
 
-      let imgHtml = `<img src="${imgUrl}" alt="${imgAlt}" style="display: block; ${maxWStyle} height: auto; border: 0; border-radius: 4px;" />`;
+      let imgHtml = `<img src="${escapeHtmlAttribute(imgUrl)}" alt="${escapeHtmlAttribute(imgAlt)}" style="display: block; ${maxWStyle} height: auto; border: 0; border-radius: 4px;" />`;
       if (block.linkUrl) {
-        imgHtml = `<a href="${block.linkUrl}" target="_blank" style="text-decoration: none;">${imgHtml}</a>`;
+        imgHtml = `<a href="${escapeHtmlAttribute(block.linkUrl)}" target="_blank" style="text-decoration: none;">${imgHtml}</a>`;
       }
 
       blocksHtml += `
@@ -369,7 +374,7 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
               <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: separate;">
                 <tr>
                   <td align="center" valign="middle" bgcolor="${bg}" style="border-radius: ${radius}px;">
-                    <a href="${btnLink}" target="_blank" style="display: inline-block; padding: 12px 24px; color: ${color}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: ${fSize}; font-weight: bold; text-decoration: none; border-radius: ${radius}px;">
+                    <a href="${escapeHtmlAttribute(btnLink)}" target="_blank" style="display: inline-block; padding: 12px 24px; color: ${color}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: ${fSize}; font-weight: bold; text-decoration: none; border-radius: ${radius}px;">
                       ${escapeHtmlText(block.content || '')}
                     </a>
                   </td>
@@ -419,7 +424,7 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
 
         tdSocials += `
           <td style="padding: 0 8px;" align="center" valign="middle">
-            <a href="${social.url || '#'}" target="_blank" style="text-decoration: none; display: block; width: 32px; height: 32px; background-color: ${bgColor}; border-radius: ${r}; line-height: 32px; text-align: center; color: ${iconColor};">
+            <a href="${escapeHtmlAttribute(social.url || '#')}" target="_blank" style="text-decoration: none; display: block; width: 32px; height: 32px; background-color: ${bgColor}; border-radius: ${r}; line-height: 32px; text-align: center; color: ${iconColor};">
               <!--[if !mso]><!-->
               <svg viewBox="0 0 24 24" width="16" height="16" fill="${iconColor}" style="display: inline-block; vertical-align: middle; width: 16px; height: 16px; margin-top: 8px;">
                 <path d="${svgPath}"></path>

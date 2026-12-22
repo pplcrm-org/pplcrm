@@ -342,6 +342,19 @@ describe('VisualNewsletterEditorComponent', () => {
       expect(component.htmlContent()).toBe('<p>Hello <b>World</b></p>');
       expect(component.plainTextContent()).toBe('Hello World');
     });
+
+    it('leaves styles, scripts, the page title and hidden preview text out of the plain text', () => {
+      component['handleRawHtmlEdit'](
+        '<html><head><title>Newsletter</title><style>body { margin: 0; }</style></head><body>' +
+          '<style>p { color: red; }</style><div style="display:none">Preview</div>' +
+          '<h1>June update</h1><p>Hi {FirstName|there},<br>see <a href="https://example.org/a?b=1&amp;c=2">the plan</a></p>' +
+          '<ul><li>One</li><li>Two</li></ul><script>alert(1)</script></body></html>',
+      );
+
+      expect(component.plainTextContent()).toBe(
+        'June update\n\nHi {FirstName|there},\nsee the plan (https://example.org/a?b=1&c=2)\n\n- One\n- Two',
+      );
+    });
   });
 
   describe('variable helpers', () => {

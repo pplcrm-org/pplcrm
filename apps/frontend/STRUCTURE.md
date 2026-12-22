@@ -672,6 +672,7 @@ apps/
           csv-download.ts
           dollars-to-cents.ts
           help-doors.ts
+          pending-window.ts
           platform-keys.ts
           public-page-meta.ts
           public-pages.ts

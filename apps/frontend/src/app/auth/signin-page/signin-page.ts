@@ -423,6 +423,8 @@ export class SignInPage implements OnInit, OnDestroy {
     // machine-readable flag rather than the message text.
     if (tRPCData?.['reason'] === TENANT_PENDING_APPROVAL_REASON) {
       this.approvalPending.set(true);
+      // The panel is part of the password step; a passkey or code sign-in is refused on another one.
+      this.step.set('password');
       if (emailVal) this.pendingEmail.set(emailVal);
       return;
     }

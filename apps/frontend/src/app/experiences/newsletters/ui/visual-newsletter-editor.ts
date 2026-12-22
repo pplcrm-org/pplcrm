@@ -42,7 +42,13 @@ import {
   compileBlocksToHtml,
   compileBlocksToPlainText,
 } from './newsletter-templates';
-import { escapeHtmlText, mergeTokenRegex, paragraphBlockHtml, upgradeParagraphBlock } from './newsletter-rich-text';
+import {
+  escapeHtmlText,
+  htmlDocumentPlainText,
+  mergeTokenRegex,
+  paragraphBlockHtml,
+  upgradeParagraphBlock,
+} from './newsletter-rich-text';
 
 /**
  * The block-model JSON comment the compiled document embeds. ngOnInit rebuilds the visual design
@@ -641,12 +647,7 @@ export class VisualNewsletterEditorComponent implements OnInit {
     // was typed here. Once the HTML has been edited by hand it is no longer the output of those
     // blocks, so the comment goes with the edit and the draft stays raw HTML from now on.
     this.htmlContent.set(html.replace(BLOCK_DATA_COMMENT_RE, '').trimStart());
-    // Simple text version conversion from html tags
-    const text = html
-      .replace(/<[^>]*>/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    this.plainTextContent.set(text);
+    this.plainTextContent.set(htmlDocumentPlainText(html));
   }
 
   protected loadTemplate(preset: TemplatePreset, triggerPropagate = true): void {

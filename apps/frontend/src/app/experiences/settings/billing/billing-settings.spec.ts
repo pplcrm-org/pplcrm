@@ -634,4 +634,25 @@ describe('BillingSettingsComponent', () => {
       expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
+
+  it('disables every billing action while one is running, including while it checks what Free switches off', async () => {
+    await render();
+    const actions = (): HTMLButtonElement[] =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].filter((button) =>
+        /Invoices|Downgrade to Free|Upgrade to|Switch to/.test(button.textContent ?? ''),
+      );
+    expect(actions().some((button) => !button.disabled)).toBe(true);
+
+    let answer!: (impact: typeof noImpact) => void;
+    mockApi.billing.getDowngradeImpact.query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const running = (component as any).startCancelFlow();
+    fixture.detectChanges();
+    expect(actions().length).toBeGreaterThan(1);
+    expect(actions().every((button) => button.disabled)).toBe(true);
+
+    answer(noImpact);
+    await running;
+    fixture.detectChanges();
+    expect(actions().some((button) => !button.disabled)).toBe(true);
+  });
 });

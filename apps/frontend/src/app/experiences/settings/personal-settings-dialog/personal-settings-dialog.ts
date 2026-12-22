@@ -177,8 +177,9 @@ export class PersonalSettingsDialog {
   }
 
   protected toggle(key: string, defaultOn = true): void {
-    this.prefs.update((p) => ({ ...p, [key]: !(p[key] ?? defaultOn) }));
-    void this.persistNotifications();
+    const next = !this.isOn(key, defaultOn);
+    this.prefs.update((p) => ({ ...p, [key]: next }));
+    void this.persistNotifications(key, next);
   }
 
   protected setThemePreference(next: ThemePreference): void {
@@ -214,7 +215,7 @@ export class PersonalSettingsDialog {
     }
   }
 
-  private async persistNotifications(): Promise<void> {
+  private async persistNotifications(key: string, value: boolean): Promise<void> {
     const user = this.user();
     if (!user) return;
     const p = this.prefs();
@@ -244,6 +245,8 @@ export class PersonalSettingsDialog {
       await this.userService.updateUserProfile(user.id, payload);
       this.flashSaved();
     } catch (err) {
+      // Put the switch back, unless it was changed again while this save was running.
+      if (this.prefs()[key] === value) this.prefs.update((p) => ({ ...p, [key]: !value }));
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not save your preference.');
     }
   }

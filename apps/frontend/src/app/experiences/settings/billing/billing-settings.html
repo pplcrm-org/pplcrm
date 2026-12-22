@@ -103,7 +103,7 @@
       <button
         type="button"
         class="btn btn-outline btn-primary btn-sm gap-1.5"
-        [disabled]="portalPending()"
+        [disabled]="busy()"
         (click)="openPortal()"
       >
         @if (portalPending()) {
@@ -118,7 +118,7 @@
       <button
         type="button"
         class="btn btn-outline btn-primary btn-sm"
-        [disabled]="cancelPending()"
+        [disabled]="busy()"
         (click)="resumeSubscription()"
       >
         @if (cancelPending()) {
@@ -128,12 +128,7 @@
       } @else {
       <!-- The educated cancellation path: shows the full downgrade impact before anything happens.
            The Stripe portal cannot warn, so cancellation lives here. -->
-      <button
-        type="button"
-        class="btn btn-outline btn-error btn-sm"
-        [disabled]="cancelPending()"
-        (click)="startCancelFlow()"
-      >
+      <button type="button" class="btn btn-outline btn-error btn-sm" [disabled]="busy()" (click)="startCancelFlow()">
         @if (cancelPending()) {
         <span class="loading loading-spinner loading-xs"></span>
         Canceling… } @else { Downgrade to Free }

@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Alerts } from './alerts';
@@ -94,5 +95,30 @@ describe('Alerts Component', () => {
     expect(component['barToneClass']('error')).toBe('bg-error');
     expect(component['barToneClass']('info')).toBe('bg-info');
     expect(component['barToneClass'](undefined)).toBe('bg-info');
+  });
+
+  it('is shown again above everything else for each message, and closed when there are none', () => {
+    const calls: string[] = [];
+    const list = signal<AlertMessage[]>([]);
+    mockAlertSvc.alertList = list;
+    fixture = TestBed.createComponent(Alerts);
+    const stack: HTMLElement = fixture.nativeElement.querySelector('[popover="manual"]');
+    stack.showPopover = () => void calls.push('show');
+    stack.hidePopover = () => void calls.push('hide');
+    fixture.detectChanges();
+    expect(calls).toEqual(['hide']);
+
+    const alert = new AlertMessage({ id: '1', type: 'error', text: 'Error!' });
+    list.set([alert]);
+    fixture.detectChanges();
+    expect(calls).toEqual(['hide', 'hide', 'show']);
+
+    alert.count.set(2);
+    fixture.detectChanges();
+    expect(calls).toEqual(['hide', 'hide', 'show', 'hide', 'show']);
+
+    list.set([]);
+    fixture.detectChanges();
+    expect(calls.at(-1)).toBe('hide');
   });
 });

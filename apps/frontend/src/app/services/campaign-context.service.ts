@@ -1,4 +1,5 @@
-import { computed, Service, signal } from '@angular/core';
+import { computed, inject, Service, signal } from '@angular/core';
+import { RouteReuseStrategy } from '@angular/router';
 import {
   JURISDICTIONS,
   isJurisdictionId,
@@ -9,6 +10,7 @@ import {
 } from '@common';
 import type { JurisdictionId } from '@common';
 
+import { CustomRouteReuseStrategy } from '../routing/route-reuse-strategy';
 import { TRPCService } from './api/trpc-service';
 import type { RouterOutputs } from './api/trpc-types';
 
@@ -42,6 +44,7 @@ export class CampaignContextService extends TRPCService<unknown> {
   private readonly _campaigns = signal<CampaignContextItem[]>([]);
   private readonly _activeId = signal<string | null>(null);
   private readonly _loaded = signal(false);
+  private readonly pageCache = inject(RouteReuseStrategy);
 
   public readonly campaigns = computed(() => this._campaigns());
   public readonly loaded = computed(() => this._loaded());
@@ -152,12 +155,18 @@ export class CampaignContextService extends TRPCService<unknown> {
   public async setActive(id: string): Promise<void> {
     const previous = this._activeId();
     if (previous === id) return;
-    this._activeId.set(id);
+    this.changeActive(id);
     try {
       await this.api.campaigns.setActiveCampaign.mutate(id);
     } catch (err) {
-      this._activeId.set(previous);
+      this.changeActive(previous);
       throw err;
     }
+  }
+
+  /** List pages kept in memory show the campaign they were loaded for, so none may outlive a switch. */
+  private changeActive(id: string | null): void {
+    this._activeId.set(id);
+    if (this.pageCache instanceof CustomRouteReuseStrategy) this.pageCache.clearAllHandlers();
   }
 }

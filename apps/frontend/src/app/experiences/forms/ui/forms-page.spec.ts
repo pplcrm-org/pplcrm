@@ -232,5 +232,21 @@ describe('FormsPageComponent — field reorder', () => {
       await (component as any).flushPatch();
       expect(mockFormsSvc.updateLive).toHaveBeenLastCalledWith('form-1', { name: 'New name' });
     });
+
+    it('saves the other edits when one value would be refused, and keeps that value on screen', async () => {
+      seed([field('email', { required: true })]);
+      mockFormsSvc.updateLive.mockImplementation((id: string, patch: object) =>
+        Promise.resolve({ ...(component as any).selected(), redirect_url: null, id, ...patch }),
+      );
+      (component as any).editRedirect('not an address');
+      (component as any).editName('New name');
+
+      await (component as any).flushPatch();
+
+      expect(mockFormsSvc.updateLive).toHaveBeenCalledExactlyOnceWith('form-1', { name: 'New name' });
+      expect((TestBed.inject(AlertService) as any).showError).toHaveBeenCalledWith('Redirect URL must be a valid URL');
+      expect((component as any).selected().redirect_url).toBe('not an address');
+      expect((component as any).pendingPatch).toEqual({ redirect_url: 'not an address' });
+    });
   });
 });

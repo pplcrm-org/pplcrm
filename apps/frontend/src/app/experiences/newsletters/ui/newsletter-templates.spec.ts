@@ -160,6 +160,27 @@ describe('newsletter-templates', () => {
     });
   });
 
+  it('escapes image descriptions and addresses, so a quote cannot end the attribute early', () => {
+    const doc = new DOMParser().parseFromString(
+      compileBlocksToHtml([
+        {
+          id: 'i',
+          type: 'image',
+          imageUrl: 'https://example.org/a.png?x=1&y=2',
+          imageAlt: 'The "Yes" sign" onerror="alert(1)',
+          linkUrl: 'https://example.org/"onclick="alert(1)',
+        },
+      ]),
+      'text/html',
+    );
+    const image = doc.querySelector('img');
+
+    expect(image?.getAttribute('alt')).toBe('The "Yes" sign" onerror="alert(1)');
+    expect(image?.getAttribute('src')).toBe('https://example.org/a.png?x=1&y=2');
+    expect(image?.hasAttribute('onerror')).toBe(false);
+    expect(image?.closest('a')?.hasAttribute('onclick')).toBe(false);
+  });
+
   describe('compileBlocksToPlainText', () => {
     it('should write paragraph links as "text (url)" and keep line breaks and merge fields', () => {
       const text = compileBlocksToPlainText([

@@ -9,6 +9,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { signal } from '@angular/core';
 import { TRPCClientError } from '@trpc/client';
+import { TENANT_PENDING_APPROVAL_MESSAGE, TENANT_PENDING_APPROVAL_REASON } from '@common';
 import { SERVER_UNREACHABLE_MESSAGE } from '../../services/api/user-message';
 
 describe('SignInPage', () => {
@@ -254,6 +255,16 @@ describe('SignInPage', () => {
       expect(mockAuthSvc.signInWithPasskey).toHaveBeenCalledWith(true); // persistence flag
       // Cancelling the browser prompt lands on the password step, not a dead end.
       expect(component['step']()).toBe('password');
+    });
+
+    it('shows the waiting-for-approval panel when a passkey sign-in is refused for that reason', async () => {
+      mockAuthSvc.signInWithPasskey.mockRejectedValue({ data: { reason: TENANT_PENDING_APPROVAL_REASON } });
+      component['step'].set('passkey');
+
+      await component.signInWithPasskey();
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(TENANT_PENDING_APPROVAL_MESSAGE);
     });
 
     it('renders the passkey step with its password fallback', () => {

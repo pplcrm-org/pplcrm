@@ -20,6 +20,7 @@ import {
   FORM_TEMPLATES,
   FormField,
   FormType,
+  UpdateFormObj,
   UpdateFormType,
   debounce,
   effectivePlanKey,
@@ -124,6 +125,24 @@ const BUILDER_CARDS: readonly BuilderCard[] = [
     route: '/events/shifts/add',
   },
 ];
+
+/** Separates the edits the server would accept from those it would refuse, using the same schema. */
+function splitFormPatch(patch: UpdateFormType): {
+  valid: UpdateFormType;
+  invalid: UpdateFormType;
+  message: string | null;
+} {
+  const parsed = UpdateFormObj.safeParse(patch);
+  if (parsed.success) return { valid: patch, invalid: {}, message: null };
+  const refused = new Set(parsed.error.issues.map((issue) => issue.path[0]));
+  const valid = { ...patch };
+  const invalid = { ...patch };
+  for (const key of UpdateFormObj.keyof().options) {
+    if (refused.has(key)) delete valid[key];
+    else delete invalid[key];
+  }
+  return { valid, invalid, message: parsed.error.issues[0]?.message ?? 'We couldn’t save that change.' };
+}
 
 @Component({
   selector: 'pc-forms-page',
@@ -690,29 +709,39 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     this.pendingPatch = {};
     this.pendingPatchId = null;
     if (!id || Object.keys(patch).length === 0) return;
+    // One value the server would refuse (a half-typed redirect address, an empty name) must not
+    // stop the other edits from being saved. It stays on screen and is tried again with the next edit.
+    const { valid, invalid, message } = splitFormPatch(patch);
+    if (message !== null) {
+      this.keepForRetry(id, invalid);
+      this.alerts.showError(message);
+    }
+    if (Object.keys(valid).length === 0) return;
     const release = this.loader.hold();
     try {
-      const updated = await this.formsSvc.updateLive(id, patch);
-      this.replaceForm(updated);
+      const updated = await this.formsSvc.updateLive(id, valid);
+      this.replaceForm(this.withUnsavedEdits(updated));
     } catch (err) {
-      // Restore the un-flushed patch so the next flush retries it (select/exitEdit/next
-      // edit) — but never merge it under a different form's queued edits.
-      if (this.pendingPatchId == null) {
-        this.pendingPatch = { ...patch, ...this.pendingPatch };
-        this.pendingPatchId = id;
-      } else if (this.pendingPatchId === id) {
-        this.pendingPatch = { ...patch, ...this.pendingPatch };
-      } else {
-        // The slot now belongs to a different form's edit — stash this one in the retry
-        // queue instead of discarding it; `patch()` merges it back in next time this
-        // form is edited.
-        const existing = this.retryQueue.get(id);
-        this.retryQueue.set(id, existing ? { ...existing, ...patch } : patch);
-      }
+      this.keepForRetry(id, valid);
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Please try again.'));
     } finally {
       release();
     }
+  }
+
+  /**
+   * Keep edits that were not saved so the next flush retries them (select/exitEdit/next edit) — but
+   * never merge them under a different form's queued edits.
+   */
+  private keepForRetry(id: string, patch: UpdateFormType): void {
+    if (this.pendingPatchId == null || this.pendingPatchId === id) {
+      this.pendingPatch = { ...patch, ...this.pendingPatch };
+      this.pendingPatchId = id;
+      return;
+    }
+    // The slot now belongs to a different form's edit — stash this one in the retry queue instead
+    // of discarding it; `patch()` merges it back in next time this form is edited.
+    this.retryQueue.set(id, { ...this.retryQueue.get(id), ...patch });
   }
 
   // ── Archive / delete (edit mode) ───────────────────────────────────────

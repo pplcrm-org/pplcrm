@@ -6,6 +6,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { DonationsService } from '../../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
+import { openPendingWindow } from '../../../../shared/pending-window';
 import type { ProcessingNotice } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
 
@@ -79,11 +80,13 @@ export class DonationsStripeCardComponent {
 
   /** Open the campaign's Stripe Express dashboard (login links are single-use, so fetch fresh). */
   protected async openStripeDashboard() {
+    const tab = openPendingWindow();
     this.isOpeningStripeDashboard.set(true);
     try {
       const { url } = await this.donationsSvc.createStripeLoginLink();
-      window.open(url, '_blank', 'noopener');
+      tab.go(url);
     } catch (err) {
+      tab.close();
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to open the Stripe dashboard');
     } finally {
       this.isOpeningStripeDashboard.set(false);

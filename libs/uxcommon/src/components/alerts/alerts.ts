@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, viewChild } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
@@ -21,6 +21,34 @@ export class Alerts {
     // (bottom of the stack when pinned bottom — spec §2).
     return this.isPositionBottom() ? list.slice().reverse() : list;
   });
+
+  private readonly stack = viewChild<ElementRef<HTMLElement>>('stack');
+
+  constructor() {
+    effect(() => {
+      const list = this.alertSvc.alertList();
+      // A repeated message only raises its count, and it too must appear above a dialog opened since.
+      for (const alert of list) alert.count();
+      const element = this.stack()?.nativeElement;
+      if (element) this.placeOnTop(element, list.length > 0);
+    });
+  }
+
+  /**
+   * An open modal <dialog> is in the browser's top layer, which covers every z-index. Showing the
+   * stack as a popover puts it in that layer too. The last element added is drawn on top, so it is
+   * closed and shown again for each message.
+   */
+  private placeOnTop(element: HTMLElement, hasAlerts: boolean): void {
+    // Browsers without popover support keep the ordinary fixed position.
+    if (typeof element.showPopover !== 'function') return;
+    try {
+      element.hidePopover();
+      if (hasAlerts) element.showPopover();
+    } catch {
+      /* not connected to the page yet: the next message settles it */
+    }
+  }
 
   protected dismiss(id: string): void {
     this.alertSvc.dismiss(id);

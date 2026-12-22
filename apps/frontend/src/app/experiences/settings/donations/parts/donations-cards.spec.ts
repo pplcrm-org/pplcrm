@@ -1,8 +1,10 @@
+import type { Type } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DonationReceiptsService } from '../../../../services/api/donation-receipts-service';
 import { DonationsService } from '../../../../services/api/donations-service';
@@ -12,6 +14,8 @@ import { ConfirmDialogService } from '../../../../services/shared-dialog.service
 import { FilesService } from '../../../files/services/files.service';
 import { SettingsService } from '../../services/settings-service';
 import { DonationsSettingsComponent } from '../donations-settings';
+import { DonationsReceiptsCardComponent } from './donations-receipts-card';
+import { DonationsStripeCardComponent } from './donations-stripe-card';
 
 /** What the workspace has saved. `getValue` answers from here and falls back for every other key. */
 const SAVED: Record<string, unknown> = {
@@ -40,7 +44,9 @@ describe('DonationsSettingsComponent card components', () => {
   let fixture: ComponentFixture<DonationsSettingsComponent>;
   let page: DonationsSettingsComponent;
   let alerts: { showError: ReturnType<typeof vi.fn>; showSuccess: ReturnType<typeof vi.fn> };
+  let receipts: { previewReceipt: ReturnType<typeof vi.fn> };
   let donations: {
+    createStripeLoginLink: ReturnType<typeof vi.fn>;
     getDonationPeriods: ReturnType<typeof vi.fn>;
     getResidencyContext: ReturnType<typeof vi.fn>;
     getStripeConnectStatus: ReturnType<typeof vi.fn>;
@@ -109,7 +115,9 @@ describe('DonationsSettingsComponent card components', () => {
 
   beforeEach(async () => {
     alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    receipts = { previewReceipt: vi.fn() };
     donations = {
+      createStripeLoginLink: vi.fn(),
       getDonationPeriods: vi.fn().mockResolvedValue([PERIOD]),
       getResidencyContext: vi.fn().mockResolvedValue({ country: 'CA', residencyAcknowledged: false }),
       getStripeConnectStatus: vi.fn().mockResolvedValue({
@@ -135,7 +143,7 @@ describe('DonationsSettingsComponent card components', () => {
         provideRouter([]),
         { provide: DonationsService, useValue: donations },
         { provide: SettingsService, useValue: settings },
-        { provide: DonationReceiptsService, useValue: {} },
+        { provide: DonationReceiptsService, useValue: receipts },
         { provide: FilesService, useValue: {} },
         { provide: TokenService, useValue: { getAuthToken: () => null } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
@@ -321,5 +329,38 @@ describe('DonationsSettingsComponent card components', () => {
     expect(find<HTMLInputElement>('#restrict_residency').checked).toBe(false);
     expect(root().querySelector('#receipt-org-name')).toBeNull();
     expect(alerts.showSuccess).toHaveBeenCalledWith('Settings reset to saved values');
+  });
+
+  describe('buttons that open a new tab', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    function tabDouble() {
+      const tab = { opener: null, location: { replace: vi.fn() }, close: vi.fn() };
+      const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      return { tab, open };
+    }
+
+    function card<T>(type: Type<T>): any {
+      return fixture.debugElement.query(By.directive(type)).componentInstance;
+    }
+
+    it('opens the Stripe tab before asking the server for its address', async () => {
+      const { tab, open } = tabDouble();
+      donations.createStripeLoginLink.mockResolvedValue({ url: 'https://stripe.test/login' });
+
+      await card(DonationsStripeCardComponent).openStripeDashboard();
+      expect(open).toHaveBeenCalledBefore(donations.createStripeLoginLink);
+      expect(tab.location.replace).toHaveBeenCalledWith('https://stripe.test/login');
+    });
+
+    it('closes the empty tab and reports the failure when the sample receipt cannot be made', async () => {
+      const { tab, open } = tabDouble();
+      receipts.previewReceipt.mockRejectedValue(new Error('Save the configuration first'));
+
+      await card(DonationsReceiptsCardComponent).previewReceipt();
+      expect(open).toHaveBeenCalledBefore(receipts.previewReceipt);
+      expect(tab.close).toHaveBeenCalled();
+      expect(alerts.showError).toHaveBeenCalledWith('Save the configuration first');
+    });
   });
 });
