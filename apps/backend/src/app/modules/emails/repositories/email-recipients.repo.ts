@@ -51,16 +51,14 @@ export class EmailRecipientsRepo extends BaseRepository<'email_recipients'> {
         .where('tenant_id', '=', tenant_id)
         .where('do_not_contact', '=', true)
         .where(sql<boolean>`(do_not_contact_channels IS NULL OR 'email' = ANY(do_not_contact_channels))`)
-        .where((eb) =>
-          eb.or([eb(sql<string>`lower(email)`, 'in', addresses), eb(sql<string>`lower(email2)`, 'in', addresses)]),
-        )
+        .where((eb) => eb.or([eb('email', 'in', addresses), eb('email2', 'in', addresses)]))
         .execute(),
       this.db
         .selectFrom('email_suppressions')
         .select('email')
         .where('tenant_id', '=', tenant_id)
         .where('reason', 'in', DNC_SUPPRESSION_REASONS)
-        .where(sql<string>`lower(email)`, 'in', addresses)
+        .where('email', 'in', addresses)
         .execute(),
     ]);
     const wanted = new Set(addresses);

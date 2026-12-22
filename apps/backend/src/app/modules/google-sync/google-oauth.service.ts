@@ -1,4 +1,4 @@
-import { sql, type Insertable, type Kysely } from 'kysely';
+import type { Insertable, Kysely } from 'kysely';
 import type { GoogleOauthTokens, Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
@@ -345,7 +345,7 @@ export class GoogleOAuthService {
       this.db
         .selectFrom('google_oauth_tokens')
         .select('id')
-        .where(sql`lower(google_email)`, '=', address.toLowerCase())
+        .where('google_email', '=', address.toLowerCase())
         .where((eb) => eb.or([eb('tenant_id', '!=', tenantId), eb('campaign_id', '!=', campaignId)]))
         .executeTakeFirst(),
     );

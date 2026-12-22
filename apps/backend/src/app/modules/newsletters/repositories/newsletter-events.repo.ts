@@ -104,7 +104,7 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
   }): Promise<(Pick<NewsletterEventRow, 'url'> & { clicks: number; people: number })[]> {
     return this.db
       .selectFrom('newsletter_events')
-      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT lower(email))`.as('people')])
+      .select(['url', sql<number>`COUNT(*)`.as('clicks'), sql<number>`COUNT(DISTINCT email)`.as('people')])
       .where('newsletter_id', '=', input.newsletter_id)
       .where('tenant_id', '=', input.tenant_id)
       .where('event_type', '=', 'click')

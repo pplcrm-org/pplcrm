@@ -560,10 +560,10 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
   const stats = await db
     .selectFrom('newsletter_events')
     .select([
-      sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
+      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'bounce' AND COALESCE(bounce_type, '') <> 'blocked')`.as(
         'hard_bounces',
       ),
-      sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
+      sql<number>`COUNT(DISTINCT email) FILTER (WHERE event_type = 'spamreport')`.as('spam_reports'),
     ])
     .where('tenant_id', '=', tenantId)
     .where('newsletter_id', '=', newsletterId)

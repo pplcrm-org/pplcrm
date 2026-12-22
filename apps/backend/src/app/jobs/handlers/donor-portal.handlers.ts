@@ -28,7 +28,7 @@ export async function handleSendDonorPortalLink(
     .select(['id', 'first_name'])
     .where('tenant_id', '=', job.tenant_id)
     .where('deceased_at', 'is', null)
-    .where((eb) => eb.or([eb(eb.fn('lower', ['email']), '=', email), eb(eb.fn('lower', ['email2']), '=', email)]))
+    .where((eb) => eb.or([eb('email', '=', email), eb('email2', '=', email)]))
     .orderBy('created_at', 'desc')
     .execute();
   if (candidates.length === 0) return; // deliberate silence — see the doc comment

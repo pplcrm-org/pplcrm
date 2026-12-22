@@ -141,7 +141,7 @@ describe('operations with a longer statement limit (DB-4)', () => {
 
   it('rebuilds duplicates', async () => {
     const limits = await recordLimits(() => new DuplicateMaintenanceService().recomputeAllDuplicates(tenantId));
-    expect(limits('select lower(email)')).toEqual([LONG]);
+    expect(limits('select "email" as "email_lower"')).toEqual([LONG]);
     expect(limits('delete from "potential_duplicates"')).toEqual([LONG]);
   });
 
@@ -243,6 +243,7 @@ describe('operations with a longer statement limit (DB-4)', () => {
   it('computes dashboard statistics, carries a campaign over, deletes a map and purges an inbox', async () => {
     const stats = await recordLimits(() => computeDashboardSnapshot(db, tenantId));
     expect(stats('SELECT')).toEqual([LONG]);
+    expect(stats('WITH arrived')).toEqual([LONG]);
 
     const target = await db
       .insertInto('campaigns')

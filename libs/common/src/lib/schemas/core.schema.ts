@@ -323,7 +323,8 @@ export const nameSchema = (fieldName: string, maxLen = 100) =>
 export const descriptionSchema = (maxLen = 1000) =>
   z.string().trim().max(maxLen, 'Description is too long').nullable().optional();
 
-export const emailSchema = z.string().trim().max(320, 'Email is too long').email('Invalid email address');
+/** Email addresses are stored in lowercase, so they are compared exactly. */
+export const emailSchema = z.string().trim().toLowerCase().max(320, 'Email is too long').email('Invalid email address');
 
 export const nullableEmailSchema = emailSchema.or(z.literal('')).nullable().optional();
 export const phoneSchema = (fieldName: string) =>

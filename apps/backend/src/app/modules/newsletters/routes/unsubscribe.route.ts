@@ -168,7 +168,7 @@ async function peopleForToken(payload: UnsubscribeTokenPayload): Promise<string[
     .selectFrom('persons')
     .select('id')
     .where('tenant_id', '=', payload.tenantId)
-    .where((eb) => eb.or([eb(eb.fn('lower', ['email']), '=', email), eb(eb.fn('lower', ['email2']), '=', email)]))
+    .where((eb) => eb.or([eb('email', '=', email), eb('email2', '=', email)]))
     .execute();
   return sameAddress.map((person) => String(person.id));
 }

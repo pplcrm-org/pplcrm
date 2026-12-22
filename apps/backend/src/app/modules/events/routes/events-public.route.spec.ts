@@ -359,7 +359,7 @@ describe('events public route (/api/event-pages)', () => {
       const people = await persons();
       expect(people).toHaveLength(1);
       expect(String(regs[0].person_id)).toBe(String(people[0].id));
-      expect(people[0].email).toBe('Guest@Example.com');
+      expect(people[0].email).toBe('guest@example.com');
       // nothing leaked to the other tenant
       expect(await registrations(seed.otherTenantId)).toHaveLength(0);
       expect(await persons(seed.otherTenantId)).toHaveLength(0);

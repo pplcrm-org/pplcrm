@@ -68,6 +68,7 @@ describe('descriptionSchema / notesSchema / phoneSchema', () => {
 describe('emailSchema / nullableEmailSchema', () => {
   it('accepts a valid address and rejects garbage', () => {
     expect(emailSchema.parse(' a@b.co ')).toBe('a@b.co');
+    expect(emailSchema.parse('Jane@Example.com')).toBe('jane@example.com');
     expect(emailSchema.safeParse('not-an-email').success).toBe(false);
     expect(emailSchema.safeParse('x'.repeat(320) + '@b.co').success).toBe(false);
   });

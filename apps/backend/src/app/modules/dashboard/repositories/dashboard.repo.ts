@@ -12,8 +12,7 @@ const SENT_FOLDER_ID = '3';
 /**
  * Hard cap on rows either SLA-breach candidate query returns, oldest first (REVIEW7 A2). The
  * calendar-age pre-filter bounds candidates by predicate only, so a workspace that stops working
- * its inbox for a month could push tens of thousands of rows — and per-row lateral probes —
- * through every dashboard load. Past the cap the breach COUNT reads "at least this many";
+ * its inbox for a month could push tens of thousands of rows through every dashboard load. Past the cap the breach COUNT reads "at least this many";
  * oldest-first means the rows shown are the longest-breached ones, which is what triage needs.
  */
 const BREACH_CANDIDATE_CAP = 2000;
@@ -45,6 +44,9 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   /**
    * Open inbox emails created at or before `cutoff`, oldest first, each with the time of its first
    * comment and of the first sent email to its sender. `pin` limits the result to one campaign.
+   *
+   * The first reply is found as in readResponseStats (dashboard-stats.service.ts), which says why: by
+   * sorting the emails and the sent mail together instead of looking replies up per email.
    */
   public async findBreachedEmailCandidates(
     tenant_id: string,
@@ -52,6 +54,39 @@ export class DashboardRepo extends BaseRepository<'emails'> {
     cutoff: Date,
   ): Promise<BreachedEmailCandidate[]> {
     const res = await sql<BreachedEmailCandidate>`
+      WITH candidates AS MATERIALIZED (
+        SELECT
+          e.id, e.from_email, e.subject, e.created_at, e.assigned_to, btrim(e.from_email) AS address
+        FROM emails e
+        WHERE e.tenant_id = ${tenant_id}
+          AND e.folder_id = ${INBOX_FOLDER_ID}
+          AND e.status = 'open'
+          AND e.detached_at IS NULL
+          AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
+          AND e.created_at <= ${cutoff}
+        ORDER BY e.created_at ASC, e.id ASC
+        LIMIT ${BREACH_CANDIDATE_CAP}
+      ),
+      sent AS MATERIALIZED (
+        SELECT r.email AS address, e2.created_at
+        FROM emails e2
+        JOIN email_recipients r ON r.email_id = e2.id AND r.tenant_id = ${tenant_id} AND r.kind = 'to'
+        WHERE e2.tenant_id = ${tenant_id}
+          AND e2.folder_id = ${SENT_FOLDER_ID}
+          -- A reply is later than the email it answers.
+          AND e2.created_at > (SELECT min(created_at) FROM candidates)
+      ),
+      timeline AS (
+        SELECT id, from_email, subject, created_at, assigned_to,
+          -- An arrival sorts before mail sent at the same moment, so that mail is not its reply.
+          min(created_at) FILTER (WHERE id IS NULL)
+            OVER (PARTITION BY address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
+        FROM (
+          SELECT id, from_email, subject, created_at, assigned_to, address FROM candidates
+          UNION ALL
+          SELECT NULL, NULL, NULL, created_at, NULL, address FROM sent WHERE address IS NOT NULL
+        ) mail
+      )
       SELECT
         e.id::text AS id,
         e.from_email,
@@ -59,31 +94,15 @@ export class DashboardRepo extends BaseRepository<'emails'> {
         e.created_at,
         e.assigned_to::text AS assigned_to,
         cm.first_comment_at,
-        snt.first_outbound_at
-      FROM emails e
+        e.first_outbound_at
+      FROM timeline e
       LEFT JOIN LATERAL (
         SELECT min(c.created_at) AS first_comment_at
         FROM email_comments c
         WHERE c.tenant_id = ${tenant_id} AND c.email_id = e.id
       ) cm ON true
-      LEFT JOIN LATERAL (
-        SELECT min(e2.created_at) AS first_outbound_at
-        FROM email_recipients r
-        JOIN emails e2 ON e2.id = r.email_id AND e2.tenant_id = ${tenant_id}
-        WHERE r.tenant_id = ${tenant_id}
-          AND r.kind = 'to'
-          AND lower(r.email) = lower(btrim(e.from_email))
-          AND e2.folder_id = ${SENT_FOLDER_ID}
-          AND e2.created_at > e.created_at
-      ) snt ON true
-      WHERE e.tenant_id = ${tenant_id}
-        AND e.folder_id = ${INBOX_FOLDER_ID}
-        AND e.status = 'open'
-        AND e.detached_at IS NULL
-        AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
-        AND e.created_at <= ${cutoff}
+      WHERE e.id IS NOT NULL
       ORDER BY e.created_at ASC, e.id ASC
-      LIMIT ${BREACH_CANDIDATE_CAP}
     `.execute(this.db);
     return res.rows;
   }

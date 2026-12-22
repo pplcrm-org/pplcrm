@@ -412,10 +412,6 @@ export class PersonsService {
     if (person['email']) emails.push((person['email'] as string).trim().toLowerCase());
     if (person['email2']) emails.push((person['email2'] as string).trim().toLowerCase());
 
-    const storedEmails = [person['email'], person['email2']].filter(
-      (email): email is string => typeof email === 'string' && email !== '',
-    );
-
     if (emails.length === 0) {
       return {
         emails: [],
@@ -447,7 +443,7 @@ export class PersonsService {
               .select('email_recipients.id')
               .whereRef('email_recipients.email_id', '=', 'emails.id')
               .where('email_recipients.tenant_id', '=', auth.tenant_id)
-              .where((inner) => inner(inner.fn<string>('lower', ['email_recipients.email']), 'in', emails)),
+              .where('email_recipients.email', 'in', emails),
           ),
         ]),
       )
@@ -468,8 +464,7 @@ export class PersonsService {
         'newsletters.name as newsletter_name',
       ])
       .where('newsletter_events.tenant_id', '=', auth.tenant_id)
-      // Events are stored in lowercase now; older ones kept the capitals the person had then.
-      .where('newsletter_events.email', 'in', [...new Set([...emails, ...storedEmails])])
+      .where('newsletter_events.email', 'in', emails)
       .$if(pin !== null, (qb) => qb.where('newsletters.campaign_id', '=', pin))
       .orderBy('newsletter_events.timestamp', 'desc')
       .limit(100)

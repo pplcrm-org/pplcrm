@@ -720,7 +720,7 @@ describe('web-forms public route (/api/forms)', () => {
       // Person upserted by email; full_name split on the last space.
       const people = await persons();
       expect(people).toHaveLength(1);
-      expect(people[0].email).toBe('Anne@Example.com');
+      expect(people[0].email).toBe('anne@example.com');
       expect(people[0].first_name).toBe('Anne Marie');
       expect(people[0].last_name).toBe('Smith');
       expect(String(people[0].household_id)).toBe(seed.householdId); // placeholder household (no address given)

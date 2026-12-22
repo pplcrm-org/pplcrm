@@ -1,5 +1,4 @@
 import type { InsertObject, Selectable, Transaction, UpdateObject } from 'kysely';
-import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -33,7 +32,7 @@ export class PublicRsvpRepo extends BaseRepository<'persons'> {
       .selectFrom('persons')
       .select(['id', 'first_name', 'last_name', 'mobile'])
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql`lower(email)`, '=', input.lowercase_email)
+      .where('email', '=', input.lowercase_email)
       .executeTakeFirst();
   }
 

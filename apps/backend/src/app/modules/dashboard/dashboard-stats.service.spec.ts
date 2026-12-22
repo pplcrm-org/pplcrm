@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { DashboardRepo } from './repositories/dashboard.repo';
 import { computeDashboardSnapshot, writeDashboardSnapshot } from './dashboard-stats.service';
 
 /**
@@ -183,6 +184,53 @@ describe('computeDashboardSnapshot windowing and first-response semantics', () =
     // Per-user: both responded emails are assigned to Dana.
     const dana30 = snapshot.windows.d30.perUser.find((u) => String(u.user_id) === danaId);
     expect(dana30?.responseCount).toBe(2);
+  });
+
+  it('takes the first email sent to the sender after each arrival as its reply', async () => {
+    const arrivedAt = daysAgo(6);
+    const hoursAfter = (hours: number): Date => new Date(arrivedAt.getTime() + hours * 3_600_000);
+    const arrive = (fromEmail: string, createdAt: Date): Promise<string> =>
+      seedEmail({ folder: '11', status: 'open', createdAt, updatedAt: createdAt, fromEmail, assignedTo: danaId });
+    const send = async (email: string, createdAt: Date, kind = 'to'): Promise<void> => {
+      const id = await seedEmail({ folder: '3', status: 'open', createdAt, updatedAt: createdAt });
+      await db
+        .insertInto('email_recipients')
+        .values({
+          tenant_id: tenantId,
+          email_id: id,
+          kind,
+          name: null,
+          email,
+          pos: 0,
+          createdby_id: danaId,
+          updatedby_id: danaId,
+        })
+        .execute();
+    };
+    const first = await arrive(' Ana@Example.org ', arrivedAt);
+    const second = await arrive('ana@example.org', hoursAfter(10));
+    const third = await arrive('ana@example.org', hoursAfter(40));
+    const other = await arrive('ben@example.org', hoursAfter(1));
+    await send('ana@example.org', hoursAfter(-5)); // before the first arrival
+    await send('ana@example.org', arrivedAt); // at the same moment: not a reply to it
+    await send('ANA@example.org', hoursAfter(4)); // the reply to the first
+    await send('ana@example.org', hoursAfter(12)); // the reply to the second
+    await send('ana@example.org', hoursAfter(20));
+    await send('ben@example.org', hoursAfter(3), 'cc'); // only mail addressed to the sender counts
+
+    const { d7 } = (await computeDashboardSnapshot(db, tenantId)).windows;
+    expect(d7.responseCount).toBe(2);
+    expect(d7.avgFirstResponseHours as number).toBeCloseTo(3, 5); // 4 hours and 2 hours
+
+    const overdue = await new DashboardRepo().findBreachedEmailCandidates(tenantId, null, new Date());
+    expect(overdue.map((email) => [email.id, email.first_outbound_at?.toISOString() ?? null])).toEqual(
+      [
+        [first, hoursAfter(4).toISOString()],
+        [other, null],
+        [second, hoursAfter(12).toISOString()],
+        [third, null],
+      ].map(([id, at]) => [String(id), at]),
+    );
   });
 
   it('returns empty windows for a tenant with no mail, and writeDashboardSnapshot upserts one row per day', async () => {

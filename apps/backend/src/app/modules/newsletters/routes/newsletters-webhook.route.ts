@@ -4,6 +4,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import { applyAutomationTripwires, applyEngagementTripwires } from '../send-guards';
+import { recomputeNewsletterStatistics } from '../services/newsletter-statistics';
 import { env } from '../../../../env';
 import { logger } from '../../../logger';
 import { sql, type Insertable, type Transaction } from 'kysely';
@@ -79,8 +80,7 @@ async function applyConsentSideEffects(
     const reason = eventType === 'bounce' ? 'hard_bounce' : 'spam_complaint';
     await trx
       .insertInto('email_suppressions')
-      // Store the address lowercased so suppression checks (which compare case-insensitively) match
-      // persons stored with mixed-case addresses.
+      // Addresses are stored in lowercase, and suppression checks compare them exactly.
       .values({ tenant_id: tenantId, email: email.toLowerCase(), reason, occurred_at: occurredAt })
       .onConflict((oc) => oc.columns(['tenant_id', 'email', 'reason']).doNothing())
       .execute();
@@ -244,8 +244,7 @@ async function applyAutomationEvent(ev: SendGridEvent): Promise<void> {
       const reason = eventType === 'bounce' ? 'hard_bounce' : 'spam_complaint';
       await db
         .insertInto('email_suppressions')
-        // Store the address lowercased so suppression checks (which compare case-insensitively) match
-        // persons stored with mixed-case addresses.
+        // Addresses are stored in lowercase, and suppression checks compare them exactly.
         .values({ tenant_id: tenantId, email: ev.email.toLowerCase(), reason, occurred_at: occurredAt })
         .onConflict((oc) => oc.columns(['tenant_id', 'email', 'reason']).doNothing())
         .execute();
@@ -405,75 +404,7 @@ const newslettersWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) =>
         const [tenantId, newsletterId] = key.split(':') as [string, string];
 
         const recompute = runWithTenant(tenantId, () =>
-          db.transaction().execute(async (trx) => {
-            // 1. Fetch aggregates
-            const stats = await trx
-              .selectFrom('newsletter_events')
-              .select([
-                sql<number>`COUNT(id) FILTER (WHERE event_type = 'delivered')`.as('delivered'),
-                sql<number>`COUNT(id) FILTER (WHERE event_type IN ('bounce', 'dropped'))`.as('bounced'),
-                sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'open')`.as('unique_opens'),
-                sql<number>`COUNT(DISTINCT lower(email)) FILTER (WHERE event_type = 'click')`.as('unique_clicks'),
-                sql<number>`COUNT(id) FILTER (WHERE event_type = 'unsubscribe')`.as('unsubscribes'),
-                sql<number>`COUNT(id) FILTER (WHERE event_type = 'spamreport')`.as('spamreports'),
-                sql<Date | null>`MAX(timestamp) FILTER (WHERE event_type IN ('open', 'click'))`.as('last_engagement'),
-              ])
-              .where('newsletter_id', '=', newsletterId)
-              .where('tenant_id', '=', tenantId)
-              .executeTakeFirst();
-
-            // 2. Fetch top links clicked
-            const topLinksResult = await trx
-              .selectFrom('newsletter_events')
-              .select(['url'])
-              .select(({ fn }) => fn.count<number>('id').as('clicks'))
-              .where('newsletter_id', '=', newsletterId)
-              .where('tenant_id', '=', tenantId)
-              .where('event_type', '=', 'click')
-              .where('url', 'is not', null)
-              .groupBy('url')
-              .orderBy('clicks', 'desc')
-              .execute();
-
-            const topLinks = topLinksResult.map((l) => ({
-              url: l.url,
-              clicks: Number(l.clicks),
-            }));
-
-            // 3. Update the newsletters table row
-            const newsletter = await trx
-              .selectFrom('newsletters')
-              .select(['total_recipients'])
-              .where('id', '=', newsletterId)
-              .where('tenant_id', '=', tenantId)
-              .executeTakeFirst();
-
-            const totalRecipients = Number(newsletter?.total_recipients ?? 0);
-            const uniqueOpens = Number(stats?.unique_opens ?? 0);
-            const uniqueClicks = Number(stats?.unique_clicks ?? 0);
-
-            const openRate = totalRecipients > 0 ? (uniqueOpens / totalRecipients) * 100 : 0;
-            const clickRate = totalRecipients > 0 ? (uniqueClicks / totalRecipients) * 100 : 0;
-
-            await trx
-              .updateTable('newsletters')
-              .set({
-                delivered_count: Number(stats?.delivered ?? 0),
-                bounce_count: Number(stats?.bounced ?? 0),
-                unique_opens: uniqueOpens,
-                unique_clicks: uniqueClicks,
-                unsubscribe_count: Number(stats?.unsubscribes ?? 0),
-                spam_complaint_count: Number(stats?.spamreports ?? 0),
-                last_engagement_at: stats?.last_engagement || null,
-                open_rate: openRate,
-                click_rate: clickRate,
-                top_links: JSON.stringify(topLinks),
-                updated_at: new Date(),
-              })
-              .where('id', '=', newsletterId)
-              .where('tenant_id', '=', tenantId)
-              .execute();
-          }),
+          db.transaction().execute((trx) => recomputeNewsletterStatistics(trx, tenantId, newsletterId)),
         );
         await recompute.catch((err: unknown) =>
           noteFailure(err, `Failed to recompute the statistics of newsletter ${newsletterId}`),

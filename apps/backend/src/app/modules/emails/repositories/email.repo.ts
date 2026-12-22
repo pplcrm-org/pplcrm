@@ -110,17 +110,13 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // Sender matching is TWO joins (primary address, then email2) instead of one join with an
       // OR across both columns: an OR'd join condition can only be hash/merge-joined by reading
       // the tenant's whole persons table per page, while two strict equality joins each drive the
-      // matching partial index (idx_persons_tenant_email_lookup / _email2_lookup) as a per-row
+      // matching index (idx_persons_tenant_email_btree / _email2_lookup) as a per-row
       // probe. COALESCE below prefers the primary-address match, like the OR's left operand did.
       .leftJoin('persons as p_sender', (join) =>
-        join
-          .onRef('p_sender.tenant_id', '=', 'emails.tenant_id')
-          .on(sql<boolean>`lower(p_sender.email) = lower(emails.from_email)`),
+        join.onRef('p_sender.tenant_id', '=', 'emails.tenant_id').onRef('p_sender.email', '=', 'emails.from_email'),
       )
       .leftJoin('persons as p_sender2', (join) =>
-        join
-          .onRef('p_sender2.tenant_id', '=', 'emails.tenant_id')
-          .on(sql<boolean>`lower(p_sender2.email2) = lower(emails.from_email)`),
+        join.onRef('p_sender2.tenant_id', '=', 'emails.tenant_id').onRef('p_sender2.email2', '=', 'emails.from_email'),
       )
       // `date_sent` now comes from selectAll('emails') — it is denormalized onto the row and kept
       // in step with the header, so selecting eh.date_sent as well would duplicate the alias.
@@ -569,12 +565,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
         'companies.name as company_name',
       ])
       .where('persons.tenant_id', '=', tenant_id)
-      .where((eb) =>
-        eb.or([
-          eb(sql`lower(persons.email)`, '=', lowerCaseEmail),
-          eb(sql`lower(persons.email2)`, '=', lowerCaseEmail),
-        ]),
-      )
+      .where((eb) => eb.or([eb('persons.email', '=', lowerCaseEmail), eb('persons.email2', '=', lowerCaseEmail)]))
       .executeTakeFirst();
   }
 

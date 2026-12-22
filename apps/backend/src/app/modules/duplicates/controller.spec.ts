@@ -65,7 +65,7 @@ async function seedTenantWithPair(groupKey: string): Promise<SeededTenant> {
   await db
     .insertInto('persons')
     .values([
-      // Same-name pair: persons carries a per-tenant unique index on lower(email)
+      // Same-name pair: persons carries a per-tenant unique index on email
       // (idx_persons_tenant_email_unique), so an email-keyed pair cannot exist as two committed
       // rows. The email lives on the TARGET and the source carries only a mobile. The reverse
       // shape (source has the email, target none) once failed the whole merge against that same

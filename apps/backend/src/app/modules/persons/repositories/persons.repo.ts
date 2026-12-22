@@ -274,7 +274,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return this.getSelect()
       .select(['id', 'email'])
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql`lower(email)`, '=', input.email.trim().toLowerCase())
+      .where('email', '=', input.email.trim().toLowerCase())
       .executeTakeFirst();
   }
 
@@ -293,7 +293,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return this.getSelect()
       .select(['id', 'first_name', 'last_name', 'email', 'slug'])
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql`lower(email)`, 'in', normalized)
+      .where('email', 'in', normalized)
       .execute();
   }
 

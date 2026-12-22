@@ -258,7 +258,7 @@ export async function splitByExistingEmail(
   //    (never overwrite), don't insert a second person.
   //  - 'import_new': insert as a brand-new person anyway; the email
   //    is cleared first so it can't collide with the unique
-  //    (tenant_id, lower(email)) index — the row becomes a
+  //    (tenant_id, email) index — the row becomes a
   //    name-only duplicate for the Duplicates page to reconcile.
   const mergeEntries: Array<{ entry: (typeof validEntries)[number]; personId: string }> = [];
   const insertEntries: typeof validEntries = [];
@@ -272,7 +272,7 @@ export async function splitByExistingEmail(
       .select(['id', 'email'])
       .where('tenant_id', '=', tenant_id)
       .where(
-        sql`lower(email)`,
+        'email',
         'in',
         candidateEmails.map((email) => email.toLowerCase()),
       )

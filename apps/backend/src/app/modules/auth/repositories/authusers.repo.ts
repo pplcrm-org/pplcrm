@@ -233,17 +233,17 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
   }
 
   public existsByEmail(email: string): Promise<boolean> {
-    return this.exists({ key: email, column: 'email' });
+    return this.exists({ key: email.toLowerCase(), column: 'email' });
   }
 
   public getByEmail(email: SelectEmailType, options?: QueryParams<'authusers'>, trx?: Transaction<Models>) {
-    return this.getSelectWithColumns(options, trx).where('email', '=', email).executeTakeFirst();
+    return this.getSelectWithColumns(options, trx).where('email', '=', email.toLowerCase()).executeTakeFirst();
   }
 
   public async getCountByEmail(email: SelectEmailType): Promise<number> {
     const { count } = (await this.getSelect()
       .select(sql<string>`count(*)`.as('count'))
-      .where('email', '=', email)
+      .where('email', '=', email.toLowerCase())
       .executeTakeFirst()) || { count: '0' };
 
     return parseInt(count);

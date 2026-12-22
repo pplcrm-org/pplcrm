@@ -418,7 +418,7 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
-  /** `lowercasedEmail` must already be trimmed and lower-cased; the column is compared lower-cased. */
+  /** `lowercasedEmail` must already be trimmed and lower-cased, as the stored address is. */
   public findEmailSuppression(
     tenantId: string,
     lowercasedEmail: string,
@@ -427,7 +427,7 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .selectFrom('email_suppressions')
       .select('id')
       .where('tenant_id', '=', tenantId)
-      .where((eb) => eb(eb.fn<string>('lower', ['email']), '=', lowercasedEmail))
+      .where('email', '=', lowercasedEmail)
       .executeTakeFirst();
   }
 

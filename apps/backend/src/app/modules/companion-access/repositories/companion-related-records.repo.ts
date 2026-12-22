@@ -157,8 +157,8 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
   }
 
   /**
-   * One person with this contact. With `email`, the person whose email equals it when compared in
-   * lower case. Without it, the person whose mobile number equals `sms` or, when given, `raw`.
+   * One person with this contact. With `email`, the person whose email equals it; it must
+   * be lower case. Without it, the person whose mobile number equals `sms` or, when given, `raw`.
    */
   public findPersonIdByContact(
     tenant_id: string,
@@ -168,7 +168,7 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
     const { email, sms, raw } = contact;
     let match = (trx ?? this.db).selectFrom('persons').select('id').where('tenant_id', '=', tenant_id).limit(1);
     match = email
-      ? match.where((eb) => eb(eb.fn('lower', ['email']), '=', email))
+      ? match.where('email', '=', email)
       : match.where((eb) => eb.or([eb('mobile', '=', sms), ...(raw ? [eb('mobile', '=', raw)] : [])]));
     return match.executeTakeFirst();
   }

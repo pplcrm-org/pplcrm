@@ -104,12 +104,12 @@ export class DuplicateMaintenanceService {
     // Email duplicates
     const duplicateEmails = await db
       .selectFrom('persons')
-      .select([sql<string>`lower(email)`.as('email_lower')])
+      .select(['email as email_lower'])
       .select((eb) => [eb.fn.agg<string[]>('array_agg', ['persons.id']).as('ids')])
       .where('tenant_id', '=', tenantId)
       .where('email', 'is not', null)
       .where(sql`trim(email)`, '!=', '')
-      .groupBy(sql`lower(email)`)
+      .groupBy('email')
       .having(sql`count(persons.id)`, '>', 1)
       .execute();
 

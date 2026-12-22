@@ -179,9 +179,7 @@ export class NewsletterReportService extends NewsletterService {
     const rollup = await this.eventsRepo.findEngagementRollup({ tenant_id, newsletter_id: id });
 
     const byEmail = new Map<string, EmailEngagement>();
-    const entryFor = (storedEmail: string): EmailEngagement => {
-      // Older rows can carry capitals; the same address must count as one person.
-      const email = storedEmail.toLowerCase();
+    const entryFor = (email: string): EmailEngagement => {
       let e = byEmail.get(email);
       if (!e) {
         e = {

@@ -1,5 +1,4 @@
 import type { Selectable } from 'kysely';
-import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -57,7 +56,7 @@ export class BillingRepo extends BaseRepository<'tenants'> {
     return this.db.selectFrom('authusers').select(['email', 'first_name']).where('id', '=', userId).executeTakeFirst();
   }
 
-  /** The person of the workspace whose main email, compared in lower case, equals `lowerCaseEmail`. */
+  /** The person of the workspace whose main email equals `lowerCaseEmail`. */
   public findPersonIdByEmail(
     tenantId: string,
     lowerCaseEmail: string,
@@ -66,7 +65,7 @@ export class BillingRepo extends BaseRepository<'tenants'> {
       .selectFrom('persons')
       .select('id')
       .where('tenant_id', '=', tenantId)
-      .where(sql`lower(email)`, '=', lowerCaseEmail)
+      .where('email', '=', lowerCaseEmail)
       .executeTakeFirst();
   }
 

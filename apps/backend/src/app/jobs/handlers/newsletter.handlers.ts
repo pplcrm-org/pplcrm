@@ -44,6 +44,7 @@ import { StorageService } from '../../lib/storage.service';
 import { getPlanDef } from '@common';
 import { getPlanLimits } from '../../modules/billing/usage-limits';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
+import { SHORTEST_EVENT_RETENTION_DAYS } from '../../modules/newsletters/services/newsletter-statistics';
 import { encodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';
 import {
   hasPaymentHold,
@@ -533,7 +534,11 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
     try {
       const planKey = getPlanDef(tenant.subscription_plan)?.key ?? 'free';
       const retentionDays =
-        planKey === 'movement' || planKey === 'enterprise' ? 90 : planKey === 'grassroots' ? 30 : 15;
+        planKey === 'movement' || planKey === 'enterprise'
+          ? 90
+          : planKey === 'grassroots'
+            ? 30
+            : SHORTEST_EVENT_RETENTION_DAYS;
 
       const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
       const tenantId = String(tenant.id);
@@ -552,11 +557,12 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
         newsletter_id: string;
         email: string;
         event_type: string;
+        bounce_type: string | null;
         timestamp: Date;
       }[] = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
         trx
           .selectFrom('newsletter_events')
-          .select(['newsletter_id', 'email', 'event_type', 'timestamp'])
+          .select(['newsletter_id', 'email', 'event_type', 'bounce_type', 'timestamp'])
           .where('tenant_id', '=', tenantId)
           .where('created_at', '<', cutoff)
           .execute(),
@@ -585,8 +591,7 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
       for (const ev of expiringEvents) {
         if (!ENGAGEMENT_EVENT_TYPES.has(ev.event_type)) continue;
 
-        // Events stored before the webhook lowercased addresses can still carry capitals.
-        const email = ev.email.toLowerCase();
+        const { email } = ev;
         const key = `${ev.newsletter_id}::${email}`;
         let agg = grouped.get(key);
         if (!agg) {
@@ -621,9 +626,9 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
           agg.has_unsubscribed = true;
           if (!agg.unsubscribed_at || ts < agg.unsubscribed_at) agg.unsubscribed_at = ts;
         } else if (ev.event_type === 'bounce') {
-          // SendGrid bounce events don't carry a sub-type in this table;
-          // treat all as hard bounce (the webhook handler can refine this).
-          agg.hard_bounced = true;
+          // SendGrid calls a temporary refusal 'blocked'. Anything else, or no type, is permanent.
+          if (ev.bounce_type === 'blocked') agg.soft_bounced = true;
+          else agg.hard_bounced = true;
           if (!agg.bounced_at) agg.bounced_at = ts;
         } else if (ev.event_type === 'spamreport') {
           agg.has_unsubscribed = true;

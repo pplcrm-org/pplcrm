@@ -299,8 +299,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
               .selectFrom('email_suppressions')
               .select('email_suppressions.id')
               .where('email_suppressions.tenant_id', '=', tenant_id)
-              // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
-              .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
+              .where(sql<boolean>`email_suppressions.email = persons.email`),
           ),
         ),
       )
@@ -390,7 +389,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
               .where('newsletter_events.tenant_id', '=', tenant_id)
               .where('newsletter_events.newsletter_id', '=', resendOfId)
               .where('newsletter_events.event_type', 'in', ['open', 'click'])
-              .where(sql<boolean>`lower(newsletter_events.email) = lower(persons.email)`),
+              .where(sql<boolean>`newsletter_events.email = persons.email`),
           ),
         ),
       );
@@ -412,7 +411,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
                   inner('person_newsletter_engagements.click_count', '>', 0),
                 ]),
               )
-              .where(sql<boolean>`person_newsletter_engagements.email = lower(persons.email)`),
+              .where(sql<boolean>`person_newsletter_engagements.email = persons.email`),
           ),
         ),
       );
@@ -537,7 +536,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .execute();
   }
 
-  /** The persons whose lowercased email address is one of those given, with their names. */
+  /** The persons whose email address is one of those given (in lowercase), with their names. */
   public findPersonsByLowercasedEmail(input: {
     tenant_id: string;
     emails: string[];
@@ -546,11 +545,11 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .selectFrom('persons')
       .select(['id', 'public_id', 'first_name', 'last_name', 'email'])
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql<string>`LOWER(persons.email)`, 'in', input.emails)
+      .where('persons.email', 'in', input.emails)
       .execute();
   }
 
-  /** The ids of the persons whose lowercased email address is one of those given. */
+  /** The ids of the persons whose email address is one of those given (in lowercase). */
   public findPersonIdsByLowercasedEmail(input: {
     tenant_id: string;
     emails: string[];
@@ -559,7 +558,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .selectFrom('persons')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql<string>`LOWER(persons.email)`, 'in', input.emails)
+      .where('persons.email', 'in', input.emails)
       .execute();
   }
 
@@ -627,8 +626,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
             .selectFrom('email_suppressions')
             .select('email_suppressions.id')
             .where('email_suppressions.tenant_id', '=', input.tenant_id)
-            // Case-insensitive: suppressions are stored lowercased but persons keep mixed case.
-            .where(sql<boolean>`lower(email_suppressions.email) = lower(persons.email)`),
+            .where(sql<boolean>`email_suppressions.email = persons.email`),
         ),
       )
       .executeTakeFirst();

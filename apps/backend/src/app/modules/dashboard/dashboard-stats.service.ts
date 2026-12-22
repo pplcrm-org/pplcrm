@@ -127,9 +127,42 @@ async function readClosedStats(db: Kysely<Models>, tenantId: string): Promise<Cl
  * First-response sums per assignee over inbox emails that ARRIVED in the last 90 days.
  * `resp.secs` is NULL when the email has had no response yet, so `count(resp.secs)` is exactly
  * "emails with a measured first response".
+ *
+ * The first reply is found by sorting arrivals and sent mail together, newest first, per address: the
+ * earliest sent email seen so far is then the first one after the arrival. A join of the two would
+ * compare every email with all sent mail when Postgres estimates too few rows.
  */
 async function readResponseStats(db: Kysely<Models>, tenantId: string): Promise<ResponseStatsRow[]> {
   const res = await sql<ResponseStatsRow>`
+    WITH arrived AS MATERIALIZED (
+      SELECT e.id, e.assigned_to, e.created_at, btrim(e.from_email) AS address
+      FROM emails e
+      WHERE e.tenant_id = ${tenantId}
+        AND e.folder_id = ${INBOX_FOLDER_ID}
+        -- Same detached rule as the closed-stats pass (REVIEW7 A10).
+        AND e.detached_at IS NULL
+        AND e.created_at >= now() - interval '90 days'
+    ),
+    sent AS MATERIALIZED (
+      SELECT r.email AS address, e2.created_at
+      FROM emails e2
+      JOIN email_recipients r ON r.email_id = e2.id AND r.tenant_id = ${tenantId} AND r.kind = 'to'
+      WHERE e2.tenant_id = ${tenantId}
+        AND e2.folder_id = ${SENT_FOLDER_ID}
+        -- A reply is later than the email it answers, and those are at most 90 days old.
+        AND e2.created_at >= now() - interval '90 days'
+    ),
+    timeline AS (
+      SELECT id, assigned_to, created_at,
+        -- An arrival sorts before mail sent at the same moment, so that mail is not its reply.
+        min(created_at) FILTER (WHERE id IS NULL)
+          OVER (PARTITION BY address ORDER BY created_at DESC, (id IS NULL)) AS first_outbound_at
+      FROM (
+        SELECT id, assigned_to, created_at, address FROM arrived
+        UNION ALL
+        SELECT NULL, NULL, created_at, address FROM sent WHERE address IS NOT NULL
+      ) mail
+    )
     SELECT
       e.assigned_to::text AS stat_user_id,
       sum(resp.secs)   FILTER (WHERE e.created_at >= now() - interval '7 days')  AS resp_secs_d7,
@@ -140,33 +173,19 @@ async function readResponseStats(db: Kysely<Models>, tenantId: string): Promise<
       count(resp.secs) FILTER (WHERE e.created_at >= now() - interval '30 days') AS resp_n_d30,
       count(resp.secs) FILTER (WHERE e.created_at >= now() - interval '60 days') AS resp_n_d60,
       count(resp.secs)                                                           AS resp_n_d90
-    FROM emails e
+    FROM timeline e
     LEFT JOIN LATERAL (
       SELECT min(c.created_at) AS first_comment_at
       FROM email_comments c
       WHERE c.tenant_id = ${tenantId} AND c.email_id = e.id
     ) cm ON true
-    LEFT JOIN LATERAL (
-      SELECT min(e2.created_at) AS first_outbound_at
-      FROM email_recipients r
-      JOIN emails e2 ON e2.id = r.email_id AND e2.tenant_id = ${tenantId}
-      WHERE r.tenant_id = ${tenantId}
-        AND r.kind = 'to'
-        AND lower(r.email) = lower(btrim(e.from_email))
-        AND e2.folder_id = ${SENT_FOLDER_ID}
-        AND e2.created_at > e.created_at
-    ) snt ON true
     CROSS JOIN LATERAL (
       SELECT CASE
-        WHEN least(cm.first_comment_at, snt.first_outbound_at) > e.created_at
-        THEN extract(epoch FROM (least(cm.first_comment_at, snt.first_outbound_at) - e.created_at))
+        WHEN least(cm.first_comment_at, e.first_outbound_at) > e.created_at
+        THEN extract(epoch FROM (least(cm.first_comment_at, e.first_outbound_at) - e.created_at))
       END AS secs
     ) resp
-    WHERE e.tenant_id = ${tenantId}
-      AND e.folder_id = ${INBOX_FOLDER_ID}
-      -- Same detached rule as the closed-stats pass (REVIEW7 A10).
-      AND e.detached_at IS NULL
-      AND e.created_at >= now() - interval '90 days'
+    WHERE e.id IS NOT NULL
     GROUP BY 1
   `.execute(db);
   return res.rows;

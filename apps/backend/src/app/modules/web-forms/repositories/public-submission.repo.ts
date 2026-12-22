@@ -71,7 +71,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .selectFrom('persons')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql`lower(email)`, '=', input.lowercase_email)
+      .where('email', '=', input.lowercase_email)
       .executeTakeFirst();
   }
 
@@ -94,7 +94,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .selectFrom('persons')
       .select(['id', 'first_name', 'last_name', 'mobile', 'household_id'])
       .where('tenant_id', '=', input.tenant_id)
-      .where(sql`lower(email)`, '=', input.lowercase_email)
+      .where('email', '=', input.lowercase_email)
       .executeTakeFirst();
   }
 

@@ -72,9 +72,8 @@ export class DashboardController {
   }
 
   /**
-   * Open inbox emails older (calendar) than the SLA, each with its first-response probes resolved
-   * in the same query. The two laterals are index probes (idx_email_recipients_to_address /
-   * email_comments PK path), not scans. These rows carry a subject and a sender, so someone
+   * Open inbox emails older (calendar) than the SLA, each with its first-response times resolved
+   * in the same query. These rows carry a subject and a sender, so someone
    * limited to one campaign gets that campaign's mail only, as in the inbox (§15).
    */
   private async breachedEmailCandidates(tenant_id: string, emailSlaMs: number): Promise<BreachedEmailCandidate[]> {
