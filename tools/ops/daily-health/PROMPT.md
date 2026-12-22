@@ -30,7 +30,9 @@ At most 30 lines in total. No preamble, no closing remarks, no markdown tables.
 - RED: an HTTP check that is not 200 or failed to connect; `/healthz/worker` not 200 (the
   background worker's heartbeat is stale); a fired alert whose condition is still "Fired"; the
   latest deploy failed; or the `/healthz` build SHA differs from the latest successful deploy's
-  commit (the old revision is still serving).
+  commit (the old revision is still serving); the uptime probe (the Cloudflare Worker that
+  sends the outage SMS and email) is STALE or has never run, because then nothing is paging; or
+  any uptime probe target is FAILING.
 - YELLOW (when nothing is RED): a failed or cancelled workflow run; Postgres peaks above 70%
   cpu, 65% storage or 30 connections; container restarts above 0; a Sentry issue with 20 or more
   events; a response time above 2 seconds; or a data gap that hides one of the RED conditions
