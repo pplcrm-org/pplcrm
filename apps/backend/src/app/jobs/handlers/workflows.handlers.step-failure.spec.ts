@@ -11,7 +11,9 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { withCounter } from '../../lib/test-utils/query-counter';
 import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
+import * as sendGuards from '../../modules/newsletters/send-guards';
 import { handleProcessDripWorkflows } from './workflows.handlers';
 
 /**
@@ -327,5 +329,126 @@ describe('handleProcessDripWorkflows — an email that scores too low to send', 
     expect(vi.mocked(NewsletterPreflightService.prototype.aiReview)).not.toHaveBeenCalled();
     const runs = await runsOf(tenantId);
     expect(runs[0]?.error).not.toMatch(/deliverability score/);
+  });
+});
+
+describe('handleProcessDripWorkflows — a workspace that cannot send right now', () => {
+  const ctx = useTestTransaction();
+  const LONG_AGO = new Date('1990-01-01T00:00:00Z');
+  const EMAIL_THEN_TASK: SeedStep[] = [
+    { kind: 'send_email', config: {}, subject: 'Hi', html_content: '<p>Thank you for signing up.</p>' },
+    { kind: 'create_task', config: { task_title: 'Call' } },
+  ];
+
+  beforeEach(() => {
+    vi.spyOn(NewsletterPreflightService.prototype, 'automationEmailProblem').mockResolvedValue(null);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Adds `count` more people to the seeded workflow, due at `stepNumber`. */
+  async function enrollMore(
+    seeded: { tenantId: string; workflowId: string },
+    count: number,
+    stepNumber: number,
+  ): Promise<void> {
+    // Untyped for the same reason as in seed().
+    const trx: any = ctx.trx;
+    const like = await trx
+      .selectFrom('persons')
+      .select(['campaign_id', 'household_id', 'createdby_id', 'updatedby_id'])
+      .where('tenant_id', '=', seeded.tenantId)
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    const people = await trx
+      .insertInto('persons')
+      .values(
+        Array.from({ length: count }, (_, i) => ({
+          ...like,
+          tenant_id: seeded.tenantId,
+          first_name: 'More',
+          email: `more-${stepNumber}-${i}-${seeded.tenantId}@example.com`,
+        })),
+      )
+      .returning('id')
+      .execute();
+    await trx
+      .insertInto('workflow_enrollments')
+      .values(
+        people.map((p: { id: string }) => ({
+          tenant_id: seeded.tenantId,
+          workflow_id: seeded.workflowId,
+          person_id: p.id,
+          status: 'active',
+          current_step_number: stepNumber,
+          next_run_at: LONG_AGO,
+        })),
+      )
+      .execute();
+  }
+
+  async function pauseSending(tenantId: string): Promise<void> {
+    await ctx.trx
+      .updateTable('tenants')
+      .set({ sending_paused_at: new Date(), sending_paused_reason: 'test' })
+      .where('id', '=', tenantId)
+      .execute();
+  }
+
+  async function enrollmentsOf(
+    tenantId: string,
+  ): Promise<{ status: string; current_step_number: number; next_run_at: Date | null }[]> {
+    return ctx.trx
+      .selectFrom('workflow_enrollments')
+      .select(['status', 'current_step_number', 'next_run_at'])
+      .where('tenant_id', '=', tenantId)
+      .execute() as never;
+  }
+
+  async function stillDue(tenantId: string): Promise<number> {
+    return (await enrollmentsOf(tenantId)).filter((e) => e.next_run_at != null && new Date(e.next_run_at) <= new Date())
+      .length;
+  }
+
+  it('postpones 1,000 waiting emails with a small, fixed number of queries and loses none', async () => {
+    const seeded = await seed(ctx.trx, EMAIL_THEN_TASK);
+    await enrollMore(seeded, 999, 1);
+    await pauseSending(seeded.tenantId);
+
+    const counter = withCounter(ctx.trx);
+    await handleProcessDripWorkflows(asHandlerDb(counter.db as Transaction<Models>));
+
+    expect(counter.statements.length).toBeLessThan(30);
+    const enrollments = await enrollmentsOf(seeded.tenantId);
+    expect(enrollments).toHaveLength(1000);
+    expect(enrollments.every((e) => e.status === 'active' && e.current_step_number === 1)).toBe(true);
+    expect(await stillDue(seeded.tenantId)).toBe(0);
+  });
+
+  it('postpones everyone when the sending allowance is used up', async () => {
+    const seeded = await seed(ctx.trx, EMAIL_THEN_TASK);
+    await enrollMore(seeded, 50, 1);
+    vi.spyOn(sendGuards, 'hasVerifiedSendingDomain').mockResolvedValue(true);
+    vi.spyOn(sendGuards, 'needsPhoneVerification').mockReturnValue(false);
+    vi.spyOn(sendGuards, 'remainingSendAllowance').mockResolvedValue(0);
+
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+
+    expect(sendGuards.remainingSendAllowance).toHaveBeenCalledTimes(1);
+    expect(await stillDue(seeded.tenantId)).toBe(0);
+  });
+
+  it('still runs steps that send no email, and leaves other workspaces alone', async () => {
+    const seeded = await seed(ctx.trx, EMAIL_THEN_TASK);
+    await enrollMore(seeded, 3, 2);
+    await pauseSending(seeded.tenantId);
+    const other = await seed(ctx.trx, [{ kind: 'create_task', config: { task_title: 'Call' } }]);
+
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+
+    const statuses = (await enrollmentsOf(seeded.tenantId)).map((e) => e.status).sort();
+    expect(statuses).toEqual(['active', 'completed', 'completed', 'completed']);
+    expect((await enrollmentsOf(other.tenantId)).map((e) => e.status)).toEqual(['completed']);
   });
 });

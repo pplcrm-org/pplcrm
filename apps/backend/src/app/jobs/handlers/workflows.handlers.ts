@@ -42,6 +42,10 @@ class SkipStepError extends Error {}
  * The enrollment is deferred an hour WITHOUT advancing — the email is delayed, never lost. */
 class RetryLaterError extends Error {}
 
+/** The workspace itself can't send, whoever the recipient is. Everyone else in it who is due at an
+ * email step is postponed together (see postponeDueEmailSteps). */
+class TenantSendingBlockedError extends RetryLaterError {}
+
 /** The step's own content scores too low to send. The person waits at the step, as with
  * RetryLaterError, and the reason is recorded once so the automation's owner can see it. Once the
  * email is corrected, everyone waiting receives the corrected version. */
@@ -95,6 +99,57 @@ async function recordContentBlockOnce(trx: Transaction<Models>, run: Parameters<
   if (!existing) await recordRun(trx, run);
 }
 
+/** Enrollments postponed at a time, so that each statement stays short. */
+const POSTPONE_CHUNK_SIZE = 5000;
+
+/**
+ * Postpones by one hour every due enrollment of a workspace whose current step is an email.
+ * Checking them one by one takes about 12 queries each and gives the same answer for all of them.
+ * Enrollments at any other step are left due: a tag or a task does not depend on the sending limit.
+ */
+async function postponeDueEmailSteps(db: Kysely<Models>, tenantId: string, dueBy: Date): Promise<number> {
+  let postponed = 0;
+  for (;;) {
+    // Two statements on purpose. As one UPDATE with this query inside it, Postgres can rescan the
+    // table for every row when its size estimates are out of date (minutes for 100,000 people).
+    const due = await db
+      .selectFrom('workflow_enrollments as e')
+      .innerJoin('workflows as w', (join) =>
+        join.onRef('w.id', '=', 'e.workflow_id').onRef('w.tenant_id', '=', 'e.tenant_id'),
+      )
+      .innerJoin('workflow_steps as s', (join) =>
+        join
+          .onRef('s.workflow_id', '=', 'e.workflow_id')
+          .onRef('s.tenant_id', '=', 'e.tenant_id')
+          .onRef('s.step_number', '=', 'e.current_step_number'),
+      )
+      .select('e.id')
+      .where('e.tenant_id', '=', tenantId)
+      .where('e.status', '=', 'active')
+      .where('e.next_run_at', '<=', dueBy)
+      .where('s.kind', '=', 'send_email')
+      .where('w.status', '!=', 'paused')
+      .limit(POSTPONE_CHUNK_SIZE)
+      .execute();
+    if (due.length === 0) return postponed;
+    const result = await db
+      .updateTable('workflow_enrollments')
+      .set({ next_run_at: new Date(Date.now() + HOUR_MS), updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where(
+        'id',
+        'in',
+        due.map((row) => row.id),
+      )
+      // Checked again: another process may have moved or finished one since it was read.
+      .where('status', '=', 'active')
+      .where('next_run_at', '<=', dueBy)
+      .executeTakeFirst();
+    postponed += Number(result.numUpdatedRows);
+    if (due.length < POSTPONE_CHUNK_SIZE) return postponed;
+  }
+}
+
 // Guard against a malformed sequence (e.g. an accidental cycle of zero-delay steps) monopolising
 // a worker tick. A real sequence pauses at each `wait`, so this only ever bites pathological data.
 const MAX_ACTIONS_PER_TICK = 50;
@@ -136,8 +191,12 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   // exactly like a plan miss — and their enrollments start running once the demo data is gone.
   const automationsAllowedByTenant = new Map<string, boolean>();
   const emailProblemsByWorkflow = new Map<string, EmailContentProblems>();
+  const blockedTenants = new Set<string>();
+  /** Enrollments of this batch that postponeDueEmailSteps already moved to a later run. */
+  const postponedIds = new Set<string>();
 
   for (const enrollment of pendingEnrollments) {
+    if (postponedIds.has(String(enrollment.id))) continue;
     try {
       const tenantId = String(enrollment.tenant_id);
       let automationsAllowed = automationsAllowedByTenant.get(tenantId);
@@ -179,6 +238,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
         emailProblemsByWorkflow.set(workflowKey, emailProblems);
       }
 
+      let sendingBlocked = false;
       await db.transaction().execute(async (trx) => {
         const lockedEnrollment = await trx
           .selectFrom('workflow_enrollments')
@@ -342,6 +402,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
             // Tenant-level sending block: defer the whole enrollment an hour without advancing
             // or recording a run — a welcome email during a payment hold is late, not lost.
             if (err instanceof RetryLaterError) {
+              sendingBlocked = err instanceof TenantSendingBlockedError;
               if (err instanceof ContentBlockedError) {
                 await recordContentBlockOnce(trx, {
                   tenantId: lockedEnrollment.tenant_id,
@@ -397,6 +458,25 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
             .execute();
         }
       });
+
+      // Once per workspace and run. Runs after the commit, so that it holds no lock while it works.
+      if (sendingBlocked && !blockedTenants.has(tenantId)) {
+        blockedTenants.add(tenantId);
+        const postponed = await postponeDueEmailSteps(db, tenantId, now);
+        const inBatch = pendingEnrollments.filter((e) => String(e.tenant_id) === tenantId).map((e) => String(e.id));
+        const notDue = await db
+          .selectFrom('workflow_enrollments')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', inBatch)
+          .where('next_run_at', '>', now)
+          .execute();
+        for (const row of notDue) postponedIds.add(String(row.id));
+        logger.info(
+          { tenantId, postponed },
+          'Workspace cannot send right now — all its due automation emails postponed',
+        );
+      }
     } catch (err) {
       logger.error({ err }, `Failed to process workflow enrollment ${enrollment.id}`);
     }
@@ -992,7 +1072,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       try {
         assertTenantSendingNotBlocked(tenant);
       } catch (err) {
-        throw new RetryLaterError(err instanceof Error ? err.message : String(err));
+        throw new TenantSendingBlockedError(err instanceof Error ? err.message : String(err));
       }
 
       // Same identity gates as newsletters, in the newsletter path's order: a verified sending
@@ -1032,7 +1112,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // them against the allowance here so a burst of due enrollments can't enqueue past it.
       const pendingSends = await pendingAutomationSendCount(trx, ctx.tenantId);
       if ((await remainingSendAllowance(trx, tenant, new Date())) - pendingSends < 1) {
-        throw new RetryLaterError('Sending allowance exhausted for now');
+        throw new TenantSendingBlockedError('Sending allowance exhausted for now');
       }
 
       const unsubscribeUrl = `${env.apiUrl}/api/unsubscribe/${encodeUnsubscribeToken({
