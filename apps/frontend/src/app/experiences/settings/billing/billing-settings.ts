@@ -810,6 +810,8 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
         mock_portal_success: null,
       },
       queryParamsHandling: 'merge',
+      // Back must not return to the address that carries the result and show its message again.
+      replaceUrl: true,
     });
   }
 }

@@ -314,6 +314,13 @@ export class PcMap {
   public readonly center = input<PcLatLng | null>(null);
   public readonly zoom = input<number>(PC_MAP_DEFAULT_ZOOM);
   public readonly fitBounds = input<boolean>(true);
+  /**
+   * What the map is showing, for a host that redraws it on a timer. When set, the map frames its
+   * content once per key and then leaves the view alone, so a poll does not undo the reader's pan
+   * and zoom. Unset, it frames on every change of content.
+   */
+  public readonly fitKey = input<string | null>(null);
+  private lastFitKey: string | null = null;
   public readonly interactive = input<boolean>(true);
   public readonly deepLink = input<boolean>(false);
   public readonly mapId = input<string>(DEFAULT_MAP_ID);
@@ -971,6 +978,8 @@ export class PcMap {
 
   private fitToContent(markers: PcMapMarker[], polygons: PcMapPolygon[], polylines: PcMapPolyline[]): void {
     if (!this.map || !this.fitBounds()) return;
+    const fitKey = untracked(this.fitKey);
+    if (fitKey !== null && fitKey === this.lastFitKey) return;
     const bounds = new google.maps.LatLngBounds();
     let has = false;
     for (const m of markers) {
@@ -990,6 +999,7 @@ export class PcMap {
       }
     }
     if (!has) return;
+    this.lastFitKey = fitKey;
     const soleMarker = markers.length === 1 && polygons.length === 0 && polylines.length === 0 ? markers[0] : undefined;
     if (soleMarker) {
       // A single door reads better centred at a street zoom than fit-to-point.

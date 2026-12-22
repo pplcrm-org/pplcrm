@@ -31,10 +31,14 @@ export const unsavedChangesGuard: CanDeactivateFn<Deactivatable> = (component) =
  * Wires an Angular Signal Forms `form`/`payload` pair up to the "Unsaved changes · N fields" header
  * line and a leave-confirm dialog naming the changed fields. `dirty()` is per-field and already used
  * to gate the Save button (see pc-form-actions) - this just reads the same signals.
+ *
+ * @param extraDirty the changed parts a page keeps outside its form (a step list, say), in words the
+ * user reads. They count and are named the same way as changed fields.
  */
 export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
   form: FieldTree<TModel>,
   payload: Signal<TModel>,
+  extraDirty?: Signal<readonly string[]>,
 ): UnsavedChangesHandle {
   const dialogs = inject(ConfirmDialogService);
 
@@ -43,7 +47,8 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
   const fields = form as unknown as Record<string, () => { dirty(): boolean }>;
 
   const dirtyKeys = computed(() => Object.keys(payload()).filter((key) => fields[key]?.().dirty()));
-  const dirtyCount = computed(() => dirtyKeys().length);
+  const dirtyNames = computed(() => [...dirtyKeys().map(humanizeFieldKey), ...(extraDirty?.() ?? [])]);
+  const dirtyCount = computed(() => dirtyNames().length);
   const headerLine = computed(() =>
     dirtyCount() > 0 ? `Unsaved changes · ${dirtyCount()} field${dirtyCount() === 1 ? '' : 's'}` : null,
   );
@@ -53,7 +58,7 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
     headerLine,
     async confirmDiscardIfDirty(recordName: string, save?: SaveOnLeave): Promise<boolean> {
       if (dirtyCount() === 0) return true;
-      const fieldList = joinWithAnd(dirtyKeys().map(humanizeFieldKey));
+      const fieldList = joinWithAnd(dirtyNames());
 
       // Without a save handler the page can only offer the two lossy ways out.
       if (!save) {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal } from '@angular/core';
 
-import { haversineKm } from '@common';
+import { haversineKm } from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import type { CanvassSegment } from './canvass-derive';

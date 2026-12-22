@@ -127,6 +127,9 @@ const ANY_ELECTORAL_AREA_OPERATORS: RuleOperator[] = [
   { value: 'isEmpty', label: 'is not set' },
 ];
 
+/** How long the rules must stay unchanged before the matching people are counted. */
+const COUNT_TYPING_PAUSE_MS = 400;
+
 @Component({
   selector: 'pc-household-filter-grid',
   imports: [DataGrid],
@@ -554,7 +557,11 @@ export class ListForm implements OnInit {
       hasRules: this.hasAnyRule(this.rulesRoot()),
       hasError: !!this.rulesError(),
     }),
-    loader: async ({ params }) => {
+    loader: async ({ params, abortSignal }) => {
+      // Each count reads the whole people table. The rules change on every keystroke, so wait for a
+      // pause in typing; a newer change aborts this run before it asks the server.
+      await new Promise((resolve) => setTimeout(resolve, COUNT_TYPING_PAUSE_MS));
+      if (abortSignal.aborted) return 0;
       if (params.hasError) {
         return 0;
       }

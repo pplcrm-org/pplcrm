@@ -277,4 +277,46 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     await component['save']();
     expect(wfSvc.saveSteps).not.toHaveBeenCalled();
   });
+
+  // The leave prompt used to watch the name and description only (COM-7).
+  describe('leaving with changes made outside the form fields', () => {
+    it('does not ask when nothing changed since the automation loaded', async () => {
+      await openExisting();
+      await settle();
+
+      await expect(component.canDeactivate()).resolves.toBe(true);
+      expect(dialogSvc.choose).not.toHaveBeenCalled();
+    });
+
+    it('asks, and names the parts, when a step, the status or an exit condition changed', async () => {
+      await openExisting();
+      await settle();
+      dialogSvc.choose.mockResolvedValue(null);
+
+      component['setStepDelay'](0, '9');
+      component['setStatus']('paused');
+
+      await expect(component.canDeactivate()).resolves.toBe(false);
+      expect(dialogSvc.choose.mock.calls[0][0].message).toContain('status and steps');
+    });
+
+    it('does not ask again after the changes were saved', async () => {
+      await openExisting();
+      await settle();
+      component['setStepDelay'](0, '9');
+      component['form'].name().markAsDirty();
+      await component['save']();
+
+      await expect(component.canDeactivate()).resolves.toBe(true);
+      expect(dialogSvc.choose).not.toHaveBeenCalled();
+    });
+
+    it('does not count the steps while they are unread', async () => {
+      wfSvc.getSteps.mockRejectedValue(new Error('network down'));
+      await openExisting();
+      await settle();
+
+      await expect(component.canDeactivate()).resolves.toBe(true);
+    });
+  });
 });

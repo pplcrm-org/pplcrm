@@ -4,6 +4,7 @@ import { ListsService } from '@experiences/lists/services/lists-service';
 import { buildDeleteConfirmMessage } from '@experiences/lists/services/list-consumers';
 import { ListsType } from '../../../../../../../libs/common/src';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -15,6 +16,11 @@ import { PersonsGrid } from '@experiences/persons/ui/persons-grid';
 import { HouseholdsGrid } from '@experiences/households/ui/households-grid';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
+
+/** Refresh status: every 1.5 s for the first minute, then every 10 s. */
+const QUICK_POLL_MS = 1500;
+const QUICK_POLL_LIMIT = 40;
+const SLOW_POLL_MS = 10_000;
 
 @Component({
   selector: 'pc-list-view',
@@ -53,6 +59,7 @@ export class ListView implements OnDestroy {
     effect(() => {
       const currentId = this.id();
       untracked(() => {
+        this.stopPolling();
         if (currentId) void this.loadListDetails();
       });
     });
@@ -65,29 +72,36 @@ export class ListView implements OnDestroy {
     });
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   protected async loadListDetails(id = this.id()) {
+    const isCurrent = this.loadGuard.begin();
     try {
       this.loading.set(true);
 
       const list = (await this.lists.getById(id)) as ListsType;
+      if (!isCurrent()) return; // the user has moved to another list
       this.listData.set(list);
       this.object.set(list.object as 'people' | 'households');
 
       // Fetch list membership count efficiently
       const count = await this.lists.getMemberCount(id);
+      if (!isCurrent()) return;
       this.memberCount.set(count);
 
       // Fetch campaign stats and history
       const statsData = await this.lists.getListStats(id);
+      if (!isCurrent()) return;
       this.stats.set(statsData);
     } catch (_e) {
-      this.alerts.showError('Failed to load list details');
+      if (isCurrent()) this.alerts.showError('Failed to load list details');
     } finally {
-      this.loading.set(false);
+      if (isCurrent()) this.loading.set(false);
     }
   }
 
-  private pollInterval: ReturnType<typeof setInterval> | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private pollCount = 0;
 
   protected async refreshList() {
     try {
@@ -102,37 +116,51 @@ export class ListView implements OnDestroy {
   }
 
   private pollRefreshStatus() {
-    if (this.pollInterval) clearInterval(this.pollInterval);
-
-    this.pollInterval = setInterval(() => void this.pollStep(), 1500);
+    this.stopPolling();
+    this.refreshing.set(true);
+    this.scheduleNextPoll();
   }
 
-  private async pollStep(): Promise<void> {
+  /** Asks often at first, because most refreshes finish in seconds, then rarely for a long one. */
+  private scheduleNextPoll(): void {
+    const delay = this.pollCount < QUICK_POLL_LIMIT ? QUICK_POLL_MS : SLOW_POLL_MS;
+    this.pollCount++;
+    this.pollTimer = setTimeout(() => void this.pollStep(this.id()), delay);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    this.pollCount = 0;
+    this.refreshing.set(false);
+  }
+
+  private async pollStep(id: string): Promise<void> {
+    const timer = this.pollTimer;
+    // The page was closed, moved to another list, or started a new refresh meanwhile.
+    const superseded = () => this.pollTimer !== timer;
     try {
-      const list = (await this.lists.getById(this.id())) as ListsType;
+      const list = (await this.lists.getById(id)) as ListsType;
+      if (superseded()) return;
       this.listData.set(list);
-      if (list.status !== 'refreshing') {
-        if (this.pollInterval) clearInterval(this.pollInterval);
-        this.pollInterval = null;
-        this.refreshing.set(false);
-        if (list.status === 'failed') {
-          this.alerts.showError('List refresh failed in background');
-        } else {
-          this.alerts.showSuccess('List refreshed.');
-        }
-        await this.loadListDetails();
+      if (list.status === 'refreshing') {
+        this.scheduleNextPoll();
+        return;
       }
+      this.stopPolling();
+      if (list.status === 'failed') {
+        this.alerts.showError('List refresh failed in background');
+      } else {
+        this.alerts.showSuccess('List refreshed.');
+      }
+      await this.loadListDetails();
     } catch (_e) {
-      if (this.pollInterval) clearInterval(this.pollInterval);
-      this.pollInterval = null;
-      this.refreshing.set(false);
+      if (!superseded()) this.stopPolling();
     }
   }
 
   public ngOnDestroy() {
-    if (this.pollInterval) {
-      clearInterval(this.pollInterval);
-    }
+    this.stopPolling();
   }
 
   protected editList() {

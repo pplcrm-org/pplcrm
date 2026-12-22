@@ -11,7 +11,12 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import type { CompanionAccessKind, CompanionAccessPayload, CompanionVerifyChannel, CompanionVerifyKind } from '@common';
+import type {
+  CompanionAccessKind,
+  CompanionAccessPayload,
+  CompanionVerifyChannel,
+  CompanionVerifyKind,
+} from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import { noSignalText } from '../offline/offline-text';

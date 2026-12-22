@@ -64,6 +64,13 @@ export class EmailClient {
   protected composePrefill = signal<ComposeInitial | null>(null);
   protected draftIdToLoad = signal<string | null>(null);
   protected isComposing = signal(false);
+  /**
+   * Goes up by one each time a compose window is opened; the template builds a new composer for
+   * each number. Closing one email and opening the next happens before the page redraws, so
+   * without this the old composer stayed on screen with its attached files and its draft id, and
+   * they went out with the next email.
+   */
+  protected readonly composeSession = signal(0);
 
   protected mobileView = this.stateStore.mobilePanelView;
 
@@ -204,7 +211,7 @@ export class EmailClient {
     // In the drafts folder, also open the composer for the selected draft
     if (folderId === ALL_FOLDERS.DRAFTS && email) {
       this.draftIdToLoad.set(String(email.id));
-      this.isComposing.set(true);
+      this.startCompose();
     }
   }
 
@@ -307,8 +314,13 @@ export class EmailClient {
     this.isBodyExpanded.set(false); // ensure body overlay is closed
     this.draftIdToLoad.set(null);
     this.composePrefill.set(prefill ?? null);
-    this.isComposing.set(true);
+    this.startCompose();
     this.mobileView.set('detail');
+  }
+
+  private startCompose(): void {
+    this.composeSession.update((n) => n + 1);
+    this.isComposing.set(true);
   }
 
   /**
@@ -395,6 +407,10 @@ export class EmailClient {
     if (this.isComposing() || this.isTypingTarget(ev.target) || ev.metaKey || ev.ctrlKey || ev.altKey) {
       return;
     }
+
+    // An open dialog owns the keyboard, and Enter on a focused button or link presses it.
+    if (ev.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (ev.key === 'Enter' && isPressable(ev.target)) return;
 
     // Shortcuts that work without a selection.
     switch (ev.key) {
@@ -483,6 +499,11 @@ export class EmailClient {
     if (target.isContentEditable) return true;
     return target.getAttribute('role') === 'textbox';
   }
+}
+
+/** True when Enter on this element already does something. */
+function isPressable(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('a, button, summary, [role="button"], [role="menuitem"]') !== null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

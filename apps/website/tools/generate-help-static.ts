@@ -22,8 +22,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 
-import type { HelpArticle } from '@common';
-import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown } from '@common';
+import type { HelpArticle } from '@common/help';
+import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown } from '@common/help';
 
 import { GUIDES } from '../src/app/features/feature-list';
 import { AUDIENCE_CONTENT } from '../src/app/home/audience-content';

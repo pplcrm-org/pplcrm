@@ -1,4 +1,4 @@
-import type { CompanionTurfPayload } from '@common';
+import type { CompanionTurfPayload } from '@common/companion';
 
 /**
  * The one copy of a turf kept on the phone, so that the app can be reloaded with no signal.

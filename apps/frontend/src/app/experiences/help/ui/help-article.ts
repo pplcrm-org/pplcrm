@@ -10,12 +10,12 @@ import {
   readingMinutes,
   relatedArticles,
   stripHelpInline,
-} from '@common';
+} from '@common/help';
 
 import { HelpBlocks } from './help-blocks';
 
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
-import type { HelpArticle, HelpBlock } from '@common';
+import type { HelpArticle, HelpBlock } from '@common/help';
 
 interface TocEntry {
   id: string;

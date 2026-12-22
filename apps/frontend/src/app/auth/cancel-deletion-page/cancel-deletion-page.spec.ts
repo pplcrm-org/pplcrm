@@ -137,11 +137,8 @@ describe('CancelDeletionPage session poll', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/']);
   });
 
-  // KNOWN DEFECT ADM-4 (REVIEW8.md / REVIEW10.md) — one failed poll request (a network drop) is treated
-  // like a sign-out: the session is discarded and the user is sent to /signin. Asserts the correct
-  // behaviour; expected to fail until fixed. When this starts failing because the code now passes,
-  // change it.fails to it.
-  it.fails('a transient network failure of the poll does not discard the session', async () => {
+  // ADM-4 (REVIEW8.md / REVIEW10.md).
+  it('a transient network failure of the poll does not discard the session', async () => {
     currentUserQuery.mockRejectedValue(new TypeError('Failed to fetch'));
 
     await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -152,11 +149,8 @@ describe('CancelDeletionPage session poll', () => {
     expect(leaveForSignIn).not.toHaveBeenCalled();
   });
 
-  // KNOWN DEFECT ADM-4 (REVIEW8.md / REVIEW10.md) — the poll never backs off or stops (720 requests in an
-  // hour, 8,640 in 12). The review's fix stops after 10 minutes (at most 120 requests at 5 s). Asserts
-  // the correct behaviour; expected to fail until fixed. When this starts failing because the code now
-  // passes, change it.fails to it.
-  it.fails('does not poll more than 120 times in an hour while the account is healthy', async () => {
+  // ADM-4 (REVIEW8.md / REVIEW10.md).
+  it('does not poll more than 120 times in an hour while the account is healthy', async () => {
     await vi.advanceTimersByTimeAsync(60 * 60_000);
 
     expect(currentUserQuery.mock.calls.length).toBeLessThanOrEqual(120);

@@ -116,4 +116,27 @@ describe('AlertService', () => {
       expect(service.getAlerts()).toHaveLength(1);
     });
   });
+
+  it('keeps errors and warnings on screen longer than other toasts', () => {
+    service.showError('Could not save');
+    service.showWarn('Check the date');
+    vi.advanceTimersByTime(DEFAULT_DURATION_MS + EXIT_ANIMATION_MS);
+    expect(service.getAlerts()).toHaveLength(2);
+
+    vi.advanceTimersByTime(3000 + EXIT_ANIMATION_MS);
+    expect(service.getAlerts().map((a) => a.type)).toEqual(['error']);
+
+    vi.advanceTimersByTime(10_000);
+    expect(service.getAlerts()).toHaveLength(0);
+  });
+
+  it('shows a repeat as a new toast when the first is already fading out', () => {
+    service.showError('Could not save');
+    service.dismiss(service.getAlerts()[0].id);
+    service.showError('Could not save');
+
+    vi.advanceTimersByTime(EXIT_ANIMATION_MS);
+    expect(service.getAlerts()).toHaveLength(1);
+    expect(service.getAlerts()[0].visible()).toBe(true);
+  });
 });

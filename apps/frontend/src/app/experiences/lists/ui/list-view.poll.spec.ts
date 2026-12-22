@@ -115,11 +115,8 @@ describe('ListView refresh polling', () => {
     expect(getById).not.toHaveBeenCalled();
   });
 
-  // KNOWN DEFECT NET-5 (REVIEW8.md / REVIEW10.md) — a refresh that never finishes is polled every 1.5 s
-  // without limit (400 requests in 10 minutes). Asserts the correct behaviour (back off or stop after a
-  // deadline); expected to fail until fixed. When this starts failing because the code now passes,
-  // change it.fails to it.
-  it.fails('does not poll a refresh that never finishes more than 120 times in 10 minutes', async () => {
+  // NET-5 (REVIEW8.md / REVIEW10.md): this was 400 requests in 10 minutes.
+  it('does not poll a refresh that never finishes more than 120 times in 10 minutes', async () => {
     await startRefresh();
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);

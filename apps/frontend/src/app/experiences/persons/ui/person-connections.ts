@@ -1,4 +1,4 @@
-import { Component, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -26,7 +26,7 @@ import { ConnectionCard } from './connection-card';
           <div class="skeleton h-16 w-full rounded-xl"></div>
           <div class="skeleton h-16 w-full rounded-xl"></div>
         </div>
-      } @else if (loaded()) {
+      } @else if (loaded() && !(refetching() && connections().length === 0)) {
         <!-- Only decide empty-vs-list once a fetch has finished, so a sub-300ms
              load (which never trips the skeleton) can't flash the empty state. -->
         @if (connections().length === 0) {
@@ -55,7 +55,7 @@ import { ConnectionCard } from './connection-card';
     ></pc-add-connection-drawer>
   `,
 })
-export class PersonConnections implements OnInit {
+export class PersonConnections {
   readonly personId = input.required<string>();
   readonly countChange = output<number>();
 
@@ -66,17 +66,31 @@ export class PersonConnections implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly isLoading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
+  protected readonly refetching = this._loading.active;
   protected readonly connections = signal<any[]>([]);
   protected readonly showAddDrawer = signal(false);
 
-  public ngOnInit() {
-    void this.load();
+  constructor() {
+    // The person page is reused when the user moves to the next or previous person, so the list
+    // follows `personId`. The previous person's rows are removed at once: they must not stay on
+    // screen, with working Remove buttons, under another person's name.
+    effect(() => {
+      this.personId();
+      untracked(() => {
+        this.connections.set([]);
+        this.showAddDrawer.set(false);
+        void this.load();
+      });
+    });
   }
 
   private async load() {
+    const personId = this.personId();
     const end = this._loading.begin();
     try {
-      const result = await this.connectionsSvc.getForPerson(this.personId());
+      const result = await this.connectionsSvc.getForPerson(personId);
+      // A slow answer for a person who is no longer the one shown.
+      if (this.personId() !== personId) return;
       this.connections.set(result as any[]);
       this.countChange.emit(result.length);
     } catch {

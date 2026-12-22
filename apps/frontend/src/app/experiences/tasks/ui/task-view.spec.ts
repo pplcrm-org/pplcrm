@@ -324,4 +324,18 @@ describe('TaskView', () => {
     expect(mockAlert.showSuccess).toHaveBeenCalledWith('Task deleted.');
     expect(navigateSpy).toHaveBeenCalledWith(['/tasks']);
   });
+
+  it('adds one subtask when Add is clicked twice quickly', async () => {
+    const mutate = vi.fn().mockResolvedValue({});
+    mockTasks.api.tasks.addSubtask = { mutate };
+    component['subtaskName'].set('Call the venue');
+
+    await Promise.all([component['addSubtask'](), component['addSubtask']()]);
+    expect(mutate).toHaveBeenCalledTimes(1);
+
+    // The guard is released, so the next subtask can be added.
+    component['subtaskName'].set('Book the hall');
+    await component['addSubtask']();
+    expect(mutate).toHaveBeenCalledTimes(2);
+  });
 });

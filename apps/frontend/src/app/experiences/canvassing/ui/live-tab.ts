@@ -98,7 +98,7 @@ export class CanvassLiveTab {
   /** person_id of the followed canvasser; mirrored in ?canvasser= so a link can be shared. */
   protected readonly selectedId = signal<string | null>(null);
 
-  /** Street-panel doors per turf, fetched once per turf and kept for the tab's life. */
+  /** Street-panel doors per turf. The selected turf's are read again on every poll. */
   private readonly doorsByTurf = signal<ReadonlyMap<string, TurfDoor[]>>(new Map());
   private readonly fetchingDoors = new Set<string>();
 
@@ -124,7 +124,7 @@ export class CanvassLiveTab {
       document.removeEventListener('visibilitychange', onVisibility);
     });
 
-    // Fetch the selected canvasser's turf doors for the street panel, once per turf.
+    // Fetch the selected canvasser's turf doors for the street panel when that turf is new here.
     effect(() => {
       const turfId = this.selected()?.turf_id;
       if (turfId) this.ensureDoors(turfId);
@@ -217,6 +217,13 @@ export class CanvassLiveTab {
     if (!path || path.length < 2) return [];
     // Solid on purpose: this line is measured positions, not an estimated order.
     return [{ path, variant: 'live', dashed: false }];
+  });
+
+  /** Frame the street map when another canvasser is picked and when their doors arrive, not on each poll. */
+  protected readonly streetFitKey = computed<string>(() => {
+    const sel = this.selected();
+    if (!sel) return '';
+    return `${sel.shift_id}:${sel.turf_id}:${this.doorsByTurf().has(sel.turf_id) ? 'doors' : 'no-doors'}`;
   });
 
   protected readonly asOf = computed(() => this.live()?.as_of ?? new Date().toISOString());
@@ -315,7 +322,12 @@ export class CanvassLiveTab {
   }
 
   private ensureDoors(turfId: string): void {
-    if (this.doorsByTurf().has(turfId) || this.fetchingDoors.has(turfId)) return;
+    if (this.doorsByTurf().has(turfId)) return;
+    this.fetchDoors(turfId);
+  }
+
+  private fetchDoors(turfId: string): void {
+    if (this.fetchingDoors.has(turfId)) return;
     this.fetchingDoors.add(turfId);
     this.service
       .getTurfDetail(turfId)
@@ -325,9 +337,9 @@ export class CanvassLiveTab {
         this.doorsByTurf.set(next);
       })
       .catch(() => {
-        // The street panel simply shows the path without doors; the next selection retries.
-        this.fetchingDoors.delete(turfId);
-      });
+        // The street panel keeps the doors it has, or shows the path without any; the next poll retries.
+      })
+      .finally(() => this.fetchingDoors.delete(turfId));
   }
 
   private async load(): Promise<void> {
@@ -341,6 +353,9 @@ export class CanvassLiveTab {
       this.live.set(data);
       this.loadFailed.set(false);
       this.applyDefaultSelection(data);
+      // Doors are knocked while the board is open, so their colours have to follow.
+      const turfId = this.selected()?.turf_id;
+      if (turfId) this.fetchDoors(turfId);
     } catch {
       this.loadFailed.set(true);
     } finally {

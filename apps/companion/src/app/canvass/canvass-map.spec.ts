@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionHousehold, CompanionTurfPayload } from '@common';
+import type { CompanionHousehold, CompanionTurfPayload } from '@common/companion';
 import type { PcMapMarker, PcMapPolyline } from '@uxcommon/components/map/map-types';
 
 import { CanvassMap } from './canvass-map';

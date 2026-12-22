@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { isPrivilegedRole } from '@common';
 import { formatWalkDistance } from '@common';
 import { PcMap } from '@uxcommon/components/map/map';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -128,6 +129,7 @@ export class PersonCanvassLiveCard {
   constructor() {
     effect(() => {
       const id = this.personId();
+      this.data.set(null);
       if (this.allowed()) void this.load(id);
     });
     const timer = setInterval(() => {
@@ -144,12 +146,17 @@ export class PersonCanvassLiveCard {
     return agoLabel(iso);
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(personId: string): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     try {
-      this.data.set(await this.svc.getPersonLive(personId));
+      const data = await this.svc.getPersonLive(personId);
+      if (isCurrent()) this.data.set(data);
     } catch {
-      // Plan-gated, module off, or a transient failure — the card simply doesn't render.
-      this.data.set(null);
+      // A failed first read (plan-gated, module off, no connection) leaves the card hidden. A failed
+      // later poll keeps what is shown: clearing it would also stop the poll for good, because the
+      // poll only runs while an open shift is known.
     }
   }
 }

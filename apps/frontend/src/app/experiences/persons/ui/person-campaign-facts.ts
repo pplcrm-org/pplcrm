@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import {
@@ -360,7 +361,10 @@ export class PersonCampaignFacts {
     }
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(personId: string): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     const end = this._loading.begin();
     try {
       const [facts, consent] = await Promise.all([
@@ -368,6 +372,7 @@ export class PersonCampaignFacts {
         this.campaignsSvc.getPersonSubscriptions(personId),
         this.context.ensureLoaded(),
       ]);
+      if (!isCurrent()) return; // the user has moved to another person
       this.facts.set(facts);
       this.consent.set(consent);
       this.doNotContact.set(!!consent.do_not_contact);
@@ -375,7 +380,7 @@ export class PersonCampaignFacts {
     } catch {
       // The card stays up rather than blocking the person page, but it says it read nothing —
       // "Unknown" on its own is a claim about the person, not about the request.
-      this.loadFailed.set(true);
+      if (isCurrent()) this.loadFailed.set(true);
     } finally {
       end();
     }

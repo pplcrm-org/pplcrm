@@ -224,6 +224,28 @@ describe('POST /api/emails/send failures', () => {
     expect(await localEmails()).toEqual([]);
   });
 
+  // The form parser cuts a text field at its limit and carries on, so a message with a pasted
+  // picture used to go out with its end missing.
+  it('sends a message over 1 MB whole', async () => {
+    vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
+    let raw = '';
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      raw = Buffer.from(JSON.parse(String(init?.body)).raw, 'base64url').toString('utf-8');
+      return Promise.resolve(Response.json({ id: 'g-3' }));
+    });
+    const html = `<p>${'a'.repeat(2 * 1024 * 1024)}</p><p>END-OF-MESSAGE</p>`;
+    expect((await post({ extra: { html } })).statusCode).toBe(200);
+    const encoded = /Content-Transfer-Encoding: base64\r?\n\r?\n([A-Za-z0-9+/=]+)/.exec(raw)?.[1] ?? '';
+    expect(Buffer.from(encoded, 'base64').toString('utf-8').endsWith('END-OF-MESSAGE</p>')).toBe(true);
+  });
+
+  it('refuses a message over the text limit with a 413 instead of cutting it', async () => {
+    const res = await post({ extra: { html: 'a'.repeat(10 * 1024 * 1024 + 1) } });
+    expect(res.statusCode).toBe(413);
+    expect(res.payload).toContain('10 MB limit');
+    expect(await localEmails()).toEqual([]);
+  });
+
   it('puts the stored Message-ID on the message Gmail sends', async () => {
     vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
     let raw = '';

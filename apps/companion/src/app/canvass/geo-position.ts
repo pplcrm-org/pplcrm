@@ -1,10 +1,12 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 
-import type { LatLng } from '@common';
+import type { LatLng } from '@common/companion';
 
 /** How stale a fix may be before the browser re-measures rather than replaying a cache. */
 const MAX_FIX_AGE_MS = 30_000;
 const FIX_TIMEOUT_MS = 10_000;
+/** `GeolocationPositionError.PERMISSION_DENIED`, which is not a global in every browser. */
+const PERMISSION_DENIED = 1;
 
 /** One measured position, with what the location broadcast needs alongside the point. */
 export interface GeoFix extends LatLng {
@@ -21,7 +23,8 @@ export interface GeoFix extends LatLng {
  * `prompt`      — available, not yet asked. **Nothing happens until `request()`.**
  * `locating`    — asked, waiting for the first fix.
  * `ready`       — `coords()` is live and keeps updating.
- * `denied`      — refused or unavailable; every caller falls back to a stated order.
+ * `denied`      — refused, or no fix could be had; every caller falls back to a stated order. After
+ *                 a mere timeout the watch keeps running, and the next fix returns it to `ready`.
  *
  * Deliberately never prompts on load. A permission dialog thrown up on first paint —
  * before the volunteer has done anything or knows why — is the kind of thing people
@@ -57,6 +60,8 @@ export class GeoPosition {
       this._state.set('unsupported');
       return;
     }
+    // A watch may still be running after a timeout; start clean rather than leave two.
+    this.clearWatch();
     this._state.set('locating');
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
@@ -68,15 +73,23 @@ export class GeoPosition {
         });
         this._state.set('ready');
       },
-      () => {
-        // Denied, timed out, or position unavailable all land here. They are the same
-        // thing to a caller: there is no fix, carry on with the stated fallback order.
+      (error) => {
+        // A timeout or a lost signal (indoors, a stairwell) is temporary: the browser keeps
+        // watching. Only a refusal ends the watch. Either way there is no fix now, so callers
+        // carry on with the stated fallback order.
         this._fix.set(null);
         this._state.set('denied');
-        this.stop();
+        if (error.code === PERMISSION_DENIED) this.stop();
       },
       { enableHighAccuracy: false, maximumAge: MAX_FIX_AGE_MS, timeout: FIX_TIMEOUT_MS },
     );
+  }
+
+  private clearWatch(): void {
+    if (this.watchId != null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(this.watchId);
+    }
+    this.watchId = null;
   }
 
   /**
@@ -85,11 +98,8 @@ export class GeoPosition {
    * A `denied` verdict is kept: stopping doesn't un-refuse the permission.
    */
   public stop(): void {
-    if (this.watchId != null && typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.clearWatch(this.watchId);
-    }
     const wasWatching = this.watchId != null;
-    this.watchId = null;
+    this.clearWatch();
     this._fix.set(null);
     if (wasWatching && (this._state() === 'ready' || this._state() === 'locating')) {
       this._state.set('prompt');

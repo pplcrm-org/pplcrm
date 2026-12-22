@@ -153,4 +153,34 @@ describe('DonorPortalPanel', () => {
     expect(donationsMock.sendPortalLink).toHaveBeenCalledWith('p1');
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://org.pplforms.com/g/tok123');
   });
+
+  it('ignores a slow answer for the previous person', async () => {
+    let answerFirst: (v: typeof ACTIVE) => void = () => undefined;
+    donationsMock.getPortalLinkStatus
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValue(NO_LINKS);
+    const panel = await render();
+    fixture.componentRef.setInput('personId', 'p2');
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    answerFirst(ACTIVE);
+    await flushMicrotasks();
+
+    expect(panel['status']()).toEqual(NO_LINKS);
+  });
+
+  it('does not show a link sent for one person on the next person’s page', async () => {
+    let answerSend: (v: { url: string; emailed: boolean }) => void = () => undefined;
+    donationsMock.sendPortalLink.mockReturnValue(new Promise((resolve) => (answerSend = resolve)));
+    const panel = await render();
+    const sending = panel['send']();
+    fixture.componentRef.setInput('personId', 'p2');
+    fixture.detectChanges();
+
+    answerSend({ url: 'https://org.pplforms.com/g/tok-p1', emailed: true });
+    await sending;
+
+    expect(panel['lastUrl']()).toBeNull();
+  });
 });

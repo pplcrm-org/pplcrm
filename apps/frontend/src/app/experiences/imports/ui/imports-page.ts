@@ -342,7 +342,14 @@ export class ImportsPage {
 
   protected downloadSource(item: ImportListItem): void {
     const token = this.tokenSvc.getAuthToken();
-    void downloadWithAuthHeader(`${environment.apiUrl}/api/imports/download/${item.id}/source`, token, item.fileName);
+    void downloadWithAuthHeader(
+      `${environment.apiUrl}/api/imports/download/${item.id}/source`,
+      token,
+      item.fileName,
+    ).catch((err: unknown) => {
+      console.error('Download failed', err);
+      this.alerts.showError('Could not download the file. Check your connection and try again.');
+    });
   }
 
   protected downloadSkipped(item: ImportListItem): void {
@@ -351,7 +358,10 @@ export class ImportsPage {
       `${environment.apiUrl}/api/imports/download/${item.id}/skipped`,
       token,
       `${item.fileName.replace(/\.csv$/i, '')}-skipped-rows.csv`,
-    );
+    ).catch((err: unknown) => {
+      console.error('Download failed', err);
+      this.alerts.showError('Could not download the file. Check your connection and try again.');
+    });
   }
 
   private async load() {

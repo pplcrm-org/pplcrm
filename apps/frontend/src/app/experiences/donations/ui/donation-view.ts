@@ -3,6 +3,7 @@ import { Router, RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import { DetailRow } from '@uxcommon/components/detail-row/detail-row';
@@ -251,7 +252,10 @@ export class DonationViewComponent {
       `${environment.apiUrl}/api/files/download/${receipt.file_id}`,
       this.tokenSvc.getAuthToken(),
       filename,
-    );
+    ).catch((err: unknown) => {
+      console.error('Download failed', err);
+      this.alertSvc.showError('Could not download the file. Check your connection and try again.');
+    });
   }
 
   private async runAction(action: () => Promise<void>): Promise<void> {
@@ -267,16 +271,22 @@ export class DonationViewComponent {
     }
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(id: string): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     const end = this._loading.begin();
     try {
       const donation = await this.donationsSvc.getDonation(id);
+      if (!isCurrent()) return; // the user has moved to another gift
       this.donation.set(donation);
       // listReceipts is admin/owner-only server-side; other roles get status from the row itself.
       if (this.isAdmin()) {
-        this.receipts.set(await this.receiptsSvc.listReceipts({ donationId: id }));
+        const receipts = await this.receiptsSvc.listReceipts({ donationId: id });
+        if (isCurrent()) this.receipts.set(receipts);
       }
     } catch (err) {
+      if (!isCurrent()) return;
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Failed to load this gift');
       void this.router.navigate(['/donations']);
     } finally {

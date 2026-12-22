@@ -306,10 +306,14 @@ export class TaskView {
     this.isEditingDetails.set(false);
   }
 
+  /** The add actions on their way. The buttons are not disabled at once, so a double click added twice. */
+  private readonly adding = new Set<'subtask' | 'comment' | 'attachment'>();
+
   // Subtask Actions
   protected async addSubtask() {
     const name = this.subtaskName().trim();
-    if (!name) return;
+    if (!name || this.adding.has('subtask')) return;
+    this.adding.add('subtask');
     const end = this._loading.begin();
     try {
       await this.tasks.api.tasks.addSubtask.mutate({ task_id: this.id(), name });
@@ -319,6 +323,7 @@ export class TaskView {
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not add subtask. Please try again.'));
     } finally {
+      this.adding.delete('subtask');
       end();
     }
   }
@@ -374,7 +379,8 @@ export class TaskView {
   // Comment Actions
   protected async addComment() {
     const plain = this.newComment().trim();
-    if (!plain) return;
+    if (!plain || this.adding.has('comment')) return;
+    this.adding.add('comment');
     const end = this._loading.begin();
     try {
       await this.tasks.api.tasks.addComment.mutate({ task_id: this.id(), comment: plain });
@@ -384,6 +390,7 @@ export class TaskView {
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not add comment. Please try again.'));
     } finally {
+      this.adding.delete('comment');
       end();
     }
   }
@@ -392,7 +399,8 @@ export class TaskView {
   protected async addAttachment() {
     const name = this.attName().trim();
     const url = this.attUrl().trim();
-    if (!name) return;
+    if (!name || this.adding.has('attachment')) return;
+    this.adding.add('attachment');
     const end = this._loading.begin();
     try {
       await this.tasks.api.tasks.addAttachment.mutate({ task_id: this.id(), filename: name, url });
@@ -403,6 +411,7 @@ export class TaskView {
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not add attachment. Please try again.'));
     } finally {
+      this.adding.delete('attachment');
       end();
     }
   }

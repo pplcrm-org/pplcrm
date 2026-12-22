@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PcMap,
   VERTEX_SNAP_TOLERANCE_PX,
@@ -409,5 +409,47 @@ describe('polygonEditability', () => {
   it('offers handles on an identified polygon in drawing mode otherwise', () => {
     expect(polygonEditability(true, { id: 'set-1' })).toBe(true);
     expect(polygonEditability(true, { id: 'set-1', editable: true })).toBe(true);
+  });
+});
+
+describe('PcMap fitKey', () => {
+  let fixture: ComponentFixture<PcMap>;
+  const markers = [{ position: { lat: 1, lng: 1 } }, { position: { lat: 2, lng: 2 } }];
+  let fitBounds: ReturnType<typeof vi.fn>;
+  const refit = (): void => fixture.componentInstance['fitToContent'](markers, [], []);
+
+  beforeEach(() => {
+    fitBounds = vi.fn();
+    fixture = TestBed.createComponent(PcMap);
+    vi.stubGlobal('google', {
+      maps: {
+        LatLngBounds: class {
+          extend = vi.fn();
+        },
+      },
+    });
+    fixture.detectChanges();
+    (fixture.componentInstance as any).map = { fitBounds };
+  });
+  afterEach(() => {
+    (fixture.componentInstance as any).map = null;
+    vi.unstubAllGlobals();
+  });
+
+  it('frames on every redraw without a key', () => {
+    refit();
+    refit();
+    expect(fitBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it('frames once per key, so a timed redraw keeps the reader’s pan and zoom', () => {
+    fixture.componentRef.setInput('fitKey', 'a');
+    refit();
+    refit();
+    expect(fitBounds).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('fitKey', 'b');
+    refit();
+    expect(fitBounds).toHaveBeenCalledTimes(2);
   });
 });

@@ -101,7 +101,7 @@ export class TimeAgoPipe implements PipeTransform, OnDestroy {
     const seconds = Math.floor(Math.abs(diffMs) / 1000);
     const minutes = Math.floor(seconds / 60);
 
-    let timeoutMs = 60000;
+    let timeoutMs: number;
 
     // Scale update frequency based on age to save CPU
     if (seconds < 60) {
@@ -117,6 +117,8 @@ export class TimeAgoPipe implements PipeTransform, OnDestroy {
     // Native setTimeout triggers Angular's zoneless scheduler internally
     // when markForCheck is called inside it.
     this.timerId = setTimeout(() => {
+      // Without this the check at the top of transform() returns the old text for good.
+      this.timerId = null;
       this.cdr.markForCheck();
     }, timeoutMs);
   }

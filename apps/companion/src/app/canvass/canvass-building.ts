@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
-import type { CompanionHousehold } from '@common';
+import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import {

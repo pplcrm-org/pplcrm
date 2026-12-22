@@ -40,12 +40,22 @@ const BOT_CHECK = 'https://challenges.cloudflare.com';
 // other sites that address can hold an access token.
 const VISIT_COUNT = 'https://static.cloudflareinsights.com';
 
+// The players the rich-text editor embeds; the same two that sanitize-html.pipe.ts lets through.
+const VIDEO_PLAYERS = ['https://www.youtube.com', 'https://player.vimeo.com'];
+
 const SITES = {
   // Nothing may show the CRM inside another page.
-  app: { framable: false, maps: true, botCheck: true, connect: [API_ORIGIN, UPLOAD_ORIGIN], geolocation: false },
+  app: {
+    framable: false,
+    maps: true,
+    botCheck: true,
+    videos: true,
+    connect: [API_ORIGIN, UPLOAD_ORIGIN],
+    geolocation: false,
+  },
   // Same bundle on <org>.pplforms.com. Workspaces embed their forms in their own websites, so
   // framing stays allowed here.
-  forms: { framable: true, maps: true, connect: [], geolocation: false },
+  forms: { framable: true, maps: true, videos: true, connect: [], geolocation: false },
   companion: { framable: false, maps: true, connect: [], geolocation: true },
   // The pricing page asks this service for exchange rates when our own /api/geo-rates has no answer.
   website: { framable: false, maps: false, visitCount: true, connect: ['https://open.er-api.com'], geolocation: false },
@@ -83,7 +93,7 @@ export function buildHeaders(siteName, pages) {
     // Messages and newsletters show pictures from any site.
     "img-src 'self' data: blob: https:",
     ['connect-src', "'self'", ...site.connect, ...maps, ...(site.maps ? ['data:', 'blob:'] : [])].join(' '),
-    ["frame-src 'self'", ...botCheck].join(' '),
+    ["frame-src 'self'", ...botCheck, ...(site.videos ? VIDEO_PLAYERS : [])].join(' '),
     "worker-src 'self' blob:",
     "form-action 'self'",
     "base-uri 'self'",

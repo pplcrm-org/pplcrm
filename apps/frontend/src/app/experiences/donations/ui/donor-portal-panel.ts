@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -146,9 +147,11 @@ export class DonorPortalPanel {
   /** The demo-mode path: minting is not mail, so this stays live while Send is locked. */
   protected async createAndCopy(): Promise<void> {
     this.busy.set(true);
+    const personId = this.personId();
     try {
-      const res = await this.donations.sendPortalLink(this.personId());
-      this.lastUrl.set(res.url);
+      const res = await this.donations.sendPortalLink(personId);
+      // The link opens this donor's giving history, so it must not appear on another person's page.
+      if (this.personId() === personId) this.lastUrl.set(res.url);
       this.copy(res.url);
       await this.load(this.personId());
     } catch {
@@ -190,9 +193,11 @@ export class DonorPortalPanel {
 
   protected async send(): Promise<void> {
     this.busy.set(true);
+    const personId = this.personId();
     try {
-      const res = await this.donations.sendPortalLink(this.personId());
-      this.lastUrl.set(res.url);
+      const res = await this.donations.sendPortalLink(personId);
+      // The link opens this donor's giving history, so it must not appear on another person's page.
+      if (this.personId() === personId) this.lastUrl.set(res.url);
       if (res.emailed) {
         this.alerts.showSuccess('Portal link emailed to the donor.');
       } else {
@@ -206,13 +211,17 @@ export class DonorPortalPanel {
     }
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(id: string): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     try {
-      this.status.set(await this.donations.getPortalLinkStatus(id));
+      const status = await this.donations.getPortalLinkStatus(id);
+      if (isCurrent()) this.status.set(status);
     } catch {
-      this.status.set(null);
+      if (isCurrent()) this.status.set(null);
     } finally {
-      this.loaded.set(true);
+      if (isCurrent()) this.loaded.set(true);
     }
   }
 }

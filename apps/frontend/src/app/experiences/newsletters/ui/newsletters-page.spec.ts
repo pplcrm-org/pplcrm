@@ -109,6 +109,14 @@ describe('NewslettersPage', () => {
     expect(component['loaded']()).toBe(true);
   });
 
+  it('labels the date of a draft as planned, so it does not read as sent or scheduled', async () => {
+    const send_date = new Date('2027-03-01T09:00:00');
+    svc.getAll.mockResolvedValue({ rows: [sentRow({ status: 'draft', send_date })], count: 1 });
+    await create();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Planned Mar 1, 9:00 AM, not scheduled');
+  });
+
   it('reloads when the campaign context switches', async () => {
     await create();
     expect(svc.getAll).toHaveBeenCalledTimes(1);

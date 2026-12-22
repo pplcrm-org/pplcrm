@@ -7,7 +7,7 @@ import type {
   CompanionSurveyPrefill,
   KnockResponse,
   LatLng,
-} from '@common';
+} from '@common/companion';
 import {
   KNOCK_RESPONSE_TO_STANCE,
   SUPPORT_LEVEL_TO_STANCE,
@@ -15,7 +15,7 @@ import {
   orderForWalk,
   streetKeyOf,
   streetNumberValue,
-} from '@common';
+} from '@common/companion';
 
 /**
  * Pure derivations over the Companion turf payload (spec §3 "derived, never

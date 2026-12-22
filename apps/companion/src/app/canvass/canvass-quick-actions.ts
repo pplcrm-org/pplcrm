@@ -1,4 +1,4 @@
-import type { CompanionHousehold, KnockResponse, TurfMode } from '@common';
+import type { CompanionHousehold, KnockResponse, TurfMode } from '@common/companion';
 import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { isAttempted, livingResidents } from './canvass-derive';

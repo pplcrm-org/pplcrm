@@ -129,4 +129,14 @@ describe('ApiKeysSettingsComponent', () => {
     await api().onRevoke(KEY_ONE);
     expect(api().newKey()).toBe('');
   });
+
+  it('shows the new key even when the key list cannot be read afterwards', async () => {
+    await build([]);
+    mockSettingsSvc.listApiKeys.mockRejectedValue(new Error('offline'));
+
+    await component['onCreate']();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('ws_secret_full_value');
+  });
 });

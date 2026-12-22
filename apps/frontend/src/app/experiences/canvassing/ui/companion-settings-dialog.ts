@@ -114,7 +114,7 @@ const MAX_ISSUES = 30;
 
         <div class="modal-action">
           <button type="button" class="btn btn-ghost btn-sm" (click)="closed.emit()">Cancel</button>
-          <button type="button" class="btn btn-primary btn-sm" [disabled]="saving()" (click)="save()">
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !loaded()" (click)="save()">
             @if (saving()) {
               Saving…
             } @else {
@@ -136,6 +136,8 @@ export class CompanionSettingsDialog implements OnInit {
   protected readonly maxIssues = MAX_ISSUES;
   protected readonly precision = signal<LocationPrecision>('street');
   protected readonly saving = signal(false);
+  /** True once the stored settings are in the form. A save before that would erase them. */
+  protected readonly loaded = signal(false);
 
   private readonly alerts = inject(AlertService);
   private campaignId: string | undefined;
@@ -158,6 +160,7 @@ export class CompanionSettingsDialog implements OnInit {
   }
 
   protected async save(): Promise<void> {
+    if (!this.loaded()) return;
     this.saving.set(true);
     try {
       await this.svc.updateCompanionSettings({
@@ -193,6 +196,7 @@ export class CompanionSettingsDialog implements OnInit {
       this.gotvScript.set(settings.gotv_script ?? '');
       this.deliveryScript.set(settings.delivery_script ?? '');
       this.precision.set(settings.location_precision);
+      this.loaded.set(true);
     } catch {
       this.alerts.showError('Could not load settings');
       this.closed.emit();

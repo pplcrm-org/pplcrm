@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
-import type { CompanionPerson, KnockResponse } from '@common';
+import type { CompanionPerson, KnockResponse } from '@common/companion';
 import {
   COMPANION_SURVEY_NOTES_MAX,
   COMPANION_SURVEY_PHONE_MAX,
   CompanionSurveyObj,
   KNOCK_RESPONSES,
   KNOCK_RESPONSE_LABELS,
-} from '@common';
+} from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 

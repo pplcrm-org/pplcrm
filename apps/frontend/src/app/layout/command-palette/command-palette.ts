@@ -1,9 +1,7 @@
 import type { ElementRef } from '@angular/core';
-import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
-
-import { searchHelp } from '@common';
 
 import type { CommandAction } from '../../services/command-palette.service';
 import { CommandPaletteService } from '../../services/command-palette.service';
@@ -23,6 +21,8 @@ interface HouseholdHit {
   address: string;
   city: string | null;
 }
+
+type SearchHelp = typeof import('@common/help').searchHelp;
 
 interface HelpHit {
   id: string;
@@ -98,10 +98,13 @@ export class CommandPalette {
     return matched.map((a) => ({ kind: 'Action', label: a.label, icon: a.icon, run: () => this.runAndClose(a.run) }));
   });
 
-  /** Help matches are synchronous — the articles ship with the app. */
+  /** Undefined until the first search: the articles are downloaded then, not with the app. */
+  private readonly searchHelp = signal<SearchHelp | undefined>(undefined);
+
   private readonly helpHits = computed<HelpHit[]>(() => {
     const q = this.query().trim();
-    if (!q) return [];
+    const searchHelp = this.searchHelp();
+    if (!q || !searchHelp) return [];
     return searchHelp(q)
       .slice(0, HELP_LIMIT)
       .map((r) => ({ id: r.article.id, title: r.article.title, summary: r.article.summary }));
@@ -159,6 +162,11 @@ export class CommandPalette {
         this.householdHits.set([]);
         this.activeIndex.set(0);
       }
+    });
+
+    // The first search downloads the help articles; their matches appear once they arrive.
+    effect(() => {
+      if (this.query().trim() && !untracked(this.searchHelp)) void this.loadHelpSearch();
     });
 
     // Debounced people search while the palette is open and a query is present.
@@ -228,6 +236,16 @@ export class CommandPalette {
 
   protected close(): void {
     this.palette.close();
+  }
+
+  private async loadHelpSearch(): Promise<void> {
+    try {
+      const { searchHelp } = await import('@common/help');
+      this.searchHelp.set(searchHelp);
+    } catch {
+      // Offline, or the file is gone after a deploy. The other results still work, and the next
+      // change to the query tries again.
+    }
   }
 
   private async fetchPeople(q: string, token: number): Promise<void> {

@@ -8,6 +8,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailLayout } from '@uxcommon/components/detail-layout/detail-layout';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
@@ -175,6 +176,9 @@ export class NewsletterDetailComponent {
     if (email.status === 'sent' && email.send_date) return `Sent ${this.formatDateTime(email.send_date)}${fromPart}`;
     if (email.status === 'scheduled' && email.send_date) {
       return `Scheduled for ${this.formatDateTime(email.send_date)}${fromPart}`;
+    }
+    if (email.status === 'draft' && email.send_date) {
+      return `Not scheduled yet, planned for ${this.formatDateTime(email.send_date)}${fromPart}`;
     }
     if (email.status === 'paused') return `Sending stopped partway${fromPart}`;
     if (this.statusLabel(email.status) === STATUS_LABEL['sending']) return `Sending now${fromPart}`;
@@ -752,7 +756,10 @@ export class NewsletterDetailComponent {
     return `${name || 'newsletter'}-${kind}.csv`;
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(id: string): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     if (!id) {
       this.error.set('Newsletter not found.');
       return;
@@ -760,6 +767,7 @@ export class NewsletterDetailComponent {
     const end = this.loading.begin();
     try {
       const record = (await this.service.getById(id)) as MarketingEmailType | null;
+      if (!isCurrent()) return; // the user has moved to another newsletter
       if (!record) {
         this.error.set('Newsletter not found.');
         return;
@@ -767,20 +775,23 @@ export class NewsletterDetailComponent {
       this.email.set(record);
 
       const reportData = await this.service.getReport(id);
+      if (!isCurrent()) return;
       this.report.set(reportData);
 
-      await this.loadAttachments(id);
+      await this.loadAttachments(id, isCurrent);
     } catch (err: unknown) {
       console.error(err);
+      if (!isCurrent()) return;
       this.error.set('Unable to load newsletter.');
     } finally {
       end();
     }
   }
 
-  private async loadAttachments(id: string): Promise<void> {
+  private async loadAttachments(id: string, isCurrent: () => boolean = () => true): Promise<void> {
     try {
       const { rows } = await this.filesSvc.getAll({ entityType: 'newsletter', entityId: id });
+      if (!isCurrent()) return;
       this.attachments.set(
         (rows as Record<string, unknown>[]).map((r) => ({
           id: String(r['id']),

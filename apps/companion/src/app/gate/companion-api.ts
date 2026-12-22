@@ -11,7 +11,7 @@ import type {
   CompanionVerifyChannel,
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
-} from '@common';
+} from '@common/companion';
 
 import { SIGN_OFF_TIMEOUT_MS, request } from '../offline/request';
 import { deleteTurfCopy, purgeTurfCopy } from '../offline/turf-copy';

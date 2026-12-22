@@ -94,7 +94,8 @@ export class LogInteraction {
 
   protected async save(): Promise<void> {
     const option = this.selected();
-    if (!option) return;
+    // `saving` turns on only after a short delay, so a double click gets past the disabled button.
+    if (!option || this._loading.active()) return;
     const end = this._loading.begin();
     try {
       await this.activitySvc.logInteraction({

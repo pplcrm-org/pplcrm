@@ -1,0 +1,137 @@
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { AuthService } from '@frontend/auth/auth-service';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
+import { ConfirmDialogService as SharedDialogService } from '../../../../services/shared-dialog.service';
+import { EmailsService } from '../../services/emails-service';
+import { EmailActionsStore } from '../../services/store/email-actions.store';
+import { EmailStateStore } from '../../services/store/email-state.store';
+import { EmailsStore } from '../../services/store/emailstore';
+import { ComposeEmailComponent } from '../email-compose/email-compose';
+import { EmailClient } from './email-client';
+
+/**
+ * Closing one email and opening the next happens before the page redraws. The composer used to be
+ * reused, so the first email's files and draft id went out with the second one.
+ */
+describe('EmailClient', () => {
+  let fixture: ComponentFixture<EmailClient>;
+  let folderId: ReturnType<typeof signal<string | null>>;
+  let getDraft: ReturnType<typeof vi.fn>;
+  let toggleBodyExpanded: ReturnType<typeof vi.fn>;
+
+  const composer = (): ComposeEmailComponent =>
+    fixture.debugElement.query(By.directive(ComposeEmailComponent)).componentInstance as ComposeEmailComponent;
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const attach = () => composer().attachments.set([new File(['x'], 'donors.csv')]);
+
+  beforeEach(async () => {
+    folderId = signal<string | null>(ALL_FOLDERS.DRAFTS);
+    getDraft = vi.fn((id: string) => Promise.resolve({ id, to_list: [`${id}@example.org`], subject: `Draft ${id}` }));
+    toggleBodyExpanded = vi.fn();
+    const yes = { confirm: vi.fn().mockResolvedValue(true) };
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: EmailsStore,
+          useValue: {
+            emailsInSelectedFolder: signal([]),
+            isBodyExpanded: signal(false),
+            currentSelectedEmail: signal({ id: 'e1' }),
+            currentSelectedFolderId: folderId,
+            selectEmail: vi.fn(),
+            toggleBodyExpanded,
+            loadEmailWithHeaders: vi.fn().mockResolvedValue({ body: '<p>Original</p>', header: null }),
+          },
+        },
+        { provide: EmailStateStore, useValue: { mobilePanelView: signal('detail') } },
+        { provide: EmailsService, useValue: {} },
+        { provide: EmailActionsStore, useValue: { getDraft, saveDraft: vi.fn(), deleteDraft: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: yes },
+        { provide: SharedDialogService, useValue: yes },
+        { provide: AlertService, useValue: { showError: vi.fn() } },
+        { provide: CampaignContextService, useValue: { activeCampaignId: signal('c1') } },
+        { provide: AuthService, useValue: { getUserSignal: () => signal({ tenant_plan: 'movement' }) } },
+      ],
+    });
+    TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
+    TestBed.overrideComponent(EmailClient, {
+      set: { imports: [ComposeEmailComponent], schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+    });
+    fixture = TestBed.createComponent(EmailClient);
+    await settle();
+  });
+
+  it('new email over a new email: the attached file is not carried over', async () => {
+    await fixture.componentInstance.newEmail();
+    await settle();
+    attach();
+
+    await fixture.componentInstance.newEmail();
+    await settle();
+
+    expect(composer().attachments()).toEqual([]);
+  });
+
+  it('a second draft opened over a first: the attached file is not carried over', async () => {
+    await fixture.componentInstance.onEmail({ id: 'd1' } as any);
+    await settle();
+    attach();
+
+    await fixture.componentInstance.onEmail({ id: 'd2' } as any);
+    await settle();
+
+    expect(composer().attachments()).toEqual([]);
+    expect(composer().payload().subject).toBe('Draft d2');
+  });
+
+  it('a reply opened over a draft does not keep the draft’s id or files', async () => {
+    await fixture.componentInstance.onEmail({ id: 'd1' } as any);
+    await settle();
+    expect(composer()['draftIdSignal']()).toBe('d1');
+    attach();
+
+    folderId.set('1');
+    await fixture.componentInstance.onReply({ id: 'e1', subject: 'Hello', from_email: 'ada@example.org' } as any);
+    await settle();
+
+    expect(composer()['draftIdSignal']()).toBeNull();
+    expect(composer().attachments()).toEqual([]);
+    expect(composer().payload().to).toBe('ada@example.org');
+  });
+
+  describe('Enter shortcut', () => {
+    const pressEnterOn = (el: HTMLElement): void => {
+      document.body.appendChild(el);
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      el.remove();
+    };
+
+    it('expands the selected email', () => {
+      pressEnterOn(document.createElement('div'));
+      expect(toggleBodyExpanded).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Enter to a focused button', () => {
+      pressEnterOn(document.createElement('button'));
+      expect(toggleBodyExpanded).not.toHaveBeenCalled();
+    });
+
+    it('does nothing while a dialog is open', () => {
+      const dialog = document.createElement('dialog');
+      dialog.setAttribute('open', '');
+      pressEnterOn(dialog);
+      expect(toggleBodyExpanded).not.toHaveBeenCalled();
+    });
+  });
+});

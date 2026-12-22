@@ -771,6 +771,7 @@ export {
 } from './lib/money';
 export type { WorkspaceCurrency } from './lib/money';
 export {
+  DEFAULT_DONATION_LIMIT_DOLLARS,
   ONLINE_DONATION_MAX_CENTS,
   ONLINE_DONATION_MIN_CENTS,
   donationAmountPattern,
@@ -909,41 +910,7 @@ export type {
   JSendErrorInterface as JSendError,
 } from './lib/jsend';
 
-export type {
-  HelpArticle,
-  HelpBlock,
-  HelpCategory,
-  HelpCategoryId,
-  HelpStep,
-  HelpKeyRow,
-  HelpInlineSegment,
-} from './lib/help/help-types';
-export {
-  parseHelpInline,
-  stripHelpInline,
-  blockToPlainText,
-  articleToPlainText,
-  readingMinutes,
-} from './lib/help/help-types';
-
-export {
-  HELP_CATEGORIES,
-  HELP_ARTICLES,
-  POPULAR_ARTICLE_IDS,
-  getHelpArticle,
-  getHelpCategory,
-  articlesInCategory,
-  relatedArticles,
-  categoryNeighbors,
-} from './lib/help/help-content';
-
-export type { HelpHighlightSegment, HelpSearchResult } from './lib/help/help-search';
-export { searchHelp, highlightTerms } from './lib/help/help-search';
-
-export type { HelpRouteTarget } from './lib/help/help-links';
-export { classifyHelpRoute } from './lib/help/help-links';
-
-export { blockToMarkdown, articleToMarkdown } from './lib/help/help-markdown';
+// The Help Center lives in `@common/help`, so that apps importing this file do not download its text.
 
 export { haversineKm, type LatLng } from './lib/geo/haversine';
 export {

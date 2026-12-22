@@ -3,7 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionSegmentClaim, LatLng } from '@common';
+import type { CompanionSegmentClaim, LatLng } from '@common/companion';
 
 import type { CanvassSegment } from './canvass-derive';
 import { CanvassSegmentPicker } from './canvass-segment-picker';

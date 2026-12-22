@@ -11,8 +11,8 @@ import type {
   CompanionTurfPayload,
   KnockResponse,
   TurfMode,
-} from '@common';
-import { COMPANION_OPS_MAX_PER_BATCH, LOCATION_PING_INTERVAL_MS } from '@common';
+} from '@common/companion';
+import { COMPANION_OPS_MAX_PER_BATCH, LOCATION_PING_INTERVAL_MS } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CompanionSessionService } from '../gate/companion-api';

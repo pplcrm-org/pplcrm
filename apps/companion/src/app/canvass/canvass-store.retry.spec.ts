@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionHousehold, CompanionOpAck, CompanionPerson, CompanionTurfPayload } from '@common';
+import type { CompanionHousehold, CompanionOpAck, CompanionPerson, CompanionTurfPayload } from '@common/companion';
 
 import { CanvassStore } from './canvass-store';
 

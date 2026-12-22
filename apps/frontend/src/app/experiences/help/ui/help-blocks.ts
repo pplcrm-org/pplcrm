@@ -4,7 +4,7 @@ import { Icon } from '@icons/icon';
 import { HelpRichText } from './help-rich-text';
 
 import type { PcIconNameType } from '@icons/icons.index';
-import type { HelpBlock } from '@common';
+import type { HelpBlock } from '@common/help';
 
 /** Renders an article's typed content blocks with the house styling. */
 @Component({

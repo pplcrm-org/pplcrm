@@ -10,12 +10,12 @@ import {
   POPULAR_ARTICLE_IDS,
   readingMinutes,
   searchHelp,
-} from '@common';
+} from '@common/help';
 
 import { BugReportDialogService } from '../../../services/bug-report-dialog.service';
 
 import type { ElementRef } from '@angular/core';
-import type { HelpArticle, HelpCategory, HelpCategoryId } from '@common';
+import type { HelpArticle, HelpCategory, HelpCategoryId } from '@common/help';
 import type { PcIconNameType } from '@icons/icons.index';
 
 interface HelpCategorySection {

@@ -1,4 +1,4 @@
-import type { CompanionOpType, KnockResponse } from '@common';
+import type { CompanionOpType, KnockResponse } from '@common/companion';
 
 import type { LocalOp } from './canvass-derive';
 

@@ -66,4 +66,11 @@ describe('LogInteraction', () => {
 
     expect(mockAlertSvc.showError).toHaveBeenCalled();
   });
+
+  it('logs once when Save is clicked twice quickly', async () => {
+    component['choose'](component['options'][0]!);
+    await Promise.all([component['save'](), component['save']()]);
+
+    expect(mockActivitySvc.logInteraction).toHaveBeenCalledTimes(1);
+  });
 });

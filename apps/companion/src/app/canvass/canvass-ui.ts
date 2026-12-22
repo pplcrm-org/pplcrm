@@ -1,5 +1,5 @@
-import type { CompanionLastKnock, CompanionPersonResult, KnockResponse, SupportLevel } from '@common';
-import { KNOCK_RESPONSE_LABELS, SUPPORT_LEVEL_LABELS } from '@common';
+import type { CompanionLastKnock, CompanionPersonResult, KnockResponse, SupportLevel } from '@common/companion';
+import { KNOCK_RESPONSE_LABELS, SUPPORT_LEVEL_LABELS } from '@common/companion';
 import type { PcIconNameType } from '@icons/icons.index';
 
 import type { DoorStance, DoorStatus, StreetSide } from './canvass-derive';

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 
-import type { CompanionHousehold, LatLng } from '@common';
-import { simplifyPath } from '@common';
+import type { CompanionHousehold, LatLng } from '@common/companion';
+import { simplifyPath } from '@common/companion';
 import { PcMap } from '@uxcommon/components/map/map';
 import type { PcMapMarker, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
 

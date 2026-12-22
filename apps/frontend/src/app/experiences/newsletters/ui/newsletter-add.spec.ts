@@ -491,6 +491,36 @@ describe('NewsletterAddComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalled();
   });
 
+  it('keeps the planned send date when a draft is saved, without scheduling it', async () => {
+    patchPayload({ ...validDetails, timingMode: 'schedule', scheduledDate: '2027-03-01', scheduledTime: '09:00' });
+
+    await component['saveDraft']();
+
+    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'draft', send_date: new Date('2027-03-01T09:00') }),
+      { silent: false },
+    );
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Saved draft "Big News". Find it in Newsletters');
+  });
+
+  it('drops a previously picked date when the draft is switched back to "Send now"', async () => {
+    patchPayload({ ...validDetails, timingMode: 'now', scheduledDate: '2027-03-01', scheduledTime: '09:00' });
+
+    await component['saveDraft']();
+
+    expect(mockNewslettersSvc.add).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft', send_date: null }), {
+      silent: false,
+    });
+  });
+
+  it('says the send time was not saved when only the date was picked', async () => {
+    patchPayload({ ...validDetails, timingMode: 'schedule', scheduledDate: '2027-03-01', scheduledTime: '' });
+
+    await component['saveDraft']();
+
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('needs both a date and a time'));
+  });
+
   it('sends a test email to the current user and confirms the recipient', async () => {
     patchPayload({ subject: 'Big News' });
 

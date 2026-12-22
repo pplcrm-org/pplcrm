@@ -18,7 +18,12 @@
     </div>
     <div class="grid grid-cols-1 gap-4 p-4 pt-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div class="flex flex-col gap-2">
-        <pc-map class="block h-[420px] w-full rounded-lg" [markers]="overviewMarkers()" ariaLabel="Live crew map">
+        <pc-map
+          class="block h-[420px] w-full rounded-lg"
+          [markers]="overviewMarkers()"
+          fitKey="crew"
+          ariaLabel="Live crew map"
+        >
         </pc-map>
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60">
           <div class="flex flex-wrap items-center gap-3">
@@ -213,6 +218,7 @@
           class="block h-72 w-full rounded-lg"
           [markers]="streetMarkers()"
           [polylines]="streetPolylines()"
+          [fitKey]="streetFitKey()"
           [ariaLabel]="sel.name + ' street map'"
         >
         </pc-map>

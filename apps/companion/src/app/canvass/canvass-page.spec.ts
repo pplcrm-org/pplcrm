@@ -2,7 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionTurfPayload } from '@common';
+import type { CompanionTurfPayload } from '@common/companion';
 
 import { CompanionSessionService } from '../gate/companion-api';
 import { CanvassPage } from './canvass-page';

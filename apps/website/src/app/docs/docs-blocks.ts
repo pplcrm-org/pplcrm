@@ -4,7 +4,7 @@ import { SiteIcon } from '../ui/site-icon';
 
 import { DocsRichText } from './docs-rich-text';
 
-import type { HelpBlock } from '@common';
+import type { HelpBlock } from '@common/help';
 
 /**
  * Renders an article's typed content blocks on the public docs site. Mirrors

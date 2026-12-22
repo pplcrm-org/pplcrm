@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
-import { categoryNeighbors, getHelpArticle, getHelpCategory, readingMinutes, relatedArticles } from '@common';
+import { categoryNeighbors, getHelpArticle, getHelpCategory, readingMinutes, relatedArticles } from '@common/help';
 
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
@@ -11,7 +11,7 @@ import { SeoService } from '../ui/seo';
 
 import { DocsBlocks } from './docs-blocks';
 
-import type { HelpArticle, HelpCategory } from '@common';
+import type { HelpArticle, HelpCategory } from '@common/help';
 
 /** Previous/next article within the same category. */
 interface DocsNeighbors {

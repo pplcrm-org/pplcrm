@@ -8,7 +8,7 @@ import { CompanionSessionService } from '../gate/companion-api';
 import { CanvassMe } from './canvass-me';
 import { CanvassStore } from './canvass-store';
 
-import type { CompanionOpAck, CompanionTurfPayload } from '@common';
+import type { CompanionOpAck, CompanionTurfPayload } from '@common/companion';
 
 /**
  * "End shift on this device" is a destructive button with two jobs the Me tab owns:

@@ -186,7 +186,10 @@ export class DonationReceiptsPageComponent implements OnInit {
       `${environment.apiUrl}/api/files/download/${receipt.file_id}`,
       this.tokenSvc.getAuthToken(),
       `${base}.pdf`,
-    );
+    ).catch((err: unknown) => {
+      console.error('Download failed', err);
+      this.alertSvc.showError('Could not download the file. Check your connection and try again.');
+    });
   }
 
   protected async runStatements(): Promise<void> {

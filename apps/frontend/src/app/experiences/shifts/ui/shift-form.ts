@@ -121,7 +121,17 @@ export class ShiftFormComponent implements OnInit {
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddVolunteerEventObj);
   });
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  /** The signup fields as last loaded or saved; they are ticked in a picker, not in the form. */
+  private readonly savedFields = signal<readonly string[]>(this.selectedFields());
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() =>
+      JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
+        ? []
+        : ['signup fields'],
+    ),
+  );
   protected readonly isNew = computed(() => !this.id());
   protected readonly loading = this._loading.visible;
 
@@ -308,6 +318,7 @@ export class ShiftFormComponent implements OnInit {
 
       if (Array.isArray((event as any).fields) && (event as any).fields.length > 0) {
         this.selectedFields.set((event as any).fields);
+        this.savedFields.set((event as any).fields);
       }
 
       await this.loadRoster();
@@ -321,10 +332,26 @@ export class ShiftFormComponent implements OnInit {
     if (!this.id()) return;
     try {
       const roster = await this.volunteerSvc.getShiftsForEvent(this.id()!);
-      this.roster.set(roster || []);
+      this.showRoster(roster || []);
     } catch (err) {
       console.error('Failed to load event roster', err);
     }
+  }
+
+  /**
+   * Shows a freshly read roster without losing hours and notes that are typed but not saved: saving
+   * or removing one volunteer re-reads every row.
+   */
+  private showRoster(rows: any[]): void {
+    const dirty = this.dirtyShiftIds();
+    const typed = new Map(this.roster().map((r) => [String(r.id), r]));
+    this.dirtyShiftIds.set(new Set(rows.map((r) => String(r.id)).filter((id) => dirty.has(id))));
+    this.roster.set(
+      rows.map((row) => {
+        const edited = dirty.has(String(row.id)) ? typed.get(String(row.id)) : undefined;
+        return edited ? { ...row, hours_worked: edited.hours_worked, notes: edited.notes } : row;
+      }),
+    );
   }
 
   private async fetchVolunteerMatches() {
@@ -487,6 +514,7 @@ export class ShiftFormComponent implements OnInit {
         const res = await this.volunteerEventsSvc.add(data as AddVolunteerEventType);
         this.volunteerEventsSvc.triggerRefresh();
         this.alerts.showSuccess('Event created.');
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/shifts', res.id]);
       } else {
@@ -494,6 +522,7 @@ export class ShiftFormComponent implements OnInit {
         this.volunteerEventsSvc.triggerRefresh();
         this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (typeof done === 'function') {
           done();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getHelpArticle } from '@common';
+import { getHelpArticle } from '@common/help';
 
 import { HELP_DOOR_ARTICLE_IDS, helpArticleForRoute } from './help-doors';
 

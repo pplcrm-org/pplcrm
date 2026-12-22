@@ -18,6 +18,24 @@ module.exports = [
       '@angular-eslint/no-output-native': 'warn',
     },
   },
+  {
+    files: ['src/**/*.ts'],
+    rules: {
+      /* `@common` is the whole shared library: about 190 KB gzipped, on phones with a weak signal. */
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@common',
+              message:
+                'Import from @common/companion, and add the name to libs/common/src/companion.ts if it is missing.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 
   /* Stand-alone HTML templates */
   ...nx.configs['flat/angular-template'],

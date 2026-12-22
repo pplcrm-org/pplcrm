@@ -444,6 +444,46 @@ describe('DataGrid selection when the search or a filter changes', () => {
       expect(svc.deleteMany.mock.calls[0]?.[0]).toEqual(matchingIdsFor({}).ids);
     });
 
+    // The row checkboxes and the bulk actions read different signals. Unticking a row used to
+    // clear its checkbox and still delete it.
+    it('select all 100, untick one row on screen, then Delete: that row is not sent', async () => {
+      const ids = Array.from({ length: TOTAL }, (_, i) => `row-${i}`);
+      svc.getMatchingIds.mockResolvedValue({ ids, count: TOTAL, capped: false });
+      await selectAllMatching();
+      expect(tickedRowBoxes()).toBe(ROWS_SENT_PER_PAGE);
+
+      host().querySelector<HTMLInputElement>('tbody input[type="checkbox"]')?.click();
+      await settle();
+      expect(tickedRowBoxes()).toBe(ROWS_SENT_PER_PAGE - 1);
+      expect(bulkBarCount()).toBe(TOTAL - 1);
+      expect(banners()).toContain(`${TOTAL - 1} of ${TOTAL} matching rows are selected.`);
+
+      await internals().confirmDelete();
+      await settle();
+
+      expect(svc.deleteMany).toHaveBeenCalledTimes(1);
+      expect(svc.deleteMany.mock.calls[0]?.[0]).toEqual(ids.slice(1));
+    });
+
+    it('unticking the last selected row ends the "select all" mode', async () => {
+      const ids = Array.from({ length: ROWS_SENT_PER_PAGE }, (_, i) => `row-${i}`);
+      svc.getMatchingIds.mockResolvedValue({ ids, count: ids.length, capped: false });
+      host().querySelector<HTMLInputElement>('thead input[type="checkbox"]')?.click();
+      await settle();
+      Array.from(host().querySelectorAll('button'))
+        .find((b) => textOf(b).startsWith('Select all'))
+        ?.click();
+      await settle();
+      expect(internals().allSelected()).toBe(true);
+
+      for (const box of Array.from(host().querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]'))) {
+        box.click();
+        await settle();
+      }
+
+      expectNoSelection();
+    });
+
     it('select all 100, type a search, then Delete: nothing is deleted', async () => {
       await selectAllMatching();
 

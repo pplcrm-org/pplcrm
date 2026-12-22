@@ -1,7 +1,7 @@
 import type { OnInit } from '@angular/core';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 
-import type { CompanionOrganizerPayload, CompanionOrganizerPending } from '@common';
+import type { CompanionOrganizerPayload, CompanionOrganizerPending } from '@common/companion';
 import { Icon } from '@icons/icon';
 import { Qr } from '@uxcommon/components/qr/qr';
 

@@ -1,14 +1,14 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { articlesInCategory, HELP_CATEGORIES } from '@common';
+import { articlesInCategory, HELP_CATEGORIES } from '@common/help';
 
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
 import { SIGNUP_URL } from '../ui/site-nav';
 
-import type { HelpArticle, HelpCategory } from '@common';
+import type { HelpArticle, HelpCategory } from '@common/help';
 
 /** One category card: the category plus every article in it (display order). */
 interface DocsSection {

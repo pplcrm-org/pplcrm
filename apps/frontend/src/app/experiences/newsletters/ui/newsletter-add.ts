@@ -439,8 +439,12 @@ export class NewsletterAddComponent implements OnInit {
       }
       this.autosave.savedElsewhere();
       // Edit mode closes onto the draft's own page; create mode closes onto the list.
+      const saved = createdNow ? `Saved draft "${subject}". Find it in Newsletters` : `Saved draft "${subject}"`;
+      // The server stores one date-and-time value, so half of one cannot be kept. Say so.
+      const { scheduledDate, scheduledTime } = this.regularPayload();
+      const halfSchedule = this.requiresScheduleDate() && (scheduledDate !== '' || scheduledTime !== '');
       this.alertSvc.showSuccess(
-        createdNow ? `Saved draft "${subject}". Find it in Newsletters` : `Saved draft "${subject}"`,
+        halfSchedule ? `${saved}. The send time was not saved because it needs both a date and a time` : saved,
       );
       return true;
     } finally {
@@ -681,8 +685,10 @@ export class NewsletterAddComponent implements OnInit {
 
   private buildPayload(status: 'draft' | 'scheduled'): Parameters<NewslettersService['add']>[0] {
     const raw = this.regularPayload();
+    // A draft keeps the planned date too. That never sends it: the server only fires newsletters
+    // whose status is `scheduled`.
     const scheduledAt =
-      status === 'scheduled' && raw.scheduledDate && raw.scheduledTime
+      raw.timingMode === 'schedule' && raw.scheduledDate && raw.scheduledTime
         ? new Date(`${raw.scheduledDate}T${raw.scheduledTime}`)
         : null;
 

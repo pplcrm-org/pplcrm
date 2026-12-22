@@ -1,7 +1,7 @@
 import type { OnInit } from '@angular/core';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 
-import type { CompanionApprovalPayload } from '@common';
+import type { CompanionApprovalPayload } from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import { CompanionSessionService, isLinkRefused } from './companion-api';

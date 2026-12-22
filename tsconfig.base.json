@@ -20,6 +20,8 @@
     "allowSyntheticDefaultImports": true,
     "paths": {
       "@common": ["./libs/common/src/index.ts"],
+      "@common/companion": ["./libs/common/src/companion.ts"],
+      "@common/help": ["./libs/common/src/help.ts"],
       "@experiences/*": ["./apps/frontend/src/app/experiences/*"],
       "@frontend/*": ["./apps/frontend/src/app/*"],
       "@icons/*": ["./libs/uxcommon/src/components/icons/*"],

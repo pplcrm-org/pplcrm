@@ -373,6 +373,13 @@ export function buildRawMime(options: {
 // Total attachment bytes accepted for one outbound email (see the send route's multipart loop).
 const MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
+/**
+ * Largest single text field of a send. Pictures pasted into the message travel inside its HTML, so
+ * a body is often several megabytes. Past its limit the form parser cuts a field short and carries
+ * on (its default is 1 MiB), which sent a broken email; a cut field is refused instead.
+ */
+const MAX_FIELD_BYTES = 10 * 1024 * 1024;
+
 const storageService = new StorageService();
 
 let _oauthSvc: MsOAuthService | null = null;
@@ -684,6 +691,12 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         code: TOO_LARGE_CODE,
         message: `Attachments exceed the ${Math.floor(MAX_TOTAL_ATTACHMENT_BYTES / (1024 * 1024))} MB total limit for one email.`,
       });
+    const messageTooLarge = () =>
+      reply.status(413).send({
+        status: 'error',
+        code: TOO_LARGE_CODE,
+        message: `The message is over the ${Math.floor(MAX_FIELD_BYTES / (1024 * 1024))} MB limit, counting the pictures inside it. Remove some pictures, or attach them as files instead.`,
+      });
 
     // Reject oversized sends while reading, before the whole set is buffered. The global
     // multipart config allows 10 × 50 MB, but Gmail rejects raw messages near 35 MB and Graph is
@@ -693,7 +706,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     // busboy stops any single file at the same cap.
     let totalAttachmentBytes = 0;
     try {
-      for await (const part of req.parts({ limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES } })) {
+      for await (const part of req.parts({
+        limits: { fileSize: MAX_TOTAL_ATTACHMENT_BYTES, fieldSize: MAX_FIELD_BYTES },
+      })) {
         if (part.type === 'file') {
           const chunks: Buffer[] = [];
           for await (const chunk of part.file) {
@@ -705,6 +720,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
           if (part.file.truncated) return tooLarge();
           files.push({ filename: part.filename, mimetype: part.mimetype, buffer: Buffer.concat(chunks) });
         } else {
+          if (part.valueTruncated) return messageTooLarge();
           fields[part.fieldname] = String(part.value);
         }
       }

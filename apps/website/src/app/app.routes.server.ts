@@ -1,6 +1,6 @@
 import { RenderMode, type ServerRoute } from '@angular/ssr';
 
-import { HELP_ARTICLES } from '@common';
+import { HELP_ARTICLES } from '@common/help';
 
 /**
  * Every marketing route is static, so prerender them all to plain HTML at build

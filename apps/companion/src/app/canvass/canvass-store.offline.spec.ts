@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionHousehold, CompanionOpAck, CompanionTurfPayload } from '@common';
+import type { CompanionHousehold, CompanionOpAck, CompanionTurfPayload } from '@common/companion';
 
 import { CompanionSessionService } from '../gate/companion-api';
 import { REQUEST_TIMEOUT_MS, RESULTS_TIMEOUT_MS } from '../offline/request';

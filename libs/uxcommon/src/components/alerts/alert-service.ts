@@ -1,12 +1,16 @@
 import { Injectable, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 
+/** How long a toast stays. Errors and warnings say what to do next, so they stay long enough to read. */
+const DEFAULT_DURATION_MS = 3000;
+const DURATION_BY_TYPE: Partial<Record<ALERTTYPE, number>> = { error: 10_000, warning: 6000 };
+
 export class AlertMessage {
   public readonly visible = signal(true);
   /** How many identical (same text+type) toasts have coalesced into this one (§2). */
   public readonly count = signal(1);
 
-  public duration = 3000;
+  public duration = DEFAULT_DURATION_MS;
   public id: string;
   public text: string;
   public timeoutId: NodeJS.Timeout | undefined;
@@ -15,7 +19,7 @@ export class AlertMessage {
   constructor(init?: Partial<AlertMessage>) {
     Object.assign(this, init);
     this.id = init?.id ?? crypto.randomUUID();
-    this.duration = init?.duration || 3000;
+    this.duration = init?.duration || (init?.type && DURATION_BY_TYPE[init.type]) || DEFAULT_DURATION_MS;
     this.text = init?.text ?? 'Alert';
   }
 }
@@ -70,13 +74,14 @@ export class AlertService {
 
   public show(alert: Partial<AlertMessage>): void {
     // Coalesce an identical (same text + type) toast into a ×N count with a
-    // refreshed timer instead of stacking duplicates (§2).
-    const existing = this.alertsSignal().find((m) => m.text === alert.text && m.type === alert.type);
+    // refreshed timer instead of stacking duplicates (§2). One already fading out is left to go:
+    // counting into it would hide the repeat.
+    const existing = this.alertsSignal().find((m) => m.text === alert.text && m.type === alert.type && m.visible());
 
     if (existing) {
       existing.count.update((c) => c + 1);
       clearTimeout(existing.timeoutId);
-      existing.timeoutId = setTimeout(() => this.dismiss(existing.id), existing.duration || 3000);
+      existing.timeoutId = setTimeout(() => this.dismiss(existing.id), existing.duration);
       return;
     }
 
@@ -89,7 +94,7 @@ export class AlertService {
       return next.slice(0, MAX_TOAST_STACK);
     });
 
-    const duration = messageWithMeta.duration || 3000;
+    const duration = messageWithMeta.duration;
     messageWithMeta.timeoutId = setTimeout(() => this.dismiss(messageWithMeta.id), duration);
   }
 

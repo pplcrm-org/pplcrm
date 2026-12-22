@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionAccessPayload } from '@common';
+import type { CompanionAccessPayload } from '@common/companion';
 
 import { CompanionSessionService } from './companion-api';
 

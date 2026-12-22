@@ -8,6 +8,8 @@ import { TRPCService } from '../../services/api/trpc-service';
 import { getUserErrorMessage, isTemporaryFailure } from '../../services/api/user-message';
 import { AuthService } from '../auth-service';
 
+const MAX_SESSION_POLLS = 120;
+
 @Component({
   selector: 'pc-cancel-deletion-page',
   imports: [RouterLink, AuthLayoutComponent, Icon, DatePipe],
@@ -38,6 +40,8 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
   private tenantId: string | null = null;
   private token: string | null = null;
   protected readonly isTokenFlow = signal(false);
+  /** Ten minutes of checks. After that any click still finds out from the server. */
+  private pollsLeft = MAX_SESSION_POLLS;
   private sessionPollInterval: ReturnType<typeof setInterval> | null = null;
 
   public ngOnInit(): void {
@@ -63,17 +67,21 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
   }
 
   public ngOnDestroy() {
-    if (this.sessionPollInterval) {
-      clearInterval(this.sessionPollInterval);
-    }
+    this.stopPolling();
+  }
+
+  private stopPolling(): void {
+    if (this.sessionPollInterval) clearInterval(this.sessionPollInterval);
+    this.sessionPollInterval = null;
   }
 
   private async pollSession(): Promise<void> {
-    const user = await this.auth.getCurrentUser().catch(() => null);
+    this.pollsLeft--;
+    if (this.pollsLeft <= 0) this.stopPolling();
     // The account was deleted under us, so the session is already gone server-side. Drop the local
     // state rather than asking the server to sign us out: `signOut()` treats an unanswered request
     // as a failure and opens a dialog, and this poll runs every five seconds.
-    if (!user) {
+    if (await this.auth.hasSessionEnded()) {
       this.auth.discardSession();
     }
   }

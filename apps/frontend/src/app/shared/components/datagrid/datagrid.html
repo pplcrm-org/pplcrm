@@ -89,9 +89,15 @@
   </div>
   } @else {
   <div class="alert alert-success flex items-center gap-2 py-2 text-sm">
+    @if (allSelectedCount() < allSelectedMatched()) {
+    <span i18n="Datagrid|Message after some rows were unticked from a full selection@@datagrid.selection.someOfMatching"
+      >{{ allSelectedCount() }} of {{ allSelectedMatched() }} matching rows are selected.</span
+    >
+    } @else {
     <span i18n="Datagrid|Message indicating all matching rows are selected@@datagrid.selection.allSelected"
       >All {{ allSelectedCount() || totalCountAll() }} rows are selected.</span
     >
+    }
     <button
       type="button"
       class="link hover:no-underline"

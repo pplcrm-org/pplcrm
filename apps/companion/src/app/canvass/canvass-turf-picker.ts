@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
-import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices } from '@common';
+import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices } from '@common/companion';
 import { Icon } from '@icons/icon';
 
 import { CanvassStore } from './canvass-store';

@@ -3,7 +3,6 @@ import { ErrorHandler, inject, provideAppInitializer, provideZonelessChangeDetec
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query';
 import { ENVIRONMENT } from './environment-token';
 import {
-  PreloadAllModules,
   RouteReuseStrategy,
   TitleStrategy,
   provideRouter,
@@ -21,6 +20,7 @@ import { CustomRouteReuseStrategy } from './routing/route-reuse-strategy';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { jsendInterceptor } from './services/jsend.interceptor';
 import { GlobalErrorHandler } from './services/global-error-handler';
+import { PreloadWhenSignedIn } from './routing/preload-when-signed-in';
 import { claimReloadForStaleBundle, isStaleBundleError } from './routing/stale-bundle';
 
 export function initSession(authService: AuthService) {
@@ -50,12 +50,12 @@ export const appConfig: ApplicationConfig = {
       provide: TitleStrategy,
       useClass: AppTitleStrategy,
     },
-    // Preload lazy route chunks in the background after first paint so slow
+    // For signed-in users, preload lazy route chunks in the background after first paint so slow
     // connections don't stall on chunk download at click time.
     provideRouter(
       appRoutes,
       withComponentInputBinding(),
-      withPreloading(PreloadAllModules),
+      withPreloading(PreloadWhenSignedIn),
       // A navigation that died because its chunk would not import can only be rescued by a fresh
       // document — the failed module URL is stuck in this document's module map, so retrying the
       // same route in-page fails instantly (see routing/stale-bundle.ts). Hard-load the URL the

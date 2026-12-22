@@ -1926,11 +1926,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       if (canSelectFn && !canSelectFn(row.original)) {
         return;
       }
-      const current = this.allSelectedIdSet();
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
-      this.allSelectedIdSet.set(next);
+      this.setHeldInAllSelected(id, checked);
       return;
     }
     if (typeof row?.toggleSelected === 'function') {
@@ -2283,13 +2279,26 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.selectedIdSet.set(nextSet);
   }
 
+  /**
+   * Adds or removes one row while "Select all matching" is on. The id list, the lookup set and
+   * the count are three signals that must agree: the checkboxes read the set, bulk actions read
+   * the list, and the banner reads the count. Unticking the last held row ends the mode.
+   */
+  private setHeldInAllSelected(id: string, held: boolean): void {
+    const ids = this.allSelectedIds().filter((heldId) => heldId !== id);
+    if (held) ids.push(id);
+    if (ids.length === 0) {
+      this.clearAllSelection();
+      return;
+    }
+    this.allSelectedIds.set(ids);
+    this.allSelectedIdSet.set(new Set(ids));
+    this.allSelectedCount.set(ids.length);
+  }
+
   protected toggleRowChecked(id: string, checked: boolean) {
     if (this.allSelected()) {
-      const current = this.allSelectedIdSet();
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
-      this.allSelectedIdSet.set(next);
+      this.setHeldInAllSelected(id, checked);
     } else {
       const set = new Set(this.selectedIdSet());
       if (checked) set.add(id);

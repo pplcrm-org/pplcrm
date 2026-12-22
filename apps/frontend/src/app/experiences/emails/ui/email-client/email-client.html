@@ -59,6 +59,7 @@
       <div class="flex-1 min-h-0 overflow-hidden">
         @if (isComposing()) {
         <div class="h-full border border-base-300 rounded-lg bg-base-100 p-3 relative z-20">
+          @for (session of [composeSession()]; track session) {
           <pc-compose-email
             #composer
             class="h-full"
@@ -66,6 +67,7 @@
             [initial]="composePrefill()"
             (finished)="closeCompose()"
           ></pc-compose-email>
+          }
         </div>
         } @else {
         <pc-email-details

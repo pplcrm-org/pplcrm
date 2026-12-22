@@ -16,7 +16,7 @@ import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.servic
 import { ApiError } from '../services/api/api-error';
 import { claimStorageForUser } from '../services/account-scoped-storage';
 import { registerSessionDiscard } from '../services/error.service';
-import { isBrowserOffline, isServerUnreachable } from '../services/api/user-message';
+import { isBrowserOffline, isServerUnreachable, isTemporaryFailure } from '../services/api/user-message';
 import { leaveForSignIn, replaceDocument, takeSessionEndReason } from '../routing/session-end';
 import type { SessionEndReason } from '../routing/session-end';
 
@@ -72,6 +72,11 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   public async getCurrentUser(opts?: { silent?: boolean }) {
+    return (await this.requestCurrentUser(opts).catch(() => null)) as IAuthUser;
+  }
+
+  /** As {@link getCurrentUser}, but a failed request is thrown rather than returned as "no user". */
+  private async requestCurrentUser(opts?: { silent?: boolean }): Promise<IAuthUser> {
     // The startup probe (init) passes silent: it swallows failures into `null` and lets the route
     // guards decide who gets in. A guest's UNAUTHORIZED here is a normal answer, not a toast-worthy
     // error — without this, every cold load of a public page (e.g. a password-reset link) flashes an
@@ -84,13 +89,25 @@ export class AuthService extends TRPCService<'authusers'> {
           ) => Promise<IAuthUser>
         )(undefined, { context: { skipErrorHandler: true } })
       : this.api.auth.currentUser.query();
-    const user = (await request.catch(() => null)) as IAuthUser;
+    const user = (await request) as IAuthUser;
     if (user) {
       claimStorageForUser(user.id);
       this.documentHeldSession = true;
       this.user.set(user);
     }
     return user;
+  }
+
+  /**
+   * Asks the server whether this session has ended. False when no answer came: a dropped connection
+   * says nothing about the session.
+   */
+  public async hasSessionEnded(): Promise<boolean> {
+    try {
+      return !(await this.requestCurrentUser());
+    } catch (err) {
+      return !isTemporaryFailure(err);
+    }
   }
 
   public getUser(): IAuthUser | null {

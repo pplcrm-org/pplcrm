@@ -1,11 +1,11 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { classifyHelpRoute, parseHelpInline } from '@common';
+import { classifyHelpRoute, parseHelpInline } from '@common/help';
 
 import { environment } from '../../environments/environment';
 
-import type { HelpInlineSegment } from '@common';
+import type { HelpInlineSegment } from '@common/help';
 
 /**
  * One rendered inline segment, pre-resolved for the template so the switch

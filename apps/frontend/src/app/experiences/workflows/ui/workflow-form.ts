@@ -97,6 +97,10 @@ interface EnrollmentRow {
 
 // Spec §16 Automations editor — trigger picker → vertical sequence flow + WORKFLOW SETTINGS /
 // ONLY ENROLL IF / SEQUENCE OVERVIEW / RECENT RUNS rail, plus the Enrolled contacts tab.
+/** The parts of an automation that are not form fields, named as the leave prompt shows them. */
+const OUTLINE_PARTS = ['trigger', 'email type', 'status', 'conditions', 'exit conditions', 'steps'] as const;
+type OutlinePart = (typeof OUTLINE_PARTS)[number];
+
 @Component({
   selector: 'pc-workflow-form',
   imports: [
@@ -236,7 +240,34 @@ export class WorkflowFormComponent implements OnInit {
   });
 
   /** Narrates "Unsaved changes · N fields" and powers canDeactivate below. */
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() => this.changedParts()),
+  );
+
+  /**
+   * The parts the author edits through buttons and pickers rather than form fields, as they would be
+   * saved. The form does not see these change, so they are compared with what was last loaded or saved.
+   */
+  private readonly outline = computed<Readonly<Record<OutlinePart, string>>>(() => {
+    const { trigger_type, trigger_event_id, message_class, status } = this.payload();
+    return {
+      trigger: JSON.stringify([trigger_type, trigger_event_id]),
+      'email type': message_class,
+      status,
+      conditions: JSON.stringify(this.conditionsForSave()),
+      'exit conditions': JSON.stringify(this.exitConditions()),
+      steps: JSON.stringify(this.toStepPayload()),
+    };
+  });
+  /** Holds no entry for a part that has not been read yet, so that part never counts as changed. */
+  private readonly savedOutline = signal<Partial<Record<OutlinePart, string>>>({});
+  private readonly changedParts = computed(() => {
+    const saved = this.savedOutline();
+    const current = this.outline();
+    return OUTLINE_PARTS.filter((part) => saved[part] !== undefined && saved[part] !== current[part]);
+  });
 
   protected readonly tabs = computed<PcTabOption[]>(() => [
     { id: 'sequence', label: 'Sequence designer' },
@@ -308,6 +339,7 @@ export class WorkflowFormComponent implements OnInit {
     } else {
       this.isNew.set(true);
       this.triggerSelected.set(false);
+      this.savedOutline.set(this.outline());
     }
   }
 
@@ -609,6 +641,12 @@ export class WorkflowFormComponent implements OnInit {
             // automation itself is being saved must not change what this save believes it holds.
             const stepsState = this.stepsState();
             const stepPayload = this.toStepPayload();
+            // What this save writes. An edit made while it runs still counts as unsaved after it.
+            const { steps, ...settings } = this.outline();
+            const markSaved = (): void => {
+              this.savedOutline.set(stepsState.status === 'loaded' ? { ...settings, steps } : settings);
+              if (this.payload() === raw) this.form().reset();
+            };
 
             if (this.isNew()) {
               const result = await this.workflowsSvc.add(data);
@@ -618,6 +656,8 @@ export class WorkflowFormComponent implements OnInit {
               await this.workflowsSvc.saveSteps(newId, stepPayload);
               this.stepsState.set({ status: 'loaded', storedStepCount: stepPayload.length });
               this.workflowsSvc.triggerRefresh();
+              markSaved();
+              this.savedOutline.set({ ...settings, steps });
               this.alertSvc.showSuccess('Automation created');
               saved = true;
               if (typeof done === 'function') done();
@@ -639,6 +679,7 @@ export class WorkflowFormComponent implements OnInit {
                 }
               }
               this.workflowsSvc.triggerRefresh();
+              markSaved();
               this.alertSvc.showSuccess(
                 stepsState.status === 'error'
                   ? 'Automation settings saved. The steps were left unchanged because they could not be loaded.'
@@ -665,8 +706,8 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   /**
-   * A 599-line multi-step editor with no guard: a stray click discarded the whole automation.
-   * The step list lives outside the form payload, so `stepsDirty()` is tracked alongside it.
+   * A multi-step editor with no guard: a stray click discarded the whole automation. The steps,
+   * trigger and conditions are not form fields, so `changedParts` reports them to the prompt.
    */
   public canDeactivate(): Promise<boolean> {
     return this.unsavedChanges.confirmDiscardIfDirty(this.payload().name || 'this automation', () =>
@@ -688,6 +729,9 @@ export class WorkflowFormComponent implements OnInit {
     const end = this._loading.begin();
     try {
       await this.workflowsSvc.delete(id);
+      // Nothing is left to save, so leaving must not ask.
+      this.savedOutline.set({});
+      this.form().reset();
       this.workflowsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Automation deleted');
       await this.router.navigate(['/automations']);
@@ -835,6 +879,8 @@ export class WorkflowFormComponent implements OnInit {
             this.dateArrivesListId.set(config.list_id);
           }
         }
+        const loaded = this.outline();
+        this.savedOutline.update((saved) => ({ ...loaded, steps: saved.steps }));
       }
     } catch {
       this.alertSvc.showError('Could not load the automation.');
@@ -860,6 +906,7 @@ export class WorkflowFormComponent implements OnInit {
       const steps = rows.map((r) => this.fromDbStep(r as Record<string, unknown>));
       this.steps.set(steps);
       this.stepsState.set({ status: 'loaded', storedStepCount: steps.length });
+      this.savedOutline.update((saved) => ({ ...saved, steps: this.outline().steps }));
     } catch {
       this.steps.set([]);
       this.stepsState.set({ status: 'error' });

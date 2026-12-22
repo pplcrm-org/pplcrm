@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CompanionLastKnock, KnockResponse } from '@common';
+import type { CompanionLastKnock, KnockResponse } from '@common/companion';
 
 import {
   consensusLabel,

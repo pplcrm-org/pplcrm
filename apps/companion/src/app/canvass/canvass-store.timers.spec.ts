@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CompanionHousehold, CompanionTurfPayload } from '@common';
-import { LOCATION_PING_INTERVAL_MS } from '@common';
+import type { CompanionHousehold, CompanionTurfPayload } from '@common/companion';
+import { LOCATION_PING_INTERVAL_MS } from '@common/companion';
 
 import { OrganizerPage } from '../gate/organizer-page';
 import { CanvassStore } from './canvass-store';

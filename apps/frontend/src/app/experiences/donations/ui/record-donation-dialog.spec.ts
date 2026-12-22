@@ -195,4 +195,55 @@ describe('RecordDonationDialog', () => {
     expect(mockPersonsSvc.getAllWithAddress).toHaveBeenCalledWith({ searchStr: 'jane', startRow: 0, endRow: 10 });
     expect(component['donorResults']()).toEqual([donor]);
   });
+
+  // The address printed on a tax receipt must be the donor's own.
+  describe('mailing address when the donor changes', () => {
+    const withAddress = {
+      ...donor,
+      street_num: '12',
+      street1: 'Maple Ave',
+      apt: '4',
+      city: 'Ottawa',
+      state: 'ON',
+      zip: 'K1A 0A1',
+      country: 'Canada',
+    };
+    const other = { id: 'p2', first_name: 'Sam', last_name: 'Lee', email: 'sam@example.com' };
+    const address = () => ({
+      street: component['street'](),
+      apt: component['apt'](),
+      city: component['city'](),
+      province: component['province'](),
+      postal: component['postal'](),
+    });
+    const blank = { street: '', apt: '', city: '', province: '', postal: '' };
+
+    it('does not keep the first donor’s address for a second donor who has none', async () => {
+      component['selectDonor'](withAddress);
+      expect(component['street']()).toBe('12 Maple Ave');
+
+      component['clearDonor']();
+      expect(address()).toEqual(blank);
+      component['selectDonor'](other);
+      component['amount'].set(50);
+      await component['submit']();
+
+      expect(address()).toEqual(blank);
+      expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();
+    });
+
+    it('replaces the whole address, so a part the second donor lacks is not left over', () => {
+      component['selectDonor'](withAddress);
+      component['selectDonor']({ ...other, street_num: '9', street1: 'Oak St', city: 'Guelph', state: 'ON' });
+
+      expect(address()).toEqual({ street: '9 Oak St', apt: '', city: 'Guelph', province: 'ON', postal: '' });
+    });
+
+    it('keeps an address typed before a donor with no address is chosen', () => {
+      fillAddress();
+      component['selectDonor'](other);
+
+      expect(component['street']()).toBe('12 Maple Ave');
+    });
+  });
 });

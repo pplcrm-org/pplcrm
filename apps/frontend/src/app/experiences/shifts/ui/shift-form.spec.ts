@@ -361,4 +361,40 @@ describe('ShiftFormComponent', () => {
       expect(component['slugify']('Weekend Canvass!')).toBe('weekend-canvass');
     });
   });
+
+  describe('typed roster hours and signup fields', () => {
+    const rows = () => [
+      { id: 's1', status: 'signed_up', hours_worked: null, notes: null },
+      { id: 's2', status: 'signed_up', hours_worked: null, notes: null },
+    ];
+
+    it('saving one volunteer keeps the hours typed for another', async () => {
+      mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
+      mockVolunteerSvc.getShiftsForEvent.mockImplementation(() => Promise.resolve(rows()));
+      await createComponent('v-1');
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(component['roster']()).toHaveLength(2));
+      const [first, second] = component['roster']();
+      component['updateShiftHours'](first, 3);
+      component['updateShiftHours'](second, 5);
+
+      await component['saveShiftDetails'](first);
+
+      expect(component['roster']()[1]).toMatchObject({ id: 's2', hours_worked: 5 });
+      expect([...component['dirtyShiftIds']()]).toEqual(['s2']);
+    });
+
+    it('counts a changed signup field as unsaved', async () => {
+      mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass', fields: ['email', 'notes'] });
+      await createComponent('v-1');
+      await fixture.whenStable();
+      expect(component['dirtyFieldCount']()).toBe(0);
+
+      component['selectedFields'].set(['email']);
+      expect(component['dirtyFieldCount']()).toBe(1);
+
+      component['selectedFields'].set(['notes', 'email']);
+      expect(component['dirtyFieldCount']()).toBe(0);
+    });
+  });
 });

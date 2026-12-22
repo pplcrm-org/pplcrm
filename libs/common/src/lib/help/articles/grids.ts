@@ -142,7 +142,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'select-all', text: 'Selecting beyond one page' },
       {
         kind: 'p',
-        text: 'The checkbox at the top selects the current page. To include matches on other pages, choose **Select all N rows**. Check the total in the bulk action bar.',
+        text: 'The checkbox at the top selects the current page. To include matches on other pages, choose **Select all N rows**. You can then untick single rows to leave them out. Check the total in the bulk action bar.',
       },
       {
         kind: 'p',

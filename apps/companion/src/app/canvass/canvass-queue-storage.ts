@@ -1,5 +1,5 @@
-import type { CompanionOpType } from '@common';
-import { CompanionOpObj } from '@common';
+import type { CompanionOpType } from '@common/companion';
+import { CompanionOpObj } from '@common/companion';
 
 import { isTempPersonId } from './canvass-derive';
 import type { BlockedOp, QueuedOp } from './canvass-store.types';

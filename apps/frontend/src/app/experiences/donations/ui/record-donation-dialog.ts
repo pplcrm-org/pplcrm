@@ -258,22 +258,29 @@ export class RecordDonationDialog {
   }
 
   protected selectDonor(p: DonorSearchResult): void {
+    // The address belongs to the donor it was filled in for, never to the next one chosen.
+    if (this.selectedDonor() && this.selectedDonor()?.id !== p.id) this.resetAddress();
     this.selectedDonor.set(p);
     this.donorSearch.set('');
     this.donorResults.set([]);
-    // Prefill the mailing address from the donor's household; leave staff edits alone otherwise.
+    // Prefill the mailing address from the donor's household. When the household has one, it
+    // replaces the whole block, so two addresses are never mixed on a receipt. When it has none,
+    // an address staff typed before choosing the donor is kept.
     const streetLine = [p.street_num, p.street1].filter(Boolean).join(' ');
-    if (streetLine) this.street.set(streetLine);
-    if (p.apt) this.apt.set(p.apt);
-    if (p.city) this.city.set(p.city);
-    if (p.state) this.province.set(p.state);
-    if (p.zip) this.postal.set(p.zip);
+    if (streetLine || p.city || p.state || p.zip) {
+      this.street.set(streetLine);
+      this.apt.set(p.apt ?? '');
+      this.city.set(p.city ?? '');
+      this.province.set(p.state ?? '');
+      this.postal.set(p.zip ?? '');
+    }
     // Households store the printed country name; the picker and the gift both speak ISO codes.
     if (p.country) this.country.set(toCountryCode(p.country));
   }
 
   protected clearDonor(): void {
     this.selectedDonor.set(null);
+    this.resetAddress();
     this.donorSearch.set('');
     this.donorResults.set([]);
   }
@@ -363,6 +370,10 @@ export class RecordDonationDialog {
     this.latestGiftDate.set(todayIso());
     this.giftDate.set(todayIso());
     this.submitting.set(false);
+    this.resetAddress();
+  }
+
+  private resetAddress(): void {
     this.street.set('');
     this.apt.set('');
     this.city.set('');

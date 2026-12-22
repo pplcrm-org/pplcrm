@@ -139,8 +139,13 @@
         }
       </td>
       <td class="whitespace-nowrap tabular-nums text-base-content/60">
-        @if (row.send_date) { {{ row.send_date | date: (row.status === 'scheduled' ? 'MMM d, h:mm a' : 'MMM d, y') }} }
-        @else {
+        @if (row.status === 'draft' && row.send_date) {
+        <span class="text-base-content/60">Planned {{ row.send_date | date: 'MMM d, h:mm a' }}, not scheduled</span>
+        } @else if (row.status === 'scheduled' && row.send_date) {
+        <span>{{ row.send_date | date: 'MMM d, h:mm a' }}</span>
+        } @else if (row.send_date) {
+        <span>{{ row.send_date | date: 'MMM d, y' }}</span>
+        } @else {
         <span class="text-base-content/40">Not scheduled</span>
         }
       </td>

@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DELIVERY_REQUEST_STATUSES, DELIVERY_REQUEST_STATUS_LABELS } from '../../../../../../../libs/common/src';
 import type { DeliveryRequestStatus } from '../../../../../../../libs/common/src';
@@ -115,7 +116,10 @@ export class YardSignStanding {
     void this.load(this.householdId(), this.context.activeCampaignId());
   }
 
+  private readonly loadGuard = createRequestGuard();
+
   private async load(householdId: string | null, campaignId: string | null): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     if (!householdId || !campaignId) {
       this.request.set(null);
       this.openElsewhere.set(null);
@@ -125,10 +129,12 @@ export class YardSignStanding {
     const end = this._loading.begin();
     try {
       const res = await this.svc.getSignStatus(householdId, campaignId);
+      if (!isCurrent()) return; // another household or campaign is shown now
       this.request.set(res.request);
       this.openElsewhere.set(res.open_in_other_campaign ?? null);
       this.loadError.set(null);
     } catch (err) {
+      if (!isCurrent()) return;
       // Say the read failed instead of asserting "None requested", which is a claim about
       // the data that a failed read cannot support.
       this.request.set(null);

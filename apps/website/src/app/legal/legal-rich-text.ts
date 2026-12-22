@@ -1,9 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { parseHelpInline } from '@common';
+import { parseHelpInline } from '@common/help';
 
-import type { HelpInlineSegment } from '@common';
+import type { HelpInlineSegment } from '@common/help';
 
 /**
  * Renders one legal-content mini-markup string as inline content: `**bold**`

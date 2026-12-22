@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CompanionHousehold, CompanionOpType, CompanionPerson, CompanionSurveyPrefill } from '@common';
-import { streetKeyOf } from '@common';
+import type { CompanionHousehold, CompanionOpType, CompanionPerson, CompanionSurveyPrefill } from '@common/companion';
+import { streetKeyOf } from '@common/companion';
 
 import {
   applyLocalOps,
