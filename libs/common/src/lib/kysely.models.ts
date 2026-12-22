@@ -382,7 +382,6 @@ export interface Households extends Omit<RecordType, 'createdby_id' | 'updatedby
   /** URL slug, unique per tenant (spec §1). Generated app-side — see lib/slug.ts. */
   slug: string | null;
   /** Full-text index input, computed by Postgres. */
-  search_vector: Computed<string | null>;
 }
 
 /**
@@ -1012,7 +1011,6 @@ export interface Persons extends Omit<RecordType, 'createdby_id' | 'updatedby_id
    */
   slug: string | null;
   /** Full-text index input, computed by Postgres. */
-  search_vector: Computed<string | null>;
 }
 
 interface Profiles
@@ -1899,7 +1897,6 @@ export interface Companies extends RecordType {
   /** URL slug, unique per tenant (spec §1). Generated app-side — see lib/slug.ts. */
   slug: string | null;
   /** Full-text index input, computed by Postgres. */
-  search_vector: Computed<string | null>;
 }
 
 export interface Files {
@@ -1982,7 +1979,6 @@ export interface VolunteerEvents extends RecordType {
   send_volunteer_alert: boolean;
   fields: Generated<string[]>;
   /** Full-text index input, computed by Postgres. */
-  search_vector: Computed<string | null>;
 }
 
 export interface VolunteerShifts extends RecordType {
@@ -2011,7 +2007,6 @@ export interface Events extends RecordType {
   send_registration_confirmation: Generated<boolean>;
   fields: Generated<string[]>;
   /** Full-text index input, computed by Postgres. */
-  search_vector: Computed<string | null>;
 }
 
 export interface EventTicketTypes extends RecordType {

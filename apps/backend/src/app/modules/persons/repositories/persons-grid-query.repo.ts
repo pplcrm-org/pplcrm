@@ -325,13 +325,13 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         )
         .$if(!!searchStr, (qb) => {
           const text = searchStr;
-          // ILIKE on the bare column (not LOWER(col) LIKE) so the trigram GIN
-          // indexes can serve quick search; normalizeSearch already lowercases,
-          // so the match semantics are identical.
+          // No index serves these: row-level security stops Postgres from using one for ILIKE.
+          // Searching each table separately and combining the ids was slower at 100,000 people.
           return qb.where(
             sql<boolean>`(
             persons.first_name ILIKE ${text} OR
             persons.last_name ILIKE ${text} OR
+            ${sql.raw(PERSON_NAME_SQL)} ILIKE ${text} OR
             persons.email ILIKE ${text} OR
             persons.mobile ILIKE ${text} OR
             households.city ILIKE ${text} OR

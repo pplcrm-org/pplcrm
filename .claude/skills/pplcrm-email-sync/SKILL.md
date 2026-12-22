@@ -294,7 +294,8 @@ list (`pplcrm-website-claims`).
 
 - `body_html` — inline HTML, only when `≤ INLINE_BODY_MAX_BYTES` (4KB). Null otherwise.
 - `storage_key` — blob key (`emails/bodies/<uuid>.html`) for everything else.
-- `body_text` — plain-text extract, GIN-indexed via `to_tsvector('english', …)`.
+- `body_text` — plain-text extract. No index: under row-level security Postgres cannot use one for
+  full-text matching or ILIKE.
 
 **Never read `body_html` directly** — use `EmailBodiesRepo.getBodyHtml()`, which resolves either
 location. Pre-split rows are all inline, so the fallback is load-bearing.

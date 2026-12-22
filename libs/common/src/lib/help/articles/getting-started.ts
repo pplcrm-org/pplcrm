@@ -306,7 +306,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Results update a moment after you stop typing; press `Enter` to apply the search immediately.',
-          'Search is case-insensitive and ignores extra spaces.',
+          'Search is case-insensitive and ignores extra spaces. In People you can type a full name, such as “Maria Lopez”.',
           'Clear the search box to bring every row back.',
         ],
       },

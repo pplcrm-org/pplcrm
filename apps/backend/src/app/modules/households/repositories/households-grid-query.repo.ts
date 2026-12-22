@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, JoinBuilder, ReferenceExpression, Transaction } from 'kysely';
+import type { ExpressionBuilder, JoinBuilder, RawBuilder, ReferenceExpression, SqlBool, Transaction } from 'kysely';
 import type { AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
@@ -24,6 +24,29 @@ import {
   householdStatsMapping,
   referencesStatsFields,
 } from '../../../lib/engagement-stats';
+
+/**
+ * The households a quick search finds. Addresses and tags are searched separately and only the ids
+ * are combined, so a match on one tag does not drop the household's other tags from the answer.
+ *
+ * No index serves the ILIKEs: row-level security stops Postgres from using one for them.
+ */
+function matchesHouseholdSearch(tenantId: string, pattern: string): RawBuilder<SqlBool> {
+  return sql<SqlBool>`households.id IN (
+    SELECT h.id FROM households h
+    WHERE h.tenant_id = ${tenantId} AND (
+      h.city ILIKE ${pattern} OR
+      (COALESCE(h.street_num, '') || ' ' || COALESCE(h.street1, '')) ILIKE ${pattern} OR
+      h.street2 ILIKE ${pattern} OR
+      h.zip ILIKE ${pattern} OR
+      h.notes ILIKE ${pattern}
+    )
+    UNION
+    SELECT mht.household_id FROM map_households_tags mht
+    JOIN tags t ON t.id = mht.tag_id AND t.tenant_id = mht.tenant_id
+    WHERE mht.tenant_id = ${tenantId} AND t.name ILIKE ${pattern}
+  )`;
+}
 
 /** households columns the grid may sort on — prefixed `households.` in ORDER BY. */
 const SORTABLE_HOUSEHOLD_COLUMNS: readonly string[] = [
@@ -262,22 +285,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
             eb('tenants.placeholder_household_id', '!=', eb.ref('households.id')),
           ]),
         )
-        .$if(!!searchStr, (qb) => {
-          const text = searchStr;
-          // ILIKE on the bare column (not LOWER(col) LIKE) so the trigram GIN
-          // indexes can serve quick search; normalizeSearch already lowercases,
-          // so the match semantics are identical.
-          return qb.where(
-            sql<boolean>`(
-              households.city ILIKE ${text} OR
-              (COALESCE(households.street_num, '') || ' ' || COALESCE(households.street1, '')) ILIKE ${text} OR
-              households.street2 ILIKE ${text} OR
-              households.zip ILIKE ${text} OR
-              households.notes ILIKE ${text} OR
-              tags.name ILIKE ${text}
-            )`,
-          );
-        });
+        .$if(!!searchStr, (qb) => qb.where(matchesHouseholdSearch(tenantId, searchStr ?? '')));
 
       // Apply dynamic, operator-aware column filters
       for (const [field, column] of Object.entries(HOUSEHOLD_TEXT_FILTER_COLUMNS)) {

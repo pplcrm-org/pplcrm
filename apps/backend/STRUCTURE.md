@@ -43,6 +43,7 @@ apps/
           2026-12-22-restore-placeholder-households.ts
           2026-12-22-store-emails-lowercase.ts
           2026-12-22-z-drop-covered-indexes.ts
+          2026-12-22-z-drop-unused-search-indexes.ts
           schema.sql
         config/
           email-folders.config.ts

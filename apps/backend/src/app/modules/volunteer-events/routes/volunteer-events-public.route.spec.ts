@@ -245,7 +245,7 @@ describe('volunteer events public route (/api/events)', () => {
 
       // Internal fields checked as ABSENT: id, tenant_id, createdby_id, updatedby_id, created_at,
       // updated_at, slug, send_reminder, send_signup_confirmation, send_volunteer_alert,
-      // search_vector, volunteers_count (raw column).
+      // volunteers_count (raw column).
       for (const key of [
         'id',
         'tenant_id',
@@ -257,7 +257,6 @@ describe('volunteer events public route (/api/events)', () => {
         'send_reminder',
         'send_signup_confirmation',
         'send_volunteer_alert',
-        'search_vector',
         'volunteers_count',
       ]) {
         expect(body.event, `event.${key}`).not.toHaveProperty(key);

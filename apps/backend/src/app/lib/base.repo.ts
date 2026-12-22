@@ -37,6 +37,7 @@ import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-poo
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Client, Pool } from 'pg';
 import { env } from '../../env';
+import { escapeLike } from './like-escape';
 import { NotFoundError } from '../errors/app-errors';
 import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
 import Cursor from 'pg-cursor';
@@ -742,7 +743,8 @@ export class BaseRepository<T extends keyof Models> {
 
   protected normalizeSearch(raw: string | null | undefined): string | undefined {
     if (!raw || !raw.trim()) return undefined;
-    const lower = raw.trim().toLowerCase().replace(/\*/g, '%');
+    // `*` is the only wildcard a user can type. `_` is ordinary text: email addresses contain it.
+    const lower = escapeLike(raw.trim().toLowerCase()).replace(/\s+/g, ' ').replace(/\*/g, '%');
     return `%${lower}%`;
   }
 

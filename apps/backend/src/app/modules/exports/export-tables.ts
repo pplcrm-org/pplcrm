@@ -48,11 +48,8 @@ export const EXPORT_ENTITY_TABLE: Record<string, keyof Models> = {
  * a new column silently missing from a CSV is a nuisance, a new secret column silently appearing
  * in one is a breach.
  *
- * Two deliberate omissions beyond the credentials:
- *  - `tenant_id`, which is the same value on every row of a tenant's export and tells the reader
- *    nothing; and
- *  - `search_vector` (persons, households, companies, volunteer_events), a Postgres `tsvector`
- *    that `selectAll()` used to dump into the CSV as an unreadable index blob.
+ * One deliberate omission beyond the credentials: `tenant_id`, which is the same value on every row
+ * of a tenant's export and tells the reader nothing.
  */
 export const EXPORT_TABLE_COLUMNS: Record<string, readonly string[]> = {
   persons: [

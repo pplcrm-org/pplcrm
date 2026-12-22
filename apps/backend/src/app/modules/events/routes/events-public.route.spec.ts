@@ -267,7 +267,7 @@ describe('events public route (/api/event-pages)', () => {
 
       // Internal fields checked as ABSENT: id, tenant_id, campaign_id, createdby_id, updatedby_id,
       // created_at, updated_at, slug, is_published, send_reminder, send_registration_confirmation,
-      // search_vector (event); id, tenant_id, event_id, createdby_id, updatedby_id (ticket).
+      // (event); id, tenant_id, event_id, createdby_id, updatedby_id (ticket).
       const internal = [
         'id',
         'tenant_id',
@@ -280,7 +280,6 @@ describe('events public route (/api/event-pages)', () => {
         'is_published',
         'send_reminder',
         'send_registration_confirmation',
-        'search_vector',
       ];
       for (const key of internal) {
         expect(body.event, `event.${key}`).not.toHaveProperty(key);

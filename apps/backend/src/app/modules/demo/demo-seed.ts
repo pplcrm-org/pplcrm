@@ -720,7 +720,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
         body_html: e.body_html,
         // Demo bodies are a few hundred bytes, far under INLINE_BODY_MAX_BYTES, so they
         // stay inline exactly as the ingester would keep them — `storage_key` stays null.
-        // `body_text` is not optional though: it is what the GIN index covers, and the
+        // `body_text` is not optional though: it is the text a mail search would read, and the
         // ingester always writes it. Omitting it would leave demo mail unsearchable the
         // day search ships, which reads as a search bug rather than missing seed data.
         body_text: extractBodyText(e.body_html),
