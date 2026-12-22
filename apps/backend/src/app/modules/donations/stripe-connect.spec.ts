@@ -44,9 +44,11 @@ import {
   disconnect,
   getCachedConnectState,
   getConnectStatus,
+  resolveStripeAccountTenant,
   startOnboarding,
   STRIPE_ACCOUNT_ID_KEY,
   STRIPE_ACCOUNT_STATUS_KEY,
+  STRIPE_PREVIOUS_ACCOUNT_IDS_KEY,
 } from './stripe-connect';
 import { PreconditionFailedError } from '../../errors/app-errors';
 
@@ -226,6 +228,47 @@ describe('stripe-connect (Connect account management)', () => {
     await disconnect(tenantId);
     expect(await readSetting(tenantId, STRIPE_ACCOUNT_ID_KEY)).toBeUndefined();
     expect(await readSetting(tenantId, STRIPE_ACCOUNT_STATUS_KEY)).toBeUndefined();
+  });
+
+  // Stripe keeps sending refunds and chargebacks for gifts made through an account after the
+  // workspace disconnects it; the webhook route must still find the workspace for them.
+  it('disconnect remembers every account it disconnected, and they still resolve to the workspace', async () => {
+    const unique = Math.random().toString(36).slice(2, 10);
+    const first = `acct_prev_a_${unique}`;
+    const second = `acct_prev_b_${unique}`;
+    stripeMocks.accountLinksCreate.mockResolvedValue({ url: 'https://x' });
+
+    stripeMocks.accountsCreate.mockResolvedValueOnce({ id: first });
+    await startOnboarding(tenantId, userId, 'US');
+    expect(await resolveStripeAccountTenant(first)).toBe(tenantId);
+    await disconnect(tenantId);
+    expect(await readSetting(tenantId, STRIPE_PREVIOUS_ACCOUNT_IDS_KEY)).toEqual([first]);
+
+    stripeMocks.accountsCreate.mockResolvedValueOnce({ id: second });
+    await startOnboarding(tenantId, userId, 'US');
+    await disconnect(tenantId);
+    expect(await readSetting(tenantId, STRIPE_PREVIOUS_ACCOUNT_IDS_KEY)).toEqual([first, second]);
+
+    expect(await resolveStripeAccountTenant(first)).toBe(tenantId);
+    expect(await resolveStripeAccountTenant(second)).toBe(tenantId);
+    expect(await resolveStripeAccountTenant(`acct_never_${unique}`)).toBeUndefined();
+  });
+
+  it('an account claimed by two workspaces resolves to neither', async () => {
+    const other = await seedTenant();
+    try {
+      const accountId = `acct_twice_${Math.random().toString(36).slice(2, 10)}`;
+      await db
+        .insertInto('settings')
+        .values([
+          { tenant_id: tenantId, key: STRIPE_ACCOUNT_ID_KEY, value: JSON.stringify(accountId) },
+          { tenant_id: other.tenantId, key: STRIPE_PREVIOUS_ACCOUNT_IDS_KEY, value: JSON.stringify([accountId]) },
+        ])
+        .execute();
+      expect(await resolveStripeAccountTenant(accountId)).toBeUndefined();
+    } finally {
+      await cleanTenant(other.tenantId);
+    }
   });
 
   describe('disconnect while donors give monthly', () => {

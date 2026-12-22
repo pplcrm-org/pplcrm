@@ -87,114 +87,116 @@ export async function handleMsSync(payload: JobPayloadOf<'ms_sync'>, db: Kysely<
   );
 }
 
+/**
+ * No catch here: a failure must fail the `schedule_sync_jobs` job, so the worker retries it and,
+ * once the attempts are used up, marks it failed for the ops watchdog to report (and the worker
+ * sends it to Sentry). A retry is safe — a mailbox that already has a pending or running sync job
+ * is skipped, so nothing is queued twice.
+ */
 async function queueUserSyncJobs(db: Kysely<Models>): Promise<void> {
-  try {
-    // §15 — connections are per-campaign, so schedule one sync job per connected
-    // (tenant, campaign) mailbox rather than one per tenant.
-    // NOTE: unscoped by design — the cron enumerates every connected mailbox to fan out one sync
-    // job per (tenant, campaign). Mailboxes marked as needing reconnection are left out: only the
-    // user can repair those. Only the ids are read; the token secrets are never selected.
-    // eslint-disable-next-line local/no-unscoped-db-query
-    const googleTokens = await db
-      .selectFrom('google_oauth_tokens')
-      .select(['tenant_id', 'campaign_id'])
-      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
-      .execute();
-    // NOTE: unscoped by design — same cron fan-out as the Google list above; ids only, no secrets.
-    // eslint-disable-next-line local/no-unscoped-db-query
-    const msTokens = await db
-      .selectFrom('ms_oauth_tokens')
-      .select(['tenant_id', 'campaign_id'])
-      .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
-      .execute();
+  // §15 — connections are per-campaign, so schedule one sync job per connected
+  // (tenant, campaign) mailbox rather than one per tenant.
+  // NOTE: unscoped by design — the cron enumerates every connected mailbox to fan out one sync
+  // job per (tenant, campaign). Mailboxes marked as needing reconnection are left out: only the
+  // user can repair those. Only the ids are read; the token secrets are never selected.
+  // eslint-disable-next-line local/no-unscoped-db-query
+  const googleTokens = await db
+    .selectFrom('google_oauth_tokens')
+    .select(['tenant_id', 'campaign_id'])
+    .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
+    .execute();
+  // NOTE: unscoped by design — same cron fan-out as the Google list above; ids only, no secrets.
+  // eslint-disable-next-line local/no-unscoped-db-query
+  const msTokens = await db
+    .selectFrom('ms_oauth_tokens')
+    .select(['tenant_id', 'campaign_id'])
+    .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
+    .execute();
 
-    // Shared inbox is Grassroots+: connected mailboxes on tenants below that (downgrades keep
-    // their tokens) are skipped here, so no sync job is even enqueued. An upgrade needs no user
-    // action — the next tick of this cron sees the plan and resumes.
-    const tokenTenantIds = [...new Set([...googleTokens, ...msTokens].map((t) => String(t.tenant_id)))];
-    const inboxAllowed = new Set<string>();
-    if (tokenTenantIds.length > 0) {
-      const tenantRows = await db
-        .selectFrom('tenants')
-        .select(['id', 'subscription_plan'])
-        .where('id', 'in', tokenTenantIds)
+  // Shared inbox is Grassroots+: connected mailboxes on tenants below that (downgrades keep
+  // their tokens) are skipped here, so no sync job is even enqueued. An upgrade needs no user
+  // action — the next tick of this cron sees the plan and resumes.
+  const tokenTenantIds = [...new Set([...googleTokens, ...msTokens].map((t) => String(t.tenant_id)))];
+  const inboxAllowed = new Set<string>();
+  if (tokenTenantIds.length > 0) {
+    const tenantRows = await db
+      .selectFrom('tenants')
+      .select(['id', 'subscription_plan'])
+      .where('id', 'in', tokenTenantIds)
+      .execute();
+    for (const row of tenantRows) {
+      if (planAllowsFeature(row.subscription_plan, 'inbox')) inboxAllowed.add(String(row.id));
+    }
+  }
+
+  for (const token of googleTokens) {
+    const tenantId = String(token.tenant_id);
+    const campaignId = String(token.campaign_id);
+    if (!inboxAllowed.has(tenantId)) continue;
+
+    const existing = await db
+      .selectFrom('background_jobs')
+      .select('id')
+      .where('status', 'in', ['pending', 'processing'])
+      .where(sql`payload->>'type'`, '=', 'google_sync')
+      .where(sql`payload->>'tenantId'`, '=', tenantId)
+      .where(sql`payload->>'campaignId'`, '=', campaignId)
+      .executeTakeFirst();
+
+    if (!existing) {
+      logger.info(`Auto-scheduling Google sync job for tenant ${tenantId} campaign ${campaignId}`);
+      await db
+        .insertInto('background_jobs')
+        .values({
+          tenant_id: tenantId,
+          queue: 'default',
+          status: 'pending',
+          payload: JSON.stringify({
+            type: 'google_sync',
+            tenantId,
+            campaignId,
+            requestedBy: 'system',
+          }),
+          run_at: new Date(),
+          max_attempts: 3,
+        })
         .execute();
-      for (const row of tenantRows) {
-        if (planAllowsFeature(row.subscription_plan, 'inbox')) inboxAllowed.add(String(row.id));
-      }
     }
+  }
 
-    for (const token of googleTokens) {
-      const tenantId = String(token.tenant_id);
-      const campaignId = String(token.campaign_id);
-      if (!inboxAllowed.has(tenantId)) continue;
+  for (const token of msTokens) {
+    const tenantId = String(token.tenant_id);
+    const campaignId = String(token.campaign_id);
+    if (!inboxAllowed.has(tenantId)) continue;
 
-      const existing = await db
-        .selectFrom('background_jobs')
-        .select('id')
-        .where('status', 'in', ['pending', 'processing'])
-        .where(sql`payload->>'type'`, '=', 'google_sync')
-        .where(sql`payload->>'tenantId'`, '=', tenantId)
-        .where(sql`payload->>'campaignId'`, '=', campaignId)
-        .executeTakeFirst();
+    const existing = await db
+      .selectFrom('background_jobs')
+      .select('id')
+      .where('status', 'in', ['pending', 'processing'])
+      .where(sql`payload->>'type'`, '=', 'ms_sync')
+      .where(sql`payload->>'tenantId'`, '=', tenantId)
+      .where(sql`payload->>'campaignId'`, '=', campaignId)
+      .executeTakeFirst();
 
-      if (!existing) {
-        logger.info(`Auto-scheduling Google sync job for tenant ${tenantId} campaign ${campaignId}`);
-        await db
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'google_sync',
-              tenantId,
-              campaignId,
-              requestedBy: 'system',
-            }),
-            run_at: new Date(),
-            max_attempts: 3,
-          })
-          .execute();
-      }
+    if (!existing) {
+      logger.info(`Auto-scheduling MS sync job for tenant ${tenantId} campaign ${campaignId}`);
+      await db
+        .insertInto('background_jobs')
+        .values({
+          tenant_id: tenantId,
+          queue: 'default',
+          status: 'pending',
+          payload: JSON.stringify({
+            type: 'ms_sync',
+            tenantId,
+            campaignId,
+            requestedBy: 'system',
+          }),
+          run_at: new Date(),
+          max_attempts: 3,
+        })
+        .execute();
     }
-
-    for (const token of msTokens) {
-      const tenantId = String(token.tenant_id);
-      const campaignId = String(token.campaign_id);
-      if (!inboxAllowed.has(tenantId)) continue;
-
-      const existing = await db
-        .selectFrom('background_jobs')
-        .select('id')
-        .where('status', 'in', ['pending', 'processing'])
-        .where(sql`payload->>'type'`, '=', 'ms_sync')
-        .where(sql`payload->>'tenantId'`, '=', tenantId)
-        .where(sql`payload->>'campaignId'`, '=', campaignId)
-        .executeTakeFirst();
-
-      if (!existing) {
-        logger.info(`Auto-scheduling MS sync job for tenant ${tenantId} campaign ${campaignId}`);
-        await db
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: tenantId,
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'ms_sync',
-              tenantId,
-              campaignId,
-              requestedBy: 'system',
-            }),
-            run_at: new Date(),
-            max_attempts: 3,
-          })
-          .execute();
-      }
-    }
-  } catch (err) {
-    logger.error({ err }, 'Failed to queue tenant sync jobs');
   }
 }
 

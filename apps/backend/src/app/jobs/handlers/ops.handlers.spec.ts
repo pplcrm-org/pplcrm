@@ -57,6 +57,7 @@ const QUIET: Record<string, unknown[]> = {
 };
 
 const RECENT_WINDOW_MS = 60_000;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 /** A heartbeat timestamp must be a real ISO time from this run, not just any truthy value. */
 function expectRecentIso(value: unknown): void {
@@ -108,41 +109,21 @@ describe('handleOpsWatchdog', () => {
     expect(mail.text).toContain('boom');
 
     const details = JSON.parse(String(inserts[0]?.values['details'])) as Record<string, unknown>;
-    // :m0 = order-of-magnitude bucket of the count (2 failures → floor(log10(2)) = 0).
-    expect(details['last_alert_fingerprint']).toBe('job:geocode_household:m0');
+    // Only persistent conditions are fingerprinted; failed jobs are one-off events, so the stored
+    // fingerprint is empty when there is no backlog.
+    expect(details['last_alert_fingerprint']).toBe('');
     expect(details['last_alerted_at']).toBeTruthy();
     expect(details['last_checked_at']).toBeTruthy();
     expectRecentIso(details['last_alerted_at']);
     expectRecentIso(details['last_checked_at']);
   });
 
-  it('suppresses a repeat of the same findings within the suppression window', async () => {
+  it('always alerts on new failures, even inside the suppression window of an earlier alert', async () => {
+    // Regression: a second, separate dead-letter of the same type hours after the first used to
+    // get the same fingerprint and be suppressed — and the next cycle's watermark had already
+    // moved past it, so it was never reported at all.
     const { db } = makeFakeDb(
       withFailures({
-        ops_heartbeats: [
-          {
-            details: {
-              last_checked_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-              last_alert_fingerprint: 'job:geocode_household:m0',
-              last_alerted_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-            },
-          },
-        ],
-      }),
-    );
-
-    await handleOpsWatchdog(db);
-
-    expect(sendMail).not.toHaveBeenCalled();
-    expect(scheduleNextRun).toHaveBeenCalled();
-  });
-
-  it('re-alerts inside the window when a known category escalates by an order of magnitude', async () => {
-    const { db } = makeFakeDb(
-      withFailures({
-        // Same category as the stored fingerprint, but the count crossed a decade (2 → 200,
-        // m0 → m2) — escalation must break through the suppression window.
-        background_jobs: [[{ key: 'geocode_household', count: 200, sample_error: 'boom' }], { oldest_run_at: null }],
         ops_heartbeats: [
           {
             details: {
@@ -158,10 +139,80 @@ describe('handleOpsWatchdog', () => {
     await handleOpsWatchdog(db);
 
     expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0].text).toContain('geocode_household');
+    expect(scheduleNextRun).toHaveBeenCalled();
+  });
+
+  it('suppresses a persistent backlog that was already alerted inside the window', async () => {
+    const { db, inserts } = makeFakeDb({
+      ops_heartbeats: [
+        {
+          details: {
+            last_checked_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+            last_alert_fingerprint: 'backlog',
+            last_alerted_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          },
+        },
+      ],
+      background_jobs: [[], { oldest_run_at: new Date(Date.now() - 30 * 60 * 1000) }],
+      webhook_events: [[]],
+      tenants: [[]],
+    });
+
+    await handleOpsWatchdog(db);
+
+    expect(sendMail).not.toHaveBeenCalled();
+    const details = JSON.parse(String(inserts[0]?.values['details'])) as Record<string, unknown>;
+    expect(details['last_alert_fingerprint']).toBe('backlog');
+  });
+
+  it('re-alerts a persistent backlog once the suppression window has passed', async () => {
+    const { db } = makeFakeDb({
+      ops_heartbeats: [
+        {
+          details: {
+            last_checked_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+            last_alert_fingerprint: 'backlog',
+            last_alerted_at: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+          },
+        },
+      ],
+      background_jobs: [[], { oldest_run_at: new Date(Date.now() - 30 * 60 * 1000) }],
+      webhook_events: [[]],
+      tenants: [[]],
+    });
+
+    await handleOpsWatchdog(db);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0].subject).toContain('queue backlog');
+  });
+
+  it('reports new failures alongside an already-alerted backlog', async () => {
+    const { db } = makeFakeDb({
+      ops_heartbeats: [
+        {
+          details: {
+            last_checked_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+            last_alert_fingerprint: 'backlog',
+            last_alerted_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          },
+        },
+      ],
+      background_jobs: [
+        [{ key: 'send-newsletter', count: 1, sample_error: 'smtp' }],
+        { oldest_run_at: new Date(Date.now() - 30 * 60 * 1000) },
+      ],
+      webhook_events: [[]],
+      tenants: [[]],
+    });
+
+    await handleOpsWatchdog(db);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
     const mail = sendMail.mock.calls[0][0];
-    expect(mail.to).toBe('ops@test');
-    expect(mail.subject).toContain('200 failed jobs');
-    expect(mail.text).toContain('geocode_household');
+    expect(mail.text).toContain('send-newsletter');
+    expect(mail.text).toContain('Queue backlog');
   });
 
   it('alerts again when the findings change even inside the window', async () => {
@@ -219,8 +270,11 @@ describe('handleOpsWatchdog', () => {
     // instead of suppressing it as already-sent.
     expect(details['last_alert_fingerprint']).toBeUndefined();
     expect(details['last_alerted_at']).toBeUndefined();
-    expect(details['last_checked_at']).toBeTruthy();
-    expectRecentIso(details['last_checked_at']);
+    // The watermark is NOT advanced either: the next cycle re-reads the same window, so the
+    // failures nobody was told about are reported once mail works again. With no stored details
+    // the window started DEFAULT_LOOKBACK_MS (15 min) ago.
+    const checkedAt = Date.parse(String(details['last_checked_at']));
+    expect(Math.abs(Date.now() - FIFTEEN_MINUTES_MS - checkedAt)).toBeLessThan(RECENT_WINDOW_MS);
     expect(scheduleNextRun).toHaveBeenCalledWith(db, 'ops_watchdog', FIVE_MINUTES_MS);
   });
 

@@ -1,18 +1,44 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as Sentry from '@sentry/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import type * as StatementTimeout from '../../lib/statement-timeout';
 import { performScheduledDeletions, TENANT_SCOPED_TABLES } from './deletions.handlers';
-import { cancelSubscriptionImmediately } from '../../modules/billing/subscription-sync';
 
-// Only `cancelSubscriptionImmediately` is mocked (rest of the module stays real) — the ordering
-// test below needs to control/observe exactly when it is called relative to the tenant wipe,
-// without needing a live/mocked Stripe client of its own.
-vi.mock('../../modules/billing/subscription-sync', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../modules/billing/subscription-sync')>();
-  return { ...actual, cancelSubscriptionImmediately: vi.fn() };
+// The Stripe client is replaced so the tests control and observe the cancellation. `vi.hoisted`
+// because vi.mock factories run before module-level consts.
+const { subscriptionsCancel, wipeHook } = vi.hoisted(() => ({
+  subscriptionsCancel: vi.fn(),
+  /** Runs inside the wipe transaction after the wipe; throwing from it rolls the wipe back. */
+  wipeHook: { afterWipe: null as null | ((trx: unknown) => Promise<void>) },
+}));
+
+vi.mock('../../lib/stripe-platform-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/stripe-platform-client')>()),
+  isMockMode: false,
+  getStripe: () => ({ subscriptions: { cancel: subscriptionsCancel } }),
+}));
+
+vi.mock('../../lib/statement-timeout', async (importOriginal) => {
+  const actual = await importOriginal<typeof StatementTimeout>();
+  return {
+    ...actual,
+    withStatementTimeout: (async (db, ms, fn) =>
+      actual.withStatementTimeout(db, ms, async (trx) => {
+        const result = await fn(trx);
+        if (wipeHook.afterWipe) await wipeHook.afterWipe(trx);
+        return result;
+      })) as typeof actual.withStatementTimeout,
+  };
 });
+
+vi.mock('@sentry/node', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/node')>()),
+  captureException: vi.fn(),
+}));
 
 /**
  * Guard against the 2026-07-24 regression: a tenant-scoped table left out of the wipe list holds a
@@ -222,9 +248,10 @@ describe('scheduled user deletion (tombstone)', () => {
   });
 });
 
-describe('scheduled tenant deletion — Stripe cancellation ordering (T1-2)', () => {
+describe('scheduled tenant deletion — Stripe cancellation ordering', () => {
   const db = BaseRepository.dbInstance;
   const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+  const subscriptionId = 'sub_ordering_test';
 
   let tenantId: string;
 
@@ -235,41 +262,209 @@ describe('scheduled tenant deletion — Stripe cancellation ordering (T1-2)', ()
       .values({
         id: tenantId,
         name: 'Stripe Ordering Test',
-        stripe_subscription_id: 'sub_ordering_test',
+        stripe_subscription_id: subscriptionId,
         deletion_scheduled_at: new Date(Date.now() - 1000),
       })
       .execute();
-    vi.mocked(cancelSubscriptionImmediately).mockReset();
+    subscriptionsCancel.mockReset().mockResolvedValue({});
+    vi.mocked(Sentry.captureException).mockClear();
   });
 
   afterEach(async () => {
+    wipeHook.afterWipe = null;
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
   });
 
-  it('cancels the Stripe subscription while the tenants row (holding the Stripe ids) still exists, before the wipe deletes it', async () => {
-    let tenantExistedAtCancelTime = false;
-    vi.mocked(cancelSubscriptionImmediately).mockImplementationOnce(async (id: string) => {
-      expect(id).toBe(tenantId);
+  it('cancels the Stripe subscription only after the wipe has committed, using the id read before it', async () => {
+    let tenantExistedAtCancelTime: boolean | undefined;
+    subscriptionsCancel.mockImplementation(async (id: string) => {
+      if (id !== subscriptionId) return {};
       const row = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
       tenantExistedAtCancelTime = row !== undefined;
+      return {};
     });
 
     await performScheduledDeletions(db);
 
-    expect(cancelSubscriptionImmediately).toHaveBeenCalledExactlyOnceWith(tenantId);
-    expect(tenantExistedAtCancelTime).toBe(true);
-
-    const after = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
-    expect(after).toBeUndefined();
+    expect(subscriptionsCancel).toHaveBeenCalledWith(subscriptionId);
+    expect(tenantExistedAtCancelTime).toBe(false);
   });
 
-  it('continues the wipe (log-and-continue) when Stripe cancellation throws — a Stripe outage must never block a requested deletion', async () => {
-    vi.mocked(cancelSubscriptionImmediately).mockRejectedValueOnce(new Error('Stripe outage'));
+  it('keeps the subscription when the wipe rolls back, so the surviving workspace is still billed normally', async () => {
+    wipeHook.afterWipe = async (trx) => {
+      const stillThere = await (trx as typeof db)
+        .selectFrom('tenants')
+        .select('id')
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+      // Only this test's tenant is rolled back; other spec files' scheduled tenants are untouched.
+      if (stillThere === undefined) throw new Error('forced wipe rollback');
+    };
+
+    await expect(performScheduledDeletions(db)).rejects.toThrow(`tenant ${tenantId}`);
+
+    const row = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
+    expect(row).toBeDefined();
+    expect(subscriptionsCancel).not.toHaveBeenCalledWith(subscriptionId);
+  });
+
+  it('reports a failed cancellation to Sentry with both ids, after the wipe went ahead', async () => {
+    subscriptionsCancel.mockImplementation(async (id: string) => {
+      if (id === subscriptionId) throw new Error('Stripe outage');
+      return {};
+    });
 
     await performScheduledDeletions(db);
 
     const after = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
-    expect(after).toBeUndefined(); // wipe proceeded despite the Stripe failure
+    expect(after).toBeUndefined();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ extra: expect.objectContaining({ tenantId, subscriptionId }) }),
+    );
+  });
+});
+
+describe('scheduled tenant deletion — every blob the workspace owns', () => {
+  const db = BaseRepository.dbInstance;
+  const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+
+  it('deletes uploads, avatars, receipts, email bodies and attachments, exports and imports, and skips keys it does not own', async () => {
+    const tenantId = rand();
+    const otherTenantId = rand();
+    const userId = rand();
+    const campaignId = rand();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Blob Wipe Test', deletion_scheduled_at: new Date(Date.now() - 1000) })
+      .execute();
+    await db
+      .insertInto('authusers')
+      .values({
+        id: userId,
+        tenant_id: tenantId,
+        email: `blob-${userId}@example.com`,
+        password: 'x',
+        first_name: 'Blob',
+        last_name: 'Owner',
+        role: 'user',
+        verified: true,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('campaigns')
+      .values({
+        id: campaignId,
+        tenant_id: tenantId,
+        admin_id: userId,
+        name: 'Office',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+
+    const owned = {
+      upload: `uploads/${tenantId}/${rand()}_doc.pdf`,
+      avatar: `avatars/${tenantId}/${userId}/${rand()}.png`,
+      receipt: `receipts/${tenantId}/${rand()}.pdf`,
+      attachment: `emails/attachments/${rand()}_invoice.pdf`,
+      body: `emails/bodies/${rand()}.html`,
+      exportCsv: `exports/${tenantId}/${rand()}.csv`,
+      importSource: `imports/source/${tenantId}/${rand()}.csv`,
+      importPayload: `imports/payloads/${tenantId}/${rand()}.json`,
+    };
+    const notOwned = [`uploads/${otherTenantId}/${rand()}_stray.png`, `catalog/boundaries/${rand()}.geojson`];
+
+    for (const key of [owned.upload, owned.avatar, owned.receipt, owned.attachment, ...notOwned]) {
+      await db
+        .insertInto('files')
+        .values({
+          tenant_id: tenantId,
+          filename: 'f',
+          mime_type: 'application/octet-stream',
+          size_bytes: 1,
+          storage_key: key,
+        })
+        .execute();
+    }
+    const email = await db
+      .insertInto('emails')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        folder_id: '11',
+        from_email: 'voter@example.com',
+        to_email: `blob-${userId}@example.com`,
+        subject: 'Hello',
+        status: 'open',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('email_bodies')
+      .values({
+        tenant_id: tenantId,
+        email_id: email.id,
+        storage_key: owned.body,
+        body_text: 'hello',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('data_exports')
+      .values({
+        tenant_id: tenantId,
+        user_id: userId,
+        entity: 'tags',
+        file_name: 'tags.csv',
+        status: 'completed',
+        storage_key: owned.exportCsv,
+      })
+      .execute();
+    await db
+      .insertInto('data_imports')
+      .values({
+        tenant_id: tenantId,
+        file_name: 'people.csv',
+        source_file_key: owned.importSource,
+        metadata: JSON.stringify({ storage_key: owned.importPayload }),
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+
+    const deleteBlob = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+
+    try {
+      await performScheduledDeletions(db);
+
+      const deleted = deleteBlob.mock.calls.map(([key]) => key);
+      for (const key of Object.values(owned)) expect(deleted).toContain(key);
+      for (const key of notOwned) expect(deleted).not.toContain(key);
+      const tenantRow = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
+      expect(tenantRow).toBeUndefined();
+    } finally {
+      vi.restoreAllMocks();
+      await db.updateTable('tenants').set({ admin_id: null, createdby_id: null }).where('id', '=', tenantId).execute();
+      for (const table of [
+        'data_imports',
+        'data_exports',
+        'email_bodies',
+        'emails',
+        'files',
+        'campaigns',
+        'authusers',
+      ] as const) {
+        await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+      }
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    }
   });
 });
 

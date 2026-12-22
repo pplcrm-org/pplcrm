@@ -42,6 +42,7 @@ function makeFakeDb(data: Record<string, unknown>) {
   const rowsFor = (table: string): unknown[] => {
     const v = data[table];
     if (v === undefined) return [];
+    if (typeof v === 'function') return (v as () => unknown[])();
     return Array.isArray(v) ? v : [v];
   };
   const makeBuilder = (table: string): Record<string, unknown> => {
@@ -71,7 +72,19 @@ function makeFakeDb(data: Record<string, unknown>) {
 describe('handleSendAutomationEmail quota metering', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  const TABLES = {
+  /** Answers the first query on a table with `row`, every later one with nothing. The handler's
+   * person-exists lookup runs first; the consent module's do-not-contact lookup on the same
+   * table must find no row, or every send would read as DNC. */
+  const firstQueryOnly = (row: unknown): (() => unknown[]) => {
+    let answered = false;
+    return () => {
+      if (answered) return [];
+      answered = true;
+      return [row];
+    };
+  };
+
+  const tables = (): Record<string, unknown> => ({
     settings: [{ key: 'communications.default_from_email', value: 'team@camp.org' }],
     tenants: {
       id: '42',
@@ -84,7 +97,11 @@ describe('handleSendAutomationEmail quota metering', () => {
       sending_paused_at: null,
       sending_phone_verified_at: null,
     },
-  };
+    // The run and its person must both still exist, or the delivery-time consent re-check
+    // has nothing to check against and the email is dropped.
+    workflow_runs: { person_id: 'p1' },
+    persons: firstQueryOnly({ id: 'p1' }),
+  });
   const PAYLOAD = {
     tenantId: '42',
     workflowRunId: 'r9',
@@ -97,7 +114,7 @@ describe('handleSendAutomationEmail quota metering', () => {
 
   it('meters the send into newsletter_send_log only after SendGrid accepts it', async () => {
     const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
-    const { db, inserts, updates } = makeFakeDb(TABLES);
+    const { db, inserts, updates } = makeFakeDb(tables());
     await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
     expect(sendSpy).toHaveBeenCalledTimes(1);
     const metered = inserts.filter((i) => i.table === 'newsletter_send_log');
@@ -112,7 +129,7 @@ describe('handleSendAutomationEmail quota metering', () => {
 
   it('consumes no quota when the delivery fails', async () => {
     vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockRejectedValue(new Error('sendgrid 500'));
-    const { db, inserts, updates } = makeFakeDb(TABLES);
+    const { db, inserts, updates } = makeFakeDb(tables());
     await expect(handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true })).rejects.toThrow(
       'sendgrid 500',
     );
@@ -125,7 +142,7 @@ describe('handleSendAutomationEmail quota metering', () => {
 
   it('does not double-count legacy jobs that were metered at enqueue time', async () => {
     vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
-    const { db, inserts } = makeFakeDb(TABLES);
+    const { db, inserts } = makeFakeDb(tables());
     await handleSendAutomationEmail(db as any, PAYLOAD);
     expect(inserts.filter((i) => i.table === 'newsletter_send_log')).toHaveLength(0);
   });
@@ -134,7 +151,7 @@ describe('handleSendAutomationEmail quota metering', () => {
     const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
     // workflow_runs resolves the recipient for the re-check; campaign_subscriptions is empty,
     // so a marketing-class send has no subscribed row to stand on.
-    const { db, updates } = makeFakeDb({ ...TABLES, workflow_runs: { person_id: 'p1' } });
+    const { db, updates } = makeFakeDb(tables());
     await handleSendAutomationEmail(db as any, { ...PAYLOAD, messageClass: 'marketing', meterOnSend: true });
     expect(sendSpy).not.toHaveBeenCalled();
     const settled = updates.filter((u) => u.table === 'workflow_runs');
@@ -143,9 +160,41 @@ describe('handleSendAutomationEmail quota metering', () => {
     expect(String(settled[0].values['error'])).toMatch(/never subscribed/);
   });
 
+  it('drops the email without sending when the run row no longer exists (workflow deleted)', async () => {
+    const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+    const { db, inserts, updates } = makeFakeDb({ ...tables(), workflow_runs: [] });
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(inserts.filter((i) => i.table === 'newsletter_send_log')).toHaveLength(0);
+    // No run row to settle.
+    expect(updates.filter((u) => u.table === 'workflow_runs')).toHaveLength(0);
+  });
+
+  it('drops the email and settles the run as skipped when the person was deleted', async () => {
+    const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+    const { db, inserts, updates } = makeFakeDb({ ...tables(), persons: [] });
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, messageClass: 'relationship', meterOnSend: true });
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(inserts.filter((i) => i.table === 'newsletter_send_log')).toHaveLength(0);
+    const settled = updates.filter((u) => u.table === 'workflow_runs');
+    expect(settled).toHaveLength(1);
+    expect(settled[0].values['status']).toBe('skipped');
+    expect(String(settled[0].values['error'])).toMatch(/contact was deleted/);
+  });
+
+  it('drops the email when the run has no person recorded', async () => {
+    const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+    const { db, updates } = makeFakeDb({ ...tables(), workflow_runs: { person_id: null } });
+    await handleSendAutomationEmail(db as any, { ...PAYLOAD, meterOnSend: true });
+    expect(sendSpy).not.toHaveBeenCalled();
+    const settled = updates.filter((u) => u.table === 'workflow_runs');
+    expect(settled).toHaveLength(1);
+    expect(settled[0].values['status']).toBe('skipped');
+  });
+
   it('still delivers a relationship-class email to a never-subscribed recipient', async () => {
     const sendSpy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
-    const { db, updates } = makeFakeDb({ ...TABLES, workflow_runs: { person_id: 'p1' } });
+    const { db, updates } = makeFakeDb(tables());
     await handleSendAutomationEmail(db as any, { ...PAYLOAD, messageClass: 'relationship', meterOnSend: true });
     expect(sendSpy).toHaveBeenCalledTimes(1);
     const settled = updates.filter((u) => u.table === 'workflow_runs');

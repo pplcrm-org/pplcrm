@@ -19,7 +19,7 @@ vi.mock('../../../../env', async (importOriginal) => {
 import { env } from '../../../../env';
 import { FastifyServer } from '../../../../fastify.server';
 import { BaseRepository } from '../../../lib/base.repo';
-import { STRIPE_ACCOUNT_ID_KEY } from '../stripe-connect';
+import { STRIPE_ACCOUNT_ID_KEY, STRIPE_PREVIOUS_ACCOUNT_IDS_KEY } from '../stripe-connect';
 
 /**
  * POST /api/donations/webhook (Stripe Connect) through the assembled server. The tenant is derived
@@ -139,6 +139,23 @@ describe('donations Connect webhook route (real Stripe signature verification)',
     expect(String(rows[0].tenant_id)).toBe(tenantId);
     expect(rows[0].status).toBe('pending');
     expect(rows[0].max_attempts).toBe(8); // PAY-11: the column default (3) is too few
+  });
+
+  // A refund or chargeback can arrive after the workspace disconnected Stripe. It must still be
+  // stored for that workspace, not acknowledged and dropped.
+  it('stores an event for an account the tenant has since disconnected, for that tenant', async () => {
+    await db
+      .updateTable('settings')
+      .set({ key: STRIPE_PREVIOUS_ACCOUNT_IDS_KEY, value: JSON.stringify([`acct_older_${rand()}`, accountId]) })
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', STRIPE_ACCOUNT_ID_KEY)
+      .execute();
+    const { id, payload } = makeEvent(accountId);
+    const res = await post(payload, sign(payload));
+    expect(res.statusCode).toBe(200);
+    const rows = await rowsFor(id);
+    expect(rows).toHaveLength(1);
+    expect(String(rows[0].tenant_id)).toBe(tenantId);
   });
 
   it('stores one row when the same event id is delivered twice', async () => {

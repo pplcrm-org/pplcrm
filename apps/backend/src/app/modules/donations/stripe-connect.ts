@@ -1,8 +1,10 @@
 import type { StripeConnectCountry } from '../../../../../../libs/common/src/lib/schemas/donations.schema';
+import { sql } from 'kysely';
 import { env } from '../../../env';
 import { stripeDisconnectBlockedMessage } from '@common';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
+import { runAcrossTenants } from '../../lib/tenant-context';
 import { logger } from '../../logger';
 import { assertNotDemoMode } from '../demo/demo-guard';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
@@ -11,6 +13,13 @@ import { SettingsRepo } from '../settings/repositories/settings.repo';
  * never by the generic frontend settings save — the frontend has no secret to enter anymore. */
 export const STRIPE_ACCOUNT_ID_KEY = 'donations.stripe_account_id';
 export const STRIPE_ACCOUNT_STATUS_KEY = 'donations.stripe_account_status';
+/**
+ * Every account the workspace connected and later disconnected (a JSON array of account ids).
+ * Stripe keeps sending refunds and chargebacks for gifts made through such an account, and the
+ * webhook route needs this record to know which workspace those gifts belong to. Written only by
+ * `disconnect`; server-managed like the two keys above.
+ */
+export const STRIPE_PREVIOUS_ACCOUNT_IDS_KEY = 'donations.stripe_previous_account_ids';
 
 export interface StripeConnectStatus {
   connected: boolean;
@@ -324,9 +333,78 @@ export async function disconnect(tenantId: string): Promise<void> {
     }
   }
 
-  await settingsRepo.db
-    .deleteFrom('settings')
-    .where('tenant_id', '=', tenantId)
-    .where('key', 'in', [STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY])
-    .execute();
+  await settingsRepo.db.transaction().execute(async (trx) => {
+    // Keep the account id, so refunds and chargebacks Stripe sends for it later still reach this
+    // workspace's gifts (see resolveStripeAccountTenant).
+    if (accountId) {
+      const previousRow = await trx
+        .selectFrom('settings')
+        .select('value')
+        .where('tenant_id', '=', tenantId)
+        .where('key', '=', STRIPE_PREVIOUS_ACCOUNT_IDS_KEY)
+        .forUpdate()
+        .executeTakeFirst();
+      const previous = asAccountIdList(parseSettingValue(previousRow?.value));
+      if (!previous.includes(accountId)) {
+        await trx
+          .insertInto('settings')
+          .values({
+            tenant_id: tenantId,
+            key: STRIPE_PREVIOUS_ACCOUNT_IDS_KEY,
+            value: JSON.stringify([...previous, accountId]),
+          })
+          .onConflict((oc) =>
+            oc.columns(['tenant_id', 'key']).doUpdateSet({
+              value: (eb) => eb.ref('excluded.value'),
+              updated_at: new Date(),
+            }),
+          )
+          .execute();
+      }
+    }
+
+    await trx
+      .deleteFrom('settings')
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', [STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY])
+      .execute();
+  });
+}
+
+function asAccountIdList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
+}
+
+/**
+ * The workspace a connected account belongs to: the one connected to it now or, after a
+ * disconnect, the one that was. Undefined when no workspace has ever connected it, or (which
+ * pplCRM never does, because it creates every account for one workspace) when more than one claims
+ * it — then no workspace gets its events.
+ *
+ * Cross-tenant by design: this decides which tenant owns the account (SECURITY-REVIEW.md 2.4).
+ * Both keys are server-managed, so a workspace admin cannot claim another workspace's account.
+ */
+export async function resolveStripeAccountTenant(accountId: string): Promise<string | undefined> {
+  const rows = await runAcrossTenants(() =>
+    // eslint-disable-next-line local/no-unscoped-db-query
+    settingsRepo.db
+      .selectFrom('settings')
+      .select('tenant_id')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('key', '=', STRIPE_ACCOUNT_ID_KEY), eb('value', '=', JSON.stringify(accountId))]),
+          eb.and([
+            eb('key', '=', STRIPE_PREVIOUS_ACCOUNT_IDS_KEY),
+            sql<boolean>`value @> ${JSON.stringify([accountId])}::jsonb`,
+          ]),
+        ]),
+      )
+      .execute(),
+  );
+  const tenantIds = [...new Set(rows.map((row) => String(row.tenant_id)))];
+  if (tenantIds.length > 1) {
+    logger.error({ accountId, tenantIds }, '[StripeConnect] A connected account is claimed by more than one workspace');
+    return undefined;
+  }
+  return tenantIds[0];
 }

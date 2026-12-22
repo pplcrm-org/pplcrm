@@ -150,29 +150,58 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     .where('tenant_id', '=', tenantId)
     .where('id', '=', payload.workflowRunId)
     .executeTakeFirst();
-  if (run?.person_id) {
-    const consent = await resolveAutomationSendConsent(
+  // The consent re-check needs the run's person. If the run row is gone (its workflow was
+  // deleted and the runs cascaded) or the person was deleted (workflow_runs.person_id has no
+  // foreign key), there is no record left to check consent against — so the email is dropped,
+  // never sent unchecked.
+  if (!run) {
+    logger.info(
+      { tenantId, workflowRunId: payload.workflowRunId },
+      'Automation run no longer exists at delivery time — dropping queued automation email',
+    );
+    return;
+  }
+  const person =
+    run.person_id == null
+      ? undefined
+      : await db
+          .selectFrom('persons')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', String(run.person_id))
+          .executeTakeFirst();
+  if (!person) {
+    logger.info(
+      { tenantId, workflowRunId: payload.workflowRunId },
+      'Automation recipient no longer exists at delivery time — dropping queued automation email',
+    );
+    await settleRun(
       db,
       tenantId,
-      {
-        id: String(run.person_id),
-        email: payload.to,
-      },
-      payload.messageClass ?? 'relationship',
-      // The goodbye carve-out has to be recognisable here too. This re-check runs hours after the
-      // step queued the email, by which time the person has unsubscribed from everything — which
-      // is exactly the state the carve-out exists for. The run id lets the consent module find the
-      // enrollment behind this email and exclude this very run from its once-per-person test.
-      { workflowRunId: payload.workflowRunId },
+      payload.workflowRunId,
+      'skipped',
+      'The contact was deleted before this email came up for delivery, so it was not sent.',
     );
-    if (!consent.ok) {
-      logger.info(
-        { tenantId, workflowRunId: payload.workflowRunId, reason: consent.reason },
-        'Recipient no longer consents at delivery time — dropping queued automation email',
-      );
-      await settleRun(db, tenantId, payload.workflowRunId, 'skipped', consent.reason);
-      return;
-    }
+    return;
+  }
+  const consent = await resolveAutomationSendConsent(
+    db,
+    tenantId,
+    { id: String(person.id), email: payload.to },
+    payload.messageClass ?? 'relationship',
+    // The goodbye carve-out has to be recognisable here too. This re-check runs hours after the
+    // step queued the email, by which time the person has unsubscribed from everything — which
+    // is exactly the state the carve-out exists for. The run id lets the consent module find the
+    // enrollment behind this email and exclude this very run from its once-per-person test.
+    { workflowRunId: payload.workflowRunId },
+  );
+  if (!consent.ok) {
+    logger.info(
+      { tenantId, workflowRunId: payload.workflowRunId, reason: consent.reason },
+      'Recipient no longer consents at delivery time — dropping queued automation email',
+    );
+    await settleRun(db, tenantId, payload.workflowRunId, 'skipped', consent.reason);
+    return;
   }
 
   const replyToRaw = (settingsMap['communications.reply_to'] || '').toLowerCase().trim();

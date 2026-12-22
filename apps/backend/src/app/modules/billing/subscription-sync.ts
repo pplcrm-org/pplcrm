@@ -96,24 +96,6 @@ export async function syncSubscriptionCollection(tenantId: string): Promise<void
 }
 
 /**
- * Cancel a workspace's Stripe subscription right now, with no final proration invoice. Called at
- * the start of the tenant wipe, while the `tenants` row still holds the Stripe ids — after the wipe
- * they are gone and the subscription would bill forever (REVIEW5 T1-2).
- *
- * No-ops in mock mode and for a tenant with no stored subscription. The caller wraps this in
- * try/catch so a Stripe outage never blocks the data deletion.
- */
-export async function cancelSubscriptionImmediately(tenantId: string): Promise<void> {
-  if (isMockMode) return;
-
-  const subscriptionId = await storedSubscriptionId(tenantId);
-  if (!subscriptionId) return;
-
-  await getStripe().subscriptions.cancel(subscriptionId);
-  logger.info(`[cancelSubscriptionImmediately] Tenant ${tenantId}: Stripe subscription ${subscriptionId} cancelled`);
-}
-
-/**
  * Sync a tenant's billed Stripe `quantity` (the 1-based bracket index — see
  * `libs/common/src/lib/billing/plans.ts`) to `quantity`.
  *

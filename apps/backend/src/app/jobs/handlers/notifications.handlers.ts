@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import type { Kysely } from 'kysely';
 import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -656,65 +657,64 @@ type DueTasksCursor = { dueAt: Date; taskId: string };
 
 export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
   const now = new Date();
-  try {
-    const userTasksMap = new Map<string, DueTaskRow[]>();
-    let cursor: DueTasksCursor | null = null;
+  // No catch around the scan: if it fails, the job must fail, so the worker retries it and, once
+  // the attempts are used up, marks it failed for the ops watchdog to report. Nothing has been
+  // sent before the scan finishes, so a retry cannot send anything twice.
+  const userTasksMap = new Map<string, DueTaskRow[]>();
+  let cursor: DueTasksCursor | null = null;
 
-    // Keyset-paginated (due_at, id) instead of one unbounded cross-tenant query: this join
-    // spans every tenant's overdue tasks, and OFFSET-style pagination would re-scan skipped
-    // rows on every page. (due_at, id) breaks ties safely since due_at alone isn't unique.
-    for (;;) {
-      let pageQuery = dueTasksBaseQuery(db, now)
-        .orderBy('tasks.due_at', 'asc')
-        .orderBy('tasks.id', 'asc')
-        .limit(CHECK_DUE_TASKS_PAGE_SIZE);
+  // Keyset-paginated (due_at, id) instead of one unbounded cross-tenant query: this join
+  // spans every tenant's overdue tasks, and OFFSET-style pagination would re-scan skipped
+  // rows on every page. (due_at, id) breaks ties safely since due_at alone isn't unique.
+  for (;;) {
+    let pageQuery = dueTasksBaseQuery(db, now)
+      .orderBy('tasks.due_at', 'asc')
+      .orderBy('tasks.id', 'asc')
+      .limit(CHECK_DUE_TASKS_PAGE_SIZE);
 
-      if (cursor) {
-        const { dueAt, taskId } = cursor;
-        pageQuery = pageQuery.where((eb) =>
-          eb.or([
-            eb('tasks.due_at', '>', dueAt),
-            eb.and([eb('tasks.due_at', '=', dueAt), eb('tasks.id', '>', taskId)]),
-          ]),
-        );
-      }
-
-      const page: DueTaskRow[] = await pageQuery.execute();
-      if (page.length === 0) break;
-
-      for (const row of page) {
-        const userId = String(row.user_id);
-        let userTasks = userTasksMap.get(userId);
-        if (!userTasks) {
-          userTasks = [];
-          userTasksMap.set(userId, userTasks);
-        }
-        userTasks.push(row);
-      }
-
-      const lastRow = page[page.length - 1];
-      // `due_at <= now` in the WHERE clause already excludes null due_at rows.
-      if (lastRow && lastRow.due_at != null) {
-        cursor = { dueAt: new Date(lastRow.due_at), taskId: String(lastRow.task_id) };
-      }
-
-      if (page.length < CHECK_DUE_TASKS_PAGE_SIZE) break;
+    if (cursor) {
+      const { dueAt, taskId } = cursor;
+      pageQuery = pageQuery.where((eb) =>
+        eb.or([eb('tasks.due_at', '>', dueAt), eb.and([eb('tasks.due_at', '=', dueAt), eb('tasks.id', '>', taskId)])]),
+      );
     }
 
-    if (userTasksMap.size === 0) return;
+    const page: DueTaskRow[] = await pageQuery.execute();
+    if (page.length === 0) break;
 
-    const notificationsRepo = new NotificationsRepo();
-    for (const [userId, tasks] of userTasksMap.entries()) {
-      // One user at a time: a failure for one user (a bell write, a mail provider fault) is logged
-      // and the digest carries on, instead of skipping every user after them until tomorrow.
-      try {
-        await notifyUserOfDueTasks(notificationsRepo, userId, tasks);
-      } catch (err) {
-        logger.error({ err, userId }, 'Failed to send one user their due-task digest; continuing with the rest');
+    for (const row of page) {
+      const userId = String(row.user_id);
+      let userTasks = userTasksMap.get(userId);
+      if (!userTasks) {
+        userTasks = [];
+        userTasksMap.set(userId, userTasks);
       }
+      userTasks.push(row);
     }
-  } catch (err) {
-    logger.error({ err }, 'Failed to check and notify due tasks');
+
+    const lastRow = page[page.length - 1];
+    // `due_at <= now` in the WHERE clause already excludes null due_at rows.
+    if (lastRow && lastRow.due_at != null) {
+      cursor = { dueAt: new Date(lastRow.due_at), taskId: String(lastRow.task_id) };
+    }
+
+    if (page.length < CHECK_DUE_TASKS_PAGE_SIZE) break;
+  }
+
+  if (userTasksMap.size === 0) return;
+
+  const notificationsRepo = new NotificationsRepo();
+  for (const [userId, tasks] of userTasksMap.entries()) {
+    // One user at a time: a failure for one user (a bell write, a mail provider fault) is logged
+    // and the digest carries on, instead of skipping every user after them until tomorrow.
+    try {
+      await notifyUserOfDueTasks(notificationsRepo, userId, tasks);
+    } catch (err) {
+      logger.error({ err, userId }, 'Failed to send one user their due-task digest; continuing with the rest');
+      // The job still completes, so nothing else would see this failure. No-op when SENTRY_DSN
+      // is unset, same as the worker's own capture.
+      Sentry.captureException(err, { tags: { jobType: 'check_due_tasks' }, extra: { userId } });
+    }
   }
 }
 

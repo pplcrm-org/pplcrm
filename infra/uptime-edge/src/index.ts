@@ -237,6 +237,11 @@ async function notify(env: Env, subject: string, text: string): Promise<ChannelR
   return { sms, email };
 }
 
+/** True when at least one channel delivered the message (each channel returns 'sent' on success). */
+function anyChannelSent(results: ChannelResults): boolean {
+  return results.sms === 'sent' || results.email === 'sent';
+}
+
 export class UptimeMonitor extends DurableObject<Env> {
   private get sql() {
     return this.ctx.storage.sql;
@@ -328,28 +333,34 @@ export class UptimeMonitor extends DurableObject<Env> {
       state.lastDetail = result.detail;
 
       if (result.ok) {
+        state.failures = 0;
         if (state.alerted) {
           const downFor = state.downSince ? minutesBetween(state.downSince, now) : null;
-          await notify(
+          const sent = await notify(
             this.env,
             `[pplCRM] RECOVERED: ${target.key} is back`,
             `${target.url} answered ${result.detail} at ${now}.` +
               (downFor == null ? '' : ` Down since ${state.downSince} (~${downFor} min).`),
           );
+          // Keep the outage open until the recovery notice reaches someone; the next run retries it.
+          if (anyChannelSent(sent)) {
+            state.alerted = false;
+            state.downSince = null;
+          }
+        } else {
+          state.downSince = null;
         }
-        state.failures = 0;
-        state.alerted = false;
-        state.downSince = null;
       } else {
         state.failures = Math.min(state.failures + 1, threshold);
         state.downSince = state.downSince ?? now;
         if (!state.alerted && state.failures >= threshold) {
-          await notify(
+          const sent = await notify(
             this.env,
             `[pplCRM] DOWN: ${target.key} unreachable`,
             `${target.url} failed ${state.failures} consecutive checks (each with one retry). Last: ${result.detail}. First failure ${state.downSince}. Runbook: pplcrm-observability skill.`,
           );
-          state.alerted = true;
+          // Only an alert that reached someone counts; otherwise the next run (2 min) tries again.
+          if (anyChannelSent(sent)) state.alerted = true;
         }
       }
       this.writeState(state);

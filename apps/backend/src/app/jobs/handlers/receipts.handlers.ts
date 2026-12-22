@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Kysely } from 'kysely';
+import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
@@ -177,28 +178,35 @@ function donorMailCopy(receipt: ReceiptRow, orgName: string): { subject: string;
 }
 
 /**
- * Idempotent render-then-email for one document: a retry re-enters wherever it left off (file
- * exists → skip to email; emailed_at set → done). Returns what happened; rethrows
- * TransactionalSendBlockedError so the caller can decide between deferring and dropping.
+ * Store the PDF of one document if it has none yet, and return the row as it then stands.
+ *
+ * Two callers can reach the same receipt at once: issuing an official receipt queues a
+ * render-receipt-pdf job, and the year-end batch renders the same receipt straight away. Both used
+ * to see `file_id` empty and both rendered, leaving two PDFs and two `files` rows. A
+ * transaction-scoped advisory lock keyed on the receipt makes them take turns, and the row is read
+ * again under the lock, so the second caller finds the first one's file and renders nothing.
  */
-export async function renderAndDeliverReceipt(
+async function ensureReceiptFile(
   db: Kysely<Models>,
+  controller: DonationReceiptsController,
   tenantId: string,
   receiptId: string,
-  opts: { email: boolean; userId: string | null },
-): Promise<'emailed' | 'stored' | 'missing'> {
-  const controller = new DonationReceiptsController();
-  const repo = new ReceiptsRepo();
-  const receipt = await repo.getReceiptById(tenantId, receiptId);
-  if (!receipt) return 'missing';
+  userId: string | null,
+): Promise<ReceiptRow | undefined> {
+  return db.transaction().execute(async (trx) => {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt-file:${receiptId}`}))`.execute(trx);
+    const current = await trx
+      .selectFrom('donation_receipts')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', receiptId)
+      .executeTakeFirst();
+    if (!current || current.file_id) return current;
 
-  let current = receipt;
-  if (!current.file_id) {
     const pdf = await buildPdf(controller, tenantId, current);
-    const storage = new StorageService();
     const storageKey = `receipts/${tenantId}/${crypto.randomUUID()}.pdf`;
-    await storage.upload(storageKey, pdf, 'application/pdf');
-    const fileRow = await db
+    await new StorageService().upload(storageKey, pdf, 'application/pdf');
+    const fileRow = await trx
       .insertInto('files')
       .values({
         tenant_id: tenantId,
@@ -207,19 +215,82 @@ export async function renderAndDeliverReceipt(
         size_bytes: pdf.length,
         storage_key: storageKey,
         sha256_hex: crypto.createHash('sha256').update(pdf).digest('hex'),
-        uploaded_by: opts.userId ?? current.createdby_id,
+        uploaded_by: userId ?? current.createdby_id,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    await repo.setFile(tenantId, receiptId, String(fileRow.id));
-    current = { ...current, file_id: String(fileRow.id) };
-  }
+    const fileId = String(fileRow.id);
+    await trx
+      .updateTable('donation_receipts')
+      // Storing the PDF clears any earlier failure, as ReceiptsRepo.setFile does.
+      .set({ file_id: fileId, pdf_failed_at: null, pdf_error: null, updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', receiptId)
+      .execute();
+    return { ...current, file_id: fileId };
+  });
+}
+
+/**
+ * Idempotent render-then-email for one document: a retry re-enters wherever it left off (file
+ * exists → skip to email; emailed_at set → done). Safe to call twice at once for the same receipt:
+ * the render and the email are each serialized by an advisory lock on the receipt, and the row is
+ * re-read under the lock. Returns what happened; rethrows TransactionalSendBlockedError so the
+ * caller can decide between deferring and dropping.
+ *
+ * emailed_at is written only AFTER the send succeeds, inside the same lock. A failed send leaves it
+ * empty, so the retry or the next pass offers the document again. A process killed after the
+ * provider accepted the message but before the commit leaves it empty too, and the donor may get
+ * the document twice — the operator's choice: a rare duplicate over a receipt that shows as
+ * emailed but never arrived.
+ */
+export async function renderAndDeliverReceipt(
+  db: Kysely<Models>,
+  tenantId: string,
+  receiptId: string,
+  opts: { email: boolean; userId: string | null },
+): Promise<'emailed' | 'stored' | 'missing'> {
+  const controller = new DonationReceiptsController();
+  const current = await ensureReceiptFile(db, controller, tenantId, receiptId, opts.userId);
+  if (!current) return 'missing';
 
   // A receipt cancelled between issue and this job must not be emailed — the donor would get a
   // thank-you for a reversed gift. The PDF above is still rendered and stored (a cancelled document
   // stays downloadable, stamped CANCELLED); only the email is skipped.
   if (!opts.email || current.status !== 'issued' || current.emailed_at || !current.donor_email) return 'stored';
+  const emailed = await db.transaction().execute(async (trx) => {
+    // Held until commit: a second delivery of the same document waits here, then sees emailed_at.
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt-email:${receiptId}`}))`.execute(trx);
+    const fresh = await trx
+      .selectFrom('donation_receipts')
+      .select(['status', 'emailed_at', 'donor_email'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', receiptId)
+      .executeTakeFirst();
+    if (!fresh || fresh.status !== 'issued' || fresh.emailed_at || !fresh.donor_email) return false;
+    await sendReceiptEmail(db, controller, tenantId, current, fresh.donor_email);
+    const sentAt = new Date();
+    await trx
+      .updateTable('donation_receipts')
+      .set({ emailed_at: sentAt, updated_at: sentAt })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', receiptId)
+      .execute();
+    return true;
+  });
+  if (!emailed) return 'stored'; // another delivery of this document already emailed it
+  return 'emailed';
+}
 
+/** Build and send the donor email for one stored document. */
+async function sendReceiptEmail(
+  db: Kysely<Models>,
+  controller: DonationReceiptsController,
+  tenantId: string,
+  current: ReceiptRow,
+  donorEmail: string,
+): Promise<void> {
+  const receiptId = String(current.id);
   const pdf = await buildPdf(controller, tenantId, current);
   const attachment: MailAttachment = {
     name: receiptFilename(current),
@@ -257,7 +328,7 @@ export async function renderAndDeliverReceipt(
   }
 
   await mailService.sendMail({
-    to: current.donor_email,
+    to: donorEmail,
     subject,
     text: `${intro}\n\nThe document is attached as a PDF.${portalText}`,
     html: html`<p>${intro}</p>
@@ -267,8 +338,6 @@ export async function renderAndDeliverReceipt(
     audience: 'contact',
     attachments: [attachment],
   });
-  await repo.markEmailed(tenantId, receiptId);
-  return 'emailed';
 }
 
 export async function handleRenderReceiptPdf(

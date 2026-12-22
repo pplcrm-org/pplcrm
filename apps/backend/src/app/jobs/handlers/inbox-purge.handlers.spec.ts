@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock('@sentry/node', () => sentry);
+
 import { syncInboxPurgeSchedule } from '../../modules/billing/inbox-purge';
+import { EmailIngesterService } from '../../modules/emails/services/email-ingester.service';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { handlePurgeDowngradedInboxes } from './inbox-purge.handlers';
 
 /**
@@ -273,6 +278,7 @@ describe('purge_downgraded_inboxes cron', () => {
 
   beforeEach(() => {
     createdTenantIds.length = 0;
+    sentry.captureException.mockReset();
     storageDeleteSpy = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
   });
 
@@ -405,5 +411,38 @@ describe('purge_downgraded_inboxes cron', () => {
     expect(await countTokens(ws.tenantId)).toBe(2);
     expect(await countRows('email_drafts', ws.tenantId)).toBe(1);
     expect(await scheduleColumn(ws.tenantId)).not.toBeNull();
+  });
+
+  it('keeps purging the other workspaces when one fails, reports it to Sentry, and ends the job failed', async () => {
+    vi.mocked(scheduleNextRun).mockClear();
+    const broken = await seedWorkspace({ plan: 'free', purgeScheduledAt: daysFromNow(-1), emailCount: 2 });
+    const healthy = await seedWorkspace({ plan: 'free', purgeScheduledAt: daysFromNow(-1), emailCount: 2 });
+
+    const realPurge = EmailIngesterService.prototype.purgeAllTenantEmails;
+    vi.spyOn(EmailIngesterService.prototype, 'purgeAllTenantEmails').mockImplementation(async function (
+      this: EmailIngesterService,
+      tenantId: string,
+    ) {
+      if (tenantId === broken.tenantId) throw new Error('storage outage');
+      return realPurge.call(this, tenantId);
+    });
+
+    // The job must end failed — a swallowed failure is invisible to the ops watchdog, which only
+    // counts failed background_jobs rows.
+    await expect(handlePurgeDowngradedInboxes(db)).rejects.toThrow(broken.tenantId);
+
+    // The other workspace was still purged.
+    expect(await countRows('emails', healthy.tenantId)).toBe(0);
+    expect(await scheduleColumn(healthy.tenantId)).toBeNull();
+    // The broken one is left due, so the retry (or tomorrow's run) tries it again.
+    expect(await countRows('emails', broken.tenantId)).toBe(2);
+    expect(await scheduleColumn(broken.tenantId)).not.toBeNull();
+
+    expect(sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'storage outage' }),
+      expect.objectContaining({ extra: { tenantId: broken.tenantId } }),
+    );
+    // The cron chain is still continued from the `finally`.
+    expect(scheduleNextRun).toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
-import { cancelSubscriptionImmediately, syncSubscriptionCollection } from './subscription-sync';
+import { syncSubscriptionCollection } from './subscription-sync';
 
 // `vi.mock` factories are hoisted above module-level consts, so the mock fns and the mutable
 // mock-mode flag must go through `vi.hoisted` — mirrors the pattern in controller.spec.ts.
@@ -95,35 +95,6 @@ describe('subscription-sync', () => {
     it('throws when Stripe fails, so the job is tried again', async () => {
       subscriptionsUpdate.mockRejectedValueOnce(new Error('Stripe is down'));
       await expect(syncSubscriptionCollection(tenantWithSubId)).rejects.toThrow('Stripe is down');
-    });
-  });
-
-  describe('cancelSubscriptionImmediately', () => {
-    it('cancels the stored Stripe subscription id', async () => {
-      await cancelSubscriptionImmediately(tenantWithSubId);
-
-      expect(getStripeMock).toHaveBeenCalledTimes(1);
-      expect(subscriptionsCancel).toHaveBeenCalledExactlyOnceWith(stripeSubscriptionId);
-    });
-
-    it('no-ops for a tenant with no stored subscription id — no Stripe call, no throw', async () => {
-      await expect(cancelSubscriptionImmediately(tenantWithoutSubId)).resolves.toBeUndefined();
-      expect(getStripeMock).not.toHaveBeenCalled();
-      expect(subscriptionsCancel).not.toHaveBeenCalled();
-    });
-
-    it('no-ops in mock mode even for a tenant with a stored subscription id', async () => {
-      mockState.isMockMode = true;
-
-      await expect(cancelSubscriptionImmediately(tenantWithSubId)).resolves.toBeUndefined();
-      expect(getStripeMock).not.toHaveBeenCalled();
-      expect(subscriptionsCancel).not.toHaveBeenCalled();
-    });
-
-    it('propagates a Stripe error to the caller (the deletion handler logs-and-continues on this)', async () => {
-      subscriptionsCancel.mockRejectedValueOnce(new Error('Stripe is down'));
-
-      await expect(cancelSubscriptionImmediately(tenantWithSubId)).rejects.toThrow('Stripe is down');
     });
   });
 });
