@@ -9,6 +9,7 @@ import { ExportsRepo } from '../../modules/exports/repositories/exports.repo';
 import { CsvTransformStream } from '../../lib/csv-stream';
 import { exportFailureText } from '../../lib/failure-text';
 import { notificationEnabled } from '../../lib/profile-preferences';
+import { findUserToNotify } from '../../lib/tenant-members';
 import {
   LONG_STATEMENT_TIMEOUT_MS,
   WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS,
@@ -525,12 +526,8 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     // Notify the user who requested the export
     if (payload.user_id) {
       try {
-        const user = await db
-          .selectFrom('authusers')
-          .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-          .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-          .where('authusers.id', '=', payload.user_id)
-          .executeTakeFirst();
+        // Live members of this workspace only: a user deactivated while the export ran is not told.
+        const user = await findUserToNotify(db, tenantId, payload.user_id);
 
         if (user) {
           const emailOptedIn = notificationEnabled(user.profile_preferences, 'export_ready');

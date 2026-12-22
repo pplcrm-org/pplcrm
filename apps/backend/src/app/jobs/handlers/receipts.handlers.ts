@@ -11,6 +11,7 @@ import { TransactionalEmailService, type MailAttachment } from '../../lib/mail/t
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
 import { StorageService } from '../../lib/storage.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
+import { findUserToNotify } from '../../lib/tenant-members';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { html, type TrustedHtml } from '../../lib/html-escape';
@@ -542,12 +543,8 @@ async function notifyRunComplete(
   counters: { generated: number; official: number; emailed: number; skippedNoEmail: number; failed: number },
 ): Promise<void> {
   try {
-    const user = await db
-      .selectFrom('authusers')
-      .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-      .select(['authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-      .where('authusers.id', '=', job.user_id)
-      .executeTakeFirst();
+    // Live members of this workspace only: a user deactivated while the run went is not told.
+    const user = await findUserToNotify(db, tenantId, job.user_id);
     if (!user) return;
 
     const summaries = counters.generated - counters.official;

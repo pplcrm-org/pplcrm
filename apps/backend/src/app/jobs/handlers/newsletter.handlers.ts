@@ -36,6 +36,7 @@ import {
   recordDeliveredPosition,
 } from '../../lib/jobs/newsletter-send-state';
 import { DAY_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
+import { findStaffAlertRecipient, findUserToNotify } from '../../lib/tenant-members';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { isSendableFromAddress, loadFromAddressPolicy } from '../../lib/mail/from-address-policy';
 import { FilesRepo } from '../../modules/files/repositories/files.repo';
@@ -804,23 +805,32 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
         logger.warn({ tenantId, newsletterId, reason }, '[scheduled-newsletter] Could not fire — back to draft');
 
         const message = `"${row.name}" was not sent at its scheduled time: ${reason} It's back in your drafts.`;
+        // Tell the last editor. If they have since been deactivated or deleted they cannot act on
+        // it (and must not be emailed workspace news), so the workspace's owner/admin is told
+        // instead; otherwise nobody active would learn the newsletter did not go out.
+        const editorId = String(row.updatedby_id);
+        const editor = await findUserToNotify(db, tenantId, editorId);
+        const user = editor
+          ? { id: editorId, email: editor.email, first_name: editor.first_name }
+          : await findStaffAlertRecipient(db, tenantId);
+        if (!user) {
+          logger.warn({ tenantId, newsletterId }, '[scheduled-newsletter] No active user to tell it was not sent');
+          continue;
+        }
         await db
           .insertInto('notifications')
           .values({
             tenant_id: tenantId,
-            user_id: String(row.updatedby_id),
+            user_id: user.id,
             title: 'Scheduled newsletter not sent',
             message,
             type: 'warning',
             read: false,
+            // The newsletter is a draft again, so the bell opens it in the editor.
+            link: `/newsletters/${newsletterId}/edit`,
           })
           .execute();
-        const user = await db
-          .selectFrom('authusers')
-          .select(['email', 'first_name'])
-          .where('id', '=', String(row.updatedby_id))
-          .executeTakeFirst();
-        if (user?.email) {
+        if (user.email) {
           await scheduledSendMailService.enqueueMail({
             to: user.email,
             subject: 'Your scheduled newsletter was not sent',

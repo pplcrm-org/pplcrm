@@ -32,7 +32,7 @@ describe('PersonsService contact-assignment notice', () => {
   beforeEach(() => {
     service = new PersonsService();
 
-    // Satisfies both assertAssigneeInTenant and findAssigneeForNotification, which share this db.
+    // Satisfies both assertAssigneeInTenant and findUserToNotify, which share this db.
     const qb = {
       leftJoin: vi.fn(() => qb),
       select: vi.fn(() => qb),

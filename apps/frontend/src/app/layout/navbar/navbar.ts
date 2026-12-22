@@ -246,8 +246,9 @@ export class Navbar implements OnDestroy {
       const count = await this.notificationsSvc.getUnreadCount();
       const oldCount = this.unreadCount();
       this.unreadCount.set(count || 0);
-      if (count > oldCount) {
-        // Notification count increased, fetch first 5 notifications in background
+      if (count !== oldCount) {
+        // A new notification arrived, or some were read in another tab: reload the first page so
+        // the list matches the badge.
         await this.fetchInitial();
       }
     } catch (err) {
@@ -257,12 +258,21 @@ export class Navbar implements OnDestroy {
     }
   }
 
-  protected onNotificationOpen() {
-    if (this.notifications().length === 0) {
-      // The user opened the panel, so a failure here IS worth reporting — unlike the boot and
-      // poll callers, which pass no flag and stay silent.
-      void this.fetchInitial(true);
-    }
+  /**
+   * Reload the first page each time the panel is opened. The 60-second poll only reloads when the
+   * unread count changes, so a new notification that arrives in the same minute one is read
+   * elsewhere leaves the count unchanged, and the list would miss it until a page reload.
+   *
+   * `focusin` also fires when focus moves between items inside the open panel; those are skipped
+   * (focus came from inside), or every click would throw away the pages loaded by scrolling.
+   */
+  protected onNotificationOpen(event?: FocusEvent) {
+    const panel = event?.currentTarget;
+    const from = event?.relatedTarget;
+    if (panel instanceof Node && from instanceof Node && panel.contains(from)) return;
+    // The user opened the panel, so a failure here IS worth reporting — unlike the boot and
+    // poll callers, which pass no flag and stay silent.
+    void this.fetchInitial(true);
   }
 
   protected onScroll(event: Event) {

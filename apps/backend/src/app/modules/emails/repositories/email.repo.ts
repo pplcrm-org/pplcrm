@@ -7,7 +7,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
-import { findAssigneeForNotification, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
+import { findUserToNotify, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
 import { EmailAttachmentsRepo } from './email-attachments.repo';
 import { EmailHeadersRepo } from './email-headers.repo';
 import { EmailRecipientsRepo } from './email-recipients.repo';
@@ -466,7 +466,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
     tenant_id: string,
     user_id: string,
   ): Promise<AssigneeNotificationTarget | undefined> {
-    return findAssigneeForNotification(this.db, tenant_id, user_id);
+    return findUserToNotify(this.db, tenant_id, user_id);
   }
 
   /** The address an email was sent from. */

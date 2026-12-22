@@ -15,6 +15,7 @@ import type { Models, OperationDataType, TypeTenantId } from '../../../../../lib
 import type { BaseRepository, QueryParams } from './base.repo';
 import { rowsToCsv } from './csv';
 import { notificationEnabled } from './profile-preferences';
+import { findUserToNotify } from './tenant-members';
 import type { UserActivityType } from './user-activity.repo';
 import { UserActivityRepo } from './user-activity.repo';
 import { TransactionalEmailService } from './mail/transactional-mail.service';
@@ -312,12 +313,8 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
           },
         });
 
-        const user = await this.repo.db
-          .selectFrom('authusers')
-          .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
-          .select(['authusers.email', 'profiles.preferences as profile_preferences'])
-          .where('authusers.id', '=', auth.user_id)
-          .executeTakeFirst();
+        // Live members of this workspace only, like every other staff notice.
+        const user = await findUserToNotify(this.repo.db, auth.tenant_id, auth.user_id);
         if (user && user.email) {
           if (notificationEnabled(user.profile_preferences, 'export_ready')) {
             const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });

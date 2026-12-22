@@ -1,5 +1,4 @@
 import type { Kysely } from 'kysely';
-import { sql } from 'kysely';
 import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
@@ -15,6 +14,7 @@ import { SmsService } from '../../lib/sms/sms.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
+import { findStaffAlertRecipient } from '../../lib/tenant-members';
 
 const mailService = new TransactionalEmailService();
 const smsService = new SmsService();
@@ -115,37 +115,6 @@ async function fanOutMessages(db: Kysely<Models>, messages: SendMailOptions[], c
     .execute();
 
   logger.info({ context, queued: messages.length }, 'Queued submission notification emails');
-}
-
-/**
- * Pick the staff address that receives a "someone submitted your form" alert.
- *
- * This used to be `select email from authusers where tenant_id = ? limit 1`. With no ORDER BY,
- * Postgres is free to return a different row between runs, so the alert could land on a
- * different person each time. With no soft-delete filter it could also land on a departed user:
- * this codebase tombstones users (identity scrubbed, row retained because ~61 foreign keys
- * reference it) and every other read filters `deleted_at is null`.
- *
- * Now: live, active users only, owners before admins before everyone else, oldest account first
- * as a deterministic tie-break.
- */
-async function findStaffAlertRecipient(
-  db: Kysely<Models>,
-  tenantId: string,
-): Promise<{ email: string; first_name: string } | null> {
-  const recipient = await db
-    .selectFrom('authusers')
-    .select(['email', 'first_name'])
-    .where('tenant_id', '=', tenantId)
-    .where('deleted_at', 'is', null)
-    .where('deactivated_at', 'is', null)
-    .orderBy(sql`case authusers.role when 'owner' then 0 when 'admin' then 1 else 2 end`)
-    .orderBy('authusers.id', 'asc')
-    .limit(1)
-    .executeTakeFirst();
-
-  if (!recipient || !recipient.email) return null;
-  return { email: recipient.email, first_name: recipient.first_name ?? '' };
 }
 
 export async function handleSendFormNotifications(
@@ -736,68 +705,83 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
 
     const notificationsRepo = new NotificationsRepo();
     for (const [userId, tasks] of userTasksMap.entries()) {
-      const firstRow = tasks[0];
-      if (!firstRow) continue;
-      const userEmail = firstRow.user_email;
-      const firstName = firstRow.first_name;
-      const optedIn = notificationEnabled(firstRow.profile_preferences, 'task_due');
-      const inAppOptedIn = notificationEnabled(firstRow.profile_preferences, 'task_due_in_app');
-
-      if (inAppOptedIn) {
-        await notificationsRepo.pushNotification({
-          tenant_id: String(firstRow.tenant_id),
-          user_id: userId,
-          title: 'Tasks Due',
-          message: `You have ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} due or overdue.`,
-          type: 'task',
-          link: '/tasks',
-        });
-      }
-
-      if (optedIn && userEmail) {
-        let textContent = `Hi ${firstName || 'there'},\n\nHere are your active tasks needing attention today:\n\n`;
-        // A task name is typed by whoever created the task, who is often not the person it is
-        // assigned to, and the first name is typed too: `html` escapes both. The text body is
-        // plain text, so it carries them as typed.
-        const taskItemsHtml: TrustedHtml[] = [];
-
-        for (const t of tasks) {
-          const dueDateStr = t.due_at ? formatZonedDate(new Date(t.due_at), TASK_DUE_DATE_ZONE) : 'No due date';
-          const taskUrl = `${env.appUrl}/tasks/${t.task_id}`;
-          textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${taskUrl}\n\n`;
-          taskItemsHtml.push(
-            html`<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${taskUrl}">View task</a></li>`,
-          );
-        }
-
-        const htmlContent = html`<h2>Tasks due today</h2>
-          <p>Hi ${firstName || 'there'},</p>
-          <p>Here are your active tasks needing attention today:</p>
-          <div class="panel">
-            <ul>
-              ${taskItemsHtml}
-            </ul>
-          </div>`;
-
-        // Classified and attributed: this is a notice to one of the workspace's own users, and
-        // the tenant_id is what lets a bounce or complaint be traced back to a workspace at all.
-        // A blocked one is dropped for this user rather than abandoning the remaining users.
-        await sendOrDrop(
-          {
-            to: userEmail,
-            subject: `You have ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} due or overdue`,
-            text: textContent,
-            html: htmlContent,
-            tenant_id: String(firstRow.tenant_id),
-            audience: 'staff',
-            notificationSettingsLink: true,
-          },
-          'task due reminder',
-        );
+      // One user at a time: a failure for one user (a bell write, a mail provider fault) is logged
+      // and the digest carries on, instead of skipping every user after them until tomorrow.
+      try {
+        await notifyUserOfDueTasks(notificationsRepo, userId, tasks);
+      } catch (err) {
+        logger.error({ err, userId }, 'Failed to send one user their due-task digest; continuing with the rest');
       }
     }
   } catch (err) {
     logger.error({ err }, 'Failed to check and notify due tasks');
+  }
+}
+
+/** The bell entry and the email digest for one user's due and overdue tasks. */
+async function notifyUserOfDueTasks(
+  notificationsRepo: NotificationsRepo,
+  userId: string,
+  tasks: DueTaskRow[],
+): Promise<void> {
+  const firstRow = tasks[0];
+  if (!firstRow) return;
+  const userEmail = firstRow.user_email;
+  const firstName = firstRow.first_name;
+  const optedIn = notificationEnabled(firstRow.profile_preferences, 'task_due');
+  const inAppOptedIn = notificationEnabled(firstRow.profile_preferences, 'task_due_in_app');
+
+  if (inAppOptedIn) {
+    await notificationsRepo.pushNotification({
+      tenant_id: String(firstRow.tenant_id),
+      user_id: userId,
+      title: 'Tasks Due',
+      message: `You have ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} due or overdue.`,
+      type: 'task',
+      link: '/tasks',
+    });
+  }
+
+  if (optedIn && userEmail) {
+    let textContent = `Hi ${firstName || 'there'},\n\nHere are your open tasks that are due or overdue:\n\n`;
+    // A task name is typed by whoever created the task, who is often not the person it is
+    // assigned to, and the first name is typed too: `html` escapes both. The text body is
+    // plain text, so it carries them as typed.
+    const taskItemsHtml: TrustedHtml[] = [];
+
+    for (const t of tasks) {
+      const dueDateStr = t.due_at ? formatZonedDate(new Date(t.due_at), TASK_DUE_DATE_ZONE) : 'No due date';
+      const taskUrl = `${env.appUrl}/tasks/${t.task_id}`;
+      textContent += `- ${t.task_name} (due: ${dueDateStr})\n  Link: ${taskUrl}\n\n`;
+      taskItemsHtml.push(
+        html`<li><strong>${t.task_name}</strong> (due: ${dueDateStr}): <a href="${taskUrl}">View task</a></li>`,
+      );
+    }
+
+    const htmlContent = html`<h2>Tasks due or overdue</h2>
+      <p>Hi ${firstName || 'there'},</p>
+      <p>Here are your open tasks that are due or overdue:</p>
+      <div class="panel">
+        <ul>
+          ${taskItemsHtml}
+        </ul>
+      </div>`;
+
+    // Classified and attributed: this is a notice to one of the workspace's own users, and
+    // the tenant_id is what lets a bounce or complaint be traced back to a workspace at all.
+    // A blocked one is dropped for this user rather than abandoning the remaining users.
+    await sendOrDrop(
+      {
+        to: userEmail,
+        subject: `You have ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} due or overdue`,
+        text: textContent,
+        html: htmlContent,
+        tenant_id: String(firstRow.tenant_id),
+        audience: 'staff',
+        notificationSettingsLink: true,
+      },
+      'task due reminder',
+    );
   }
 }
 

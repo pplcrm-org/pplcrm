@@ -678,6 +678,65 @@ describe('event times printed in emails', () => {
       });
     });
 
+    it('says "due or overdue" in the heading, since overdue tasks are listed too', async () => {
+      const mail = await dueTaskMail(new Date('2025-03-10'));
+
+      expect(mail.html).toContain('<h2>Tasks due or overdue</h2>');
+      expect(mail.html).not.toContain('due today');
+      expect(mail.text).toContain('Here are your open tasks that are due or overdue:');
+    });
+
+    // The digest ran every user under one try/catch, so one failure (a bell write, a mail
+    // provider fault) skipped every user after that one until the next day's run.
+    it('carries on to the next user after one user fails', async () => {
+      const secondId = rand();
+      await ctx.trx
+        .insertInto('authusers')
+        .values({
+          id: secondId,
+          tenant_id: tenantId,
+          email: `second-${secondId}@example.com`,
+          password: 'password',
+          first_name: 'Second',
+          last_name: 'User',
+          role: 'user',
+          verified: true,
+          createdby_id: ownerId,
+          updatedby_id: ownerId,
+        })
+        .execute();
+      for (const assignee of [ownerId, secondId]) {
+        await ctx.trx
+          .insertInto('tasks')
+          .values({
+            tenant_id: tenantId,
+            name: 'Call the venue',
+            status: 'todo',
+            assigned_to: assignee,
+            due_at: new Date('2025-03-10'),
+            createdby_id: ownerId,
+            updatedby_id: ownerId,
+          })
+          .execute();
+      }
+      // Whichever of the two users the scan reaches first fails at the bell; the other must still
+      // get their email.
+      let failed: string | undefined;
+      vi.spyOn(NotificationsRepo.prototype, 'pushNotification').mockImplementation(async (input) => {
+        if (input.tenant_id === tenantId && failed === undefined) {
+          failed = input.user_id;
+          throw new Error('bell write failed');
+        }
+        return undefined as never;
+      });
+
+      await checkDueTasks(ctx.trx);
+
+      const survivor = failed === ownerId ? `second-${secondId}@example.com` : `owner-${ownerId}@example.com`;
+      expect(failed).toBeDefined();
+      expect(sendMail.mock.calls.map((call) => call[0].to)).toContain(survivor);
+    });
+
     it('sends no digest to a deactivated user, whose access was revoked', async () => {
       await ctx.trx
         .updateTable('authusers')
