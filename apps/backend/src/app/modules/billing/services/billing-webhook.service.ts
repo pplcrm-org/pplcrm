@@ -35,9 +35,8 @@ import {
 /**
  * Cancel the subscription a workspace is about to stop storing, immediately.
  *
- * Parallels `cancelSubscriptionImmediately` in subscription-sync.ts, which cancels whatever id the
- * tenant row currently holds. Here the id to cancel is the OLD one that the incoming
- * checkout.session.completed is about to overwrite, so it has to be passed in explicitly.
+ * The id to cancel is the OLD one that the incoming checkout.session.completed is about to
+ * overwrite, so it has to be passed in explicitly.
  *
  * Never throws. A failure here is secondary cleanup: the caller must still store the new
  * subscription id (that is the id Stripe will send future events for), and a webhook handler that
