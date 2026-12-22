@@ -5,8 +5,8 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../../lib/jobs/webhook-retry-policy';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { logger } from '../../../logger';
-import { STRIPE_ACCOUNT_ID_KEY } from '../stripe-connect';
-import { bindRequestTenant, runAcrossTenants } from '../../../lib/tenant-context';
+import { resolveStripeAccountTenant } from '../stripe-connect';
+import { bindRequestTenant } from '../../../lib/tenant-context';
 
 /**
  * Stripe Connect webhook for donations — ONE platform endpoint for every tenant's connected
@@ -39,18 +39,9 @@ const donationsWebhookRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       // has no `account`, so fall back to the tenantId our own checkout metadata carries.
       let tenantId: string | undefined;
       if (event.account) {
-        // Cross-tenant by design — this decides which tenant owns the connected account (same
-        // posture as the former webhook-token lookup; SECURITY-REVIEW.md 2.4).
-        const accountRow = await runAcrossTenants(() =>
-          // eslint-disable-next-line local/no-unscoped-db-query
-          BaseRepository.dbInstance
-            .selectFrom('settings')
-            .select('tenant_id')
-            .where('key', '=', STRIPE_ACCOUNT_ID_KEY)
-            .where('value', '=', JSON.stringify(event.account))
-            .executeTakeFirst(),
-        );
-        tenantId = accountRow ? String(accountRow.tenant_id) : undefined;
+        // Also finds a workspace that has since disconnected the account: Stripe still sends
+        // refunds and chargebacks for the gifts made through it.
+        tenantId = await resolveStripeAccountTenant(event.account);
       } else if (isMock) {
         const object = (event.data?.object ?? {}) as { metadata?: Record<string, string> };
         tenantId = object.metadata?.['tenantId'];

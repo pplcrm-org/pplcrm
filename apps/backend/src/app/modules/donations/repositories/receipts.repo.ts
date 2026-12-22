@@ -269,15 +269,6 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       .execute();
   }
 
-  public async markEmailed(tenantId: string, receiptId: string): Promise<void> {
-    await this.db
-      .updateTable('donation_receipts')
-      .set({ emailed_at: new Date(), updated_at: new Date() })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', receiptId)
-      .execute();
-  }
-
   public async cancelReceipt(
     tenantId: string,
     receiptId: string,

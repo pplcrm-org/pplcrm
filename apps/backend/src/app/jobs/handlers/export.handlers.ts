@@ -428,6 +428,12 @@ async function buildExportQuery(
   return query;
 }
 
+/** Whether the export row still exists and has not been failed by the stale-export sweep. */
+async function exportStillWanted(exportsRepo: ExportsRepo, exportId: string, tenantId: string): Promise<boolean> {
+  const row = await exportsRepo.getById(exportId, tenantId);
+  return row != null && row.status !== 'failed';
+}
+
 export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: Kysely<Models>): Promise<void> {
   const exportsRepo = new ExportsRepo();
   const exportId = payload.export_id;
@@ -448,14 +454,24 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
       logger.warn({ exportId, table, dropped }, 'Export dropped columns that are not exportable');
     }
 
-    // Mark as processing
-    await exportsRepo.updateStatus(exportId, tenantId, 'processing');
+    // Mark as processing. No row matched: the user deleted the export before the job started.
+    if (!(await exportsRepo.updateStatus(exportId, tenantId, 'processing'))) {
+      logger.info({ exportId, tenantId }, 'Export was deleted before its job ran; nothing to do');
+      return;
+    }
 
     // Fetch all rows for the entity
     const opts = payload.options;
     const filterProblem = await exportFilterProblem(db, tenantId, table, opts);
     if (filterProblem) throw new Error(filterProblem);
     const storageKey = `exports/${tenantId}/${exportId}.csv`;
+
+    // Deleted (or failed by the stale-export sweep) while the filters were checked: write nothing,
+    // so no file is left in storage with no row pointing at it.
+    if (!(await exportStillWanted(exportsRepo, exportId, tenantId))) {
+      logger.info({ exportId, tenantId }, 'Export was deleted or abandoned before upload; nothing written');
+      return;
+    }
 
     // Two row sources, one CSV pipeline. Unfiltered exports stream the table with a
     // pg-cursor (less the rows PAGE_CONDITIONS leaves out). Filtered exports delegate row
@@ -495,10 +511,24 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
       await storageService.delete(storageKey);
     }
 
-    await exportsRepo.updateStatus(exportId, tenantId, 'completed', {
+    const completed = await exportsRepo.updateStatus(exportId, tenantId, 'completed', {
       rowCount: count,
       storageKey: count > 0 ? storageKey : undefined,
     });
+    if (!completed) {
+      // Deleted by the user, or failed by the stale-export sweep, while the file was being written.
+      // Nothing points at the file any more: remove it, and do not log or announce an export the
+      // user no longer has.
+      if (count > 0) {
+        try {
+          await storageService.delete(storageKey);
+        } catch (deleteErr) {
+          logger.error({ err: deleteErr, exportId, tenantId, storageKey }, 'Failed to delete an abandoned export file');
+        }
+      }
+      logger.info({ exportId, tenantId }, 'Export was deleted or abandoned while running; file discarded');
+      return;
+    }
 
     logger.info(`Export job ${exportId} completed: ${count} rows exported.`);
 

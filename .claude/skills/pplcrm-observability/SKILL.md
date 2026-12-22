@@ -104,9 +104,11 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
    `sending_paused_at` — watermarked via `details.last_checked_at`, so nothing is reported twice.
 2. Emails the digest to `OPS_ALERT_EMAIL` **directly** through `TransactionalEmailService` — never
    via `enqueueMail`, because the queue may be the sick component. Unset env = log-only.
-   Identical digests are suppressed for 6 h. The fingerprint is per failure _category_ plus an
-   order-of-magnitude bucket of its count (`job:<type>:m<log10>`), so a steady trickle stays
-   suppressed but a category crossing a decade (9→10, 99→100) re-alerts immediately.
+   New failed jobs, new failed webhooks and newly paused tenants always alert — the watermark
+   means each is seen exactly once, so suppressing one would lose it for good. Only the queue
+   backlog (a condition still true on the next cycle) is fingerprinted (`'backlog'`) and held back
+   for 6 h. If the alert email fails, `last_checked_at` is not advanced, so the next cycle re-reads
+   and re-sends the same failures.
 3. Upserts `ops_heartbeats` (`name='ops_watchdog'`) — the dead-man beat `GET /healthz/worker`
    reads. The beat lands only after a full claim→execute→complete cycle, which is exactly why the
    external probe catches a wedged worker loop, a lost LISTEN connection, or a poison-job jam

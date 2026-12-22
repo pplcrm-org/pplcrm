@@ -1,7 +1,8 @@
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { logger } from '../../../logger';
 
 /** Some columns of one table's row, as a select of exactly those columns returns them. */
 type Columns<T extends keyof Models, K extends keyof Selectable<Models[T]>> = Pick<Selectable<Models[T]>, K>;
@@ -45,6 +46,29 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
         updatedby_id: input.user_id,
       })
       .execute();
+  }
+
+  /**
+   * The same entry, written inside the caller's transaction but allowed to fail without taking the
+   * transaction down with it. In Postgres a failed statement aborts the whole transaction, so
+   * catching the error alone is not enough: COMMIT would then roll back the gift, refund or dispute
+   * this entry describes. The savepoint confines the failure to the activity insert.
+   */
+  public async insertPersonActivityBestEffort(
+    input: { tenant_id: string; user_id: string; person_id: string | null; activity: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await sql`SAVEPOINT donation_activity`.execute(trx);
+    try {
+      await this.insertPersonActivity(input, trx);
+      await sql`RELEASE SAVEPOINT donation_activity`.execute(trx);
+    } catch (err) {
+      await sql`ROLLBACK TO SAVEPOINT donation_activity`.execute(trx);
+      logger.error(
+        { err, tenantId: input.tenant_id, personId: input.person_id },
+        'Failed to write donation activity entry',
+      );
+    }
   }
 
   /** Queue a background job on the default queue, to run now, with three attempts. */

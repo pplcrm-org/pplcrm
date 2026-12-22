@@ -394,6 +394,28 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           ),
         ),
       );
+      // The raw events above are not kept forever: prune_newsletter_events folds them into
+      // person_newsletter_engagements (one row per newsletter and lowercased address) and deletes
+      // them. Without this second check a resend made after that pruning would reach people who
+      // opened or clicked the original.
+      query = query.where((eb) =>
+        eb.not(
+          eb.exists(
+            db
+              .selectFrom('person_newsletter_engagements')
+              .select('person_newsletter_engagements.email')
+              .where('person_newsletter_engagements.tenant_id', '=', tenant_id)
+              .where('person_newsletter_engagements.newsletter_id', '=', resendOfId)
+              .where((inner) =>
+                inner.or([
+                  inner('person_newsletter_engagements.open_count', '>', 0),
+                  inner('person_newsletter_engagements.click_count', '>', 0),
+                ]),
+              )
+              .where(sql<boolean>`person_newsletter_engagements.email = lower(persons.email)`),
+          ),
+        ),
+      );
     }
 
     return query;

@@ -593,19 +593,16 @@ export class DonationsService {
 
         // "Donor" is derived from donations data (§15) — no tag to maintain.
 
-        try {
-          await this.relatedRepo.insertPersonActivity(
-            {
-              tenant_id: tenantId,
-              user_id: userId,
-              person_id: personId,
-              activity: `Collected a donation of $${amountCents / 100}`,
-            },
-            trx,
-          );
-        } catch (err) {
-          logger.error({ err }, 'Failed to write audit activity log for donation');
-        }
+        // Best effort: a failed activity entry must not lose the gift (see the repo method).
+        await this.relatedRepo.insertPersonActivityBestEffort(
+          {
+            tenant_id: tenantId,
+            user_id: userId,
+            person_id: personId,
+            activity: `Collected a donation of $${amountCents / 100}`,
+          },
+          trx,
+        );
 
         // No pledge at all, or the pledge's first successful gift.
         return { isFirstGift: !earlierPledgeGift, record: inserted };
@@ -668,19 +665,15 @@ export class DonationsService {
 
         if (donation.person_id) {
           const verb = opts.status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
-          try {
-            await this.relatedRepo.insertPersonActivity(
-              {
-                tenant_id: tenantId,
-                user_id: userId,
-                person_id: donation.person_id,
-                activity: `Donation of $${donation.amount / 100} ${verb}`,
-              },
-              trx,
-            );
-          } catch (err) {
-            logger.error({ err }, 'Failed to write audit activity log for donation reversal');
-          }
+          await this.relatedRepo.insertPersonActivityBestEffort(
+            {
+              tenant_id: tenantId,
+              user_id: userId,
+              person_id: donation.person_id,
+              activity: `Donation of $${donation.amount / 100} ${verb}`,
+            },
+            trx,
+          );
         }
       });
     return true;
@@ -758,19 +751,15 @@ export class DonationsService {
         // serial is burned (a successor must print "cancels and replaces"), so a human reissues
         // from the receipts list where the cancelled receipt is surfaced.
         if (donation.person_id) {
-          try {
-            await this.relatedRepo.insertPersonActivity(
-              {
-                tenant_id: tenantId,
-                user_id: userId,
-                person_id: donation.person_id,
-                activity: `Donation of $${donation.amount / 100} chargeback resolved in your favour`,
-              },
-              trx,
-            );
-          } catch (err) {
-            logger.error({ err }, 'Failed to write audit activity log for donation restore');
-          }
+          await this.relatedRepo.insertPersonActivityBestEffort(
+            {
+              tenant_id: tenantId,
+              user_id: userId,
+              person_id: donation.person_id,
+              activity: `Donation of $${donation.amount / 100} chargeback resolved in your favour`,
+            },
+            trx,
+          );
         }
       });
     return true;

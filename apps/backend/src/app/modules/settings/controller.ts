@@ -12,7 +12,11 @@ import {
 } from '../../lib/mail/from-address-policy';
 import { assertReauthenticated } from '../auth/reauth';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
-import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../donations/stripe-connect';
+import {
+  STRIPE_ACCOUNT_ID_KEY,
+  STRIPE_ACCOUNT_STATUS_KEY,
+  STRIPE_PREVIOUS_ACCOUNT_IDS_KEY,
+} from '../donations/stripe-connect';
 
 /** Server-managed settings keys that must never be written via the public upsert: the
  * verified sender/domain lists back the newsletter send guards, the Stripe Connect account
@@ -27,6 +31,8 @@ const SERVER_MANAGED_SETTINGS_MESSAGES: Record<string, string> = {
   'communications.verified_domains': 'Verified domains list cannot be modified directly.',
   [STRIPE_ACCOUNT_ID_KEY]: 'Stripe connection settings cannot be modified directly.',
   [STRIPE_ACCOUNT_STATUS_KEY]: 'Stripe connection settings cannot be modified directly.',
+  // Decides which workspace receives a disconnected account's refunds and chargebacks.
+  [STRIPE_PREVIOUS_ACCOUNT_IDS_KEY]: 'Stripe connection settings cannot be modified directly.',
   [DEMO_MANIFEST_SETTINGS_KEY]: 'This setting is managed by pplCRM and cannot be modified directly.',
   // The workspace's own SendGrid credentials. Nothing writes these today (whitelabel provisioning
   // reads them; see resolveWhitelabelCredentials), and they must stay that way while every member

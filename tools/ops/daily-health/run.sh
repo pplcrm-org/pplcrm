@@ -28,13 +28,20 @@ echo "[$(date '+%H:%M:%S')] collecting facts → $FACTS"
 
 CLAUDE_BIN=$(command -v claude 2>/dev/null || echo "$HOME/.local/bin/claude")
 
-# Run from OPS_HOME, not from the repository: no project hooks, CLAUDE.md or skills load,
-# and `--tools ""` means Claude can only read the facts and write text — it cannot run
-# commands. The perl alarm kills the call after 10 minutes (macOS has no `timeout`).
+# The facts contain text other people can influence (Sentry issue titles, commit titles,
+# HTTP response bodies), so this call is isolated from everything the operator has set up:
+# - run from OPS_HOME, not from the repository, so no project CLAUDE.md or skills load;
+# - `--setting-sources ""` loads no user, project or local settings files, so the
+#   operator's hooks, permission mode (auto mode) and enabled plugins do not apply;
+# - `--strict-mcp-config` with no `--mcp-config` starts no MCP servers, including the
+#   claude.ai connectors (Gmail, Drive and so on);
+# - `--tools ""` gives Claude no tools: it can only read the facts and write text.
+# The perl alarm kills the call after 10 minutes (macOS has no `timeout`).
 cd "$OPS_HOME" || exit 1
 echo "[$(date '+%H:%M:%S')] asking Claude ($CLAUDE_BIN)"
 if { cat "$HERE/PROMPT.md"; printf '\n\n----- FACTS (collected by collect.sh) -----\n\n'; cat "$FACTS"; } \
-     | perl -e 'alarm shift @ARGV; exec @ARGV' 600 "$CLAUDE_BIN" -p --tools "" --no-session-persistence \
+     | perl -e 'alarm shift @ARGV; exec @ARGV' 600 "$CLAUDE_BIN" -p --tools "" \
+         --setting-sources "" --strict-mcp-config --no-session-persistence \
          --output-format text ${OPS_REPORT_MODEL:+--model "$OPS_REPORT_MODEL"} > "$REPORT" 2> "$CLAUDE_ERR" \
    && grep -q '^STATUS:' "$REPORT"; then
   rm -f "$CLAUDE_ERR"

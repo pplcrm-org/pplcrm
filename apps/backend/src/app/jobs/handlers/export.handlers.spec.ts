@@ -413,3 +413,145 @@ describe('handleExportCsv grid filters', () => {
     expect(Number(record.row_count)).toBe(1);
   });
 });
+
+/**
+ * An export deleted (or failed by the worker's stale-export sweep) while its job runs. The job used
+ * to upload the file anyway, log an "export" activity and send "Your export is ready", leaving a
+ * file in storage that no row pointed at.
+ */
+describe('handleExportCsv when the export is deleted or failed while running', () => {
+  let tenantId: string;
+  let userId: string;
+  let exportId: string;
+  let deletedKeys: string[];
+  let sendMail: ReturnType<typeof vi.spyOn>;
+
+  const runTagsExport = (): Promise<void> =>
+    handleExportCsv(
+      {
+        type: 'export_csv',
+        export_id: exportId,
+        tenant_id: tenantId,
+        user_id: userId,
+        entity: 'tags',
+        table: 'tags',
+        options: {},
+        columns: ['name'],
+        file_name: 'tags.csv',
+      },
+      db,
+    );
+
+  /** Storage that runs `during` part-way through the upload, then reads the rest of the file. */
+  const uploadWhile = (during: () => Promise<void>): void => {
+    vi.spyOn(StorageService.prototype, 'uploadStream').mockImplementation(
+      async (_key: string, stream: Readable): Promise<void> => {
+        await during();
+        for await (const _chunk of stream) {
+          // drain
+        }
+      },
+    );
+  };
+
+  const activityRows = (): Promise<unknown[]> =>
+    db.selectFrom('user_activity').select('id').where('tenant_id', '=', tenantId).execute();
+
+  beforeEach(async () => {
+    tenantId = rand();
+    userId = rand();
+    deletedKeys = [];
+    vi.spyOn(StorageService.prototype, 'delete').mockImplementation(async (key: string): Promise<void> => {
+      deletedKeys.push(key);
+    });
+    sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+
+    await db.insertInto('tenants').values({ id: tenantId, name: 'Export race tenant' }).execute();
+    await db
+      .insertInto('authusers')
+      .values({
+        id: userId,
+        tenant_id: tenantId,
+        email: `race-${userId}@example.com`,
+        password: 'x',
+        first_name: 'Race',
+        last_name: 'User',
+        verified: true,
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    await db
+      .insertInto('tags')
+      .values({ tenant_id: tenantId, name: `race-tag-${tenantId}`, createdby_id: userId, updatedby_id: userId })
+      .execute();
+    const row = await db
+      .insertInto('data_exports')
+      .values({ tenant_id: tenantId, user_id: userId, entity: 'tags', file_name: 'tags.csv', status: 'pending' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    exportId = String(row.id);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    for (const table of ['user_activity', 'notifications', 'background_jobs', 'data_exports', 'tags', 'authusers']) {
+      await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
+    }
+    await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+  });
+
+  it('completes and logs the activity when nothing interferes (control)', async () => {
+    uploadWhile(async () => undefined);
+    await runTagsExport();
+
+    const row = await db.selectFrom('data_exports').selectAll().where('id', '=', exportId).executeTakeFirstOrThrow();
+    expect(row.status).toBe('completed');
+    expect(row.storage_key).toBe(`exports/${tenantId}/${exportId}.csv`);
+    expect(deletedKeys).toEqual([]);
+    expect(await activityRows()).toHaveLength(1);
+  });
+
+  it('removes the uploaded file and announces nothing when the export is deleted during the upload', async () => {
+    uploadWhile(async () => {
+      await db.deleteFrom('data_exports').where('tenant_id', '=', tenantId).where('id', '=', exportId).execute();
+    });
+
+    await runTagsExport();
+
+    expect(deletedKeys).toEqual([`exports/${tenantId}/${exportId}.csv`]);
+    expect(await activityRows()).toHaveLength(0);
+    expect(sendMail).not.toHaveBeenCalled();
+    const notices = await db.selectFrom('notifications').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(notices).toHaveLength(0);
+  });
+
+  it('keeps a row the stale-export sweep failed during the upload as failed, and removes the file', async () => {
+    uploadWhile(async () => {
+      await db
+        .updateTable('data_exports')
+        .set({ status: 'failed', error: 'timed out' })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', exportId)
+        .execute();
+    });
+
+    await runTagsExport();
+
+    const row = await db.selectFrom('data_exports').selectAll().where('id', '=', exportId).executeTakeFirstOrThrow();
+    expect(row.status).toBe('failed');
+    expect(row.storage_key).toBeNull();
+    expect(deletedKeys).toEqual([`exports/${tenantId}/${exportId}.csv`]);
+    expect(await activityRows()).toHaveLength(0);
+  });
+
+  it('writes nothing when the export was deleted before the job ran', async () => {
+    const upload = vi.spyOn(StorageService.prototype, 'uploadStream');
+    await db.deleteFrom('data_exports').where('tenant_id', '=', tenantId).where('id', '=', exportId).execute();
+
+    await runTagsExport();
+
+    expect(upload).not.toHaveBeenCalled();
+    expect(await activityRows()).toHaveLength(0);
+  });
+});

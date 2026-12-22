@@ -107,7 +107,7 @@ else
   if [ $rc -ne 0 ]; then printf -- '- CONTAINER APP QUERY FAILED: %s\n' "$(printf '%s' "$apps" | oneline)"
   else
     printf '%s\n' "$apps" | grep -v '^WARNING' | sed 's/^/- /'
-    for id in $(az containerapp list -g "$RG" --query "[].id" -o tsv 2>/dev/null); do
+    for id in $(with_timeout 90 az containerapp list -g "$RG" --query "[].id" -o tsv 2>/dev/null); do
       restarts=$(with_timeout 90 az monitor metrics list --resource "$id" --metric RestartCount \
         --offset 1d --interval PT1H --aggregation Maximum \
         --query "max(value[0].timeseries[0].data[?maximum != null].maximum)" -o tsv 2>&1 | grep -v '^WARNING' | tr -d '\n')
@@ -128,7 +128,9 @@ fi
 section "Sentry — unresolved backend issues seen in the last 24h"
 if [ -n "${SENTRY_AUTH_TOKEN:-}" ] && [ -n "${SENTRY_ORG:-}" ] && [ -n "${SENTRY_PROJECT:-}" ]; then
   base="${SENTRY_API_BASE:-https://sentry.io}"
-  issues=$(curl -sS -m 30 -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
+  # The token goes through stdin (-K -) so that it does not show in the process list.
+  issues=$(printf 'header = "Authorization: Bearer %s"\n' "$SENTRY_AUTH_TOKEN" \
+    | curl -sS -m 30 -K - \
     "$base/api/0/projects/$SENTRY_ORG/$SENTRY_PROJECT/issues/?statsPeriod=24h&query=is:unresolved&sort=freq&limit=10" 2>&1)
   printf '%s' "$issues" | jq -r 'if type == "array" then (if length == 0 then "- none" else .[] | "- \(.count)× \(.title[0:100]) (last seen \(.lastSeen))" end) else "- SENTRY QUERY FAILED: \(tostring[0:300])" end' 2>/dev/null \
     || printf -- '- SENTRY QUERY FAILED: %s\n' "$(printf '%s' "$issues" | oneline)"

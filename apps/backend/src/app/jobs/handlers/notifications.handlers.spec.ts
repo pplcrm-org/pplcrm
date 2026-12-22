@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock('@sentry/node', () => sentry);
+
+// handleCheckDueTasks queues its next run; that side effect is not what this spec is about.
+vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/jobs/reschedule')>();
+  return { ...actual, scheduleNextRun: vi.fn().mockResolvedValue(undefined) };
+});
+
+import type { Kysely } from 'kysely';
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
+
 import { env } from '../../../env';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send-guard';
@@ -7,6 +20,7 @@ import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
 import {
   checkDueTasks,
+  handleCheckDueTasks,
   handleSendEventRegistrationConfirmation,
   handleSendEventReminder,
   handleSendFormNotifications,
@@ -735,6 +749,11 @@ describe('event times printed in emails', () => {
       const survivor = failed === ownerId ? `second-${secondId}@example.com` : `owner-${ownerId}@example.com`;
       expect(failed).toBeDefined();
       expect(sendMail.mock.calls.map((call) => call[0].to)).toContain(survivor);
+      // The job still completes, so the skipped user is reported to Sentry instead.
+      expect(sentry.captureException).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'bell write failed' }),
+        expect.objectContaining({ extra: { userId: failed } }),
+      );
     });
 
     it('sends no digest to a deactivated user, whose access was revoked', async () => {
@@ -776,5 +795,30 @@ describe('event times printed in emails', () => {
       expect(mail.html).toContain(`<a href="${taskUrl}">View task</a>`);
       expect(mail.text).toContain(`Link: ${taskUrl}\n`);
     });
+  });
+});
+
+/**
+ * The due-task scan used to sit inside a catch that only logged, so a failing query let the job
+ * complete: no retry, no failed row for the ops watchdog, nothing in Sentry. The scan's failure
+ * must now fail the job.
+ */
+describe('check_due_tasks when the due-task scan fails', () => {
+  /** A database whose every query throws, as when the connection is down. */
+  const failingDb = {
+    selectFrom: (): never => {
+      throw new Error('database unavailable');
+    },
+  } as unknown as Kysely<Models>;
+
+  beforeEach(() => vi.mocked(scheduleNextRun).mockClear());
+
+  it('rejects, so the worker retries the job and dead-letters it once the attempts are used up', async () => {
+    await expect(checkDueTasks(failingDb)).rejects.toThrow('database unavailable');
+  });
+
+  it('does not queue the next run itself; the retry or the dead-letter path does', async () => {
+    await expect(handleCheckDueTasks(failingDb)).rejects.toThrow('database unavailable');
+    expect(scheduleNextRun).not.toHaveBeenCalled();
   });
 });

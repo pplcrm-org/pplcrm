@@ -42,6 +42,8 @@ class RetryLaterError extends Error {}
 // Guard against a malformed sequence (e.g. an accidental cycle of zero-delay steps) monopolising
 // a worker tick. A real sequence pauses at each `wait`, so this only ever bites pathological data.
 const MAX_ACTIONS_PER_TICK = 50;
+/** Savepoint each action step runs inside — see the step loop in handleProcessDripWorkflows. */
+const STEP_SAVEPOINT = 'workflow_action_step';
 
 // Spec §16 execution: process active enrollments whose next_run_at is due. A step's `kind`
 // decides what happens — `wait` reschedules and pauses the sequence; every action kind executes
@@ -58,6 +60,10 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
     .selectAll()
     .where('status', '=', 'active')
     .where('next_run_at', '<=', now)
+    // Oldest-due first, so a full batch can never be the same rows every tick while newer due
+    // enrollments (possibly other tenants') wait behind them.
+    .orderBy('next_run_at', 'asc')
+    .orderBy('id', 'asc')
     .limit(ENROLLMENT_BATCH_SIZE)
     .execute();
 
@@ -233,6 +239,13 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
           // Action step: execute, record the run (success, skipped, or failed), then advance.
           // send_email records its own run first (the delivery job carries the run id for
           // engagement stamping); every other kind is recorded here after executing.
+          //
+          // The step runs inside a savepoint. A SQL error in a step (a foreign-key violation, say)
+          // aborts the whole Postgres transaction; without the savepoint the failed-run insert
+          // below would itself fail, the transaction would roll back, and the enrollment would
+          // stay due forever with nothing recorded. Rolling back to the savepoint undoes only the
+          // step's own writes and leaves the transaction usable.
+          await sql`SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
           try {
             const outcome = await executeActionStep(trx, {
               tenantId: lockedEnrollment.tenant_id,
@@ -255,7 +268,12 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 error: null,
               });
             }
+            await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
           } catch (err) {
+            // Undo whatever the step wrote (and clear an aborted-transaction state) before
+            // recording the outcome; a skipped or deferred step must leave nothing behind either.
+            await sql`ROLLBACK TO SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
+            await sql`RELEASE SAVEPOINT ${sql.raw(STEP_SAVEPOINT)}`.execute(trx);
             // Tenant-level sending block: defer the whole enrollment an hour without advancing
             // or recording a run — a welcome email during a payment hold is late, not lost.
             if (err instanceof RetryLaterError) {
@@ -996,6 +1014,15 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       const tagId = str(config['tag_id']);
       if (!tagId) throw new Error('No tag configured for this step');
       if (!ctx.actorId) throw new Error('Automation has no owner to attribute the tag to');
+      // The tag may have been deleted after the step was saved. Inserting the mapping would then
+      // violate the foreign key, so check first and skip the step with an honest reason.
+      const tag = await trx
+        .selectFrom('tags')
+        .select('id')
+        .where('tenant_id', '=', ctx.tenantId)
+        .where('id', '=', tagId)
+        .executeTakeFirst();
+      if (!tag) throw new SkipStepError('The configured tag no longer exists, so no tag was added');
       const exists = await trx
         .selectFrom('map_peoples_tags')
         .select('person_id')

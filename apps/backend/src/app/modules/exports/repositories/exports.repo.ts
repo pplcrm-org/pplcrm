@@ -47,13 +47,19 @@ export class ExportsRepo {
       .executeTakeFirstOrThrow();
   }
 
+  /**
+   * Set an export's status. Returns whether a row was changed: false when the export was deleted
+   * (or never existed), and — for 'completed' — when the row is already 'failed'. The stale-export
+   * sweep in worker.ts marks a long-running export failed and drops its job; a job that finishes
+   * after that must not turn the row back into a downloadable 'completed' one.
+   */
   public async updateStatus(
     id: string,
     tenant_id: string,
     status: 'processing' | 'completed' | 'failed',
     opts?: { rowCount?: number; storageKey?: string; error?: string },
-  ) {
-    return this.db
+  ): Promise<boolean> {
+    let query = this.db
       .updateTable('data_exports')
       .set({
         status,
@@ -63,8 +69,10 @@ export class ExportsRepo {
         updated_at: new Date(),
       })
       .where('id', '=', id)
-      .where('tenant_id', '=', tenant_id)
-      .execute();
+      .where('tenant_id', '=', tenant_id);
+    if (status === 'completed') query = query.where('status', '<>', 'failed');
+    const result = await query.executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
   }
 
   public async list(tenant_id: string) {

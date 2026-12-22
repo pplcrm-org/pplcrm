@@ -7,7 +7,8 @@ import { WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../.
 import { StorageService } from '../../lib/storage.service';
 import { tombstoneAuthUser } from '../../lib/tombstone-user';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { cancelSubscriptionImmediately } from '../../modules/billing/subscription-sync';
+import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
+import { isReservedStorageKey } from '../../lib/storage-key';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { html } from '../../lib/html-escape';
@@ -154,6 +155,192 @@ async function wipeTenant(trx: Transaction<Models>, tenantId: string): Promise<v
   await trx.deleteFrom('tenants').where('id', '=', tenantId).execute();
 }
 
+/** Rows read per query while collecting a wiped workspace's blob keys. */
+const BLOB_KEY_PAGE_SIZE = 5000;
+
+/** Blob deletes in flight at once after a wipe. Sequential deletes of a large inbox take hours. */
+const BLOB_DELETE_CONCURRENCY = 16;
+
+/** Per-key delete failures written to the log one by one; the rest are only counted. */
+const BLOB_DELETE_ERRORS_LOGGED = 20;
+
+/**
+ * Key prefixes whose next path segment is the owning workspace's id. A key under one of these
+ * prefixes is deleted only when that segment is this workspace's id.
+ */
+const TENANT_KEYED_PREFIXES = [
+  'uploads/', // files router uploads, newsletter images, task and bug-report attachments
+  'avatars/', // profile.service.ts
+  'receipts/', // receipts.handlers.ts
+  'exports/', // export.handlers.ts
+  'imports/source/', // imports controller
+  'imports/payloads/', // import payloads
+] as const;
+
+/**
+ * Key prefixes whose keys hold a random UUID and no workspace id (email bodies and email
+ * attachments). The only link from such a key to its workspace is the tenant-scoped row it was
+ * read from. Attachment de-duplication reuses a key only inside one workspace (the sha256 lookup
+ * in email-ingester.service.ts is tenant-scoped), so no other workspace's row points at it.
+ */
+const UNKEYED_PREFIXES = ['emails/bodies/', 'emails/attachments/'] as const;
+
+/** Whether the wipe of `tenantId` may delete the blob at `key`. Logs a warning when it may not. */
+function isOwnBlobKey(key: string, tenantId: string): boolean {
+  if (isReservedStorageKey(key)) {
+    logger.warn({ tenantId, key }, 'Skipping a shared product-data blob key found on a wiped tenant row');
+    return false;
+  }
+  if (UNKEYED_PREFIXES.some((prefix) => key.startsWith(prefix))) return true;
+  const prefix = TENANT_KEYED_PREFIXES.find((p) => key.startsWith(p));
+  // Belt and braces on the most destructive handler in the codebase: the rows are already scoped to
+  // this tenant, so a key under another tenant's prefix, or under a prefix nothing writes, is
+  // corrupt data. Leaving a stray blob behind is recoverable; deleting another tenant's file is not.
+  if (prefix != null && key.startsWith(`${prefix}${tenantId}/`)) return true;
+  logger.warn({ tenantId, key }, 'Skipping a blob key outside this tenant storage prefixes');
+  return false;
+}
+
+/**
+ * Every blob key a workspace's rows point at, read before the wipe deletes the rows (nothing else
+ * records them). Sources, which together cover every storage key column in the schema:
+ *   - `files.storage_key` — general uploads, avatars, receipt PDFs, newsletter images, task,
+ *     bug-report and boundary uploads, and email attachments (email_attachments.file_id → files)
+ *   - `email_bodies.storage_key` — email HTML bodies
+ *   - `data_exports.storage_key` — export CSVs
+ *   - `data_imports.source_file_key` and `metadata->>'storage_key'` — import uploads and payloads
+ *
+ * Read in pages by id, so no single query returns the whole inbox. The keys themselves are held in
+ * memory until the wipe commits: they can only be deleted after it, and the rows are gone by then.
+ */
+async function collectTenantBlobKeys(db: Kysely<Models>, tenantId: string): Promise<string[]> {
+  const keys = new Set<string>();
+  const add = (key: string | null | undefined): void => {
+    if (typeof key !== 'string' || key.length === 0) return;
+    if (isOwnBlobKey(key, tenantId)) keys.add(key);
+  };
+
+  let afterId = '0';
+  for (;;) {
+    const rows = await db
+      .selectFrom('files')
+      .select(['id', 'storage_key'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '>', afterId)
+      .orderBy('id')
+      .limit(BLOB_KEY_PAGE_SIZE)
+      .execute();
+    for (const row of rows) add(row.storage_key);
+    const last = rows.at(-1);
+    if (rows.length < BLOB_KEY_PAGE_SIZE || last == null) break;
+    afterId = String(last.id);
+  }
+
+  afterId = '0';
+  for (;;) {
+    const rows = await db
+      .selectFrom('email_bodies')
+      .select(['id', 'storage_key'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '>', afterId)
+      .orderBy('id')
+      .limit(BLOB_KEY_PAGE_SIZE)
+      .execute();
+    for (const row of rows) add(row.storage_key);
+    const last = rows.at(-1);
+    if (rows.length < BLOB_KEY_PAGE_SIZE || last == null) break;
+    afterId = String(last.id);
+  }
+
+  afterId = '0';
+  for (;;) {
+    const rows = await db
+      .selectFrom('data_exports')
+      .select(['id', 'storage_key'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '>', afterId)
+      .orderBy('id')
+      .limit(BLOB_KEY_PAGE_SIZE)
+      .execute();
+    for (const row of rows) add(row.storage_key);
+    const last = rows.at(-1);
+    if (rows.length < BLOB_KEY_PAGE_SIZE || last == null) break;
+    afterId = String(last.id);
+  }
+
+  afterId = '0';
+  for (;;) {
+    const rows = await db
+      .selectFrom('data_imports')
+      .select(['id', 'source_file_key', sql<string | null>`metadata->>'storage_key'`.as('payload_key')])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '>', afterId)
+      .orderBy('id')
+      .limit(BLOB_KEY_PAGE_SIZE)
+      .execute();
+    for (const row of rows) {
+      add(row.source_file_key);
+      add(row.payload_key);
+    }
+    const last = rows.at(-1);
+    if (rows.length < BLOB_KEY_PAGE_SIZE || last == null) break;
+    afterId = String(last.id);
+  }
+
+  return [...keys];
+}
+
+/**
+ * Delete a wiped workspace's blobs. Runs after the wipe commits. A failed delete is logged and
+ * counted, never thrown: the workspace is already gone and the run must still send its emails.
+ */
+async function deleteTenantBlobs(tenantId: string, keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const storage = new StorageService();
+  let next = 0;
+  let failed = 0;
+  const worker = async (): Promise<void> => {
+    for (let key = keys[next++]; key != null; key = keys[next++]) {
+      try {
+        await storage.delete(key);
+      } catch (err) {
+        failed++;
+        if (failed <= BLOB_DELETE_ERRORS_LOGGED) {
+          logger.error({ err, tenantId, key }, 'Failed to delete a blob of a wiped tenant');
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BLOB_DELETE_CONCURRENCY, keys.length) }, worker));
+  if (failed > 0) {
+    logger.error({ tenantId, failed, total: keys.length }, 'Some blobs of a wiped tenant could not be deleted');
+  }
+}
+
+/**
+ * Cancel a wiped workspace's Stripe subscription right now, with no final proration invoice.
+ * Runs after the wipe commits, with the id read before it. A failure is not thrown — the
+ * workspace is gone and nothing will retry this — so it is reported to Sentry and the log with
+ * both ids, for the operator to cancel the subscription by hand in the Stripe dashboard.
+ */
+async function cancelSubscriptionOfWipedTenant(tenantId: string, subscriptionId: string): Promise<void> {
+  if (isMockMode) return;
+  try {
+    await getStripe().subscriptions.cancel(subscriptionId);
+    logger.info({ tenantId, subscriptionId }, 'Cancelled the Stripe subscription of a wiped tenant');
+  } catch (err) {
+    logger.error(
+      { err, tenantId, subscriptionId },
+      'Failed to cancel the Stripe subscription of a wiped tenant; cancel it by hand in the Stripe dashboard',
+    );
+    // No-op when SENTRY_DSN is unset, same as the worker's own capture.
+    Sentry.captureException(err, {
+      tags: { jobType: 'perform_scheduled_deletions' },
+      extra: { tenantId, subscriptionId, consequence: 'stripe-subscription-left-behind-after-tenant-wipe' },
+    });
+  }
+}
+
 export async function handlePerformScheduledDeletions(db: Kysely<Models>): Promise<void> {
   // The reschedule lives in the finally: even if the framing queries below throw, the cron chain
   // must never die — the worker's rescheduleCronJobOnFailure is only a backstop, not the plan.
@@ -215,29 +402,20 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
   for (const tenant of expiredTenants) {
     const tenantId = String(tenant.id);
 
-    // Cancel the paid subscription BEFORE the wipe: the `tenants` row about to be deleted is the
-    // only place the Stripe ids are stored, and a subscription left behind bills a workspace that
-    // no longer exists (T1-2). Deliberately here and not at scheduling time, so the
-    // cancel-the-deletion link stays fully reversible. Failure is logged and the wipe proceeds — a
-    // Stripe outage must never hold up a deletion the user asked for.
-    try {
-      await cancelSubscriptionImmediately(tenantId);
-    } catch (err) {
-      logger.error({ err, tenantId }, 'Failed to cancel the Stripe subscription of a tenant being deleted');
-      // The job still completes, so nothing else alerts — and minutes later the wipe destroys the
-      // only stored copy of the subscription id. Capture explicitly so a human reconciles it in
-      // the Stripe dashboard before it bills a workspace that no longer exists (REVIEW6 T2-11).
-      // No-op when SENTRY_DSN is unset, same as the worker's own capture.
-      Sentry.captureException(err, {
-        tags: { jobType: 'perform_scheduled_deletions' },
-        extra: { tenantId, consequence: 'stripe-subscription-left-behind-after-tenant-wipe' },
-      });
-    }
-
-    // Capture owner emails before deletion — the whole tenant (background_jobs included) is wiped
-    // inside the transaction, so read this first.
+    // Everything the wipe destroys that is needed afterwards is read first: the owner addresses
+    // (for the confirmation email), the Stripe subscription id (stored only on the `tenants` row),
+    // and every blob key the workspace owns (stored only on rows the wipe deletes).
     let ownerUsers: { email: string | null; first_name: string | null }[];
+    let subscriptionId: string | null;
+    let blobKeys: string[];
     try {
+      const tenantRow = await db
+        .selectFrom('tenants')
+        .select('stripe_subscription_id')
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+      subscriptionId = tenantRow?.stripe_subscription_id ?? null;
+
       ownerUsers = await db
         .selectFrom('authusers')
         .select(['email', 'first_name'])
@@ -245,104 +423,27 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
         .where('role', '=', 'owner')
         .execute();
 
-      // Receipt PDFs are the one per-feature blob set the wipe removes from storage ("delete
-      // means deleted"): collect the keys BEFORE the rows vanish, delete blobs after commit
-      // (avatar-tombstone ordering — a blob deleted inside the trx would be gone on rollback).
-      const receiptBlobKeys = (
-        await db
-          .selectFrom('donation_receipts')
-          .innerJoin('files', 'files.id', 'donation_receipts.file_id')
-          .select('files.storage_key')
-          .where('donation_receipts.tenant_id', '=', tenantId)
-          .where('files.tenant_id', '=', tenantId)
-          .where('donation_receipts.file_id', 'is not', null)
-          .execute()
-      ).map((row) => row.storage_key);
-
-      // Uploaded import files are the second per-feature blob set the wipe removes. Every import
-      // writer (persons.service.ts, and the households/companies/tasks controllers) builds exactly
-      // two keys, both with the tenant id as a path segment:
-      //   imports/source/<tenantId>/<importId>.csv    — the retained original upload
-      //   imports/payloads/<tenantId>/<importId>.json — the normalized rows the import job reads
-      // Same ordering rule as the receipt PDFs above: read the keys while the rows still exist,
-      // delete the blobs only after the transaction commits.
-      const importSourcePrefix = `imports/source/${tenantId}/`;
-      const importPayloadPrefix = `imports/payloads/${tenantId}/`;
-      const importRows = await db
-        .selectFrom('data_imports')
-        .select(['source_file_key', sql<string | null>`metadata->>'storage_key'`.as('payload_key')])
-        .where('tenant_id', '=', tenantId)
-        .execute();
-      const importBlobKeys: string[] = [];
-      for (const row of importRows) {
-        for (const key of [row.source_file_key, row.payload_key]) {
-          if (typeof key !== 'string' || key.length === 0) continue;
-          // Belt and braces on the most destructive handler in the codebase: the rows are already
-          // scoped to this tenant, so a key that does not sit under this tenant's own import
-          // prefixes is corrupt data. Leaving a stray blob behind is recoverable; deleting another
-          // tenant's file is not.
-          if (!key.startsWith(importSourcePrefix) && !key.startsWith(importPayloadPrefix)) {
-            logger.warn({ tenantId, key }, 'Skipping an import blob key outside this tenant import prefixes');
-            continue;
-          }
-          importBlobKeys.push(key);
-        }
-      }
-
-      // Newsletter images are the third per-feature blob set. They are served publicly by address
-      // (/api/newsletter-images/…), so leaving the blob behind would not keep them loading — the
-      // row is gone either way — but it would keep the workspace's bytes after "delete means
-      // deleted". Same read-before, delete-after-commit ordering; same own-prefix guard.
-      const uploadPrefix = `uploads/${tenantId}/`;
-      const newsletterImageBlobKeys = (
-        await db
-          .selectFrom('newsletter_images')
-          .innerJoin('files', 'files.id', 'newsletter_images.file_id')
-          .select('files.storage_key')
-          .where('newsletter_images.tenant_id', '=', tenantId)
-          .where('files.tenant_id', '=', tenantId)
-          .distinct()
-          .execute()
-      )
-        .map((row) => row.storage_key)
-        .filter((key) => {
-          if (key.startsWith(uploadPrefix)) return true;
-          logger.warn({ tenantId, key }, 'Skipping a newsletter image blob key outside this tenant upload prefix');
-          return false;
-        });
+      blobKeys = await collectTenantBlobKeys(db, tenantId);
 
       logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
       await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, (trx) => wipeTenant(trx, tenantId));
       logger.info(`Tenant ${tenantId} fully hard-deleted.`);
-
-      for (const key of receiptBlobKeys) {
-        try {
-          await new StorageService().delete(key);
-        } catch (err) {
-          logger.error({ err, tenantId, key }, 'Failed to delete a receipt PDF blob for a wiped tenant');
-        }
-      }
-
-      for (const key of importBlobKeys) {
-        try {
-          await new StorageService().delete(key);
-        } catch (err) {
-          logger.error({ err, tenantId, key }, 'Failed to delete an import file blob for a wiped tenant');
-        }
-      }
-
-      for (const key of newsletterImageBlobKeys) {
-        try {
-          await new StorageService().delete(key);
-        } catch (err) {
-          logger.error({ err, tenantId, key }, 'Failed to delete a newsletter image blob for a wiped tenant');
-        }
-      }
     } catch (err) {
       failures.push(`tenant ${tenantId}`);
       logger.error({ err, tenantId }, 'Failed to hard-delete scheduled tenant; continuing with remaining deletions');
       continue;
     }
+
+    // Cancel the paid subscription only AFTER the wipe has committed. Cancelling first left a
+    // workspace that survived a rolled-back wipe with no subscription. The id was captured above,
+    // because the `tenants` row that stored it is now gone.
+    if (subscriptionId != null) {
+      await cancelSubscriptionOfWipedTenant(tenantId, subscriptionId);
+    }
+
+    // After commit, never before: a blob deleted inside the transaction would be gone even if the
+    // transaction then rolled back and the row pointing at it came back.
+    await deleteTenantBlobs(tenantId, blobKeys);
 
     // Send confirmation emails after the transaction commits (outside the wiped tenant scope).
     for (const owner of ownerUsers) {
