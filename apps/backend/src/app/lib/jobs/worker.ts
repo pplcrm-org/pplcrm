@@ -55,6 +55,11 @@ const SHUTDOWN_DRAIN_DEADLINE_MS = 15_000;
 // promise can never run concurrently with a re-claim.
 const SHUTDOWN_RELEASE_RUN_DELAY_MS = 90_000;
 
+// Waits between tries of the write that marks a finished job completed: four tries over about 20s.
+// Short enough that the pool slot is not held for long, long enough to cover a dropped connection
+// or a brief database failover.
+const COMPLETION_RETRY_DELAYS_MS: readonly number[] = [1_000, 4_000, 15_000];
+
 /**
  * Thrown when a handler outlives its wall-clock cap (see jobTimeoutMs). Distinct class because the
  * failure path treats it differently from an ordinary error: the timed-out promise keeps running.
@@ -88,6 +93,9 @@ export class BackgroundJobWorker {
   private isRunning = false;
   // Instance field (not a const reference at the callsite) so tests can shorten the wait.
   private shutdownDrainDeadlineMs = SHUTDOWN_DRAIN_DEADLINE_MS;
+  // Waits between tries of the completion write (see recordJobCompleted). Instance field so tests
+  // can shorten them.
+  private completionRetryDelaysMs: readonly number[] = COMPLETION_RETRY_DELAYS_MS;
   // Epoch ms the next drain is scheduled for, so overlapping schedule requests coalesce to the
   // soonest one instead of stacking timers.
   private nextDrainAt = Number.POSITIVE_INFINITY;
@@ -286,29 +294,15 @@ export class BackgroundJobWorker {
         }),
       ]);
 
-      // Mark job as completed — only while this worker still holds the claim (see
-      // settleClaimedJob). An unconditional UPDATE here could stamp 'completed' on a row that
-      // shutdown release or stale recovery had already handed back to 'pending', leaving the job
-      // queued for a second run that its payload's own guards then have to catch.
-      const settled = await this.settleClaimedJob(job.id, workerId, {
-        status: 'completed',
-        locked_at: null,
-        locked_by: null,
-        updated_at: new Date(),
-      });
-
-      if (settled) {
-        logger.info({ jobId: job.id }, 'Job completed successfully');
-      } else {
-        // The work is done, but the row now belongs to someone else (a release/recovery requeue,
-        // or another worker that re-claimed it). Do NOT retry or rewrite it from here: whoever
-        // owns the row decides its fate, and re-running is the duplicate this guard exists to
-        // stop being invisible.
-        logger.warn(
-          { jobId: job.id, workerId },
-          'Job finished but its row was no longer claimed by this worker; leaving the current owner state alone',
-        );
-      }
+      // The handler has finished, so its side effects (an email or SMS sent, a payment recorded)
+      // are done. From here on nothing may requeue the job: a failed completion write is handled
+      // inside recordJobCompleted and never reaches the catch below, which would treat it as a
+      // handler failure and run the handler a second time.
+      //
+      // Dropped from the in-flight set first, so a shutdown that passes its drain deadline while the
+      // completion write is still being retried does not release the row back to 'pending' either.
+      this.inFlightJobIds.delete(job.id);
+      await this.recordJobCompleted(job.id, workerId);
     } catch (err: unknown) {
       if (err instanceof JobPostponedError) {
         await this.postponeJob(job, workerId, err);
@@ -406,8 +400,12 @@ export class BackgroundJobWorker {
           rowMarkedFailed: deadLettered,
         });
 
-        // If a recurrent cron-like job fails permanently, schedule the next iteration
-        await this.rescheduleCronJobOnFailure(payload.type);
+        // If a recurrent cron-like job fails permanently, schedule the next iteration. A timed-out
+        // handler's promise cannot be cancelled and may still be running, so the next run waits at
+        // least the stale-recovery window — the same rule the retry path above applies — instead of
+        // starting a second copy of the job alongside it after the job's normal interval.
+        const minDelayMs = err instanceof JobExecutionTimeoutError ? STALE_JOB_THRESHOLD_MS : 0;
+        await this.rescheduleCronJobOnFailure(payload.type, minDelayMs);
       }
     } finally {
       // Reached on success, on handler failure, and on timeout — so neither the heartbeat interval
@@ -543,6 +541,63 @@ export class BackgroundJobWorker {
   }
 
   /**
+   * Mark a job whose handler finished as completed. Never throws.
+   *
+   * The handler's work is already done, so a failure of this write must not be treated as a
+   * handler failure: requeuing the job would repeat its side effects (a second email or SMS). The
+   * write is retried a few times with a short wait, which covers a dropped connection or a brief
+   * database restart.
+   *
+   * Remaining risk: if every try fails, the row stays 'processing' with this worker's claim on it.
+   * Once its lock is older than STALE_JOB_THRESHOLD_MS, recoverStaleJobs requeues it (or
+   * dead-letters it on its last attempt) and the handler runs again. That needs the database to
+   * be unreachable for the whole retry window and then reachable again for stale recovery; the
+   * error logged here is the record of it. Handlers that must never repeat keep their own
+   * idempotency guards for this reason.
+   */
+  private async recordJobCompleted(jobId: string, workerId: string): Promise<void> {
+    const delaysMs = this.completionRetryDelaysMs;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        // Only while this worker still holds the claim (see settleClaimedJob). An unconditional
+        // UPDATE could stamp 'completed' on a row that shutdown release or stale recovery had
+        // already handed back to 'pending'.
+        const settled = await this.settleClaimedJob(jobId, workerId, {
+          status: 'completed',
+          locked_at: null,
+          locked_by: null,
+          updated_at: new Date(),
+        });
+        if (settled) {
+          logger.info({ jobId }, 'Job completed successfully');
+        } else {
+          // The work is done, but the row now belongs to someone else (a release/recovery requeue,
+          // or another worker that re-claimed it). Do NOT retry or rewrite it from here: whoever
+          // owns the row decides its fate. (Also reached when an earlier try here did commit but
+          // its reply was lost: the row is then already 'completed'.)
+          logger.warn(
+            { jobId, workerId },
+            'Job finished but its row was no longer claimed by this worker; leaving the current owner state alone',
+          );
+        }
+        return;
+      } catch (err: unknown) {
+        const delayMs = delaysMs[attempt];
+        if (delayMs === undefined) {
+          logger.error(
+            { err, jobId, workerId, tries: attempt + 1 },
+            'Job finished but could not be marked completed; its row stays processing until stale recovery',
+          );
+          Sentry.captureException(err, { extra: { jobId, stage: 'mark-completed' } });
+          return;
+        }
+        logger.warn({ err, jobId, retryInMs: delayMs }, 'Marking a finished job completed failed; retrying');
+        await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+
+  /**
    * Write a terminal (or retry) state for a job THIS worker claimed, and only while the claim
    * still holds: `status = 'processing'` and `locked_by` still equal to this run's worker id.
    *
@@ -652,11 +707,11 @@ export class BackgroundJobWorker {
    * ops_watchdog it's worse than silent: no run means no heartbeat, so /healthz/worker goes stale
    * and alerts until it recovers.) Intervals come from CRON_JOBS so no cron can be forgotten here.
    */
-  private async rescheduleCronJobOnFailure(type: string): Promise<void> {
+  private async rescheduleCronJobOnFailure(type: string, minDelayMs = 0): Promise<void> {
     if (!isCronJobType(type)) return;
 
     try {
-      await scheduleNextRun(this.db, type, CRON_JOBS[type]);
+      await scheduleNextRun(this.db, type, Math.max(CRON_JOBS[type], minDelayMs));
     } catch (schedErr) {
       logger.error({ err: schedErr, type }, 'Failed to reschedule failed cron job');
     }

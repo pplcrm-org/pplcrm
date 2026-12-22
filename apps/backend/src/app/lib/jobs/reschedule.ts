@@ -31,6 +31,12 @@ const DEFAULT_MAX_ATTEMPTS = 3;
  * the chain. We take a transaction-scoped advisory lock keyed by the job type first — that
  * serializes on the type itself (not on a row), so the second scheduler blocks until the first
  * commits and then correctly sees the row it inserted.
+ *
+ * Only rows with `tenant_id` NULL count as "already queued". The chain itself is always inserted
+ * with `tenant_id` NULL (here and in `seedCronJob`), but some cron types are also queued for a
+ * single workspace with the same payload type (`recompute_address_fingerprints` is queued per
+ * tenant when its households change). A single-workspace job does not schedule a next run, so if
+ * it counted here the nightly chain would skip itself and then stop for good.
  */
 export async function scheduleNextRun(db: Kysely<Models>, type: JobType, delayMs: number): Promise<void> {
   await db.transaction().execute(async (trx) => {
@@ -41,6 +47,8 @@ export async function scheduleNextRun(db: Kysely<Models>, type: JobType, delayMs
       .select('id')
       .where('status', '=', 'pending')
       .where(sql`payload->>'type'`, '=', type)
+      // Only the workspace-wide chain counts (see the doc comment above).
+      .where('tenant_id', 'is', null)
       .executeTakeFirst();
     if (existing) return; // a future run of this cron job is already queued — don't stack another
 
@@ -80,6 +88,8 @@ export async function seedCronJob(db: Kysely<Models>, type: CronJobType): Promis
       .select('id')
       .where('status', 'in', ['pending', 'processing'])
       .where(sql`payload->>'type'`, '=', type)
+      // Only the workspace-wide chain counts (see scheduleNextRun).
+      .where('tenant_id', 'is', null)
       .executeTakeFirst();
     if (existing) return;
 
