@@ -103,11 +103,7 @@ describe('BaseController', () => {
 
     const updateRow = { name: 'UpdatedName' } as any;
     await controller.update({ tenant_id: 'tenant-1', id: 'tag-1', row: updateRow });
-    expect(updateSpy).toHaveBeenCalledWith({
-      tenant_id: 'tenant-1',
-      id: 'tag-1',
-      row: updateRow,
-    });
+    expect(updateSpy).toHaveBeenCalledWith({ tenant_id: 'tenant-1', id: 'tag-1', row: updateRow }, undefined);
   });
 
   // SECURITY-REVIEW.md 3.2 — the inline export must be bounded so a huge tenant can't OOM the backend.

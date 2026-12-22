@@ -267,6 +267,18 @@ export const SaveWorkflowStepsObj = z.object({
 
 export type SaveWorkflowStepsType = z.infer<typeof SaveWorkflowStepsObj>;
 
+/**
+ * Inputs of `workflows.addWithSteps` and `workflows.updateWithSteps`: the automation's settings and
+ * its whole step list in one request. Both are saved or neither is, so a refused step list cannot
+ * leave new settings running with the old steps.
+ */
+export const AddWorkflowWithStepsObj = z.object({
+  workflow: AddWorkflowObj,
+  steps: z.array(AddWorkflowStepObj),
+});
+
+export const UpdateWorkflowWithStepsObj = SaveWorkflowStepsObj.extend({ workflow: UpdateWorkflowObj });
+
 export type AddWorkflowStepType = z.infer<typeof AddWorkflowStepObj>;
 export type UpdateWorkflowStepType = z.infer<typeof UpdateWorkflowStepObj>;
 

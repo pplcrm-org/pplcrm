@@ -586,6 +586,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'If the editor cannot load an automation’s steps, it says so where the steps would be and offers **Try again**. You can still save the name, trigger and settings while the steps are missing from the page; that save leaves the stored steps exactly as they are.',
       },
+      {
+        kind: 'p',
+        text: 'The settings and the steps are saved together. If a save is refused, nothing changes: the automation keeps its earlier settings and steps, and your edits stay on the page so you can correct them and save again.',
+      },
       { kind: 'h2', id: 'consent', text: 'Consent and sending limits' },
       {
         kind: 'p',

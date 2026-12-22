@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -18,6 +18,7 @@ import { TasksService } from '../services/tasks-service';
 import { addDaysToDateKey, dateKeyToUtcDate, dueDateKey, localDateKey } from '../services/task-due-date';
 import { TeamsService } from '../../teams/services/teams-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** The three due quick-picks the New task dialog offers (spec §4) — no freeform date. */
 type DueQuickPick = 'today' | 'tomorrow' | 'next_week' | null;
@@ -67,6 +68,14 @@ export class TaskAddComponent implements OnInit {
     validateStandardSchema(p, AddTaskObj);
   });
 
+  /** Asks before this page, or the tab, is left with a task half written. */
+  private readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    // The due date is picked with buttons, so the form does not know it changed.
+    computed(() => (this.duePick() === null ? [] : ['due date'])),
+  );
+
   public ngOnInit(): void {
     void this.loadOnInit();
   }
@@ -106,6 +115,13 @@ export class TaskAddComponent implements OnInit {
     }
   }
 
+  public canDeactivate(): Promise<boolean> {
+    return this.unsavedChanges.confirmDiscardIfDirty(this.payload().name || 'this new task', () =>
+      // A no-op `done`: the router is already leaving, so the save must not navigate as well.
+      this.submit(() => undefined),
+    );
+  }
+
   protected cancel() {
     void this.router.navigate(['../'], { relativeTo: this.route });
   }
@@ -122,7 +138,8 @@ export class TaskAddComponent implements OnInit {
     return addDaysToDateKey(localDateKey(), days);
   }
 
-  protected async submit(done?: (() => void) | Event) {
+  /** @returns whether the task was created. */
+  protected async submit(done?: (() => void) | Event): Promise<boolean> {
     if (done instanceof Event) {
       done.preventDefault();
     }
@@ -131,7 +148,7 @@ export class TaskAddComponent implements OnInit {
     if (this.form().invalid()) {
       // Guide, don't error (§3): focus the first problem instead of a dead button.
       this.nameInput()?.nativeElement.focus();
-      return;
+      return false;
     }
 
     this.submitting.set(true);
@@ -143,16 +160,21 @@ export class TaskAddComponent implements OnInit {
       const created = await this.tasks.add(taskData);
       this.tasks.triggerRefresh();
       this.alertSvc.showSuccess(this.createdToastMessage(taskData));
+      // Saved, so leaving must not ask.
+      this.form().reset();
+      this.duePick.set(null);
       if (typeof done === 'function') {
         done();
       } else {
         // New card lands in To do with a flash (spec §4) — the list picks this up on init.
         await this.router.navigate(['../'], { relativeTo: this.route, state: { flashId: created?.id } });
       }
+      return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to create task';
       this.error.set(msg);
       this.alertSvc.showError(msg);
+      return false;
     } finally {
       this.submitting.set(false);
       end();

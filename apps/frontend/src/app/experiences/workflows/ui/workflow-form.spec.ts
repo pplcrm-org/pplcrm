@@ -40,10 +40,10 @@ describe('WorkflowFormComponent', () => {
       getEnrollments: vi.fn().mockResolvedValue([]),
       getRuns: vi.fn().mockResolvedValue([]),
       list: vi.fn().mockResolvedValue({ rows: [], summary: { total: 0, active: 0, runs30d: 0 } }),
-      add: vi.fn().mockResolvedValue({ id: 'new-1' }),
+      addWithSteps: vi.fn().mockResolvedValue({ id: 'new-1' }),
+      updateWithSteps: vi.fn().mockResolvedValue({ success: true }),
       update: vi.fn().mockResolvedValue({ id: 'wf-1' }),
       delete: vi.fn().mockResolvedValue(true),
-      saveSteps: vi.fn().mockResolvedValue(true),
       setStatus: vi.fn().mockResolvedValue({ success: true }),
       cancelEnrollment: vi.fn(),
       triggerRefresh: vi.fn(),
@@ -194,10 +194,28 @@ describe('WorkflowFormComponent', () => {
 
     await component['save']();
 
-    expect(mockWorkflowsSvc.add).toHaveBeenCalled();
-    expect(mockWorkflowsSvc.saveSteps).toHaveBeenCalledWith('new-1', expect.any(Array));
+    expect(mockWorkflowsSvc.addWithSteps).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'Welcome series' }),
+      expect.any(Array),
+    );
     expect(mockWorkflowsSvc.triggerRefresh).toHaveBeenCalled();
     expect(component['workflowId']()).toBe('new-1');
+  });
+
+  it('stays a new automation when the save is refused, so saving again creates it once', async () => {
+    await createComponent();
+    component.ngOnInit();
+    component['selectTrigger']('manual');
+    component['payload'].update((p) => ({ ...p, name: 'Welcome series' }));
+    mockWorkflowsSvc.addWithSteps.mockRejectedValueOnce(new Error('Step 1 cannot be used'));
+
+    await expect(component['save']()).resolves.toBe(false);
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Step 1 cannot be used');
+    expect(component['isNew']()).toBe(true);
+
+    await expect(component['save']()).resolves.toBe(true);
+    expect(mockWorkflowsSvc.addWithSteps).toHaveBeenCalledTimes(2);
+    expect(mockWorkflowsSvc.updateWithSteps).not.toHaveBeenCalled();
   });
 
   it('should load an existing automation, steps, enrollments and runs in edit mode', async () => {

@@ -20,6 +20,7 @@ import { AuthService } from '../../auth/auth-service';
 import { ReauthService } from '../../auth/reauth/reauth.service';
 import { OrgModeService } from '../../services/org-mode.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
+import { warnBeforeTabCloses } from '../../services/unsaved-changes-guard';
 import { HouseholdsService } from '../households/services/households-service';
 import { AccountSettingsComponent } from './account/account-settings';
 import { ApiKeysSettingsComponent } from './api-keys/api-keys-settings';
@@ -266,6 +267,7 @@ export class SettingsPage implements OnInit {
 
   constructor() {
     this.sectionStates = this.sections.map((section) => this.buildSectionState(section));
+    warnBeforeTabCloses(() => this.hasUnsavedSection());
 
     // The section is a route param (/workspace/:section), so the route-driven default
     // trail can only say "Workspace" — it has no way to turn "email-sync" into
@@ -405,7 +407,7 @@ export class SettingsPage implements OnInit {
    *  not just the one currently shown — blocks navigating away, matching the per-section dirty
    *  dot that's otherwise only visible while the user stays on this page. */
   public async canDeactivate(): Promise<boolean> {
-    if (!this.sectionStates.some((s) => s.form().dirty())) return true;
+    if (!this.hasUnsavedSection()) return true;
     return this.dialogs.confirm({
       title: 'Leave without saving?',
       message: 'Your unsaved workspace settings changes will be lost.',
@@ -414,6 +416,10 @@ export class SettingsPage implements OnInit {
       cancelText: 'Keep editing',
       emphasizeCancel: true,
     });
+  }
+
+  private hasUnsavedSection(): boolean {
+    return this.sectionStates.some((s) => s.form().dirty());
   }
 
   /** Also the failed page's Try again. */

@@ -11,6 +11,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AuthService } from '../../../auth/auth-service';
 import { isBrowserOffline, isServerUnreachable } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { warnBeforeTabCloses } from '../../../services/unsaved-changes-guard';
 import { SettingsService } from '../../settings/services/settings-service';
 import { NewslettersService } from '../services/newsletters-service';
 import {
@@ -66,7 +67,6 @@ const LOCKED_STEP_TOOLTIP = 'Complete the current step first';
   ],
   providers: [NewsletterComposeState],
   templateUrl: './newsletter-add.html',
-  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
 })
 export class NewsletterAddComponent implements OnInit {
   private readonly alertSvc = inject(AlertService);
@@ -240,6 +240,7 @@ export class NewsletterAddComponent implements OnInit {
   });
 
   constructor() {
+    warnBeforeTabCloses(() => this.dirty() || this.inFlight !== null);
     // Every change the user makes (the revision counter) restarts the autosave countdown.
     effect(() => {
       if (this.compose.revision() > 0) untracked(() => this.autosave.changed());
@@ -293,14 +294,6 @@ export class NewsletterAddComponent implements OnInit {
     // A failed save keeps the user on the wizard with their work intact (the toast says why).
     if (choice === 'save') return this.persistDraft();
     return choice === 'discard';
-  }
-
-  /**
-   * Closing or reloading the tab is not a route change, so canDeactivate never sees it. The
-   * browser's own leave prompt is the only warning possible there; it cannot offer to save.
-   */
-  protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.dirty() || this.inFlight !== null) event.preventDefault();
   }
 
   // --- Step navigation ------------------------------------------------------

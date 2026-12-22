@@ -70,6 +70,16 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     id: string;
     row: OperationDataType<'workflows', 'update'>;
   }) {
+    await this.normalizeUpdate(input);
+    return super.update(input);
+  }
+
+  /** Checks an update of the settings and fills in what follows from them, changing `input.row`. */
+  private async normalizeUpdate(input: {
+    tenant_id: string;
+    id: string;
+    row: OperationDataType<'workflows', 'update'>;
+  }): Promise<void> {
     WorkflowsController.stringifyExitConditions(input.row as Record<string, unknown>);
     const { row } = input;
     // Same guard as add(). A partial update (e.g. a bare status flip to 'active') may carry
@@ -96,7 +106,52 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         row.message_class = resolveWorkflowMessageClass(trigger, requested);
       }
     }
-    return super.update(input);
+  }
+
+  /**
+   * Creates an automation and its steps in one transaction. As two requests, a refused step list
+   * left an automation without steps behind, and saving again created a second one.
+   */
+  public async addWithSteps(
+    row: OperationDataType<'workflows', 'insert'>,
+    steps: SequenceStepInput[],
+    userId: string,
+  ): Promise<{ id: string }> {
+    const tenantId = String(row.tenant_id);
+    if (row.status === 'active') await this.assertStepsSendable(tenantId, steps);
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const created = await this.add(row, trx);
+        const id = String(created.id);
+        await this.replaceSteps(tenantId, id, steps, userId, {}, trx);
+        return { id };
+      });
+  }
+
+  /**
+   * Saves the settings and the whole step list in one transaction. As two requests, a refused step
+   * list left the new settings running with the old steps.
+   */
+  public async updateWithSteps(
+    input: { tenant_id: string; id: string; row: OperationDataType<'workflows', 'update'> },
+    steps: SequenceStepInput[],
+    userId: string,
+    options: { confirmRemoveAll?: boolean } = {},
+  ): Promise<{ success: true }> {
+    await this.normalizeUpdate(input);
+    const status =
+      input.row.status ??
+      (await this.getRepo().findTriggerAndStatus({ tenant_id: input.tenant_id, id: input.id }))?.status;
+    if (status === 'active') await this.assertStepsSendable(input.tenant_id, steps);
+    await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        // Refuses an automation that does not exist, so the update below always has a row.
+        await this.replaceSteps(input.tenant_id, input.id, steps, userId, options, trx);
+        await super.update(input, {}, trx);
+      });
+    return { success: true };
   }
 
   public override async getOneById(input: { tenant_id: string; id: string }) {
@@ -123,6 +178,19 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         );
       }
     }
+  }
+
+  /** assertEmailStepsSendable for steps not stored yet: checks the same values replaceSteps stores. */
+  private assertStepsSendable(tenantId: string, steps: readonly SequenceStepInput[]): Promise<void> {
+    return this.assertEmailStepsSendable(
+      tenantId,
+      steps.map((step) => ({
+        kind: step.kind,
+        subject: step.subject || DEFAULT_EMAIL_SUBJECT,
+        html_content: step.html_content || null,
+        plain_text_content: step.plain_text_content || null,
+      })),
+    );
   }
 
   public async getSteps(tenantId: string, workflowId: string, trx?: Transaction<Models>) {
@@ -153,173 +221,170 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     options: { confirmRemoveAll?: boolean } = {},
   ) {
     const current = await this.getRepo().findTriggerAndStatus({ tenant_id: tenantId, id: workflowId });
-    if (current?.status === 'active') {
-      await this.assertEmailStepsSendable(
-        tenantId,
-        // The same values the insert below stores, so this checks what will be sent.
-        steps.map((step) => ({
+    if (current?.status === 'active') await this.assertStepsSendable(tenantId, steps);
+    await this.getRepo()
+      .transaction()
+      .execute((trx) => this.replaceSteps(tenantId, workflowId, steps, userId, options, trx));
+    return { success: true };
+  }
+
+  /** The writes of saveSteps, on the caller's transaction. */
+  private async replaceSteps(
+    tenantId: string,
+    workflowId: string,
+    steps: SequenceStepInput[],
+    userId: string,
+    options: { confirmRemoveAll?: boolean },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    // 1. Verify workflow exists and belongs to tenant
+    const workflow = await this.getRepo().findWorkflowId({ tenant_id: tenantId, id: workflowId }, trx);
+
+    if (!workflow) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Workflow not found.',
+      });
+    }
+
+    // 2. Snapshot the outgoing steps, then delete them. The snapshot feeds the
+    // enrollment remap below (REVIEW4 T1-3): active enrollments store only a
+    // step NUMBER, and the delete-and-reinsert renumbers by array position.
+    const oldSteps = await this.stepsRepo.findStepContentForWorkflow(
+      { tenant_id: tenantId, workflow_id: workflowId },
+      trx,
+    );
+
+    // Refuse before any write, inside the same transaction as the delete, so a refused save
+    // leaves the steps and the enrollments exactly as they were.
+    if (steps.length === 0 && oldSteps.length > 0 && options.confirmRemoveAll !== true) {
+      throw new BadRequestError(REMOVE_ALL_STEPS_REFUSED_MESSAGE);
+    }
+
+    await this.stepsRepo.deleteStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
+
+    // 3. Insert new steps. Spec §16: steps are polymorphic — only `wait` carries a delay,
+    // only `send_email` carries subject/body; every other kind stashes its value in `config`.
+    if (steps.length > 0) {
+      const insertRows = steps.map((step, idx) => {
+        const isWait = step.kind === 'wait';
+        const isEmail = step.kind === 'send_email';
+        return {
+          tenant_id: tenantId,
+          workflow_id: workflowId,
+          step_number: idx + 1,
           kind: step.kind,
-          subject: step.subject || DEFAULT_EMAIL_SUBJECT,
-          html_content: step.html_content || null,
-          plain_text_content: step.plain_text_content || null,
-        })),
+          config: step.config ? JSON.stringify(step.config) : null,
+          delay_days: isWait ? Number(step.delay_days || 0) : 0,
+          delay_unit: isWait ? step.delay_unit || 'days' : 'days',
+          subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
+          preview_text: isEmail ? step.preview_text || null : null,
+          html_content: isEmail ? step.html_content || null : null,
+          plain_text_content: isEmail ? step.plain_text_content || null : null,
+        } satisfies OperationDataType<'workflow_steps', 'insert'>;
+      });
+
+      await this.stepsRepo.insertSteps(insertRows, trx);
+    }
+
+    // 4. Remap active enrollments onto the renumbered steps (REVIEW4 T1-3). Without this,
+    // inserting a step re-sends someone the step they just got, deleting one skips a step,
+    // and shortening the sequence silently completes people. The incoming payload carries no
+    // step ids (AddWorkflowStepObj), so matching runs in two passes: first by content
+    // signature (kind + every content-bearing column, first unmatched wins in order —
+    // handles inserts, deletes and pure reorders), then the leftovers are paired by
+    // position, so a step whose subject/body/delay was edited in place reads as "same step,
+    // new content" rather than delete-plus-add. Only old steps unmatched by BOTH passes
+    // count as deleted.
+    const newSignatures = steps.map((step, idx) => ({
+      signature: stepContentSignature(step),
+      step_number: idx + 1,
+      claimed: false,
+    }));
+    const stepNumberMap = new Map<number, number>(); // old step_number → new step_number
+    for (const old of oldSteps) {
+      const sig = stepContentSignature(old);
+      const match = newSignatures.find((n) => !n.claimed && n.signature === sig);
+      if (match) {
+        match.claimed = true;
+        stepNumberMap.set(old.step_number, match.step_number);
+      }
+    }
+    // Second pass: edited-in-place steps. Pair remaining old and new steps in order.
+    const leftoverOld = oldSteps.filter((o) => !stepNumberMap.has(o.step_number));
+    const leftoverNew = newSignatures.filter((n) => !n.claimed);
+    for (let i = 0; i < leftoverOld.length; i++) {
+      const oldStep = leftoverOld[i];
+      const newStep = leftoverNew[i];
+      if (oldStep === undefined || newStep === undefined) break;
+      newStep.claimed = true;
+      stepNumberMap.set(oldStep.step_number, newStep.step_number);
+    }
+
+    const activeEnrollments = await this.enrollmentsRepo.findActiveEnrollmentSteps(
+      { tenant_id: tenantId, workflow_id: workflowId },
+      trx,
+    );
+
+    let remapped = 0;
+    let advanced = 0;
+    let completedCount = 0;
+    for (const enrollment of activeEnrollments) {
+      const direct = stepNumberMap.get(enrollment.current_step_number);
+      if (direct !== undefined) {
+        if (direct !== enrollment.current_step_number) {
+          await this.enrollmentsRepo.setCurrentStepNumber(
+            { tenant_id: tenantId, id: enrollment.id, current_step_number: direct },
+            trx,
+          );
+          remapped++;
+        }
+        continue;
+      }
+      // Their current step was deleted: advance to the next surviving step by OLD ordering.
+      let fallback: number | undefined;
+      for (const old of oldSteps) {
+        if (old.step_number <= enrollment.current_step_number) continue;
+        const mapped = stepNumberMap.get(old.step_number);
+        if (mapped !== undefined) {
+          fallback = mapped;
+          break;
+        }
+      }
+      if (fallback !== undefined) {
+        await this.enrollmentsRepo.setCurrentStepNumber(
+          { tenant_id: tenantId, id: enrollment.id, current_step_number: fallback },
+          trx,
+        );
+        advanced++;
+      } else {
+        // No surviving later step — complete them (same fields the worker's
+        // completeEnrollment sets; previously this happened implicitly on next tick).
+        await this.enrollmentsRepo.markCompleted({ tenant_id: tenantId, id: enrollment.id }, trx);
+        completedCount++;
+      }
+    }
+
+    if (activeEnrollments.length > 0) {
+      logger.info(
+        `saveSteps remap for workflow ${workflowId}: ${activeEnrollments.length} active enrollment(s) — ` +
+          `${remapped} renumbered, ${advanced} advanced past a deleted step, ${completedCount} completed (no surviving next step).`,
       );
     }
 
-    await this.getRepo()
-      .transaction()
-      .execute(async (trx) => {
-        // 1. Verify workflow exists and belongs to tenant
-        const workflow = await this.getRepo().findWorkflowId({ tenant_id: tenantId, id: workflowId }, trx);
-
-        if (!workflow) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Workflow not found.',
-          });
-        }
-
-        // 2. Snapshot the outgoing steps, then delete them. The snapshot feeds the
-        // enrollment remap below (REVIEW4 T1-3): active enrollments store only a
-        // step NUMBER, and the delete-and-reinsert renumbers by array position.
-        const oldSteps = await this.stepsRepo.findStepContentForWorkflow(
-          { tenant_id: tenantId, workflow_id: workflowId },
-          trx,
-        );
-
-        // Refuse before any write, inside the same transaction as the delete, so a refused save
-        // leaves the steps and the enrollments exactly as they were.
-        if (steps.length === 0 && oldSteps.length > 0 && options.confirmRemoveAll !== true) {
-          throw new BadRequestError(REMOVE_ALL_STEPS_REFUSED_MESSAGE);
-        }
-
-        await this.stepsRepo.deleteStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
-
-        // 3. Insert new steps. Spec §16: steps are polymorphic — only `wait` carries a delay,
-        // only `send_email` carries subject/body; every other kind stashes its value in `config`.
-        if (steps.length > 0) {
-          const insertRows = steps.map((step, idx) => {
-            const isWait = step.kind === 'wait';
-            const isEmail = step.kind === 'send_email';
-            return {
-              tenant_id: tenantId,
-              workflow_id: workflowId,
-              step_number: idx + 1,
-              kind: step.kind,
-              config: step.config ? JSON.stringify(step.config) : null,
-              delay_days: isWait ? Number(step.delay_days || 0) : 0,
-              delay_unit: isWait ? step.delay_unit || 'days' : 'days',
-              subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
-              preview_text: isEmail ? step.preview_text || null : null,
-              html_content: isEmail ? step.html_content || null : null,
-              plain_text_content: isEmail ? step.plain_text_content || null : null,
-            } satisfies OperationDataType<'workflow_steps', 'insert'>;
-          });
-
-          await this.stepsRepo.insertSteps(insertRows, trx);
-        }
-
-        // 4. Remap active enrollments onto the renumbered steps (REVIEW4 T1-3). Without this,
-        // inserting a step re-sends someone the step they just got, deleting one skips a step,
-        // and shortening the sequence silently completes people. The incoming payload carries no
-        // step ids (AddWorkflowStepObj), so matching runs in two passes: first by content
-        // signature (kind + every content-bearing column, first unmatched wins in order —
-        // handles inserts, deletes and pure reorders), then the leftovers are paired by
-        // position, so a step whose subject/body/delay was edited in place reads as "same step,
-        // new content" rather than delete-plus-add. Only old steps unmatched by BOTH passes
-        // count as deleted.
-        const newSignatures = steps.map((step, idx) => ({
-          signature: stepContentSignature(step),
-          step_number: idx + 1,
-          claimed: false,
-        }));
-        const stepNumberMap = new Map<number, number>(); // old step_number → new step_number
-        for (const old of oldSteps) {
-          const sig = stepContentSignature(old);
-          const match = newSignatures.find((n) => !n.claimed && n.signature === sig);
-          if (match) {
-            match.claimed = true;
-            stepNumberMap.set(old.step_number, match.step_number);
-          }
-        }
-        // Second pass: edited-in-place steps. Pair remaining old and new steps in order.
-        const leftoverOld = oldSteps.filter((o) => !stepNumberMap.has(o.step_number));
-        const leftoverNew = newSignatures.filter((n) => !n.claimed);
-        for (let i = 0; i < leftoverOld.length; i++) {
-          const oldStep = leftoverOld[i];
-          const newStep = leftoverNew[i];
-          if (oldStep === undefined || newStep === undefined) break;
-          newStep.claimed = true;
-          stepNumberMap.set(oldStep.step_number, newStep.step_number);
-        }
-
-        const activeEnrollments = await this.enrollmentsRepo.findActiveEnrollmentSteps(
-          { tenant_id: tenantId, workflow_id: workflowId },
-          trx,
-        );
-
-        let remapped = 0;
-        let advanced = 0;
-        let completedCount = 0;
-        for (const enrollment of activeEnrollments) {
-          const direct = stepNumberMap.get(enrollment.current_step_number);
-          if (direct !== undefined) {
-            if (direct !== enrollment.current_step_number) {
-              await this.enrollmentsRepo.setCurrentStepNumber(
-                { tenant_id: tenantId, id: enrollment.id, current_step_number: direct },
-                trx,
-              );
-              remapped++;
-            }
-            continue;
-          }
-          // Their current step was deleted: advance to the next surviving step by OLD ordering.
-          let fallback: number | undefined;
-          for (const old of oldSteps) {
-            if (old.step_number <= enrollment.current_step_number) continue;
-            const mapped = stepNumberMap.get(old.step_number);
-            if (mapped !== undefined) {
-              fallback = mapped;
-              break;
-            }
-          }
-          if (fallback !== undefined) {
-            await this.enrollmentsRepo.setCurrentStepNumber(
-              { tenant_id: tenantId, id: enrollment.id, current_step_number: fallback },
-              trx,
-            );
-            advanced++;
-          } else {
-            // No surviving later step — complete them (same fields the worker's
-            // completeEnrollment sets; previously this happened implicitly on next tick).
-            await this.enrollmentsRepo.markCompleted({ tenant_id: tenantId, id: enrollment.id }, trx);
-            completedCount++;
-          }
-        }
-
-        if (activeEnrollments.length > 0) {
-          logger.info(
-            `saveSteps remap for workflow ${workflowId}: ${activeEnrollments.length} active enrollment(s) — ` +
-              `${remapped} renumbered, ${advanced} advanced past a deleted step, ${completedCount} completed (no surviving next step).`,
-          );
-        }
-
-        // Log update activity
-        await this.userActivity.log(
-          {
-            tenant_id: tenantId,
-            user_id: userId,
-            activity: 'update',
-            entity: 'workflows',
-            entity_id: workflowId,
-            quantity: 1,
-            metadata: { id: workflowId, action: 'save_steps', stepsCount: steps.length },
-          },
-          trx,
-        );
-      });
-
-    return { success: true };
+    // Log update activity
+    await this.userActivity.log(
+      {
+        tenant_id: tenantId,
+        user_id: userId,
+        activity: 'update',
+        entity: 'workflows',
+        entity_id: workflowId,
+        quantity: 1,
+        metadata: { id: workflowId, action: 'save_steps', stepsCount: steps.length },
+      },
+      trx,
+    );
   }
 
   public async getEnrollments(tenantId: string, workflowId: string, options?: any) {

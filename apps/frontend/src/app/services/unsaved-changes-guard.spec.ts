@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { FieldTree } from '@angular/forms/signals';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { documentLocation, leaveForSignIn } from '../routing/session-end';
 import { ConfirmDialogService } from './shared-dialog.service';
 import { injectUnsavedChanges, unsavedChangesGuard, type UnsavedChangesHandle } from './unsaved-changes-guard';
 
@@ -189,6 +190,37 @@ describe('injectUnsavedChanges', () => {
       await expect(handle.confirmDiscardIfDirty('this person', save)).resolves.toBe(true);
 
       expect(save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('closing or reloading the tab', () => {
+    /** Whether the browser would be asked to warn. */
+    function tabCloseWarns(): boolean {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    it('asks the browser to warn only while something is unsaved, and only while the page exists', () => {
+      expect(tabCloseWarns()).toBe(false);
+      markDirty('firstName');
+      expect(tabCloseWarns()).toBe(true);
+
+      dirtySig.set(new Set());
+      expect(tabCloseWarns()).toBe(false);
+
+      markDirty('firstName');
+      TestBed.resetTestingModule();
+      expect(tabCloseWarns()).toBe(false);
+    });
+
+    it('does not hold back the page when the session has ended', () => {
+      markDirty('firstName');
+      vi.spyOn(documentLocation, 'replace').mockImplementation(() => undefined);
+
+      leaveForSignIn('expired');
+
+      expect(tabCloseWarns()).toBe(false);
     });
   });
 });

@@ -303,6 +303,7 @@ export const dashboardRoutes: Routes = [
       {
         path: 'add',
         loadComponent: () => import('./experiences/tasks/ui/task-add').then((m) => m.TaskAddComponent),
+        canDeactivate: [unsavedChangesGuard],
         data: { breadcrumb: 'New task' },
       },
       // Must precede ':id' — otherwise the wildcard param route would swallow it.

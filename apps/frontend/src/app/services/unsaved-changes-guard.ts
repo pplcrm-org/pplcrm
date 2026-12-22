@@ -1,7 +1,8 @@
-import { computed, inject } from '@angular/core';
+import { DestroyRef, computed, inject } from '@angular/core';
 import type { Signal } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
 import type { FieldTree } from '@angular/forms/signals';
+import { isReplacingDocument } from '../routing/session-end';
 import { ConfirmDialogService } from './shared-dialog.service';
 
 /**
@@ -28,8 +29,23 @@ export const unsavedChangesGuard: CanDeactivateFn<Deactivatable> = (component) =
   component.canDeactivate ? component.canDeactivate() : true;
 
 /**
+ * Ask the browser to warn before the tab is closed or reloaded while `hasUnsavedWork` is true.
+ *
+ * That is not a route change, so unsavedChangesGuard never sees it. The browser words the prompt
+ * itself and it cannot offer to save. When the session has ended the page must go, so no warning is
+ * asked for then. Must be called in an injection context.
+ */
+export function warnBeforeTabCloses(hasUnsavedWork: () => boolean): void {
+  const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    if (!isReplacingDocument() && hasUnsavedWork()) event.preventDefault();
+  };
+  window.addEventListener('beforeunload', onBeforeUnload);
+  inject(DestroyRef).onDestroy(() => window.removeEventListener('beforeunload', onBeforeUnload));
+}
+
+/**
  * Wires an Angular Signal Forms `form`/`payload` pair up to the "Unsaved changes · N fields" header
- * line and a leave-confirm dialog naming the changed fields. `dirty()` is per-field and already used
+ * line, a leave-confirm dialog naming the changed fields, and the browser's own warning on tab close. `dirty()` is per-field and already used
  * to gate the Save button (see pc-form-actions) - this just reads the same signals.
  *
  * @param extraDirty the changed parts a page keeps outside its form (a step list, say), in words the
@@ -49,6 +65,7 @@ export function injectUnsavedChanges<TModel extends Record<string, unknown>>(
   const dirtyKeys = computed(() => Object.keys(payload()).filter((key) => fields[key]?.().dirty()));
   const dirtyNames = computed(() => [...dirtyKeys().map(humanizeFieldKey), ...(extraDirty?.() ?? [])]);
   const dirtyCount = computed(() => dirtyNames().length);
+  warnBeforeTabCloses(() => dirtyCount() > 0);
   const headerLine = computed(() =>
     dirtyCount() > 0 ? `Unsaved changes · ${dirtyCount()} field${dirtyCount() === 1 ? '' : 's'}` : null,
   );

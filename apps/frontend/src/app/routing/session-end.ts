@@ -28,6 +28,12 @@ export const documentLocation = {
 };
 
 let leaving = false;
+let replacing = false;
+
+/** True once this document is on its way out by the app's own choice, so nothing may hold it back. */
+export function isReplacingDocument(): boolean {
+  return replacing;
+}
 
 /**
  * Load the sign-in page as a new document, telling it why through sessionStorage.
@@ -53,6 +59,7 @@ export function leaveForSignIn(reason: SessionEndReason): void {
  * happens, it leaves again straight away.
  */
 export function replaceDocument(url: string): void {
+  replacing = true;
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) documentLocation.replace(SIGN_IN_URL);
   });

@@ -41,7 +41,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       getEnrollments: vi.fn().mockResolvedValue([]),
       getRuns: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({ id: 'wf-1' }),
-      saveSteps: vi.fn().mockResolvedValue(true),
+      updateWithSteps: vi.fn().mockResolvedValue({ success: true }),
       triggerRefresh: vi.fn(),
     };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
@@ -108,8 +108,9 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     component['addStepAt'](1, 'add_tag');
     await component['save']();
 
-    expect(wfSvc.saveSteps).toHaveBeenCalledTimes(1);
-    const [id, steps, options] = wfSvc.saveSteps.mock.calls[0];
+    expect(wfSvc.updateWithSteps).toHaveBeenCalledTimes(1);
+    const [id, , steps, options] = wfSvc.updateWithSteps.mock.calls[0];
+    expect(wfSvc.update).not.toHaveBeenCalled();
     expect(id).toBe('wf-1');
     expect(steps).toEqual([
       expect.objectContaining({ kind: 'wait', delay_days: 5, delay_unit: 'days' }),
@@ -119,7 +120,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 2 });
   });
 
-  it('does not call saveSteps when the step load failed, and says the load failed', async () => {
+  it('does not send the steps when the step load failed, and says the load failed', async () => {
     wfSvc.getSteps.mockRejectedValue(new Error('network down'));
     await openExisting();
     await settle();
@@ -133,13 +134,13 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     // The other fields are still saved; that the save ran is the positive signal.
     expect(wfSvc.update).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
     expect(alertSvc.showSuccess).toHaveBeenCalledWith(
       'Automation settings saved. The steps were left unchanged because they could not be loaded.',
     );
   });
 
-  it('does not call saveSteps from the leave prompt when the step load failed', async () => {
+  it('does not send the steps from the leave prompt when the step load failed', async () => {
     wfSvc.getSteps.mockRejectedValue(new Error('network down'));
     await openExisting();
     await settle();
@@ -148,7 +149,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     expect(dialogSvc.choose).toHaveBeenCalledTimes(1);
     expect(wfSvc.update).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
   });
 
   it('loads the steps on retry after a failed load, and the next save sends them', async () => {
@@ -164,11 +165,11 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     await component['save']();
 
-    expect(wfSvc.saveSteps).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps.mock.calls[0][1]).toEqual([expect.objectContaining({ kind: 'wait', delay_days: 2 })]);
+    expect(wfSvc.updateWithSteps).toHaveBeenCalledTimes(1);
+    expect(wfSvc.updateWithSteps.mock.calls[0][2]).toEqual([expect.objectContaining({ kind: 'wait', delay_days: 2 })]);
   });
 
-  it('does not call saveSteps while the steps are still loading', async () => {
+  it('does not send the steps while the steps are still loading', async () => {
     wfSvc.getSteps.mockReturnValue(new Promise(() => undefined));
     await openExisting();
     await settle();
@@ -177,10 +178,10 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     await expect(component['save']()).resolves.toBe(true);
 
     expect(wfSvc.update).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
   });
 
-  it('does not call saveSteps from the leave prompt while the steps are still loading', async () => {
+  it('does not send the steps from the leave prompt while the steps are still loading', async () => {
     wfSvc.getSteps.mockReturnValue(new Promise(() => undefined));
     await openExisting();
     await settle();
@@ -188,7 +189,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     await expect(leaveAndSave()).resolves.toBe(true);
 
     expect(wfSvc.update).toHaveBeenCalledTimes(1);
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
   });
 
   it('does not send steps that finish loading while the save is already running', async () => {
@@ -209,7 +210,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     await expect(component['save']()).resolves.toBe(true);
 
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
     expect(component['steps']()).toHaveLength(1);
   });
 
@@ -230,7 +231,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     component['removeStep'](0);
     await component['save']();
 
-    expect(wfSvc.saveSteps).toHaveBeenCalledWith('wf-1', [], { confirmRemoveAll: true });
+    expect(wfSvc.updateWithSteps).toHaveBeenCalledWith('wf-1', expect.anything(), [], { confirmRemoveAll: true });
   });
 
   it('does not confirm removing every step for an automation that had none', async () => {
@@ -241,7 +242,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     await component['save']();
 
-    expect(wfSvc.saveSteps).toHaveBeenCalledWith('wf-1', [], { confirmRemoveAll: false });
+    expect(wfSvc.updateWithSteps).toHaveBeenCalledWith('wf-1', expect.anything(), [], { confirmRemoveAll: false });
   });
 
   it('shows the failure with a Try again button in place of the step editor, and the editor after a retry', async () => {
@@ -275,7 +276,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
 
     expect(component['stepsState']()).toEqual({ status: 'error' });
     await component['save']();
-    expect(wfSvc.saveSteps).not.toHaveBeenCalled();
+    expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
   });
 
   // The leave prompt used to watch the name and description only (COM-7).

@@ -15,6 +15,8 @@ describe('WorkflowsService', () => {
         getById: { query: vi.fn() },
         getSteps: { query: vi.fn() },
         saveSteps: { mutate: vi.fn() },
+        addWithSteps: { mutate: vi.fn() },
+        updateWithSteps: { mutate: vi.fn() },
         setStatus: { mutate: vi.fn() },
         getRuns: { query: vi.fn() },
         getEnrollments: { query: vi.fn() },
@@ -151,6 +153,22 @@ describe('WorkflowsService', () => {
     expect(mockApi.workflows.saveSteps.mutate.mock.calls).toEqual([
       [{ workflowId: '1', steps: [] }],
       [{ workflowId: '1', steps: [], confirm_remove_all: true }],
+    ]);
+  });
+
+  it('sends the settings and the steps in one request', async () => {
+    const steps = [{ kind: 'wait' as const, delay_days: 1, delay_unit: 'days' as const }];
+    await service.addWithSteps({ name: 'Welcome', trigger_type: 'manual' }, steps);
+    await service.updateWithSteps('1', { name: 'Hello' }, steps, { confirmRemoveAll: false });
+    await service.updateWithSteps('1', { name: 'Hello' }, [], { confirmRemoveAll: true });
+
+    expect(mockApi.workflows.addWithSteps.mutate).toHaveBeenCalledExactlyOnceWith({
+      workflow: { name: 'Welcome', trigger_type: 'manual' },
+      steps,
+    });
+    expect(mockApi.workflows.updateWithSteps.mutate.mock.calls).toEqual([
+      [{ workflowId: '1', workflow: { name: 'Hello' }, steps }],
+      [{ workflowId: '1', workflow: { name: 'Hello' }, steps: [], confirm_remove_all: true }],
     ]);
   });
 

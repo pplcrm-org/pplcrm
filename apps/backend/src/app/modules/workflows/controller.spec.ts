@@ -384,6 +384,82 @@ describe('WorkflowsController Integration', () => {
     });
   });
 
+  describe('saving the settings and the steps together', () => {
+    const wait = { kind: 'wait' as const, delay_days: 1, delay_unit: 'days' as const };
+    const unfinished = {
+      kind: 'send_email' as const,
+      subject: 'Welcome',
+      html_content: '<p>Thank you.</p><p><a href="https://example.com">Donate</a></p>',
+    };
+    const workflows = () => db.selectFrom('workflows').selectAll().where('tenant_id', '=', tenantId).execute();
+    const newRow = (over: Record<string, unknown> = {}) => ({
+      tenant_id: tenantId,
+      name: 'Welcome series',
+      trigger_type: 'manual' as const,
+      status: 'draft' as const,
+      createdby_id: userId,
+      updatedby_id: userId,
+      ...over,
+    });
+
+    it('creates the automation with its steps', async () => {
+      const { id } = await controller.addWithSteps(newRow(), [wait], userId);
+
+      expect((await workflows()).map((row: any) => [String(row.id), row.name])).toEqual([[id, 'Welcome series']]);
+      expect(await controller.getSteps(tenantId, id)).toHaveLength(1);
+    });
+
+    it('creates nothing when a step cannot be stored', async () => {
+      // The table allows only the known kinds, so this step is refused after the automation is added.
+      const broken = { ...wait, kind: 'not a kind' as 'wait' };
+      await expect(controller.addWithSteps(newRow(), [wait, broken], userId)).rejects.toThrow();
+      expect(await workflows()).toEqual([]);
+    });
+
+    it('creates nothing when it would be on with an email that cannot be sent', async () => {
+      await expect(controller.addWithSteps(newRow({ status: 'active' }), [unfinished], userId)).rejects.toThrow(
+        /deliverability score/,
+      );
+      expect(await workflows()).toEqual([]);
+    });
+
+    it('updates both, and logs who did it', async () => {
+      const id = await seedWorkflow(db, { tenantId, userId });
+      await controller.updateWithSteps(
+        { tenant_id: tenantId, id, row: { name: 'Renamed', updatedby_id: userId } },
+        [wait, wait],
+        userId,
+      );
+
+      expect((await workflows())[0].name).toBe('Renamed');
+      expect(await controller.getSteps(tenantId, id)).toHaveLength(2);
+      const log = await db.selectFrom('user_activity').selectAll().where('tenant_id', '=', tenantId).execute();
+      expect(log.filter((row: any) => row.activity === 'update')).toHaveLength(2);
+    });
+
+    it('keeps the old settings and steps when either part is refused', async () => {
+      const id = await seedWorkflow(db, { tenantId, userId });
+      await seedStep(db, { tenantId, workflowId: id, stepNumber: 1 });
+      const [before] = await workflows();
+      const save = (row: Record<string, unknown>, steps: any[]) =>
+        controller.updateWithSteps({ tenant_id: tenantId, id, row: { updatedby_id: userId, ...row } }, steps, userId);
+
+      await expect(save({ name: 'Renamed' }, [])).rejects.toThrow(/remove every step/);
+      await expect(save({ name: 'Renamed', status: 'active' }, [unfinished])).rejects.toThrow(/deliverability score/);
+      // The settings are refused by the database after the steps were replaced.
+      await expect(save({ name: null }, [wait, wait])).rejects.toThrow();
+
+      expect((await workflows())[0]).toEqual(before);
+      expect(await controller.getSteps(tenantId, id)).toHaveLength(1);
+    });
+
+    it('refuses an automation of another workspace', async () => {
+      await expect(
+        controller.updateWithSteps({ tenant_id: tenantId, id: '999999999', row: { name: 'x' } }, [wait], userId),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+  });
+
   it('should cancel an active enrollment', async () => {
     const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
     const workflowId = await seedWorkflow(db, { tenantId, userId });

@@ -649,11 +649,9 @@ export class WorkflowFormComponent implements OnInit {
             };
 
             if (this.isNew()) {
-              const result = await this.workflowsSvc.add(data);
-              const newId = String(result['id']);
+              const { id: newId } = await this.workflowsSvc.addWithSteps(data, stepPayload);
               this.workflowId.set(newId);
               this.isNew.set(false);
-              await this.workflowsSvc.saveSteps(newId, stepPayload);
               this.stepsState.set({ status: 'loaded', storedStepCount: stepPayload.length });
               this.workflowsSvc.triggerRefresh();
               markSaved();
@@ -665,11 +663,12 @@ export class WorkflowFormComponent implements OnInit {
             } else {
               const id = this.workflowId();
               if (id) {
-                await this.workflowsSvc.update(id, data);
                 // Steps that were never read are not written back. The editor withholds the step
                 // list in that state, so there are no step edits to lose.
-                if (stepsState.status === 'loaded') {
-                  await this.workflowsSvc.saveSteps(id, stepPayload, {
+                if (stepsState.status !== 'loaded') {
+                  await this.workflowsSvc.update(id, data);
+                } else {
+                  await this.workflowsSvc.updateWithSteps(id, data, stepPayload, {
                     // Removing every step ends every contact part-way through, so the server
                     // refuses an empty list unless told it is meant. It is meant only when this
                     // page read stored steps and the user then removed them all.

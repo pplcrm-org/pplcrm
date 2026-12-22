@@ -10,6 +10,7 @@ import { ConfirmDialogService } from '../../../../services/shared-dialog.service
 import { Swap } from '@uxcommon/components/swap/swap';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 import {
   RichTextEditor,
@@ -147,6 +148,7 @@ export class ComposeEmailComponent {
   public readonly canSend = computed(() => this.sendBlock() === null);
 
   constructor() {
+    warnBeforeTabCloses(() => this.hasUnsavedWork() || this.pendingSave !== null);
     // Replaces the @Input() set draftId setter
     effect(() => {
       const id = this.draftId();

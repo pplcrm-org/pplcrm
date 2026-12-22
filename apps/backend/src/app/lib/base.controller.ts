@@ -195,18 +195,21 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     input: { tenant_id: string; id: string; row: OperationDataType<T, 'update'> },
     /** `skipActivity`: write no activity-log entry, for saves a screen makes on its own. */
     options: { skipActivity?: boolean } = {},
+    trx?: Transaction<Models>,
   ) {
     if (options.skipActivity) {
-      return this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row });
+      return this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row }, trx);
     }
     let original: Record<string, unknown> | undefined;
     try {
-      original = (await this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id })) as
+      original = (await this.repo.getOneById({ id: input.id, tenant_id: input.tenant_id }, trx)) as
         Record<string, unknown> | undefined;
     } catch (err) {
+      // A failed statement cancels the caller's whole transaction, so it must hear about it.
+      if (trx) throw err;
       logger.error({ err }, 'Failed to fetch original record for activity log');
     }
-    const result = await this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row });
+    const result = await this.repo.update({ id: input.id, tenant_id: input.tenant_id, row: input.row }, trx);
     try {
       const rowObj = input.row as Record<string, unknown>;
       const actor = rowObj['updatedby_id'];
@@ -254,7 +257,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
           } else {
             activity = 'assign';
             try {
-              const assignee = await this.repo.db
+              const assignee = await (trx ?? this.repo.db)
                 .selectFrom('authusers')
                 .select(['first_name', 'last_name'])
                 .where('id', '=', String(assigneeId))
@@ -267,17 +270,22 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
             }
           }
         }
-        await this.userActivity.log({
-          tenant_id: String(input.tenant_id),
-          user_id: String(actor),
-          activity: activity,
-          entity: String(this.repo.getTableName()),
-          entity_id: input.id ? String(input.id) : null,
-          quantity: 1,
-          metadata,
-        });
+        await this.userActivity.log(
+          {
+            tenant_id: String(input.tenant_id),
+            user_id: String(actor),
+            activity: activity,
+            entity: String(this.repo.getTableName()),
+            entity_id: input.id ? String(input.id) : null,
+            quantity: 1,
+            metadata,
+          },
+          trx,
+        );
       }
     } catch (e) {
+      // Swallowed here, the caller's commit would silently undo the update and report success.
+      if (trx) throw e;
       logger.error({ err: e }, 'Failed to log update activity');
     }
     return result;

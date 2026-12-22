@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   AddWorkflowObj,
   AddWorkflowStepObj,
+  AddWorkflowWithStepsObj,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
   SaveWorkflowStepsObj,
   UpdateWorkflowObj,
   UpdateWorkflowStepObj,
+  UpdateWorkflowWithStepsObj,
   WORKFLOW_STEP_KINDS,
   WORKFLOW_TRIGGER_TYPES,
   defaultMessageClassForTrigger,
@@ -151,5 +153,17 @@ describe('SaveWorkflowStepsObj', () => {
     expect(SaveWorkflowStepsObj.parse({ workflowId: '7', steps: [{ kind: 'wait' }] }).steps).toEqual([
       { kind: 'wait', delay_days: 0, delay_unit: 'days' },
     ]);
+  });
+});
+
+describe('saving settings and steps together', () => {
+  it('requires both parts, and an update adds no settings the caller did not send', () => {
+    expect(AddWorkflowWithStepsObj.safeParse({ workflow: { name: 'x' } }).success).toBe(false);
+    expect(UpdateWorkflowWithStepsObj.safeParse({ workflowId: '7', steps: [] }).success).toBe(false);
+    expect(UpdateWorkflowWithStepsObj.parse({ workflowId: '7', workflow: { name: 'x' }, steps: [] })).toEqual({
+      workflowId: '7',
+      workflow: { name: 'x' },
+      steps: [],
+    });
   });
 });

@@ -131,6 +131,45 @@ describe('WorkflowsRouter', () => {
     expect(result).toEqual(mockSteps);
   });
 
+  it('addWithSteps passes the settings with JSON columns as text, and the steps', async () => {
+    const spy = vi.spyOn(WorkflowsController.prototype, 'addWithSteps').mockResolvedValue({ id: '3' });
+
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+    const result = await caller.addWithSteps({
+      workflow: { name: 'New Workflow', exit_conditions: ['donated'] },
+      steps: [{ kind: 'send_email', subject: 'Step 1' }],
+    });
+
+    expect(spy).toHaveBeenCalledWith(
+      {
+        name: 'New Workflow',
+        trigger_type: 'manual',
+        status: 'draft',
+        exit_conditions: '["donated"]',
+        tenant_id: '1',
+        createdby_id: '1',
+        updatedby_id: '1',
+      },
+      [expect.objectContaining({ kind: 'send_email', subject: 'Step 1' })],
+      '1',
+    );
+    expect(result).toEqual({ id: '3' });
+  });
+
+  it('updateWithSteps passes only the settings the caller sent, and the steps', async () => {
+    const spy = vi.spyOn(WorkflowsController.prototype, 'updateWithSteps').mockResolvedValue({ success: true });
+
+    const caller = WorkflowsRouter.createCaller({ auth } as any);
+    await caller.updateWithSteps({ workflowId: '2', workflow: { name: 'Renamed' }, steps: [] });
+
+    expect(spy).toHaveBeenCalledWith(
+      { tenant_id: '1', id: '2', row: { name: 'Renamed', updatedby_id: '1' } },
+      [],
+      '1',
+      { confirmRemoveAll: false },
+    );
+  });
+
   it('should call saveSteps with tenant_id, workflowId, steps, and user_id', async () => {
     const spy = vi.spyOn(WorkflowsController.prototype, 'saveSteps').mockResolvedValue({ success: true } as any);
 

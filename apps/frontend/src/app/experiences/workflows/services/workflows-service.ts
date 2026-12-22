@@ -84,6 +84,26 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     );
   }
 
+  /** Creates an automation and its steps together: if either is refused, nothing is created. */
+  public async addWithSteps(workflow: AddWorkflowType, steps: SequenceStepPayload[]) {
+    return this.api.workflows.addWithSteps.mutate({ workflow, steps });
+  }
+
+  /** Saves the settings and the step list together. `confirmRemoveAll` is as for `saveSteps`. */
+  public async updateWithSteps(
+    workflowId: string,
+    workflow: UpdateWorkflowType,
+    steps: SequenceStepPayload[],
+    options?: { confirmRemoveAll?: boolean },
+  ) {
+    return this.api.workflows.updateWithSteps.mutate({
+      workflowId,
+      workflow,
+      steps,
+      ...(options?.confirmRemoveAll === true ? { confirm_remove_all: true } : {}),
+    });
+  }
+
   public async getEnrollments(workflowId: string, options?: any) {
     return this.api.workflows.getEnrollments.query({ workflowId, options });
   }
