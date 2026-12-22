@@ -18,10 +18,10 @@ vi.mock('@azure/msal-node', () => {
 });
 
 import { MsSyncRouter } from './trpc.router';
-import { MsOAuthService, NEEDS_FULL_SYNC } from './ms-oauth.service';
+import { MsOAuthService } from './ms-oauth.service';
 import { MsSyncService } from './ms-sync.service';
 import { BaseRepository } from '../../lib/base.repo';
-import { decodeOAuthState } from '../../lib/oauth-state';
+import { OAUTH_NONCE_COOKIE, decodeOAuthState } from '../../lib/oauth-state';
 import { env } from '../../../env';
 
 /**
@@ -65,6 +65,16 @@ function installMockDb(options: { activeJob?: unknown } = {}) {
 }
 
 const AUTH = { tenant_id: '10', user_id: '20', session_id: 's1' };
+
+/** Cookies the procedure set on the (fake) Fastify reply, newest last. */
+let setCookies: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
+function fakeRes(): { setCookie: (name: string, value: string, options: Record<string, unknown>) => void } {
+  return {
+    setCookie: (name: string, value: string, options: Record<string, unknown>): void => {
+      setCookies.push({ name, value, options });
+    },
+  };
+}
 const CAMPAIGN = '30';
 
 describe('MsSyncRouter', () => {
@@ -73,6 +83,7 @@ describe('MsSyncRouter', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    setCookies = [];
     originalDb = (BaseRepository as any)._db;
     // The router refuses to run unconfigured; give it fake credentials for the
     // happy-path tests (MSAL itself is mocked above, so they are never used).
@@ -93,7 +104,7 @@ describe('MsSyncRouter', () => {
     (env as { msClientSecret?: string }).msClientSecret = undefined;
     const statusSpy = vi.spyOn(MsOAuthService.prototype, 'getConnectionStatus');
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result).toMatchObject({ configured: false, connected: false, syncing: false });
@@ -105,7 +116,7 @@ describe('MsSyncRouter', () => {
     (env as { msClientId?: string }).msClientId = undefined;
     (env as { msClientSecret?: string }).msClientSecret = undefined;
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await expect(caller.getAuthUrl({ campaignId: CAMPAIGN })).rejects.toThrow(/not configured on this server/);
   });
 
@@ -121,7 +132,7 @@ describe('MsSyncRouter', () => {
       .spyOn(MsOAuthService.prototype, 'getAuthUrl')
       .mockResolvedValue('https://login.microsoftonline.com/mock');
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getAuthUrl({ campaignId: CAMPAIGN, returnTo: '/settings/integrations' });
 
     expect(result.url).toBe('https://login.microsoftonline.com/mock');
@@ -135,13 +146,21 @@ describe('MsSyncRouter', () => {
       campaignId: CAMPAIGN,
       returnTo: '/settings/integrations',
     });
+
+    // The nonce in the state is also set as this browser's cookie, so only this browser can finish.
+    expect(setCookies).toHaveLength(1);
+    expect(setCookies[0]).toMatchObject({
+      name: OAUTH_NONCE_COOKIE.ms,
+      options: { httpOnly: true, sameSite: 'lax' },
+    });
+    expect(decoded?.nonce).toBe(setCookies[0]?.value);
   });
 
   it('propagates errors from the oauth service when building the auth url', async () => {
     installMockDb();
     vi.spyOn(MsOAuthService.prototype, 'getAuthUrl').mockRejectedValue(new Error('MSAL metadata fetch failed'));
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await expect(caller.getAuthUrl({ campaignId: CAMPAIGN })).rejects.toThrow();
   });
 
@@ -156,7 +175,7 @@ describe('MsSyncRouter', () => {
       needsReconnect: false,
     });
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result.connected).toBe(true);
@@ -175,7 +194,7 @@ describe('MsSyncRouter', () => {
       needsReconnect: false,
     });
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result.syncing).toBe(true);
@@ -183,7 +202,7 @@ describe('MsSyncRouter', () => {
 
   it('syncNow enqueues a background job when none is already pending', async () => {
     const db = installMockDb({ activeJob: undefined });
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
 
     const result = await caller.syncNow({ campaignId: CAMPAIGN });
 
@@ -193,7 +212,7 @@ describe('MsSyncRouter', () => {
 
   it('syncNow does not enqueue a duplicate job when one is already pending', async () => {
     const db = installMockDb({ activeJob: { id: '5' } });
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
 
     const result = await caller.syncNow({ campaignId: CAMPAIGN });
 
@@ -206,7 +225,7 @@ describe('MsSyncRouter', () => {
     const removeSpy = vi.spyOn(MsSyncService.prototype, 'removeAllLocalEmails').mockResolvedValue(undefined);
     const disconnectSpy = vi.spyOn(MsOAuthService.prototype, 'disconnect').mockResolvedValue(undefined);
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.disconnect({ campaignId: CAMPAIGN, removeLocalEmails: true });
 
     expect(result).toEqual({ success: true });
@@ -219,20 +238,20 @@ describe('MsSyncRouter', () => {
     const removeSpy = vi.spyOn(MsSyncService.prototype, 'removeAllLocalEmails').mockResolvedValue(undefined);
     vi.spyOn(MsOAuthService.prototype, 'disconnect').mockResolvedValue(undefined);
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await caller.disconnect({ campaignId: CAMPAIGN });
 
     expect(removeSpy).not.toHaveBeenCalled();
   });
 
-  it('resetSync marks the delta link as needing a full resync', async () => {
+  it('resetSync asks for a full resync without clearing the reconnect flag', async () => {
     installMockDb();
-    const spy = vi.spyOn(MsOAuthService.prototype, 'saveDeltaLink').mockResolvedValue(undefined);
+    const spy = vi.spyOn(MsOAuthService.prototype, 'resetDeltaLink').mockResolvedValue(undefined);
 
-    const caller = MsSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = MsSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.resetSync({ campaignId: CAMPAIGN });
 
     expect(result).toEqual({ success: true });
-    expect(spy).toHaveBeenCalledWith('10', CAMPAIGN, NEEDS_FULL_SYNC);
+    expect(spy).toHaveBeenCalledWith('10', CAMPAIGN);
   });
 });

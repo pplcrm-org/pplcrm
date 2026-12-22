@@ -11,6 +11,13 @@ import { EmailActionsStore } from './email-actions.store';
 import { EmailCacheStore } from './email-cache.store';
 import { EmailFoldersStore } from './email-folders.store';
 import { type EmailId, EmailStateStore } from './email-state.store';
+import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
+import type { MovableFolderId } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import type { EmailSortOrder } from './email-folders.store';
+
+/** How often a manual sync asks whether the mailbox is still syncing, and how many times (5 minutes). */
+const SYNC_POLL_INTERVAL_MS = 3000;
+const SYNC_POLL_ATTEMPTS = 100;
 
 @Service()
 export class EmailsStore {
@@ -82,8 +89,14 @@ export class EmailsStore {
   public readonly isBodyExpanded = this.state.isBodyExpanded;
 
   // `selectedMailId`, not the raw selection: a selected draft must never be marked as read, because
-  // its id names a different record in the emails table.
-  private debouncedSelectedEmailId = debounced(this.state.selectedMailId, 1000);
+  // its id names a different record in the emails table. And only an email the user chose: the
+  // first row the list selects on its own when a folder opens, or the next row after a delete,
+  // stays unread.
+  private readonly chosenMailId = computed(() => {
+    const id = this.state.selectedMailId();
+    return id && id === this.state.chosenEmailId() ? id : null;
+  });
+  private debouncedSelectedEmailId = debounced(this.chosenMailId, 1000);
 
   constructor() {
     effect(() => {
@@ -117,8 +130,55 @@ export class EmailsStore {
     return this.actions.deleteComment(emailId, commentId);
   }
 
-  public deleteEmail(emailId: EmailId) {
-    return this.actions.deleteEmail(emailId);
+  /**
+   * Deletes an email. An email in Trash is deleted for good, so that asks first; the others move
+   * to Trash at once, because they can be restored from there.
+   *
+   * @returns false when the user cancelled.
+   */
+  public async deleteEmail(emailId: EmailId): Promise<boolean> {
+    const key = String(emailId);
+    // The server deletes for good when the email's own folder is Trash.
+    const inTrash =
+      this.state.readEmail(key)?.folder_id === ALL_FOLDERS.TRASH ||
+      this.currentSelectedFolderId() === ALL_FOLDERS.TRASH;
+    if (inTrash) {
+      const confirmed = await this.dialogs.confirm({
+        title: 'Delete this email forever?',
+        message:
+          'It is removed from pplCRM with its comments and attachments. You cannot undo this. ' +
+          'The copy in the connected mailbox is not affected.',
+        variant: 'danger',
+        icon: 'trash-forever',
+        confirmText: 'Delete forever',
+        cancelText: 'Cancel',
+        allowBackdropClose: false,
+      });
+      if (!confirmed) return false;
+    }
+    await this.actions.deleteEmail(key);
+    return true;
+  }
+
+  /** Deletes a draft through the drafts endpoint. A draft id names a different record than an email id. */
+  public deleteDraft(draftId: string) {
+    return this.actions.deleteDraft(draftId);
+  }
+
+  public readonly sortOrder = this.folders.sortOrder;
+
+  public setSortOrder(order: EmailSortOrder) {
+    return this.folders.setSortOrder(order);
+  }
+
+  /** Reloads the folders and the open folder's list; see EmailFoldersStore.enterInbox. */
+  public enterInbox() {
+    return this.folders.enterInbox();
+  }
+
+  /** Stops the inbox auto-refresh at once, e.g. when the inbox page is destroyed; see EmailFoldersStore.startAutoRefresh. */
+  public stopAutoRefresh(): void {
+    this.folders.stopAutoRefresh();
   }
 
   // ----------------- Loads -----------------
@@ -181,8 +241,12 @@ export class EmailsStore {
     return this.actions.restoreFromTrash(emailId);
   }
 
-  public selectEmail(email: EmailType | { id: EmailId } | null): void {
-    this.state.selectEmail(email);
+  /**
+   * @param opts.chosen true when the user picked the email (click, keyboard, link). Only a chosen
+   * email is marked as read after it has been open for a moment.
+   */
+  public selectEmail(email: EmailType | { id: EmailId } | null, opts?: { chosen?: boolean }): void {
+    this.state.selectEmail(email, opts);
   }
 
   public selectFolder(folder: EmailFolderType | null): void {
@@ -198,10 +262,13 @@ export class EmailsStore {
   }
 
   public toggleEmailReadStatus(emailId: EmailId, isRead: boolean) {
+    // The user set the read state of this email by hand, so the open-for-a-moment timer must not
+    // mark it read again (right-click → Mark as unread selects the email first).
+    if (this.state.chosenEmailId() === String(emailId)) this.state.chosenEmailId.set(null);
     return this.actions.toggleEmailReadStatus(emailId, isRead);
   }
 
-  public moveToFolder(emailId: EmailId, folderId: string) {
+  public moveToFolder(emailId: EmailId, folderId: MovableFolderId) {
     return this.actions.moveToFolder(emailId, folderId);
   }
 
@@ -214,26 +281,29 @@ export class EmailsStore {
   }
 
   // ----------------- Syncing -----------------
-  public async syncEmails() {
+  /**
+   * Runs a manual sync and reports the result. Never rejects: every failure is shown to the user
+   * here, so a caller in a template has nothing left to handle.
+   */
+  public async syncEmails(): Promise<SyncResult | null> {
     this._isSyncing.set(true);
     try {
       const result = await this.emailSvc.syncEmails();
 
       // Poll status every 3 seconds for up to 5 minutes (100 attempts)
-      let attempts = 0;
-      while (attempts < 100) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        const active = await this.emailSvc.isAnySyncing();
-        if (!active) {
+      let stillRunning = true;
+      for (let attempt = 0; attempt < SYNC_POLL_ATTEMPTS; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_INTERVAL_MS));
+        if (!(await this.emailSvc.isAnySyncing())) {
+          stillRunning = false;
           break;
         }
-        attempts++;
       }
 
       // Reload current folder emails and counts
       const currentFolderId = this.currentSelectedFolderId();
       if (currentFolderId) {
-        await this.loadEmailsForFolder(currentFolderId);
+        await this.folders.refreshFolder(currentFolderId);
       }
       await this.refreshFolderCounts();
       const inserted = result?.inserted ?? 0;
@@ -244,6 +314,11 @@ export class EmailsStore {
         this.alerts.showError(
           `${failedProviders.join(' and ')} sync failed. ` +
             (result?.needsReconnect ? 'Reconnect the account under Settings → Email sync.' : 'Please try again.'),
+        );
+      } else if (stillRunning) {
+        // The wait ran out while the mailbox was still syncing: say so instead of "synced".
+        this.alerts.showSuccess(
+          'The sync is still running. New emails will appear in the inbox as it finishes; refresh the folder in a few minutes.',
         );
       } else {
         this._lastSyncedAt.set(new Date());
@@ -280,9 +355,11 @@ export class EmailsStore {
       } else {
         this.alerts.showError(getUserErrorMessage(e, 'Sync failed. Please try again.'));
       }
-      throw e;
+      return null;
     } finally {
       this._isSyncing.set(false);
     }
   }
 }
+
+type SyncResult = Awaited<ReturnType<EmailsService['syncEmails']>>;

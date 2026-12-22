@@ -1,8 +1,9 @@
-import type { Insertable, Kysely } from 'kysely';
+import { sql, type Insertable, type Kysely } from 'kysely';
 import type { GoogleOauthTokens, Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
 import { logger } from '../../logger';
+import { runAcrossTenants } from '../../lib/tenant-context';
 import {
   MailboxReconnectRequiredError,
   RECONNECT_REQUIRED,
@@ -42,6 +43,9 @@ const GOOGLE_SCOPES = [
 
 /** Deadline for Google OAuth token/profile HTTP calls — a hung connection must not stall a worker slot. */
 const GOOGLE_OAUTH_TIMEOUT_MS = 15_000;
+/** Shorter deadline for the revoke call: the user is waiting on the disconnect. */
+const GOOGLE_REVOKE_TIMEOUT_MS = 5_000;
+const HTTP_BAD_REQUEST = 400;
 
 export class GoogleOAuthService {
   private readonly db: Kysely<Models>;
@@ -110,16 +114,21 @@ export class GoogleOAuthService {
 
     let refreshTokenPlain: string;
     if (!refreshToken) {
-      // If we don't have refresh token in this callback, try keeping the existing one
+      // Google can leave out the refresh token when the account already granted access. The stored
+      // one may be reused only when it belongs to the account that just signed in: otherwise the row
+      // would pair this account's address and access token with another account's refresh token, and
+      // sync would read the other mailbox once the access token expires. Without a profile address
+      // there is no way to tell, so the connection is refused (the stored row is left unchanged).
       const existing = await this.db
         .selectFrom('google_oauth_tokens')
-        .select('refresh_token')
+        .select(['refresh_token', 'google_email'])
         .where('tenant_id', '=', tenantId)
         .where('campaign_id', '=', campaignId)
         .executeTakeFirst();
-      // Reuse the stored refresh token; decrypt it to plaintext so it is
-      // re-encrypted uniformly below (avoids double-encryption).
-      refreshTokenPlain = existing?.refresh_token ? decryptSecret(existing.refresh_token) : '';
+      const sameAccount =
+        !!googleEmail && !!existing?.google_email && existing.google_email.toLowerCase() === googleEmail.toLowerCase();
+      // Decrypt to plaintext so it is re-encrypted uniformly below (avoids double-encryption).
+      refreshTokenPlain = sameAccount && existing?.refresh_token ? decryptSecret(existing.refresh_token) : '';
     } else {
       refreshTokenPlain = refreshToken;
     }
@@ -284,11 +293,63 @@ export class GoogleOAuthService {
   }
 
   public async disconnect(tenantId: string, campaignId: string): Promise<void> {
+    await this.revokeAtGoogle(tenantId, campaignId);
     await this.db
       .deleteFrom('google_oauth_tokens')
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
       .execute();
+  }
+
+  /**
+   * Ask Google to withdraw pplCRM's access to the mailbox being disconnected, so the permission does
+   * not stay in the user's Google account after the tokens are deleted here. Best effort: a failure
+   * is logged and the disconnect goes ahead.
+   *
+   * Google withdraws the whole grant (every token pplCRM holds for that Google account), so nothing
+   * is sent while another connection, in any workspace, uses the same address: revoking would break
+   * that connection too.
+   */
+  private async revokeAtGoogle(tenantId: string, campaignId: string): Promise<void> {
+    try {
+      const row = await this.db
+        .selectFrom('google_oauth_tokens')
+        .select(['refresh_token', 'google_email'])
+        .where('tenant_id', '=', tenantId)
+        .where('campaign_id', '=', campaignId)
+        .executeTakeFirst();
+      if (!row?.refresh_token) return;
+      if (row.google_email && (await this.addressUsedElsewhere(row.google_email, tenantId, campaignId))) return;
+
+      const res = await fetch('https://oauth2.googleapis.com/revoke', {
+        method: 'POST',
+        signal: AbortSignal.timeout(GOOGLE_REVOKE_TIMEOUT_MS),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: decryptSecret(row.refresh_token) }),
+      });
+      // 400 invalid_token means the grant is already gone, which is the outcome we want.
+      if (!res.ok && res.status !== HTTP_BAD_REQUEST) {
+        logger.warn({ status: res.status, tenantId, campaignId }, 'Google grant revoke failed on disconnect');
+      }
+    } catch (err) {
+      logger.warn({ err, tenantId, campaignId }, 'Google grant revoke failed on disconnect');
+    }
+  }
+
+  /** Whether another stored connection (any workspace, any campaign) uses `address`. Returns only a yes/no. */
+  private async addressUsedElsewhere(address: string, tenantId: string, campaignId: string): Promise<boolean> {
+    const other = await runAcrossTenants(() =>
+      // Deliberately across workspaces: the grant Google would withdraw is shared by every connection
+      // of this Google account, whichever workspace made it. Only the existence of a row is read.
+      // eslint-disable-next-line local/no-unscoped-db-query
+      this.db
+        .selectFrom('google_oauth_tokens')
+        .select('id')
+        .where(sql`lower(google_email)`, '=', address.toLowerCase())
+        .where((eb) => eb.or([eb('tenant_id', '!=', tenantId), eb('campaign_id', '!=', campaignId)]))
+        .executeTakeFirst(),
+    );
+    return !!other;
   }
 
   public async saveDeltaLink(tenantId: string, campaignId: string, deltaLink: string): Promise<void> {

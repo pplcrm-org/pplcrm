@@ -9,14 +9,14 @@ const OTHER_CAMPAIGN_MAIL = 'You can only access mail in your assigned campaign.
  * Campaign isolation for by-id inbox access (§15). Every email and draft belongs to one campaign's
  * mailbox, but by-id requests name only the email, so the tRPC campaign guard cannot see them.
  *
- * `pin` is the caller's campaign (see `resolveCampaignPin`); null means no limit. `id` may name an
- * email OR a draft, because several reads fall back to drafts, so both are checked. A record of
- * another campaign throws FORBIDDEN. An id that does not exist falls through to the caller's own
- * not-found handling.
+ * `pin` is the caller's campaign (see `resolveCampaignPin`); null means no limit. `id` names an
+ * EMAIL — no email endpoint reads drafts any more, and drafts are numbered separately from emails,
+ * so checking the draft table too would refuse a missing email because a draft of another campaign
+ * happens to share its number. An email of another campaign throws FORBIDDEN. An id that does not
+ * exist falls through to the caller's own not-found handling.
  *
- * Used by the tRPC email procedures and by the REST attachment routes. An id that can only name a
- * draft must go to {@link assertDraftInCampaign}: emails and drafts are numbered separately, so an
- * email of another campaign can carry the same id.
+ * Used by the tRPC email procedures and by the REST attachment routes. An id that names a draft
+ * goes to {@link assertDraftInCampaign}.
  */
 export async function assertMailInCampaign(
   db: Kysely<Models>,
@@ -30,15 +30,10 @@ export async function assertMailInCampaign(
     .where('tenant_id', '=', input.tenant_id)
     .where('id', '=', input.id)
     .executeTakeFirst();
-  if (email) {
-    if (String(email.campaign_id) !== input.pin) throw new ForbiddenError(OTHER_CAMPAIGN_MAIL);
-    return;
-  }
-
-  await assertDraftInCampaign(db, input);
+  if (email && String(email.campaign_id) !== input.pin) throw new ForbiddenError(OTHER_CAMPAIGN_MAIL);
 }
 
-/** {@link assertMailInCampaign} for an id that names a draft. An id that does not exist is ignored. */
+/** The draft counterpart of {@link assertMailInCampaign}, for an id that names a draft. An id that does not exist is ignored. */
 export async function assertDraftInCampaign(
   db: Kysely<Models>,
   input: { tenant_id: string; pin: string | null; id: string },

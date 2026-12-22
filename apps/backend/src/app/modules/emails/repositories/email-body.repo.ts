@@ -1,4 +1,4 @@
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -47,8 +47,9 @@ export class EmailBodiesRepo extends BaseRepository<'email_bodies'> {
   public findStorageKeysForEmails(
     tenant_id: string,
     emailIds: string[],
+    trx?: Transaction<Models>,
   ): Promise<Pick<Selectable<Models['email_bodies']>, 'storage_key'>[]> {
-    return this.db
+    return (trx ?? this.db)
       .selectFrom('email_bodies')
       .select('storage_key')
       .where('tenant_id', '=', tenant_id)

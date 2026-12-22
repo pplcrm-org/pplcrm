@@ -1,6 +1,8 @@
-import { computed, inject, signal, Service } from '@angular/core';
+import { DOCUMENT, computed, inject, signal, Service } from '@angular/core';
+import { Router } from '@angular/router';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
+import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { EmailsService } from '../emails-service';
 import { EmailStateStore } from './email-state.store';
 import { ServerEmail, SPECIAL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
@@ -10,12 +12,36 @@ import type { EmailFolderType } from '../../../../../../../../libs/common/src/li
 const INITIAL_PAGE_SIZE = 50;
 /** Rows fetched per infinite-scroll page as the user nears the bottom. */
 const NEXT_PAGE_SIZE = 25;
+/** The most rows the server returns for one list request (its `limit` maximum). */
+const MAX_PAGE_SIZE = 100;
+
+/** How often the open inbox reloads its folder counts and the open folder's list. */
+export const AUTO_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
+/** The inbox page's route path; auto-refresh stops itself once the user is elsewhere. */
+const INBOX_PATH = '/inbox';
+
+export type EmailSortOrder = 'newest' | 'oldest';
 
 @Service()
 export class EmailFoldersStore {
   private readonly emailFolders = signal<(EmailFolderType & { email_count?: number })[]>([]);
   private readonly state = inject(EmailStateStore);
   private readonly svc = inject(EmailsService);
+  private readonly campaignContext = inject(CampaignContextService);
+  private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+
+  /** The auto-refresh timer while the inbox is open; see {@link startAutoRefresh}. */
+  private autoRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  /** True while an auto-refresh is running, so ticks never overlap. */
+  private autoRefreshInFlight = false;
+  /** A tick fell while the tab was hidden: refresh once when it is visible again. */
+  private autoRefreshMissed = false;
+  private readonly onVisibilityChange = (): void => {
+    if (this.document.visibilityState !== 'visible' || !this.autoRefreshMissed) return;
+    this.autoRefreshMissed = false;
+    void this.autoRefreshTick();
+  };
 
   private _loading = createLoadingGate();
 
@@ -56,6 +82,9 @@ export class EmailFoldersStore {
 
   public hasMore = signal<boolean>(true);
 
+  /** The order the open folder is listed in. The server sorts, so every loaded page follows it. */
+  public readonly sortOrder = signal<EmailSortOrder>('newest');
+
   private readonly _loadingMore = createLoadingGate();
 
   /**
@@ -65,26 +94,34 @@ export class EmailFoldersStore {
    */
   private loadingMoreInFlight = false;
 
+  /**
+   * Numbers every list request. A response is applied only when no list request was started after
+   * it, so an older reload that answers late can never overwrite a newer one, and a response for
+   * the previous campaign can never land after a campaign switch.
+   */
+  private listRequestSeq = 0;
+
+  /** The campaign whose mail is in the stores; see {@link enterInbox}. */
+  private loadedForCampaign: string | null | undefined = undefined;
+
   /** Spinner for the load-more row — gated, so sub-300ms pages never flicker it. */
   public readonly isLoadingMore = this._loadingMore.visible;
 
+  /**
+   * Opens the folder's first page. Used when a folder is opened and when the sort order changes:
+   * both start the list again from the top.
+   */
   public async loadEmailsForFolder(folderId: string): Promise<void> {
-    const end = this._loading.begin();
-    if (folderId === this.currentSelectedFolderId()) {
-      this.hasMore.set(true);
-    }
-    try {
-      const raw = await this.svc.getEmails(folderId, INITIAL_PAGE_SIZE, 0);
+    await this.loadRows(folderId, INITIAL_PAGE_SIZE);
+  }
 
-      const emailsFromServer: ServerEmail[] = raw.map(normalizeServerEmailRow);
-
-      this.state.setEmailsForFolder(folderId, emailsFromServer, false);
-      if (folderId === this.currentSelectedFolderId()) {
-        this.hasMore.set(emailsFromServer.length >= INITIAL_PAGE_SIZE);
-      }
-    } finally {
-      end();
-    }
+  /**
+   * Reloads the folder after a change, keeping as many rows as are loaded now, so the pages the
+   * user had scrolled to are not dropped.
+   */
+  public async refreshFolder(folderId: string): Promise<void> {
+    const loaded = this.state.emailIdsByFolderId()[folderId]?.length ?? 0;
+    await this.loadRows(folderId, Math.max(INITIAL_PAGE_SIZE, loaded));
   }
 
   public async loadNextPage(): Promise<void> {
@@ -92,16 +129,17 @@ export class EmailFoldersStore {
     if (!folderId || this.loadingMoreInFlight || !this.hasMore()) return;
 
     this.loadingMoreInFlight = true;
+    const seq = this.listRequestSeq;
     const end = this._loadingMore.begin();
     try {
       // Offset = rows already loaded for this folder, so pages append seamlessly.
       const currentIds = this.state.emailIdsByFolderId()[folderId] ?? [];
       const offset = currentIds.length;
-      const raw = await this.svc.getEmails(folderId, NEXT_PAGE_SIZE, offset);
+      const raw = await this.svc.getEmails(folderId, NEXT_PAGE_SIZE, offset, this.sortOrder());
       const emailsFromServer: ServerEmail[] = raw.map(normalizeServerEmailRow);
 
-      // Ignore late results if the user switched folders while we were fetching.
-      if (folderId === this.currentSelectedFolderId()) {
+      // Ignore late results if the user switched folders, or the list was reloaded, meanwhile.
+      if (folderId === this.currentSelectedFolderId() && seq === this.listRequestSeq) {
         this.state.setEmailsForFolder(folderId, emailsFromServer, true);
         if (emailsFromServer.length < NEXT_PAGE_SIZE) {
           // End of the folder — go quiet: no spinner, no banner, scrolling just stops loading.
@@ -113,6 +151,113 @@ export class EmailFoldersStore {
     } finally {
       end();
       this.loadingMoreInFlight = false;
+    }
+  }
+
+  /** Lists the open folder in another order, starting again from its first page. */
+  public async setSortOrder(order: EmailSortOrder): Promise<void> {
+    if (order === this.sortOrder()) return;
+    this.sortOrder.set(order);
+    const folderId = this.currentSelectedFolderId();
+    if (folderId) await this.loadEmailsForFolder(folderId);
+  }
+
+  /**
+   * Called each time the inbox page opens, and when the active campaign changes while it is
+   * open. The stores outlive the page, so without this the open folder kept the list from the
+   * last visit, and after a campaign switch showed the previous campaign's mail under the new
+   * campaign's counts. A campaign switch also clears the loaded mail and the selection.
+   */
+  public async enterInbox(): Promise<void> {
+    await this.campaignContext.ensureLoaded();
+    const campaignId = this.campaignContext.activeCampaignId();
+    if (this.loadedForCampaign !== undefined && campaignId !== this.loadedForCampaign) {
+      this.listRequestSeq++; // drop any response still on its way for the previous campaign
+      this.state.clearLoadedMail();
+    }
+    this.loadedForCampaign = campaignId;
+
+    // With no folder open yet, loading the folders opens the default one, which loads its list.
+    const folderId = this.currentSelectedFolderId();
+    this.startAutoRefresh();
+    await this.loadAllFoldersWithCounts();
+    if (folderId) await this.loadEmailsForFolder(folderId);
+  }
+
+  /**
+   * While the inbox page is open, reloads the folder counts and the open folder's list every
+   * {@link AUTO_REFRESH_INTERVAL_MS}, so mail synced in the background appears without a page
+   * reload. The list keeps every page the user has scrolled to and the selection (see
+   * {@link refreshFolder}); nothing is marked read. A tick is skipped while a reload or a page
+   * load is already running, and while the browser tab is hidden — then one refresh runs when the
+   * tab is visible again. Started by {@link enterInbox}; idempotent. It stops itself on the first
+   * tick after the user has left the inbox page, and {@link stopAutoRefresh} stops it at once.
+   */
+  public startAutoRefresh(): void {
+    if (this.autoRefreshTimer !== undefined) return;
+    this.autoRefreshMissed = false;
+    this.autoRefreshTimer = setInterval(() => void this.autoRefreshTick(), AUTO_REFRESH_INTERVAL_MS);
+    this.document.addEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  /** Stops the auto-refresh timer and its tab-visibility listener. Safe to call when stopped. */
+  public stopAutoRefresh(): void {
+    if (this.autoRefreshTimer !== undefined) clearInterval(this.autoRefreshTimer);
+    this.autoRefreshTimer = undefined;
+    this.autoRefreshMissed = false;
+    this.document.removeEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  private inboxIsOpen(): boolean {
+    return this.router.url.split(/[?#]/)[0] === INBOX_PATH;
+  }
+
+  private async autoRefreshTick(): Promise<void> {
+    if (!this.inboxIsOpen()) {
+      this.stopAutoRefresh();
+      return;
+    }
+    if (this.document.visibilityState !== 'visible') {
+      this.autoRefreshMissed = true;
+      return;
+    }
+    // A reload or a page load already running would be cut short by another list request.
+    if (this.autoRefreshInFlight || this.loadingMoreInFlight || this._loading.active()) return;
+
+    this.autoRefreshInFlight = true;
+    try {
+      await this.loadAllFoldersWithCounts();
+      const folderId = this.currentSelectedFolderId();
+      if (folderId) await this.refreshFolder(folderId);
+    } catch (e) {
+      console.warn('Inbox auto-refresh failed', e);
+    } finally {
+      this.autoRefreshInFlight = false;
+    }
+  }
+
+  private async loadRows(folderId: string, count: number): Promise<void> {
+    const seq = ++this.listRequestSeq;
+    const end = this._loading.begin();
+    if (folderId === this.currentSelectedFolderId()) this.hasMore.set(true);
+    try {
+      const sort = this.sortOrder();
+      const rows: ServerEmail[] = [];
+      // The server returns at most MAX_PAGE_SIZE rows a request.
+      while (rows.length < count) {
+        const limit = Math.min(MAX_PAGE_SIZE, count - rows.length);
+        const raw = await this.svc.getEmails(folderId, limit, rows.length, sort);
+        if (seq !== this.listRequestSeq) return; // a newer list request has started
+        rows.push(...raw.map(normalizeServerEmailRow));
+        if (raw.length < limit) break;
+      }
+
+      this.state.setEmailsForFolder(folderId, rows, false);
+      if (folderId === this.currentSelectedFolderId()) {
+        this.hasMore.set(rows.length >= count);
+      }
+    } finally {
+      end();
     }
   }
 
@@ -154,6 +299,12 @@ function normalizeServerEmailRow(r: any): ServerEmail {
     is_read: toBool(r.is_read) ?? false,
     sender_first_name: r.sender_first_name ?? null,
     sender_last_name: r.sender_last_name ?? null,
+    replied_at: r.replied_at ?? null,
+    replied_by_id: r.replied_by_id ?? null,
+    replied_by_name: r.replied_by_name ?? null,
+    forwarded_at: r.forwarded_at ?? null,
+    forwarded_by_id: r.forwarded_by_id ?? null,
+    forwarded_by_name: r.forwarded_by_name ?? null,
   };
 }
 

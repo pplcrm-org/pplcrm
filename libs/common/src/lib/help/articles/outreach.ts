@@ -423,6 +423,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           'Scan the list by status. Each row carries a chip: **Unassigned** (needs an owner), **Assigned**, or **Closed**. Assigning a conversation to a teammate notifies them in-app and by email (each tunable in their personal notification settings); assigning to yourself stays silent. You can assign a conversation only to people who can open its campaign.',
           'Watch your own queue. The **Inbox** entry in the sidebar carries a badge with the open conversations assigned to you — the same count as the **Mine** triage folder.',
           'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Favourites** folder too. Unstarring it removes it for everyone.',
+          'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first; the copy in your connected mailbox is not affected.',
           'Drafts are private. Your **Drafts** folder holds only the messages you started, and nobody else can open, change or delete them. Comments are shared with everyone who can open the conversation; a comment can be deleted by the person who wrote it, or by an administrator or owner.',
           'The **Triage** rail on the left starts collapsed to an icon strip so the conversation list gets the room; hover it to read the folder names, or click the **»** button in its header to pin it open. Your choice is remembered on this browser.',
           '**Sync now** pulls new mail and reports what changed; the line beneath it shows when the inbox last synced.',
@@ -440,6 +441,15 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'The composer has a formatting toolbar: undo and redo, font and size, bold, italic, underline, strikethrough, quote, text color, alignment, numbered and bulleted lists, attachments, links and images. Press `Ctrl+K` (`⌘K` on a Mac) to add a link to the selected text. Paste a PNG, JPEG or GIF image, or drop one on the message text, to put it in the message itself. To attach files, use the attachment button or drag the files onto the compose window: a dashed outline shows where they will go. Any file dropped outside the message text, and any file that is not an image, is attached. Alignment, font, size and color are written into the message as inline styles, which most email programs show. On a phone the toolbar is hidden and you write plain text.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Reply** goes to the address in the sender’s Reply-To header when the email has one, otherwise to the sender. **Reply all** also includes everyone else on the email, minus you and the campaign’s connected mailbox. Both quote the original message beneath an “On <date>, <sender> wrote:” line, and both stay in the original conversation, in your mailbox and in the recipient’s. A reply saved as a draft remembers the email it answers, so it stays in that conversation when you send it later.',
+          '**Answered emails are marked.** Once a reply or forward is sent, the original shows a reply or forward icon in the list (hover it for who and when) and a line in its header such as “Sam replied on Dec 21, 3:04 PM”. Replies written in Gmail or Outlook directly count too and read “Replied from the mailbox”; forwards are marked only when they are sent from pplCRM.',
+          '**Forward** includes the original message with its sender, date, subject and recipients. Its attachments are not forwarded, and images in a quoted or forwarded message are left out.',
+          'Saved drafts keep the text but not attached files. If you open another email while files are attached, pplCRM asks before it closes the composer.',
+        ],
       },
       {
         kind: 'callout',

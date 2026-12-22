@@ -161,6 +161,110 @@ describe('ComposeEmailComponent.onSend', () => {
   });
 });
 
+/** A Reply / Reply all names the email it answers, so the send joins that conversation. */
+describe('ComposeEmailComponent: replies carry the original email', () => {
+  let actions: {
+    getDraft: ReturnType<typeof vi.fn>;
+    saveDraft: ReturnType<typeof vi.fn>;
+    sendEmail: ReturnType<typeof vi.fn>;
+  };
+  let fixture: ComponentFixture<ComposeEmailComponent>;
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    actions = {
+      getDraft: vi.fn(),
+      saveDraft: vi.fn().mockResolvedValue({ id: 'd-9' }),
+      sendEmail: vi.fn().mockResolvedValue({ id: 'sent-1' }),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: EmailActionsStore, useValue: actions },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+      ],
+    });
+    TestBed.overrideComponent(ComposeEmailComponent, { set: { template: '', imports: [] } });
+    fixture = TestBed.createComponent(ComposeEmailComponent);
+  });
+
+  it('sends the replied-to email id and the reply-all flag', async () => {
+    fixture.componentRef.setInput('initial', {
+      to: 'ada@example.org',
+      subject: 'Re: Shift',
+      inReplyTo: { emailId: '42', replyAll: true },
+    });
+    fixture.detectChanges();
+
+    await fixture.componentInstance.onSend();
+
+    expect(actions.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ inReplyToEmailId: '42', replyAll: true, subject: 'Re: Shift' }),
+    );
+  });
+
+  it('sends a new email without a link', async () => {
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', subject: 'Hello' });
+    fixture.detectChanges();
+
+    await fixture.componentInstance.onSend();
+
+    const sent = actions.sendEmail.mock.calls[0]?.[0];
+    expect(sent).not.toHaveProperty('inReplyToEmailId');
+    expect(sent).not.toHaveProperty('replyAll');
+    expect(sent).not.toHaveProperty('forwardOfEmailId');
+  });
+
+  it('sends a forward with the forwarded email id, not as a reply', async () => {
+    fixture.componentRef.setInput('initial', { to: 'ada@example.org', subject: 'Fwd: Shift', forwardOf: '42' });
+    fixture.detectChanges();
+
+    await fixture.componentInstance.onSend();
+
+    const sent = actions.sendEmail.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ forwardOfEmailId: '42' });
+    expect(sent).not.toHaveProperty('inReplyToEmailId');
+  });
+
+  it('saves the link with a draft, and restores it when the draft is reopened', async () => {
+    fixture.componentRef.setInput('initial', {
+      to: 'ada@example.org',
+      inReplyTo: { emailId: '42', replyAll: true },
+    });
+    fixture.detectChanges();
+    await fixture.componentInstance.saveDraft();
+    expect(actions.saveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ answering: { emailId: '42', kind: 'reply-all' } }),
+    );
+
+    actions.getDraft.mockResolvedValue({
+      id: 'd-9',
+      to_list: ['ada@example.org'],
+      subject: 'Re: Shift',
+      answering: { emailId: '42', kind: 'reply-all' },
+    });
+    await fixture.componentInstance.loadDraft('d-9');
+    await fixture.componentInstance.onSend();
+
+    expect(actions.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ inReplyToEmailId: '42', replyAll: true, draftId: 'd-9' }),
+    );
+  });
+
+  it('drops the link when a saved draft that answers nothing is opened in its place', async () => {
+    fixture.componentRef.setInput('initial', {
+      to: 'ada@example.org',
+      inReplyTo: { emailId: '42', replyAll: false },
+    });
+    fixture.detectChanges();
+    actions.getDraft.mockResolvedValue({ id: 'd-1', to_list: ['ada@example.org'], subject: 'Re: Shift' });
+    await fixture.componentInstance.loadDraft('d-1');
+
+    await fixture.componentInstance.onSend();
+
+    expect(actions.sendEmail.mock.calls[0]?.[0]).not.toHaveProperty('inReplyToEmailId');
+  });
+});
+
 /**
  * The compose window as the user meets it: the real template, with only the rich-text
  * editor element left unrendered (it plays no part here).
@@ -363,7 +467,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
   let finished: ReturnType<typeof vi.fn>;
   let folders: {
     currentSelectedFolderId: ReturnType<typeof vi.fn>;
-    loadEmailsForFolder: ReturnType<typeof vi.fn>;
+    refreshFolder: ReturnType<typeof vi.fn>;
     refreshFolderCounts: ReturnType<typeof vi.fn>;
   };
   let svc: {
@@ -393,7 +497,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     alerts = { showError: vi.fn(), showSuccess: vi.fn() };
     folders = {
       currentSelectedFolderId: vi.fn(() => 'inbox'),
-      loadEmailsForFolder: vi.fn().mockResolvedValue(undefined),
+      refreshFolder: vi.fn().mockResolvedValue(undefined),
       refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
     };
     svc = {
@@ -429,7 +533,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     vi.restoreAllMocks();
   });
 
-  it.each(['loadEmailsForFolder', 'refreshFolderCounts'] as const)(
+  it.each(['refreshFolder', 'refreshFolderCounts'] as const)(
     'sent, then %s fails: the window closes once, the user is told the email was sent, and no error is shown',
     async (step) => {
       folders[step].mockRejectedValue(new Error('reload failed'));
@@ -447,7 +551,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
   );
 
   it('sent, and the reload never answers: the window still closes once', async () => {
-    folders.loadEmailsForFolder.mockReturnValue(new Promise<void>(() => undefined));
+    folders.refreshFolder.mockReturnValue(new Promise<void>(() => undefined));
 
     await component.onSend();
 
@@ -467,7 +571,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     expect(alerts.showError).toHaveBeenCalledTimes(1);
     expect(alerts.showError).toHaveBeenCalledWith('Could not send the email. Please try again.');
     expect(alerts.showSuccess).not.toHaveBeenCalled();
-    expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
     expect(component.payload()).toEqual(written);
     expect(component.sending()).toBe(false); // Send can be pressed again
   });
@@ -478,7 +582,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
 
     expect(svc.sendEmail).toHaveBeenCalledTimes(1);
     expect(finished).toHaveBeenCalledTimes(1);
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledWith('inbox');
+    expect(folders.refreshFolder).toHaveBeenCalledWith('inbox');
     expect(folders.refreshFolderCounts).toHaveBeenCalledTimes(1);
     expect(alerts.showError).not.toHaveBeenCalled();
     expect(alerts.showSuccess).not.toHaveBeenCalled();

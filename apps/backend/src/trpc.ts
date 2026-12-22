@@ -271,6 +271,8 @@ const VIEWER_ALLOWED_MUTATIONS = [
   'revokeSession',
   'revokeOtherSessions',
   'setAlwaysShowImages',
+  // Inbox read/unread is stored per user (email_read_states), and opening an unread email marks it.
+  'setEmailReadStatus',
 ];
 
 const isAuthed = middleware(async (opts) => {

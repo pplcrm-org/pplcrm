@@ -1,5 +1,28 @@
 import { BaseRepository } from '../../../lib/base.repo';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import {
+  type EmailAnswerLink,
+  EmailAnswerLinkObj,
+} from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
+
+/**
+ * The email a draft answers, read from `email_drafts.meta` (`{ answering: { emailId, kind } }`).
+ * Undefined when the draft answers nothing or the stored value is not one we wrote.
+ */
+export function answeringOfDraftMeta(meta: unknown): EmailAnswerLink | undefined {
+  const value: unknown = typeof meta === 'string' ? safeJson(meta) : meta;
+  if (typeof value !== 'object' || value === null || !('answering' in value)) return undefined;
+  const parsed = EmailAnswerLinkObj.safeParse(value.answering);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
   constructor() {
@@ -70,15 +93,28 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
       subject?: string;
       body_html?: string;
       body_delta?: unknown;
+      /**
+       * The email this draft answers (Reply / Reply all / Forward). `null` clears it; left out, an
+       * update keeps what the draft had.
+       */
+      answering?: EmailAnswerLink | null;
     },
   ) {
+    // The lists are jsonb. node-postgres sends a JS array as a Postgres ARRAY literal
+    // ('{"a@x.org"}'), which is not valid JSON, so any draft with a recipient failed to save. An
+    // empty array became '{}' (an empty JSON object), which is why drafts without recipients
+    // worked and hid the fault. Send JSON text instead.
     const content = {
-      to_list: draft.to_list || [],
-      cc_list: draft.cc_list || [],
-      bcc_list: draft.bcc_list || [],
+      to_list: JSON.stringify(draft.to_list || []),
+      cc_list: JSON.stringify(draft.cc_list || []),
+      bcc_list: JSON.stringify(draft.bcc_list || []),
       subject: draft.subject ?? null,
       body_html: draft.body_html ?? null,
       body_delta: draft.body_delta ?? null,
+      // jsonb as JSON text, for the reason above.
+      ...(draft.answering !== undefined
+        ? { meta: draft.answering ? JSON.stringify({ answering: draft.answering }) : null }
+        : {}),
     };
 
     if (draft.id) {
@@ -94,11 +130,11 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
     }
 
     const row: OperationDataType<'email_drafts', 'insert'> = {
-      ...content,
       tenant_id,
       campaign_id,
       user_id,
       meta: null,
+      ...content,
       thread_id: null,
       is_locked: false,
       createdby_id: user_id,

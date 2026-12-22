@@ -78,7 +78,7 @@ export class EmailAssign {
   public users = signal<IAuthUser[]>([]);
 
   /**
-   * The people who may be given this email: active members who can open the campaign on screen. The
+   * The people who may be given this email: active, non-Viewer members who can open the campaign on screen. The
    * server applies the same rule. `users` keeps everyone, to name an owner from before the rule.
    */
   protected readonly assignable = computed(() => {
@@ -86,6 +86,8 @@ export class EmailAssign {
     const office = this.campaigns.campaigns().find((c) => c.kind === 'office')?.id ?? null;
     return this.users().filter((user) => {
       if (user.deactivated_at) return false;
+      // Viewers cannot act on an email, and the server refuses to assign one to them.
+      if (user.role === 'viewer') return false;
       if (active === null || isPrivilegedRole(user.role)) return true;
       const own = user.campaign_id ?? office;
       return own === null || own === active;

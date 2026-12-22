@@ -1,9 +1,9 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { GoogleSyncRouter } from './trpc.router';
-import { GoogleOAuthService, NEEDS_FULL_SYNC } from './google-oauth.service';
+import { GoogleOAuthService } from './google-oauth.service';
 import { GoogleSyncService } from './google-sync.service';
 import { BaseRepository } from '../../lib/base.repo';
-import { decodeOAuthState } from '../../lib/oauth-state';
+import { OAUTH_NONCE_COOKIE, decodeOAuthState } from '../../lib/oauth-state';
 import { env } from '../../../env';
 
 /**
@@ -47,6 +47,16 @@ function installMockDb(options: { activeJob?: unknown } = {}) {
 }
 
 const AUTH = { tenant_id: '10', user_id: '20', session_id: 's1' };
+
+/** Cookies the procedure set on the (fake) Fastify reply, newest last. */
+let setCookies: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
+function fakeRes(): { setCookie: (name: string, value: string, options: Record<string, unknown>) => void } {
+  return {
+    setCookie: (name: string, value: string, options: Record<string, unknown>): void => {
+      setCookies.push({ name, value, options });
+    },
+  };
+}
 const CAMPAIGN = '30';
 
 describe('GoogleSyncRouter', () => {
@@ -55,6 +65,7 @@ describe('GoogleSyncRouter', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    setCookies = [];
     originalDb = (BaseRepository as any)._db;
     // The router refuses to run unconfigured; give it fake credentials for the
     // happy-path tests (no real Google calls are made — the services are mocked).
@@ -75,7 +86,7 @@ describe('GoogleSyncRouter', () => {
     (env as { googleClientSecret?: string }).googleClientSecret = undefined;
     const statusSpy = vi.spyOn(GoogleOAuthService.prototype, 'getConnectionStatus');
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result).toMatchObject({ configured: false, connected: false, syncing: false });
@@ -87,7 +98,7 @@ describe('GoogleSyncRouter', () => {
     (env as { googleClientId?: string }).googleClientId = undefined;
     (env as { googleClientSecret?: string }).googleClientSecret = undefined;
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await expect(caller.getAuthUrl({ campaignId: CAMPAIGN })).rejects.toThrow(/not configured on this server/);
   });
 
@@ -103,7 +114,7 @@ describe('GoogleSyncRouter', () => {
       .spyOn(GoogleOAuthService.prototype, 'getAuthUrl')
       .mockReturnValue('https://accounts.google.com/o/oauth2/mock');
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getAuthUrl({ campaignId: CAMPAIGN, returnTo: '/settings/integrations' });
 
     expect(result.url).toBe('https://accounts.google.com/o/oauth2/mock');
@@ -117,6 +128,14 @@ describe('GoogleSyncRouter', () => {
       campaignId: CAMPAIGN,
       returnTo: '/settings/integrations',
     });
+
+    // The nonce in the state is also set as this browser's cookie, so only this browser can finish.
+    expect(setCookies).toHaveLength(1);
+    expect(setCookies[0]).toMatchObject({
+      name: OAUTH_NONCE_COOKIE.google,
+      options: { httpOnly: true, sameSite: 'lax' },
+    });
+    expect(decoded?.nonce).toBe(setCookies[0]?.value);
   });
 
   it('getConnectionStatus reports syncing=false when no background job is active', async () => {
@@ -130,7 +149,7 @@ describe('GoogleSyncRouter', () => {
       needsReconnect: false,
     });
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result.connected).toBe(true);
@@ -149,7 +168,7 @@ describe('GoogleSyncRouter', () => {
       needsReconnect: false,
     });
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.getConnectionStatus({ campaignId: CAMPAIGN });
 
     expect(result.syncing).toBe(true);
@@ -157,7 +176,7 @@ describe('GoogleSyncRouter', () => {
 
   it('syncNow enqueues a background job when none is already pending', async () => {
     const db = installMockDb({ activeJob: undefined });
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
 
     const result = await caller.syncNow({ campaignId: CAMPAIGN });
 
@@ -167,7 +186,7 @@ describe('GoogleSyncRouter', () => {
 
   it('syncNow does not enqueue a duplicate job when one is already pending', async () => {
     const db = installMockDb({ activeJob: { id: '5' } });
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
 
     const result = await caller.syncNow({ campaignId: CAMPAIGN });
 
@@ -180,7 +199,7 @@ describe('GoogleSyncRouter', () => {
     const removeSpy = vi.spyOn(GoogleSyncService.prototype, 'removeAllLocalEmails').mockResolvedValue(undefined);
     const disconnectSpy = vi.spyOn(GoogleOAuthService.prototype, 'disconnect').mockResolvedValue(undefined);
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.disconnect({ campaignId: CAMPAIGN, removeLocalEmails: true });
 
     expect(result).toEqual({ success: true });
@@ -193,7 +212,7 @@ describe('GoogleSyncRouter', () => {
     const removeSpy = vi.spyOn(GoogleSyncService.prototype, 'removeAllLocalEmails').mockResolvedValue(undefined);
     vi.spyOn(GoogleOAuthService.prototype, 'disconnect').mockResolvedValue(undefined);
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await caller.disconnect({ campaignId: CAMPAIGN });
 
     expect(removeSpy).not.toHaveBeenCalled();
@@ -203,18 +222,18 @@ describe('GoogleSyncRouter', () => {
     installMockDb();
     vi.spyOn(GoogleOAuthService.prototype, 'disconnect').mockRejectedValue(new Error('db unavailable'));
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     await expect(caller.disconnect({ campaignId: CAMPAIGN })).rejects.toThrow();
   });
 
-  it('resetSync marks the delta link as needing a full resync', async () => {
+  it('resetSync asks for a full resync without clearing the reconnect flag', async () => {
     installMockDb();
-    const spy = vi.spyOn(GoogleOAuthService.prototype, 'saveDeltaLink').mockResolvedValue(undefined);
+    const spy = vi.spyOn(GoogleOAuthService.prototype, 'resetDeltaLink').mockResolvedValue(undefined);
 
-    const caller = GoogleSyncRouter.createCaller({ auth: AUTH } as any);
+    const caller = GoogleSyncRouter.createCaller({ auth: AUTH, res: fakeRes() } as any);
     const result = await caller.resetSync({ campaignId: CAMPAIGN });
 
     expect(result).toEqual({ success: true });
-    expect(spy).toHaveBeenCalledWith('10', CAMPAIGN, NEEDS_FULL_SYNC);
+    expect(spy).toHaveBeenCalledWith('10', CAMPAIGN);
   });
 });

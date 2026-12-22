@@ -33,7 +33,13 @@
         <button type="button" class="btn btn-ghost btn-md" title="Discard changes" (click)="discard()">
           <pc-icon name="x-circle" class="mr-1"></pc-icon>
         </button>
-        <button type="button" class="btn btn-ghost btn-md" title="Save draft" (click)="saveDraft()">
+        <button
+          type="button"
+          class="btn btn-ghost btn-md"
+          title="Save draft"
+          [disabled]="savingDraft()"
+          (click)="onSaveDraftClick()"
+        >
           <pc-icon name="save" class="mr-1"></pc-icon>
         </button>
         <span

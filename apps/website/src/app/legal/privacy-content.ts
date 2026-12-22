@@ -11,7 +11,7 @@ export const PRIVACY_DOC: LegalDoc = {
   title: 'Privacy policy',
   intro:
     'What we collect, why, where it lives, and the things we will never do with it. Written to be read, not skimmed past.',
-  updated: 'December 20, 2026',
+  updated: 'December 21, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -206,13 +206,14 @@ export const PRIVACY_DOC: LegalDoc = {
     },
     {
       kind: 'p',
-      text: 'We use exactly two cookies, both ours, neither used for tracking.',
+      text: 'We use exactly four cookies, all ours, none used for tracking.',
     },
     {
       kind: 'list',
       items: [
         '**pc_refresh.** Keeps you signed in to the app. HttpOnly and secure, so scripts cannot read it.',
         '**pc_signed_in.** A yes/no flag that lets this website show “Dashboard” instead of “Log in” when you already have a session. It contains no personal data.',
+        '**pc_oauth_google** and **pc_oauth_ms.** Set only while you connect a Gmail or Microsoft mailbox. Each holds a random value that confirms the sign-in at Google or Microsoft was started in your browser. HttpOnly, removed when the connection finishes, and gone after 10 minutes at most.',
       ],
     },
     {

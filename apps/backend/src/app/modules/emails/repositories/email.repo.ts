@@ -2,7 +2,7 @@ import type { EmailStatus } from '../../../../../../../libs/common/src';
 import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { SPECIAL_FOLDERS } from '../../../../../../../libs/common/src';
 
-import type { Selectable, Transaction, UpdateResult } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
@@ -15,6 +15,9 @@ import { EmailTrashRepo } from './email-trash.repo';
 import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 
 type AuthUserRow = Selectable<Models['authusers']>;
+
+/** Inbox list order by date sent: newest first (the default) or oldest first. */
+export type InboxSortOrder = 'newest' | 'oldest';
 type PersonRow = Selectable<Models['persons']>;
 
 /** The person shown next to an email, with the name of their company if they have one. */
@@ -23,6 +26,20 @@ export interface EmailSenderPerson extends Pick<
   'id' | 'first_name' | 'last_name' | 'email' | 'mobile' | 'notes'
 > {
   company_name: Selectable<Models['companies']>['name'] | null;
+}
+
+/**
+ * The display names of whoever last replied to / forwarded the email from the CRM, read per row
+ * (a page is at most a few dozen rows, and most have no marker). Null when nobody did, when the
+ * reply was written in the mailbox itself, or when the user has no name.
+ */
+function answererNames() {
+  return [
+    sql<string | null>`(SELECT nullif(trim(concat_ws(' ', u.first_name, u.last_name)), '') FROM authusers u
+      WHERE u.id = emails.replied_by_id AND u.tenant_id = emails.tenant_id)`.as('replied_by_name'),
+    sql<string | null>`(SELECT nullif(trim(concat_ws(' ', u.first_name, u.last_name)), '') FROM authusers u
+      WHERE u.id = emails.forwarded_by_id AND u.tenant_id = emails.tenant_id)`.as('forwarded_by_name'),
+  ];
 }
 
 export class EmailRepo extends BaseRepository<'emails'> {
@@ -77,8 +94,10 @@ export class EmailRepo extends BaseRepository<'emails'> {
     folder_id: string,
     limit?: number,
     offset?: number,
+    sort: InboxSortOrder = 'newest',
   ): Promise<any[]> {
     const whereForFolder = this.buildFolderPredicate(folder_id, user_id);
+    const direction = sort === 'oldest' ? 'asc' : 'desc';
 
     let q = this.getSelect()
       .leftJoin('email_headers as eh', 'eh.email_id', 'emails.id')
@@ -106,6 +125,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // `date_sent` now comes from selectAll('emails') — it is denormalized onto the row and kept
       // in step with the header, so selecting eh.date_sent as well would duplicate the alias.
       .selectAll('emails')
+      .select(answererNames)
       .select(sql<string | null>`coalesce(p_sender.first_name, p_sender2.first_name)`.as('sender_first_name'))
       .select(sql<string | null>`coalesce(p_sender.last_name, p_sender2.last_name)`.as('sender_last_name'))
       // Attachment count as a CORRELATED scalar subselect, probed per visible row. This was a
@@ -135,11 +155,14 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // One indexed column on one table (idx_emails_inbox_sort, added by the 2026-07-26 sort-indexes migration). This was
       // `coalesce(eh.date_sent, emails.created_at)` — a COALESCE across a join, which no index
       // can serve, so every page load fetched the tenant's whole mailbox and sorted it externally.
-      .orderBy('emails.date_sent', 'desc')
+      //
+      // "oldest" is the exact reverse of "newest" (ASC sorts NULL last where DESC sorts it first),
+      // so the same index serves both directions and paging stays stable either way.
+      .orderBy('emails.date_sent', direction)
       // Paging tiebreaker: timestamps collide (bulk syncs land whole batches with
       // identical date_sent), and without a unique sort key limit/offset pages can
       // repeat or skip rows. `emails.id` makes the order total and stable.
-      .orderBy('emails.id', 'desc');
+      .orderBy('emails.id', direction);
 
     // The paging backstop, like every other list read: an omitted limit used to mean NO limit —
     // the whole folder through six joins. The shipped client always sends one; this guards the
@@ -150,10 +173,15 @@ export class EmailRepo extends BaseRepository<'emails'> {
     return q.execute();
   }
 
-  public async getByIdsInFolder(tenant_id: string, emailIds: string[], folder_id: string) {
+  public async getByIdsInFolder(
+    tenant_id: string,
+    emailIds: string[],
+    folder_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['emails']>, 'id'>[]> {
     if (!emailIds?.length) return [];
-    return this.getSelect()
-      .selectAll()
+    return this.getSelect(trx)
+      .select('id')
       .where('tenant_id', '=', tenant_id)
       .where('folder_id', '=', folder_id)
       .where('id', 'in', emailIds)
@@ -234,6 +262,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
   public async getEmailWithHeadersAndRecipients(tenant_id: string, email_id: string, user_id?: string) {
     let query = this.getSelect()
       .selectAll('emails')
+      .select(answererNames)
       .where('emails.tenant_id', '=', tenant_id)
       .where('emails.id', '=', email_id);
 
@@ -301,27 +330,62 @@ export class EmailRepo extends BaseRepository<'emails'> {
     };
   }
 
-  public async moveToTrash(tenant_id: string, emailIds: string[]) {
-    if (!emailIds?.length) return 0;
+  /**
+   * Move emails to Trash, remembering the folder each came from (email_trash) so
+   * {@link restoreFromTrash} can put it back. Runs on `trx` when given, else in its own transaction.
+   * Returns the ids of the emails that exist and were moved.
+   */
+  public async moveToTrash(tenant_id: string, emailIds: string[], trx?: Transaction<Models>): Promise<string[]> {
+    if (!emailIds?.length) return [];
+    if (!trx) return this.transaction().execute((t) => this.moveToTrash(tenant_id, emailIds, t));
 
+    const trashFolderId = ALL_FOLDERS.TRASH;
+
+    // Remember provenance (skip ones already in Trash)
+    await this.emailTrashRepo.addFromEmails({ tenant_id, emailIds, folder_id: trashFolderId }, trx);
+
+    const moved = await this.getUpdate(trx)
+      .set({ folder_id: trashFolderId, deleted_at: new Date() })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', 'in', emailIds)
+      .returning('id')
+      .execute();
+
+    return moved.map((r) => String(r.id));
+  }
+
+  /**
+   * Move one email to `folder_id`. Trash goes through {@link moveToTrash}, so the email_trash
+   * provenance row that restore depends on is written. Any other target clears `deleted_at` and the
+   * email's email_trash row, so a later trash-then-restore returns it to where it really came from.
+   * Returns the updated row, or undefined when no such email exists.
+   */
+  public async moveToFolder(
+    tenant_id: string,
+    id: string,
+    folder_id: string,
+  ): Promise<Selectable<Models['emails']> | undefined> {
     return this.transaction().execute(async (trx) => {
-      const trashFolderId = ALL_FOLDERS.TRASH;
-
-      // Remember provenance (skip ones already in Trash)
-      await this.emailTrashRepo.addFromEmails({ tenant_id, emailIds, folder_id: trashFolderId }, trx);
-
-      const res = (await this.getUpdate(trx)
-        .set({ folder_id: trashFolderId, deleted_at: new Date() })
-        .where('tenant_id', '=', tenant_id)
-        .where('id', 'in', emailIds)
-        .executeTakeFirst()) as unknown as UpdateResult;
-
-      return Number(res.numUpdatedRows ?? 0);
+      if (folder_id === ALL_FOLDERS.TRASH) {
+        await this.moveToTrash(tenant_id, [id], trx);
+      } else {
+        await this.getUpdate(trx)
+          .set({ folder_id, deleted_at: null })
+          .where('tenant_id', '=', tenant_id)
+          .where('id', '=', id)
+          .executeTakeFirst();
+        await this.emailTrashRepo.deleteByEmailIds(
+          { tenant_id: tenant_id as TypeTenantId<'email_trash'>, emailIds: [id] },
+          trx,
+        );
+      }
+      return this.getSelect(trx).selectAll().where('tenant_id', '=', tenant_id).where('id', '=', id).executeTakeFirst();
     });
   }
 
-  public async restoreFromTrash(tenantId: string, emailIds: string[]): Promise<number> {
-    if (!emailIds?.length) return 0;
+  /** Put trashed emails back in the folder they came from. Returns the ids that were restored. */
+  public async restoreFromTrash(tenantId: string, emailIds: string[]): Promise<string[]> {
+    if (!emailIds?.length) return [];
 
     return this.transaction().execute(async (trx) => {
       // UPDATE emails e
@@ -330,7 +394,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // WHERE e.tenant_id = et.tenant_id AND e.id = et.email_id
       //   AND e.tenant_id = :tenantId AND e.id IN (:emailIds)
 
-      const updated = (await this.getUpdate(trx)
+      const updated = await this.getUpdate(trx)
         .set({
           folder_id: sql`et.from_folder_id`,
           deleted_at: null,
@@ -340,28 +404,36 @@ export class EmailRepo extends BaseRepository<'emails'> {
         .whereRef('et.email_id', '=', 'emails.id')
         .where('emails.tenant_id', '=', tenantId)
         .where('emails.id', 'in', emailIds)
-        .executeTakeFirst()) as unknown as UpdateResult;
+        .returning('emails.id')
+        .execute();
 
       // Clean up only the provenance rows we used
       await this.emailTrashRepo.deleteByEmailIds({ tenant_id: tenantId as TypeTenantId<'email_trash'>, emailIds }, trx);
 
-      return Number(updated?.numUpdatedRows ?? 0);
+      return updated.map((r) => String(r.id));
     });
   }
 
-  public async setFavourite(tenant_id: string, id: string, is_favourite: boolean) {
-    await this.getUpdate()
+  /** Returns the stored flag, or undefined when no such email exists. */
+  public async setFavourite(tenant_id: string, id: string, is_favourite: boolean): Promise<boolean | undefined> {
+    const row = await this.getUpdate()
       .set({ is_favourite })
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', id)
+      .returning('is_favourite')
       .executeTakeFirst();
-
-    return is_favourite;
+    return row?.is_favourite;
   }
 
-  public async setStatus(tenant_id: string, id: string, status: EmailStatus) {
-    await this.getUpdate().set({ status }).where('tenant_id', '=', tenant_id).where('id', '=', id).executeTakeFirst();
-    return status;
+  /** Returns the stored status, or undefined when no such email exists. */
+  public async setStatus(tenant_id: string, id: string, status: EmailStatus): Promise<EmailStatus | undefined> {
+    const row = await this.getUpdate()
+      .set({ status })
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', id)
+      .returning('status')
+      .executeTakeFirst();
+    return row ? status : undefined;
   }
 
   /**
@@ -442,14 +514,14 @@ export class EmailRepo extends BaseRepository<'emails'> {
       .executeTakeFirst();
   }
 
-  /** The role and campaign of a user who is neither deactivated nor deleted. */
-  public findActiveUserRoleAndCampaign(
+  /** The role, campaign and name of a user who is neither deactivated nor deleted. */
+  public findActiveAssignee(
     tenant_id: string,
     user_id: string,
-  ): Promise<Pick<AuthUserRow, 'role' | 'campaign_id'> | undefined> {
+  ): Promise<Pick<AuthUserRow, 'role' | 'campaign_id' | 'first_name' | 'last_name'> | undefined> {
     return this.db
       .selectFrom('authusers')
-      .select(['role', 'campaign_id'])
+      .select(['role', 'campaign_id', 'first_name', 'last_name'])
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', user_id)
       .where('deactivated_at', 'is', null)

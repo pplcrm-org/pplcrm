@@ -4,20 +4,22 @@ import { AppError, BadRequestError, ForbiddenError, InternalError, NotFoundError
 import { EmailAttachmentsRepo } from './repositories/email-attachments.repo';
 import { EmailBodiesRepo } from './repositories/email-body.repo';
 import { EmailCommentsRepo } from './repositories/email-comments.repo';
-import { EmailDraftsRepo } from './repositories/email-drafts.repo';
+import { EmailDraftsRepo, answeringOfDraftMeta } from './repositories/email-drafts.repo';
+import type { EmailAnswerLink } from '../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { EmailImageSendersRepo } from './repositories/email-image-senders.repo';
-import { EmailRepo } from './repositories/email.repo';
+import { EmailRecipientsRepo } from './repositories/email-recipients.repo';
+import { EmailRepo, type InboxSortOrder } from './repositories/email.repo';
 import { BaseController } from '../../lib/base.controller';
 import type { EmailStatus } from '../../../../../../libs/common/src/lib/emails';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
-import type { Models, TypeTenantId } from '../../../../../../libs/common/src/lib/kysely.models';
-import type { Selectable } from 'kysely';
+import type { Models, OperationDataType, TypeTenantId } from '../../../../../../libs/common/src/lib/kysely.models';
+import type { Selectable, Transaction } from 'kysely';
 import type { EmailDraftType } from '../../../../../../libs/common/src/lib/models';
 import { NotificationsRepo } from '../notifications/repositories/notifications.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
-import { UserActivityRepo } from '../../lib/user-activity.repo';
+import { UserActivityRepo, type UserActivityType } from '../../lib/user-activity.repo';
 import { purgeUnreferencedFiles } from '../../lib/file-references';
 import { sanitizeHtml } from '../../lib/mail/sanitize-util';
 import { StorageService } from '../../lib/storage.service';
@@ -34,6 +36,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   private bodiesRepo = new EmailBodiesRepo();
   private commentsRepo = new EmailCommentsRepo();
   private draftsRepo = new EmailDraftsRepo();
+  private recipientsRepo = new EmailRecipientsRepo();
   private imageSendersRepo = new EmailImageSendersRepo();
   private activityRepo = new UserActivityRepo();
   private mailService = new TransactionalEmailService({ defaultAudience: 'contact' });
@@ -130,7 +133,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
               type: 'process_mentions',
               tenant_id,
               commentText: comment,
-              commentLink: `${env.appUrl}/emails/${email_id}`,
+              // The inbox opens a conversation from `?email=`; there is no /emails/:id route.
+              commentLink: `${env.appUrl}/inbox?email=${email_id}`,
               authorId: author_id,
               campaignId: email?.campaign_id == null ? null : String(email.campaign_id),
             }),
@@ -143,6 +147,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         return created;
       });
 
+      this.logEmailActivity(tenant_id, author_id, 'update', [email_id], { action: 'comment', comment_id: row.id });
       return row;
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -150,33 +155,81 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
-  /** Mail is assigned only to a current member who can open its campaign (Campaigns §15). */
-  private async assertCanBeAssigned(tenant_id: string, user_id: string, email_id: string): Promise<void> {
-    const { db } = this.getRepo();
-    const assignee = await this.getRepo().findActiveUserRoleAndCampaign(tenant_id, user_id);
-    if (!assignee) throw new BadRequestError('This person is no longer an active member of the workspace.');
+  /**
+   * Record one activity row per email, after the change has been committed. Best-effort, like the
+   * other activity logging in this controller: a failed log is reported, never surfaced to the user.
+   */
+  private logEmailActivity(
+    tenant_id: string,
+    actor_id: string | undefined,
+    activity: UserActivityType,
+    email_ids: string[],
+    metadata: Record<string, unknown>,
+  ): void {
+    if (!actor_id || email_ids.length === 0) return;
+    const rows = email_ids.map(
+      (entity_id) =>
+        ({
+          tenant_id,
+          user_id: actor_id,
+          activity,
+          entity: 'email',
+          entity_id,
+          quantity: 0,
+          metadata,
+          createdby_id: actor_id,
+          updatedby_id: actor_id,
+        }) as OperationDataType<'user_activity', 'insert'>,
+    );
+    this.activityRepo
+      .addManyChunked({ rows })
+      .catch((e: unknown) => logger.error({ err: e }, `Failed to log email ${activity} activity`));
+  }
 
-    const pin = await resolveCampaignPin(db, { tenant_id, ...assignee });
-    if (pin === null) return;
+  /**
+   * Mail is assigned only to a current member who can open its campaign (Campaigns §15).
+   * Returns the assignee's display name, read from their user row, for the activity log.
+   */
+  private async assertCanBeAssigned(tenant_id: string, user_id: string, email_id: string): Promise<string> {
+    const { db } = this.getRepo();
+    const assignee = await this.getRepo().findActiveAssignee(tenant_id, user_id);
+    if (!assignee) throw new BadRequestError('This person is no longer an active member of the workspace.');
+    // A Viewer can open the email but cannot close it, comment on it or change it, so an assignment
+    // would sit in their list with nothing they can do about it.
+    if (assignee.role === 'viewer') {
+      throw new BadRequestError('Viewers can read the inbox but cannot act on an email. Choose someone else.');
+    }
+    const name = [assignee.first_name, assignee.last_name]
+      .map((part) => (part ?? '').trim())
+      .filter((part) => part.length > 0)
+      .join(' ');
+
+    const pin = await resolveCampaignPin(db, { tenant_id, role: assignee.role, campaign_id: assignee.campaign_id });
+    if (pin === null) return name;
     const email = await this.getRepo().findCampaignId(tenant_id, email_id);
     // A missing email is reported by the assignment itself.
     if (email && String(email.campaign_id) !== pin) {
       throw new BadRequestError("This person can't open the campaign this email belongs to. Choose someone else.");
     }
+    return name;
   }
 
+  /**
+   * `_client_name` is no longer used — the assignee's name is read from their user row. The slot is
+   * kept so existing positional callers keep passing the actor's role in the right place.
+   */
   public async assignEmail(
     tenant_id: string,
     id: string,
     user_id: string | null,
     actor_id?: string,
-    assigned_to_name?: string | null,
+    _client_name?: string | null,
     actor_role?: string | null,
   ) {
     if (actor_id) {
       await this.assertInboxCampaignScope(tenant_id, actor_id, actor_role, id);
     }
-    if (user_id) await this.assertCanBeAssigned(tenant_id, user_id, id);
+    const assigned_to_name = user_id ? await this.assertCanBeAssigned(tenant_id, user_id, id) : '';
     try {
       const updated = await this.getRepo().assignEmail(tenant_id, id, user_id);
 
@@ -253,6 +306,21 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
+  /**
+   * The lower-cased addresses among `addresses` that are do-not-contact for email (see
+   * {@link EmailRecipientsRepo.findDoNotContactAddresses}). People are a tenant-wide rolodex, so
+   * the answer does not depend on the campaign; the router's campaign guard still refuses a
+   * pinned user naming another campaign.
+   */
+  public async checkRecipients(tenant_id: string, addresses: string[]): Promise<{ doNotContact: string[] }> {
+    const unique = [...new Set(addresses.map((a) => a.trim().toLowerCase()).filter((a) => a !== ''))];
+    try {
+      return { doNotContact: await this.recipientsRepo.findDoNotContactAddresses(tenant_id, unique) };
+    } catch (err) {
+      throw new InternalError('Failed to check recipients', undefined, { cause: err });
+    }
+  }
+
   /** Sidebar Inbox badge: open Inbox conversations assigned to this user. */
   public async countAssignedOpen(user_id: string, tenant_id: string, campaign_id: string) {
     try {
@@ -325,34 +393,49 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     if (user_id) {
       await this.assertInboxCampaignScopeMany(tenant_id as string, user_id, role, idsToDelete);
     }
-    // Go through idsToDelete and check which ones are in the trash folder (hard delete)
-    // and which ones are not (soft delete - move to trash)
-    const emailsInTrash = await this.getRepo().getByIdsInFolder(tenant_id as string, idsToDelete, ALL_FOLDERS.TRASH);
-    const idsInTrash = emailsInTrash.map((e) => String(e.id));
-    const idsNotInTrash = idsToDelete.filter((id) => !idsInTrash.includes(id));
+    const tenant = tenant_id as string;
+    const repo = this.getRepo();
 
-    const numTrashed =
-      idsNotInTrash.length > 0 ? await this.getRepo().moveToTrash(tenant_id as string, idsNotInTrash) : 0;
+    // One transaction for the whole request: emails already in Trash are deleted for good, the rest
+    // are moved to Trash. A failure part-way leaves every email where it was.
+    const result = await repo.transaction().execute(async (trx) => {
+      const emailsInTrash = await repo.getByIdsInFolder(tenant, idsToDelete, ALL_FOLDERS.TRASH, trx);
+      const idsInTrash = emailsInTrash.map((e) => String(e.id));
+      const idsNotInTrash = idsToDelete.filter((id) => !idsInTrash.includes(id));
 
-    let numDeleted: number | boolean = false;
-    if (idsInTrash.length > 0) {
-      // Capture the attachment file and body blob references BEFORE the cascade removes the
-      // email_attachments / email_bodies rows, so we can clean up storage afterwards.
-      const fileIds = await this.getAttachmentFileIds(tenant_id as string, idsInTrash);
-      const bodyKeys = await this.getBodyStorageKeys(tenant_id as string, idsInTrash);
-      numDeleted = await super.deleteMany(tenant_id, idsInTrash);
-      // Hard delete is permanent — purge orphaned attachment blobs + file rows, and the bodies.
-      await this.purgeOrphanedFiles(tenant_id as string, fileIds);
-      await this.purgeBodyBlobs(bodyKeys);
-    }
+      const trashedIds = await repo.moveToTrash(tenant, idsNotInTrash, trx);
 
-    return numTrashed !== 0 || numDeleted;
+      let deleted = false;
+      let fileIds: string[] = [];
+      let bodyKeys: string[] = [];
+      if (idsInTrash.length > 0) {
+        // Capture the attachment file and body blob references BEFORE the cascade removes the
+        // email_attachments / email_bodies rows, so we can clean up storage afterwards.
+        fileIds = await this.getAttachmentFileIds(tenant, idsInTrash, trx);
+        bodyKeys = await this.getBodyStorageKeys(tenant, idsInTrash, trx);
+        deleted = await repo.deleteMany({ tenant_id, ids: idsInTrash }, trx);
+      }
+      return { trashedIds, deletedIds: deleted ? idsInTrash : [], fileIds, bodyKeys };
+    });
+
+    // Storage is not transactional, so blobs are purged only once the rows are gone for good.
+    await this.purgeOrphanedFiles(tenant, result.fileIds);
+    await this.purgeBodyBlobs(result.bodyKeys);
+
+    this.logEmailActivity(tenant, user_id, 'delete', result.trashedIds, { folder_id: ALL_FOLDERS.TRASH });
+    this.logEmailActivity(tenant, user_id, 'delete', result.deletedIds, { permanent: true });
+
+    return result.trashedIds.length > 0 || result.deletedIds.length > 0;
   }
 
   /** Blob keys for the given emails' bodies, captured before the rows are deleted. */
-  private async getBodyStorageKeys(tenant_id: string, emailIds: string[]): Promise<string[]> {
+  private async getBodyStorageKeys(
+    tenant_id: string,
+    emailIds: string[],
+    trx?: Transaction<Models>,
+  ): Promise<string[]> {
     if (emailIds.length === 0) return [];
-    const rows = await this.bodiesRepo.findStorageKeysForEmails(tenant_id, emailIds);
+    const rows = await this.bodiesRepo.findStorageKeysForEmails(tenant_id, emailIds, trx);
     return rows.map((r) => String(r.storage_key)).filter((k) => k !== 'null');
   }
 
@@ -371,9 +454,13 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
   }
 
   /** Distinct, non-null file_ids referenced by the given emails' attachments. */
-  private async getAttachmentFileIds(tenant_id: string, emailIds: string[]): Promise<string[]> {
+  private async getAttachmentFileIds(
+    tenant_id: string,
+    emailIds: string[],
+    trx?: Transaction<Models>,
+  ): Promise<string[]> {
     if (emailIds.length === 0) return [];
-    const rows = await this.attachmentsRepo.findDistinctFileIdsForEmails(tenant_id, emailIds);
+    const rows = await this.attachmentsRepo.findDistinctFileIdsForEmails(tenant_id, emailIds, trx);
     return rows.map((r) => String(r.file_id)).filter((id) => id !== 'null');
   }
 
@@ -438,6 +525,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         subject: draft.subject ?? undefined,
         body_html: draft.body_html ?? undefined,
         body_delta: draft.body_delta ?? undefined,
+        answering: answeringOfDraftMeta(draft.meta),
         updated_at: draft.updated_at,
       };
     } catch (err) {
@@ -464,15 +552,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         };
       }
 
-      // If no body exists, attempt to load from drafts table — the caller's own drafts only.
-      const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, value);
-      if (draft)
-        return {
-          email_id: value,
-          body_html: sanitizeHtml(draft.body_html ?? ''),
-          body_delta: draft.body_delta ?? null,
-        } as any;
-
+      // No draft fallback: drafts are numbered apart from emails, so a draft with this id is a
+      // different record. Drafts load through getDraft.
       throw new NotFoundError('Failed to fetch email body');
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -553,22 +634,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         return { email: emailWithHeaders, comments, attachments, person };
       }
 
-      // Fallback to draft if regular email not found — the caller's own drafts only.
-      const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, id);
-      if (draft)
-        return {
-          email: {
-            id: draft.id,
-            to_list: jsonStringArray(draft.to_list).map((e) => ({ email: e })),
-            cc_list: jsonStringArray(draft.cc_list).map((e) => ({ email: e })),
-            bcc_list: jsonStringArray(draft.bcc_list).map((e) => ({ email: e })),
-            from_email: null,
-            subject: draft.subject,
-          },
-          comments: [],
-          attachments: [],
-        } as any;
-
+      // No draft fallback, for the same reason as getEmailBody: drafts load through getDraft.
       throw new NotFoundError('Email not found');
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -583,6 +649,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     folder_id: string,
     limit?: number,
     offset?: number,
+    sort?: InboxSortOrder,
   ) {
     try {
       if (folder_id === ALL_FOLDERS.DRAFTS) {
@@ -613,6 +680,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         folder_id,
         limit,
         offset,
+        sort,
       );
     } catch (err) {
       throw new InternalError('Failed to fetch emails', undefined, { cause: err });
@@ -661,9 +729,16 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
-  public async restoreFromTrash(tenant_id: string, idsToRestore: string[], user_id: string, role?: string | null) {
-    await this.assertInboxCampaignScopeMany(tenant_id, user_id, role, idsToRestore);
-    return this.getRepo().restoreFromTrash(tenant_id, idsToRestore);
+  public async restoreFromTrash(
+    tenant_id: string,
+    idsToRestore: string[],
+    user_id?: string,
+    role?: string | null,
+  ): Promise<number> {
+    if (user_id) await this.assertInboxCampaignScopeMany(tenant_id, user_id, role, idsToRestore);
+    const restored = await this.getRepo().restoreFromTrash(tenant_id, idsToRestore);
+    this.logEmailActivity(tenant_id, user_id, 'update', restored, { action: 'restore' });
+    return restored.length;
   }
 
   public async moveToFolder(
@@ -678,15 +753,8 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
     try {
       const isTrash = folder_id === ALL_FOLDERS.TRASH;
-      const deleted_at = isTrash ? new Date() : null;
-
-      const updated = await this.getRepo()
-        .getUpdate()
-        .set({ folder_id, deleted_at })
-        .where('tenant_id', '=', tenant_id)
-        .where('id', '=', id)
-        .returningAll()
-        .executeTakeFirst();
+      // Trash moves record provenance (email_trash) so restore works; other moves clear it.
+      const updated = await this.getRepo().moveToFolder(tenant_id, id, folder_id);
 
       if (!updated) throw new NotFoundError('Email not found');
 
@@ -722,6 +790,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       bcc_list?: string[];
       subject?: string;
       body_html?: string;
+      answering?: EmailAnswerLink | null;
     },
   ) {
     if (draft.id) {
@@ -747,7 +816,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       await this.assertInboxCampaignScope(tenant_id, user_id, role, id);
     }
     try {
-      return this.getRepo().setFavourite(tenant_id, id, favourite);
+      const stored = await this.getRepo().setFavourite(tenant_id, id, favourite);
+      if (stored === undefined) throw new NotFoundError('Email not found');
+      this.logEmailActivity(tenant_id, user_id, 'update', [id], { is_favourite: stored });
+      return stored;
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new InternalError('Failed to set favourite', undefined, { cause: err });

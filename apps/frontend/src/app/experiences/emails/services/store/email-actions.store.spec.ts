@@ -6,7 +6,14 @@ import { ALL_FOLDERS, type ServerEmail } from '../../../../../../../../libs/comm
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import type { ComposePayload } from '../../ui/email-compose/email-compose';
 import { EmailsService } from '../emails-service';
-import { EmailActionsStore, SENT_BUT_NOT_REFRESHED_MESSAGE } from './email-actions.store';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import {
+  EmailActionsStore,
+  SENT_BUT_NOT_REFRESHED_MESSAGE,
+  SendCancelledError,
+  doNotContactMessage,
+} from './email-actions.store';
 import { EmailCacheStore } from './email-cache.store';
 import { EmailFoldersStore } from './email-folders.store';
 import { EmailStateStore } from './email-state.store';
@@ -48,7 +55,7 @@ describe('EmailActionsStore.assignEmailToUser', () => {
   function makeStore(state: EmailStateStore) {
     const folders = {
       currentSelectedFolderId: vi.fn(() => FOLDER),
-      loadEmailsForFolder: vi.fn().mockResolvedValue(undefined),
+      refreshFolder: vi.fn().mockResolvedValue(undefined),
       refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
     };
     const svc = { assign: vi.fn().mockResolvedValue(undefined) };
@@ -59,6 +66,7 @@ describe('EmailActionsStore.assignEmailToUser', () => {
     (store as unknown as { folders: typeof folders }).folders = folders;
     (store as unknown as { svc: typeof svc }).svc = svc;
     (store as unknown as { alerts: typeof alerts }).alerts = alerts;
+    (store as unknown as { cache: { invalidateActivities: () => void } }).cache = { invalidateActivities: vi.fn() };
     return { store, folders, svc };
   }
 
@@ -79,7 +87,7 @@ describe('EmailActionsStore.assignEmailToUser', () => {
     await store.assignEmailToUser(EMAIL_ID, '14', 'Natalie');
 
     // The regression guard: no folder reload on assign.
-    expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
     // The email you were looking at is still selected and still present.
     expect(state.currentSelectedEmailId()).toBe(EMAIL_ID);
     expect(state.readEmail(EMAIL_ID)).toBeDefined();
@@ -95,7 +103,7 @@ describe('EmailActionsStore.assignEmailToUser', () => {
 
     expect(svc.assign).toHaveBeenCalledWith(EMAIL_ID, null, null);
     expect(state.readEmail(EMAIL_ID)?.assigned_to).toBeUndefined();
-    expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
     expect(state.currentSelectedEmailId()).toBe(EMAIL_ID);
   });
 
@@ -138,7 +146,7 @@ const COMPOSED: ComposePayload = {
 function buildStore(openFolder: string = OPEN_FOLDER) {
   const folders = {
     currentSelectedFolderId: vi.fn(() => openFolder),
-    loadEmailsForFolder: vi.fn().mockResolvedValue(undefined),
+    refreshFolder: vi.fn().mockResolvedValue(undefined),
     refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
   };
   const svc = {
@@ -150,8 +158,18 @@ function buildStore(openFolder: string = OPEN_FOLDER) {
     sendEmail: vi.fn().mockResolvedValue(SENT_EMAIL),
     setStatus: vi.fn().mockResolvedValue(undefined),
     syncEmails: vi.fn().mockResolvedValue({ inserted: 0, failedProviders: [], needsReconnect: false }),
+    api: {
+      emails: {
+        checkRecipients: { mutate: vi.fn().mockResolvedValue({ doNotContact: [] as string[] }) },
+      },
+    },
   };
   const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+  const dialogs = { confirm: vi.fn().mockResolvedValue(true) };
+  const campaignContext = {
+    ensureLoaded: vi.fn().mockResolvedValue(undefined),
+    activeCampaignId: vi.fn(() => '7'),
+  };
 
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -159,9 +177,11 @@ function buildStore(openFolder: string = OPEN_FOLDER) {
       EmailActionsStore,
       EmailStateStore,
       { provide: AlertService, useValue: alerts },
-      { provide: EmailCacheStore, useValue: {} },
+      { provide: EmailCacheStore, useValue: { invalidateActivities: vi.fn() } },
       { provide: EmailFoldersStore, useValue: folders },
       { provide: EmailsService, useValue: svc },
+      { provide: ConfirmDialogService, useValue: dialogs },
+      { provide: CampaignContextService, useValue: campaignContext },
     ],
   });
 
@@ -176,13 +196,13 @@ function buildStore(openFolder: string = OPEN_FOLDER) {
   };
   state.setEmailsForFolder(openFolder, [row], false);
 
-  return { store: TestBed.inject(EmailActionsStore), state, folders, svc, alerts };
+  return { store: TestBed.inject(EmailActionsStore), state, folders, svc, alerts, dialogs };
 }
 
 type Built = ReturnType<typeof buildStore>;
 
 /** The two requests a reload makes. Either one failing is "the reload failed". */
-const RELOAD_STEPS = ['loadEmailsForFolder', 'refreshFolderCounts'] as const;
+const RELOAD_STEPS = ['refreshFolder', 'refreshFolderCounts'] as const;
 
 describe('EmailActionsStore.sendEmail', () => {
   /** Lets the reload that sendEmail started (and does not await) run to its end. */
@@ -208,7 +228,7 @@ describe('EmailActionsStore.sendEmail', () => {
 
     expect(svc.sendEmail).toHaveBeenCalledTimes(1);
     expect(svc.sendEmail).toHaveBeenCalledWith(COMPOSED);
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledWith(OPEN_FOLDER);
+    expect(folders.refreshFolder).toHaveBeenCalledWith(OPEN_FOLDER);
     expect(folders.refreshFolderCounts).toHaveBeenCalledTimes(1);
     expect(alerts.showError).not.toHaveBeenCalled();
     expect(alerts.showSuccess).not.toHaveBeenCalled();
@@ -232,14 +252,36 @@ describe('EmailActionsStore.sendEmail', () => {
     },
   );
 
+  it('shows the original as replied at once, from what the server marked', async () => {
+    const { store, state, svc } = buildStore();
+    svc.sendEmail.mockResolvedValue({
+      id: 'sent-2',
+      answered_original: {
+        email_id: ROW_ID,
+        kind: 'reply',
+        at: '2026-12-21T15:04:00.000Z',
+        by_id: '13',
+        by_name: 'Ann Kay',
+      },
+    });
+    // The reload never answers, so only the immediate patch can show the marker.
+    await store.sendEmail({ ...COMPOSED, inReplyToEmailId: ROW_ID });
+
+    expect(state.readEmail(ROW_ID)).toMatchObject({
+      replied_at: new Date('2026-12-21T15:04:00.000Z'),
+      replied_by_id: '13',
+      replied_by_name: 'Ann Kay',
+    });
+  });
+
   it('resolves when the server accepts the email, without waiting for the reload', async () => {
     const { store, folders, alerts } = buildStore();
     // A reload that never answers.
-    folders.loadEmailsForFolder.mockReturnValue(new Promise<void>(() => undefined));
+    folders.refreshFolder.mockReturnValue(new Promise<void>(() => undefined));
 
     await expect(store.sendEmail(COMPOSED)).resolves.toBe(SENT_EMAIL);
 
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledWith(OPEN_FOLDER);
+    expect(folders.refreshFolder).toHaveBeenCalledWith(OPEN_FOLDER);
     expect(alerts.showError).not.toHaveBeenCalled();
     expect(store.sendingCount()).toBe(0);
   });
@@ -257,7 +299,7 @@ describe('EmailActionsStore.sendEmail', () => {
     expect(alerts.showError).toHaveBeenCalledTimes(1);
     expect(alerts.showError).toHaveBeenCalledWith('Could not send the email. Please try again.');
     expect(alerts.showSuccess).not.toHaveBeenCalled();
-    expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
     expect(folders.refreshFolderCounts).not.toHaveBeenCalled();
     expect(svc.syncEmails).not.toHaveBeenCalled();
     expect(store.sendingCount()).toBe(0);
@@ -282,7 +324,7 @@ describe('EmailActionsStore.sendEmail', () => {
 
   it('syncs the mailbox a few seconds after a send, then reloads again, even when the first reload failed', async () => {
     const { store, folders, svc } = buildStore();
-    folders.loadEmailsForFolder.mockRejectedValueOnce(new Error('reload failed'));
+    folders.refreshFolder.mockRejectedValueOnce(new Error('reload failed'));
 
     await store.sendEmail(COMPOSED);
     await vi.advanceTimersByTimeAsync(SYNC_AFTER_SEND_DELAY_MS - 1);
@@ -291,14 +333,14 @@ describe('EmailActionsStore.sendEmail', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(svc.syncEmails).toHaveBeenCalledTimes(1);
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledTimes(2); // the failed one, then the one after the sync
+    expect(folders.refreshFolder).toHaveBeenCalledTimes(2); // the failed one, then the one after the sync
     expect(svc.sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it('a draft deleted straight after a send reloads only once the reload from the send has finished', async () => {
     const { store, folders, svc } = buildStore(ALL_FOLDERS.DRAFTS);
     let finishSendReload: () => void = () => undefined;
-    folders.loadEmailsForFolder.mockReturnValueOnce(
+    folders.refreshFolder.mockReturnValueOnce(
       new Promise<void>((resolve) => {
         finishSendReload = resolve;
       }),
@@ -309,13 +351,83 @@ describe('EmailActionsStore.sendEmail', () => {
     await letReloadFinish();
 
     expect(svc.deleteDraft).toHaveBeenCalledWith('draft-9'); // the draft itself is deleted at once
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledTimes(1); // only the reload from the send so far
+    expect(folders.refreshFolder).toHaveBeenCalledTimes(1); // only the reload from the send so far
 
     finishSendReload();
     await deleting;
 
-    expect(folders.loadEmailsForFolder).toHaveBeenCalledTimes(2);
-    expect(folders.loadEmailsForFolder).toHaveBeenLastCalledWith(ALL_FOLDERS.DRAFTS);
+    expect(folders.refreshFolder).toHaveBeenCalledTimes(2);
+    expect(folders.refreshFolder).toHaveBeenLastCalledWith(ALL_FOLDERS.DRAFTS);
+  });
+});
+
+describe('EmailActionsStore.sendEmail: do-not-contact warning', () => {
+  const WITH_ALL: ComposePayload = { ...COMPOSED, cc: ['bo@example.org'], bcc: ['cy@example.org'] };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    vi.spyOn(console, 'warn').mockImplementation((): void => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('checks To, Cc and Bcc in the active campaign and sends without asking when none is do-not-contact', async () => {
+    const { store, svc, dialogs } = buildStore();
+
+    await expect(store.sendEmail(WITH_ALL)).resolves.toBe(SENT_EMAIL);
+
+    expect(svc.api.emails.checkRecipients.mutate).toHaveBeenCalledWith(
+      { campaignId: '7', addresses: ['ada@example.org', 'bo@example.org', 'cy@example.org'] },
+      { context: { skipErrorHandler: true } },
+    );
+    expect(dialogs.confirm).not.toHaveBeenCalled();
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the do-not-contact recipients and sends when the user chooses to send anyway', async () => {
+    const { store, svc, dialogs } = buildStore();
+    svc.api.emails.checkRecipients.mutate.mockResolvedValue({ doNotContact: ['bo@example.org'] });
+    dialogs.confirm.mockResolvedValue(true);
+
+    await expect(store.sendEmail(WITH_ALL)).resolves.toBe(SENT_EMAIL);
+
+    expect(dialogs.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ message: doNotContactMessage(['bo@example.org']), confirmText: 'Send anyway' }),
+    );
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send, and shows no error, when the user cancels', async () => {
+    const { store, svc, dialogs, alerts } = buildStore();
+    svc.api.emails.checkRecipients.mutate.mockResolvedValue({ doNotContact: ['ada@example.org'] });
+    dialogs.confirm.mockResolvedValue(false);
+
+    await expect(store.sendEmail(COMPOSED)).rejects.toBeInstanceOf(SendCancelledError);
+
+    expect(svc.sendEmail).not.toHaveBeenCalled();
+    expect(alerts.showError).not.toHaveBeenCalled();
+    expect(store.sendingCount()).toBe(0);
+  });
+
+  it('sends anyway when the check itself fails', async () => {
+    const { store, svc, dialogs, alerts } = buildStore();
+    svc.api.emails.checkRecipients.mutate.mockRejectedValue(new Error('network'));
+
+    await expect(store.sendEmail(COMPOSED)).resolves.toBe(SENT_EMAIL);
+
+    expect(dialogs.confirm).not.toHaveBeenCalled();
+    expect(alerts.showError).not.toHaveBeenCalled();
+    expect(svc.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists ten addresses and counts the rest', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `p${i}@example.org`);
+    expect(doNotContactMessage(many)).toContain('p9@example.org and 2 more');
+    expect(doNotContactMessage(many)).not.toContain('p10@example.org');
   });
 });
 
@@ -369,7 +481,7 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
       expect(alerts.showError).toHaveBeenCalledTimes(1);
       expect(alerts.showError).toHaveBeenCalledWith('The server refused');
       expect(state.readEmail(ROW_ID)).toBeDefined();
-      expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+      expect(folders.refreshFolder).not.toHaveBeenCalled();
       expect(folders.refreshFolderCounts).not.toHaveBeenCalled();
     });
 
@@ -379,7 +491,7 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
       await expect(run(store)).resolves.toBeUndefined();
 
       expect(state.readEmail(ROW_ID)).toBeUndefined();
-      expect(folders.loadEmailsForFolder).toHaveBeenCalledWith(OPEN_FOLDER);
+      expect(folders.refreshFolder).toHaveBeenCalledWith(OPEN_FOLDER);
       expect(folders.refreshFolderCounts).toHaveBeenCalledTimes(1);
       expect(alerts.showError).not.toHaveBeenCalled();
     });
@@ -422,12 +534,12 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
 
     it('saved in the Drafts folder, then the folder reload fails: still returns the id of the saved draft', async () => {
       const { store, folders, svc } = buildStore(ALL_FOLDERS.DRAFTS);
-      failReload(folders, 'loadEmailsForFolder');
+      failReload(folders, 'refreshFolder');
 
       await expect(store.saveDraft(DRAFT)).resolves.toEqual({ id: 'draft-1' });
 
       expect(svc.saveDraft).toHaveBeenCalledTimes(1);
-      expect(folders.loadEmailsForFolder).toHaveBeenCalledWith(ALL_FOLDERS.DRAFTS);
+      expect(folders.refreshFolder).toHaveBeenCalledWith(ALL_FOLDERS.DRAFTS);
     });
 
     it('refused: rejects, and reloads nothing', async () => {
@@ -437,7 +549,7 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
 
       await expect(store.saveDraft(DRAFT)).rejects.toBe(refused);
 
-      expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+      expect(folders.refreshFolder).not.toHaveBeenCalled();
       expect(folders.refreshFolderCounts).not.toHaveBeenCalled();
     });
   });
@@ -459,7 +571,7 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
 
       await expect(store.deleteDraft('draft-9')).rejects.toBe(refused);
 
-      expect(folders.loadEmailsForFolder).not.toHaveBeenCalled();
+      expect(folders.refreshFolder).not.toHaveBeenCalled();
       expect(folders.refreshFolderCounts).not.toHaveBeenCalled();
     });
   });

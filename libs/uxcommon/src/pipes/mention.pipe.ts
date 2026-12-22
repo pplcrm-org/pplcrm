@@ -32,8 +32,15 @@ export class MentionifyPipe implements PipeTransform {
       // also collapse leading newlines before a mention at the very start
       .replace(/^\s*\n+\s*(?=@[A-Za-z0-9._-]+)/, '');
 
-    // Replace @mentions while preserving preceding character (so we don't match email domains)
-    const replaced = normalized.replace(/(^|[^\w@])@([A-Za-z0-9._-]+)/g, (_m, pre: string, token: string) => {
+    // The comment is plain text the author typed. Escape all of it before any markup is added:
+    // the result goes through sanitizeHtml, which keeps <img>, <a> and style attributes, so an
+    // unescaped comment could load remote images or draw a fake link in a colleague's view.
+    const escaped = escapeHtml(normalized);
+
+    // Replace @mentions while preserving preceding character (so we don't match email domains).
+    // Escaping only adds entities ending in ';', so a mention preceded by an escaped character
+    // still matches.
+    const replaced = escaped.replace(/(^|[^\w@])@([A-Za-z0-9._-]+)/g, (_m, pre: string, token: string) => {
       const key = token.toLowerCase();
       const u = byFirst.get(key) || byEmail.get(key) || byLocal.get(key);
       if (!u) return `${pre}@${token}`; // leave as-is if no match
@@ -42,19 +49,19 @@ export class MentionifyPipe implements PipeTransform {
       const display = u.first_name || u.email.split('@')[0]!;
       // Use utility classes for styling; sanitized later by sanitizeHtml pipe
       // Mark with data-mention for CSS targeting to enforce inline layout
-      return `${pre}<span data-mention="1" class="inline font-bold hover:cursor-pointer">@${this.escapeHtml(display)}</span>`;
+      return `${pre}<span data-mention="1" class="inline font-bold hover:cursor-pointer">@${escapeHtml(display)}</span>`;
     });
 
     // Convert newlines to <br>
     return replaced.replace(/\n/g, '<br>');
   }
+}
 
-  private escapeHtml(s: string): string {
-    return s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

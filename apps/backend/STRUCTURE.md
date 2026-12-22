@@ -38,6 +38,7 @@ apps/
           2026-12-19-o-deny-without-workspace.ts
           2026-12-20-newsletter-images.ts
           2026-12-20-z-newsletter-images-updated-at.ts
+          2026-12-21-email-reply-markers.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -426,7 +427,11 @@ apps/
               email-trash.repo.ts
               email.repo.ts
             routes/
+              answer-marker.ts
               emails-api.route.ts
+              graph-attachment-upload.ts
+              outbound-attachments.ts
+              reply-threading.ts
             services/
               attachment-materializer.ts
               email-body-text.ts

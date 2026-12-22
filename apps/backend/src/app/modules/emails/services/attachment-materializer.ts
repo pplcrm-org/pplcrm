@@ -1,5 +1,6 @@
 import { Client } from '@microsoft/microsoft-graph-client';
 import type { Kysely } from 'kysely';
+import { z } from 'zod';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { allowsAttachmentDownload } from '../../../../../../../libs/common/src/lib/emails';
 import { env } from '../../../../env';
@@ -7,7 +8,6 @@ import { logger } from '../../../logger';
 import { EmailIngesterService } from './email-ingester.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
-import { fetchGraphAttachmentContent } from '../../ms-sync/ms-sync.service';
 
 /**
  * On-demand attachment materialization.
@@ -93,6 +93,62 @@ async function fetchGmailAttachmentContent(
   return Buffer.from(base64, 'base64');
 }
 
+const graphAttachmentSchema = z.object({ contentBytes: z.string().min(1) });
+const graphAttachmentListSchema = z.object({
+  value: z.array(z.object({ id: z.string(), name: z.string().nullish(), size: z.number().nullish() })),
+});
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && 'statusCode' in err && err.statusCode === 404;
+}
+
+/** One Graph GET on the attachment path, with the attachment deadline rather than the sync's. */
+async function graphGet(client: Client, path: string): Promise<unknown> {
+  return client
+    .api(path)
+    .options({ signal: AbortSignal.timeout(ATTACHMENT_FETCH_TIMEOUT_MS) })
+    .get();
+}
+
+async function fetchGraphAttachmentBytes(client: Client, messageId: string, attachmentId: string): Promise<Buffer> {
+  const parsed = graphAttachmentSchema.safeParse(
+    await graphGet(client, `/me/messages/${messageId}/attachments/${attachmentId}`),
+  );
+  if (!parsed.success) throw new Error(`MS Graph attachment ${attachmentId} returned no content`);
+  return Buffer.from(parsed.data.contentBytes, 'base64');
+}
+
+/**
+ * Graph issues a message a new id when it moves between folders, and its attachments new ids with
+ * it. The sync re-points the email at the new message id, but the stored `remote_ref` is still the
+ * old attachment id, which now answers 404. Then find the attachment on the current message by
+ * name and size; anything but exactly one match is unavailable.
+ */
+async function fetchGraphAttachmentContent(
+  client: Client,
+  messageId: string,
+  attachment: { filename: string; size_bytes: number; remote_ref: string | null },
+): Promise<Buffer> {
+  if (attachment.remote_ref) {
+    try {
+      return await fetchGraphAttachmentBytes(client, messageId, attachment.remote_ref);
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+  }
+  const list = graphAttachmentListSchema.parse(
+    await graphGet(client, `/me/messages/${messageId}/attachments?$select=id,name,size`),
+  );
+  const matches = list.value.filter(
+    (a) => a.name === attachment.filename && Number(a.size) === Number(attachment.size_bytes),
+  );
+  const [match] = matches;
+  if (matches.length !== 1 || !match) {
+    throw new Error(`Attachment ${attachment.filename} not found on Graph message ${messageId}`);
+  }
+  return fetchGraphAttachmentBytes(client, messageId, match.id);
+}
+
 /**
  * Ensure an attachment's payload is stored, fetching it from the provider if this is the first ask.
  * Returns the `files` row id to serve from, or why it cannot be served.
@@ -110,8 +166,6 @@ export async function materializeAttachment(
     remote_ref: string | null;
   },
 ): Promise<MaterializeResult> {
-  if (attachment.file_id) return { status: 'ok', fileId: attachment.file_id };
-
   const email = await db
     .selectFrom('emails')
     .select(['provider_message_id', 'folder_id', 'campaign_id'])
@@ -121,8 +175,11 @@ export async function materializeAttachment(
 
   if (!email) return { status: 'unavailable' };
 
-  // Spam payloads are never stored, no matter who asks.
+  // Spam payloads are never served, no matter who asks — checked before the stored-file shortcut,
+  // so a payload stored before the message moved to Spam is refused too.
   if (!allowsAttachmentDownload(email.folder_id)) return { status: 'forbidden' };
+
+  if (attachment.file_id) return { status: 'ok', fileId: attachment.file_id };
 
   const parsed = parseProviderKey(email.provider_message_id);
   if (!parsed) return { status: 'unavailable' };
@@ -153,8 +210,7 @@ export async function materializeAttachment(
       });
       const accessToken = await oauthSvc.getValidToken(tenantId, campaignId);
       const client = Client.init({ authProvider: (done) => done(null, accessToken) });
-      if (!attachment.remote_ref) return { status: 'unavailable' };
-      buffer = await fetchGraphAttachmentContent(client, parsed.messageId, attachment.remote_ref);
+      buffer = await fetchGraphAttachmentContent(client, parsed.messageId, attachment);
     }
   } catch (err) {
     // Disconnected mailbox, revoked token, or a message deleted upstream. The file is genuinely

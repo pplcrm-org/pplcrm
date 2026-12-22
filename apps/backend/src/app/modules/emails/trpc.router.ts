@@ -1,4 +1,10 @@
-import { folderIdSchema, idSchema, regularFolderIdSchema, MAX_BULK_IDS } from '../../../../../../libs/common/src';
+import { folderIdSchema, idSchema, MAX_BULK_IDS } from '../../../../../../libs/common/src';
+import {
+  EmailAnswerLinkObj,
+  inboxSortSchema,
+  MAX_DRAFT_RECIPIENTS,
+  movableFolderIdSchema,
+} from '../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { z } from 'zod';
 
 import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
@@ -27,16 +33,17 @@ function addComment() {
 
 function assign() {
   return authProcedure
-    .input(z.object({ id: idSchema, user_id: idSchema.nullable(), assigned_to_name: z.string().optional() }))
+    .input(
+      z.object({
+        id: idSchema,
+        user_id: idSchema.nullable(),
+        // Accepted for backward compatibility but IGNORED: the name recorded in the activity log
+        // is read from the assignee's user row, never taken from the client.
+        assigned_to_name: z.string().max(200).optional(),
+      }),
+    )
     .mutation(({ input, ctx }) =>
-      emails.assignEmail(
-        ctx.auth.tenant_id,
-        input.id,
-        input.user_id,
-        ctx.auth.user_id,
-        input.assigned_to_name ?? null,
-        ctx.auth.role,
-      ),
+      emails.assignEmail(ctx.auth.tenant_id, input.id, input.user_id, ctx.auth.user_id, undefined, ctx.auth.role),
     );
 }
 
@@ -130,6 +137,8 @@ function getEmails() {
         folderId: folderIdSchema,
         limit: z.number().int().min(1).max(100).optional(),
         offset: z.number().int().min(0).optional(),
+        /** Order by date sent; omitted means newest first. */
+        sort: inboxSortSchema.optional(),
       }),
     )
     .query(({ input, ctx }) =>
@@ -140,6 +149,7 @@ function getEmails() {
         input.folderId,
         input.limit,
         input.offset,
+        input.sort,
       ),
     );
 }
@@ -148,6 +158,26 @@ function countAssignedOpen() {
   return authProcedure
     .input(z.object({ campaignId: idSchema }))
     .query(({ input, ctx }) => emails.countAssignedOpen(ctx.auth.user_id, ctx.auth.tenant_id, input.campaignId));
+}
+
+/** To, Cc and Bcc each hold at most MAX_DRAFT_RECIPIENTS addresses. */
+const MAX_CHECKED_RECIPIENTS = MAX_DRAFT_RECIPIENTS * 3;
+
+/**
+ * Which of a message's recipients are do-not-contact — the composer warns before sending.
+ * Read-only, but a mutation so the address list travels in a POST body: up to 300 addresses do
+ * not fit reliably in a GET query string. Viewers are refused as for any mutation; they cannot
+ * send mail, so they never need it.
+ */
+function checkRecipients() {
+  return authProcedure
+    .input(
+      z.object({
+        campaignId: idSchema,
+        addresses: z.array(z.string().trim().email().max(320)).max(MAX_CHECKED_RECIPIENTS),
+      }),
+    )
+    .mutation(({ input, ctx }) => emails.checkRecipients(ctx.auth.tenant_id, input.addresses));
 }
 
 function getFolders() {
@@ -182,7 +212,7 @@ function restoreFromTrash() {
 
 function moveToFolder() {
   return authProcedure
-    .input(z.object({ id: idSchema, folderId: regularFolderIdSchema }))
+    .input(z.object({ id: idSchema, folderId: movableFolderIdSchema }))
     .mutation(({ input, ctx }) =>
       emails.moveToFolder(ctx.auth.tenant_id, input.id, input.folderId, ctx.auth.user_id, ctx.auth.role),
     );
@@ -194,11 +224,23 @@ function saveDraft() {
       z.object({
         campaignId: idSchema,
         id: idSchema.optional(),
-        to: z.array(z.string().trim().email('Invalid recipient email address')).optional().default([]),
-        cc: z.array(z.string().trim().email('Invalid CC email address')).optional(),
-        bcc: z.array(z.string().trim().email('Invalid BCC email address')).optional(),
+        to: z
+          .array(z.string().trim().max(320, 'Email is too long').email('Invalid recipient email address'))
+          .max(MAX_DRAFT_RECIPIENTS, 'Too many recipients')
+          .optional()
+          .default([]),
+        cc: z
+          .array(z.string().trim().max(320, 'Email is too long').email('Invalid CC email address'))
+          .max(MAX_DRAFT_RECIPIENTS, 'Too many CC recipients')
+          .optional(),
+        bcc: z
+          .array(z.string().trim().max(320, 'Email is too long').email('Invalid BCC email address'))
+          .max(MAX_DRAFT_RECIPIENTS, 'Too many BCC recipients')
+          .optional(),
         subject: z.string().trim().max(500, 'Subject is too long').optional(),
         html: z.string().max(100000, 'HTML body is too long').optional(),
+        /** The email the draft answers; null clears it, omitted keeps it. */
+        answering: EmailAnswerLinkObj.nullish(),
       }),
     )
     .mutation(({ input, ctx }) =>
@@ -209,6 +251,7 @@ function saveDraft() {
         bcc_list: input.bcc ?? [],
         subject: input.subject ?? undefined,
         body_html: input.html ?? undefined,
+        answering: input.answering,
       }),
     );
 }
@@ -252,6 +295,7 @@ function setEmailReadStatus() {
 const emails = new EmailsController();
 
 export const EmailsRouter = router({
+  checkRecipients: checkRecipients(),
   countAssignedOpen: countAssignedOpen(),
   getFolders: getFolders(),
   getFoldersWithCounts: getFoldersWithCounts(),

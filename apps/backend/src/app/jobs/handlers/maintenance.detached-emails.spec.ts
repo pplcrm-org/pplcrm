@@ -202,4 +202,52 @@ describe('pruneDetachedEmails', () => {
     expect(await emailExists(closedId)).toBe(true);
     expect(await emailExists(starredId)).toBe(true);
   });
+
+  // The sweep picks its candidates, then reads their storage, then deletes. Somebody assigning one
+  // of them in between used to lose that assignment along with the message, because the delete
+  // went by id alone.
+  it('keeps a message someone assigned after it was picked as a candidate', async () => {
+    const bodyKey = `emails/bodies/${rand()}.html`;
+    const emailId = await seedEmail({ detachedAt: daysAgo(120), bodyStorageKey: bodyKey });
+
+    // Assign the message at the moment the sweep reads the candidates' body rows — after the
+    // candidate query, before the delete.
+    const realSelectFrom = db.selectFrom.bind(db);
+    let assigned = false;
+    const assignFirst = async (): Promise<void> => {
+      if (assigned) return;
+      assigned = true;
+      await db
+        .updateTable('emails')
+        .set({ assigned_to: userId })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', emailId)
+        .execute();
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- wraps an arbitrary Kysely builder chain
+    const delayExecute = (builder: any): any =>
+      new Proxy(builder, {
+        get(target, prop) {
+          const value = target[prop];
+          if (prop === 'execute') {
+            return async () => {
+              await assignFirst();
+              return await target.execute();
+            };
+          }
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- forwards builder arguments
+          return typeof value === 'function' ? (...args: any[]) => delayExecute(value.apply(target, args)) : value;
+        },
+      });
+    vi.spyOn(db, 'selectFrom').mockImplementation((table: unknown) => {
+      const builder = realSelectFrom(table);
+      return table === 'email_bodies' ? delayExecute(builder) : builder;
+    });
+
+    await pruneDetachedEmails(db);
+
+    expect(assigned).toBe(true);
+    expect(await emailExists(emailId)).toBe(true);
+    expect(deleteSpy).not.toHaveBeenCalledWith(bodyKey);
+  });
 });

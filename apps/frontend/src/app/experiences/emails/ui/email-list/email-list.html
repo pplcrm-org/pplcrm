@@ -15,12 +15,12 @@
         class="dropdown-content menu p-1 shadow bg-base-100 rounded-box w-28 text-xs z-30 border border-base-200"
       >
         <li>
-          <button type="button" (click)="sortOrder.set('newest')" [class.active]="sortOrder() === 'newest'">
+          <button type="button" (click)="setSortOrder('newest')" [class.active]="sortOrder() === 'newest'">
             Newest First
           </button>
         </li>
         <li>
-          <button type="button" (click)="sortOrder.set('oldest')" [class.active]="sortOrder() === 'oldest'">
+          <button type="button" (click)="setSortOrder('oldest')" [class.active]="sortOrder() === 'oldest'">
             Oldest First
           </button>
         </li>
@@ -69,6 +69,20 @@
           <span class="truncate flex-1">{{ email.subject }}</span>
           } @else {
           <span class="truncate flex-1 italic text-base-content/50">No subject</span>
+          } @if (answerMarker(email); as marker) {
+          <span
+            class="flex-none text-base-content/50"
+            role="img"
+            data-testid="email-answer-marker"
+            [attr.title]="marker.tooltip"
+            [attr.aria-label]="marker.tooltip"
+          >
+            @if (marker.kind === 'forward') {
+            <pc-icon name="forward" [size]="4" class="scale-x-[-1]"></pc-icon>
+            } @else {
+            <pc-icon name="reply" [size]="4"></pc-icon>
+            }
+          </span>
           } @if (email.has_attachment) {
           <pc-icon class="flex-none" name="paper-clip" [size]="4"></pc-icon>
           }

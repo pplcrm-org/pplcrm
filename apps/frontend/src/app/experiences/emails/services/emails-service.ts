@@ -1,12 +1,14 @@
 import { Service, inject } from '@angular/core';
-import { EmailStatus, JSend, jsend } from '../../../../../../../libs/common/src';
+import { EmailStatus, jsend } from '../../../../../../../libs/common/src';
 
 import { HasRow } from '../../../../../../../libs/common/src/lib/emails';
+import type { MovableFolderId } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { EmailType } from '../../../../../../../libs/common/src/lib/models';
 import { environment } from '../../../../environments/environment';
+import { isTokenExpired } from '../../../services/api/access-token';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { TRPCService } from '../../../services/api/trpc-service';
-import { ComposePayload, DraftPayload } from '../ui/email-compose/email-compose';
+import type { ComposePayload, DraftPayload } from '../ui/email-compose/email-compose';
 
 /** The HTTP status a tRPC client error carries in `data.httpStatus`, or null. Codes are the
  *  reliable channel — production replaces most backend error MESSAGES with a generic string. */
@@ -16,6 +18,67 @@ function errorHttpStatus(e: unknown): number | null {
   if (typeof data !== 'object' || data === null) return null;
   const status = (data as Record<string, unknown>)['httpStatus'];
   return typeof status === 'number' ? status : null;
+}
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
+
+/** Says why a send failed when the response is not one the route wrote (a proxy's 413 or 502 page). */
+function sendFailureMessage(status: number): string {
+  if (status === HTTP_PAYLOAD_TOO_LARGE) {
+    return 'The email was not sent: its attachments are too large. Remove some attachments and try again.';
+  }
+  if (status === HTTP_UNAUTHORIZED) return 'The email was not sent because your session has ended. Sign in again.';
+  if (status >= 500) return 'The email was not sent because the server did not respond properly. Please try again.';
+  return `The email was not sent (error ${status}). Please try again.`;
+}
+
+function parseJsonOrNull(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** The error text in a REST error body such as `{ error: 'Unauthorized' }`, or null. */
+function restErrorText(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const error = (body as Record<string, unknown>)['error'];
+  return typeof error === 'string' && error ? error : null;
+}
+
+/**
+ * The sent email, or an error with a message the user can read. The body is read as text first,
+ * because a proxy in front of the server answers a 413 or 502 with an HTML page, and parsing that
+ * as JSON failed with "Unexpected token <".
+ */
+export async function readSendResponse(res: Response): Promise<EmailType> {
+  const text = await res.text();
+  const body = parseJsonOrNull(text);
+  if (jsend.isSuccess<EmailType>(body)) return body.data;
+  if (jsend.isError(body)) {
+    // A refused or unconfirmed send keeps its text in a draft; the route names it in data.draftId.
+    const draftId = draftIdIn(body.data);
+    const error = new Error(body.message || sendFailureMessage(res.status));
+    // A plain Error (not a subclass), so getUserErrorMessage shows the route's message.
+    throw draftId ? Object.assign(error, { draftId }) : error;
+  }
+  if (jsend.isFail(body)) return jsend.unwrap<EmailType>(body);
+  throw new Error(res.ok ? sendFailureMessage(res.status) : (restErrorText(body) ?? sendFailureMessage(res.status)));
+}
+
+function draftIdIn(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const id = (data as Record<string, unknown>)['draftId'];
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : null;
+}
+
+/** The draft that holds the text of a send that failed, when the send route saved one; else null. */
+export function draftIdOfSendError(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  return draftIdIn(error);
 }
 
 /** A connected mailbox whose provider refuses the stored permission. */
@@ -114,9 +177,9 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.getActivities.query(emailId);
   }
 
-  public async getEmails(folderId: string, limit?: number, offset?: number) {
+  public async getEmails(folderId: string, limit?: number, offset?: number, sort?: 'newest' | 'oldest') {
     const campaignId = await this.campaignId();
-    return this.api.emails.getEmails.query({ campaignId, folderId, limit, offset });
+    return this.api.emails.getEmails.query({ campaignId, folderId, limit, offset, sort });
   }
 
   public getFolders() {
@@ -143,7 +206,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.restoreFromTrash.mutate(ids);
   }
 
-  public moveToFolder(id: string, folderId: string) {
+  public moveToFolder(id: string, folderId: MovableFolderId) {
     return this.api.emails.moveToFolder.mutate({ id, folderId });
   }
 
@@ -152,7 +215,12 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.saveDraft.mutate({ ...input, campaignId });
   }
 
-  // Fetch/FormData fallback
+  /**
+   * Sends an email through the REST route (it carries file uploads, which tRPC does not). That
+   * route sits outside the tRPC client, so it does not get the client's token renewal on its own:
+   * an expired token is renewed first, and a 401 is renewed and retried once, the way the tRPC
+   * link does it. Retrying is safe: the route checks the token before it does anything else.
+   */
   public async sendEmail(input: ComposePayload): Promise<EmailType> {
     const campaignId = await this.campaignId();
     const fd = new FormData();
@@ -162,14 +230,46 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     fd.set('bcc', JSON.stringify(input.bcc));
     fd.set('subject', input.subject);
     fd.set('html', input.html);
+    // The composer's draft: a send that fails or is not confirmed updates it instead of adding another.
+    if (input.draftId) fd.set('draftId', input.draftId);
+    // A reply names the email it answers, so the provider keeps it in that conversation.
+    if (input.inReplyToEmailId) {
+      fd.set('inReplyToEmailId', input.inReplyToEmailId);
+      if (input.replyAll) fd.set('replyAll', 'true');
+    } else if (input.forwardOfEmailId) {
+      // A forward names the email it forwards, so the original is marked forwarded.
+      fd.set('forwardOfEmailId', input.forwardOfEmailId);
+    }
     input.attachments.forEach((f) => fd.append('attachments', f, f.name));
 
-    const token = this.tokenService.getAuthToken();
-    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    let token = this.tokenService.getAuthToken();
+    if (token && isTokenExpired(token)) token = await this.renewAuthToken();
 
-    const res = await fetch(`${environment.apiUrl}/api/emails/send`, { method: 'POST', body: fd, headers });
-    const json = (await res.json()) as JSend<EmailType>;
-    return jsend.unwrap(json);
+    let res = await this.postSend(fd, token);
+    if (res.status === HTTP_UNAUTHORIZED) {
+      const renewed = await this.renewAuthToken();
+      if (renewed && renewed !== token) res = await this.postSend(fd, renewed);
+    }
+    return readSendResponse(res);
+  }
+
+  private postSend(body: FormData, token: string | null): Promise<Response> {
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    return fetch(`${environment.apiUrl}/api/emails/send`, { method: 'POST', body, headers });
+  }
+
+  /**
+   * Gets a current access token by making a small authenticated tRPC call: the client's refresh
+   * link renews an expired or rotated token on the way, and signs the user out only when the
+   * session itself is gone. Returns the token held afterwards.
+   */
+  private async renewAuthToken(): Promise<string | null> {
+    try {
+      await this.api.emails.getFolders.query(undefined, { context: { skipErrorHandler: true } });
+    } catch {
+      // The call itself does not matter, only the token it leaves behind.
+    }
+    return this.tokenService.getAuthToken();
   }
 
   public setFavourite(id: string, favourite: boolean) {
@@ -266,6 +366,25 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       mailboxes.push({ provider: 'Microsoft', address: ms.value.msEmail });
     }
     return mailboxes;
+  }
+
+  /**
+   * The addresses of the campaign's connected mailboxes. A reply to everyone leaves them out, so
+   * the campaign does not send a copy to itself. A status that cannot be read gives no address.
+   */
+  public async getConnectedMailboxAddresses(): Promise<string[]> {
+    const campaignId = await this.campaignId();
+    const options = { context: { skipErrorHandler: true } };
+    const [google, ms] = await Promise.allSettled([
+      this.api.googleSync.getConnectionStatus.query({ campaignId }, options),
+      this.api.msSync.getConnectionStatus.query({ campaignId }, options),
+    ]);
+    const addresses: string[] = [];
+    if (google.status === 'fulfilled' && google.value.connected && google.value.googleEmail) {
+      addresses.push(google.value.googleEmail);
+    }
+    if (ms.status === 'fulfilled' && ms.value.connected && ms.value.msEmail) addresses.push(ms.value.msEmail);
+    return addresses;
   }
 
   public async isAnySyncing(): Promise<boolean> {

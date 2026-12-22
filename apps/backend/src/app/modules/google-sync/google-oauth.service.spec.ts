@@ -167,6 +167,7 @@ describe('GoogleOAuthService (integration)', () => {
     accessToken: string;
     campaignId: string;
     expiresAt: Date;
+    googleEmail?: string | null;
     refreshToken: string;
     tenantId: string;
     userId: string;
@@ -178,7 +179,7 @@ describe('GoogleOAuthService (integration)', () => {
         campaign_id: args.campaignId,
         delta_link: NEEDS_FULL_SYNC,
         expires_at: args.expiresAt,
-        google_email: 'existing@example.com',
+        google_email: args.googleEmail === undefined ? 'existing@example.com' : args.googleEmail,
         refresh_token: ENC(args.refreshToken),
         tenant_id: args.tenantId,
         user_id: args.userId,
@@ -260,9 +261,10 @@ describe('GoogleOAuthService (integration)', () => {
         userId,
       });
 
-      // Google only returns refresh_token on first consent; a re-auth omits it.
+      // Google only returns refresh_token on first consent; a re-auth of the SAME account omits it.
+      // The address comparison ignores letter case.
       stubGoogleFetch({
-        profileEmail: 'mailbox@example.com',
+        profileEmail: 'Existing@Example.com',
         tokenResponse: { access_token: 'access-2', expires_in: 3600 },
       });
       const { db } = dbOnTransaction(ctx.trx);
@@ -275,6 +277,54 @@ describe('GoogleOAuthService (integration)', () => {
       // Preserved, and re-encrypted exactly once (not double-wrapped).
       expect(row?.refresh_token).toBe(ENC('long-lived-refresh'));
       expect(row?.refresh_token).not.toContain('enc-test(enc-test(');
+    });
+
+    it('refuses, and leaves the stored row alone, when a DIFFERENT account signs in without a refresh token', async () => {
+      await seedTokenRow({
+        accessToken: 'old-access',
+        campaignId,
+        expiresAt: new Date(Date.now() + 3600_000),
+        refreshToken: 'first-account-refresh',
+        tenantId,
+        userId,
+      });
+      stubGoogleFetch({
+        profileEmail: 'someone-else@example.com',
+        tokenResponse: { access_token: 'second-account-access', expires_in: 3600 },
+      });
+      const { db } = dbOnTransaction(ctx.trx);
+      const service = new GoogleOAuthService(db, CONFIG);
+
+      await expect(service.handleCallback('auth-code', userId, tenantId, campaignId)).rejects.toThrow(
+        /Consent required/i,
+      );
+
+      // Never this account's access token next to the other account's refresh token.
+      const row = await readTokenRow(tenantId, campaignId);
+      expect(row?.access_token).toBe(ENC('old-access'));
+      expect(row?.refresh_token).toBe(ENC('first-account-refresh'));
+      expect(row?.google_email).toBe('existing@example.com');
+      expect(await readSyncJobs(tenantId)).toHaveLength(0);
+    });
+
+    it('refuses to reuse the stored refresh token when the signed-in address cannot be read', async () => {
+      await seedTokenRow({
+        accessToken: 'old-access',
+        campaignId,
+        expiresAt: new Date(Date.now() + 3600_000),
+        refreshToken: 'stored-refresh',
+        tenantId,
+        userId,
+      });
+      // profileEmail undefined → the userinfo call fails.
+      stubGoogleFetch({ tokenResponse: { access_token: 'access-x', expires_in: 3600 } });
+      const { db } = dbOnTransaction(ctx.trx);
+      const service = new GoogleOAuthService(db, CONFIG);
+
+      await expect(service.handleCallback('auth-code', userId, tenantId, campaignId)).rejects.toThrow(
+        /Consent required/i,
+      );
+      expect((await readTokenRow(tenantId, campaignId))?.access_token).toBe(ENC('old-access'));
     });
 
     it('refuses the connection when neither the response nor the database has a refresh token', async () => {
@@ -558,11 +608,98 @@ describe('GoogleOAuthService (integration)', () => {
         userId: other.userId,
       });
 
+      const calls = stubGoogleFetch({});
       const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
       await service.disconnect(tenantId, campaignId);
 
       expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
       expect(await readTokenRow(tenantId, secondCampaignId)).toBeDefined();
+      expect(await readTokenRow(other.tenantId, other.campaignId)).toBeDefined();
+      // The same Google address is still connected elsewhere; Google withdraws the whole grant, so
+      // revoking would have broken those connections.
+      expect(calls.filter((c) => c.url.includes('/revoke'))).toHaveLength(0);
+    });
+
+    /** Record calls to Google's revoke endpoint; `respond` decides the outcome. */
+    function stubRevoke(respond: () => Promise<{ ok: boolean; status: number }>): FetchCall[] {
+      const calls: FetchCall[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: { body?: unknown }) => {
+          calls.push({ body: String(init?.body ?? ''), url: String(url) });
+          return respond();
+        }),
+      );
+      return calls;
+    }
+
+    it('withdraws the grant at Google with the stored refresh token before deleting the row', async () => {
+      const unique = `only-here-${rand()}@example.com`;
+      await seedTokenRow({
+        accessToken: 'a',
+        campaignId,
+        expiresAt: new Date(Date.now() + 3600_000),
+        googleEmail: unique,
+        refreshToken: 'refresh-to-revoke',
+        tenantId,
+        userId,
+      });
+      const calls = stubRevoke(async () => ({ ok: true, status: 200 }));
+
+      const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+      await service.disconnect(tenantId, campaignId);
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe('https://oauth2.googleapis.com/revoke');
+      // Decrypted before sending, not the stored ciphertext.
+      expect(new URLSearchParams(calls[0]?.body ?? '').get('token')).toBe('refresh-to-revoke');
+      expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
+    });
+
+    it('still disconnects when Google cannot be reached or refuses the revoke', async () => {
+      for (const respond of [
+        async (): Promise<{ ok: boolean; status: number }> => {
+          throw new Error('network down');
+        },
+        async (): Promise<{ ok: boolean; status: number }> => ({ ok: false, status: 503 }),
+      ]) {
+        await seedTokenRow({
+          accessToken: 'a',
+          campaignId,
+          expiresAt: new Date(Date.now() + 3600_000),
+          googleEmail: `only-here-${rand()}@example.com`,
+          refreshToken: 'r',
+          tenantId,
+          userId,
+        });
+        stubRevoke(respond);
+        const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+
+        await expect(service.disconnect(tenantId, campaignId)).resolves.toBeUndefined();
+        expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('does not revoke when another workspace has connected the same Google address', async () => {
+      const shared = `shared-${rand()}@example.com`;
+      const other = await seedTenant();
+      const base = { accessToken: 'a', expiresAt: new Date(Date.now() + 3600_000), refreshToken: 'r' };
+      await seedTokenRow({ ...base, campaignId, googleEmail: shared, tenantId, userId });
+      await seedTokenRow({
+        ...base,
+        campaignId: other.campaignId,
+        googleEmail: shared.toUpperCase(),
+        tenantId: other.tenantId,
+        userId: other.userId,
+      });
+      const calls = stubRevoke(async () => ({ ok: true, status: 200 }));
+
+      const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+      await service.disconnect(tenantId, campaignId);
+
+      expect(calls).toHaveLength(0);
+      expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
       expect(await readTokenRow(other.tenantId, other.campaignId)).toBeDefined();
     });
   });

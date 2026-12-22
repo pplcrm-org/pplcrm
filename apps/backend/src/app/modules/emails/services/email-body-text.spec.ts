@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BODY_TEXT_MAX_CHARS, extractBodyText } from './email-body-text';
+import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
+import { BODY_TEXT_MAX_CHARS, extractBodyText, plainTextToHtml } from './email-body-text';
 
 describe('extractBodyText', () => {
   it('strips tags and collapses whitespace', () => {
@@ -29,5 +30,26 @@ describe('extractBodyText', () => {
   it('returns an empty string for a body with no text', () => {
     expect(extractBodyText('<div><img src="x.png"></div>')).toBe('');
     expect(extractBodyText('')).toBe('');
+  });
+});
+
+describe('plainTextToHtml', () => {
+  // A plain-text body used to be handed to the sanitizer as if it were HTML: an address in angle
+  // brackets was taken for a tag and removed, and every line break collapsed.
+  const plain = 'Hi,\n\nJane Doe <jane@example.org> wrote:\n  > see you at 5 & bring <b>snacks</b>';
+
+  it('keeps angle-bracketed text and line breaks through the sanitizer', () => {
+    const html = sanitizeHtml(plainTextToHtml(plain));
+    expect(html).toContain('&lt;jane@example.org&gt;');
+    expect(html).toContain('&lt;b&gt;snacks&lt;/b&gt;');
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('white-space: pre-wrap');
+    expect(html).toContain('Hi,\n\nJane');
+  });
+
+  it('extracts the same text it was given', () => {
+    expect(extractBodyText(sanitizeHtml(plainTextToHtml(plain)))).toBe(
+      'Hi, Jane Doe <jane@example.org> wrote: > see you at 5 & bring <b>snacks</b>',
+    );
   });
 });

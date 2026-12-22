@@ -105,9 +105,33 @@ A user can move a message out of the inbox and back again. Both re-attach paths 
 
 1. **Same provider id** — the `preview` dedupe lookup finds the row.
 2. **New provider id** — Graph reissues the id on a folder move, so only the stable `Message-ID`
-   header recognises it. The `sameFolder` branch refreshes `preview` _and_ clears `detached_at`.
+   header recognises it. The Message-ID branch re-points `preview` _and_ clears `detached_at`.
 
 Drop either and the round trip leaves a hidden row behind and inserts a duplicate beside it.
+
+**The Message-ID branch is deliberately narrow (2026-12-21).** The sender chooses the Message-ID,
+so a match alone does not prove it is the same item: a list delivering twice, or a crafted resend,
+used to re-point the stored row and hide the newer message, and the row then flipped between the
+two ids on every sync (and between `google:` and `ms:` with both mailboxes connected). A stored row
+is re-pointed only when it is the **same provider prefix**, in the **same folder**, and either
+**detached** or the adapter's `isStillInFolder(oldId)` callback says the provider no longer lists the
+old id there. Rows with no provider id (our own sent copy) are still adopted. Anything else is a
+genuine second copy and is inserted.
+
+### A provider-id match in another folder (Gmail labels)
+
+Gmail keeps one id across labels, so a provider-id match whose `folder_id` differs means the message
+moved upstream (trashed, marked "not spam"). `ingestEmail` then updates `folder_id` — **for Gmail
+always, for Graph only when the row is detached** (a Graph id match in another folder means a CRM
+user moved the row, which a sync must not undo). A row in the **CRM's own Trash** (`deleted_at`) is
+never moved. The Gmail adapter files each message by its labels in the fixed order
+TRASH > SPAM > INBOX > SENT (`folderForGmailLabels`), so a message to yourself (INBOX + SENT, one id)
+does not swap folders between the two listings. Both reconciliation sweeps skip CRM-trashed rows.
+
+**Known, accepted (operator, 2026-12-21):** incremental Gmail sync lists only newly received mail
+(`after:` watermark), so archive/delete/move done in Gmail after the first sync is not noticed until
+"Re-sync recent mail" (and then only inside the 48h window). Fixing it means the Gmail History API;
+the operator chose to keep the current behaviour. Do not re-flag it.
 
 ### Storage growth: the retention sweep
 
@@ -150,8 +174,35 @@ Leave these hard-deleting — each one means the user asked for the data to be g
 
 ## Checkpointing
 
-`saveDeltaLink` is called **inside** the folder loop, once per folder. A failure in Spam must not
-discard Inbox's progress (which would send the next run back to a re-fetch).
+Progress is saved **inside** the folder loop, once per folder. A failure in Spam must not discard
+Inbox's progress (which would send the next run back to a re-fetch).
+
+**Sync runs write only through `MailboxSyncRun` (`emails/services/sync-retry-list.ts`), never
+`saveDeltaLink`.** At start it records the token row's id, account address and stored position;
+`isCurrent()` is checked before each folder, each Graph page and every 25 Gmail messages, and
+`checkpoint()` is a conditional UPDATE on those three values. So a "Re-sync recent mail" or a
+reconnect during a run is not overwritten, a reconnect with a different account does not receive the
+old account's mail, a disconnect stops ingestion, and of two overlapping runs the first to checkpoint
+wins and the other stops. (No session advisory lock — it would hold a pooled connection for the
+whole run.) "Re-sync" calls `resetDeltaLink`, which sets only the full-sync marker; `saveDeltaLink`
+clears the reconnect flag and must not be used for a reset.
+
+Graph's 200-page cap stores the `nextLink` as the folder's position instead of discarding it (else a
+folder with >~10k changes re-read the same pages forever). A cut-off **first** sync is stored as
+`resume-initial:<window start ms>:<url>` so the next run keeps the 48h per-message check and skips
+the sweep.
+
+## Body and attachment decoding
+
+- Plain-text-only bodies are escaped and wrapped (`plainTextToHtml` in `email-body-text.ts`) before
+  being treated as HTML — DOMPurify used to strip `<jane@x.org>` and collapse line breaks. Graph is
+  also sent `Prefer: outlook.body-content-type="html"`.
+- Gmail text parts are decoded with the part's declared `charset=` (TextDecoder, UTF-8 fallback).
+- Gmail TRASH/SPAM listings need `includeSpamTrash=true`; `messages.list` leaves them out otherwise.
+- Graph attachment listing selects `contentId`, which belongs to `fileAttachment`, not the base type.
+  On a 400 it re-lists without it and reads each inline attachment once for its content id
+  (unverified against live Graph which branch runs). A failed listing throws, so the message goes to
+  the retry list instead of being saved without attachments. Already-stored messages skip the listing.
 
 ## Attachment payload policy
 
@@ -186,6 +237,56 @@ download is free, and the file then survives the message being deleted upstream.
   payload inline and "lazy" attachments would have been downloaded anyway.
 - Unreachable (token revoked, message deleted) → `{status:'unavailable'}` → 404 with
   _"no longer available from the mailbox"_, never a generic 500.
+- Graph: a 404 on the stored attachment id (the row's message id was re-pointed after a move, but
+  `remote_ref` still names the old message's attachment) re-lists the current message's attachments
+  and accepts exactly one name + size match. Uses `ATTACHMENT_FETCH_TIMEOUT_MS`, not the 30s client.
+- The Spam check runs **before** the "already stored" shortcut.
+- Downloads use the attachment row's own `filename` / `content_type` (the `files` row is shared by
+  sha256 across emails, and so may carry another email's name). The cid route serves raster
+  `image/*` inline only; SVG and anything else go out as `application/octet-stream` attachments.
+
+## Sending (`routes/emails-api.route.ts`)
+
+- The mailbox-connected check runs before any upload; attachments are hashed and uploaded only on a
+  dedupe miss (`routes/outbound-attachments.ts`); every failure path removes the local row and runs
+  its files through `purgeUnreferencedFiles`, and unrecorded uploads are deleted.
+- A failed or unconfirmed send saves the text to **`email_drafts`** (the table the Drafts folder
+  lists — moving the `emails` row to folder 7 made it vanish from every view) and deletes the local
+  row. Attachments are not kept on drafts; the error says so and returns `data.draftId`. The
+  composer sends its own `draftId` so that draft is updated instead of a second one created.
+- `email_drafts.to_list/cc_list/bcc_list` are jsonb: pass `JSON.stringify(array)`. node-postgres
+  sends a JS array as a Postgres array literal, which jsonb rejects — every draft with a recipient
+  failed to save until 2026-12-21 (an empty array became `{}` and hid it).
+- Graph attachments ≥ 3 MiB go through an upload session (`routes/graph-attachment-upload.ts`); a
+  definite refusal deletes the Graph draft. Gmail sends carry the same Message-ID we store.
+- `provider_message_id` is null for a fresh local row (it once held the first 100 body characters).
+- Inbox mail deliberately skips the newsletter hourly cap and tripwire pause (operator, 2026-12-21);
+  the composer warns before sending to a do-not-contact recipient (`emails.checkRecipients`:
+  person DNC for email, or a `spam_complaint`/`manual` suppression; bounces and unsubscribes do not
+  count).
+- **Reply threading:** Reply / Reply all send `inReplyToEmailId` (+ `replyAll`), resolved in
+  `routes/reply-threading.ts` within tenant + the send's campaign (not found → sent as a new
+  conversation, no error). Gmail gets `In-Reply-To` / `References` and the original's `threadId`;
+  Graph creates the draft with `createReply` / `createReplyAll` on the original `ms:` id, then PATCHes
+  our subject, body and recipients (404 → normal unthreaded path). Message-ID stays the first line
+  of our stored `raw_headers` (the generated `internet_message_id` column reads it).
+- **Replied/forwarded marker:** `emails.replied_at/replied_by_id/forwarded_at/forwarded_by_id`. The
+  send route marks the original (`routes/answer-marker.ts`) only after the provider accepts the
+  send, scoped to tenant + campaign, and returns `answered_original`. A reply written in the mailbox
+  is detected in `ingestEmail` only when a Sent message is newly inserted: its In-Reply-To (Gmail
+  header; Graph `String 0x1042` via one GET) matches `email_headers.internet_message_id`;
+  `replied_by_id` is NULL and only a later date overwrites. Mailbox forwards are not detected. Drafts
+  keep the link in `email_drafts.meta.answering` (JSON text).
+
+## Connecting a mailbox (OAuth)
+
+The signed `state` carries a nonce that must equal the `pc_oauth_google` / `pc_oauth_ms` HttpOnly
+cookie set by `getAuthUrl` (`startOAuthState` / `verifyOAuthNonce` in `lib/oauth-state.ts`); the
+callback always clears it, so a state works once and only in the browser that started it. Without
+this, an admin could send their consent link to someone else and store that person's mailbox tokens
+in their own workspace. Callbacks redirect to `env.appUrl` (not the API host) and pass only fixed
+error codes, never the provider's `error_description`. These cookies are on the website's cookie
+list (`pplcrm-website-claims`).
 
 ## Body storage split
 

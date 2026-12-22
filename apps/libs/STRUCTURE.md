@@ -108,6 +108,8 @@ libs/
         kysely.models.ts
         models.ts
         money.ts
+        newsletter-images.ts
+        newsletter-template-prompts.ts
         org-mode.ts
         phone.ts
         preflight-lint.ts

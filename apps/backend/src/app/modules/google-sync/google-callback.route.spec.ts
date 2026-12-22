@@ -1,12 +1,13 @@
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import { OAUTH_CALLBACK_LIMIT_MESSAGE } from '../../lib/oauth-callback-limit';
-import { encodeOAuthState } from '../../lib/oauth-state';
+import { OAUTH_NONCE_COOKIE, encodeOAuthState, type OAuthStatePayload } from '../../lib/oauth-state';
 import { runAcrossTenants } from '../../lib/tenant-context';
-import googleSyncCallbackRoute from './google-callback.route';
+import googleSyncCallbackRoute, { getCallbackUrl } from './google-callback.route';
 import { GoogleOAuthService } from './google-oauth.service';
 import { trackRequestScope } from '../../lib/request-scope';
 
@@ -14,24 +15,39 @@ import { trackRequestScope } from '../../lib/request-scope';
  * The callback is the point where a mailbox gets bound to an account. What is pinned here:
  *  - a missing or forged `state` never reaches GoogleOAuthService.handleCallback, so an
  *    attacker cannot have a victim's mailbox stored under their own tenant;
- *  - an internal failure redirects with a fixed code, never with the raw error text.
+ *  - a genuine state is accepted only from the browser that holds its nonce cookie, so a consent
+ *    link sent to someone else cannot store their mailbox in the sender's workspace;
+ *  - the redirect goes to the SPA (APP_URL), never to the API host;
+ *  - errors redirect with a fixed code, never with provider or internal text.
  */
 
-const FRONTEND = env.apiUrl.replace(':3000', ':4200');
+const FRONTEND = env.appUrl.replace(/\/+$/, '');
+const COOKIE = OAUTH_NONCE_COOKIE.google;
+const NONCE = 'browser-nonce-0123456789';
 
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify();
   trackRequestScope(app);
+  await app.register(cookie);
   await app.register(googleSyncCallbackRoute, { prefix: '/auth/google' });
   return app;
+}
+
+function stateWith(overrides: Partial<OAuthStatePayload> = {}): string {
+  return encodeOAuthState({
+    campaignId: '30000003',
+    nonce: NONCE,
+    tenantId: '20000002',
+    userId: '10000001',
+    ...overrides,
+  });
 }
 
 describe('google OAuth callback route', () => {
   let app: FastifyInstance;
   let handleCallback: ReturnType<typeof vi.spyOn>;
 
-  const VALID_STATE = (): string =>
-    encodeOAuthState({ campaignId: '30000003', tenantId: '20000002', userId: '10000001' });
+  const VALID_STATE = (): string => stateWith();
 
   beforeEach(async () => {
     app = await buildApp();
@@ -49,10 +65,30 @@ describe('google OAuth callback route', () => {
     await app.close();
   });
 
-  async function get(query: Record<string, string>): Promise<{ location: string; statusCode: number }> {
-    const res = await app.inject({ method: 'GET', query, url: '/auth/google/callback' });
-    return { location: String(res.headers['location'] ?? ''), statusCode: res.statusCode };
+  async function get(
+    query: Record<string, string>,
+    nonce: string | null = NONCE,
+  ): Promise<{ location: string; setCookie: string; statusCode: number }> {
+    const res = await app.inject({
+      cookies: nonce === null ? {} : { [COOKIE]: nonce },
+      method: 'GET',
+      query,
+      url: '/auth/google/callback',
+    });
+    const raw = res.headers['set-cookie'];
+    return {
+      location: String(res.headers['location'] ?? ''),
+      setCookie: Array.isArray(raw) ? raw.join('\n') : String(raw ?? ''),
+      statusCode: res.statusCode,
+    };
   }
+
+  it('redirects to the app origin, not the API host', async () => {
+    const { location } = await get({ code: 'auth-code', state: VALID_STATE() });
+
+    expect(location.startsWith(`${FRONTEND}/`)).toBe(true);
+    if (env.appUrl !== env.apiUrl) expect(location.startsWith(env.apiUrl)).toBe(false);
+  });
 
   it('rejects a forged state and never runs the token exchange', async () => {
     const { location, statusCode } = await get({ code: 'auth-code', state: 'forged.state' });
@@ -72,6 +108,36 @@ describe('google OAuth callback route', () => {
 
     expect(location).toContain('google_error=invalid_state');
     expect(handleCallback).not.toHaveBeenCalled();
+  });
+
+  describe('binding to the browser that started the flow', () => {
+    it('rejects a genuine state arriving without the nonce cookie (a link sent to another person)', async () => {
+      const { location } = await get({ code: 'auth-code', state: VALID_STATE() }, null);
+
+      expect(location).toBe(`${FRONTEND}/settings?google_error=invalid_state`);
+      expect(handleCallback).not.toHaveBeenCalled();
+    });
+
+    it('rejects a genuine state whose nonce differs from the cookie', async () => {
+      const { location } = await get({ code: 'auth-code', state: VALID_STATE() }, 'another-browser-nonce-xyz');
+
+      expect(location).toBe(`${FRONTEND}/settings?google_error=invalid_state`);
+      expect(handleCallback).not.toHaveBeenCalled();
+    });
+
+    it('clears the nonce cookie on success, so the same state cannot be used again', async () => {
+      const { location, setCookie } = await get({ code: 'auth-code', state: VALID_STATE() });
+
+      expect(location).toBe(`${FRONTEND}/settings?google_connected=1`);
+      expect(setCookie).toMatch(new RegExp(`${COOKIE}=;`));
+      expect(setCookie).toContain(`Path=${new URL(getCallbackUrl()).pathname}`);
+    });
+
+    it('clears the nonce cookie when the state is refused', async () => {
+      const { setCookie } = await get({ code: 'auth-code', state: 'forged.state' });
+
+      expect(setCookie).toMatch(new RegExp(`${COOKIE}=;`));
+    });
   });
 
   it('rejects a request with no state at all', async () => {
@@ -105,13 +171,29 @@ describe('google OAuth callback route', () => {
     expect(location).not.toContain('client_secret');
   });
 
-  it('honours a relative returnTo from a signed state', async () => {
-    const state = encodeOAuthState({
-      campaignId: '30000003',
-      returnTo: '/settings/email',
-      tenantId: '20000002',
-      userId: '10000001',
+  describe('provider errors', () => {
+    it('maps access_denied to its fixed code and drops error_description', async () => {
+      const { location } = await get({
+        error: 'access_denied',
+        error_description: 'Your account is locked. Call 555-0100 to restore it.',
+        state: VALID_STATE(),
+      });
+
+      expect(location).toBe(`${FRONTEND}/settings?google_error=access_denied`);
+      expect(location).not.toContain('555');
+      expect(handleCallback).not.toHaveBeenCalled();
     });
+
+    it('maps any other provider error to provider_error and never echoes the error value', async () => {
+      const { location } = await get({ error: 'Visit evil.example.com now', state: VALID_STATE() });
+
+      expect(location).toBe(`${FRONTEND}/settings?google_error=provider_error`);
+      expect(location).not.toContain('evil');
+    });
+  });
+
+  it('honours a relative returnTo from a signed state', async () => {
+    const state = stateWith({ returnTo: '/settings/email' });
 
     const { location } = await get({ code: 'auth-code', state });
 
@@ -119,12 +201,7 @@ describe('google OAuth callback route', () => {
   });
 
   it('ignores a protocol-relative returnTo (open redirect)', async () => {
-    const state = encodeOAuthState({
-      campaignId: '30000003',
-      returnTo: '//evil.example.com/steal',
-      tenantId: '20000002',
-      userId: '10000001',
-    });
+    const state = stateWith({ returnTo: '//evil.example.com/steal' });
 
     const { location } = await get({ code: 'auth-code', state });
 
@@ -137,14 +214,14 @@ describe('google OAuth callback route', () => {
     const PER_ADDRESS_LIMIT = 30;
     const randomId = (): string => String(Math.floor(Math.random() * 90000000) + 10000000);
     const randomAddress = (): string => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.7`;
-    const stateFor = (userId: string): string =>
-      encodeOAuthState({ campaignId: '30000003', tenantId: '20000002', userId });
+    const stateFor = (userId: string): string => stateWith({ userId });
 
     async function callback(
       userId: string,
       remoteAddress: string,
     ): Promise<{ body: string; retryAfter: number; statusCode: number }> {
       const res = await app.inject({
+        cookies: { [COOKIE]: NONCE },
         method: 'GET',
         query: { code: 'auth-code', state: stateFor(userId) },
         remoteAddress,

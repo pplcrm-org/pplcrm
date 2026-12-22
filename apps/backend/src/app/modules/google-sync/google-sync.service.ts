@@ -6,12 +6,14 @@ import type { IngestableEmail } from '../emails/services/email-ingester.service'
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
 import {
   FolderRetryList,
+  MailboxSyncRun,
   ProviderRefusedError,
   parseSyncState,
   recordFailedSave,
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
 import { MailboxReconnectRequiredError } from '../emails/services/mailbox-reconnect';
+import { plainTextToHtml } from '../emails/services/email-body-text';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
 
@@ -95,6 +97,53 @@ function isMissingPermission(status: number, body: string): boolean {
 
 const isEpochSeconds = (value: unknown): value is number => typeof value === 'number';
 
+/** How many messages a run saves between checks that the connection is still the one it started on. */
+const MESSAGES_BETWEEN_RUN_CHECKS = 25;
+
+/**
+ * Gmail list queries leave out Spam and Trash unless asked, so `label:TRASH` and `label:SPAM` on
+ * their own return nothing and those folders never synced.
+ */
+const LABELS_NEEDING_SPAM_TRASH = new Set(['TRASH', 'SPAM']);
+
+/**
+ * The one CRM folder a Gmail message belongs in, from its labels.
+ *
+ * Gmail labels are not folders: one message (one id) can carry INBOX and SENT at once (mail sent to
+ * yourself), and is listed under each. The CRM files it once, so each listing must agree on where.
+ * Trash and Spam win because Gmail removes INBOX on the way in and restores it on the way out;
+ * INBOX wins over SENT so a message to yourself is filed where replies are worked.
+ */
+function folderForGmailLabels(labelIds: readonly string[]): string | null {
+  if (labelIds.includes('TRASH')) return ALL_FOLDERS.TRASH;
+  if (labelIds.includes('SPAM')) return ALL_FOLDERS.SPAM;
+  if (labelIds.includes('INBOX')) return ALL_FOLDERS.INBOX;
+  if (labelIds.includes('SENT')) return ALL_FOLDERS.SENT;
+  return null;
+}
+
+/** The `charset=` of a MIME part's Content-Type header, if it names one. */
+function charsetOf(contentType: string): string | null {
+  const match = /charset\s*=\s*"?([^";\s]+)"?/i.exec(contentType);
+  return match ? (match[1] ?? null) : null;
+}
+
+/**
+ * Decode a text part's bytes in the charset the part declares. Gmail hands over the raw bytes, so
+ * reading everything as UTF-8 turned every Latin-1 or Windows-1252 accent into a replacement
+ * character. An unknown or missing label falls back to UTF-8.
+ */
+function decodeText(bytes: Buffer, charset: string | null): string {
+  if (charset) {
+    try {
+      return new TextDecoder(charset.toLowerCase()).decode(bytes);
+    } catch {
+      // RangeError: a label TextDecoder does not know. Fall through to UTF-8.
+    }
+  }
+  return bytes.toString('utf8');
+}
+
 export class GoogleSyncService {
   private readonly ingester: EmailIngesterService;
 
@@ -106,6 +155,10 @@ export class GoogleSyncService {
   }
 
   public async syncTenant(tenantId: string, campaignId: string, requestedBy: string): Promise<{ inserted: number }> {
+    // Taken BEFORE the access token, so a reconnect between the two cannot pair the new account's
+    // token with the old account's row: the first check below would see the change and stop.
+    const run = await MailboxSyncRun.start(this.db, 'google', tenantId, campaignId);
+    if (!run) return { inserted: 0 }; // disconnected since the job was queued
     const accessToken = await this.oauthSvc.getValidToken(tenantId, campaignId);
     const actorId = await this.ingester.resolveActorId(tenantId, campaignId, requestedBy);
 
@@ -119,16 +172,17 @@ export class GoogleSyncService {
 
     // Stored delta_link is a JSON-encoded map of label -> last_sync_time (epoch seconds).
     // A sentinel value { _needs_full_sync: true } signals that all folders must be fully resynced
-    // (set on reconnect or after removeAllLocalEmails). saveDeltaLink overwrites it with real
-    // positions after a successful sync, so no explicit clear is needed.
+    // (set on reconnect or after removeAllLocalEmails). The run overwrites it with real
+    // positions at the first folder checkpoint (MailboxSyncRun.checkpoint), so no explicit clear is needed.
     // The same value also holds, per folder, the messages that could not be saved yet — see
     // FolderRetryList.
-    const state = parseSyncState(await this.oauthSvc.getDeltaLink(tenantId, campaignId), isEpochSeconds);
+    const state = parseSyncState(run.storedState, isEpochSeconds);
 
     let inserted = 0;
     const currentSyncTime = Math.floor(Date.now() / 1000);
 
     for (const folder of syncFolders) {
+      if (!(await run.isCurrent())) return { inserted };
       const folderLastSync = state.positions[folder.label] || 0;
 
       let pageToken: string | null = null;
@@ -152,6 +206,8 @@ export class GoogleSyncService {
           q,
         });
         if (pageToken) urlParams.set('pageToken', pageToken);
+        if (LABELS_NEEDING_SPAM_TRASH.has(folder.label)) urlParams.set('includeSpamTrash', 'true');
+        if (pageToken && !(await run.isCurrent())) return { inserted };
 
         const res = await fetchWithRetry(
           `https://gmail.googleapis.com/gmail/v1/users/me/messages?${urlParams.toString()}`,
@@ -191,6 +247,9 @@ export class GoogleSyncService {
       const retryList = new FolderRetryList(state.retries[folder.label]);
       const idsToSave = [...new Set([...allMessageIds, ...retryList.untriedIds()])];
       for (const [index, msgId] of idsToSave.entries()) {
+        // Also before the first one: the listing above took time, and a disconnect or a reconnect
+        // with another account must not have this run file the old account's mail.
+        if (index % MESSAGES_BETWEEN_RUN_CHECKS === 0 && !(await run.isCurrent())) return { inserted };
         try {
           const wasSaved = await this.syncMessageDetails(
             accessToken,
@@ -238,6 +297,7 @@ export class GoogleSyncService {
       // entire older archive as deleted — and because a forced re-sync clears the watermark, that
       // would wipe an established mailbox's history on the press of a button.
       if (folderLastSync === 0) {
+        if (!(await run.isCurrent())) return { inserted };
         const localEmails = await this.db
           .selectFrom('emails')
           .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
@@ -247,6 +307,9 @@ export class GoogleSyncService {
           .where('emails.folder_id', '=', folder.pplcrmId)
           .where('emails.provider_message_id', 'like', 'google:%')
           .where('emails.detached_at', 'is', null)
+          // A row in the CRM's own Trash was put there by a user, not by the mailbox, so the
+          // mailbox's listing has no say over it.
+          .where('emails.deleted_at', 'is', null)
           .where('email_headers.tenant_id', '=', tenantId)
           .where('email_headers.date_sent', '>=', new Date(windowStart * 1000))
           .execute();
@@ -261,8 +324,9 @@ export class GoogleSyncService {
       }
 
       // Checkpoint per folder: a failure in Spam must not discard Inbox's progress, which would
-      // otherwise send the next run back to a full re-fetch.
-      await this.oauthSvc.saveDeltaLink(tenantId, campaignId, serializeSyncState(state));
+      // otherwise send the next run back to a full re-fetch. Written only if the connection is
+      // still the one this run started on (see MailboxSyncRun); otherwise the run stops here.
+      if (!(await run.checkpoint(serializeSyncState(state)))) return { inserted };
     }
 
     return { inserted };
@@ -295,7 +359,10 @@ export class GoogleSyncService {
     }
 
     const data: any = await res.json();
-    if (requiredLabel && !(data.labelIds ?? []).includes(requiredLabel)) return false;
+    const labelIds: string[] = Array.isArray(data.labelIds) ? data.labelIds : [];
+    if (requiredLabel && !labelIds.includes(requiredLabel)) return false;
+    // File it by its labels, not by which listing it came from — see folderForGmailLabels.
+    const targetFolderId = folderForGmailLabels(labelIds) ?? folderId;
     const payload = data.payload;
     if (!payload) return false;
 
@@ -326,7 +393,9 @@ export class GoogleSyncService {
     // Parse body parts recursively
     const parts = payload.parts ? payload.parts : [payload];
     const { html, text, attachments } = this.parseGmailParts(parts);
-    const bodyHtml = html || text || '';
+    // A text-only message is escaped into HTML rather than passed off as HTML: the sanitizer would
+    // strip anything in angle brackets (`<jane@example.org>`) and the line breaks would collapse.
+    const bodyHtml = html || (text ? plainTextToHtml(text) : '');
 
     // Map attachments to the generic ingestable structure
     const mappedAttachments = attachments.map((att: any) => ({
@@ -387,9 +456,28 @@ export class GoogleSyncService {
       bodyHtml,
       recipients,
       attachments: mappedAttachments,
+      isStillInFolder: async (otherId: string) => this.isStillLabelled(accessToken, otherId, targetFolderId),
+      // Already in the full message's headers; read only for a message stored in Sent.
+      inReplyTo: () => Promise.resolve(getHeader('in-reply-to')),
     };
 
-    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, folderId);
+    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, targetFolderId);
+  }
+
+  /**
+   * Whether Gmail still files the message with this id in the given CRM folder. Asked only when a
+   * new message shares its Message-ID with a stored one (see `ingestEmail`); a lookup that fails for
+   * any reason other than "not found" counts as still filed, so nothing is re-pointed on a guess.
+   */
+  private async isStillLabelled(accessToken: string, msgId: string, folderId: string): Promise<boolean> {
+    const res = await fetchWithRetry(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(msgId)}?format=minimal`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (res.status === 404) return false;
+    if (!res.ok) return true;
+    const data: any = await res.json();
+    return folderForGmailLabels(Array.isArray(data.labelIds) ? data.labelIds : []) === folderId;
   }
 
   private parseGmailParts(parts: any[]): { html: string; text: string; attachments: any[] } {
@@ -418,10 +506,11 @@ export class GoogleSyncService {
           cid,
           isInline,
         });
-      } else if (mimeType === 'text/html' && body?.data) {
-        html += this.decodeBase64Url(body.data);
-      } else if (mimeType === 'text/plain' && body?.data) {
-        text += this.decodeBase64Url(body.data);
+      } else if ((mimeType === 'text/html' || mimeType === 'text/plain') && body?.data) {
+        const contentType = (part.headers ?? []).find((h: any) => h.name.toLowerCase() === 'content-type')?.value ?? '';
+        const decoded = decodeText(this.decodeBase64UrlToBuffer(body.data), charsetOf(contentType));
+        if (mimeType === 'text/html') html += decoded;
+        else text += decoded;
       }
 
       if (part.parts) {
@@ -436,14 +525,6 @@ export class GoogleSyncService {
     }
 
     return { html, text, attachments };
-  }
-
-  private decodeBase64Url(str: string): string {
-    let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
-    while (base64.length % 4) {
-      base64 += '=';
-    }
-    return Buffer.from(base64, 'base64').toString('utf8');
   }
 
   private decodeBase64UrlToBuffer(str: string): Buffer {

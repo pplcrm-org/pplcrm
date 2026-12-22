@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
 import { Icon } from '@uxcommon/components/icons/icon';
 import type { PcIconNameType } from '@uxcommon/components/icons/icons.index';
 import { Swap } from '@uxcommon/components/swap/swap';
@@ -22,6 +22,11 @@ function readStoredCollapsed(): boolean {
 })
 export class EmailFolderList implements OnInit {
   protected readonly store = inject(EmailsStore);
+
+  constructor() {
+    // Stop the 2-minute inbox refresh as soon as the inbox is left, not at its next tick.
+    inject(DestroyRef).onDestroy(() => this.store.stopAutoRefresh());
+  }
 
   protected trackByFolderId = (_: number, f: EmailFolderType) => String(f.id);
 
@@ -87,7 +92,9 @@ export class EmailFolderList implements OnInit {
 
   private async loadOnInit(): Promise<void> {
     try {
-      await this.store.loadAllFoldersWithCounts();
+      // Also reloads the open folder's list: the stores outlive this page, so a return visit (or
+      // a visit after switching campaign) must not show the list from last time.
+      await this.store.enterInbox();
     } catch (e) {
       console.error('Failed to load folders with counts', e);
     }

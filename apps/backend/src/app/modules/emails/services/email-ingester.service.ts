@@ -4,6 +4,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
 import { StorageService } from '../../../lib/storage.service';
 import {
+  ALL_FOLDERS,
   EAGER_ATTACHMENT_MAX_BYTES,
   allowsEagerAttachmentFetch,
   allowsInlineImages,
@@ -13,6 +14,7 @@ import crypto from 'crypto';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
 import { extractBodyText, previewTextFrom, INLINE_BODY_MAX_BYTES } from './email-body-text';
 import { purgeUnreferencedFiles } from '../../../lib/file-references';
+import { cleanMessageId } from '../routes/reply-threading';
 import { logger } from '../../../logger';
 import { getFreshInboxPurgeStatus, inboxPurgeStillDue } from '../../billing/inbox-purge';
 
@@ -39,6 +41,20 @@ export interface IngestableEmail {
     remoteRef: string | null;
     fetchContent: () => Promise<Buffer>;
   }>;
+  /**
+   * Whether the provider still lists the message with this (unprefixed) provider id in the folder
+   * being synced. Asked only when a stored message of the same provider, in the same folder, has
+   * this message's Message-ID under a different provider id — see the Message-ID branch of
+   * `ingestEmail`. Left out, such a stored message counts as still listed, and nothing is re-pointed.
+   */
+  isStillInFolder?: (providerId: string) => Promise<boolean>;
+  /**
+   * The message's `In-Reply-To` Message-ID, or null when it has none. Asked only for a message
+   * newly stored in Sent, to mark the email it answers as replied (a reply written in Gmail or
+   * Outlook directly). A function so an adapter whose listing does not carry the header (Graph)
+   * fetches it only for those messages.
+   */
+  inReplyTo?: () => Promise<string | null>;
 }
 
 /** An attachment whose payload we downloaded and stored during ingestion. */
@@ -404,6 +420,71 @@ export class EmailIngesterService {
     return { filename, content_type: contentType, storage_key, sha256_hex, existing_file_id: null };
   }
 
+  /** Whether a message with this provider id is already stored for the campaign. */
+  public async hasMessage(tenantId: string, campaignId: string, remoteId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('emails')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .where('provider_message_id', '=', `${this.prefix}:${remoteId}`)
+      .executeTakeFirst();
+    return !!row;
+  }
+
+  /**
+   * Gmail keeps one message id whichever label the message carries, so a stored row and the
+   * provider listing can disagree about the folder while the id still matches. Graph issues a new
+   * id when a message moves, so for it an id match in another folder means the CRM user moved the
+   * row locally, which a sync must not undo.
+   */
+  private get providerIdSurvivesMoves(): boolean {
+    return this.prefix === 'google';
+  }
+
+  /**
+   * A reply written in the mailbox itself (not through the CRM) has just been stored in Sent: mark
+   * the email it answers — the stored message, in this tenant and campaign, whose Message-ID is the
+   * reply's In-Reply-To — as replied at the reply's date, by nobody the CRM knows
+   * (`replied_by_id` NULL; the inbox says "Replied from the mailbox").
+   *
+   * Only a newly stored Sent message gets here. The CRM's own sent copy is matched to its stored
+   * row by provider id or Message-ID before this point and never inserted, so a CRM reply (already
+   * marked with its sender by the send route) is not marked a second time. An existing marker is
+   * replaced only by a LATER reply, so a re-sync of an older reply never rolls the marker back.
+   * Best effort: a failure is logged and never fails the sync of the message.
+   */
+  private async markRepliedFromMailbox(
+    email: IngestableEmail,
+    tenantId: string,
+    campaignId: string,
+    newEmailId: string,
+  ): Promise<void> {
+    if (!email.inReplyTo) return;
+    try {
+      const inReplyTo = cleanMessageId(await email.inReplyTo());
+      if (!inReplyTo) return;
+      const repliedAt = email.dateSent;
+      await this.db
+        .updateTable('emails')
+        .set({ replied_at: repliedAt, replied_by_id: null })
+        .where('tenant_id', '=', tenantId)
+        .where('campaign_id', '=', campaignId)
+        .where('id', '!=', newEmailId)
+        .where('id', 'in', (eb) =>
+          eb
+            .selectFrom('email_headers')
+            .select('email_headers.email_id')
+            .where('email_headers.tenant_id', '=', tenantId)
+            .where('email_headers.internet_message_id', '=', inReplyTo),
+        )
+        .where((eb) => eb.or([eb('replied_at', 'is', null), eb('replied_at', '<', repliedAt)]))
+        .execute();
+    } catch (err) {
+      logger.warn({ err, tenantId, campaignId }, 'Could not mark the email a mailbox reply answers');
+    }
+  }
+
   public async ingestEmail(
     email: IngestableEmail,
     tenantId: string,
@@ -418,7 +499,7 @@ export class EmailIngesterService {
     // ingests into each context's Inbox independently (§15).
     const existing = await this.db
       .selectFrom('emails')
-      .select(['id', 'detached_at'])
+      .select(['id', 'detached_at', 'folder_id', 'deleted_at'])
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
       .where('provider_message_id', '=', dedupeKey)
@@ -428,9 +509,28 @@ export class EmailIngesterService {
       // The message is present upstream again. A user can move a message out of the inbox and
       // straight back in, so re-attach the existing row — with its comments, assignee, status and
       // favourite flag — instead of leaving a hidden row behind and inserting a second copy.
-      if (existing.detached_at != null) {
-        await this.applyEmailPatch(tenantId, String(existing.id), { detached_at: null });
+      const patch: Updateable<Models['emails']> = {};
+      if (existing.detached_at != null) patch.detached_at = null;
+
+      // Listed in another folder than the row is filed under: the message moved upstream (Gmail
+      // keeps its id across labels — moved to Trash, or marked "not spam"). Follow it, or the row
+      // stays filed where the message no longer is: a trashed message back in the Inbox after a
+      // re-sync, a rescued one in Spam for good. The rule:
+      //
+      // - A row the user put in the CRM's own Trash (`deleted_at`) stays there. That is the user's
+      //   decision inside the CRM and the mailbox does not overrule it; restoring it later uses its
+      //   trash provenance as usual.
+      // - Otherwise the row follows the mailbox when it was detached (the provider already told us
+      //   it left its old folder) or when the provider keeps ids across folders (Gmail), so an id
+      //   match in another folder can only mean the message moved.
+      if (
+        String(existing.folder_id) !== String(folderId) &&
+        existing.deleted_at == null &&
+        (existing.detached_at != null || this.providerIdSurvivesMoves)
+      ) {
+        patch.folder_id = folderId;
       }
+      await this.applyEmailPatch(tenantId, String(existing.id), patch);
       return false;
     }
 
@@ -455,21 +555,32 @@ export class EmailIngesterService {
         .where('email_headers.internet_message_id', '=', email.internetMessageId)
         .execute();
 
-      // 1. Same message already present in THIS folder. This is the same item
-      //    re-synced (possibly under a new provider ID) — refresh the dedupe key
-      //    so future syncs match by provider id, and skip insertion.
+      // 1. A stored message of THIS provider in THIS folder carries the same Message-ID under
+      //    another provider id. The Message-ID is chosen by the sender, so a match alone does not
+      //    make it the same item: two messages may share one (a list delivering a copy twice, a
+      //    sender reusing ids), and re-pointing the stored row would hide the newer one and make
+      //    the row swap between the two ids on every later sync. It is the same item only when
+      //    the stored id is no longer in this folder upstream:
       //
-      //    This is also the path a message takes when it is moved OUT of the folder and back in:
-      //    the provider issues a new ID on the way back, so the provider-id lookup above misses
-      //    and only the stable Message-ID finds the detached row. Clearing `detached_at` here is
-      //    what makes the round trip re-attach the original row — comments, assignee, status and
-      //    all — instead of leaving a hidden row behind and inserting a duplicate beside it.
-      const sameFolder = matches.find((m) => String(m.folder_id) === String(folderId));
-      if (sameFolder) {
-        const patch: Updateable<Models['emails']> = {};
-        if (sameFolder.provider_message_id !== dedupeKey) patch.provider_message_id = dedupeKey;
-        if (sameFolder.detached_at != null) patch.detached_at = null;
-        await this.applyEmailPatch(tenantId, String(sameFolder.id), patch);
+      //    - the row is detached: it left the folder, and Graph issues a NEW id when a message
+      //      comes back (moved out and back in). Clearing `detached_at` here is what makes the
+      //      round trip re-attach the original row — comments, assignee, status and all —
+      //      instead of leaving a hidden row behind and inserting a duplicate beside it.
+      //    - the provider no longer lists the stored id there (`isStillInFolder`): a local copy
+      //      tagged with the draft's id, which Graph replaces with a new id once it is sent, or
+      //      a move out and back that one delta reports in the opposite order.
+      //
+      //    Rows of the other provider are never re-pointed: with Gmail and Outlook both connected
+      //    the row would flip between `google:` and `ms:` on every sync.
+      const ownPrefix = `${this.prefix}:`;
+      for (const m of matches) {
+        const storedKey = m.provider_message_id;
+        if (String(m.folder_id) !== String(folderId) || !storedKey?.startsWith(ownPrefix)) continue;
+        const sameItem =
+          m.detached_at != null ||
+          (email.isStillInFolder !== undefined && !(await email.isStillInFolder(storedKey.slice(ownPrefix.length))));
+        if (!sameItem) continue;
+        await this.applyEmailPatch(tenantId, String(m.id), { provider_message_id: dedupeKey, detached_at: null });
         return false;
       }
 
@@ -488,9 +599,9 @@ export class EmailIngesterService {
         return false; // prevent duplicate insertion
       }
 
-      // 3. Otherwise the message only exists in other folders and is already
-      //    provider-tagged — this is a genuine cross-folder copy (e.g.
-      //    send-to-self in both Sent and Inbox). Fall through and insert fresh.
+      // 3. Otherwise every match is provider-tagged and still listed, or in another folder — a
+      //    genuine separate copy (e.g. send-to-self in both Sent and Inbox, or a second message
+      //    reusing the Message-ID). Fall through and insert fresh.
     }
 
     // Decide, per attachment, whether to pull the payload now or record it and wait.
@@ -759,6 +870,9 @@ export class EmailIngesterService {
         return true;
       });
       if (!inserted) this.discardBlobs(uploadedKeys);
+      if (inserted && String(folderId) === String(ALL_FOLDERS.SENT)) {
+        await this.markRepliedFromMailbox(email, tenantId, campaignId, emailId);
+      }
       return inserted;
     } catch (err) {
       // The transaction rolled back, and a later sync may try this message again: without this,

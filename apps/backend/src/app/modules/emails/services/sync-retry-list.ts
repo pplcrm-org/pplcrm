@@ -1,3 +1,5 @@
+import type { Kysely } from 'kysely';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
 
 /**
@@ -154,5 +156,151 @@ export function recordFailedSave(
     logger.error(details, 'Mailbox sync gave up on a message: it could not be saved and is skipped from now on');
   } else {
     logger.warn(details, 'Mailbox sync could not save a message; a later sync will try it again');
+  }
+}
+
+/** The connection row one sync run belongs to, as it was when the run started. */
+interface MailboxRowSnapshot {
+  id: string;
+  account: string | null;
+  deltaLink: string | null;
+}
+
+async function readMailboxRow(
+  db: Kysely<Models>,
+  provider: 'google' | 'ms',
+  tenantId: string,
+  campaignId: string,
+): Promise<MailboxRowSnapshot | undefined> {
+  const row =
+    provider === 'google'
+      ? await db
+          .selectFrom('google_oauth_tokens')
+          .select(['id', 'google_email as account', 'delta_link'])
+          .where('tenant_id', '=', tenantId)
+          .where('campaign_id', '=', campaignId)
+          .executeTakeFirst()
+      : await db
+          .selectFrom('ms_oauth_tokens')
+          .select(['id', 'ms_email as account', 'delta_link'])
+          .where('tenant_id', '=', tenantId)
+          .where('campaign_id', '=', campaignId)
+          .executeTakeFirst();
+  return row ? { id: String(row.id), account: row.account, deltaLink: row.delta_link } : undefined;
+}
+
+/**
+ * One sync run's claim on a mailbox connection, and the only way the run writes its progress.
+ *
+ * A run takes minutes, and while it runs the connection row can change under it:
+ *
+ * - "Re-sync recent mail" or a reconnect stores the needs-full-sync marker. A run that then wrote
+ *   its own in-memory position back over it made the re-sync silently do nothing.
+ * - A reconnect with a DIFFERENT account keeps the same row (it is upserted per campaign) but holds
+ *   another mailbox. A run that carried on would file the old account's mail, and write its
+ *   positions, into the new account's connection.
+ * - A disconnect deletes the row (and may have removed the synced mail), and the run must not keep
+ *   ingesting into a campaign that no longer has a mailbox.
+ * - A second run of the same mailbox (the cron, "Sync now" and the connect callback each queue one)
+ *   overlaps this one.
+ *
+ * So the run records the row id, the account address and the stored position it started from.
+ * Every write is conditional on all three being unchanged — the position being the one this run
+ * itself last wrote — and the run checks the same before each folder and page. When anything
+ * differs the run stops without an error and without writing: whoever changed the row (a reset, a
+ * reconnect, another run that saved first) owns it now, and the next scheduled run starts from what
+ * they stored. That is also how two overlapping runs are kept from overwriting each other: the
+ * first to checkpoint wins and the other stops at its next check.
+ *
+ * One case cannot be told apart: a reset or a same-account reconnect that lands before the run's
+ * FIRST checkpoint of a run that itself started from the marker. The stored value is the marker
+ * either way, and the run is already doing what the reset asked for — a sync from the 48-hour
+ * window — so carrying on is correct.
+ */
+export class MailboxSyncRun {
+  private constructor(
+    private readonly db: Kysely<Models>,
+    private readonly provider: 'google' | 'ms',
+    private readonly tenantId: string,
+    private readonly campaignId: string,
+    private readonly row: MailboxRowSnapshot,
+    private expectedDeltaLink: string | null,
+  ) {}
+
+  /** Null when the mailbox is not connected (any more). */
+  public static async start(
+    db: Kysely<Models>,
+    provider: 'google' | 'ms',
+    tenantId: string,
+    campaignId: string,
+  ): Promise<MailboxSyncRun | null> {
+    const row = await readMailboxRow(db, provider, tenantId, campaignId);
+    return row ? new MailboxSyncRun(db, provider, tenantId, campaignId, row, row.deltaLink) : null;
+  }
+
+  /** The stored position JSON the run started from. */
+  public get storedState(): string | null {
+    return this.row.deltaLink;
+  }
+
+  /** Whether the connection is still the one this run started on, with no newer position stored. */
+  public async isCurrent(): Promise<boolean> {
+    const now = await readMailboxRow(this.db, this.provider, this.tenantId, this.campaignId);
+    const current =
+      !!now && now.id === this.row.id && now.account === this.row.account && now.deltaLink === this.expectedDeltaLink;
+    if (!current) {
+      logger.info(
+        { provider: this.provider, tenantId: this.tenantId, campaignId: this.campaignId, disconnected: !now },
+        'Mailbox sync stopped: the connection was reset, reconnected, removed or saved by another run',
+      );
+    }
+    return current;
+  }
+
+  /**
+   * Store the run's progress, only if the connection is still the one the run started on. Also
+   * stamps `synced_at` and clears the last error, as a saved folder proves the connection works.
+   * Returns false, writing nothing, when the row changed; the caller must then stop.
+   */
+  public async checkpoint(deltaLink: string): Promise<boolean> {
+    const now = new Date();
+    const set = {
+      delta_link: deltaLink,
+      synced_at: now,
+      last_sync_error: null,
+      last_sync_error_at: null,
+      updated_at: now,
+    };
+    const saved =
+      this.provider === 'google'
+        ? await this.db
+            .updateTable('google_oauth_tokens')
+            .set(set)
+            .where('tenant_id', '=', this.tenantId)
+            .where('campaign_id', '=', this.campaignId)
+            .where('id', '=', this.row.id)
+            .where('google_email', 'is not distinct from', this.row.account)
+            .where('delta_link', 'is not distinct from', this.expectedDeltaLink)
+            .returning('id')
+            .executeTakeFirst()
+        : await this.db
+            .updateTable('ms_oauth_tokens')
+            .set(set)
+            .where('tenant_id', '=', this.tenantId)
+            .where('campaign_id', '=', this.campaignId)
+            .where('id', '=', this.row.id)
+            .where('ms_email', 'is not distinct from', this.row.account)
+            .where('delta_link', 'is not distinct from', this.expectedDeltaLink)
+            .returning('id')
+            .executeTakeFirst();
+    if (!saved) {
+      logger.info(
+        { provider: this.provider, tenantId: this.tenantId, campaignId: this.campaignId },
+        'Mailbox sync stopped before saving: the connection changed during the run',
+      );
+      return false;
+    }
+    this.expectedDeltaLink = deltaLink;
+    return true;
   }
 }

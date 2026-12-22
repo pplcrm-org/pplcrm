@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
-import { MAX_SAVE_TRIES } from '../emails/services/sync-retry-list';
+import { MAX_SAVE_TRIES, MailboxSyncRun } from '../emails/services/sync-retry-list';
 import { GoogleSyncService } from './google-sync.service';
 
 // The initial-sync window and the deletion sweep are coupled, and getting the coupling wrong
@@ -23,16 +23,51 @@ describe('GoogleSyncService initial window (integration)', () => {
   let savedDeltaLinks: string[];
   let issuedQueries: string[];
 
-  /** Minimal stand-in for GoogleOAuthService: only what syncTenant actually calls. */
-  function makeOAuthStub(deltaLink: string | null) {
+  const MAILBOX = 'mailbox@example.com';
+  const NEEDS_FULL_SYNC = JSON.stringify({ _needs_full_sync: true });
+
+  /**
+   * Connect the mailbox with `deltaLink` as its stored position, and return a minimal stand-in for
+   * GoogleOAuthService (only what syncTenant calls). The run reads and writes its position on the
+   * real connection row, so the row has to exist.
+   */
+  async function makeOAuthStub(deltaLink: string | null) {
+    await db
+      .insertInto('google_oauth_tokens')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        user_id: userId,
+        access_token: 'enc-access',
+        refresh_token: 'enc-refresh',
+        expires_at: new Date(Date.now() + HOUR_MS),
+        google_email: MAILBOX,
+        delta_link: deltaLink,
+      })
+      .onConflict((oc: any) => oc.columns(['tenant_id', 'campaign_id']).doUpdateSet({ delta_link: deltaLink }))
+      .execute();
     return {
       getValidToken: async () => 'test-token',
+      // Only read as a check that the database still answers, after a message failed to save.
       getDeltaLink: async () => deltaLink,
-      saveDeltaLink: async (_t: string, _c: string, value: string) => {
-        savedDeltaLinks.push(value);
-      },
     };
   }
+
+  const storedRow = async () =>
+    await db
+      .selectFrom('google_oauth_tokens')
+      .select(['delta_link', 'google_email'])
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .executeTakeFirst();
+
+  const changeRow = async (set: Record<string, unknown>) =>
+    await db
+      .updateTable('google_oauth_tokens')
+      .set(set)
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .execute();
 
   /**
    * Stand in for the Gmail REST API. Records the `q` of every list call and returns no messages,
@@ -117,6 +152,16 @@ describe('GoogleSyncService initial window (integration)', () => {
 
     vi.spyOn(StorageService.prototype, 'upload').mockResolvedValue(undefined);
     vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    // Record every position the run managed to store.
+    const realCheckpoint = MailboxSyncRun.prototype.checkpoint;
+    vi.spyOn(MailboxSyncRun.prototype, 'checkpoint').mockImplementation(async function (
+      this: MailboxSyncRun,
+      value: string,
+    ) {
+      const saved = await realCheckpoint.call(this, value);
+      if (saved) savedDeltaLinks.push(value);
+      return saved;
+    });
 
     await db.insertInto('tenants').values({ id: tenantId, name: 'Test Tenant' }).execute();
     await db
@@ -153,6 +198,7 @@ describe('GoogleSyncService initial window (integration)', () => {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('google_oauth_tokens').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -160,7 +206,7 @@ describe('GoogleSyncService initial window (integration)', () => {
 
   it('bounds a first sync to the last 48 hours', async () => {
     stubGmail();
-    service = new GoogleSyncService(db, makeOAuthStub(null) as any);
+    service = new GoogleSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -175,7 +221,7 @@ describe('GoogleSyncService initial window (integration)', () => {
 
   it('always carries an after: clause, so no query is unbounded', async () => {
     stubGmail();
-    service = new GoogleSyncService(db, makeOAuthStub(null) as any);
+    service = new GoogleSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -188,7 +234,7 @@ describe('GoogleSyncService initial window (integration)', () => {
   it('resumes from the stored watermark on an incremental sync', async () => {
     const watermark = Math.floor(Date.now() / 1000) - 600; // ten minutes ago
     stubGmail();
-    service = new GoogleSyncService(db, makeOAuthStub(JSON.stringify({ INBOX: watermark })) as any);
+    service = new GoogleSyncService(db, (await makeOAuthStub(JSON.stringify({ INBOX: watermark }))) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -203,7 +249,7 @@ describe('GoogleSyncService initial window (integration)', () => {
     await seedEmail('RECENT_MESSAGE', 1); // within the window
 
     stubGmail([]); // server returns nothing for the window
-    service = new GoogleSyncService(db, makeOAuthStub(JSON.stringify({ _needs_full_sync: true })) as any);
+    service = new GoogleSyncService(db, (await makeOAuthStub(JSON.stringify({ _needs_full_sync: true }))) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -219,7 +265,7 @@ describe('GoogleSyncService initial window (integration)', () => {
 
   it('checkpoints after each folder rather than only at the end', async () => {
     stubGmail();
-    service = new GoogleSyncService(db, makeOAuthStub(null) as any);
+    service = new GoogleSyncService(db, (await makeOAuthStub(null)) as any);
 
     await service.syncTenant(tenantId, campaignId, userId);
 
@@ -279,7 +325,7 @@ describe('GoogleSyncService initial window (integration)', () => {
     }
 
     async function run(stored: string | null, requestedBy = userId) {
-      const result = await new GoogleSyncService(db, makeOAuthStub(stored) as any).syncTenant(
+      const result = await new GoogleSyncService(db, (await makeOAuthStub(stored)) as any).syncTenant(
         tenantId,
         campaignId,
         requestedBy,
@@ -344,7 +390,7 @@ describe('GoogleSyncService initial window (integration)', () => {
         .mockResolvedValueOnce('revoked')
         .mockRejectedValueOnce(new Error('must be reconnected'));
       await expect(
-        new GoogleSyncService(db, { ...makeOAuthStub(null), getValidToken } as any).syncTenant(
+        new GoogleSyncService(db, { ...(await makeOAuthStub(null)), getValidToken } as any).syncTenant(
           tenantId,
           campaignId,
           userId,
@@ -364,7 +410,7 @@ describe('GoogleSyncService initial window (integration)', () => {
       );
       const markNeedsReconnect = vi.fn().mockResolvedValue(undefined);
       await expect(
-        new GoogleSyncService(db, { ...makeOAuthStub(null), markNeedsReconnect } as any).syncTenant(
+        new GoogleSyncService(db, { ...(await makeOAuthStub(null)), markNeedsReconnect } as any).syncTenant(
           tenantId,
           campaignId,
           userId,
@@ -376,11 +422,8 @@ describe('GoogleSyncService initial window (integration)', () => {
     it('records nothing when the database is unavailable, so the same range is read again', async () => {
       stubMailbox(['A', 'B']);
       vi.spyOn(EmailIngesterService.prototype, 'ingestEmail').mockRejectedValue(new Error('connection refused'));
-      const oauth = makeOAuthStub(JSON.stringify(POSITIONS));
-      const getDeltaLink = vi
-        .fn()
-        .mockResolvedValueOnce(JSON.stringify(POSITIONS))
-        .mockRejectedValue(new Error('connection refused'));
+      const oauth = await makeOAuthStub(JSON.stringify(POSITIONS));
+      const getDeltaLink = vi.fn().mockRejectedValue(new Error('connection refused'));
 
       await expect(
         new GoogleSyncService(db, { ...oauth, getDeltaLink } as any).syncTenant(tenantId, campaignId, userId),
@@ -399,6 +442,189 @@ describe('GoogleSyncService initial window (integration)', () => {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirstOrThrow();
       expect(String(row.createdby_id)).toBe(userId); // the campaign's admin
+    });
+  });
+
+  /** Gmail with one listing per label; `details` answers the per-message fetch by id. */
+  function stubLabels(
+    listed: Record<string, string[]>,
+    details: (id: string) => unknown,
+    onList?: (label: string) => Promise<void>,
+  ) {
+    issuedQueries = [];
+    const listUrls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const parsed = new URL(String(url));
+        if (parsed.pathname.endsWith('/messages')) {
+          listUrls.push(parsed);
+          const label = /label:(\w+)/.exec(parsed.searchParams.get('q') ?? '')?.[1] ?? '';
+          if (onList) await onList(label);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ messages: (listed[label] ?? []).map((id) => ({ id })) }),
+          };
+        }
+        const id = parsed.pathname.split('/').pop() ?? '';
+        return { ok: true, status: 200, json: async () => details(id) };
+      }),
+    );
+    return listUrls;
+  }
+
+  const textMessage = (id: string, labelIds: string[], body: Buffer, contentType = 'text/plain; charset=UTF-8') => ({
+    id,
+    labelIds,
+    payload: {
+      mimeType: 'text/plain',
+      headers: [
+        { name: 'From', value: 'sender@example.com' },
+        { name: 'Message-ID', value: `<${id}@example.com>` },
+        { name: 'Content-Type', value: contentType },
+      ],
+      body: { data: body.toString('base64url') },
+    },
+  });
+
+  const storedBody = async (providerId: string) => {
+    const row = await db
+      .selectFrom('emails')
+      .innerJoin('email_bodies', 'email_bodies.email_id', 'emails.id')
+      .select([
+        'email_bodies.body_html as body_html',
+        'email_bodies.body_text as body_text',
+        'emails.folder_id as folder_id',
+      ])
+      .where('emails.tenant_id', '=', tenantId)
+      .where('emails.provider_message_id', '=', `google:${providerId}`)
+      .executeTakeFirst();
+    return row;
+  };
+
+  it('asks Gmail to include Spam and Trash when listing those two folders', async () => {
+    const listUrls = stubLabels({}, () => ({}));
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    const flag = (label: string) =>
+      listUrls
+        .find((u) => (u.searchParams.get('q') ?? '').startsWith(`label:${label}`))
+        ?.searchParams.get('includeSpamTrash');
+    expect(flag('TRASH')).toBe('true');
+    expect(flag('SPAM')).toBe('true');
+    expect(flag('INBOX')).toBeNull();
+    expect(flag('SENT')).toBeNull();
+  });
+
+  it('keeps a plain-text body as text: angle brackets and line breaks survive', async () => {
+    const text = 'Hi,\nJane Doe <jane@example.org> wrote:\n> see you';
+    stubLabels({ INBOX: ['PLAIN'] }, (id) => textMessage(id, ['INBOX'], Buffer.from(text, 'utf8')));
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    const body = await storedBody('PLAIN');
+    expect(body?.body_html).toContain('&lt;jane@example.org&gt;');
+    expect(body?.body_html).toContain('Hi,\nJane Doe');
+    expect(body?.body_text).toContain('<jane@example.org>');
+  });
+
+  it('decodes a body in the charset its part declares', async () => {
+    stubLabels({ INBOX: ['LATIN1'] }, (id) =>
+      textMessage(id, ['INBOX'], Buffer.from('Caf\xe9 cr\xe8me', 'latin1'), 'text/plain; charset="ISO-8859-1"'),
+    );
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    expect((await storedBody('LATIN1'))?.body_text).toBe('Café crème');
+  });
+
+  it('files a message by its labels, so one sent to yourself is not moved to Sent', async () => {
+    stubLabels({ INBOX: ['SELF'], SENT: ['SELF'] }, (id) => textMessage(id, ['INBOX', 'SENT'], Buffer.from('hi')));
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    expect(String((await storedBody('SELF'))?.folder_id)).toBe(INBOX);
+  });
+
+  it('follows a message trashed in Gmail into the CRM Trash on a re-sync', async () => {
+    const TRASH = '5';
+    await seedEmail('TRASHED', 1); // filed under Inbox
+    stubLabels({ TRASH: ['TRASHED'] }, (id) => textMessage(id, ['TRASH'], Buffer.from('bye')));
+    await new GoogleSyncService(db, (await makeOAuthStub(NEEDS_FULL_SYNC)) as any).syncTenant(
+      tenantId,
+      campaignId,
+      userId,
+    );
+
+    const row = await db
+      .selectFrom('emails')
+      .select(['folder_id', 'detached_at'])
+      .where('tenant_id', '=', tenantId)
+      .where('provider_message_id', '=', 'google:TRASHED')
+      .executeTakeFirstOrThrow();
+    expect(String(row.folder_id)).toBe(TRASH);
+    expect(row.detached_at).toBeNull();
+  });
+
+  // A run takes minutes; the connection can change under it. It used to write its own positions
+  // back regardless, over a reset, into another account's connection, or into a removed one.
+  describe('when the connection changes during a run', () => {
+    const WATERMARK = Math.floor(Date.now() / 1000) - 600;
+    const POSITIONS = JSON.stringify({ INBOX: WATERMARK, SENT: WATERMARK, TRASH: WATERMARK, SPAM: WATERMARK });
+
+    it('stops and keeps a "Re-sync recent mail" request made meanwhile', async () => {
+      stubLabels(
+        {},
+        () => ({}),
+        async (label) => {
+          if (label === 'SENT') await changeRow({ delta_link: NEEDS_FULL_SYNC });
+        },
+      );
+      await new GoogleSyncService(db, (await makeOAuthStub(POSITIONS)) as any).syncTenant(tenantId, campaignId, userId);
+
+      expect(savedDeltaLinks).toHaveLength(1); // the Inbox only
+      expect((await storedRow())?.delta_link).toBe(NEEDS_FULL_SYNC);
+    });
+
+    it('stops when a different account is connected meanwhile, and saves nothing into it', async () => {
+      stubLabels(
+        { SENT: ['OLD_ACCOUNT_MAIL'] },
+        (id) => textMessage(id, ['SENT'], Buffer.from('hi')),
+        async (label) => {
+          if (label === 'SENT') await changeRow({ google_email: 'other@example.com', delta_link: NEEDS_FULL_SYNC });
+        },
+      );
+      await new GoogleSyncService(db, (await makeOAuthStub(POSITIONS)) as any).syncTenant(tenantId, campaignId, userId);
+
+      expect(await survives('OLD_ACCOUNT_MAIL')).toBe(false);
+      expect(await storedRow()).toEqual({ delta_link: NEEDS_FULL_SYNC, google_email: 'other@example.com' });
+    });
+
+    it('stops when the mailbox is disconnected meanwhile', async () => {
+      stubLabels(
+        { SENT: ['AFTER_DISCONNECT'] },
+        (id) => textMessage(id, ['SENT'], Buffer.from('hi')),
+        async (label) => {
+          if (label === 'SENT') {
+            await db.deleteFrom('google_oauth_tokens').where('tenant_id', '=', tenantId).execute();
+          }
+        },
+      );
+      const result = await new GoogleSyncService(db, (await makeOAuthStub(POSITIONS)) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(result.inserted).toBe(0);
+      expect(await survives('AFTER_DISCONNECT')).toBe(false);
+      expect(await storedRow()).toBeUndefined();
+    });
+
+    it('does nothing for a mailbox that is no longer connected', async () => {
+      stubLabels({}, () => ({}));
+      const getValidToken = vi.fn();
+      const result = await new GoogleSyncService(db, { getValidToken } as any).syncTenant(tenantId, campaignId, userId);
+      expect(result.inserted).toBe(0);
+      expect(getValidToken).not.toHaveBeenCalled();
     });
   });
 });

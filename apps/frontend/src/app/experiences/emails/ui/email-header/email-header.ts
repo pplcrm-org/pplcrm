@@ -9,6 +9,8 @@ import { Icon } from '@uxcommon/components/icons/icon';
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
 import { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { getUserErrorMessage } from '../../../../services/api/user-message';
+import { AuthService } from '../../../../auth/auth-service';
+import { answerMarkers } from '../../services/answer-marker';
 import { EmailPrinter } from '../../services/email-printer';
 import { EmailsStore } from '../../services/store/emailstore';
 import { EmailAssign } from '../email-assign/email-assign';
@@ -31,10 +33,13 @@ export class EmailHeader {
   private readonly printer = inject(EmailPrinter);
   private store = inject(EmailsStore);
   private personsSvc = inject(PersonsService);
+  private readonly auth = inject(AuthService);
 
   private readonly createTaskDialog = viewChild<EmailCreateTaskDialog>('createTaskDialog');
 
   protected headerData = computed(() => this.store.getEmailHeaderById(this.email()?.id)());
+  /** "You replied on …" / "Sam forwarded on …" lines for the open email. */
+  protected readonly answerMarkers = computed(() => answerMarkers(this.email(), this.auth.getUser()?.id));
   protected isClosed = signal(false);
   protected isFavourite = signal(false);
 

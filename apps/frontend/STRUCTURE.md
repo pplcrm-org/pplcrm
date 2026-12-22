@@ -160,9 +160,11 @@ apps/
                 email-images.store.ts
                 email-state.store.ts
                 emailstore.ts
+              answer-marker.ts
               email-printer.ts
               email-sla.ts
               emails-service.ts
+              reply-builder.ts
             ui/
               email-activities/
                 email-activities.html
@@ -420,6 +422,7 @@ apps/
             storage/
               storage-settings.html
               storage-settings.ts
+            mailbox-connect-error.ts
             personal-settings-redirect.ts
             settings-page.html
             settings-page.ts

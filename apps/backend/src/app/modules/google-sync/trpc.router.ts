@@ -1,12 +1,13 @@
 import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
-import { GoogleOAuthService, NEEDS_FULL_SYNC } from './google-oauth.service';
+import { GoogleOAuthService } from './google-oauth.service';
 import { GoogleSyncService } from './google-sync.service';
 import { BaseRepository } from '../../lib/base.repo';
 import { env } from '../../../env';
 import { z } from 'zod';
 import { idSchema } from '@common';
 import { sql } from 'kysely';
-import { encodeOAuthState } from '../../lib/oauth-state';
+import { startOAuthState } from '../../lib/oauth-state';
+import { getCallbackUrl } from './google-callback.route';
 import { assertNotDemoMode } from '../demo/demo-guard';
 import { assertPlanFeature } from '../../lib/plan-gate';
 import { BadRequestError } from '../../errors/app-errors';
@@ -31,7 +32,7 @@ function getServices() {
     _oauthSvc = new GoogleOAuthService(db, {
       clientId: env.googleClientId ?? '',
       clientSecret: env.googleClientSecret ?? '',
-      redirectUri: env.googleRedirectUri ?? `${env.apiUrl}/auth/google/callback`,
+      redirectUri: getCallbackUrl(),
     });
     _syncSvc = new GoogleSyncService(db, _oauthSvc);
   }
@@ -57,7 +58,8 @@ function getAuthUrl() {
       await assertNotDemoMode(BaseRepository.dbInstance, ctx.auth.tenant_id);
       await assertPlanFeature(BaseRepository.dbInstance, ctx.auth.tenant_id, 'inbox');
       const { oauthSvc } = getServices();
-      const state = encodeOAuthState({
+      // Sets the flow's nonce cookie on this response, so only this browser can complete the flow.
+      const state = startOAuthState(ctx.res, 'google', getCallbackUrl(), {
         userId: ctx.auth.user_id,
         tenantId: ctx.auth.tenant_id,
         campaignId: input.campaignId,
@@ -166,7 +168,7 @@ function resetSync() {
   return adminOrOwnerProcedure.input(campaignInput).mutation(async ({ ctx, input }) => {
     await assertPlanFeature(BaseRepository.dbInstance, ctx.auth.tenant_id, 'inbox');
     const { oauthSvc } = getServices();
-    await oauthSvc.saveDeltaLink(ctx.auth.tenant_id, input.campaignId, NEEDS_FULL_SYNC);
+    await oauthSvc.resetDeltaLink(ctx.auth.tenant_id, input.campaignId);
     return { success: true };
   });
 }

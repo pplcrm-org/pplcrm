@@ -10,6 +10,7 @@ import {
   TASK_BOARD_STATUSES,
   TASK_STATUS_LABELS,
   TaskBoardStatus,
+  escapeHtml,
 } from '../../../../../../../../libs/common/src';
 import type { IAuthUser } from '../../../../../../../../libs/common/src/lib/auth';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -70,12 +71,17 @@ export class EmailCreateTaskDialog {
       hour: '2-digit',
       minute: '2-digit',
     });
-    const fromPart = em.from_name ? `${em.from_name} &lt;${em.from_email}&gt;` : (em.from_email ?? '');
-    const subject = em.subject ?? '(no subject)';
+    // The sender controls the name, address and subject, and the task view renders details as
+    // HTML (img, style and links survive its sanitizer), so every one of them is escaped here.
+    const fromPart = em.from_name
+      ? `${escapeHtml(em.from_name)} &lt;${escapeHtml(em.from_email ?? '')}&gt;`
+      : escapeHtml(em.from_email ?? '');
+    const subject = em.subject || '(no subject)';
+    const safeSubject = escapeHtml(subject);
     const url = `/inbox?email=${encodeURIComponent(em.id)}`;
     const details =
-      `<p><a href="${url}">View email thread: ${subject}</a></p>` +
-      `<p>From: ${fromPart}<br>Date: ${datePart}<br>Subject: ${subject}</p>`;
+      `<p><a href="${url}">View email thread: ${safeSubject}</a></p>` +
+      `<p>From: ${fromPart}<br>Date: ${escapeHtml(datePart)}<br>Subject: ${safeSubject}</p>`;
 
     this.payload.set({
       // Prefill a sensible title so the task reads as a follow-up on this thread (§3).
