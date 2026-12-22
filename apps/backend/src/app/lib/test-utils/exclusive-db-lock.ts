@@ -72,6 +72,11 @@ export function useExclusiveDbLock(key: number): void {
 
   beforeAll(async () => {
     holder = await BaseRepository.dbInstance.startTransaction().execute();
+    // The app's own limits (statement-timeout.ts) are shorter than another file may hold the lock.
+    const limit = String(LOCK_WAIT_TIMEOUT_MS);
+    await sql`select set_config('lock_timeout', ${limit}, true), set_config('statement_timeout', ${limit}, true)`.execute(
+      holder,
+    );
     await sql`select pg_advisory_xact_lock(${key}::bigint)`.execute(holder);
   }, LOCK_WAIT_TIMEOUT_MS);
 

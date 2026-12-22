@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
-import { Kysely, PostgresDialect } from 'kysely';
+import type { DatabaseConnection } from 'kysely';
+import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import path from 'path';
 import { Pool } from 'pg';
@@ -25,6 +26,21 @@ export interface MigrationDbConfig {
 }
 
 /**
+ * While a schema change waits for a table lock, every later query on that table queues behind it, so
+ * one long transaction could stop the live app. Over this limit the migration fails and is rolled
+ * back, the old version keeps running, and the deploy can be started again.
+ */
+export const MIGRATION_LOCK_TIMEOUT_MS = 10_000;
+
+/** Session settings for a migration connection. A migration may run long, but not wait long. */
+export async function prepareMigrationConnection(connection: DatabaseConnection): Promise<void> {
+  await allowAllTenants(connection);
+  await connection.executeQuery(
+    CompiledQuery.raw(`select set_config('lock_timeout', $1, false)`, [String(MIGRATION_LOCK_TIMEOUT_MS)]),
+  );
+}
+
+/**
  * S-2 (schema review 2026-07-06): migrations run on their own short-lived
  * connection using the owner role — separate from the runtime pool, which
  * connects as the least-privilege app role and has no DDL rights. The pool is
@@ -38,7 +54,7 @@ async function withMigrator<T>(
   const db = new Kysely<Models>({
     dialect: new PostgresDialect({
       pool: new Pool({ ...config, max: 2, application_name: 'pplcrm-migrate' }),
-      onReserveConnection: allowAllTenants,
+      onReserveConnection: prepareMigrationConnection,
     }),
   });
   const migrator = new Migrator({

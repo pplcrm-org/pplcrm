@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
  * for it. The limit is shortened to SHORT_MS here, and the pool holds one connection, so every
  * query in this file runs on the connection the previous one used.
  */
-const { SHORT_MS } = vi.hoisted(() => ({ SHORT_MS: 500 }));
+const { SHORT_MS, LOCK_MS } = vi.hoisted(() => ({ SHORT_MS: 500, LOCK_MS: 200 }));
 
 vi.mock('pg', async (importOriginal) => {
   const actual = await importOriginal<typeof PgModule>();
@@ -21,6 +21,7 @@ vi.mock('pg', async (importOriginal) => {
 vi.mock('./statement-timeout', async (importOriginal) => ({
   ...(await importOriginal<typeof StatementTimeout>()),
   DEFAULT_STATEMENT_TIMEOUT_MS: SHORT_MS,
+  DEFAULT_LOCK_TIMEOUT_MS: LOCK_MS,
 }));
 
 import { Client } from 'pg';
@@ -105,6 +106,26 @@ describe('statement time limit (DB-4)', () => {
       expect(rows).toEqual([{ statement_timeout: '0' }]);
     } finally {
       await client.end();
+    }
+  });
+
+  it('stops waiting for a lock at the lock limit, also when the statement limit is longer', async () => {
+    const lock = sql`select pg_advisory_xact_lock(727274)`;
+    const holder = new Client({ ...env.db });
+    await holder.connect();
+    try {
+      await holder.query('begin');
+      await holder.query('select pg_advisory_xact_lock(727274)');
+      const waits = [lock.execute(db), withStatementTimeout(db, LONGER_MS, (trx) => lock.execute(trx))];
+      for (const wait of await Promise.allSettled(waits)) {
+        const err: unknown = wait.status === 'rejected' ? wait.reason : null;
+        expect(err).toMatchObject({ code: '55P03' });
+        expect(errorMessageOf(err)).toBe(STATEMENT_TIMEOUT_MESSAGE);
+      }
+      await holder.query('commit');
+      await lock.execute(db); // free again, on the same connection
+    } finally {
+      await holder.end();
     }
   });
 

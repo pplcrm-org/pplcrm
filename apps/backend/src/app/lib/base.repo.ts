@@ -34,7 +34,7 @@ import type { GridColumnFilter } from '../../../../../libs/common/src';
 import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
-import { DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
+import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Client, Pool } from 'pg';
 import { env } from '../../env';
 import { NotFoundError } from '../errors/app-errors';
@@ -108,14 +108,14 @@ const dialect = new PostgresDialect({
   // connection so the Postgres RLS policies apply it. Runs on *every* checkout (standalone
   // queries and transactions alike). is_local=false so it survives the whole checkout; the
   // next checkout always overwrites it, so a pooled connection can never carry a stale scope.
-  // DB-4: the same statement sets the time limit, so it costs no extra round trip and is reset
-  // on every checkout too. Longer limits are per transaction; see statement-timeout.ts.
+  // DB-4: the same statement sets the time limits (running, and waiting for a lock), so they cost no
+  // extra round trip and are reset on every checkout too. Longer limits are per transaction; see statement-timeout.ts.
   onReserveConnection: async (connection) => {
     const { tenantId, allTenants } = databaseScope();
     await connection.executeQuery(
       CompiledQuery.raw(
-        `select set_config('app.tenant_id', $1, false), set_config('app.all_tenants', $2, false), set_config('statement_timeout', $3, false)`,
-        [tenantId, allTenants ? 'on' : 'off', String(DEFAULT_STATEMENT_TIMEOUT_MS)],
+        `select set_config('app.tenant_id', $1, false), set_config('app.all_tenants', $2, false), set_config('statement_timeout', $3, false), set_config('lock_timeout', $4, false)`,
+        [tenantId, allTenants ? 'on' : 'off', String(DEFAULT_STATEMENT_TIMEOUT_MS), String(DEFAULT_LOCK_TIMEOUT_MS)],
       ),
     );
   },

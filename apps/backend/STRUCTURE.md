@@ -42,6 +42,7 @@ apps/
           2026-12-22-receipt-email-failure.ts
           2026-12-22-restore-placeholder-households.ts
           2026-12-22-store-emails-lowercase.ts
+          2026-12-22-z-drop-covered-indexes.ts
           schema.sql
         config/
           email-folders.config.ts

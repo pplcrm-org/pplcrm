@@ -17,6 +17,14 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 export const DEFAULT_STATEMENT_TIMEOUT_MS = 60_000;
 
 /**
+ * How long one statement may wait for a lock before Postgres cancels it, with code 55P03. Set beside
+ * the statement limit, and shorter, so a blocked request gives its pooled connection back sooner. It
+ * stays the same in transactions that ask for a longer statement limit: they need the time to work,
+ * not to wait. Also applies to the advisory locks taken with pg_advisory_xact_lock.
+ */
+export const DEFAULT_LOCK_TIMEOUT_MS = 30_000;
+
+/**
  * For statements whose work grows with a workspace's data: bulk deletes, full-membership scans,
  * rebuilds. Below DEFAULT_JOB_TIMEOUT_MS (15 minutes, lib/jobs/cron-registry.ts), so the statement is
  * cancelled before the worker gives up on the job and leaves it running.
@@ -29,7 +37,8 @@ export const LONG_STATEMENT_TIMEOUT_MS = 10 * 60_000;
  */
 export const WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS = 50 * 60_000;
 
-const QUERY_CANCELED = '57014';
+/** query_canceled (over the statement limit) and lock_not_available (over the lock limit). */
+const TIME_LIMIT_CODES: ReadonlySet<unknown> = new Set(['57014', '55P03']);
 
 /** Shown to users (and kept on failed imports and exports) in place of the database's wording. */
 export const STATEMENT_TIMEOUT_MESSAGE = 'This took too long and was stopped. Please try again.';
@@ -77,8 +86,9 @@ export async function executeWithStatementTimeout<R>(
   return withStatementTimeout(db, timeoutMs, async (trx) => (await trx.executeQuery(query)).rows);
 }
 
+/** Whether Postgres stopped a statement for running, or for waiting for a lock, too long. */
 export function isStatementTimeout(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && 'code' in err && err.code === QUERY_CANCELED;
+  return typeof err === 'object' && err !== null && 'code' in err && TIME_LIMIT_CODES.has(err.code);
 }
 
 /**

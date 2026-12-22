@@ -62,6 +62,35 @@ create `Microsoft.Insights` resources in the RG (Contributor covers it).
 After the first monitoring deploy: Portal → `pplcrm-ops-ag` → **Test action group**: confirm the
 phone push + email arrive (push requires being signed into the Azure mobile app).
 
+## Slow queries
+
+`main.bicep` (`pgObservability`) turns on two things on the Postgres server. Both leave out the values
+in a query, because those are supporters' personal data.
+
+**Totals per query** (`pg_stat_statements`). Needs one command per database, as the server admin,
+because the migration role may not create this extension:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+```
+
+Then, as the server admin, the queries that used the most time:
+
+```sql
+SELECT calls, round(mean_exec_time) AS avg_ms, round(total_exec_time / 1000) AS total_s, rows, left(query, 200) AS query
+FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20;
+```
+
+**The log of single slow statements** (a second or more), kept for 7 days:
+
+```bash
+az postgres flexible-server server-logs list -g pplcrm-cad-prod -s pplcrm-pg -o table
+az postgres flexible-server server-logs download -g pplcrm-cad-prod -s pplcrm-pg -n <file name>
+```
+
+The time limits (60 seconds to run, 30 to wait for a lock, 10 to wait for a lock in a migration) are
+set by the backend, in `lib/statement-timeout.ts` and `migrations/run-migrations.ts`.
+
 ## Deploy a region (manual data plane)
 
 ```bash

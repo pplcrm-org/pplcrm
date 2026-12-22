@@ -75,16 +75,43 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   }
 }
 
-// Allow-list the trusted extensions the schema baseline creates (pg_trgm, pgcrypto). Azure blocks
-// CREATE EXTENSION until they appear here.
+// Allow-list the extensions: the two the schema baseline creates (pg_trgm, pgcrypto), and
+// pg_stat_statements for finding slow queries. Azure blocks CREATE EXTENSION until they appear here.
 resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
   parent: pg
   name: 'azure.extensions'
   properties: {
-    value: 'PG_TRGM,PGCRYPTO'
+    value: 'PG_TRGM,PGCRYPTO,PG_STAT_STATEMENTS'
     source: 'user-override'
   }
 }
+
+// Finding slow queries (README.md, "Slow queries"). All take effect without a restart.
+var pgObservability = [
+  // Count calls and time per query. Azure loads the library already, with tracking off.
+  { name: 'pg_stat_statements.track', value: 'top' }
+  // Log every statement that takes a second or more...
+  { name: 'log_min_duration_statement', value: '1000' }
+  // ...without its parameter values, which are supporters' names, emails and addresses.
+  { name: 'log_parameter_max_length', value: '0' }
+  // Keep the log files downloadable for a week. Without this nothing can read them.
+  { name: 'logfiles.download_enable', value: 'on' }
+  { name: 'logfiles.retention_days', value: '7' }
+]
+
+// One at a time: the server refuses a setting while it is still applying another.
+@batchSize(1)
+resource pgObservabilitySettings 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = [
+  for setting in pgObservability: {
+    parent: pg
+    name: setting.name
+    properties: {
+      value: setting.value
+      source: 'user-override'
+    }
+    dependsOn: [pgExtensions]
+  }
+]
 
 resource pgDatabase 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: pg
