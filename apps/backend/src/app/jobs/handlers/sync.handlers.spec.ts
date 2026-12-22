@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import { GoogleSyncService } from '../../modules/google-sync/google-sync.service
 import { MsSyncService } from '../../modules/ms-sync/ms-sync.service';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { handleGoogleSync, handleMsSync, handleScheduleSyncJobs } from './sync.handlers';
 
 /**
@@ -294,5 +295,27 @@ describe('handleGoogleSync / handleMsSync (processing-time plan gate)', () => {
 
     expect(msSyncSpy).toHaveBeenCalledTimes(1);
     expect(msSyncSpy).toHaveBeenCalledWith(tenantId, campaignId, 'system');
+  });
+});
+
+/**
+ * The fan-out used to sit inside a catch that only logged, so a failing query let the job
+ * complete: no retry, no failed row for the ops watchdog, nothing in Sentry. It must now fail the
+ * job.
+ */
+describe('handleScheduleSyncJobs when its queries fail', () => {
+  /** A database whose every query throws, as when the connection is down. */
+  const failingDb = {
+    selectFrom: (): never => {
+      throw new Error('database unavailable');
+    },
+  } as unknown as Kysely<Models>;
+
+  beforeEach(() => vi.mocked(scheduleNextRun).mockClear());
+
+  it('rejects, so the worker retries the job and dead-letters it once the attempts are used up', async () => {
+    await expect(handleScheduleSyncJobs(failingDb)).rejects.toThrow('database unavailable');
+    // The next run is queued by the retry or by the worker's dead-letter path, not here.
+    expect(scheduleNextRun).not.toHaveBeenCalled();
   });
 });

@@ -19,8 +19,11 @@ const HEARTBEAT_NAME = 'ops_watchdog';
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 // Oldest eligible pending job older than this = the queue is jammed/backlogged.
 const BACKLOG_ALERT_MS = 15 * 60 * 1000;
-// Identical digests within this window are suppressed (mainly repeats of a persistent backlog).
+// A persistent condition (the queue backlog) is re-alerted at most once per this window. New
+// failures found in a cycle are never suppressed — see handleOpsWatchdog.
 const ALERT_SUPPRESSION_MS = 6 * 60 * 60 * 1000;
+// Fingerprint of the one persistent (state, not event) condition the watchdog reports.
+const STATE_FINGERPRINT_BACKLOG = 'backlog';
 
 // details is untyped jsonb; parse defensively and fall back to {} on any historical shape.
 const heartbeatDetailsSchema = z
@@ -133,27 +136,24 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
   // then rethrown at the end so the job is still recorded as failed.
   let mailFailure: { error: unknown } | undefined;
   if (sections.length > 0) {
-    // Fingerprint on the *categories* of trouble, not raw counts — a persistent backlog
-    // shouldn't re-alert every 5 minutes, but a new failure category (or one escalating by an
-    // order of magnitude, e.g. 9 -> 10 failures) should alert immediately. failedJobs/failedWebhooks
-    // rows come from a GROUP BY on `status = 'failed'` rows, so count is always >= 1 and
-    // Math.log10(count) is always defined.
-    const fingerprint = [
-      ...failedJobs.map((g) => `job:${g.key}:m${Math.floor(Math.log10(g.count))}`),
-      ...failedWebhooks.map((g) => `webhook:${g.key}:m${Math.floor(Math.log10(g.count))}`),
-      backlogged ? 'backlog' : '',
-      ...newlyPausedTenants.map((t) => `paused:${t.id}`),
-    ]
-      .filter(Boolean)
-      .sort()
-      .join('|');
+    // Two kinds of finding, suppressed differently:
+    //  - Window findings (failed jobs, failed webhooks, newly paused tenants) are events that
+    //    happened since the watermark. The watermark moves on after this cycle, so a later cycle
+    //    never sees them again — suppressing one means it is never reported at all. They always
+    //    alert.
+    //  - State findings (the queue backlog) describe a condition that is still true on the next
+    //    cycle. Only these are fingerprinted and suppressed for ALERT_SUPPRESSION_MS, so a
+    //    persistent backlog does not re-alert every 5 minutes.
+    const hasNewEvents = failedJobs.length > 0 || failedWebhooks.length > 0 || newlyPausedTenants.length > 0;
+    const stateFingerprint = backlogged ? STATE_FINGERPRINT_BACKLOG : '';
     const suppressed =
-      fingerprint === details.last_alert_fingerprint &&
+      !hasNewEvents &&
+      stateFingerprint === details.last_alert_fingerprint &&
       details.last_alerted_at != null &&
       now.getTime() - new Date(details.last_alerted_at).getTime() < ALERT_SUPPRESSION_MS;
 
     if (suppressed) {
-      logger.info({ fingerprint }, 'Ops watchdog: findings unchanged, alert suppressed');
+      logger.info({ fingerprint: stateFingerprint }, 'Ops watchdog: persistent condition unchanged, alert suppressed');
     } else if (env.opsAlertEmail == null) {
       logger.warn({ sections }, 'Ops watchdog found problems but OPS_ALERT_EMAIL is not set — no email sent');
     } else {
@@ -170,7 +170,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
         });
         // Stamp the fingerprint only on a successful send — on failure the next cycle must
         // re-attempt the alert rather than suppress it as already-sent.
-        alertFingerprint = fingerprint;
+        alertFingerprint = stateFingerprint;
         alertedAt = now.toISOString();
       } catch (err) {
         mailFailure = { error: err };
@@ -183,8 +183,11 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
   // which is exactly what /healthz/worker is probing — a mail-provider outage must not page
   // "worker dead". Upsert so a missing row (fresh DB) heals itself rather than failing the
   // cron forever.
+  //
+  // When the alert email failed, the watermark is NOT advanced: the next cycle reads the same
+  // window again and re-attempts the alert, instead of moving past failures nobody was told about.
   const newDetails = JSON.stringify({
-    last_checked_at: now.toISOString(),
+    last_checked_at: mailFailure ? watermark.toISOString() : now.toISOString(),
     last_alert_fingerprint: alertFingerprint,
     last_alerted_at: alertedAt,
   });

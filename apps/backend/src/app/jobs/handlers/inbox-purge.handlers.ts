@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import type { Kysely } from 'kysely';
 
 import { effectivePlanKey, planAllowsFeature } from '@common';
@@ -19,8 +20,16 @@ import { scheduleNextRun } from '../../lib/jobs/reschedule';
  * — the candidate list below is scanned once at the start of the run, and this cron can take
  * minutes to work through it, so an upgrade landing mid-run must never cost a paying workspace
  * its mail.
+ *
+ * One workspace's failure does not stop the others: it is logged, sent to Sentry, and the run
+ * carries on. Once every workspace has been tried, the job throws if any failed, so the worker
+ * retries it (the retry only finds the workspaces still due) and, once the attempts are used up,
+ * marks it failed — which the ops watchdog reports. The next nightly run is queued in `finally`
+ * either way; `scheduleNextRun` skips the insert when a pending run already exists, so a retry
+ * cannot queue a second one.
  */
 export async function handlePurgeDowngradedInboxes(db: Kysely<Models>): Promise<void> {
+  const failedTenantIds: string[] = [];
   try {
     // NOTE: unscoped by design — the cron scans every tenant for a due purge deadline. This scan
     // is only used to build the candidate list; every tenant is re-checked fresh (see below)
@@ -82,7 +91,19 @@ export async function handlePurgeDowngradedInboxes(db: Kysely<Models>): Promise<
         );
       } catch (err) {
         logger.error({ err }, `[inbox-purge] failed to purge inbox for tenant ${tenantId}`);
+        // No-op when SENTRY_DSN is unset, same as the worker's own capture.
+        Sentry.captureException(err, {
+          tags: { jobType: 'purge_downgraded_inboxes' },
+          extra: { tenantId },
+        });
+        failedTenantIds.push(tenantId);
       }
+    }
+
+    if (failedTenantIds.length > 0) {
+      throw new Error(
+        `[inbox-purge] purge failed for ${failedTenantIds.length} tenant(s): ${failedTenantIds.join(', ')}`,
+      );
     }
   } finally {
     await scheduleNextRun(db, 'purge_downgraded_inboxes', CRON_JOBS.purge_downgraded_inboxes);
