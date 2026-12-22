@@ -9,12 +9,14 @@ vi.mock('../stripe-platform-client', () => ({
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/node', () => sentry);
 
+import { sql } from 'kysely';
 import { BaseRepository } from '../base.repo';
 import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { DonationsController } from '../../modules/donations/controller';
 import { DonationsService } from '../../modules/donations/services/donations.service';
+import { DonationRelatedRepo } from '../../modules/donations/repositories/donation-related.repo';
 import { OLD_LAYOUT_API_VERSION, oldLayoutInvoice, stripeEventFixture } from '../test-utils/stripe-invoice-fixtures';
-import { WebhookEventWorker } from './webhook-worker';
+import { WebhookEventWorker, WebhookExecutionTimeoutError, webhookRetryDelayAfterFailureMs } from './webhook-worker';
 import { listFailedWebhookEvents, requeueFailedWebhookEvents } from './webhook-requeue';
 import { STRIPE_EVENT_MAX_ATTEMPTS, webhookRetryDelayMs } from './webhook-retry-policy';
 
@@ -38,6 +40,17 @@ describe('webhook retry schedule', () => {
     expect(delays).toEqual([...new Set(delays)].sort((a, b) => a - b));
     expect(delays.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(10 * HOUR_MS);
     expect(webhookRetryDelayMs(99)).toBe(6 * HOUR_MS);
+  });
+});
+
+describe('retry after a handler timeout', () => {
+  // The timed-out handler cannot be stopped and may still be running, so the retry waits at least
+  // as long as stale-event recovery (30 minutes) instead of the usual 30 seconds.
+  it('waits at least 30 minutes after a timeout, and the normal delay after any other failure', () => {
+    const timeout = new WebhookExecutionTimeoutError('1', 'checkout.session.completed');
+    expect(webhookRetryDelayAfterFailureMs(timeout, 1)).toBe(30 * 60_000);
+    expect(webhookRetryDelayAfterFailureMs(timeout, 6)).toBe(webhookRetryDelayMs(6));
+    expect(webhookRetryDelayAfterFailureMs(new Error('down'), 1)).toBe(webhookRetryDelayMs(1));
   });
 });
 
@@ -455,6 +468,74 @@ describe('WebhookEventWorker — events out of order, repeated, or failing', () 
 
     await attempt(await enqueue('invoice.payment_failed', failedInvoice, { created: CREATED_UNIX + 100 }));
     expect((await pledgeRows()).map((p) => p.status)).toEqual(['past_due']);
+  });
+
+  it('a failed instalment processed after the pledge was cancelled leaves it cancelled', async () => {
+    await attempt(await enqueueRecurringCheckout());
+    await attempt(await enqueueInvoice());
+    await attempt(await enqueue('customer.subscription.deleted', { id: subscriptionId, status: 'canceled' }));
+    expect((await pledgeRows()).map((p) => p.status)).toEqual(['cancelled']);
+
+    const failedInvoice = oldLayoutInvoice({ invoiceId, subscriptionId, paymentIntentId, amountPaidCents: 0 });
+    const failed = await enqueue('invoice.payment_failed', failedInvoice, { created: CREATED_UNIX + 100 });
+    await attempt(failed);
+    expect((await eventRow(failed)).status).toBe('processed');
+    expect((await pledgeRows()).map((p) => p.status)).toEqual(['cancelled']);
+  });
+
+  it('a failed instalment does not move an unpaid pledge back to past due', async () => {
+    await attempt(await enqueueRecurringCheckout());
+    await db.updateTable('donation_pledges').set({ status: 'unpaid' }).where('tenant_id', '=', tenantId).execute();
+    const failedInvoice = oldLayoutInvoice({ invoiceId, subscriptionId, paymentIntentId, amountPaidCents: 0 });
+    await attempt(await enqueue('invoice.payment_failed', failedInvoice, { created: CREATED_UNIX + 100 }));
+    expect((await pledgeRows()).map((p) => p.status)).toEqual(['unpaid']);
+  });
+
+  it('a handler timeout reschedules the event past the stale-recovery window', async () => {
+    vi.spyOn(DonationsService.prototype, 'recordSuccessfulDonation').mockRejectedValueOnce(
+      new WebhookExecutionTimeoutError('x', 'checkout.session.completed'),
+    );
+    const id = await enqueueOneTimeCheckout();
+    const before = Date.now();
+    await attempt(id);
+    const row = await eventRow(id);
+    expect(row.status).toBe('pending');
+    expect(new Date(row.run_at).getTime()).toBeGreaterThanOrEqual(before + 30 * 60_000);
+  });
+
+  // A failed statement aborts a Postgres transaction, so a caught error in the activity insert
+  // used to make COMMIT roll back the gift, refund or chargeback while the event ended processed.
+  describe('when the activity entry cannot be written', () => {
+    beforeEach(() => {
+      vi.spyOn(DonationRelatedRepo.prototype, 'insertPersonActivity').mockImplementation(async (_input, trx) => {
+        // A real database error on the caller's transaction, not a thrown JavaScript error.
+        await sql`SELECT 1 / 0`.execute(trx ?? db);
+      });
+    });
+
+    it('the gift and its acknowledgement are still recorded', async () => {
+      const id = await enqueueOneTimeCheckout();
+      await attempt(id);
+      expect((await eventRow(id)).status).toBe('processed');
+      expect((await gifts()).map((g) => g.status)).toEqual(['succeeded']);
+      expect(await acknowledgementJobs()).toBe(1);
+    });
+
+    it('a refund still reverses the gift', async () => {
+      await attempt(await enqueueOneTimeCheckout());
+      const refund = await enqueueRefund();
+      await attempt(refund);
+      expect((await eventRow(refund)).status).toBe('processed');
+      expect((await gifts()).map((g) => g.status)).toEqual(['refunded']);
+    });
+
+    it('a chargeback still marks the gift disputed, and a won one restores it', async () => {
+      await attempt(await enqueueOneTimeCheckout());
+      await attempt(await enqueueDispute('created', 'needs_response'));
+      expect((await gifts()).map((g) => g.status)).toEqual(['disputed']);
+      await attempt(await enqueueDispute('closed', 'won', CREATED_UNIX + 100));
+      expect((await gifts()).map((g) => g.status)).toEqual(['succeeded']);
+    });
   });
 
   // ── PAY-6 ─────────────────────────────────────────────────────────────────

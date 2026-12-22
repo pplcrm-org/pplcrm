@@ -41,6 +41,31 @@ const WEBHOOK_TIMEOUT_MS = 2 * 60 * 1000;
 /** Longest stop() waits for in-flight events before continuing shutdown; matches the job worker. */
 const SHUTDOWN_DRAIN_DEADLINE_MS = 15_000;
 
+/** Pledge statuses a failed invoice may move to 'past_due' (see the invoice.payment_failed branch). */
+const PAST_DUE_FROM_STATUSES = ['active'] as const;
+
+/**
+ * The handler ran past WEBHOOK_TIMEOUT_MS. The promise race stops waiting for it, but nothing can
+ * stop the handler itself, so it may still be sending emails or starting automations.
+ */
+export class WebhookExecutionTimeoutError extends Error {
+  constructor(eventId: string, type: string) {
+    super(`Webhook event ${eventId} (${type}) timed out after ${WEBHOOK_TIMEOUT_MS}ms`);
+    this.name = 'WebhookExecutionTimeoutError';
+  }
+}
+
+/**
+ * When to try an event again after a failed attempt. After a timeout the first run may still be
+ * going, so the retry waits at least as long as stale-event recovery would (the same rule the job
+ * worker applies to JobExecutionTimeoutError); the normal 30-second first retry could otherwise run
+ * the handler a second time alongside it and send its emails or automations twice.
+ */
+export function webhookRetryDelayAfterFailureMs(err: unknown, attempt: number): number {
+  const delayMs = webhookRetryDelayMs(attempt);
+  return err instanceof WebhookExecutionTimeoutError ? Math.max(delayMs, STALE_EVENT_THRESHOLD_MS) : delayMs;
+}
+
 /**
  * A connected-account event that refers to a pledge or a gift we do not hold (yet). Stripe does not
  * guarantee delivery order, so the event is tried again later. `isProblem` decides how it ends if no
@@ -658,11 +683,17 @@ export class WebhookEventWorker {
             const subscriptionId = invoiceSubscription;
             // NOTE: unscoped by design — same globally-unique stripe_subscription_id key as the
             // status-sync branch above.
+            //
+            // Only an active pledge falls behind. Stripe does not deliver events in order, so a
+            // failed invoice can be processed after the subscription was deleted ('cancelled' is
+            // final) or after Stripe gave up retrying ('unpaid' is the later state); moving either
+            // back to 'past_due' would show a dead pledge as one that may still be collected.
             // eslint-disable-next-line local/no-unscoped-db-query
             await this.db
               .updateTable('donation_pledges')
               .set({ status: 'past_due', updated_at: new Date() })
               .where('stripe_subscription_id', '=', subscriptionId)
+              .where('status', 'in', PAST_DUE_FROM_STATUSES)
               .execute();
           } else if (isChargeRefunded && eventRecord.tenant_id) {
             // A donation charge was refunded. `amount_refunded` is Stripe's running total, so a partial
@@ -777,12 +808,7 @@ export class WebhookEventWorker {
         })(),
         new Promise<never>((_resolve, reject) => {
           timeoutHandle = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `Webhook event ${eventRecord.id} (${eventRecord.type}) timed out after ${WEBHOOK_TIMEOUT_MS}ms`,
-                ),
-              ),
+            () => reject(new WebhookExecutionTimeoutError(String(eventRecord.id), String(eventRecord.type))),
             WEBHOOK_TIMEOUT_MS,
           );
           if (typeof timeoutHandle.unref === 'function') timeoutHandle.unref();
@@ -799,7 +825,7 @@ export class WebhookEventWorker {
       });
 
       if (!isLastAttempt) {
-        const runAt = new Date(Date.now() + webhookRetryDelayMs(attempts));
+        const runAt = new Date(Date.now() + webhookRetryDelayAfterFailureMs(err, attempts));
         logger.info(
           { webhookEventId: eventRecord.id, runAt: runAt.toISOString(), attempt: attempts, maxAttempts },
           'Rescheduling webhook event',
