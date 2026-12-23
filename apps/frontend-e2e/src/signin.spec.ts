@@ -55,8 +55,10 @@ test.describe('Authentication', () => {
       await page.getByLabel('Email').fill('invalid-email');
       await page.getByRole('button', { name: 'Continue' }).click();
 
-      // Stays on the email step; the alert toast carries the message.
-      await expect(page.getByLabel('Email')).toBeVisible();
+      // Stays on the email step; the alert toast carries the message. The toast's own label contains
+      // "email", so the field is found by its role: getByLabel('Email') matches both.
+      await expect(page.getByRole('alert')).toContainText('Please enter a valid email address.');
+      await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
       await expect(page.getByLabel('Password')).toHaveCount(0);
     });
   });
