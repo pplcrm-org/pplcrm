@@ -163,7 +163,7 @@ jobs:
         run: apps/backend/scripts/setup-test-db.sh
       # Schema is built by globalSetup (0001_baseline) on the first backend run.
       - name: Unit + integration tests
-        run: npx nx run-many -t test -p backend website
+        run: npx nx run-many -t test -p backend website edge-workers
       # These four also enforce their coverage ratchets (thresholds in each project's vite
       # config; frontend/common/uxcommon re-baselined to measured reality 2026-08-20, companion
       # added 2026-12-17). Backend stays outside the coverage gate FOR NOW: the original reason

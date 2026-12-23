@@ -138,6 +138,18 @@ describe('POST /api/emails/send failures', () => {
     expect(answer).not.toContain('relation');
   });
 
+  it.each(['user', 'viewer', null])('role %s cannot send from the mailbox of another campaign', async (role) => {
+    const mailbox = vi.spyOn(GoogleOAuthService.prototype, 'getValidToken');
+    const restricted = { role, campaign_pin: rand() };
+    const before = { role: caller.role, campaign_pin: caller.campaign_pin };
+    Object.assign(caller, restricted);
+    const res = await post();
+    Object.assign(caller, before);
+    expect([res.statusCode, res.json().message]).toEqual([403, 'You can only send from your assigned campaign.']);
+    expect(mailbox).not.toHaveBeenCalled();
+    expect([await drafts(), await localEmails()]).toEqual([[], []]);
+  });
+
   it('keeps the text in Drafts — the table the Drafts folder lists — and removes the local copy', async () => {
     vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockRejectedValue(new Error('refused'));
     const res = await post();

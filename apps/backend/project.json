@@ -87,6 +87,7 @@
     "test": {
       "executor": "nx:run-commands",
       "cache": true,
+      "inputs": ["default", "^default", "{workspaceRoot}/infra/*/src/**/*"],
       "outputs": ["{workspaceRoot}/coverage/apps/backend"],
       "options": {
         "cwd": "apps/backend",

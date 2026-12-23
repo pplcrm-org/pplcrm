@@ -2,6 +2,7 @@ import type { IAuthKeyPayload, AddBugReportType } from '../../../../../../libs/c
 
 import { BaseController } from '../../lib/base.controller';
 import { BadRequestError } from '../../errors/app-errors';
+import { currentFileReader } from '../../lib/file-access';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { BugReportsRepo } from './repositories/bug-reports.repo';
 
@@ -25,6 +26,7 @@ export class BugReportsController extends BaseController<'bug_reports', BugRepor
       const file = await this.getRepo().findScreenshotFile({
         tenant_id: auth.tenant_id,
         file_id: input.screenshot_file_id,
+        reader: currentFileReader(auth),
       });
       if (!file) {
         throw new BadRequestError('Screenshot upload not found. Remove it and try again.');

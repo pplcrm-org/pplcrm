@@ -4,8 +4,11 @@ import { StorageService } from '../../lib/storage.service';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { getAllOptionsType } from '../../../../../../libs/common/src';
 import { logger } from '../../logger';
-import { ConflictError, ForbiddenError } from '../../errors/app-errors';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { describeFileReferences, findFileReferences, isReceiptSignatureFile } from '../../lib/file-references';
+import { OUTSIDE_CAMPAIGN_MESSAGE } from '../../lib/base.repo';
+import { currentFileReader } from '../../lib/file-access';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { getPlanLimits } from '../billing/usage-limits';
 import { verifyUploadHandle } from '../../lib/signed-download';
 import { sanitizeFilename } from '../../lib/storage-key';
@@ -24,7 +27,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     auth: IAuthKeyPayload,
     options?: NonNullable<getAllOptionsType> & { entityType?: string; entityId?: string },
   ) {
-    return this.getAllWithCounts(auth.tenant_id, options);
+    return this.getRepo().getAllWithCounts({ tenant_id: auth.tenant_id, options, reader: currentFileReader(auth) });
   }
 
   public async getUsageSummary(auth: IAuthKeyPayload) {
@@ -36,7 +39,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     );
     const [usedBytes, largestFiles] = await Promise.all([
       this.getRepo().getTotalBytes(auth.tenant_id),
-      this.getRepo().getLargestFiles(auth.tenant_id, LARGEST_FILES_LIMIT),
+      this.getRepo().getLargestFiles(auth.tenant_id, LARGEST_FILES_LIMIT, currentFileReader(auth)),
     ]);
 
     return {
@@ -64,6 +67,17 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     // downstream is tenant-scoped, but the blob it dereferences would not be.
     const storageKey = verifyUploadHandle(input.uploadHandle, auth.tenant_id);
 
+    // A newsletter's files are attached to it when it is sent, so this is a change to that newsletter.
+    const pin = pinnedCampaignId();
+    if (pin !== null && input.entityType === 'newsletter' && input.entityId) {
+      const allowed = await this.getRepo().newsletterInCampaign({
+        tenant_id: auth.tenant_id,
+        newsletter_id: input.entityId,
+        campaign_id: pin,
+      });
+      if (!allowed) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
+    }
+
     // Re-checked here as well as at getUploadUrl (finding M11): registerFile is a separate
     // call, so the filename recorded on the row is not necessarily the one that was vetted.
     assertUploadAllowed(input.filename, input.mimeType);
@@ -75,6 +89,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
         tenant_id: auth.tenant_id,
         sha256_hex: input.sha256Hex,
         entity: input.entityType ? { type: input.entityType, id: input.entityId || null } : undefined,
+        reader: currentFileReader(auth),
       });
       if (existing) {
         // Clean up the newly uploaded duplicate file from storage since we won't be using it
@@ -137,7 +152,13 @@ export class FilesController extends BaseController<'files', FilesRepo> {
   }
 
   public override async delete(tenant_id: string, id: string, userId?: string): Promise<boolean> {
-    const file = await this.getRepo().findStorageKeyById({ tenant_id, id });
+    // A caller with no campaign limit is an admin (or a job): the reference check below decides for them.
+    const reader = currentFileReader({
+      tenant_id,
+      user_id: userId ?? '0',
+      role: pinnedCampaignId() === null ? 'admin' : null,
+    });
+    const file = await this.getRepo().findStorageKeyById({ tenant_id, id, reader });
     if (!file) return false;
 
     // Uploads are sha256-deduped, so one files row can serve several features at once. Deleting

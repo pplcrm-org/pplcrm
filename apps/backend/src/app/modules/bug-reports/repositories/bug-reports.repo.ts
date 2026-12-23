@@ -1,5 +1,6 @@
 import type { Selectable, Transaction } from 'kysely';
 
+import { fileOpenableBy, type FileReader } from '../../../lib/file-access';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -12,12 +13,17 @@ export class BugReportsRepo extends BaseRepository<'bug_reports'> {
   }
 
   /** The id and content type of one uploaded file in the tenant. */
-  public findScreenshotFile(input: { tenant_id: string; file_id: string }): Promise<ScreenshotFileRow | undefined> {
+  public findScreenshotFile(input: {
+    tenant_id: string;
+    file_id: string;
+    reader: FileReader;
+  }): Promise<ScreenshotFileRow | undefined> {
     return this.db
       .selectFrom('files')
       .select(['id', 'mime_type'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.file_id)
+      .where((eb) => fileOpenableBy(eb, input.reader))
       .executeTakeFirst();
   }
 

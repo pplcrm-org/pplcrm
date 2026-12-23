@@ -2,6 +2,7 @@ import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { fileOpenableBy, type FileReader } from '../../../lib/file-access';
 import { runAcrossTenants } from '../../../lib/tenant-context';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { NewsletterImageType } from '../../../../../../../libs/common/src/lib/newsletter-images';
@@ -57,26 +58,38 @@ export class NewsletterImagesRepo extends BaseRepository<'newsletter_images'> {
       : null;
   }
 
-  /** A file row and its blob key, scoped to the workspace. */
+  /**
+   * A file row and its blob key, if this caller may open the file. `reader` is null only for the public
+   * image route, which has no caller and names a file by an image row, never by an id from a request.
+   */
   public async findFile(input: {
     tenant_id: string;
     file_id: string;
+    reader: FileReader | null;
   }): Promise<{ id: string; filename: string; storage_key: string; size_bytes: number | null } | undefined> {
+    const { reader } = input;
     return this.db
       .selectFrom('files')
       .select(['id', 'filename', 'storage_key', 'size_bytes'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.file_id)
+      .$if(reader !== null, (qb) => (reader ? qb.where((eb) => fileOpenableBy(eb, reader)) : qb))
       .executeTakeFirst();
   }
 
-  /** Whether a newsletter exists in this workspace (the optional upload context). */
-  public async newsletterExists(input: { tenant_id: string; newsletter_id: string }): Promise<boolean> {
+  /** Whether this caller may work on a newsletter (the optional upload context). */
+  public async newsletterExists(input: {
+    tenant_id: string;
+    newsletter_id: string;
+    campaign_pin: string | null;
+  }): Promise<boolean> {
+    const pin = input.campaign_pin;
     const row = await this.db
       .selectFrom('newsletters')
       .select('id')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.newsletter_id)
+      .$if(pin !== null, (qb) => qb.where('campaign_id', '=', pin))
       .executeTakeFirst();
     return row != null;
   }

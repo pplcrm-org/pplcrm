@@ -5,6 +5,7 @@ import { authenticateRest } from '../../../lib/rest-auth';
 import { verifyFileDownloadToken } from '../../../lib/signed-download';
 import { attachmentDisposition } from '../../../lib/download-headers';
 import { bindRequestTenant } from '../../../lib/tenant-context';
+import { fileOpenableBy, type FileReader } from '../../../lib/file-access';
 
 const storageService = new StorageService();
 
@@ -22,6 +23,8 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
     // Session JWTs in the query string are deliberately not accepted — URLs
     // leak into browser history, proxies, and logs.
     let tenantId: string | null;
+    // Null for a signed link: it names one file and was made for whoever holds it.
+    let reader: FileReader | null = null;
     if (req.query.st) {
       // Short-lived token scoped to this one file (avatar <img> URLs).
       try {
@@ -37,6 +40,7 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
         return reply.status(authResult.status).send({ error: authResult.error });
       }
       tenantId = authResult.auth.tenant_id;
+      reader = authResult.auth;
     }
 
     if (!tenantId) {
@@ -45,11 +49,15 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
 
     const db = BaseRepository.dbInstance;
 
+    // SECURITY: the id is a sequence value, so a member could walk the ids. A file of another campaign,
+    // or a receipt asked for by someone who is not an admin, is answered as if it did not exist.
+    const caller = reader;
     const file = await db
       .selectFrom('files')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .where('id', '=', id)
+      .$if(caller !== null, (qb) => (caller ? qb.where((eb) => fileOpenableBy(eb, caller)) : qb))
       .executeTakeFirst();
 
     if (!file) {

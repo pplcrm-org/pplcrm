@@ -61,7 +61,7 @@ const newsletterImagesPublicRoute: FastifyPluginCallback = (fastify, _opts, done
     if (NEWSLETTER_IMAGE_EXTENSIONS[image.content_type] !== extension) return notFound();
 
     bindRequestTenant(image.tenant_id);
-    const file = await repo.findFile({ tenant_id: image.tenant_id, file_id: image.file_id });
+    const file = await repo.findFile({ tenant_id: image.tenant_id, file_id: image.file_id, reader: null });
     if (!file) return notFound();
 
     // The bytes at an address never change, so a cache may keep them for good.
