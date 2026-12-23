@@ -743,6 +743,135 @@ describe('mergePersons re-points everything that names the source person', () =>
     });
   });
 
+  describe('the address of the merged person', () => {
+    async function addHousehold(address: Record<string, string> = {}): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('households')
+        .values({
+          id,
+          tenant_id: seed.tenantId,
+          campaign_id: seed.campaignId,
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+          ...address,
+        })
+        .execute();
+      return id;
+    }
+
+    async function addPersonAt(firstName: string, householdId: string): Promise<string> {
+      const person = await addPerson(firstName);
+      await db
+        .updateTable('persons')
+        .set({ household_id: householdId })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', person.id)
+        .execute();
+      return String(person.id);
+    }
+
+    async function householdOf(personId: string): Promise<string> {
+      const row = await db
+        .selectFrom('persons')
+        .select('household_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', personId)
+        .executeTakeFirstOrThrow();
+      return String(row.household_id);
+    }
+
+    async function existingHouseholds(): Promise<string[]> {
+      const rows = await db.selectFrom('households').select('id').where('tenant_id', '=', seed.tenantId).execute();
+      return rows.map((row: { id: unknown }) => String(row.id));
+    }
+
+    /** Merges a person living at `sourceAt` into one living at `targetAt`; returns the kept id. */
+    async function merge(targetAt: string, sourceAt: string): Promise<string> {
+      const target = await addPersonAt('Target', targetAt);
+      const source = await addPersonAt('Source', sourceAt);
+      await repo.mergePersons({
+        tenant_id: seed.tenantId,
+        target_id: target,
+        source_id: source,
+        user_id: seed.userId,
+      });
+      return target;
+    }
+
+    const ELM = { street_num: '10', street1: 'Elm St' };
+    const OAK = { street_num: '22', street1: 'Oak Ave' };
+    let placeholder: string;
+
+    beforeEach(async () => {
+      placeholder = await addHousehold();
+      await db
+        .updateTable('tenants')
+        .set({ placeholder_household_id: placeholder })
+        .where('id', '=', seed.tenantId)
+        .execute();
+    });
+
+    it('comes from the removed record, with its tags, when the kept record is in the placeholder', async () => {
+      const elm = await addHousehold(ELM);
+      const tagId = rand();
+      const by = { tenant_id: seed.tenantId, createdby_id: seed.userId, updatedby_id: seed.userId };
+      await db
+        .insertInto('tags')
+        .values({ ...by, id: tagId, name: 'corner lot' })
+        .execute();
+      await db
+        .insertInto('map_households_tags')
+        .values({ ...by, household_id: elm, tag_id: tagId })
+        .execute();
+
+      const kept = await merge(placeholder, elm);
+
+      expect(await householdOf(kept)).toBe(elm);
+      const tags = await db
+        .selectFrom('map_households_tags')
+        .select('household_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      expect(tags).toHaveLength(1);
+      await db.deleteFrom('map_households_tags').where('tenant_id', '=', seed.tenantId).execute();
+      await db.deleteFrom('tags').where('tenant_id', '=', seed.tenantId).execute();
+    });
+
+    it('comes from the removed record when other people live there too', async () => {
+      const elm = await addHousehold(ELM);
+      await addPersonAt('Housemate', elm);
+      expect(await householdOf(await merge(placeholder, elm))).toBe(elm);
+    });
+
+    it('comes from the removed record when the kept record is in another household with no address', async () => {
+      const elm = await addHousehold(ELM);
+      expect(await householdOf(await merge(await addHousehold(), elm))).toBe(elm);
+    });
+
+    it('comes from the removed record when the kept record’s household holds only a phone number', async () => {
+      const elm = await addHousehold(ELM);
+      expect(await householdOf(await merge(await addHousehold({ home_phone: '555-0100' }), elm))).toBe(elm);
+    });
+
+    it('stays the kept record’s when both have one, and the emptied household is deleted', async () => {
+      const elm = await addHousehold(ELM);
+      const oak = await addHousehold(OAK);
+      expect(await householdOf(await merge(oak, elm))).toBe(oak);
+      expect(await existingHouseholds()).not.toContain(elm);
+    });
+
+    it('stays the kept record’s when the removed record has none', async () => {
+      const oak = await addHousehold(OAK);
+      expect(await householdOf(await merge(oak, placeholder))).toBe(oak);
+      expect(await existingHouseholds()).toContain(placeholder);
+    });
+
+    it('does not move the kept record out of the placeholder into a household with no address', async () => {
+      expect(await householdOf(await merge(placeholder, await addHousehold()))).toBe(placeholder);
+    });
+  });
+
   it('fails when a new column names a person and the merge was not taught about it', async () => {
     // Two sources, because neither alone is enough:
     //

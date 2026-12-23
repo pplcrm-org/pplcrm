@@ -269,6 +269,84 @@ describe('TaskView', () => {
     expect(component['isEditingDetails']()).toBe(false);
   });
 
+  // frontend-b-12: the page component is reused, so text typed for one task was added to the next.
+  describe('unposted text when moving to another task', () => {
+    function goTo(id: string): void {
+      fixture.componentRef.setInput('id', id);
+      fixture.detectChanges();
+    }
+
+    it('is cleared', async () => {
+      await taskLoaded('t1');
+      component['newComment'].set('for task 1 @us');
+      component['mc'].updateFromInput('for task 1 @us', 14);
+      component['subtaskName'].set('subtask for task 1');
+      component['attName'].set('file for task 1');
+      component['attUrl'].set('https://example.org/1');
+
+      goTo('t2');
+
+      expect(component['newComment']()).toBe('');
+      expect(component['subtaskName']()).toBe('');
+      expect(component['attName']()).toBe('');
+      expect(component['attUrl']()).toBe('');
+      expect(component['mc'].open()).toBe(false);
+    });
+
+    it.each([
+      ['addComment', 'addComment', 'newComment', 'getComments'],
+      ['addSubtask', 'addSubtask', 'subtaskName', 'getSubtasks'],
+      ['addAttachment', 'addAttachment', 'attName', 'getAttachments'],
+    ] as const)(
+      'is kept on the new task when a slow %s from the previous one finishes',
+      async (method, call, box, get) => {
+        await taskLoaded('t1');
+        let finish: () => void = () => undefined;
+        const mutate = vi.fn().mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+        mockTasks.api.tasks[call] = { mutate };
+        component[box].set('for task 1');
+        const adding = component[method]();
+        expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ task_id: 't1' }));
+
+        mockTasks.getById.mockResolvedValue({ id: 't2', name: 'Task 2', status: 'todo' });
+        goTo('t2');
+        await taskLoaded('t2');
+        component[box].set('for task 2');
+        mockTasks.api.tasks[get].query.mockClear();
+        finish();
+        await adding;
+
+        expect(component[box]()).toBe('for task 2');
+        expect(mockTasks.api.tasks[get].query).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['addComment', 'newComment', 'getComments', 'comments'],
+      ['addSubtask', 'subtaskName', 'getSubtasks', 'subtasks'],
+      ['addAttachment', 'attName', 'getAttachments', 'attachments'],
+    ] as const)('a list that %s reloads late does not replace the new task’s list', async (method, box, get, list) => {
+      await taskLoaded('t1');
+      mockTasks.api.tasks[method] = { mutate: vi.fn().mockResolvedValue(undefined) };
+      let answer: (rows: unknown[]) => void = () => undefined;
+      const query = mockTasks.api.tasks[get].query;
+      query.mockClear();
+      query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      component[box].set('for task 1');
+      const adding = component[method]();
+      await vi.waitFor(() => expect(query).toHaveBeenCalledWith('t1'));
+
+      mockTasks.getById.mockResolvedValue({ id: 't2', name: 'Task 2', status: 'todo' });
+      query.mockResolvedValue([{ id: 'row-of-t2' }]);
+      goTo('t2');
+      await vi.waitFor(() => expect(component[list]()).toEqual([{ id: 'row-of-t2' }]));
+      answer([{ id: 'row-of-t1' }]);
+      await adding;
+
+      expect(component[list]()).toEqual([{ id: 'row-of-t2' }]);
+    });
+  });
+
   it('should reorder subtasks optimistically and persist the new order', async () => {
     await taskLoaded('t1');
 

@@ -161,6 +161,8 @@ export class CompanionSideEffectsService extends CanvassingService {
       /** "via Canvass Companion (name)" — carried so a delivery logged here says who made it. */
       via: string;
       survey: CompanionSurveyType;
+      /** The knock this survey was just saved as, so an earlier survey can be told from it. */
+      op_id: string;
       /** When the volunteer recorded it, which can be hours before a phone without signal sends it. */
       recorded_at: Date;
     },
@@ -192,7 +194,8 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     // "Wants a yard sign" → a Deliveries intake request (spec §3.6/§4), unless
-    // the household already has an open one (same guard as staff addRequest).
+    // the household already has an open one (same guard as staff addRequest), or the answer
+    // is only repeated from a survey whose request has been dealt with.
     if (survey.wants_yard_sign && campaignId) {
       const open = await trx
         .selectFrom('delivery_requests')
@@ -204,7 +207,17 @@ export class CompanionSideEffectsService extends CanvassingService {
         .where('purpose', '=', 'yard_sign')
         .where('status', 'in', ['new', 'approved'])
         .executeTakeFirst();
-      if (!open) {
+      const asksAnew =
+        !open &&
+        !(await this.repeatsClosedSignRequest(trx, {
+          tenant_id,
+          turf_id,
+          household_id,
+          person_id: personId,
+          campaign_id: campaignId,
+          op_id: input.op_id,
+        }));
+      if (asksAnew) {
         await trx
           .insertInto('delivery_requests')
           .values({
@@ -352,6 +365,55 @@ export class CompanionSideEffectsService extends CanvassingService {
     }
 
     return warning;
+  }
+
+  /**
+   * Whether "wants a yard sign" says nothing new: this resident's last survey on this turf already said
+   * it, and the campaign has since delivered or declined a sign for the household. The survey screen
+   * starts from the last answers, so correcting a note sends the old tick again. A household that asks
+   * for a replacement is recorded by unticking and saving first, or by staff.
+   *
+   * A result such as "not home" after a resident's survey empties that screen, so a tick after it is
+   * new. A result for the whole door leaves the household survey filled in on the phone until it
+   * reloads, so those are skipped.
+   */
+  private async repeatsClosedSignRequest(
+    trx: Transaction<Models>,
+    input: {
+      tenant_id: string;
+      turf_id: string;
+      household_id: string;
+      person_id: string | null;
+      campaign_id: string;
+      op_id: string;
+    },
+  ): Promise<boolean> {
+    const previous = await trx
+      .selectFrom('turf_knocks')
+      .select(['outcome', 'wants_yard_sign'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('household_id', '=', input.household_id)
+      .where('person_id', input.person_id == null ? 'is' : '=', input.person_id)
+      .$if(input.person_id == null, (qb) => qb.where('outcome', '=', 'conversation'))
+      .where((eb) => eb.or([eb('client_knock_id', 'is', null), eb('client_knock_id', '!=', input.op_id)]))
+      .orderBy('knocked_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    if (previous?.outcome !== 'conversation' || !previous.wants_yard_sign) return false;
+
+    const closed = await trx
+      .selectFrom('delivery_requests')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('household_id', '=', input.household_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where('purpose', '=', 'yard_sign')
+      .where('status', 'in', ['delivered', 'declined'])
+      .limit(1)
+      .executeTakeFirst();
+    return closed != null;
   }
 
   /**

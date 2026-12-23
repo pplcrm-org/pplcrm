@@ -6,7 +6,7 @@ import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.servic
 import { EmailStatus } from '../../../../../../../../libs/common/src';
 
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
-import { EmailsService } from '../emails-service';
+import { EmailsService, type MailboxSyncState } from '../emails-service';
 import { EmailActionsStore } from './email-actions.store';
 import { EmailCacheStore } from './email-cache.store';
 import { EmailFoldersStore } from './email-folders.store';
@@ -291,13 +291,15 @@ export class EmailsStore {
       const result = await this.emailSvc.syncEmails();
 
       // Poll status every 3 seconds for up to 5 minutes (100 attempts)
-      let stillRunning = true;
-      for (let attempt = 0; attempt < SYNC_POLL_ATTEMPTS; attempt++) {
+      let finished: MailboxSyncState[] | null = null;
+      for (let attempt = 0; attempt < SYNC_POLL_ATTEMPTS && !finished; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_INTERVAL_MS));
-        if (!(await this.emailSvc.isAnySyncing())) {
-          stillRunning = false;
-          break;
-        }
+        const states = await this.emailSvc.getMailboxSyncStates();
+        // A status that could not be read says nothing, so keep asking.
+        if (!states || states.some((s) => s.syncing)) continue;
+        // The server stores the outcome around the moment the sync ends, so a check that lands in
+        // that moment can still carry the outcome from before. Read it once more.
+        finished = (await this.emailSvc.getMailboxSyncStates()) ?? states;
       }
 
       // Reload current folder emails and counts
@@ -306,27 +308,26 @@ export class EmailsStore {
         await this.folders.refreshFolder(currentFolderId);
       }
       await this.refreshFolderCounts();
-      const inserted = result?.inserted ?? 0;
-      const failedProviders = result?.failedProviders ?? [];
+      // A sync can fail when it is started, or later while it runs. A successful one clears the
+      // stored error, so an error that is there at the end is from this sync.
+      const failed = (finished ?? []).filter((s) => s.failed || s.needsReconnect);
+      const failedProviders = [...new Set([...result.failedProviders, ...failed.map((s) => s.provider)])];
+      const needsReconnect = result.needsReconnect || failed.some((s) => s.needsReconnect);
       if (failedProviders.length > 0) {
         // A provider that was connected failed to sync — never show the success toast for
         // that (this store used to say "Inbox synced. No new emails" over a failed sync).
         this.alerts.showError(
           `${failedProviders.join(' and ')} sync failed. ` +
-            (result?.needsReconnect ? 'Reconnect the account under Settings → Email sync.' : 'Please try again.'),
+            (needsReconnect ? 'Reconnect the account under Settings → Email sync.' : 'Please try again.'),
         );
-      } else if (stillRunning) {
+      } else if (!finished) {
         // The wait ran out while the mailbox was still syncing: say so instead of "synced".
         this.alerts.showSuccess(
           'The sync is still running. New emails will appear in the inbox as it finishes; refresh the folder in a few minutes.',
         );
       } else {
         this._lastSyncedAt.set(new Date());
-        this.alerts.showSuccess(
-          inserted > 0
-            ? `Inbox synced. ${inserted} new ${inserted === 1 ? 'email' : 'emails'}`
-            : 'Inbox synced. No new emails',
-        );
+        this.alerts.showSuccess('Inbox synced');
       }
       return result;
     } catch (e) {

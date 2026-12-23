@@ -77,8 +77,8 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
   }
 
   /**
-   * SendGrid unsubscribe: scoped to the campaign whose newsletter carried the link. Returns how many
-   * consent rows changed.
+   * SendGrid unsubscribe: scoped to the campaign whose newsletter carried the link. Returns the ids of
+   * the people whose consent changed.
    *
    * Newsletters go to `persons.email`, while the `email` on a consent row is the address as it was
    * when consent was recorded. The event is therefore matched on either one, ignoring case; matching
@@ -87,10 +87,10 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
   public async unsubscribeByEmail(
     input: { tenant_id: string; campaign_id: string; email: string },
     trx?: Transaction<Models>,
-  ): Promise<number> {
+  ): Promise<string[]> {
     const now = new Date();
     const address = input.email.trim().toLowerCase();
-    const result = await this.getUpdate(trx)
+    const changed = await this.getUpdate(trx)
       .set({ status: 'unsubscribed', unsubscribed_at: now, updated_at: now })
       .where('tenant_id', '=', input.tenant_id)
       .where('campaign_id', '=', input.campaign_id)
@@ -109,8 +109,9 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
         ]),
       )
       .where('status', '!=', 'unsubscribed')
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows);
+      .returning('person_id')
+      .execute();
+    return [...new Set(changed.map((row) => String(row.person_id)))];
   }
 
   /** One person's consent rows across campaigns, with campaign labels (person page panel). */

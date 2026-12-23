@@ -81,7 +81,13 @@ export class GridStoreService {
   readonly editCommitCount = signal<number>(0);
   private _lastSnapshot: GridSnapshot | null = null;
 
-  public recordSnapshotBeforeCommit(id: string, field: string, prevValue: unknown, newValue: unknown) {
+  public recordSnapshotBeforeCommit(
+    id: string,
+    field: string,
+    prevValue: unknown,
+    newValue: unknown,
+    tagType?: 'tag' | 'issue',
+  ) {
     let rowsCopy: GridRow[];
     try {
       rowsCopy = JSON.parse(JSON.stringify(this.rows() || [])) as GridRow[];
@@ -114,6 +120,7 @@ export class GridStoreService {
         field,
         prevValue,
         newValue,
+        tagType,
       },
     };
     this.editCommitCount.update((c) => c + 1);

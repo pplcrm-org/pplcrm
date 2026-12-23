@@ -157,7 +157,7 @@ function buildStore(openFolder: string = OPEN_FOLDER) {
     saveDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
     sendEmail: vi.fn().mockResolvedValue(SENT_EMAIL),
     setStatus: vi.fn().mockResolvedValue(undefined),
-    syncEmails: vi.fn().mockResolvedValue({ inserted: 0, failedProviders: [], needsReconnect: false }),
+    syncEmails: vi.fn().mockResolvedValue({ failedProviders: [], needsReconnect: false }),
     api: {
       emails: {
         checkRecipients: { mutate: vi.fn().mockResolvedValue({ doNotContact: [] as string[] }) },
@@ -457,6 +457,18 @@ describe('EmailActionsStore: a reload that fails after an accepted change', () =
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  // inbox-edge-5: the row used to disappear as if the email had been restored.
+  it('restoreFromTrash: keeps the row and shows an error when the server restored nothing', async () => {
+    const { store, state, folders, svc, alerts } = buildStore();
+    svc.restoreFromTrash.mockResolvedValue(0);
+
+    await store.restoreFromTrash(ROW_ID);
+
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
+    expect(state.readEmail(ROW_ID)).toBeDefined();
+    expect(folders.refreshFolder).not.toHaveBeenCalled();
   });
 
   describe.each(REMOVALS)('$name', ({ serverCall, run }) => {

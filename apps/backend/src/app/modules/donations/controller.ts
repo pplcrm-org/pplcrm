@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import type { DonationAddressType, WorkspaceCurrency } from '@common';
 import { BadRequestError, ForbiddenError, PreconditionFailedError } from '../../errors/app-errors';
 import { assertMockModeAllowed, getStripe, isMockMode } from '../../lib/stripe-platform-client';
-import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
 import { getCachedConnectState, getConnectedAccountId } from './stripe-connect';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -310,7 +310,12 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   // ── Pledges ─────────────────────────────────────────────────────────────────
 
   public async getTenantPledgesList(tenantId: string) {
-    return this.pledgesRepo.getAllForTenant(tenantId);
+    const pledges = await this.pledgesRepo.getAllForTenant(tenantId);
+    // Sent as "YYYY-MM-DD": as an instant, the day before would show in every time zone west of UTC.
+    return pledges.map((pledge) => ({
+      ...pledge,
+      next_billing_date: pledge.next_billing_date ? dateColumnString(pledge.next_billing_date) : null,
+    }));
   }
 
   public async getPersonPledges(tenantId: string, personId: string) {

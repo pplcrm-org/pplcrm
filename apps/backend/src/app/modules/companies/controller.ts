@@ -12,7 +12,7 @@ import { ConflictError } from '../../errors/app-errors';
 import type { Transaction } from 'kysely';
 import { slugifyRecordName } from '../../../../../../libs/common/src';
 import { backfillMissingSlugs, uniqueSlug } from '../../lib/slug';
-import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
+import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
 import { importRowsFailureText } from '../../lib/failure-text';
@@ -305,7 +305,6 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     let rowsSeen = resumeOffset;
 
     for await (const chunk of chunkRows(rows, IMPORT_CHUNK_SIZE)) {
-      // 1-based position of this chunk's first row in the file, so a lost row can be named.
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Filter valid rows upfront
@@ -314,7 +313,7 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
         if (!raw['name'] || !raw['name'].trim()) {
           results.skipped += 1;
         } else {
-          validRows.push({ raw, rowNumber: chunkStartRow + chunkIdx + 1 });
+          validRows.push({ raw, rowNumber: fileRowOf(raw, chunkStartRow + chunkIdx + 1) });
         }
       }
 

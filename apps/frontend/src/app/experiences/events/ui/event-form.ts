@@ -62,6 +62,7 @@ export class EventFormComponent implements OnInit {
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly addingTicket = signal(false);
+  protected readonly savingTicket = signal(false);
   protected readonly selectedFields = signal<string[]>(['first_name', 'last_name', 'email', 'mobile', 'notes']);
   protected readonly publicUrl = computed(() => {
     const slug = this.payload().slug;
@@ -102,7 +103,17 @@ export class EventFormComponent implements OnInit {
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddEventObj);
   });
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  /** The collected fields as last loaded or saved; they are ticked in a picker, not in the form. */
+  private readonly savedFields = signal<readonly string[]>(this.selectedFields());
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() =>
+      JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
+        ? []
+        : ['collected fields'],
+    ),
+  );
   protected readonly isNew = computed(() => !this.id());
   protected readonly loading = this._loading.visible;
   protected readonly newTicket = signal({ name: '', description: '', price_cents: 0, capacity: null as number | null });
@@ -276,6 +287,7 @@ export class EventFormComponent implements OnInit {
       });
       if (Array.isArray(event.fields) && event.fields.length > 0) {
         this.selectedFields.set(event.fields);
+        this.savedFields.set(event.fields);
       }
       await this.loadTicketTypes();
     } catch (err) {
@@ -354,6 +366,7 @@ export class EventFormComponent implements OnInit {
         const res = await this.eventsFrontendSvc.add(data as AddEventType);
         this.eventsFrontendSvc.triggerRefresh();
         this.alerts.showSuccess('Event created.');
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
       } else {
@@ -361,6 +374,7 @@ export class EventFormComponent implements OnInit {
         this.eventsFrontendSvc.triggerRefresh();
         this.alerts.showSuccess('Event updated.');
         // Pristine again, so the post-save navigation doesn't hit the leave guard.
+        this.savedFields.set(data.fields);
         this.form().reset();
         if (typeof done === 'function') {
           done();
@@ -379,11 +393,13 @@ export class EventFormComponent implements OnInit {
   }
 
   protected async saveNewTicket() {
+    if (this.savingTicket()) return;
     const t = this.newTicket();
     if (!t.name.trim()) {
       this.alerts.showError('Ticket type name is required');
       return;
     }
+    this.savingTicket.set(true);
     try {
       await this.eventsSvc.addTicketType({
         event_id: this.id()!,
@@ -397,6 +413,8 @@ export class EventFormComponent implements OnInit {
       await this.loadTicketTypes();
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to add ticket type');
+    } finally {
+      this.savingTicket.set(false);
     }
   }
 

@@ -3,6 +3,7 @@ import { EmailsController } from './controller';
 import { BadRequestError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { EmailTrashRepo } from './repositories/email-trash.repo';
+import { EmailIngesterService } from './services/email-ingester.service';
 
 describe('EmailsController Comments', () => {
   let controller: EmailsController;
@@ -568,6 +569,88 @@ describe('EmailsController Integration', () => {
     await controller.deleteMany(tenantId as any, [emailId], userId, 'owner'); // Spam -> Trash
     await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner');
     expect(await folderOf(emailId)).toBe('4');
+  });
+
+  // inbox-edge-5: mail deleted in Gmail or Outlook is synced into Trash without an email_trash row.
+  describe('restoring an email that was trashed in the mailbox', () => {
+    const fileUnder = (folder_id: string, from_email = 'sender@example.com') =>
+      db.updateTable('emails').set({ folder_id, from_email }).where('id', '=', emailId).execute();
+
+    it('puts it in the Inbox and counts it', async () => {
+      await fileUnder('5');
+      expect(await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner')).toBe(1);
+      expect(await folderOf(emailId)).toBe('11');
+    });
+
+    it('puts mail sent from the connected mailbox in Sent', async () => {
+      await db
+        .insertInto('google_oauth_tokens')
+        .values({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          access_token: 'a',
+          refresh_token: 'r',
+          expires_at: new Date(),
+          google_email: 'Office@example.com',
+        })
+        .execute();
+      try {
+        await fileUnder('5', 'office@Example.com');
+        expect(await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner')).toBe(1);
+        expect(await folderOf(emailId)).toBe('3');
+      } finally {
+        await db.deleteFrom('google_oauth_tokens').where('tenant_id', '=', tenantId).execute();
+      }
+    });
+
+    it('does not move an email that is not in Trash', async () => {
+      await fileUnder('4');
+      expect(await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner')).toBe(0);
+      expect(await folderOf(emailId)).toBe('4');
+    });
+  });
+
+  // inbox-edge-8: Trash used to hide every detached email, also one the user had deleted here.
+  describe('Trash and an email that left the mailbox folder', () => {
+    const lists = async (folder: string): Promise<boolean> =>
+      (await controller.getEmails(userId, tenantId, campaignId, folder)).some((e: any) => String(e.id) === emailId);
+    const trashCount = async (): Promise<number> =>
+      (await controller.getFoldersWithCounts(userId, tenantId, campaignId)).find((f) => f.id === '5')?.email_count ?? 0;
+    const detach = (set: Record<string, unknown> = {}) =>
+      db
+        .updateTable('emails')
+        .set({ detached_at: new Date(), ...set })
+        .where('id', '=', emailId)
+        .execute();
+
+    it('lists and counts one that was deleted here after it left', async () => {
+      await detach({ assigned_to: userId });
+      await controller.deleteMany(tenantId as any, [emailId], userId, 'owner');
+      expect(await lists('5')).toBe(true);
+      expect(await trashCount()).toBe(1);
+
+      // Restoring is a request to see it again, so it returns to the Inbox itself.
+      expect(await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner')).toBe(1);
+      expect(await lists('11')).toBe(true);
+    });
+
+    it('lists and counts one that left the mailbox after it was deleted here', async () => {
+      await controller.deleteMany(tenantId as any, [emailId], userId, 'owner');
+      await db.updateTable('emails').set({ provider_message_id: 'ms:GONE' }).where('id', '=', emailId).execute();
+      await new EmailIngesterService(db, 'ms').detachMessage(tenantId, campaignId, 'GONE');
+      expect(await lists('5')).toBe(true);
+      expect(await trashCount()).toBe(1);
+
+      // Moving it out of Trash must not hide it either.
+      await controller.moveToFolder(tenantId, emailId, '11', userId, 'owner');
+      expect(await lists('11')).toBe(true);
+    });
+
+    it('still hides one the mailbox trashed and then dropped', async () => {
+      await detach({ folder_id: '5' });
+      expect(await lists('5')).toBe(false);
+      expect(await trashCount()).toBe(0);
+    });
   });
 
   it('reports a missing email for setStatus and setFavourite, and logs nothing for it', async () => {

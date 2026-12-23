@@ -46,6 +46,11 @@ const CAMPAIGN_NOT_ARCHIVED = sql<boolean>`NOT EXISTS (
     AND campaigns.status = 'archived'
 )`;
 
+/** True once the assignment's end time has passed. The row keeps the status 'active'. */
+export function assignmentExpired(assignment: { expires_at: Date | null }): boolean {
+  return assignment.expires_at != null && assignment.expires_at < new Date();
+}
+
 /** A high-entropy, URL-safe Companion token (the bearer credential). */
 export function generateTurfToken(): string {
   return randomBytes(24).toString('base64url');
@@ -62,7 +67,8 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
    * already knows the tenant from their session.
    *
    * `usable_only` leaves out an assignment in an archived campaign. Pass it wherever the answer lets
-   * the volunteer read or write; leave it out to ask whether the row exists.
+   * the volunteer read or write; leave it out to ask whether the row exists. An expired assignment is
+   * returned either way: check it with `assignmentExpired`.
    */
   public async findActiveForVolunteer(
     input: { tenant_id: string; turf_id: string; volunteer_person_id: string; usable_only?: boolean },
@@ -79,19 +85,23 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
     return row ? this.toResolved(row) : null;
   }
 
-  /** Every turf this volunteer is currently on, except those of an archived campaign. */
-  public async activeTurfIdsForVolunteer(
+  /**
+   * Every turf this volunteer is assigned to, except those of an archived campaign. An expired
+   * assignment is included and marked: the volunteer cannot open that turf, but it still says which
+   * campaign they belong to.
+   */
+  public async activeTurfsForVolunteer(
     input: { tenant_id: string; volunteer_person_id: string },
     trx?: Transaction<Models>,
-  ): Promise<string[]> {
+  ): Promise<{ turf_id: string; expired: boolean }[]> {
     const rows = await this.getSelect(trx)
-      .select('turf_id')
+      .select(['turf_id', 'expires_at'])
       .where('tenant_id', '=', input.tenant_id)
       .where('volunteer_person_id', '=', input.volunteer_person_id)
       .where('status', '=', 'active')
       .where(CAMPAIGN_NOT_ARCHIVED)
       .execute();
-    return rows.map((r) => String(r.turf_id));
+    return rows.map((r) => ({ turf_id: String(r.turf_id), expired: assignmentExpired(r) }));
   }
 
   public async create(

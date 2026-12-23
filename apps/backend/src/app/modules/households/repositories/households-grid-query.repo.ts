@@ -329,6 +329,12 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
       }
 
       // Apply advanced query builder filters if present
+      const tagLookup = {
+        mapTable: 'map_households_tags',
+        ownerColumn: 'household_id',
+        recordRef: 'households.id',
+        tenantId,
+      } as const;
       const columnMapping = {
         household: { col: HOUSEHOLD_ADDRESS_SQL, isCast: true },
         city: { col: 'households.city' },
@@ -339,9 +345,9 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         zip: { col: 'households.zip' },
         country: { col: 'households.country' },
         home_phone: { col: 'households.home_phone' },
-        tag: { col: 'tags.name' },
-        tags: { col: 'tags.name' },
-        issues: { col: 'tags.name' },
+        tag: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        tags: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        issues: { tagLookup: { ...tagLookup, type: 'issue' as const } },
         // Electoral geography (§8 rule builder). Two fields, because they answer two different
         // questions and one cannot do both:
         //  - `electoral_area` is the household's area in the campaign's own seat set, a single

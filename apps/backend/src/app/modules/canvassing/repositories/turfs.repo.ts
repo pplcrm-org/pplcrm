@@ -224,6 +224,21 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
     };
   }
 
+  /**
+   * The turf's stored status, held until `trx` ends. A refresh and a retire both take it first, so a
+   * refresh cannot hand requests to an outing that is being retired. Not a full row lock: volunteers'
+   * results keep arriving meanwhile.
+   */
+  public async lockStatus(trx: Transaction<Models>, input: { tenant_id: string; id: string }): Promise<string | null> {
+    const row = await this.getSelect(trx)
+      .select('status')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    return row ? String(row.status) : null;
+  }
+
   private conn(trx?: Transaction<Models>): Kysely<Models> | Transaction<Models> {
     return trx ?? this.db;
   }

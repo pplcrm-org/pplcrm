@@ -50,7 +50,7 @@
               type="checkbox"
               class="checkbox checkbox-primary checkbox-sm"
               [checked]="isOn(emailKey, row.defaultOn)"
-              [disabled]="loadFailed()"
+              [disabled]="!canEditNotifications()"
               (change)="toggle(emailKey, row.defaultOn)"
               [attr.aria-label]="row.label + ': email'"
             />
@@ -62,7 +62,7 @@
               type="checkbox"
               class="checkbox checkbox-primary checkbox-sm"
               [checked]="isOn(inAppKey, row.defaultOn)"
-              [disabled]="loadFailed()"
+              [disabled]="!canEditNotifications()"
               (change)="toggle(inAppKey, row.defaultOn)"
               [attr.aria-label]="row.label + ': in-app'"
             />
@@ -74,7 +74,7 @@
               type="checkbox"
               class="checkbox checkbox-primary checkbox-sm"
               [checked]="isOn(smsKey, row.defaultOn)"
-              [disabled]="loadFailed()"
+              [disabled]="!canEditNotifications()"
               (change)="toggle(smsKey, row.defaultOn)"
               [attr.aria-label]="row.label + ': text message'"
             />

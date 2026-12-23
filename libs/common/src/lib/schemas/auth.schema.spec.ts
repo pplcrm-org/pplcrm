@@ -52,12 +52,15 @@ describe('InviteAuthUserObj', () => {
 describe('campaign_id on invite and update', () => {
   const HUGE_ID = '9'.repeat(100_000);
 
-  // KNOWN DEFECT (no ID; found by the frontend-quality audit) — campaign_id is a bare z.string():
-  // no digit-only check (unlike idSchema) and no length cap, so a 100 KB value or non-numeric text
-  // is accepted at the boundary. Asserts the correct behaviour; expected to fail until fixed.
-  // When this starts failing because the code now passes, change it.fails to it.
-  it.fails('rejects a 100,000-character campaign_id on invite', () => {
+  // campaign_id was a bare z.string(), so any text of any length was accepted.
+  it('rejects a 100,000-character campaign_id on invite', () => {
     expect(InviteAuthUserObj.safeParse({ ...INVITE, campaign_id: HUGE_ID }).success).toBe(false);
+  });
+
+  it('rejects text that is not a database id, on invite and on update', () => {
+    expect(InviteAuthUserObj.safeParse({ ...INVITE, campaign_id: 'abc' }).success).toBe(false);
+    expect(UpdateAuthUserObj.safeParse({ campaign_id: 'abc' }).success).toBe(false);
+    expect(UpdateAuthUserObj.safeParse({ campaign_id: HUGE_ID }).success).toBe(false);
   });
 
   it('accepts a normal id, null, and absence', () => {

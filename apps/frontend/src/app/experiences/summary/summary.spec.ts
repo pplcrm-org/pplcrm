@@ -149,6 +149,25 @@ describe('summary', () => {
     vi.advanceTimersByTime(1000);
   });
 
+  // mail-jobs-9: a draft without an audience has no recipient count yet.
+  it.each([
+    [0, 'Draft newsletter "June update"Review & send', '“June update” is a draft.'],
+    [1, 'Draft newsletter "June update" · 1 recipientReview & send', '“June update” is a draft for 1 person.'],
+    [12, 'Draft newsletter "June update" · 12 recipientsReview & send', '“June update” is a draft for 12 people.'],
+  ])('describes a draft newsletter with %i recipients', async (total_recipients, card, sentence) => {
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({ draftNewsletter: { id: '5', name: 'June update', total_recipients } }),
+    );
+    fixture = TestBed.createComponent(Summary);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain(card);
+    expect(text).toContain(sentence);
+  });
+
   it('switches the displayed window without refetching (all windows already in the payload)', async () => {
     mockDashboardSvc.getStats.mockResolvedValue(
       statsFixture({

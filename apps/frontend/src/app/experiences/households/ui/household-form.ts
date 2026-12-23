@@ -21,10 +21,18 @@ import { HouseholdsService } from '../services/households-service';
 import { readHouseholdAreas, isWaitingForDailyLimit } from '../services/household-areas';
 import { Households, AddressType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
+import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+
+/** The address fields that decide the place on the map. A unit number does not move the building. */
+const LOCATION_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'] as const;
+
+function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>): string {
+  return JSON.stringify(LOCATION_FIELDS.map((field) => address[field].trim()));
+}
 
 @Component({
   selector: 'pc-household-form',
@@ -109,6 +117,12 @@ export class HouseholdForm implements OnInit {
     notes: '',
   });
 
+  /** The address that the payload's coordinates and formatted address belong to. */
+  private readonly locatedAddress = signal(locationKey(this.payload()));
+
+  /** True once the address was changed by hand, so the coordinates are those of another address. */
+  private readonly locationOutdated = computed(() => locationKey(this.payload()) !== this.locatedAddress());
+
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, UpdateHouseholdsObj);
   });
@@ -119,7 +133,7 @@ export class HouseholdForm implements OnInit {
     const raw = this.payload();
 
     // If formatted_address is present (e.g. populated via Google Places autocomplete)
-    if (raw.formatted_address) {
+    if (raw.formatted_address && !this.locationOutdated()) {
       return raw.formatted_address;
     }
 
@@ -167,6 +181,7 @@ export class HouseholdForm implements OnInit {
         country: address.country ?? '',
         zip: address.zip ?? '',
       }));
+      this.locatedAddress.set(locationKey(this.payload()));
       this.form.street1().markAsDirty();
       this.addressVerified = true;
     } finally {
@@ -200,6 +215,7 @@ export class HouseholdForm implements OnInit {
           home_phone: data.home_phone ?? '',
           notes: data.notes ?? '',
         });
+        this.locatedAddress.set(locationKey(this.payload()));
       }
     }
   }
@@ -282,7 +298,13 @@ export class HouseholdForm implements OnInit {
 
   protected async save(done?: () => void, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
+    // Every field is sent, so saving a form that was never filled in would erase the record.
+    if (this.id() && !this.household()) {
+      this.alertSvc.showError('This household has not loaded, so nothing was saved. Reload the page and try again.');
+      return false;
+    }
     const raw = this.payload();
+    const outdated = this.locationOutdated();
     const data: UpdateHouseholdsType = {
       home_phone: raw.home_phone,
       street_num: raw.street_num,
@@ -294,10 +316,10 @@ export class HouseholdForm implements OnInit {
       zip: raw.zip,
       country: raw.country,
       notes: raw.notes,
-      formatted_address: raw.formatted_address || null,
-      type: raw.type || null,
-      lat: raw.lat || null,
-      lng: raw.lng || null,
+      formatted_address: outdated ? null : raw.formatted_address || null,
+      type: outdated ? null : raw.type || null,
+      lat: outdated ? null : raw.lat || null,
+      lng: outdated ? null : raw.lng || null,
     };
     if (!this.id()) {
       this.saving.set(true);
@@ -306,6 +328,12 @@ export class HouseholdForm implements OnInit {
         const result = await this.householdsSvc.add(data);
         this.alertSvc.showSuccess('Household added.');
         this.householdsSvc.triggerRefresh();
+        const names = { tags: this.tags(), issues: this.issues() };
+        if (names.tags.length > 0 || names.issues.length > 0) {
+          const failed = await attachToNewRecord(this.householdsSvc, this.tagOptionsSvc, String(result.id), names);
+          if (failed) this.alertSvc.showError(`The household was added, but these could not be saved: ${failed}.`);
+          this.householdsSvc.triggerRefresh();
+        }
         // Mark the form pristine so the deactivate guard doesn't prompt
         // "Leave without saving?" on the post-save navigation.
         this.form().reset();
@@ -395,13 +423,20 @@ export class HouseholdForm implements OnInit {
 
     try {
       this.household.set((await this.householdsSvc.getById(id)) as Selectable<Households>);
-      await this.getTags();
+      // Before the tags: a failed tag request must not leave the form blank.
       this.refreshForm();
+      try {
+        await this.getTags();
+      } catch (err) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
+      }
       try {
         this.peopleCount.set(await this.householdsSvc.getPeopleCount(id));
       } catch {
         this.peopleCount.set(0);
       }
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the household. Please try again.'));
     } finally {
       end();
     }
@@ -427,6 +462,7 @@ export class HouseholdForm implements OnInit {
       home_phone: household.home_phone ?? '',
       notes: household.notes ?? '',
     });
+    this.locatedAddress.set(locationKey(this.payload()));
     this.form().reset();
   }
 

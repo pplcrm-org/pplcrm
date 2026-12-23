@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'crypto';
 import { WebFormsController, WORKSPACE_DAILY_SUBMISSION_LIMIT } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { handleSendWebformNotifications } from '../../jobs/handlers/notifications.handlers';
 import { sql } from 'kysely';
 import { FORM_SUBMISSION_MAX_FIELDS, FORM_SUBMISSION_MAX_VALUE_LENGTH } from '../../../../../../libs/common/src';
 
@@ -963,6 +964,29 @@ describe('WebFormsController lifecycle', () => {
       (f) => f.key === 'email',
     );
     expect(email).toMatchObject({ on: true, required: true });
+  });
+
+  // accounts-public-1: the switch was stored in a column that nothing read, so no alert was ever sent.
+  it('"Notify the team" decides whether staff are emailed about a response', async () => {
+    const form = await controller.createForm({ name: 'Alert form', type: 'signup' }, auth() as any);
+    const staffAlerts = async (): Promise<number> => {
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await handleSendWebformNotifications(
+        { type: 'send-webform-notifications', formId: String(form.id), tenantId, email: 'pat@example.com' },
+        db,
+      );
+      const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+      return jobs.filter((job: { payload: { audience?: string } }) => job.payload.audience === 'staff').length;
+    };
+
+    expect(await staffAlerts()).toBe(0);
+    await controller.updateFormLive(form.id, { notify_team_on: true }, auth() as any);
+    expect(await staffAlerts()).toBe(1);
+    // An edit that does not mention the switch leaves it as it is.
+    await controller.updateFormLive(form.id, { name: 'Renamed' }, auth() as any);
+    expect(await staffAlerts()).toBe(1);
+    await controller.updateFormLive(form.id, { notify_team_on: false }, auth() as any);
+    expect(await staffAlerts()).toBe(0);
   });
 
   it('walks publish → unpublish → archive → restore, and restore lands in draft', async () => {

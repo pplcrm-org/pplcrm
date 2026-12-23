@@ -26,8 +26,8 @@
         >
         in the last 30 days.@if (draftNewsletter(); as draft) {&ngsp;
         <a routerLink="/newsletters" class="font-medium text-primary underline underline-offset-2 hover:text-primary/80"
-          >“{{ draft.name }}” is a draft for {{ draft.total_recipients }} {{ draft.total_recipients === 1 ? "person" :
-          "people" }}.</a
+          >“{{ draft.name }}” is a draft@if (draft.total_recipients > 0) { for {{ draft.total_recipients }} {{
+          draft.total_recipients === 1 ? "person" : "people" }}}.</a
         >}
       </p>
       }
@@ -152,13 +152,14 @@
       routerLink="/newsletters"
       class="rounded-xl border border-line bg-base-100 p-5 text-base-content transition-shadow hover:shadow-md"
     >
-      <div class="pc-eyebrow">Ready to send</div>
+      <div class="pc-eyebrow">Not sent yet</div>
       <div class="mt-1 flex items-baseline gap-2">
         <span class="text-[26px] font-bold leading-none tabular-nums">1</span>
         <span class="text-sm font-semibold">Draft newsletter</span>
       </div>
       <div class="mt-1 truncate text-xs text-base-content/60">
-        "{{ draft.name }}" · {{ draft.total_recipients }} recipients
+        "{{ draft.name }}"@if (draft.total_recipients > 0) { · {{ draft.total_recipients }} {{ draft.total_recipients
+        === 1 ? "recipient" : "recipients" }}}
       </div>
       <div class="mt-3 text-sm font-semibold underline underline-offset-2">Review &amp; send</div>
     </a>

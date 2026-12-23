@@ -191,13 +191,19 @@ export class EmailRepo extends BaseRepository<'emails'> {
   ): Promise<Record<string, number>> {
     // 1) Regular per-folder counts. Detached rows are excluded here for the same reason
     //    buildFolderPredicate hides them: they are not in that mailbox folder any more, so counting
-    //    them would leave a badge number the list cannot account for.
+    //    them would leave a badge number the list cannot account for. Trash counts the ones the user
+    //    deleted here, as its list does.
     const regular = await this.getSelect()
       .select(['folder_id'])
       .select((eb) => eb.fn.count('id').as('count'))
       .where('tenant_id', '=', tenant_id)
       .where('campaign_id', '=', campaign_id)
-      .where('detached_at', 'is', null)
+      .where((eb) =>
+        eb.or([
+          eb('detached_at', 'is', null),
+          eb.and([eb('folder_id', '=', ALL_FOLDERS.TRASH), eb('deleted_at', 'is not', null)]),
+        ]),
+      )
       .groupBy('folder_id')
       .execute();
 
@@ -354,6 +360,8 @@ export class EmailRepo extends BaseRepository<'emails'> {
    * Move one email to `folder_id`. Trash goes through {@link moveToTrash}, so the email_trash
    * provenance row that restore depends on is written. Any other target clears `deleted_at` and the
    * email's email_trash row, so a later trash-then-restore returns it to where it really came from.
+   * It also clears `detached_at`: Trash lists detached emails that were deleted here, and one the
+   * user moves out of Trash must be visible in the folder they chose.
    * Returns the updated row, or undefined when no such email exists.
    */
   public async moveToFolder(
@@ -366,7 +374,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
         await this.moveToTrash(tenant_id, [id], trx);
       } else {
         await this.getUpdate(trx)
-          .set({ folder_id, deleted_at: null })
+          .set({ folder_id, deleted_at: null, detached_at: null })
           .where('tenant_id', '=', tenant_id)
           .where('id', '=', id)
           .executeTakeFirst();
@@ -379,7 +387,16 @@ export class EmailRepo extends BaseRepository<'emails'> {
     });
   }
 
-  /** Put trashed emails back in the folder they came from. Returns the ids that were restored. */
+  /**
+   * Put trashed emails back in the folder they came from. Returns the ids that were restored.
+   *
+   * An email deleted in Gmail or Outlook is synced into Trash without an email_trash row, so there
+   * is no folder to go back to: it goes to Sent when it was sent from a mailbox connected to its
+   * campaign, otherwise to the Inbox. The mailbox itself is not changed.
+   *
+   * Restoring clears `detached_at` too. The folder lists hide an email that has left the mailbox
+   * folder, and here the user has asked to see it again.
+   */
   public async restoreFromTrash(tenantId: string, emailIds: string[]): Promise<string[]> {
     if (!emailIds?.length) return [];
 
@@ -394,6 +411,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
         .set({
           folder_id: sql`et.from_folder_id`,
           deleted_at: null,
+          detached_at: null,
         })
         .from('email_trash as et')
         .whereRef('et.tenant_id', '=', 'emails.tenant_id')
@@ -403,10 +421,38 @@ export class EmailRepo extends BaseRepository<'emails'> {
         .returning('emails.id')
         .execute();
 
+      const updatedWithoutProvenance = await this.getUpdate(trx)
+        .set({
+          folder_id: sql`case when lower(emails.from_email) in (
+            select lower(g.google_email) from google_oauth_tokens g
+            where g.tenant_id = emails.tenant_id and g.campaign_id = emails.campaign_id
+            union all
+            select lower(m.ms_email) from ms_oauth_tokens m
+            where m.tenant_id = emails.tenant_id and m.campaign_id = emails.campaign_id
+          ) then ${ALL_FOLDERS.SENT}::bigint else ${ALL_FOLDERS.INBOX}::bigint end`,
+          deleted_at: null,
+          detached_at: null,
+        })
+        .where('emails.tenant_id', '=', tenantId)
+        .where('emails.id', 'in', emailIds)
+        .where('emails.folder_id', '=', ALL_FOLDERS.TRASH)
+        .where(({ not, exists, selectFrom }) =>
+          not(
+            exists(
+              selectFrom('email_trash')
+                .select('email_trash.id')
+                .where('email_trash.tenant_id', '=', tenantId)
+                .whereRef('email_trash.email_id', '=', 'emails.id'),
+            ),
+          ),
+        )
+        .returning('emails.id')
+        .execute();
+
       // Clean up only the provenance rows we used
       await this.emailTrashRepo.deleteByEmailIds({ tenant_id: tenantId as TypeTenantId<'email_trash'>, emailIds }, trx);
 
-      return updated.map((r) => String(r.id));
+      return [...updated, ...updatedWithoutProvenance].map((r) => String(r.id));
     });
   }
 
@@ -445,6 +491,9 @@ export class EmailRepo extends BaseRepository<'emails'> {
    * message: "Assigned to me" and "Favourites". Those keep showing it, so archiving a message
    * upstream does not silently drop it off the assignee's list. It also means the comments on such
    * a message stay reachable through the UI rather than only through a stored link.
+   *
+   * Trash shows a detached message the user deleted here (`deleted_at` is set): deleting took it off
+   * those worklists, and without this it would be in no list at all.
    */
   private buildFolderPredicate(folder_id: string, user_id: string): (eb: any) => any {
     const attached = (eb: any) => eb('emails.detached_at', 'is', null);
@@ -479,6 +528,12 @@ export class EmailRepo extends BaseRepository<'emails'> {
             eb('emails.is_favourite', '=', true),
             eb('emails.status', '=', 'open'),
             eb('emails.folder_id', '=', ALL_FOLDERS.INBOX),
+          ]);
+      case ALL_FOLDERS.TRASH:
+        return (eb) =>
+          eb.and([
+            eb('emails.folder_id', '=', ALL_FOLDERS.TRASH),
+            eb.or([attached(eb), eb('emails.deleted_at', 'is not', null)]),
           ]);
       default:
         // Real folder

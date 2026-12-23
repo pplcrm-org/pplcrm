@@ -200,6 +200,21 @@ export class MsOAuthService {
     campaignId: string,
     options: { forceRefresh?: boolean } = {},
   ): Promise<string> {
+    // Null: the row changed while its token was being refreshed (another account was connected, or
+    // another refresh of the same account finished first). Then the tokens now stored are the ones
+    // to use. A second change within the same moment is reported as a failure that may pass.
+    const token =
+      (await this.readOrRefreshToken(tenantId, campaignId, options.forceRefresh === true)) ??
+      (await this.readOrRefreshToken(tenantId, campaignId, false));
+    if (token === null) throw renewalFailedError('ms');
+    return token;
+  }
+
+  private async readOrRefreshToken(
+    tenantId: string,
+    campaignId: string,
+    forceRefresh: boolean,
+  ): Promise<string | null> {
     const row = await this.db
       .selectFrom('ms_oauth_tokens')
       .selectAll()
@@ -220,7 +235,7 @@ export class MsOAuthService {
     row.refresh_token = decryptSecret(row.refresh_token);
 
     const isExpired = new Date(row.expires_at) < new Date(Date.now() + 60_000); // refresh 1 min early
-    if (!isExpired && !options.forceRefresh) {
+    if (!isExpired && !forceRefresh) {
       return row.access_token;
     }
 
@@ -244,7 +259,7 @@ export class MsOAuthService {
     const newRefreshToken =
       extractRefreshTokenSecret(parsedCache, response.account?.homeAccountId) ?? row.refresh_token;
 
-    await this.db
+    const saved = await this.db
       .updateTable('ms_oauth_tokens')
       .set({
         access_token: encryptSecret(response.accessToken),
@@ -254,9 +269,12 @@ export class MsOAuthService {
       })
       .where('tenant_id', '=', tenantId)
       .where('campaign_id', '=', campaignId)
-      .execute();
+      // Only on the row this refresh was made for; see getValidToken.
+      .where('refresh_token', '=', storedRefreshToken)
+      .returning('id')
+      .executeTakeFirst();
 
-    return response.accessToken;
+    return saved ? response.accessToken : null;
   }
 
   private async refreshOrMark(

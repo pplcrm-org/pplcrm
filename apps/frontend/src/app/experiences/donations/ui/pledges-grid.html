@@ -74,7 +74,7 @@
         </span>
       </td>
       <td class="text-base-content/70">{{ formatDate(pledge.started_at) }}</td>
-      <td class="text-base-content/70">{{ formatDate(pledge.next_billing_date) }}</td>
+      <td class="text-base-content/70">{{ formatDay(pledge.next_billing_date) }}</td>
       <td class="text-base-content/60">
         @if (pledge.state || pledge.country) { {{ pledge.state }}{{ pledge.state && pledge.country ? ', ' : '' }}{{
         countryLabel(pledge.country) }} } @else { — }

@@ -156,11 +156,17 @@ export class EmailActionsStore {
 
   public async restoreFromTrash(emailId: EmailId): Promise<void> {
     const key = String(emailId);
+    let restored: number;
     try {
-      await this.svc.restoreFromTrash([key]);
+      restored = await this.svc.restoreFromTrash([key]);
     } catch (e) {
       this.alerts.showError(getUserErrorMessage(e, 'Could not restore the email. Please try again.'));
       throw e;
+    }
+    if (restored === 0) {
+      // Nothing moved, so the row stays. Not a rejection: the message has been shown.
+      this.alerts.showError('The email could not be restored. Refresh the folder to see where it is now.');
+      return;
     }
     this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
     this.cache.invalidateActivities(key);

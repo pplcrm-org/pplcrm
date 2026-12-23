@@ -121,7 +121,18 @@ export function inReplyToOfGraphMessage(res: unknown): string | null {
 }
 
 const MESSAGE_SELECT =
-  '$select=id,subject,from,toRecipients,ccRecipients,bccRecipients,body,receivedDateTime,hasAttachments,parentFolderId,internetMessageId';
+  '$select=id,subject,from,toRecipients,ccRecipients,bccRecipients,body,receivedDateTime,hasAttachments,parentFolderId,internetMessageId,replyTo';
+
+/** The Reply-To addresses of a Graph message as one header-like string; null when it has none. */
+function replyToOfGraphMessage(msg: any): string | null {
+  const list: any[] = Array.isArray(msg?.replyTo) ? msg.replyTo : [];
+  return (
+    list
+      .map((r) => r?.emailAddress?.address)
+      .filter((address) => typeof address === 'string' && address !== '')
+      .join(', ') || null
+  );
+}
 
 /**
  * Build the starting delta URL for a folder, bounded to the initial window.
@@ -500,6 +511,33 @@ export class MsSyncService {
     }
   }
 
+  /**
+   * The Reply-To of a message Graph listed without that property. A delta link keeps the $select it
+   * was created with, so a mailbox connected before `replyTo` was added to it never returns it, and
+   * a new message needs this one extra request. Throws when the request fails: the caller must then
+   * not save the message, because a reply to it would go to the wrong address.
+   */
+  private async fetchReplyTo(
+    client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
+    msgId: string,
+  ): Promise<string | null> {
+    try {
+      const res: any = await call(() =>
+        graphCallWithRetry(() =>
+          client
+            .api(`/me/messages/${encodeURIComponent(msgId)}?$select=id,replyTo`)
+            .options(graphTimeout())
+            .get(),
+        ),
+      );
+      return replyToOfGraphMessage(res);
+    } catch (err) {
+      if (getStatusCode(err) === 404) return null; // moved or deleted since it was listed
+      throw err;
+    }
+  }
+
   private async countFailedSave(
     retryList: FolderRetryList,
     msgId: string,
@@ -615,6 +653,11 @@ export class MsSyncService {
     // Graph call per changed message per run for nothing.
     const alreadyStored = await this.ingester.hasMessage(tenantId, campaignId, msId);
 
+    const replyTo =
+      alreadyStored || msg.replyTo !== undefined
+        ? replyToOfGraphMessage(msg)
+        : await this.fetchReplyTo(client, call, msId);
+
     let graphAttachments: GraphAttachmentMeta[] = [];
     const hasCid = content.includes('cid:');
     if (!alreadyStored && (msg.hasAttachments || hasCid)) {
@@ -657,6 +700,7 @@ export class MsSyncService {
     const ingestable: IngestableEmail = {
       id: msId,
       internetMessageId: msg.internetMessageId ?? null,
+      replyTo,
       fromEmail,
       toEmail,
       subject,

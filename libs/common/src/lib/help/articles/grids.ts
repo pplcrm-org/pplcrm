@@ -47,7 +47,8 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
           },
           {
             title: 'Change your mind?',
-            detail: 'The toolbar’s undo arrow reverses your last inline edit; redo brings it back.',
+            detail:
+              'The toolbar’s undo arrow reverses your last inline edit, including tags and issues; redo brings it back. Your search, filters, sort and page stay as they are.',
           },
         ],
       },

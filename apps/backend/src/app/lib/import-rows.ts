@@ -29,6 +29,23 @@ export function toStoredImportRow(value: unknown): StoredImportRow {
   return row;
 }
 
+/** Which data row of the uploaded file each streamed row came from. Not a key on the row: those are its columns. */
+const fileRowNumbers = new WeakMap<StoredImportRow, number>();
+
+/** Record the 1-based data row of the uploaded file that `row` came from. */
+export function rememberFileRow(row: StoredImportRow, fileRow: number): void {
+  fileRowNumbers.set(row, fileRow);
+}
+
+/**
+ * The 1-based data row of the uploaded file `row` came from, for messages that name a row. It is
+ * larger than the row's position in the stream when invalid rows were left out before it.
+ * `position` is the answer for rows from a source that records no file row.
+ */
+export function fileRowOf(row: StoredImportRow, position: number): number {
+  return fileRowNumbers.get(row) ?? position;
+}
+
 /**
  * Batch any (a)sync row source into arrays of at most `size`, yielding each
  * batch as soon as it fills so the source is never fully materialized.

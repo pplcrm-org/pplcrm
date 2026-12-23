@@ -230,6 +230,7 @@
                         class="btn btn-ghost btn-xs text-success"
                         aria-label="Save this ticket type"
                         title="Save ticket type"
+                        [disabled]="savingTicket()"
                         (click)="saveNewTicket()"
                       >
                         <pc-icon name="check-circle" [size]="4"></pc-icon>
@@ -239,6 +240,7 @@
                         class="btn btn-ghost btn-xs text-error"
                         aria-label="Cancel adding a ticket type"
                         title="Cancel"
+                        [disabled]="savingTicket()"
                         (click)="cancelAddTicket()"
                       >
                         <pc-icon name="x-mark" [size]="4"></pc-icon>

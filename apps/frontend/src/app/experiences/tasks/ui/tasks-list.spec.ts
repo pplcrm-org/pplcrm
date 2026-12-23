@@ -146,6 +146,26 @@ describe('TasksList', () => {
     expect(component['waitingReason'](todoTask)).toBeNull();
   });
 
+  it('shows the waiting reason as text, without the HTML of the description', async () => {
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: [
+        {
+          id: 't9',
+          name: 'Print signs',
+          status: 'waiting',
+          details: '<p>Waiting on the <strong>printer</strong> quote</p><p>More</p>',
+        },
+      ],
+      count: 1,
+    });
+    await runInit();
+    fixture.detectChanges();
+
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toContain('Waiting on the printer quote');
+    expect(text).not.toContain('<p>');
+  });
+
   it('should toggle a task done and flash it, reverting on failure', async () => {
     await runInit();
     const task = component['tasks']().find((t) => t.id === 't1')!;

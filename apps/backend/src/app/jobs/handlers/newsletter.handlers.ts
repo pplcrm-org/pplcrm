@@ -326,7 +326,8 @@ export async function handleSendNewsletter(
   // didn't provide one, derive it from the rendered HTML.
   const finalText = markTextTokens(newsletter.plain_text_content || htmlToPlainText(renderedHtml)) + footer.text;
 
-  const attachments = await buildNewsletterAttachments(db, tenantId, newsletterId);
+  const originalId = newsletter.resend_of_id ? String(newsletter.resend_of_id) : undefined;
+  const attachments = await buildNewsletterAttachments(db, tenantId, newsletterId, originalId);
 
   // Batches sent by THIS execution (not by the send as a whole) — the pool-fairness budget below.
   let batchesThisRun = 0;
@@ -736,17 +737,25 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
  * Fetches files attached to this newsletter (entity_type = 'newsletter') and downloads them as
  * base64 email attachments. If the tenant is at or over its storage quota, attachments are skipped
  * (the newsletter still sends, just without them) — mirrors the Storage settings quota warning.
+ *
+ * A resend is a newsletter row of its own, so it also gets the files of the newsletter it repeats
+ * (`resendOfId`). The file rows are not copied: two rows sharing a stored file make deleting unsafe.
  */
 export async function buildNewsletterAttachments(
   db: Kysely<Models>,
   tenantId: string,
   newsletterId: string,
+  resendOfId?: string,
 ): Promise<NewsletterAttachment[] | undefined> {
   const filesRepo = new FilesRepo();
-  const { rows } = await filesRepo.getAllWithCounts({
-    tenant_id: tenantId,
-    options: { entityType: 'newsletter', entityId: newsletterId },
-  });
+  const rows: { filename: string; storage_key: string; mime_type: string | null }[] = [];
+  for (const entityId of resendOfId ? [resendOfId, newsletterId] : [newsletterId]) {
+    const files = await filesRepo.getAllWithCounts({
+      tenant_id: tenantId,
+      options: { entityType: 'newsletter', entityId },
+    });
+    rows.push(...files.rows);
+  }
   if (rows.length === 0) return undefined;
 
   const tenant = await db
@@ -765,7 +774,7 @@ export async function buildNewsletterAttachments(
 
   const storageService = new StorageService();
   const attachments: NewsletterAttachment[] = [];
-  for (const file of rows as { filename: string; storage_key: string; mime_type: string | null }[]) {
+  for (const file of rows) {
     try {
       const buffer = await storageService.download(file.storage_key);
       attachments.push({
@@ -816,16 +825,16 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
       const tenantId = String(row.tenant_id);
       const newsletterId = String(row.id);
       try {
-        await controller.sendNewsletter(tenantId, newsletterId, String(row.updatedby_id));
+        await controller.sendNewsletter(tenantId, newsletterId, String(row.updatedby_id), { onlyIfDueAt: now });
         logger.info({ tenantId, newsletterId }, '[scheduled-newsletter] Fired at scheduled time');
       } catch (err) {
         // A ConflictError means a concurrent "Send now" already claimed this newsletter (it is now
-        // queuing/sending). That is not a failure to fire — do NOT revert it to draft or notify the
-        // user; the winning caller owns the send.
+        // queuing/sending), or the user cancelled or moved its schedule since the query above. That is
+        // not a failure to fire — do NOT revert it to draft or notify the user.
         if (err instanceof ConflictError) {
           logger.info(
             { tenantId, newsletterId },
-            '[scheduled-newsletter] Already claimed by a concurrent send; skipping',
+            '[scheduled-newsletter] No longer due (sent, cancelled or rescheduled meanwhile); skipping',
           );
           continue;
         }
@@ -843,9 +852,10 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
           .where('tenant_id', '=', tenantId)
           .where('id', '=', newsletterId)
           .where('status', '=', 'scheduled')
+          .where('send_date', '<=', now)
           .executeTakeFirst();
         if (Number(reverted.numUpdatedRows) === 0) {
-          // It was sent, archived, deleted or unscheduled after the query above read it. Writing
+          // It was sent, archived, deleted, unscheduled or moved after the query above read it. Writing
           // 'draft' would stop a send in progress or bring back an archived newsletter.
           logger.info({ tenantId, newsletterId, reason }, '[scheduled-newsletter] No longer scheduled; skipping');
           continue;

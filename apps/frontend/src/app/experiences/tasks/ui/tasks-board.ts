@@ -18,6 +18,7 @@ import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
 import { type DueDateValue, dueDateKey } from '../services/task-due-date';
+import { taskDetailsLine } from '../services/task-details-line';
 import { computeTaskSla } from '../services/task-sla';
 
 interface BoardTask {
@@ -28,7 +29,8 @@ interface BoardTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
-  details: string | null;
+  /** First line of the description as plain text. */
+  detailsLine: string | null;
   team_name: string | null;
   position: number;
 }
@@ -181,7 +183,7 @@ export class TasksBoard implements OnInit {
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
-      details: (r['details'] as string | null) ?? null,
+      detailsLine: taskDetailsLine(r['details'] as string | null),
       team_name: (r['team_name'] as string | null) ?? null,
       position: r['position'] == null ? 0 : Number(r['position']),
     };
@@ -222,9 +224,7 @@ export class TasksBoard implements OnInit {
   }
 
   protected waitingReason(task: BoardTask): string | null {
-    if (task.status !== 'waiting' || !task.details) return null;
-    const oneLine = task.details.trim().split('\n')[0] ?? '';
-    return oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine || null;
+    return task.status === 'waiting' ? task.detailsLine : null;
   }
 
   protected dateLabel(v: DueDateValue): string {

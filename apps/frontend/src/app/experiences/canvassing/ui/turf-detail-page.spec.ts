@@ -200,6 +200,22 @@ describe('TurfDetailPage', () => {
     });
   });
 
+  // field-8: refreshing a retired outing took approved requests out of the pool.
+  it('offers to refresh the doors of a turf in use, and not of a retired one', async () => {
+    svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', status: 'assigned' }));
+    await open();
+    expect(text()).toContain('Refresh doors from the request pool');
+    expect(text()).toContain('Retire turf');
+
+    for (const over of [{ mode: 'delivery' as const }, { mode: 'canvass' as const, list_name: 'Ward 12' }]) {
+      svc.getTurfDetail.mockResolvedValue(detail({ ...over, status: 'retired' }));
+      await open();
+      expect(text()).toContain('Print walk map');
+      expect(text()).not.toContain('Refresh doors');
+      expect(text()).not.toContain('Retire turf');
+    }
+  });
+
   describe('a turf that does not load', () => {
     it('says it was not found when the server has no such turf for this person', async () => {
       svc.getTurfDetail.mockRejectedValue(

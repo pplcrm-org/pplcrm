@@ -68,6 +68,19 @@ describe('FormActions', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  // frontend-a-3, frontend-a-4: a page can keep changed parts outside its form, and those need saving too.
+  it('enables Save on a pristine form when the page counts unsaved changes, but never on an invalid one', () => {
+    const form = fakeSignalForm({ dirty: false, invalid: false });
+    fixture.componentRef.setInput('signalForm', form.root);
+    fixture.componentRef.setInput('dirtyFieldCount', 1);
+    fixture.detectChanges();
+    expect(saveButton().disabled).toBe(false);
+
+    form.invalid.set(true);
+    fixture.detectChanges();
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it('disables Save while loading even when the form is dirty and valid', () => {
     const form = fakeSignalForm({ dirty: true, invalid: false });
     fixture.componentRef.setInput('signalForm', form.root);

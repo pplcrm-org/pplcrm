@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
 import { AuthController } from './controller';
@@ -22,25 +23,48 @@ const users = {} as Record<Role, string>;
 const token = (role: Role): string => `lifecycle-${tenantId}-${role}`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context fields these procedures read
-const as = (role: Role, claimedRole?: Role) =>
+const callerFor = (userId: string, session: string, claimedRole?: Role) =>
   AuthRouter.createCaller({
-    auth: { tenant_id: tenantId, user_id: users[role], session_id: token(role), role: claimedRole },
+    auth: { tenant_id: tenantId, user_id: userId, session_id: session, role: claimedRole },
   } as any);
+const as = (role: Role, claimedRole?: Role) => callerFor(users[role], token(role), claimedRole);
+
+async function signIn(userId: string, session: string): Promise<void> {
+  await db
+    .insertInto('sessions')
+    .values({
+      session_id: hashToken(session),
+      user_id: userId,
+      tenant_id: tenantId,
+      ip_address: '127.0.0.1',
+      status: 'active',
+      expires_at: new Date(Date.now() + 60 * 60 * 1000),
+    })
+    .execute();
+}
 
 async function signInEveryone(): Promise<void> {
-  for (const role of ROLES) {
-    await db
-      .insertInto('sessions')
-      .values({
-        session_id: hashToken(token(role)),
-        user_id: users[role],
-        tenant_id: tenantId,
-        ip_address: '127.0.0.1',
-        status: 'active',
-        expires_at: new Date(Date.now() + 60 * 60 * 1000),
-      })
-      .execute();
-  }
+  for (const role of ROLES) await signIn(users[role], token(role));
+}
+
+let passwordHash: string;
+async function addUser(id: string, role: Role, extra: Record<string, unknown> = {}): Promise<void> {
+  await db
+    .insertInto('authusers')
+    .values({
+      id,
+      tenant_id: tenantId,
+      email: `lifecycle-${id}@example.com`,
+      password: passwordHash,
+      first_name: role,
+      last_name: 'Person',
+      verified: true,
+      role,
+      createdby_id: id,
+      updatedby_id: id,
+      ...extra,
+    })
+    .execute();
 }
 
 async function state() {
@@ -65,26 +89,18 @@ async function invoiceJobs(): Promise<number> {
 }
 
 beforeAll(async () => {
-  const password = await hashPassword(PASSWORD);
+  passwordHash = await hashPassword(PASSWORD);
   tenantId = rand();
   await db.insertInto('tenants').values({ id: tenantId, name: 'Lifecycle', approval_status: 'approved' }).execute();
+  // Two owners who left. They are written first and have lower ids than everyone else (rand() starts at
+  // 10000000), so a read that does not exclude them finds them first.
+  const left = new Date();
+  const lowId = (): string => String(Math.floor(Math.random() * 9000000) + 1000000);
+  await addUser(lowId(), 'owner', { deleted_at: left, deactivated_at: left });
+  await addUser(lowId(), 'owner', { deactivated_at: left });
   for (const role of ROLES) {
     users[role] = rand();
-    await db
-      .insertInto('authusers')
-      .values({
-        id: users[role],
-        tenant_id: tenantId,
-        email: `lifecycle-${users[role]}@example.com`,
-        password,
-        first_name: role,
-        last_name: 'Person',
-        verified: true,
-        role,
-        createdby_id: users[role],
-        updatedby_id: users[role],
-      })
-      .execute();
+    await addUser(users[role], role);
   }
   await signInEveryone();
 });
@@ -137,5 +153,60 @@ describe('who may delete or pause a workspace', () => {
     await as('viewer').cancelTenantDeletionByToken({ tenantId, token: cancelToken });
     expect((await state()).deletion_scheduled_at).toBeNull();
     expect(await invoiceJobs()).toBe(6);
+  });
+});
+
+/**
+ * accounts-public-5: the recipient was any row with the role 'owner', so the email with the cancel
+ * link could go to an owner who had left, or to an owner who had not asked for the deletion.
+ */
+describe('which owner is told', () => {
+  const mailTo = (id: string): string => `lifecycle-${id}@example.com`;
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await db.updateTable('tenants').set({ paused_at: null }).where('id', '=', tenantId).execute();
+  });
+
+  it('writes to an active owner about undoing a deletion or a pause', async () => {
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+    const closed = { deletion_scheduled_at: new Date(Date.now() + 60 * 60 * 1000), paused_at: new Date() };
+    const close = () => db.updateTable('tenants').set(closed).where('id', '=', tenantId).execute();
+    await signInEveryone();
+
+    await close();
+    await as('admin').cancelTenantDeletion();
+    await as('admin').resumeTenant();
+    await close();
+    await as('viewer').cancelTenantDeletionByToken({
+      tenantId,
+      token: new AuthController().makeDeletionCancelToken(tenantId),
+    });
+
+    const owner = mailTo(users.owner);
+    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([owner, owner, owner]);
+  });
+
+  it('writes to the owner who asked, when there is an earlier owner', async () => {
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+    // Ids from rand() are below 110000010, so this owner comes after the other one.
+    const second = String(200000000 + Math.floor(Math.random() * 1000000));
+    await addUser(second, 'owner');
+    const asSecond = async () => {
+      await signIn(second, `lifecycle-${second}`);
+      return callerFor(second, `lifecycle-${second}`);
+    };
+
+    await (await asSecond()).pauseTenant();
+    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([mailTo(second)]);
+
+    await (await asSecond()).scheduleTenantDeletion({ reauth: { method: 'password', password: PASSWORD } });
+    const jobs: { payload: { type?: string; to?: string } }[] = await db
+      .selectFrom('background_jobs')
+      .select('payload')
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id', 'desc')
+      .execute();
+    expect(jobs.find((job) => job.payload.type === 'send-transactional-email')?.payload.to).toBe(mailTo(second));
   });
 });

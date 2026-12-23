@@ -5,6 +5,12 @@ import type { GridHost, GridRow, GridSnapshot } from './types';
 
 const MAX_SNAPSHOTS = 50;
 
+type CellEdit = NonNullable<GridSnapshot['editMeta']>;
+
+function tagNames(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
 export class UndoManager {
   private readonly isOperating = signal(false);
 
@@ -57,8 +63,8 @@ export class UndoManager {
 
     this.isOperating.set(true);
     try {
-      const current = this.captureCurrentState();
-      if (current && target.editMeta) current.editMeta = target.editMeta;
+      // The details of a cell edit are enough to repeat or reverse it.
+      const current = target.editMeta ? target : this.captureCurrentState();
 
       if (!(await this.applySnapshot(target, action))) return;
 
@@ -103,9 +109,7 @@ export class UndoManager {
 
     try {
       if (target.editMeta) {
-        const { id, field, prevValue, newValue } = target.editMeta;
-        await this.grid.gridSvc.update(id, { [field]: actionType === 'undo' ? prevValue : newValue });
-        flashedCells.push({ id: String(id), field });
+        await this.saveCellEdit(target.editMeta, actionType);
       } else {
         for (const diff of this.findRowsDiff(store.rows() || [], target.rows)) {
           await this.grid.gridSvc.update(diff.id, { [diff.field]: diff.newValue });
@@ -119,6 +123,11 @@ export class UndoManager {
         getUserErrorMessage(err, `We couldn’t confirm the ${actionType}. Reload to check the saved values.`),
       );
       return false;
+    }
+
+    if (target.editMeta) {
+      this.showCellEdit(target.editMeta, actionType);
+      return true;
     }
 
     store.rows.set(target.rows);
@@ -136,6 +145,42 @@ export class UndoManager {
       }
     }
     return true;
+  }
+
+  private async saveCellEdit(edit: CellEdit, actionType: 'undo' | 'redo'): Promise<void> {
+    if (!this.grid) return;
+    const { id, field, prevValue, newValue, tagType } = edit;
+    const [from, to] = actionType === 'undo' ? [newValue, prevValue] : [prevValue, newValue];
+    if (!tagType) {
+      await this.grid.gridSvc.update(id, { [field]: to });
+      return;
+    }
+    const before = tagNames(from);
+    const after = tagNames(to);
+    for (const tag of before.filter((name) => !after.includes(name))) {
+      if ((await this.grid.gridSvc.detachTag(id, tag, tagType)) === false) {
+        throw new Error('Tag removal was rejected');
+      }
+    }
+    for (const tag of after.filter((name) => !before.includes(name))) {
+      await this.grid.gridSvc.attachTag(id, tag, tagType);
+    }
+  }
+
+  /**
+   * Show a saved undo or redo. Only the edited cell changes: the search, filters, sort, page and
+   * selection may have changed since the edit and stay as they are. The reload then shows whether
+   * the row still belongs on this page.
+   */
+  private showCellEdit(edit: CellEdit, actionType: 'undo' | 'redo'): void {
+    if (!this.grid) return;
+    const { id, field, prevValue, newValue } = edit;
+    const value = actionType === 'undo' ? prevValue : newValue;
+    const { rows } = this.grid.store;
+    rows.set(rows().map((r) => (String(r['id'] ?? '') === id ? { ...r, [field]: value } : r)));
+    this.grid.updateTableWindow(this.grid.startIndex(), this.grid.endIndex());
+    if (typeof this.grid.triggerCellFlash === 'function') this.grid.triggerCellFlash(id, field);
+    void this.grid.refresh();
   }
 
   private findRowsDiff(

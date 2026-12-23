@@ -400,6 +400,61 @@ describe('ImportWizard', () => {
     expect(component['run']()).toEqual(expect.objectContaining({ status: 'done' }));
   });
 
+  // frontend-a-12: leaving the page used to stop only a timer that was already set.
+  describe('after the page is left', () => {
+    /** A promise the test settles by hand. */
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => undefined;
+      let reject: (reason: Error) => void = () => undefined;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it.each(['resolves', 'rejects'])('asks for no more progress when the pending request %s', async (outcome) => {
+      const pending = deferred<unknown[]>();
+      mockImportsSvc.list.mockReturnValue(pending.promise);
+      await createComponent();
+      await uploadSampleFile();
+      vi.useFakeTimers();
+      const running = component['runImport']();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockImportsSvc.list).toHaveBeenCalledTimes(1);
+
+      fixture.destroy();
+      if (outcome === 'resolves') pending.resolve([{ id: 'imp-1', status: 'processing' }]);
+      else pending.reject(new Error('offline'));
+      await running;
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(mockImportsSvc.list).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['small', undefined],
+      ['large', PREVIEW_MODE_SIZE],
+    ])('starts the import of a %s file but neither polls nor navigates', async (_size, bytes) => {
+      const upload = deferred<{ ok: boolean; status: number }>();
+      fetchMock.mockReturnValue(upload.promise);
+      await createComponent();
+      await uploadSampleFile(bytes);
+      const running = component['runImport']();
+      await flushAsync();
+
+      fixture.destroy();
+      upload.resolve({ ok: true, status: 201 });
+      await running;
+
+      expect(mockPersonsSvc.import).toHaveBeenCalledTimes(1);
+      expect(mockImportsSvc.list).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+  });
+
   it('cuts the preview slice at a record boundary, never inside an open quoted field', async () => {
     await createComponent();
     const HEAD_BYTES = 512 * 1024; // the wizard's PREVIEW_HEAD_BYTES

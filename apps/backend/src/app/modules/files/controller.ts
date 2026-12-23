@@ -69,7 +69,13 @@ export class FilesController extends BaseController<'files', FilesRepo> {
     assertUploadAllowed(input.filename, input.mimeType);
 
     if (input.sha256Hex) {
-      const existing = await this.getRepo().findBySha256({ tenant_id: auth.tenant_id, sha256_hex: input.sha256Hex });
+      // A record finds its files by the entity on the row, so a file uploaded for one record reuses only
+      // that record's own row. Another record's copy is stored separately, and can be deleted separately.
+      const existing = await this.getRepo().findBySha256({
+        tenant_id: auth.tenant_id,
+        sha256_hex: input.sha256Hex,
+        entity: input.entityType ? { type: input.entityType, id: input.entityId || null } : undefined,
+      });
       if (existing) {
         // Clean up the newly uploaded duplicate file from storage since we won't be using it
         try {

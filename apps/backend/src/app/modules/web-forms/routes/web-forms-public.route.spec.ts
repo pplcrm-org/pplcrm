@@ -934,6 +934,94 @@ describe('web-forms public route (/api/forms)', () => {
       expect(types).toContain('send-subscription-confirmation');
     });
 
+    // accounts-public-3: only a person the form had just created was sent the link, so a contact who
+    // was already in the workspace stayed 'pending' with no way to confirm.
+    describe('double opt-in for a person who is already a contact', () => {
+      const EMAIL = 'known@example.com';
+      const submit = async () => {
+        const res = await postJson(seed.publishedSlug, seed.tenantSlug, { full_name: 'Known Person', email: EMAIL });
+        expect(res.statusCode).toBe(200);
+      };
+      const confirmationJobs = async (): Promise<number> => {
+        const jobs = await db
+          .selectFrom('background_jobs')
+          .select('payload')
+          .where('tenant_id', '=', seed.tenantId)
+          .execute();
+        return jobs.filter(
+          (j: { payload: unknown }) => parseJson(j.payload)['type'] === 'send-subscription-confirmation',
+        ).length;
+      };
+      const consentStatuses = async (): Promise<string[]> =>
+        (
+          await db
+            .selectFrom('campaign_subscriptions')
+            .select('status')
+            .where('tenant_id', '=', seed.tenantId)
+            .execute()
+        ).map((row: { status: string }) => row.status);
+
+      beforeEach(async () => {
+        await db
+          .insertInto('settings')
+          .values({ tenant_id: seed.tenantId, key: 'communications.double_opt_in', value: JSON.stringify(true) })
+          .execute();
+      });
+
+      const addContact = async (status?: string): Promise<void> => {
+        const by = { createdby_id: seed.userId, updatedby_id: seed.userId };
+        const person = await db
+          .insertInto('persons')
+          .values({
+            tenant_id: seed.tenantId,
+            campaign_id: seed.campaignId,
+            household_id: seed.householdId,
+            first_name: 'Known',
+            email: EMAIL,
+            ...by,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        if (!status) return;
+        await db
+          .insertInto('campaign_subscriptions')
+          .values({
+            tenant_id: seed.tenantId,
+            campaign_id: seed.campaignId,
+            person_id: person.id,
+            email: EMAIL,
+            status,
+            consent_source: 'form',
+            ...by,
+          })
+          .execute();
+      };
+
+      it('sends the link, and sends it again while they have not confirmed, at most three times a day', async () => {
+        await addContact();
+        const sentAfterEach: number[] = [];
+        for (let i = 0; i < 4; i++) {
+          await submit();
+          sentAfterEach.push(await confirmationJobs());
+        }
+        expect(sentAfterEach).toEqual([1, 2, 3, 3]);
+        expect(await consentStatuses()).toEqual(['pending']);
+      });
+
+      it('sends one link to a person the form creates', async () => {
+        await submit();
+        expect(await confirmationJobs()).toBe(1);
+      });
+
+      it.each(['subscribed', 'unsubscribed'])('sends nothing to a person who is %s', async (status) => {
+        await addContact(status);
+        await submit();
+        expect(await submissions()).toHaveLength(1);
+        expect(await confirmationJobs()).toBe(0);
+        expect(await consentStatuses()).toEqual([status]);
+      });
+    });
+
     describe('workspace API key (server-side integrations)', () => {
       // Mirrors the settings flow: only the SHA-256 hash and a preview are stored.
       async function createWorkspaceKey(tenantId: string): Promise<string> {

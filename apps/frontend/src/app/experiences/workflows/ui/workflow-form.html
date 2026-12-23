@@ -14,7 +14,7 @@
         </p>
       </div>
     </div>
-    @if (triggerSelected()) {
+    @if (triggerSelected() && workflowState() === 'loaded') {
     <pc-form-actions
       [isLoading]="isLoading() || saving()"
       [signalForm]="form"
@@ -109,6 +109,29 @@
 
   <!-- WORKSPACE ---------------------------------------------------------------->
   @if (triggerSelected()) {
+  <!-- Until the stored settings are read the form holds defaults, so it is withheld. -->
+  @if (workflowState() === 'loading') {
+  <div class="flex w-full flex-col gap-6 lg:flex-row" aria-busy="true">
+    <div class="skeleton h-96 flex-1 rounded-2xl"></div>
+    <div class="skeleton h-96 w-full rounded-2xl lg:w-96"></div>
+    <span class="sr-only">Loading this automation</span>
+  </div>
+  } @else if (workflowState() === 'error') {
+  <div
+    class="mx-auto flex w-full max-w-lg items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5"
+    role="alert"
+  >
+    <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
+    <div class="grid gap-2">
+      <p class="text-sm leading-relaxed text-base-content/80">
+        We could not load this automation, so it cannot be edited right now. Nothing about it has changed.
+      </p>
+      <button type="button" class="btn btn-outline btn-primary btn-xs w-fit" (click)="retryLoadWorkflow()">
+        Try again
+      </button>
+    </div>
+  </div>
+  } @else {
   <pc-tabs [tabs]="tabs()" [(activeTab)]="activeTab">
     <!-- SEQUENCE DESIGNER ------------------------------------------------------>
     <pc-tab-panel id="sequence" [activeTab]="activeTab()">
@@ -148,12 +171,13 @@
             @if (triggerNeedsTarget()) {
             <select
               class="select select-bordered select-sm mt-3 w-full text-xs"
-              [value]="payload().trigger_event_id"
               (change)="setTriggerTarget($any($event.target).value)"
             >
-              <option value="">Any</option>
-              @for (opt of triggerTargetOptions(); track opt.id) {
-              <option [value]="opt.id">{{ opt.name }}</option>
+              <option value="" [selected]="!payload().trigger_event_id">Any</option>
+              @if (isUnknownChoice(payload().trigger_event_id, triggerTargetOptions())) {
+              <option [value]="payload().trigger_event_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+              } @for (opt of triggerTargetOptions(); track opt.id) {
+              <option [value]="opt.id" [selected]="opt.id === payload().trigger_event_id">{{ opt.name }}</option>
               }
             </select>
             } @if (payload().trigger_type === 'supporter_lapsed') {
@@ -184,12 +208,13 @@
               </div>
               <select
                 class="select select-bordered select-sm w-full text-xs"
-                [value]="dateArrivesCampaignId()"
                 (change)="setDateArrivesCampaign($any($event.target).value)"
               >
-                <option value="">Choose a campaign…</option>
-                @for (opt of datedCampaigns(); track opt.id) {
-                <option [value]="opt.id">{{ opt.name }}</option>
+                <option value="" [selected]="!dateArrivesCampaignId()">Choose a campaign…</option>
+                @if (isUnknownChoice(dateArrivesCampaignId(), datedCampaigns())) {
+                <option [value]="dateArrivesCampaignId()" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                } @for (opt of datedCampaigns(); track opt.id) {
+                <option [value]="opt.id" [selected]="opt.id === dateArrivesCampaignId()">{{ opt.name }}</option>
                 }
               </select>
               @if (datedCampaigns().length === 0) {
@@ -199,12 +224,13 @@
               }
               <select
                 class="select select-bordered select-sm w-full text-xs"
-                [value]="dateArrivesListId()"
                 (change)="setDateArrivesList($any($event.target).value)"
               >
-                <option value="">Choose the list to enroll…</option>
-                @for (opt of peopleLists(); track opt.id) {
-                <option [value]="opt.id">{{ opt.name }}</option>
+                <option value="" [selected]="!dateArrivesListId()">Choose the list to enroll…</option>
+                @if (isUnknownChoice(dateArrivesListId(), peopleLists())) {
+                <option [value]="dateArrivesListId()" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                } @for (opt of peopleLists(); track opt.id) {
+                <option [value]="opt.id" [selected]="opt.id === dateArrivesListId()">{{ opt.name }}</option>
                 }
               </select>
               <span class="text-base-content/60"
@@ -327,11 +353,12 @@
               @if (hasEarlierEmailStep(i)) {
               <select
                 class="select select-bordered select-sm mt-2 w-full text-xs"
-                [value]="step.config.send_condition ?? ''"
                 (change)="setStepSendCondition(i, $any($event.target).value)"
               >
                 @for (option of sendConditionOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
+                <option [value]="option.value" [selected]="option.value === (step.config.send_condition ?? '')">
+                  {{ option.label }}
+                </option>
                 }
               </select>
               @if (step.config.send_condition) {
@@ -351,23 +378,25 @@
               } @case ('add_tag') {
               <select
                 class="select select-bordered select-sm w-full text-xs"
-                [value]="step.config.tag_id ?? ''"
                 (change)="setStepTag(i, $any($event.target).value)"
               >
-                <option value="">Choose a tag…</option>
-                @for (tag of tags(); track tag.id) {
-                <option [value]="tag.id">{{ tag.name }}</option>
+                <option value="" [selected]="!step.config.tag_id">Choose a tag…</option>
+                @if (isUnknownChoice(step.config.tag_id, tags())) {
+                <option [value]="step.config.tag_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                } @for (tag of tags(); track tag.id) {
+                <option [value]="tag.id" [selected]="tag.id === step.config.tag_id">{{ tag.name }}</option>
                 }
               </select>
               } @case ('add_to_list') {
               <select
                 class="select select-bordered select-sm w-full text-xs"
-                [value]="step.config.list_id ?? ''"
                 (change)="setStepList(i, $any($event.target).value)"
               >
-                <option value="">Choose a static list…</option>
-                @for (list of staticPeopleLists(); track list.id) {
-                <option [value]="list.id">{{ list.name }}</option>
+                <option value="" [selected]="!step.config.list_id">Choose a static list…</option>
+                @if (isUnknownChoice(step.config.list_id, staticPeopleLists())) {
+                <option [value]="step.config.list_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                } @for (list of staticPeopleLists(); track list.id) {
+                <option [value]="list.id" [selected]="list.id === step.config.list_id">{{ list.name }}</option>
                 }
               </select>
               @if (staticPeopleLists().length === 0) {
@@ -385,12 +414,15 @@
               } @case ('notify_team') {
               <select
                 class="select select-bordered select-sm w-full text-xs"
-                [value]="step.config.notify_user_id ?? ''"
                 (change)="setStepNotifyMember(i, $any($event.target).value)"
               >
-                <option value="">Automation owner</option>
-                @for (member of teamMembers(); track member.id) {
-                <option [value]="member.id">{{ member.name }}</option>
+                <option value="" [selected]="!step.config.notify_user_id">Automation owner</option>
+                @if (isUnknownChoice(step.config.notify_user_id, teamMembers())) {
+                <option [value]="step.config.notify_user_id" [selected]="true">{{ unknownChoiceLabel() }}</option>
+                } @for (member of teamMembers(); track member.id) {
+                <option [value]="member.id" [selected]="member.id === step.config.notify_user_id">
+                  {{ member.name }}
+                </option>
                 }
               </select>
               } }
@@ -674,7 +706,7 @@
   <div class="mt-8 border-t border-base-200 pt-6">
     <pc-record-activities [entity]="'workflows'" [entityId]="workflowId()!"></pc-record-activities>
   </div>
-  } }
+  } } }
 </div>
 
 <!-- ADD A STEP insertion point (dashed connector + menu) ----------------------->

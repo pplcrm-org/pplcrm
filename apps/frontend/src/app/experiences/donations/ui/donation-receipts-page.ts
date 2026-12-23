@@ -197,6 +197,8 @@ export class DonationReceiptsPageComponent implements OnInit {
     const confirmed = await this.dialogs.confirm({
       title: `Send ${year} year-end documents?`,
       message:
+        `Record every gift from ${year} before you continue. If you add one later, running ${year} ` +
+        `again skips donors who already have their document. ` +
         `Every donor with a successful gift in ${year} gets one document: an official tax receipt ` +
         `where this workspace can issue one and the donor has a mailing address on file, otherwise ` +
         `a giving summary. Donors with an email address get theirs by email; the rest are marked ` +

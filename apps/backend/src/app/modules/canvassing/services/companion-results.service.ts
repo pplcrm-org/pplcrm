@@ -340,6 +340,7 @@ export class CompanionResultsService extends CanvassingService {
           actor,
           via,
           survey: p,
+          op_id: op.op_id,
           recorded_at: knockedAt,
         });
         await logActivity('household', householdId, { outcome: 'conversation', response: p.support ?? null });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ALL_FOLDERS, isRegularFolderId, isSpecialFolderId } from '../emails';
+import { idSchema } from './core.schema';
 
 /**
  * The six storable folder ids (Sent/Spam/Trash/Drafts/Outbox/Inbox). The only
@@ -27,6 +28,13 @@ export const inboxSortSchema = z.enum(['newest', 'oldest']);
 /** Most addresses on one line (To, Cc or Bcc) of a draft. */
 export const MAX_DRAFT_RECIPIENTS = 100;
 
+/**
+ * Largest single text field of a send or a draft, in bytes. Pictures pasted into the message travel
+ * inside its HTML, so a body is often several megabytes. One limit for both, so that a message which
+ * can be sent can also be saved.
+ */
+export const MAX_EMAIL_FIELD_BYTES = 10 * 1024 * 1024;
+
 /** Any folder id, including the virtual query-filter folders — valid for reads. */
 export const folderIdSchema = z.string().refine((v) => isRegularFolderId(v) || isSpecialFolderId(v), 'Unknown folder');
 
@@ -50,6 +58,24 @@ export const EmailAnswerLinkObj = z.object({
   kind: z.enum(ANSWER_KINDS),
 });
 export type EmailAnswerLink = z.infer<typeof EmailAnswerLinkObj>;
+
+const draftAddresses = (label: string) =>
+  z
+    .array(z.string().trim().max(320, 'Email is too long').email(`Invalid ${label} email address`))
+    .max(MAX_DRAFT_RECIPIENTS, `Too many ${label === 'recipient' ? '' : `${label} `}recipients`);
+
+/** What saving a draft takes: the REST route the composer uses, and the older tRPC procedure. */
+export const SaveDraftObj = z.object({
+  campaignId: idSchema,
+  id: idSchema.optional(),
+  to: draftAddresses('recipient').optional().default([]),
+  cc: draftAddresses('CC').optional(),
+  bcc: draftAddresses('BCC').optional(),
+  subject: z.string().trim().max(500, 'Subject is too long').optional(),
+  html: z.string().max(MAX_EMAIL_FIELD_BYTES, 'HTML body is too long').optional(),
+  /** The email the draft answers; null clears it, omitted keeps it. */
+  answering: EmailAnswerLinkObj.nullish(),
+});
 
 /**
  * What the send route wrote on the original after an accepted Reply / Reply all / Forward, so the

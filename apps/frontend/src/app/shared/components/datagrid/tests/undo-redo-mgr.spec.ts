@@ -30,6 +30,7 @@ describe('UndoManager', () => {
       startIndex: vi.fn().mockReturnValue(0),
       endIndex: vi.fn().mockReturnValue(25),
       updateTableWindow: vi.fn(),
+      refresh: vi.fn().mockResolvedValue(undefined),
       alertSvc: {
         showSuccess: vi.fn(),
         showError: vi.fn(),
@@ -130,11 +131,112 @@ describe('UndoManager', () => {
     // Edit state (e.g. page changed or data updated, simulate navigation/different page rows)
     mockStore.rows.set([{ id: '2', name: 'Alice' }]);
 
-    // Undo should restore original rows and update backend using metadata, even with row mismatches
+    // The edited row is no longer on screen: undo updates the backend and leaves the shown rows alone
     await undoMgr.undo();
 
     expect(mockGridSvc.update).toHaveBeenCalledWith('1', { name: 'John' });
-    expect(mockStore.rows()).toEqual([{ id: '1', name: 'John' }]);
+    expect(mockStore.rows()).toEqual([{ id: '2', name: 'Alice' }]);
+  });
+
+  // frontend-b-10 (REVIEW10 N-13): undo put back the rows, filters, sort, page and selection of the
+  // moment of the edit, under a search box that still held the later search.
+  describe('undo and redo of a cell edit after the grid moved on', () => {
+    const editMeta = { id: '1', field: 'name', prevValue: 'John', newValue: 'Johnny' };
+
+    beforeEach(() => {
+      undoMgr.pushUndo({
+        rows: [{ id: '1', name: 'John', city: 'Ottawa' }],
+        selectedIdSet: new Set(['1']),
+        filterValues: { city: 'Ottawa' },
+        sorting: [{ id: 'name', desc: false }],
+        pageIndex: 0,
+        pageSize: 25,
+        editMeta,
+      });
+      mockStore.selectedIdSet.set(new Set(['7']));
+      mockStore.filterValues.set({ city: 'Toronto' });
+      mockStore.sorting.set([{ id: 'city', desc: true }]);
+      mockStore.pageIndex.set(2);
+      mockStore.pageSize.set(50);
+    });
+
+    function expectViewUnchanged(): void {
+      expect(mockStore.selectedIdSet()).toEqual(new Set(['7']));
+      expect(mockStore.filterValues()).toEqual({ city: 'Toronto' });
+      expect(mockStore.sorting()).toEqual([{ id: 'city', desc: true }]);
+      expect(mockStore.pageIndex()).toBe(2);
+      expect(mockStore.pageSize()).toBe(50);
+    }
+
+    it('keeps the view and reloads the page when the edited row is not shown', async () => {
+      const shown = [{ id: '7', name: 'Alice', city: 'Toronto' }];
+      mockStore.rows.set(shown);
+
+      await undoMgr.undo();
+      expect(mockGridSvc.update).toHaveBeenLastCalledWith('1', { name: 'John' });
+      expect(mockStore.rows()).toEqual(shown);
+      expectViewUnchanged();
+      expect(mockGrid.refresh).toHaveBeenCalledTimes(1);
+
+      await undoMgr.redo();
+      expect(mockGridSvc.update).toHaveBeenLastCalledWith('1', { name: 'Johnny' });
+      expect(mockStore.rows()).toEqual(shown);
+      expectViewUnchanged();
+      expect(mockGrid.refresh).toHaveBeenCalledTimes(2);
+    });
+
+    it('changes only the edited cell when its row is shown', async () => {
+      mockStore.rows.set([
+        { id: '7', name: 'Alice', city: 'Toronto' },
+        { id: '1', name: 'Johnny', city: 'Moved to Toronto' },
+      ]);
+
+      await undoMgr.undo();
+      expect(mockStore.rows()).toEqual([
+        { id: '7', name: 'Alice', city: 'Toronto' },
+        { id: '1', name: 'John', city: 'Moved to Toronto' },
+      ]);
+    });
+
+    it('does not reload when the server refuses the undo', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockGridSvc.update.mockRejectedValueOnce(new Error());
+
+      await undoMgr.undo();
+      expect(mockGrid.refresh).not.toHaveBeenCalled();
+      expectViewUnchanged();
+    });
+  });
+
+  // frontend-b-3: update() ignores tags, so undo of a tag edit saved nothing.
+  it.each(['tag', 'issue'] as const)('undo and redo of a %s edit detach and attach it', async (tagType) => {
+    mockGridSvc.attachTag = vi.fn().mockResolvedValue({});
+    mockGridSvc.detachTag = vi.fn().mockResolvedValueOnce(false).mockResolvedValue({});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    undoMgr.pushUndo({
+      rows: [],
+      selectedIdSet: new Set<string>(),
+      filterValues: {},
+      sorting: [],
+      pageIndex: 0,
+      pageSize: 25,
+      editMeta: { id: '1', field: 'labels', prevValue: ['a'], newValue: ['a', 'b'], tagType },
+    });
+    mockStore.rows.set([{ id: '1', labels: ['a', 'b'] }]);
+
+    // An answer of false is a refusal: nothing changes and the step can be tried again.
+    await undoMgr.undo();
+    expect(mockStore.rows()).toEqual([{ id: '1', labels: ['a', 'b'] }]);
+    expect(undoMgr.canUndo()).toBe(true);
+
+    await undoMgr.undo();
+    expect(mockGridSvc.detachTag).toHaveBeenLastCalledWith('1', 'b', tagType);
+    expect(mockStore.rows()).toEqual([{ id: '1', labels: ['a'] }]);
+
+    await undoMgr.redo();
+    expect(mockGridSvc.attachTag).toHaveBeenCalledExactlyOnceWith('1', 'b', tagType);
+    expect(mockStore.rows()).toEqual([{ id: '1', labels: ['a', 'b'] }]);
+    expect(mockGridSvc.update).not.toHaveBeenCalled();
   });
 
   it('should re-apply change and call gridSvc.update on redo', async () => {

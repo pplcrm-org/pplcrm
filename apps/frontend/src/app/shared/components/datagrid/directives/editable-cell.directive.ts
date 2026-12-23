@@ -119,7 +119,8 @@ export class EditableCellDirective {
     } else {
       await this.editing.commitSingleCell(p.row, p.col, currentValue);
     }
-    p.setEditingCell(null);
+    // Another cell may have been opened while the save ran. Leave that editor, and its text, alone.
+    if (typeof p.isEditingCell !== 'function' || p.isEditingCell()) p.setEditingCell(null);
     this.isEditing = false;
   }
 }

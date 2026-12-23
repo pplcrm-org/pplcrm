@@ -95,12 +95,14 @@ describe('addresses are matched whatever their capitals', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', tenantId).execute();
     for (const table of [
       'background_jobs',
       'email_suppressions',
       'newsletter_events',
       'person_newsletter_engagements',
       'campaign_subscriptions',
+      'workflow_steps',
       'workflows',
       'newsletters',
       'persons',
@@ -213,6 +215,19 @@ describe('addresses are matched whatever their capitals', () => {
       })
       .execute();
     await db
+      .insertInto('workflow_steps')
+      .values({
+        tenant_id: tenantId,
+        workflow_id: workflowId,
+        step_number: 1,
+        kind: 'wait',
+        config: '{}',
+        delay_days: 1,
+        delay_unit: 'days',
+      })
+      .execute();
+    await db.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
+    await db
       .insertInto('campaign_subscriptions')
       .values({
         tenant_id: tenantId,
@@ -224,8 +239,8 @@ describe('addresses are matched whatever their capitals', () => {
         ...audit,
       })
       .execute();
-    const enrolled = vi.spyOn(WorkflowsController.prototype, 'triggerWorkflow').mockResolvedValue(undefined as any);
-    const mine = () => enrolled.mock.calls.filter((call) => call.map(String).includes(tenantId));
+    const enrolled = vi.spyOn(WorkflowsController.prototype, 'enrollIfConditionsMet').mockResolvedValue(true);
+    const mine = () => enrolled.mock.calls.filter(([tenant]) => tenant === tenantId);
 
     await handleDetectLapsedSupporters(db);
     expect(mine()).toHaveLength(1); // control: with no engagement this person is lapsed

@@ -182,6 +182,7 @@ describe('MsSyncService initial window (integration)', () => {
     body: { content: '<p>hello</p>' },
     receivedDateTime: new Date().toISOString(),
     internetMessageId,
+    replyTo: [] as unknown[],
   });
 
   /** Answer `messages` for one folder's delta only; every other folder comes back empty. */
@@ -703,6 +704,78 @@ describe('MsSyncService initial window (integration)', () => {
     expect(body.body_html).toContain('&lt;jane@example.org&gt;');
     expect(body.body_html).toContain('Jane &lt;jane@example.org&gt;\nbye');
     expect(body.body_text).toBe('Jane <jane@example.org> bye');
+  });
+
+  // inbox-edge-2: a reply goes to the stored Reply-To, so the sync has to store it.
+  describe('Reply-To', () => {
+    const address = (value: string) => ({ emailAddress: { address: value } });
+    /** As a delta link made before the sync asked for replyTo lists it: without the property. */
+    const fromOlderLink = (id: string, messageId: string) => ({ ...graphMessage(id, messageId), replyTo: undefined });
+    const replyToRequests = () => requestedUrls().filter((u) => /\/me\/messages\/[^/?]+\?\$select=id,replyTo$/.test(u));
+    const headersOf = async (id: string) =>
+      (
+        await db
+          .selectFrom('emails')
+          .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
+          .select('email_headers.headers_json as headers_json')
+          .where('emails.tenant_id', '=', tenantId)
+          .where('emails.provider_message_id', '=', `ms:${id}`)
+          .executeTakeFirstOrThrow()
+      ).headers_json;
+    const sync = async (deltaLink: string | null) =>
+      new MsSyncService(db, (await makeOAuthStub(deltaLink)) as any).syncTenant(tenantId, campaignId, userId);
+
+    it('asks for replyTo and stores its addresses, or nothing when the message has none', async () => {
+      respondForInbox([
+        {
+          ...graphMessage('A', '<a@example.com>'),
+          replyTo: [address('voter@example.com'), address('team@example.com')],
+        },
+        { ...graphMessage('B', '<b@example.com>'), replyTo: [] },
+      ]);
+      await sync(null);
+
+      const initial = requestedUrls().find((u) => u.includes('/mailFolders/inbox/messages/delta'));
+      expect(/\$select=([^&]*)/.exec(initial ?? '')?.[1]?.split(',')).toContain('replyTo');
+      expect(await headersOf('A')).toEqual({
+        internetMessageId: '<a@example.com>',
+        'reply-to': 'voter@example.com, team@example.com',
+      });
+      expect(await headersOf('B')).toEqual({ internetMessageId: '<b@example.com>' });
+      expect(replyToRequests()).toEqual([]);
+    });
+
+    it('reads replyTo separately for a new message when an older delta link leaves it out', async () => {
+      await seedEmail('KNOWN', 1);
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.startsWith('/me/messages/')) return { id: 'NEW', replyTo: [address('voter@example.com')] };
+        return {
+          value: url.includes('/mailFolders/inbox/')
+            ? [fromOlderLink('NEW', '<new@example.com>'), fromOlderLink('KNOWN', '<KNOWN@example.com>')]
+            : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      await sync(storedDeltaMap());
+
+      expect(await headersOf('NEW')).toMatchObject({ 'reply-to': 'voter@example.com' });
+      // The stored message costs no extra request.
+      expect(replyToRequests()).toEqual(['/me/messages/NEW?$select=id,replyTo']);
+    });
+
+    it('does not save the message without its Reply-To when that request fails, and retries it next time', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.startsWith('/me/messages/')) throw Object.assign(new Error('unavailable'), { statusCode: 503 });
+        return {
+          value: url.includes('/mailFolders/inbox/') ? [fromOlderLink('LATER', '<later@example.com>')] : [],
+          '@odata.deltaLink': `${url.split('?')[0]}?$deltatoken=next`,
+        };
+      });
+      await sync(storedDeltaMap());
+
+      expect(await survives('LATER')).toBe(false);
+      expect(JSON.parse(String((await storedRow())?.delta_link))._retry).toEqual({ inbox: { LATER: 1 } });
+    });
   });
 
   describe('attachments', () => {

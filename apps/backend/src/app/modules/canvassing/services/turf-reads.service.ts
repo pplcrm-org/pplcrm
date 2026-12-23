@@ -89,23 +89,24 @@ export class TurfReadsService extends CanvassingService {
         apt: d.apt,
         lat: d.lat,
         lng: d.lng,
-        status: a == null ? 'not_yet' : a.conversations > 0 ? 'conversation' : 'attempted',
+        status: a == null || a.attempts === 0 ? 'not_yet' : a.conversations > 0 ? 'conversation' : 'attempted',
         attempts: a?.attempts ?? 0,
         last_outcome: a?.last_outcome ?? null,
         last_response: a?.last_response ?? null,
         last_canvasser: a?.last_canvasser ?? null,
-        last_knocked_at: a ? a.last_knocked_at.toISOString() : null,
+        last_knocked_at: a?.last_knocked_at?.toISOString() ?? null,
         residents: residents.get(d.household_id) ?? [],
       };
     });
 
-    let attempted = 0;
+    // The same rule as `getProgressByTenant`: attempted is about the doors the turf has now, while
+    // conversations and the last activity count the knocks on doors since removed too.
+    const attempted = doors.filter((d) => d.status !== 'not_yet').length;
     let conversations = 0;
     let lastAt: Date | null = null;
     for (const a of activity.values()) {
-      attempted += 1;
       conversations += a.conversations;
-      if (!lastAt || a.last_knocked_at > lastAt) lastAt = a.last_knocked_at;
+      if (!lastAt || a.last_activity_at > lastAt) lastAt = a.last_activity_at;
     }
 
     const canvassers = this.rosterWithWork(roster.get(turfId) ?? [], work);
@@ -185,7 +186,9 @@ export class TurfReadsService extends CanvassingService {
 
   public async getFieldSummary(auth: IAuthKeyPayload): Promise<FieldSummary> {
     await this.shifts.closeStale(auth.tenant_id);
-    const [turfs, openShifts] = await Promise.all([this.getTurfs(auth), this.shifts.openShifts(auth.tenant_id)]);
+    const [all, openShifts] = await Promise.all([this.getTurfs(auth), this.shifts.openShifts(auth.tenant_id)]);
+    // The doors of a retired turf can be cut again, and would then be counted twice.
+    const turfs = all.filter((t) => t.status !== 'retired');
     let inFieldCount = 0;
     let waitingCount = 0;
     let doorsAttempted = 0;

@@ -449,6 +449,7 @@ export class GoogleSyncService {
     const ingestable: IngestableEmail = {
       id: msgId,
       internetMessageId,
+      replyTo: getHeader('reply-to'),
       fromEmail,
       toEmail,
       subject,

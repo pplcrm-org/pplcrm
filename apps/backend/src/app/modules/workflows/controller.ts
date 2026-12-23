@@ -5,7 +5,7 @@ import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.rep
 import { WorkflowRunsRepo } from './repositories/workflow-runs.repo';
 import { WorkflowStepsRepo } from './repositories/workflow-steps.repo';
 import { Transaction } from 'kysely';
-import type { Kysely } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
@@ -605,20 +605,41 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     const creatorId = String(tenantRow.admin_id);
 
     for (const wf of activeWorkflows) {
-      if (!passesConditions(wf.conditions, person)) {
-        logger.info(`Person ${personId} does not meet conditions for workflow ${wf.id}. Skipping enrollment.`);
-        continue;
+      await this.enrollIfConditionsMet(tenantId, person, wf, creatorId, trx);
+    }
+  }
+
+  /**
+   * Enrolls the person in this one workflow if they meet its "ONLY ENROLL IF" conditions. Returns
+   * whether they were enrolled. A failure is logged, not thrown, so a caller can go on to the next.
+   *
+   * @param person the full `persons` row: a condition on a column missing from it counts as met.
+   */
+  public async enrollIfConditionsMet(
+    tenantId: string,
+    person: Selectable<Models['persons']>,
+    workflow: { id: unknown; conditions: unknown },
+    actorId: string,
+    trx?: Transaction<Models> | Kysely<Models>,
+  ): Promise<boolean> {
+    const personId = String(person.id);
+    const workflowId = String(workflow.id);
+    if (!passesConditions(workflow.conditions, person)) {
+      // Not `info`: the daily scan for quiet supporters checks every quiet person.
+      logger.debug(`Person ${personId} does not meet conditions for workflow ${workflowId}. Skipping enrollment.`);
+      return false;
+    }
+    try {
+      await this.enrollPerson(tenantId, personId, workflowId, actorId, trx);
+      return true;
+    } catch (err) {
+      // Safe check in case they're already enrolled
+      if (err instanceof Error && err.message.includes('already enrolled')) {
+        logger.info(`Person ${personId} is already enrolled in workflow ${workflowId}. Skipping.`);
+      } else {
+        logger.error({ err }, `Failed to enroll person ${personId} in workflow ${workflowId}`);
       }
-      try {
-        await this.enrollPerson(tenantId, personId, String(wf.id), creatorId, trx);
-      } catch (err) {
-        // Safe check in case they're already enrolled
-        if (err instanceof Error && err.message.includes('already enrolled')) {
-          logger.info(`Person ${personId} is already enrolled in workflow ${wf.id}. Skipping.`);
-        } else {
-          logger.error({ err }, `Failed to enroll person ${personId} in workflow ${wf.id}`);
-        }
-      }
+      return false;
     }
   }
 

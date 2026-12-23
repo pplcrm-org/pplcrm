@@ -581,6 +581,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       const ticketBefore = before.ticket_type_id == null ? null : String(before.ticket_type_id);
       const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
       const comingBack = before.status === 'cancelled' && status !== 'cancelled';
+      const returning = before.status !== 'registered' && status === 'registered';
       const seat = { tenant_id: auth.tenant_id, event_id: event.id };
       if (comingBack && !opts.over_capacity) {
         await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
@@ -592,7 +593,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         {
           tenant_id: auth.tenant_id,
           id,
-          row: { ...(comingBack && status === 'registered' ? { checked_in_at: null } : {}), ...payload },
+          row: { ...(returning ? { checked_in_at: null } : {}), ...payload },
           user_id: auth.user_id,
         },
         trx,
@@ -601,9 +602,11 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       const target = { ...seat, person_id: String(before.person_id), registration_id: String(id) };
       if (payload.status && payload.status !== 'registered') {
         await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-      } else if (comingBack) {
+      } else if (returning) {
         await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-        await this.queueReminder(trx, event, target);
+        // Undoing a wrong 'attended' or 'no_show' in the last day: the reminder has already gone out.
+        const reminderDue = new Date(event.start_time).getTime() - REMINDER_LEAD_MS <= Date.now();
+        if (comingBack || !reminderDue) await this.queueReminder(trx, event, target);
       }
       return result;
     });

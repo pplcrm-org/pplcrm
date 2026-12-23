@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { idSchema, notesSchema } from './core.schema';
+import { idSchema, MAX_BULK_IDS, notesSchema } from './core.schema';
 
 // Deliveries (spec §14). Enums mirror the binding spec (docs/spec/Deliveries Spec.dc.html §2) —
 // the spec's strings win, including the American spelling "canceled" for route status.
@@ -97,7 +97,7 @@ export const UpdateDeliveryRequestObj = z.object({
 // Bulk approve/decline from the selection bar (spec §4.1), plus the manual standing flips from the
 // household/person "Yard sign" control — 'delivered' covers signs installed without the app.
 export const SetDeliveryRequestStatusObj = z.object({
-  ids: z.array(idSchema).min(1, 'Select at least one request'),
+  ids: z.array(idSchema).min(1, 'Select at least one request').max(MAX_BULK_IDS),
   status: z.enum(DELIVERY_REQUEST_STATUSES),
 });
 

@@ -719,7 +719,9 @@ export class DonationsService {
    * Reverse a donation because Stripe reported a full refund or a lost chargeback. Flips the status
    * to a terminal reversed state (so it drops out of contribution totals, which count only
    * 'succeeded'), stamps refunded_at, and records an activity entry. Idempotent — a duplicate or
-   * retried webhook for the same reversal is a no-op. Returns true when a donation matched.
+   * retried webhook for the same reversal is a no-op. A full refund is final: a later dispute on the
+   * same gift changes nothing, because winning it would count money that was given back. Returns true
+   * when a donation matched.
    */
   public async reverseDonation(
     tenantId: string,
@@ -735,11 +737,16 @@ export class DonationsService {
       );
       return false;
     }
-    if (donation.status === opts.status) return true; // already reversed — idempotent
+    const isSettled = (status: string): boolean => status === opts.status || status === DONATION_STATUS.refunded;
+    if (isSettled(donation.status)) return true;
 
     await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
+        // Checked again on the locked row: a refund handled at the same moment must not be overwritten.
+        const locked = await this.getRepo().lockDonationById(trx, tenantId, donation.id);
+        if (isSettled(locked.status)) return;
+
         await this.getRepo().setStatusAndRefundedAt(trx, {
           tenant_id: tenantId,
           id: donation.id,
@@ -835,6 +842,9 @@ export class DonationsService {
     await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
+        const locked = await this.getRepo().lockDonationById(trx, tenantId, donation.id);
+        if (locked.status !== DONATION_STATUS.disputed) return;
+
         await this.getRepo().setStatusAndRefundedAt(trx, {
           tenant_id: tenantId,
           id: donation.id,

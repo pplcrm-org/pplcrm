@@ -250,6 +250,60 @@ describe('ListsController Background Refresh', () => {
     expect(list.last_refreshed_at).not.toBeNull();
   });
 
+  // The New list page used to store the value of every "is" rule in `tags` as well, so a list of
+  // active volunteers also required a tag named "active" and had no members.
+  describe('a definition holding rules and a leftover tags key', () => {
+    const activeVolunteers = {
+      advancedFilterModel: {
+        kind: 'group' as const,
+        id: 'root',
+        conjunction: 'AND' as const,
+        rules: [{ kind: 'rule' as const, id: 'r1', field: 'volunteer_status', op: 'eq', value: 'active' }],
+      },
+      tags: ['active'],
+    };
+    let activeId: string;
+
+    beforeEach(async () => {
+      const { personIds } = await seedPersonsAndStaticList(2);
+      activeId = personIds[0] ?? '';
+      await db
+        .updateTable('persons')
+        .set({ volunteer_status: 'active' })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', activeId)
+        .execute();
+    });
+
+    async function memberIds(listId: string): Promise<string[]> {
+      const rows = await db
+        .selectFrom('map_lists_persons')
+        .select('person_id')
+        .where('tenant_id', '=', tenantId)
+        .where('list_id', '=', listId)
+        .execute();
+      return rows.map((row: { person_id: unknown }) => String(row.person_id));
+    }
+
+    it('fills a static list from the rules alone', async () => {
+      const list = await controller.addList(
+        { name: 'Active static', object: 'people', is_dynamic: false, definition: activeVolunteers },
+        auth,
+      );
+      expect(await memberIds(String(list.id))).toEqual([activeId]);
+    });
+
+    it('refreshes and counts a smart list from the rules alone', async () => {
+      const list = await controller.addList(
+        { name: 'Active smart', object: 'people', is_dynamic: true, definition: activeVolunteers },
+        auth,
+      );
+      await controller.executeListRefresh(tenantId, String(list.id), userId);
+      expect(await memberIds(String(list.id))).toEqual([activeId]);
+      expect(await controller.getMemberCount(auth, String(list.id))).toBe(1);
+    });
+  });
+
   it('should lazily trigger a refresh job when getOneById is called on a stale dynamic list', async () => {
     // 1. Pre-insert a dynamic list in idle state, but last_refreshed_at is 25 hours ago
     const listId = String(Math.floor(Math.random() * 100000000) + 10000000);

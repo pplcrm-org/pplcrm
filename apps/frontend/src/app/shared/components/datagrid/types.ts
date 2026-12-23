@@ -32,6 +32,8 @@ export interface GridSnapshot {
     field: string;
     prevValue: unknown;
     newValue: unknown;
+    /** Set for a tag or issue cell, which is saved by attaching and detaching, not by `update`. */
+    tagType?: 'tag' | 'issue';
   };
 }
 
@@ -46,10 +48,16 @@ export interface GridHost {
     pageIndex: { (): number; set: (v: number) => void };
     pageSize: { (): number; set: (v: number) => void };
   };
-  gridSvc: { update(id: string, data: unknown): Promise<unknown> };
+  gridSvc: {
+    update(id: string, data: unknown): Promise<unknown>;
+    attachTag(id: string, tag_name: string, type?: 'tag' | 'issue'): Promise<unknown>;
+    detachTag(id: string, tag_name: string, type?: 'tag' | 'issue'): Promise<unknown>;
+  };
   alertSvc: { showError(msg: string): void };
   updateTableWindow(start: number, end: number): void;
   startIndex(): number;
   endIndex(): number;
+  /** Load the page on screen again. */
+  refresh(): Promise<void>;
   triggerCellFlash(rowId: string, field: string): void;
 }

@@ -51,8 +51,11 @@ export class DeliveriesRequestsService extends AbstractAPIService<'delivery_requ
     return this.api.deliveries.updateRequestNotes.mutate({ id, data });
   }
 
-  public setStatus(ids: string[], status: DeliveryRequestStatus): Promise<{ updated: number }> {
-    return this.api.deliveries.setRequestStatus.mutate({ ids, status });
+  public async setStatus(ids: string[], status: DeliveryRequestStatus): Promise<{ updated: number }> {
+    const results = await this.sendInChunks(ids, (chunk) =>
+      this.api.deliveries.setRequestStatus.mutate({ ids: chunk, status }),
+    );
+    return { updated: results.reduce((sum, result) => sum + result.updated, 0) };
   }
 
   /** Yard-sign standing for one household in one campaign (household/person "Yard sign" control). */

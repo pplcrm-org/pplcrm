@@ -1,9 +1,9 @@
 import { folderIdSchema, idSchema, MAX_BULK_IDS } from '../../../../../../libs/common/src';
 import {
-  EmailAnswerLinkObj,
   inboxSortSchema,
   MAX_DRAFT_RECIPIENTS,
   movableFolderIdSchema,
+  SaveDraftObj,
 } from '../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { z } from 'zod';
 
@@ -218,42 +218,22 @@ function moveToFolder() {
     );
 }
 
+/**
+ * The composer saves through the REST route (`POST /api/emails/drafts`), because a JSON body here is
+ * limited to 1 MiB. Kept for browser tabs opened before that route existed.
+ */
 function saveDraft() {
-  return authProcedure
-    .input(
-      z.object({
-        campaignId: idSchema,
-        id: idSchema.optional(),
-        to: z
-          .array(z.string().trim().max(320, 'Email is too long').email('Invalid recipient email address'))
-          .max(MAX_DRAFT_RECIPIENTS, 'Too many recipients')
-          .optional()
-          .default([]),
-        cc: z
-          .array(z.string().trim().max(320, 'Email is too long').email('Invalid CC email address'))
-          .max(MAX_DRAFT_RECIPIENTS, 'Too many CC recipients')
-          .optional(),
-        bcc: z
-          .array(z.string().trim().max(320, 'Email is too long').email('Invalid BCC email address'))
-          .max(MAX_DRAFT_RECIPIENTS, 'Too many BCC recipients')
-          .optional(),
-        subject: z.string().trim().max(500, 'Subject is too long').optional(),
-        html: z.string().max(100000, 'HTML body is too long').optional(),
-        /** The email the draft answers; null clears it, omitted keeps it. */
-        answering: EmailAnswerLinkObj.nullish(),
-      }),
-    )
-    .mutation(({ input, ctx }) =>
-      emails.saveDraft(ctx.auth.tenant_id, input.campaignId, ctx.auth.user_id, {
-        id: input.id,
-        to_list: input.to,
-        cc_list: input.cc ?? [],
-        bcc_list: input.bcc ?? [],
-        subject: input.subject ?? undefined,
-        body_html: input.html ?? undefined,
-        answering: input.answering,
-      }),
-    );
+  return authProcedure.input(SaveDraftObj).mutation(({ input, ctx }) =>
+    emails.saveDraft(ctx.auth.tenant_id, input.campaignId, ctx.auth.user_id, {
+      id: input.id,
+      to_list: input.to,
+      cc_list: input.cc ?? [],
+      bcc_list: input.bcc ?? [],
+      subject: input.subject ?? undefined,
+      body_html: input.html ?? undefined,
+      answering: input.answering,
+    }),
+  );
 }
 
 function setAlwaysShowImages() {

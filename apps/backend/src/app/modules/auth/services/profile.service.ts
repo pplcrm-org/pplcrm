@@ -404,8 +404,12 @@ export class AuthProfileService extends AuthServiceBase {
         row['verified'] = false;
 
         if (isOwnEmailChange) {
-          row['previous_email'] = existingUser.email;
-          row['previous_role'] = existingUser.role;
+          // A change that is still waiting has already parked the confirmed address and the real
+          // role; the row itself now holds the unconfirmed address and the viewer role.
+          if (!existingUser.previous_email) {
+            row['previous_email'] = existingUser.email;
+            row['previous_role'] = existingUser.role;
+          }
           row['role'] = 'viewer';
         }
       }

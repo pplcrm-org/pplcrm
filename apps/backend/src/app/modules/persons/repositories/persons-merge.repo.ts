@@ -1,6 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { isBlankAddress } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
 import {
   mergeCampaignPersonFacts,
@@ -22,6 +23,33 @@ interface PersonMergeContext {
   /** The merged-away person's row as it was when the merge started. */
   readonly source: Readonly<Selectable<Models['persons']>>;
 }
+
+/**
+ * The `persons` columns a merge copies from the merged-away person when the kept person has nothing
+ * in them. `persons.repo.spec.ts` fails when a column is neither here nor in its list of columns
+ * left out on purpose.
+ */
+export const MERGE_FILLED_FIELDS = [
+  'first_name',
+  'middle_names',
+  'last_name',
+  'email',
+  'email2',
+  'mobile',
+  'home_phone',
+  'notes',
+  'company_id',
+  'volunteer_status',
+  'staff_status',
+  'deceased_at',
+  'senior',
+  'linkedin',
+  'twitter',
+  'facebook',
+  'instagram',
+  'assigned_to',
+  'preferred_contact',
+] as const;
 
 export class PersonsMergeRepo extends BaseRepository<'persons'> {
   constructor() {
@@ -89,28 +117,15 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
   }
 
   /**
-   * Fills the kept person's blank fields from the merged-away person, clears an import id the two do
-   * not share, and carries do-not-contact over. Must run inside the merge transaction.
+   * Fills the kept person's blank fields from the merged-away person, the address included, clears an
+   * import id the two do not share, and carries do-not-contact over. Must run inside the merge
+   * transaction.
    */
-  private async fillBlankFieldsOnTarget(
-    trx: Transaction<Models>,
-    { input, target, source }: PersonMergeContext,
-  ): Promise<void> {
+  private async fillBlankFieldsOnTarget(trx: Transaction<Models>, ctx: PersonMergeContext): Promise<void> {
+    const { input, target, source } = ctx;
     // 1. Merge fields (copy null/empty fields from source to target)
     const targetUpdate: Record<string, unknown> = {};
-    const fields = [
-      'first_name',
-      'middle_names',
-      'last_name',
-      'email',
-      'email2',
-      'mobile',
-      'home_phone',
-      'notes',
-      'company_id',
-    ] as const;
-
-    for (const field of fields) {
+    for (const field of MERGE_FILLED_FIELDS) {
       const targetVal = target[field];
       const sourceVal = source[field];
       if (
@@ -121,6 +136,8 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
         targetUpdate[field] = sourceVal;
       }
     }
+
+    if (await onlySourceHasAddress(trx, ctx)) targetUpdate['household_id'] = source.household_id;
 
     // `file_id` is deliberately NOT in the list above. It names the import that created a
     // person, and deleting that import with "also delete people" deletes every person carrying
@@ -163,6 +180,35 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       await this.update({ tenant_id: input.tenant_id, id: input.target_id, row: targetUpdate }, trx);
     }
   }
+}
+
+/**
+ * True when the merged-away person has an address and the kept person has none: they are in the
+ * workspace's placeholder household, or in another one with every address field blank (an import can
+ * create one). A household's phone number is not read, because it is not an address. The kept person must then move, or the address is deleted with its household.
+ */
+async function onlySourceHasAddress(
+  trx: Transaction<Models>,
+  { input, target, source }: PersonMergeContext,
+): Promise<boolean> {
+  if (String(target.household_id) === String(source.household_id)) return false;
+  const tenant = await trx
+    .selectFrom('tenants')
+    .select('placeholder_household_id')
+    .where('id', '=', input.tenant_id)
+    .executeTakeFirst();
+  const households = await trx
+    .selectFrom('households')
+    .select(['id', 'street_num', 'street1', 'street2', 'apt', 'city', 'state', 'zip', 'country'])
+    .where('tenant_id', '=', input.tenant_id)
+    .where('id', 'in', [target.household_id, source.household_id])
+    .execute();
+  const hasAddress = (householdId: string): boolean => {
+    if (String(tenant?.placeholder_household_id) === String(householdId)) return false;
+    const household = households.find((row) => String(row.id) === String(householdId));
+    return household != null && !isBlankAddress(household);
+  };
+  return hasAddress(source.household_id) && !hasAddress(target.household_id);
 }
 
 /** Copies the tags the kept person lacks from the merged-away person, then deletes the latter's tag rows. */

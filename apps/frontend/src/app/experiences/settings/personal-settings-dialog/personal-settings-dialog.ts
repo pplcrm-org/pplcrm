@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, model, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, model, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -136,12 +136,15 @@ export class PersonalSettingsDialog {
   protected readonly rows = NOTIF_ROWS;
 
   private readonly user = signal<IAuthUserDetail | null>(null);
+  /** A plain field on purpose: as a signal, resetting it after a failure would start a new load at once. */
   private loadStarted = false;
   protected readonly prefs = signal<Record<string, boolean>>({});
   protected readonly savedJustNow = signal<boolean>(false);
   /** True when the profile load failed — the notification matrix would otherwise look live
    *  while `persistNotifications` silently no-ops for lack of a loaded user (§personal-settings). */
   protected readonly loadFailed = signal<boolean>(false);
+  /** False until the profile has loaded, because a change made before then could not be saved. */
+  protected readonly canEditNotifications = computed<boolean>(() => this.user() !== null);
 
   /**
    * The text preference is on but we have no number to send to, so it silently governs nothing.
@@ -166,7 +169,7 @@ export class PersonalSettingsDialog {
       this.savedJustNow.set(false);
       if (!this.loadStarted) {
         this.loadStarted = true;
-        void this.load();
+        void untracked(() => this.load());
       }
     });
   }
@@ -194,9 +197,11 @@ export class PersonalSettingsDialog {
   }
 
   private async load(): Promise<void> {
+    this.loadFailed.set(false);
     try {
-      const current = await this.auth.getCurrentUser();
-      if (!current) return;
+      // Silent, because the message below already reports a failure.
+      const current = await this.auth.getCurrentUser({ silent: true });
+      if (!current) throw new Error('The signed-in user could not be loaded');
       const detail = await this.userService.getProfileById(current.id);
       this.user.set(detail);
       const p = detail.notification_preferences ?? {};
@@ -211,6 +216,8 @@ export class PersonalSettingsDialog {
     } catch (err) {
       console.error('Failed to load personal settings', err);
       this.loadFailed.set(true);
+      // The next opening of the dialog tries again.
+      this.loadStarted = false;
       this.alerts.showError('Could not load your settings. Notification preferences are unavailable right now.');
     }
   }

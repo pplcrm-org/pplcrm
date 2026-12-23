@@ -416,6 +416,96 @@ describe('MsOAuthService (integration)', () => {
       expect(row?.refresh_token).toBe(ENC('stored-refresh'));
     });
 
+    // inbox-edge-9: the refresh used to be stored by tenant and campaign alone, so one that was
+    // running during a reconnect wrote the old account's tokens under the new account's address.
+    describe('when the row changes while the refresh is running', () => {
+      const expired = () =>
+        seedTokenRow({
+          accessToken: 'stale-access',
+          campaignId,
+          expiresAt: new Date(Date.now() - 1000),
+          refreshToken: 'stored-refresh',
+          tenantId,
+          userId,
+        });
+      const service = () => new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
+      /** Microsoft answers each refresh with new tokens, after `meanwhile` has run. */
+      function stubRefresh(meanwhile: (call: number) => Promise<unknown>) {
+        let calls = 0;
+        stubTokenCache('rotated-refresh');
+        return vi
+          .spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByRefreshToken')
+          .mockImplementation(async () => {
+            const call = ++calls;
+            await meanwhile(call);
+            return {
+              accessToken: `access-${call}`,
+              account: MAILBOX,
+              expiresOn: new Date(Date.now() + 3600_000),
+            } as unknown as Awaited<ReturnType<ConfidentialClientApplication['acquireTokenByRefreshToken']>>;
+          });
+      }
+
+      it('keeps and uses the tokens of the account connected meanwhile', async () => {
+        await expired();
+        stubRefresh(() =>
+          ctx.trx
+            .updateTable('ms_oauth_tokens')
+            .set({
+              access_token: ENC('b-access'),
+              refresh_token: ENC('b-refresh'),
+              ms_email: 'b@example.com',
+              expires_at: new Date(Date.now() + 3600_000),
+            })
+            .where('tenant_id', '=', tenantId)
+            .execute(),
+        );
+
+        expect(await service().getValidToken(tenantId, campaignId)).toBe('b-access');
+        expect(await readTokenRow(tenantId, campaignId)).toMatchObject({
+          access_token: ENC('b-access'),
+          refresh_token: ENC('b-refresh'),
+          ms_email: 'b@example.com',
+        });
+      });
+
+      it('refreshes at most once more', async () => {
+        await expired();
+        const refresh = stubRefresh((call) =>
+          ctx.trx
+            .updateTable('ms_oauth_tokens')
+            .set({ refresh_token: ENC(`changed-${call}`) })
+            .where('tenant_id', '=', tenantId)
+            .execute(),
+        );
+        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(/try again/i);
+        expect(refresh).toHaveBeenCalledTimes(2);
+      });
+
+      it('lets two refreshes of the same account at once both succeed', async () => {
+        await expired();
+        let release: () => void = () => undefined;
+        const both = new Promise<void>((resolve) => (release = resolve));
+        stubRefresh((call) => {
+          if (call === 2) release();
+          return both;
+        });
+
+        const tokens = await Promise.all([
+          service().getValidToken(tenantId, campaignId),
+          service().getValidToken(tenantId, campaignId),
+        ]);
+        const stored = (await readTokenRow(tenantId, campaignId))?.access_token;
+        expect(tokens.map(ENC)).toEqual([stored, stored]);
+      });
+
+      it('says nothing is connected when the mailbox was disconnected meanwhile', async () => {
+        await expired();
+        stubRefresh(() => ctx.trx.deleteFrom('ms_oauth_tokens').where('tenant_id', '=', tenantId).execute());
+        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account connected/i);
+      });
+    });
+
     it('throws when the campaign has no connected mailbox', async () => {
       const service = new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
       await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account connected/i);

@@ -247,6 +247,8 @@ export class ImportWizard {
   // --- Confirm & run ---
   protected readonly run = signal<RunState>({ status: 'idle' });
   private pollHandle: ReturnType<typeof setTimeout> | undefined;
+  /** Set when the page is left, so an upload or progress request that ends later starts nothing new. */
+  private destroyed = false;
 
   /**
    * The exact row count the Confirm button and working-state sentence quote (spec §17).
@@ -305,7 +307,10 @@ export class ImportWizard {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.clearPoll());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.clearPoll();
+    });
     void this.loadExistingListNames();
   }
 
@@ -579,7 +584,7 @@ export class ImportWizard {
           // Big files can take minutes — don't hold the user hostage in the wizard.
           // The imports history page narrates live progress from here on.
           this.alerts.showSuccess('Your import is running. Progress appears on the imports page.');
-          await this.router.navigate(['/imports']);
+          if (!this.destroyed) await this.router.navigate(['/imports']);
           return;
         }
         await this.pollUntilDone(result.import_id, Date.now());
@@ -732,6 +737,7 @@ export class ImportWizard {
 
   private async pollUntilDone(importId: string, startedAt: number): Promise<void> {
     this.clearPoll();
+    if (this.destroyed) return;
     try {
       const list = await this.importsService.list();
       const record = (list ?? []).find((item) => String(item.id) === String(importId));
@@ -762,6 +768,7 @@ export class ImportWizard {
     } catch {
       // Transient — keep polling until the timeout above gives up.
     }
+    if (this.destroyed) return;
     this.pollHandle = setTimeout(() => void this.pollUntilDone(importId, startedAt), POLL_INTERVAL_MS);
   }
 

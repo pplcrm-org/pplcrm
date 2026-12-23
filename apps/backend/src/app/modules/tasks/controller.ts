@@ -20,7 +20,7 @@ import { notificationEnabled } from '../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../lib/tenant-members';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { createUploadImport } from '../imports/upload-intake';
-import { chunkRows, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
+import { chunkRows, fileRowOf, IMPORT_CHUNK_SIZE } from '../../lib/import-rows';
 import { importRowsFailureText } from '../../lib/failure-text';
 import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
@@ -497,21 +497,24 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
     // Map names to users for assigned_to
     const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
 
-    const userMap = new Map<string, string>();
+    // Ids and email addresses name one user each and win over any name.
+    const userIdByIdOrEmail = new Map<string, string>();
+    // Names can be shared: null marks one that more than one user has, which assigns to nobody.
+    const userIdByName = new Map<string, string | null>();
     for (const u of users) {
       const idStr = String(u.id);
-      userMap.set(idStr, idStr);
-      if (u.email) userMap.set(u.email.toLowerCase().trim(), idStr);
-      if (u.first_name) {
-        userMap.set(u.first_name.toLowerCase().trim(), idStr);
-        if (u.last_name) {
-          userMap.set(`${u.first_name.toLowerCase().trim()} ${u.last_name.toLowerCase().trim()}`, idStr);
-        }
+      userIdByIdOrEmail.set(idStr, idStr);
+      if (u.email) userIdByIdOrEmail.set(u.email.toLowerCase().trim(), idStr);
+      const firstName = u.first_name?.toLowerCase().trim();
+      if (!firstName) continue;
+      const lastName = u.last_name?.toLowerCase().trim();
+      for (const name of lastName ? [firstName, `${firstName} ${lastName}`] : [firstName]) {
+        const holder = userIdByName.get(name);
+        userIdByName.set(name, holder === undefined || holder === idStr ? idStr : null);
       }
     }
 
     for await (const chunk of chunkRows(rows, IMPORT_CHUNK_SIZE)) {
-      // 1-based position of this chunk's first row in the file, so a lost row can be named.
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Normalize and filter valid rows upfront
@@ -519,7 +522,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       // Index-aligned with taskRows: the file position each pending insert came from.
       const taskRowNumbers: number[] = [];
       for (const [chunkIdx, raw] of chunk.entries()) {
-        const rowNumber = chunkStartRow + chunkIdx + 1;
+        const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
         if (!raw['name'] || !raw['name'].trim()) {
           results.skipped += 1;
           continue;
@@ -540,8 +543,22 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         }
 
         let assigned_to: string | null = null;
-        if (raw['assigned_to']) {
-          assigned_to = userMap.get(raw['assigned_to'].toLowerCase().trim()) ?? null;
+        const assigneeCell = raw['assigned_to']?.trim();
+        if (assigneeCell) {
+          const key = assigneeCell.toLowerCase();
+          const byName = userIdByName.get(key);
+          assigned_to = userIdByIdOrEmail.get(key) ?? byName ?? null;
+          if (assigned_to === null && skipReasons.length < SKIP_REASONS_CAP) {
+            // The task is still imported, so say why nobody has it (same as the due date below).
+            const why =
+              byName === null
+                ? `the assignee "${assigneeCell}" matches more than one person`
+                : `no active user matches the assignee "${assigneeCell}"`;
+            skipReasons.push({
+              row: rowNumber,
+              reason: `Row ${rowNumber}: ${why}; the task was imported without an assignee`,
+            });
+          }
         }
 
         let due_at: Date | null = null;

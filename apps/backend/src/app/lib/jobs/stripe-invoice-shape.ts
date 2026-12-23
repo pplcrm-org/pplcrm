@@ -56,6 +56,17 @@ export function invoiceSubscriptionId(invoice: unknown): string | null {
   return isRecord(subscriptionDetails) ? stripeReferenceId(subscriptionDetails['subscription']) : null;
 }
 
+/** The latest end (unix seconds) of the billing periods an invoice covers: when the next payment is due. */
+export function invoicePeriodEndUnix(invoice: unknown): number | null {
+  const lines = isRecord(invoice) ? invoice['lines'] : null;
+  const data: unknown = isRecord(lines) ? lines['data'] : null;
+  if (!Array.isArray(data)) return null;
+  const ends = data
+    .map((line: unknown) => (isRecord(line) && isRecord(line['period']) ? Number(line['period']['end']) : 0))
+    .filter((end) => end > 0);
+  return ends.length > 0 ? Math.max(...ends) : null;
+}
+
 /**
  * Pick the payment intent out of a list of InvoicePayment objects. Prefers a payment that actually
  * collected money; falls back to any payment that names a payment intent.

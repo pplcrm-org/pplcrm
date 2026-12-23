@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema } from './core.schema';
+import { idSchema, rowOffsetSchema } from './core.schema';
 import { RECEIPT_REGIME_IDS } from '../receipt-regimes';
 
 /**
@@ -92,7 +92,7 @@ export const ListReceiptsObj = z.object({
   /** Cancelled-needing-reissue rows (`reissue_required`) only. */
   needsAttention: z.boolean().optional(),
   limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  offset: rowOffsetSchema.optional(),
 });
 export type ListReceiptsType = z.infer<typeof ListReceiptsObj>;
 

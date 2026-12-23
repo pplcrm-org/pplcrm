@@ -7,6 +7,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 import newslettersWebhookRoute from './newsletters-webhook.route';
 import { trackRequestScope } from '../../../lib/request-scope';
+import { WorkflowsController } from '../../workflows/controller';
 
 /**
  * The SendGrid event webhook is the entry point for engagement stats, consent side-effects
@@ -413,6 +414,43 @@ describe('newsletters webhook route (SendGrid events)', () => {
       .executeTakeFirst();
     expect(sub?.status).toBe('unsubscribed');
     expect(sub?.unsubscribed_at).not.toBeNull();
+  });
+
+  // mail-jobs-7: the footer link of a newsletter reaches us only as this event.
+  describe('new unsubscriber automations', () => {
+    const subscription = (): Promise<{ person_id: string; status: string }> =>
+      db
+        .selectFrom('campaign_subscriptions')
+        .select(['person_id', 'status'])
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+
+    it('are started once, however often the unsubscribe event is delivered', async () => {
+      await addSubscriber();
+      const changed = vi
+        .spyOn(WorkflowsController.prototype, 'triggerSubscriptionChanged')
+        .mockResolvedValue(undefined);
+      const batch = [makeEvent({ event: 'unsubscribe', email: 'optout@example.com' })];
+
+      expect((await post(batch)).statusCode).toBe(200);
+      expect((await post(batch)).statusCode).toBe(200);
+
+      const { person_id } = await subscription();
+      expect(changed).toHaveBeenCalledExactlyOnceWith(tenantId, String(person_id), 'unsubscribed');
+    });
+
+    it('failing to start neither undoes the unsubscribe nor asks for a redelivery', async () => {
+      await addSubscriber();
+      const changed = vi
+        .spyOn(WorkflowsController.prototype, 'triggerSubscriptionChanged')
+        .mockRejectedValue(new Error('enrollment failed'));
+
+      const { statusCode } = await post([makeEvent({ event: 'unsubscribe', email: 'optout@example.com' })]);
+
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(statusCode).toBe(200);
+      expect((await subscription()).status).toBe('unsubscribed');
+    });
   });
 
   it('pauses tenant sending when the hard-bounce rate crosses the tripwire', async () => {

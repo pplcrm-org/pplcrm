@@ -219,9 +219,8 @@ export class DeliveryRequestsService {
    * The canvasser undid it — they hadn't handed the sign over after all.
    *
    * The request returns to the pool as `approved` (somebody did ask for a sign, so it is
-   * still owed). A delivery-turf pointer, when one exists, is untouched: whether the door
-   * reads "out with the outing" or "ready" follows the pointer, which the turf's retire
-   * hook governs.
+   * still owed). It stays with its delivery turf while that turf is in use and still has the
+   * door; otherwise the pointer is cleared and the request is ready to be cut again.
    */
   public async undoHouseholdSignDelivery(
     trx: Transaction<Models>,
@@ -340,7 +339,7 @@ export class DeliveryRequestsService {
   }
 
   /**
-   * Yard-sign standing changes surface on the household's (and requester's) activity feed —
+   * Request standing changes surface on the household's (and requester's) activity feed —
    * the sign lives at the door, so that's where its history belongs (honest attribution, §22.7).
    * Route-level history is logged separately by applyStopTransition/logRouteActivity.
    */
@@ -352,20 +351,21 @@ export class DeliveryRequestsService {
     /** Who did it, when it wasn't staff in the CRM — e.g. "via Canvass Companion (Mai N.)". */
     via = 'staff',
   ): Promise<void> {
-    const labels: Record<string, string> = {
-      recorded: 'Yard sign request recorded',
-      new: 'Yard sign request reopened',
-      approved: 'Yard sign request approved',
-      declined: 'Yard sign request declined',
-      delivered: 'Yard sign marked delivered',
+    const changes: Record<typeof status, string> = {
+      recorded: 'request recorded',
+      new: 'request reopened',
+      approved: 'request approved',
+      declined: 'request declined',
+      delivered: 'marked delivered',
       // The request lands back on 'approved', but "approved" would describe an office
       // decision rather than what happened, which was somebody taking a delivery back.
-      undelivered: 'Yard sign delivery undone',
+      undelivered: 'delivery undone',
     };
-    const message = labels[status] ?? `Yard sign request ${status}`;
     try {
       const rows = await this.requestsRepo.findActivityTargets(auth.tenant_id, requestIds, trx);
       for (const r of rows) {
+        // One call can hold both kinds.
+        const message = `${r.purpose === 'flyer' ? 'Flyer' : 'Yard sign'} ${changes[status]}`;
         const targets: Array<{ entity: string; entity_id: string }> = [
           { entity: 'households', entity_id: String(r.household_id) },
         ];
@@ -380,7 +380,9 @@ export class DeliveryRequestsService {
               entity_id: target.entity_id,
               quantity: 1,
               metadata: {
+                // The name predates flyers; `purpose` says which kind this is.
                 action: 'yard_sign_status',
+                purpose: r.purpose,
                 message,
                 entity_label: message,
                 request_id: String(r.id),

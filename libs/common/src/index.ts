@@ -965,3 +965,4 @@ export type {
 export * from './lib/workspace-deletion';
 export { MFA_REQUIRED_SETTING_KEY } from './lib/schemas/settings.schema';
 export * from './lib/newsletter-images';
+export { findMentions, type Mention, type MentionableUser } from './lib/mentions';

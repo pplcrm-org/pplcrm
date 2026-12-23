@@ -301,22 +301,24 @@ describe.each(TIMINGS)('DataGrid sort: header clicks, restore and persistence ($
     expect(component().getDefinition()?.sortModel).toEqual(expected);
   });
 
-  it('undo after a later sort change puts back the sort the edit was made under; redo returns to the later one', async () => {
+  // frontend-b-10: undo changes the edited value only. It used to put back the earlier sort as well.
+  it('undo and redo after a later sort change keep the later sort, and reload the page', async () => {
     await openGrid();
     await clickHeader('name');
     component().updateEditedRowInCaches('1', 'name', 'Alicia', 'Alice');
     await settle();
     await clickHeader('city');
-    expect(ariaSort('city')).toBe('ascending');
+    svc.getAll.mockClear();
 
     await component().undoMgr.undo();
     await settle();
-    expect(ariaSort('name')).toBe('ascending');
-    expect(ariaSort('city')).toBe('none');
-    expect(savedSort()).toEqual([{ id: 'name', desc: false }]);
-
+    expect(svc.update).toHaveBeenLastCalledWith('1', { name: 'Alice' });
     await component().undoMgr.redo();
     await settle();
+    expect(svc.update).toHaveBeenLastCalledWith('1', { name: 'Alicia' });
+
+    const later = [{ colId: 'city', sort: 'asc' }];
+    expect(sentSorts()).toEqual([later, later]);
     expect(ariaSort('city')).toBe('ascending');
     expect(ariaSort('name')).toBe('none');
     expect(savedSort()).toEqual([{ id: 'city', desc: false }]);

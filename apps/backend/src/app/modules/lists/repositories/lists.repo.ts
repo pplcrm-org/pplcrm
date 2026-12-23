@@ -15,6 +15,20 @@ export class ListsRepo extends BaseRepository<'lists'> {
     super('lists');
   }
 
+  /** Every list of the campaign with this name, ignoring case: people or household, static or smart. */
+  public findByNameInCampaign(
+    input: { tenant_id: string; campaign_id: string; name: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['lists']>, 'id' | 'name' | 'object' | 'is_dynamic'>[]> {
+    return this.getSelect(trx)
+      .select(['id', 'name', 'object', 'is_dynamic'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where(sql`lower(name)`, '=', input.name.toLowerCase())
+      .orderBy('id')
+      .execute();
+  }
+
   public override async getAllWithCounts(
     input: {
       tenant_id: string;

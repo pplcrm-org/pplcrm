@@ -1,6 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { localDateStartUtc, loadTenantTimeZone, type LocalDate } from './local-time';
 
 /** Workspace → App toggle (settings key). ON by default — expiry is the secure default. */
 export const VOLUNTEER_LINKS_EXPIRE_SETTING_KEY = 'app.volunteer_links_expire';
@@ -35,10 +36,23 @@ export async function volunteerLinksExpire(
 export const MAX_ASSIGNMENT_TTL_DAYS = 30;
 
 /**
+ * The calendar date in a Postgres `date` column. The driver returns midnight on the server's own
+ * clock as a Date, although the generated type says string, so both are read.
+ */
+function calendarDate(value: unknown): LocalDate | null {
+  if (value instanceof Date) {
+    return { year: value.getFullYear(), month: value.getMonth() + 1, day: value.getDate() };
+  }
+  const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
+  return year && month && day ? { year, month, day } : null;
+}
+
+/**
  * When a canvassing turf link stops working.
  *
- * The campaign's end date wins when it is sooner (spec §2: "end of the canvass window"),
- * otherwise the ceiling applies.
+ * The end of the campaign's last day in the workspace's time zone wins when it is sooner (spec §2:
+ * "end of the canvass window"), otherwise the ceiling applies. A link made after the campaign ended
+ * gets the ceiling too.
  *
  * SECURITY (M5): this used to return null — "never expires" — whenever the campaign had
  * no end date, which is the common case for an ongoing office context. A bearer token
@@ -63,7 +77,9 @@ export async function turfAssignmentExpiry(
     .where('id', '=', campaignId)
     .executeTakeFirst();
   if (!campaign?.enddate) return ceiling;
-  const end = new Date(`${campaign.enddate}T23:59:59`);
-  if (Number.isNaN(end.getTime()) || end <= new Date()) return ceiling;
+  const last = calendarDate(campaign.enddate);
+  if (!last) return ceiling;
+  const end = localDateStartUtc(last.year, last.month, last.day + 1, await loadTenantTimeZone(db, tenantId));
+  if (end <= new Date()) return ceiling;
   return end < ceiling ? end : ceiling;
 }

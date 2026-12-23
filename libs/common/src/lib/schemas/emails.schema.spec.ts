@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { folderIdSchema, regularFolderIdSchema } from './emails.schema';
+import { folderIdSchema, MAX_EMAIL_FIELD_BYTES, regularFolderIdSchema, SaveDraftObj } from './emails.schema';
 import { ALL_FOLDER_IDS, EMAIL_FOLDERS } from '../emails';
 
 // With the email_folders table dropped, these schemas are the application-side
@@ -35,5 +35,16 @@ describe('folder id schemas', () => {
 
   it('folderIdSchema rejects unknown ids', () => {
     expect(folderIdSchema.safeParse('999').success).toBe(false);
+  });
+});
+
+// inbox-edge-6: a draft was limited to 100,000 characters while the same message could be sent.
+describe('SaveDraftObj', () => {
+  const accepts = (length: number) => SaveDraftObj.safeParse({ campaignId: '1', html: 'x'.repeat(length) }).success;
+
+  it('accepts a body as large as a send does, and no larger', () => {
+    expect(accepts(200_000)).toBe(true);
+    expect(accepts(MAX_EMAIL_FIELD_BYTES)).toBe(true);
+    expect(accepts(MAX_EMAIL_FIELD_BYTES + 1)).toBe(false);
   });
 });

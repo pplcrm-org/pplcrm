@@ -433,13 +433,14 @@ export class TagsRepo extends BaseRepository<'tags'> {
 
   /**
    * Rename a tag/issue in place and propagate the new name everywhere it's referenced by
-   * value rather than by id: `web_forms.target_tags` (tags only — forms don't target issues)
-   * and `lists.definition` (the dynamic-list query-builder options; tags live under `.tags`,
-   * issues under `.issues`). Footer contract (spec §9.1): "Renames and merges apply everywhere
+   * value rather than by id: `web_forms.target_tags` and `newsletters.segments` (tags only —
+   * forms and newsletters don't target issues) and `lists.definition` (the dynamic-list
+   * query-builder options; tags live under `.tags`, issues under `.issues`). Footer contract (spec §9.1): "Renames and merges apply everywhere
    * a tag is referenced — people, lists, automations and forms — in one pass." `map_peoples_tags`
    * / `map_households_tags` reference tags by id already, so they need no propagation on rename.
-   * Automations (`workflows`/`workflow_steps`) have no tag/issue reference column in the current
-   * schema — nothing to propagate there today; see the Track D report for this deferral.
+   * Automations hold the tag id too (`workflows.trigger_event_id` for the `tag_added` trigger,
+   * `workflow_steps.config.tag_id` for the `add_tag` step), so a rename updates only the copy of
+   * the name kept in the step's config. A merge moves the ids: see `mergeTags`.
    */
   public async renameTag(input: {
     tenant_id: string;
@@ -471,6 +472,9 @@ export class TagsRepo extends BaseRepository<'tags'> {
       // UpdateTagObj) restricts it to 'tag' | 'issue', so this narrowing reflects that invariant.
       await this.propagateNameChange(trx, input.tenant_id, existing.type as 'tag' | 'issue', existing.name, newName);
 
+      // The step keeps a copy of the name to show in the automation's summary.
+      await this.repointAddTagSteps(trx, input.tenant_id, input.id, { id: input.id, name: newName });
+
       // `update()` returns `0` only when the row is empty (base.repo.ts) — never here, since we
       // always pass `name`/`updatedby_id`. Narrow it away so the return type stays honest.
       return typeof updated === 'number' ? undefined : updated;
@@ -481,7 +485,9 @@ export class TagsRepo extends BaseRepository<'tags'> {
    * Merge `source_id` into `target_id` (spec §9.1 "Move everyone to"): every person/household
    * carrying the source tag ends up carrying the target tag instead (fills, never duplicates —
    * a record that already has both just keeps one row), the source's name is replaced by the
-   * target's name everywhere it was referenced by value, and the source tag row is deleted.
+   * target's name everywhere it was referenced by value, automations that name the source by id
+   * name the target instead, and the source tag row is deleted. The people who are moved do not
+   * start `tag_added` automations.
    * Both tags must be the same `type` and the source must be `deletable` (protects seeded
    * system tags/issues from being merged away, same guard as delete).
    */
@@ -604,6 +610,17 @@ export class TagsRepo extends BaseRepository<'tags'> {
         .where('tenant_id', '=', input.tenant_id)
         .execute();
 
+      // Automations, whatever their status. The trigger type has to match: the same column holds
+      // form, event and list ids for other triggers.
+      await trx
+        .updateTable('workflows')
+        .set({ trigger_event_id: String(input.target_id) })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('trigger_type', '=', 'tag_added')
+        .where('trigger_event_id', '=', String(input.source_id))
+        .execute();
+      await this.repointAddTagSteps(trx, input.tenant_id, input.source_id, { id: input.target_id, name: target.name });
+
       // Same invariant as renameTag() above — `type` is enum-shaped by the write paths, not the column.
       await this.propagateNameChange(trx, input.tenant_id, source.type as 'tag' | 'issue', source.name, target.name);
 
@@ -611,6 +628,20 @@ export class TagsRepo extends BaseRepository<'tags'> {
 
       return target;
     });
+  }
+
+  /** Makes every `add_tag` automation step that names the tag `fromId` name `to` instead. */
+  private async repointAddTagSteps(
+    trx: Transaction<Models>,
+    tenant_id: string,
+    fromId: string,
+    to: { id: string; name: string },
+  ): Promise<void> {
+    await sql`
+      UPDATE workflow_steps
+      SET config = config || jsonb_build_object('tag_id', ${to.id}::text, 'tag_name', ${to.name}::text)
+      WHERE tenant_id = ${tenant_id} AND kind = 'add_tag' AND config ->> 'tag_id' = ${fromId}::text
+    `.execute(trx);
   }
 
   /** Replace `oldName` with `newName` inside the JSON-by-value reference points. De-duplicates
@@ -635,6 +666,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
         )
         WHERE tenant_id = ${tenant_id} AND target_tags @> to_jsonb(${oldName}::text)
       `.execute(trx);
+      await this.renameInsideNewsletters(trx, tenant_id, oldName, newName);
     }
 
     const definitionKey = type === 'tag' ? 'tags' : 'issues';
@@ -656,6 +688,36 @@ export class TagsRepo extends BaseRepository<'tags'> {
     `.execute(trx);
 
     await this.renameInsideListRules(trx, tenant_id, type, oldName, newName);
+  }
+
+  /**
+   * `newsletters.segments` holds the included and excluded tags by name, so without this a renamed
+   * exclusion matches nobody and the excluded people are emailed. Every status is updated: a sent
+   * newsletter is copied by Duplicate and by a resend, and one being sent is read again on a retry.
+   */
+  private async renameInsideNewsletters(
+    trx: Transaction<Models>,
+    tenant_id: string,
+    oldName: string,
+    newName: string,
+  ): Promise<void> {
+    const rows = await trx
+      .selectFrom('newsletters')
+      .select(['id', 'segments'])
+      .where('tenant_id', '=', tenant_id)
+      .where('segments', 'is not', null)
+      .execute();
+
+    for (const row of rows) {
+      const segments = renameInSegments(row.segments, oldName, newName);
+      if (segments === row.segments) continue;
+      await trx
+        .updateTable('newsletters')
+        .set({ segments: JSON.stringify(segments) })
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', row.id)
+        .execute();
+    }
   }
 
   /**
@@ -717,6 +779,39 @@ export class TagsRepo extends BaseRepository<'tags'> {
         .execute();
     }
   }
+}
+
+/**
+ * `newsletters.segments` with one tag renamed, or the same value when it does not name that tag.
+ * Reads every form the newsletter send reads (NewsletterSendService.buildRecipientQuery): an object
+ * with `include` and `exclude`, a plain list, either of those as JSON text, and comma-separated text.
+ */
+function renameInSegments(segments: unknown, oldName: string, newName: string): unknown {
+  if (Array.isArray(segments)) {
+    const names: unknown[] = segments;
+    return names.includes(oldName) ? [...new Set(names.map((n) => (n === oldName ? newName : n)))] : segments;
+  }
+  if (isJsonObject(segments)) {
+    const include = renameInSegments(segments['include'], oldName, newName);
+    const exclude = renameInSegments(segments['exclude'], oldName, newName);
+    const same = include === segments['include'] && exclude === segments['exclude'];
+    return same ? segments : { ...segments, include, exclude };
+  }
+  if (typeof segments !== 'string') return segments;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(segments);
+  } catch {
+    parsed = null;
+  }
+  if (typeof parsed === 'object' && parsed !== null) {
+    const renamed = renameInSegments(parsed, oldName, newName);
+    return renamed === parsed ? segments : JSON.stringify(renamed);
+  }
+  const names = segments.split(',').map((name) => name.trim());
+  const renamed = renameInSegments(names, oldName, newName);
+  return renamed === names || !Array.isArray(renamed) ? segments : renamed.join(',');
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {

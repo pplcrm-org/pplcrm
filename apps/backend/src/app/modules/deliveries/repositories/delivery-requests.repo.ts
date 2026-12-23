@@ -24,6 +24,20 @@ const COMPOSED_ADDRESS_SQL = sql<string>`COALESCE(
   ''
 )`;
 
+/**
+ * For an UPDATE that makes a request approved again: keep its turf only while that turf is in use and
+ * still has the house. A delivered request keeps pointing at its turf after the turf retires, and an
+ * approved one pointing at a retired turf would be in no pool and on no outing.
+ */
+const TURF_STILL_DELIVERING = sql<string | null>`CASE WHEN EXISTS (
+  SELECT 1 FROM turfs
+  JOIN turf_households ON turf_households.turf_id = turfs.id AND turf_households.tenant_id = turfs.tenant_id
+  WHERE turfs.id = delivery_requests.turf_id
+    AND turfs.tenant_id = delivery_requests.tenant_id
+    AND turfs.status <> 'retired'
+    AND turf_households.household_id = delivery_requests.household_id
+) THEN delivery_requests.turf_id END`;
+
 export type DeliveryRequestGridRow = {
   id: string;
   status: string;
@@ -291,7 +305,8 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
     for (const ids of chunk(input.household_ids)) {
       const rows = await trx
         .updateTable('delivery_requests')
-        .set({ turf_id: input.turf_id, updatedby_id: input.user_id, updated_at: new Date() })
+        // A reason left by an earlier outing would show the door as already tried on this one.
+        .set({ turf_id: input.turf_id, skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
         .where('tenant_id', '=', input.tenant_id)
         .where('campaign_id', '=', input.campaign_id)
         .where('household_id', 'in', ids)
@@ -457,7 +472,13 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
   ): Promise<void> {
     await trx
       .updateTable('delivery_requests')
-      .set({ status: 'approved', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .set({
+        status: 'approved',
+        skip_reason: null,
+        turf_id: TURF_STILL_DELIVERING,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', 'in', input.ids)
       .execute();
@@ -483,7 +504,13 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
   ): Promise<void> {
     await trx
       .updateTable('delivery_requests')
-      .set({ status: 'approved', skip_reason: null, updatedby_id: input.user_id, updated_at: new Date() })
+      .set({
+        status: 'approved',
+        skip_reason: null,
+        turf_id: TURF_STILL_DELIVERING,
+        updatedby_id: input.user_id,
+        updated_at: new Date(),
+      })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .execute();
@@ -576,9 +603,29 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .execute();
   }
 
+  /** Which of these households one turf still carries a request for, whatever its status. */
+  public async findHouseholdsCarriedByTurf(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string; household_ids: string[] },
+  ): Promise<Set<string>> {
+    const carried = new Set<string>();
+    for (const ids of chunk(input.household_ids)) {
+      const rows = await trx
+        .selectFrom('delivery_requests')
+        .select('household_id')
+        .where('tenant_id', '=', input.tenant_id)
+        .where('turf_id', '=', input.turf_id)
+        .where('household_id', 'in', ids)
+        .execute();
+      for (const r of rows) carried.add(String(r.household_id));
+    }
+    return carried;
+  }
+
   /**
    * The staff status change: 'delivered' also clears the "couldn't deliver" reason, and
-   * 'declined' / 'new' also clear the turf pointer.
+   * 'declined' / 'new' also clear the turf pointer. 'approved' clears a pointer to a turf that no
+   * longer delivers to the house.
    */
   public async setStatusForIds(
     trx: Transaction<Models>,
@@ -590,6 +637,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         status: input.status,
         ...(input.status === 'delivered' ? { skip_reason: null } : {}),
         ...(input.status === 'declined' || input.status === 'new' ? { turf_id: null } : {}),
+        ...(input.status === 'approved' ? { turf_id: TURF_STILL_DELIVERING } : {}),
         updatedby_id: input.user_id,
         updated_at: new Date(),
       })
@@ -712,16 +760,16 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .execute();
   }
 
-  /** The household and requester of each of these requests: where a standing change is logged. */
+  /** The household, requester and kind of each of these requests: where a standing change is logged, and as what. */
   public async findActivityTargets(
     tenantId: string,
     ids: string[],
     trx?: Transaction<Models>,
-  ): Promise<Pick<DeliveryRequestRow, 'id' | 'household_id' | 'person_id'>[]> {
+  ): Promise<Pick<DeliveryRequestRow, 'id' | 'household_id' | 'person_id' | 'purpose'>[]> {
     const db = trx ?? this.db;
     return db
       .selectFrom('delivery_requests')
-      .select(['id', 'household_id', 'person_id'])
+      .select(['id', 'household_id', 'person_id', 'purpose'])
       .where('tenant_id', '=', tenantId)
       .where('id', 'in', ids)
       .execute();

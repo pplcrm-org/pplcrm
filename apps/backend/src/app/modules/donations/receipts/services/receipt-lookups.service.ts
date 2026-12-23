@@ -137,6 +137,35 @@ export class ReceiptLookupsService extends ReceiptsService {
   }
 
   /**
+   * Campaign facts for a SET of covered gifts — the cumulative counterpart of
+   * {@link loadCampaignFacts}.
+   *
+   * `isElection` is true when ANY covered gift belongs to an election-kind campaign: one candidate
+   * gift on the document makes the regime's candidate rules apply to the whole document. Under a
+   * regime whose candidate receipts are issued externally, a first issue never has one here (the
+   * gather query excluded those gifts), and a reissue that has one is refused by `assertIssuable`.
+   *
+   * `electoralDistrict` is the covered election campaigns' seat only when they all agree on ONE
+   * name — two different seats cannot both be printed on a single receipt, so disagreement falls
+   * back to the workspace setting via `resolvedIssuerValue`, and to the missing-fields guard when
+   * that setting is blank, keeping the guard and the printed receipt in agreement. A campaign row
+   * that no longer exists contributes nothing, matching loadCampaignFacts' fallback.
+   */
+  public async cumulativeCampaignFacts(
+    tenantId: string,
+    donations: Selectable<Models['donations']>[],
+    trx?: Transaction<Models>,
+  ): Promise<ReceiptCampaignFacts> {
+    const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id): id is string => id != null))];
+    if (campaignIds.length === 0) return NO_CAMPAIGN;
+    const campaigns = await this.relatedRepo.listCampaignKindsAndSeats(tenantId, campaignIds, trx);
+    const election = campaigns.filter((c) => c.kind === 'election');
+    if (election.length === 0) return NO_CAMPAIGN;
+    const seats = new Set(election.map((c) => c.seat_name?.trim()).filter((s): s is string => Boolean(s)));
+    return { isElection: true, electoralDistrict: seats.size === 1 ? ([...seats][0] ?? null) : null };
+  }
+
+  /**
    * The organization name an acknowledgement or statement prints: the receipting legal name when the
    * workspace has set one, otherwise the plain organization name every workspace has from signup.
    * The fallback is what lets an unconfigured workspace produce a usable document on day one.

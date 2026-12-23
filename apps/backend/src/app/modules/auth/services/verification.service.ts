@@ -99,7 +99,7 @@ export class AuthVerificationService extends AuthServiceBase {
         // Invalidate all active sessions for this user
         const u = await trx
           .selectFrom('authusers')
-          .select(['id', 'tenant_id'])
+          .select(['id', 'tenant_id', 'previous_email', 'previous_role'])
           .where('password_reset_code', 'in', authCodeLookupForms(code, 'password-reset'))
           .executeTakeFirst();
         let passkeysRemoved = false;
@@ -120,6 +120,20 @@ export class AuthVerificationService extends AuthServiceBase {
         if (result.numUpdatedRows === BigInt(0)) {
           // Another request used the code after the lookup above.
           throw new PreconditionFailedError('Invalid or expired password reset link.');
+        }
+
+        // The code was mailed to the new address of a pending email change, so it confirms that address
+        // like the verification link does (see verifyEmail), whose own code the reset replaced.
+        if (u?.previous_email) {
+          await trx
+            .updateTable('authusers')
+            .set({
+              role: isAuthRole(u.previous_role) ? u.previous_role : DEFAULT_AUTH_ROLE,
+              previous_email: null,
+              previous_role: null,
+            })
+            .where('id', '=', u.id)
+            .execute();
         }
 
         const passkeyNote = passkeysRemoved

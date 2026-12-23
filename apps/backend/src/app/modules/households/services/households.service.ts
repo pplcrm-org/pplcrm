@@ -1,9 +1,12 @@
+import type { Selectable } from 'kysely';
+
 import type { IAuthKeyPayload, UpdateHouseholdsType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import { slugifyRecordName } from '../../../../../../../libs/common/src';
 
 import type { QueryParams } from '../../../lib/base.repo';
 import {
   fingerprintFull,
+  fingerprintGeocodeRequest,
   fingerprintStreet,
   isBlankAddress,
   isIncompleteAddress,
@@ -13,6 +16,7 @@ import { uniqueSlug } from '../../../lib/slug';
 import { HouseholdRelatedRecordsRepo } from '../repositories/household-related-records.repo';
 import { HouseholdRepo } from '../repositories/households.repo';
 import {
+  applyHouseholdMatches,
   applyHouseholdMatchesBatch,
   loadBoundarySets,
   matchPointToLoadedSets,
@@ -21,7 +25,7 @@ import {
 import { BaseController } from '../../../lib/base.controller';
 import { ForbiddenError } from '../../../errors/app-errors';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
-import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../../logger';
 
 /** A household row as the repository reads it. */
@@ -33,6 +37,34 @@ export type HouseholdDetail = HouseholdRow & {
   electoral_areas: Awaited<ReturnType<HouseholdRepo['getElectoralAreas']>>;
   geocoding_over_limit: boolean;
 };
+
+/** The columns that describe where an address was found on the map. They are only true of that address. */
+const CLEARED_LOCATION = { lat: null, lng: null, formatted_address: null, type: null } as const;
+
+/** What an address edit does to the household's place on the map. */
+type LocationChange =
+  /** The edit brought coordinates the household did not have. */
+  | { kind: 'located'; lat: number; lng: number }
+  /** The address is a different one, and the stored coordinates belong to the old one. */
+  | { kind: 'moved' }
+  /** The same building: whatever is stored still holds. */
+  | { kind: 'unchanged' };
+
+function locationChange(
+  stored: Partial<Selectable<Models['households']>> | undefined,
+  row: OperationDataType<'households', 'update'>,
+): LocationChange {
+  const lat = Number(row.lat);
+  const lng = Number(row.lng);
+  const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+  // The edit form sends the stored coordinates back with every save, so equal ones are not new.
+  if (hasCoordinates && !(Number(stored?.lat) === lat && Number(stored?.lng) === lng)) {
+    return { kind: 'located', lat, lng };
+  }
+  const sameBuilding =
+    stored !== undefined && fingerprintGeocodeRequest(stored) === fingerprintGeocodeRequest({ ...stored, ...row });
+  return { kind: sameBuilding ? 'unchanged' : 'moved' };
+}
 
 /** What `addHousehold` answers: the id of the household already at that address, or the new row. */
 export type AddHouseholdResult = { id: string } | Awaited<ReturnType<HouseholdRepo['add']>>;
@@ -101,13 +133,9 @@ export class HouseholdsService {
       country: payload.country,
     });
 
-    // Try to dedupe: find existing by fingerprint
-    if (fp_street || fp_full) {
-      const existing = await this.getRepo().findByFingerprint({
-        tenant_id: auth.tenant_id,
-        fp_street: fp_street,
-        fp_full: fp_full,
-      });
+    // Try to dedupe: find an existing household at exactly this address
+    if (fp_full) {
+      const existing = await this.getRepo().findByFingerprint({ tenant_id: auth.tenant_id, fp_full });
       if (existing?.id) return { id: String(existing.id) };
     }
 
@@ -175,25 +203,46 @@ export class HouseholdsService {
       ['apt', 'street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'].includes(k),
     );
 
+    // Compared with the row as it is now, so this has to happen before the update.
+    const location = affectsAddress
+      ? locationChange(await this.getRepo().getOneById({ id: input.id, tenant_id: input.tenant_id }), input.row)
+      : null;
+    let row = input.row;
+    if (location?.kind === 'moved') {
+      row = { ...row, ...CLEARED_LOCATION };
+    } else if (location?.kind === 'unchanged') {
+      row = { ...row };
+      for (const key of ['lat', 'lng', 'formatted_address', 'type'] as const) delete row[key];
+    }
+
     // Perform the main update without fingerprint columns first
-    const result = await this.crud.update(input);
+    const result = await this.crud.update({ ...input, row });
 
     // Attempt fingerprint recompute in a separate, non-fatal step
-    if (affectsAddress) {
+    if (location) {
       try {
         const current = await this.readHousehold({ tenant_id: input.tenant_id, id: input.id });
-        const merged = { ...current, ...input.row };
+        const merged = { ...current, ...row };
 
-        let geocoding_status = isBlankAddress(merged) || isIncompleteAddress(merged) ? 'failed' : 'pending';
+        // Left out when the building is the same, which keeps the stored status.
+        let geocoding_status: string | undefined;
+        if (location.kind === 'moved') {
+          geocoding_status = isBlankAddress(merged) || isIncompleteAddress(merged) ? 'failed' : 'pending';
+          // The areas came from the old address. A plan without lookups would keep them for good.
+          try {
+            await applyHouseholdMatches(this.getRepo().db, input.tenant_id, input.id, []);
+          } catch (err) {
+            logger.error({ err }, 'Failed to clear the electoral areas of a household that changed address');
+          }
+        }
 
         // Autocomplete supplied coordinates with the edit, so the address is already located and
         // there is nothing to look up. Match it against the workspace's boundary sets right here:
         // point-in-polygon is pure processor work with no external call and nothing billed, so it
         // is safe on the request path the moment coordinates exist. The paid half — turning an
         // address into coordinates — is only ever queued, below.
-        const lat = Number(input.row.lat);
-        const lng = Number(input.row.lng);
-        if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+        if (location.kind === 'located') {
+          const { lat, lng } = location;
           geocoding_status = 'success';
           try {
             const db = this.getRepo().db;
@@ -248,7 +297,7 @@ export class HouseholdsService {
             zip: merged.zip,
             country: merged.country,
           }),
-          geocoding_status,
+          ...(geocoding_status ? { geocoding_status } : {}),
         };
         await this.crud.update({ ...input, row: fpRow as unknown as OperationDataType<'households', 'update'> });
 

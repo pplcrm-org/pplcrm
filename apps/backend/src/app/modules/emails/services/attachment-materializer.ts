@@ -39,16 +39,39 @@ function parseProviderKey(key: string | null): { provider: 'google' | 'ms'; mess
   return null;
 }
 
+interface GmailAttachmentPart {
+  attachmentId: string;
+  size: number;
+}
+
+/**
+ * Which of the message's same-named parts is this attachment: the one with its size, or, among
+ * parts of equal size, the one Gmail still lists under the stored id, else the one at the same
+ * place in the order. Null when no part has its size: a file under the same name is not this one.
+ */
+async function pickGmailPart(
+  parts: GmailAttachmentPart[],
+  attachment: { size_bytes: number; remote_ref: string | null },
+  orderAmongSameNameAndSize: () => Promise<number>,
+): Promise<string | null> {
+  if (parts.length === 1) return parts[0]?.attachmentId ?? null;
+  const sameSize = parts.filter((p) => p.size === Number(attachment.size_bytes));
+  if (sameSize.some((p) => p.attachmentId === attachment.remote_ref)) return attachment.remote_ref;
+  if (sameSize.length <= 1) return sameSize[0]?.attachmentId ?? null;
+  return sameSize[await orderAmongSameNameAndSize()]?.attachmentId ?? null;
+}
+
 /**
  * Gmail may reissue an attachmentId, so the stored `remote_ref` is only a hint. Re-read the message
- * and locate the part by filename (falling back to the stored id) before fetching.
+ * and locate the part by filename and size (falling back to the stored id) before fetching.
  */
 async function fetchGmailAttachmentContent(
   accessToken: string,
   messageId: string,
-  filename: string,
-  remoteRef: string | null,
+  attachment: { filename: string; size_bytes: number; remote_ref: string | null },
+  orderAmongSameNameAndSize: () => Promise<number>,
 ): Promise<Buffer> {
+  const { filename, remote_ref: remoteRef } = attachment;
   const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}?format=full`, {
     signal: AbortSignal.timeout(ATTACHMENT_FETCH_TIMEOUT_MS),
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -58,20 +81,19 @@ async function fetchGmailAttachmentContent(
   }
 
   const data = (await msgRes.json()) as { payload?: unknown };
-  let attachmentId: string | null = null;
+  const sameName: GmailAttachmentPart[] = [];
 
   const visit = (part: unknown): void => {
-    if (attachmentId || typeof part !== 'object' || part === null) return;
-    const p = part as { filename?: string; body?: { attachmentId?: string }; parts?: unknown[] };
+    if (typeof part !== 'object' || part === null) return;
+    const p = part as { filename?: string; body?: { attachmentId?: string; size?: number }; parts?: unknown[] };
     if (p.filename === filename && p.body?.attachmentId) {
-      attachmentId = p.body.attachmentId;
-      return;
+      sameName.push({ attachmentId: p.body.attachmentId, size: Number(p.body.size ?? 0) });
     }
     for (const child of p.parts ?? []) visit(child);
   };
   visit(data.payload);
 
-  const idToFetch = attachmentId ?? remoteRef;
+  const idToFetch = (await pickGmailPart(sameName, attachment, orderAmongSameNameAndSize)) ?? remoteRef;
   if (!idToFetch) {
     throw new Error(`Attachment ${filename} not found on Gmail message ${messageId}`);
   }
@@ -150,6 +172,29 @@ async function fetchGraphAttachmentContent(
 }
 
 /**
+ * This attachment's place among the email's attachments with the same filename and size. `pos` is
+ * the order in the message only within one size: ingestion numbers the files it stored before the
+ * ones it left for later, and that choice depends on the size.
+ */
+async function orderAmongSameNameAndSize(
+  db: Kysely<Models>,
+  tenantId: string,
+  attachment: { id: string; email_id: string; filename: string; size_bytes: number },
+): Promise<number> {
+  const rows = await db
+    .selectFrom('email_attachments')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('email_id', '=', attachment.email_id)
+    .where('filename', '=', attachment.filename)
+    .where('size_bytes', '=', attachment.size_bytes)
+    .orderBy('pos')
+    .orderBy('id')
+    .execute();
+  return rows.findIndex((r) => String(r.id) === String(attachment.id));
+}
+
+/**
  * Ensure an attachment's payload is stored, fetching it from the provider if this is the first ask.
  * Returns the `files` row id to serve from, or why it cannot be served.
  */
@@ -195,11 +240,8 @@ export async function materializeAttachment(
         redirectUri: env.googleRedirectUri ?? `${env.apiUrl}/auth/google/callback`,
       });
       const accessToken = await oauthSvc.getValidToken(tenantId, campaignId);
-      buffer = await fetchGmailAttachmentContent(
-        accessToken,
-        parsed.messageId,
-        attachment.filename,
-        attachment.remote_ref,
+      buffer = await fetchGmailAttachmentContent(accessToken, parsed.messageId, attachment, () =>
+        orderAmongSameNameAndSize(db, tenantId, attachment),
       );
     } else {
       const oauthSvc = new MsOAuthService(db, {

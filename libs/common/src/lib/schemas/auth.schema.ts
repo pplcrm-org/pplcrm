@@ -16,7 +16,7 @@ export const InviteAuthUserObj = z.object({
   last_name: nameSchema('Last name').nullable().optional(),
   role: authRoleSchema.nullable().optional(),
   /** Campaigns §15 — assign the invitee to a campaign; null/absent = the office context. */
-  campaign_id: z.string().nullable().optional(),
+  campaign_id: idSchema.nullable().optional(),
 });
 
 export const NotificationPreferencesObj = z.object({
@@ -106,7 +106,7 @@ export const UpdateAuthUserObj = z.object({
   two_factor_enabled: z.boolean().optional(),
   notification_preferences: NotificationPreferencesObj.optional(),
   /** Campaigns §15 — admin-assigned campaign; null = the office context. Admin/owner callers only. */
-  campaign_id: z.string().nullable().optional(),
+  campaign_id: idSchema.nullable().optional(),
 });
 
 /** One base64url-encoded WebAuthn field. Bounded so a hostile payload cannot be megabytes. */

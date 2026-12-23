@@ -300,43 +300,6 @@ export class SettingsPage implements OnInit {
       const snapshot = this.snapshotSignal();
       this.applySnapshot(snapshot, false);
     });
-
-    effect(() => {
-      const snapshot = this.snapshotSignal();
-      const verifiedEmails = (snapshot['communications.verified_emails'] as string[]) || [];
-
-      const commsSection = this.sections.find((s) => s.id === 'communications');
-      if (commsSection) {
-        const fromEmailField = commsSection.fields.find((f) => f.key === 'communications.default_from_email');
-        const replyToField = commsSection.fields.find((f) => f.key === 'communications.reply_to');
-
-        // Reply-to only has to be an address the tenant proved it controls — nothing is sent from
-        // it — so every verified address qualifies. A Gmail address is a perfectly good reply-to.
-        const replyToOptions = [
-          { label: 'Select a verified email', value: '' },
-          ...verifiedEmails.map((email) => ({ label: email, value: email })),
-        ];
-
-        // The From list is narrower, and deliberately mirrors what the server will accept:
-        // bulk mail needs DMARC alignment, which is a property of the DOMAIN. Offering a verified
-        // Gmail here would be offering a choice that saves and then fails at send time.
-        const fromOptions = [
-          { label: 'Select a sending address', value: '' },
-          ...this.sendableFromAddresses().map((email) => ({ label: email, value: email })),
-        ];
-        const platform = this.platformFromEmail();
-        if (platform) {
-          fromOptions.push({ label: `${platform} (your pplCRM address)`, value: platform });
-        }
-
-        if (fromEmailField) {
-          fromEmailField.options = fromOptions;
-        }
-        if (replyToField) {
-          replyToField.options = replyToOptions;
-        }
-      }
-    });
   }
 
   /** This workspace's address on pplCRM's own sending domain; null when the option is off. */
@@ -364,14 +327,14 @@ export class SettingsPage implements OnInit {
    * below reacts as the user changes the picker rather than only after a save. */
   protected readonly currentFromEmail = computed<string>(() => {
     const comms = this.sectionStates.find((s) => s.config.id === 'communications');
-    const value = comms?.payload()['communications.default_from_email'];
+    const value = comms?.payload()[this.controlNameFor('communications.default_from_email')];
     return typeof value === 'string' ? value : '';
   });
 
   /** Live value of Reply-to, for the same reason. */
   protected readonly currentReplyTo = computed<string>(() => {
     const comms = this.sectionStates.find((s) => s.config.id === 'communications');
-    const value = comms?.payload()['communications.reply_to'];
+    const value = comms?.payload()[this.controlNameFor('communications.reply_to')];
     return typeof value === 'string' ? value : '';
   });
 
@@ -644,7 +607,45 @@ export class SettingsPage implements OnInit {
     }
   }
 
+  /** Fills the From and Reply-to pickers from the settings snapshot. */
+  private updateSenderOptions(snapshot: TenantSettingsSnapshot) {
+    const verifiedEmails = (snapshot['communications.verified_emails'] as string[]) || [];
+
+    const commsSection = this.sections.find((s) => s.id === 'communications');
+    if (!commsSection) return;
+    const fromEmailField = commsSection.fields.find((f) => f.key === 'communications.default_from_email');
+    const replyToField = commsSection.fields.find((f) => f.key === 'communications.reply_to');
+
+    // Reply-to only has to be an address the tenant proved it controls — nothing is sent from
+    // it — so every verified address qualifies. A Gmail address is a perfectly good reply-to.
+    const replyToOptions = [
+      { label: 'Select a verified email', value: '' },
+      ...verifiedEmails.map((email) => ({ label: email, value: email })),
+    ];
+
+    // The From list is narrower, and deliberately mirrors what the server will accept:
+    // bulk mail needs DMARC alignment, which is a property of the DOMAIN. Offering a verified
+    // Gmail here would be offering a choice that saves and then fails at send time.
+    const fromOptions = [
+      { label: 'Select a sending address', value: '' },
+      ...this.sendableFromAddresses().map((email) => ({ label: email, value: email })),
+    ];
+    const platform = this.platformFromEmail();
+    if (platform) {
+      fromOptions.push({ label: `${platform} (your pplCRM address)`, value: platform });
+    }
+
+    if (fromEmailField) {
+      fromEmailField.options = fromOptions;
+    }
+    if (replyToField) {
+      replyToField.options = replyToOptions;
+    }
+  }
+
   private applySnapshot(snapshot: TenantSettingsSnapshot, resetDirty: boolean, target?: SectionState) {
+    // First, because a select value with no matching option is read as "not set".
+    this.updateSenderOptions(snapshot);
     const sections = target ? [target] : this.sectionStates;
 
     for (const state of sections) {
@@ -699,6 +700,12 @@ export class SettingsPage implements OnInit {
           validate(p[controlName], (ctx) => {
             const val = ((ctx.value() as string) || '').toLowerCase().trim();
             if (!val) return null;
+            // The pplCRM address is supplied by the server, not verified by the tenant. It can be a
+            // From address but never a reply-to.
+            const platform = this.settingsSvc.getValue<string | null>('communications.platform_from_email', null);
+            if (field.key === 'communications.default_from_email' && platform?.toLowerCase().trim() === val) {
+              return null;
+            }
             const verified = this.settingsSvc.getValue<string[]>('communications.verified_emails') || [];
             if (!verified.includes(val)) {
               return { kind: 'not-verified', message: 'Email address must be verified.' };

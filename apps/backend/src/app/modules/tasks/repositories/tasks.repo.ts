@@ -344,12 +344,14 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .executeTakeFirst();
   }
 
-  /** Every user of the workspace, for matching an imported "assigned to" cell by id, email or name. */
+  /** Every user of the workspace who can sign in, for matching an imported "assigned to" cell by id, email or name. */
   public findUsersForImportAssignment(tenant_id: string): Promise<TaskImportAssignee[]> {
     return this.db
       .selectFrom('authusers')
       .select(['id', 'first_name', 'last_name', 'email'])
       .where('tenant_id', '=', tenant_id)
+      .where('deleted_at', 'is', null)
+      .where('deactivated_at', 'is', null)
       .execute();
   }
 

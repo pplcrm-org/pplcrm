@@ -448,6 +448,7 @@ apps/
             summary.ts
           tags/
             services/
+              attach-to-new-record.ts
               tags-service.ts
             ui/
               add-issue.ts
@@ -463,6 +464,7 @@ apps/
               tags.ts
           tasks/
             services/
+              task-details-line.ts
               task-due-date.ts
               task-sla.ts
               tasks-service.ts

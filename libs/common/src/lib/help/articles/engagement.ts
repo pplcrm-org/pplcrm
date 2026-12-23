@@ -45,7 +45,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused). A bank sometimes asks about a payment before taking any money back. The gift and its receipt stay as they are unless that becomes a chargeback.',
+        text: 'If a card gift is later refunded in full or charged back through Stripe, the donation updates itself. It shows as **refunded** or **disputed** and stops counting toward the donor’s giving totals and contribution limits, so your reports stay honest without any manual cleanup. Any receipt covering the gift is cancelled at the same moment — a reversed gift never keeps a live receipt. A chargeback you later win flips the gift back to succeeded automatically; its receipt stays cancelled until you reissue it (receipt numbers are never silently reused). A gift you already refunded in full stays **refunded**, even if the donor’s bank opens a chargeback afterwards. A bank sometimes asks about a payment before taking any money back. The gift and its receipt stay as they are unless that becomes a chargeback.',
       },
       {
         kind: 'p',
@@ -226,7 +226,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed.',
+        text: 'Donors with an email on file receive theirs automatically (large batches send in waves over a few hours); the rest are marked **Print & mail** for you to download. You are notified when the run completes, with a count of tax receipts, summaries and to-print documents. Rerunning a year fills in donors who do not already have a document for it, and tries again to send any that failed. **Record every gift from the year before you run it**, including cheques that arrived late: a rerun skips a donor who already has a document, even if you have added a gift for them since.',
       },
       {
         kind: 'p',
@@ -395,7 +395,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved.',
+        text: 'If **Confirmation email** is on, a person is sent at most three thank-you emails a day from your workspace’s forms, however often their address is entered. This stops someone from using your form to fill another person’s inbox. Every response is still saved. Choose **Edit the confirmation email** to write its subject and body; `[First name]` becomes the person’s first name.',
+      },
+      {
+        kind: 'p',
+        text: 'If **Notify the team** is on, each response is emailed to one person: the workspace owner, or an admin if there is no active owner.',
       },
       {
         kind: 'callout',
@@ -471,7 +475,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Double opt-in and your forms',
-        text: 'If your workspace enables double opt-in (**Workspace → Communications**), new subscribers confirm by email before receiving newsletters: better list quality and compliance in one setting.',
+        text: 'If your workspace enables double opt-in (**Workspace → Communications**), new subscribers confirm by email before receiving newsletters: better list quality and compliance in one setting. This includes people who are already in your contacts. The link works for 7 days; a person who has not confirmed can submit the form again to get a new one, up to three times a day.',
       },
       {
         kind: 'callout',
@@ -513,7 +517,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried.',
+        text: 'A **turf** is a group of addresses assigned to volunteers. Volunteers record each visit on their phones using the Canvass Companion. To check progress, open **Field → [Canvassing](/canvassing)**. The summary shows total, active and unassigned turfs and how many doors volunteers have tried. It leaves out retired turfs.',
       },
       { kind: 'h2', id: 'cut', text: 'Cut new turfs' },
       {
@@ -608,7 +612,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'assign', text: 'Assign volunteers to a turf' },
       {
         kind: 'p',
-        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
+        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. A link works for 30 days, or until the end of the campaign’s last day if that comes first. After that, add the person again to send a new one. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
       },
       {
         kind: 'p',
@@ -623,7 +627,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
         kind: 'p',
-        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded. A message then shows how many doors were added, removed and left out.',
+        text: 'If your source list changes, select **Refresh doors from list** on the turf page or in its ⋯ menu. New addresses inside the boundary are added. Addresses removed from the list leave the turf. Other doors stay as they were. The field report keeps visits already recorded, while the turf’s progress counts only the doors it has now. A message then shows how many doors were added, removed and left out. A retired turf can’t be refreshed.',
       },
       {
         kind: 'p',
@@ -911,7 +915,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
+        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list, unless the outing carries another request for the same house. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
       },
       {
         kind: 'p',

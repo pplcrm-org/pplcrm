@@ -12,16 +12,23 @@ import { sql } from 'kysely';
 import { isMockMode } from '../stripe-platform-client';
 import { enqueueApplicationFeeRefund } from './application-fee-queue';
 import { isStaleStripeEvent } from './stripe-event-order';
-import { chargeOwner, hasUnfinishedGiftEvent, invoiceSubscriptionOwner } from './stripe-event-owner';
+import {
+  chargeOwner,
+  hasUnfinishedGiftEvent,
+  invoiceSubscriptionOwner,
+  isPledgeSubscription,
+} from './stripe-event-owner';
 import {
   chargeInvoiceId,
   fetchInvoicePaymentIntentId,
+  invoicePeriodEndUnix,
   invoiceSubscriptionId,
   readInvoicePaymentIntent,
 } from './stripe-invoice-shape';
 import { webhookRetryDelayMs } from './webhook-retry-policy';
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
+import { torontoDateString } from '../pdf/pdf-common';
 import { runAcrossTenants } from '../tenant-context';
 
 // A 'processing' webhook event whose lock is older than this is treated as abandoned (its worker
@@ -632,6 +639,26 @@ export class WebhookEventWorker {
                   pledge.campaign_id ? String(pledge.campaign_id) : null,
                 );
               }
+
+              // The paid period ends when the next payment is due. Until Stripe sends a subscription
+              // update this is the only source of that day. An older invoice does not move it back.
+              const periodEndUnix = invoicePeriodEndUnix(stripeObj);
+              if (periodEndUnix !== null) {
+                const nextBillingDate = torontoDateString(new Date(periodEndUnix * 1000));
+                await this.db
+                  .updateTable('donation_pledges')
+                  .set({ next_billing_date: nextBillingDate, updated_at: new Date() })
+                  .where('tenant_id', '=', pledge.tenant_id)
+                  .where('id', '=', pledge.id)
+                  .where('status', '!=', 'cancelled')
+                  .where((eb) =>
+                    eb.or([
+                      eb('next_billing_date', 'is', null),
+                      eb('next_billing_date', '<', sql<Date>`${nextBillingDate}`),
+                    ]),
+                  )
+                  .execute();
+              }
             } else if (!pledge && amountPaidCents > 0 && isConnectEvent) {
               // Stripe can deliver the first invoice before the checkout event that creates the
               // pledge. Connected accounts only: a platform invoice is a workspace paying for
@@ -655,7 +682,7 @@ export class WebhookEventWorker {
             // Stripe's 2025 "basil" API moved `current_period_end` off the Subscription object onto
             // each item; keep the legacy top-level read as a fallback for older event payloads.
             const periodEndUnix = stripeObj.current_period_end ?? stripeObj.items?.data?.[0]?.current_period_end;
-            const nextBillingDate = periodEndUnix ? new Date(periodEndUnix * 1000).toISOString().slice(0, 10) : null;
+            const nextBillingDate = periodEndUnix ? torontoDateString(new Date(periodEndUnix * 1000)) : null;
 
             if (mappedStatus) {
               // NOTE: unscoped by design — status sync keyed on the globally-unique
@@ -683,6 +710,9 @@ export class WebhookEventWorker {
               if (mappedStatus === 'cancelled') {
                 await this.enqueuePledgeCancelledNotifications(transitioned);
               }
+              if (transitioned.length === 0) {
+                unmatched = await this.unmatchedSubscription(stripeObj, eventRecord.tenant_id);
+              }
             }
           } else if (isSubscriptionDeleted) {
             const subscriptionId = String(stripeObj.id);
@@ -698,6 +728,9 @@ export class WebhookEventWorker {
               .returning(['id', 'tenant_id'])
               .execute();
             await this.enqueuePledgeCancelledNotifications(transitioned);
+            if (transitioned.length === 0) {
+              unmatched = await this.unmatchedSubscription(stripeObj, eventRecord.tenant_id);
+            }
           } else if (isInvoiceFailed) {
             const subscriptionId = invoiceSubscription;
             // NOTE: unscoped by design — same globally-unique stripe_subscription_id key as the
@@ -886,6 +919,27 @@ export class WebhookEventWorker {
     if (Number(result.numUpdatedRows) === 0) {
       logger.warn({ webhookEventId: eventId, status: outcome.status }, 'Webhook event is no longer held by this run');
     }
+  }
+
+  /**
+   * Whether an event for one of our monthly gifts changed nothing because the pledge is not recorded
+   * yet; the checkout event that records it can arrive later. Null when the pledge exists (already
+   * cancelled) or the subscription is not one of ours, so there is nothing to wait for.
+   */
+  private async unmatchedSubscription(
+    subscription: { id?: unknown },
+    eventTenantId: string | null,
+  ): Promise<UnmatchedEvent | null> {
+    const tenantId = String(eventTenantId);
+    if (!isPledgeSubscription(subscription, tenantId)) return null;
+    const subscriptionId = String(subscription.id);
+    const pledge = await this.db
+      .selectFrom('donation_pledges')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('stripe_subscription_id', '=', subscriptionId)
+      .executeTakeFirst();
+    return pledge ? null : { reason: `No pledge for subscription ${subscriptionId}`, isProblem: true };
   }
 
   /** A dispute payload cannot say who created the charge, so our own queue is the evidence. */

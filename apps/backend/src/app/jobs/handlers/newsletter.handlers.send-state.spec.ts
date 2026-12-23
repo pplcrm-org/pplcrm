@@ -756,5 +756,92 @@ describe('newsletter send: ownership, resume position and status', () => {
         expect(notices).toEqual([]);
       },
     );
+
+    // mail-jobs-4: the cron reads all due rows first, so a row can change before its turn comes.
+    describe('a schedule the user changes while the cron is running', () => {
+      const PAST = new Date(Date.now() - 60_000);
+      const NEXT_WEEK = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+      /** Runs the real send for this test's newsletter only; the cron reads every workspace. */
+      async function runCron(): Promise<void> {
+        const realSend = NewslettersController.prototype.sendNewsletter;
+        vi.spyOn(NewslettersController.prototype, 'sendNewsletter').mockImplementation(function (
+          this: NewslettersController,
+          ...args
+        ) {
+          return args[1] === newsletterId
+            ? realSend.apply(this, args)
+            : Promise.reject(new ConflictError('not this test'));
+        });
+        await handleProcessScheduledNewsletters(db);
+      }
+
+      const duringChecks = (change: () => Promise<unknown>): void => {
+        vi.mocked(NewsletterPreflightService.prototype.assertNewsletterContentSendable).mockImplementationOnce(
+          change as never,
+        );
+      };
+
+      const readNotices = (): Promise<unknown[]> =>
+        db.selectFrom('notifications').select('id').where('tenant_id', '=', tenantId).execute();
+
+      beforeEach(() => setNewsletter({ status: 'scheduled', send_date: PAST }));
+
+      it('control: an unchanged due newsletter is queued', async () => {
+        await runCron();
+
+        expect((await readNewsletter()).status).toBe('queuing');
+        expect(await readJobs()).toHaveLength(1);
+      });
+
+      it.each([
+        ['cancelled', { status: 'draft', send_date: null }],
+        ['moved to next week', { status: 'scheduled', send_date: NEXT_WEEK }],
+      ])('is not sent when it is %s during the send checks', async (_case, change) => {
+        duringChecks(() => setNewsletter(change));
+
+        await runCron();
+
+        expect(await readNewsletter()).toMatchObject(change);
+        expect(await readJobs()).toEqual([]);
+        expect(await readNotices()).toEqual([]);
+      });
+
+      it.each([
+        ['cancelled', { status: 'draft', send_date: null }],
+        ['moved to next week', { status: 'scheduled', send_date: NEXT_WEEK }],
+      ])('is not even checked when it was %s before its turn', async (_case, change) => {
+        await setNewsletter(change);
+
+        await expect(
+          controller.sendNewsletter(tenantId, newsletterId, userId, { onlyIfDueAt: new Date() }),
+        ).rejects.toBeInstanceOf(ConflictError);
+
+        expect(NewsletterPreflightService.prototype.assertNewsletterContentSendable).not.toHaveBeenCalled();
+        expect(await readNewsletter()).toMatchObject(change);
+        expect(await readJobs()).toEqual([]);
+      });
+
+      it('keeps its new date when the send is refused after it was moved', async () => {
+        duringChecks(async () => {
+          await setNewsletter({ send_date: NEXT_WEEK });
+          throw new BadRequestError('refused');
+        });
+
+        await runCron();
+
+        expect(await readNewsletter()).toMatchObject({ status: 'scheduled', send_date: NEXT_WEEK });
+        expect(await readNotices()).toEqual([]);
+      });
+
+      it('control: "Send now" still sends a newsletter scheduled for later', async () => {
+        await setNewsletter({ send_date: NEXT_WEEK });
+
+        await controller.sendNewsletter(tenantId, newsletterId, userId);
+
+        expect((await readNewsletter()).status).toBe('queuing');
+        expect(await readJobs()).toHaveLength(1);
+      });
+    });
   });
 });

@@ -16,6 +16,9 @@ const SIGNUPS_PER_ADDRESS_PER_HOUR = 60;
 /** "Thank you for your submission" emails one person can be sent in a day by one workspace's forms. */
 export const FORM_THANK_YOU_EMAILS_PER_DAY = 3;
 
+/** "Confirm your subscription" emails one person can be sent in a day by one workspace's forms. */
+const CONFIRMATION_LINKS_PER_DAY = 3;
+
 /**
  * The answers of an anonymous submission: at most 60 short texts. The routes declare the body as
  * `Record<string, string>`, which nothing checks when the server runs.
@@ -58,11 +61,20 @@ export async function checkSignupLimit(
  * form, so without this a script could fill that person's inbox. The submission itself is still saved.
  */
 export async function mayThankSubmitter(tenantId: string, email: string): Promise<boolean> {
+  return countEmailToAddress('form-thank-you', tenantId, email, FORM_THANK_YOU_EMAILS_PER_DAY);
+}
+
+/**
+ * Whether this submission may send the double opt-in link, for the same reason. Counted separately, so
+ * that thank-you emails cannot use up the link someone needs to confirm.
+ */
+export async function maySendConfirmationLink(tenantId: string, email: string): Promise<boolean> {
+  return countEmailToAddress('form-confirm-link', tenantId, email, CONFIRMATION_LINKS_PER_DAY);
+}
+
+/** Counts one email to this address against the workspace's daily limit, and says whether it is within it. */
+async function countEmailToAddress(kind: string, tenantId: string, email: string, perDay: number): Promise<boolean> {
   const address = createHash('sha256').update(email.toLowerCase()).digest('hex');
-  const { allowed } = await consumeRateLimit(
-    `form-thank-you:${tenantId}:${address}`,
-    FORM_THANK_YOU_EMAILS_PER_DAY,
-    24 * HOUR_MS,
-  );
+  const { allowed } = await consumeRateLimit(`${kind}:${tenantId}:${address}`, perDay, 24 * HOUR_MS);
   return allowed;
 }

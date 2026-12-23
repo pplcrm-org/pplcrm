@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
 import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { MapViewportType } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -244,6 +245,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
    * they're excluded here (the report's numeric tiles still count them). Knocks
    * are left-joined within the range so an un-knocked door still returns a row
    * (its counts are zero → "not yet knocked" once the controller derives status).
+   * A result undone within the range does not count.
    *
    * The area a door rolls up under is read from its TURF (`turfs.boundary_name`), not from the
    * household. Two reasons. A turf never spans two areas, so the turf's area is the household's
@@ -266,13 +268,19 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
     const rows = await this.getSelect(trx)
       .innerJoin('households as h', 'h.id', 'turf_households.household_id')
       .innerJoin('turfs as t', 't.id', 'turf_households.turf_id')
+      .leftJoin(lastUndoPerDoor(input.tenant_id, input), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_households.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_households.household_id'),
+      )
       .leftJoin('turf_knocks as k', (join) =>
         join
           .onRef('k.turf_id', '=', 'turf_households.turf_id')
           .onRef('k.household_id', '=', 'turf_households.household_id')
           .on('k.tenant_id', '=', input.tenant_id)
           .on('k.knocked_at', '>=', input.from)
-          .on('k.knocked_at', '<', input.to),
+          .on('k.knocked_at', '<', input.to)
+          .on(knockStands('k')),
       )
       .where('turf_households.tenant_id', '=', input.tenant_id)
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
@@ -332,13 +340,19 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
     const rows = await this.getSelect(trx)
       .innerJoin('households as h', 'h.id', 'turf_households.household_id')
       .innerJoin('turfs as t', 't.id', 'turf_households.turf_id')
+      .leftJoin(lastUndoPerDoor(input.tenant_id, input), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_households.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_households.household_id'),
+      )
       .leftJoin('turf_knocks as k', (join) =>
         join
           .onRef('k.turf_id', '=', 'turf_households.turf_id')
           .onRef('k.household_id', '=', 'turf_households.household_id')
           .on('k.tenant_id', '=', input.tenant_id)
           .on('k.knocked_at', '>=', input.from)
-          .on('k.knocked_at', '<', input.to),
+          .on('k.knocked_at', '<', input.to)
+          .on(knockStands('k')),
       )
       .where('turf_households.tenant_id', '=', input.tenant_id)
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))

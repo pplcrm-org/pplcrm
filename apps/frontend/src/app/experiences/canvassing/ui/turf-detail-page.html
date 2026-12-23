@@ -55,8 +55,9 @@
             <li><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
             <li><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
             <!-- Only a turf cut from a list can be re-synced with one. Naming the list
-                 in the label is what makes the action legible at all (§2/§3). -->
-            @if (d.mode === 'delivery') {
+                 in the label is what makes the action legible at all (§2/§3). A retired
+                 turf takes no more doors, and is already retired. -->
+            @if (d.status !== 'retired') { @if (d.mode === 'delivery') {
             <li><button type="button" (click)="refreshFromList()">Refresh doors from the request pool</button></li>
             } @else if (d.list_name) {
             <li><button type="button" (click)="refreshFromList()">Refresh doors from {{ d.list_name }}</button></li>
@@ -66,7 +67,7 @@
                 Refresh doors from list
               </button>
             </li>
-            } @if (d.status !== 'retired') {
+            }
             <li><button type="button" class="text-error" (click)="retire()">Retire turf</button></li>
             }
           </pc-row-actions>

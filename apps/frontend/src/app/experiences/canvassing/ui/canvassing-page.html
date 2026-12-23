@@ -224,8 +224,9 @@
                   <button type="button" (click)="qrTarget.set(t)">Show join QR</button>
                 </li>
                 <!-- Only a cut turf can be re-synced with its universe. Naming the list
-                     in the label is what makes the action legible at all (§2/§3). -->
-                @if (t.mode === 'delivery') {
+                     in the label is what makes the action legible at all (§2/§3). A
+                     retired turf takes no more doors. -->
+                @if (t.status !== 'retired') { @if (t.mode === 'delivery') {
                 <li><button type="button" (click)="refresh(t)">Refresh doors from the request pool</button></li>
                 } @else if (t.list_name) {
                 <li><button type="button" (click)="refresh(t)">Refresh doors from {{ t.list_name }}</button></li>
@@ -237,7 +238,7 @@
                     Refresh doors from list
                   </button>
                 </li>
-                }
+                } }
                 <li>
                   <button type="button" class="text-error" (click)="retire(t)">Retire turf</button>
                 </li>

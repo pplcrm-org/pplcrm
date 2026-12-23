@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
 import { localDayAndHourReader } from '../../../lib/local-time';
+import { CLEARED, knockStands, lastUndoPerDoor } from '../lib/standing-knock';
 import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -47,14 +48,19 @@ export interface FieldReport {
   }[];
 }
 
-/** One door's knock history inside a turf, rolled up for the turf detail page. */
+/**
+ * One door's knock history inside a turf, rolled up for the turf detail page. Undone results are left
+ * out of everything but `last_activity_at`, so a door whose only result was undone has 0 attempts.
+ */
 export interface DoorActivity {
   attempts: number;
   conversations: number;
-  last_outcome: string;
+  last_outcome: string | null;
   last_response: string | null;
   last_canvasser: string | null;
-  last_knocked_at: Date;
+  last_knocked_at: Date | null;
+  /** The last thing recorded at the door, an undo included. */
+  last_activity_at: Date;
 }
 
 /**
@@ -77,9 +83,6 @@ export interface LastDoorKnock {
 }
 
 const CONVERSATION = 'conversation';
-
-/** The append-only "outcome toggled off" marker — a reset, not a visit, so visit counts leave it out. */
-const CLEARED = 'cleared';
 
 /** Payload bound for the live board's day-of-knocks read, far above any real day. */
 const LIVE_KNOCK_EVENTS_CAP = 20_000;
@@ -141,16 +144,35 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     return inserted?.id != null ? String(inserted.id) : null;
   }
 
-  /** Derived progress for every turf in the tenant, keyed by turf_id. */
+  /**
+   * Derived progress for every turf in the tenant, keyed by turf_id.
+   *
+   * `attempted` counts the doors the turf has now that have a result nobody undid. A refresh takes
+   * doors off a turf and keeps their knocks, and those knocks say nothing about the doors left.
+   * `conversations` counts the work done, on doors since removed too; `last_knock_at` counts
+   * everything, so a turf somebody is working on reads as in the field.
+   */
   public async getProgressByTenant(tenant_id: string, trx?: Transaction<Models>): Promise<Map<string, TurfProgress>> {
+    const stands = knockStands('turf_knocks');
     const rows = await this.getSelect(trx)
-      .where('tenant_id', '=', tenant_id)
-      .groupBy('turf_id')
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .leftJoin('turf_households as door', (join) =>
+        join
+          .onRef('door.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('door.household_id', '=', 'turf_knocks.household_id')
+          .on('door.tenant_id', '=', tenant_id),
+      )
+      .where('turf_knocks.tenant_id', '=', tenant_id)
+      .groupBy('turf_knocks.turf_id')
       .select([
-        'turf_id',
-        sql<number>`COUNT(DISTINCT household_id)`.as('attempted'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<string>`MAX(knocked_at)`.as('last_knock_at'),
+        'turf_knocks.turf_id as turf_id',
+        sql<number>`COUNT(DISTINCT door.household_id) FILTER (WHERE ${stands})`.as('attempted'),
+        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        sql<string>`MAX(turf_knocks.knocked_at)`.as('last_knock_at'),
       ])
       .execute();
 
@@ -233,6 +255,8 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .orderBy('household_id')
       .orderBy('person_id')
       .orderBy('knocked_at', 'desc')
+      // A result and its undo can carry the same time.
+      .orderBy('id', 'desc')
       .select([
         'household_id',
         'person_id',
@@ -329,25 +353,35 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
    * Every knocked door in one turf, rolled up: how many times it was tried, how
    * many of those were conversations, and what the most recent visit was. Doors
    * with no knock simply have no entry — the caller pairs this with the turf's
-   * door list, so absence reads as "not yet knocked".
+   * door list, so absence, or 0 attempts, reads as "not yet knocked".
    */
   public async getDoorActivity(
     input: { tenant_id: string; turf_id: string },
     trx?: Transaction<Models>,
   ): Promise<Map<string, DoorActivity>> {
+    const stands = knockStands('turf_knocks');
+    const latest = <T>(column: string) =>
+      sql<T>`(ARRAY_AGG(${sql.ref(`turf_knocks.${column}`)}
+        ORDER BY turf_knocks.knocked_at DESC, turf_knocks.id DESC) FILTER (WHERE ${stands}))[1]`;
     const rows = await this.getSelect(trx)
-      .where('tenant_id', '=', input.tenant_id)
-      .where('turf_id', '=', input.turf_id)
-      .where('household_id', 'is not', null)
-      .groupBy('household_id')
+      .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .where('turf_knocks.tenant_id', '=', input.tenant_id)
+      .where('turf_knocks.turf_id', '=', input.turf_id)
+      .where('turf_knocks.household_id', 'is not', null)
+      .groupBy('turf_knocks.household_id')
       .select([
-        'household_id',
-        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CLEARED})`.as('attempts'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<string>`(ARRAY_AGG(outcome ORDER BY knocked_at DESC))[1]`.as('last_outcome'),
-        sql<string | null>`(ARRAY_AGG(response ORDER BY knocked_at DESC))[1]`.as('last_response'),
-        sql<string | null>`(ARRAY_AGG(canvasser_name ORDER BY knocked_at DESC))[1]`.as('last_canvasser'),
-        sql<string>`MAX(knocked_at)`.as('last_knocked_at'),
+        'turf_knocks.household_id as household_id',
+        sql<number>`COUNT(*) FILTER (WHERE ${stands})`.as('attempts'),
+        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        latest<string | null>('outcome').as('last_outcome'),
+        latest<string | null>('response').as('last_response'),
+        latest<string | null>('canvasser_name').as('last_canvasser'),
+        latest<Date | null>('knocked_at').as('last_knocked_at'),
+        sql<string>`MAX(turf_knocks.knocked_at)`.as('last_activity_at'),
       ])
       .execute();
 
@@ -356,10 +390,11 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       map.set(String(r.household_id), {
         attempts: Number(r.attempts ?? 0),
         conversations: Number(r.conversations ?? 0),
-        last_outcome: String(r.last_outcome),
+        last_outcome: r.last_outcome == null ? null : String(r.last_outcome),
         last_response: r.last_response == null ? null : String(r.last_response),
         last_canvasser: r.last_canvasser == null ? null : String(r.last_canvasser),
-        last_knocked_at: new Date(String(r.last_knocked_at)),
+        last_knocked_at: r.last_knocked_at ? new Date(String(r.last_knocked_at)) : null,
+        last_activity_at: new Date(String(r.last_activity_at)),
       });
     }
     return map;

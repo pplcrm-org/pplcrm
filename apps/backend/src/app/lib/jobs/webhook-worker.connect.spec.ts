@@ -11,6 +11,7 @@ vi.mock('../stripe-platform-client', () => ({
 }));
 
 import { BaseRepository } from '../base.repo';
+import { dateColumnString } from '../pdf/pdf-common';
 import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { STRIPE_ACCOUNT_STATUS_KEY } from '../../modules/donations/stripe-connect';
 import { WebhookEventWorker } from './webhook-worker';
@@ -297,6 +298,27 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
       // The stale snapshot must not be applied, and the event is acknowledged (not retried).
       expect(await pledgeStatus()).toBe('active');
       expect(await eventStatus(staleEventId)).toBe('processed');
+    });
+
+    it('stores the next payment day as it is in Toronto, not in UTC', async () => {
+      const eventId = await enqueueEvent(tenantId, {
+        id: 'evt_sub_evening_renewal',
+        type: 'customer.subscription.updated',
+        account: 'acct_w1',
+        created: NEWER_CREATED,
+        // 20:00 on 15 January in Toronto.
+        data: {
+          object: { id: subscriptionId, status: 'active', current_period_end: Date.UTC(2027, 0, 16, 1) / 1000 },
+        },
+      });
+      await (worker as any).processNextEvent(eventId);
+
+      const pledge = await db
+        .selectFrom('donation_pledges')
+        .select('next_billing_date')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      expect(dateColumnString(pledge.next_billing_date)).toBe('2027-01-15');
     });
 
     it('a subscription.updated newer than everything already processed still applies', async () => {

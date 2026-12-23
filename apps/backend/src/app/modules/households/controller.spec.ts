@@ -209,6 +209,32 @@ describe('HouseholdsController', () => {
     expect(second.id).toBe(first.id);
   });
 
+  // Sweep records-2: only the street line was compared, so the other unit's household came back.
+  it('adds a separate household for another unit or another city on the same street line', async () => {
+    const unit3 = { street1: '100 Main St', apt: '3', city: 'Ottawa' };
+    const add = async (payload: { street1: string; apt?: string; city: string }): Promise<string> =>
+      String(((await controller.addHousehold(payload, auth)) as { id: string }).id);
+
+    const first = await add(unit3);
+    const otherUnit = await add({ ...unit3, apt: '5' });
+    const otherCity = await add({ street1: '100 Main St', city: 'Toronto' });
+
+    expect(new Set([first, otherUnit, otherCity]).size).toBe(3);
+    const rows = await db
+      .selectFrom('households')
+      .select(['id', 'apt', 'city'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', [first, otherUnit, otherCity])
+      .orderBy('id')
+      .execute();
+    expect(rows.map((row: any) => [row.apt, row.city])).toEqual([
+      ['3', 'Ottawa'],
+      ['5', 'Ottawa'],
+      [null, 'Toronto'],
+    ]);
+    expect(await add(unit3)).toBe(first);
+  });
+
   it('getCount excludes the placeholder household from the grain/count number', async () => {
     await controller.addHousehold({ street1: '1 Real St', city: 'Springfield', state: 'IL', zip: '62701' }, auth);
     await controller.addHousehold({ street1: '2 Real St', city: 'Springfield', state: 'IL', zip: '62701' }, auth);
@@ -803,6 +829,121 @@ describe('HouseholdsController', () => {
     expect(bySet.get(String(unloadableSet.id))).toBe('Old Published Riding');
     // …while the re-matched layer's stale row was replaced (by nothing — no polygon contains it).
     expect(bySet.has(String(requiredSet.id))).toBe(false);
+  });
+
+  // Sweep records-1: the edit form sends the stored coordinates back with a hand-typed address.
+  describe('an address edit on a household that is already on the map', () => {
+    const LOCATED = {
+      street_num: '10',
+      street1: 'Elm St',
+      apt: '1',
+      city: 'Ottawa',
+      state: 'ON',
+      country: 'Canada',
+      formatted_address: '10 Elm St, Ottawa, ON, Canada',
+      type: 'street_address',
+      lat: 45.42,
+      lng: -75.7,
+    };
+
+    const readRow = (id: string) =>
+      db
+        .selectFrom('households')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    const geocodeJobs = async (id: string): Promise<unknown[]> => {
+      const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
+      return jobs.filter((job: any) => {
+        const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
+        return payload.type === 'geocode_household' && String(payload.household_id) === String(id);
+      });
+    };
+
+    const addLocated = async (): Promise<string> => {
+      const created = (await controller.addHousehold(LOCATED, auth)) as { id: string };
+      expect((await readRow(created.id)).geocoding_status).toBe('success');
+      return String(created.id);
+    };
+
+    const areaNames = async (id: string): Promise<string[]> => {
+      const areas = await new HouseholdRepo().getElectoralAreas(tenantId, id);
+      return areas.map((area) => area.name);
+    };
+
+    it.each([
+      ['the stored coordinates sent back', { ...LOCATED, street_num: '250', street1: 'King St', city: 'Toronto' }],
+      ['no coordinates', { street_num: '250', street1: 'King St', city: 'Toronto' }],
+    ])('takes a new address with %s off the old map position and looks it up', async (_label, row) => {
+      const id = await addLocated();
+      await placeHouseholdOnMap(db, {
+        tenantId,
+        userId,
+        householdId: id,
+        slug: `old-ward-${rand()}`,
+        label: 'Old wards',
+        role: 'seat_area',
+        areaName: 'Old Ward',
+      });
+
+      await controller.update({ tenant_id: tenantId, id, row: row as any });
+
+      expect(await readRow(id)).toMatchObject({
+        city: 'Toronto',
+        lat: null,
+        lng: null,
+        formatted_address: null,
+        type: null,
+        geocoding_status: 'pending',
+      });
+      expect(await geocodeJobs(id)).toHaveLength(1);
+      expect(await areaNames(id)).toEqual([]);
+    });
+
+    it('takes a new address that is too incomplete to look up off the map and marks it as a problem', async () => {
+      const id = await addLocated();
+      await controller.update({ tenant_id: tenantId, id, row: { ...LOCATED, street1: '' } as any });
+      expect(await readRow(id)).toMatchObject({ lat: null, lng: null, geocoding_status: 'failed' });
+      expect(await geocodeJobs(id)).toHaveLength(0);
+    });
+
+    it.each([
+      ['notes and unit changed, coordinates sent back', { ...LOCATED, notes: 'Back door', apt: '2' }],
+      ['only the unit changed, no coordinates sent', { apt: '2' }],
+      [
+        'the street spelled differently, coordinates cleared by the form',
+        { ...LOCATED, apt: '2', street1: 'Elm Street', lat: null, lng: null, formatted_address: null, type: null },
+      ],
+    ])('keeps the position when the building is the same: %s', async (_label, row) => {
+      const id = await addLocated();
+      await controller.update({ tenant_id: tenantId, id, row: row as any });
+      expect(await readRow(id)).toMatchObject({
+        apt: '2',
+        lat: LOCATED.lat,
+        lng: LOCATED.lng,
+        formatted_address: LOCATED.formatted_address,
+        geocoding_status: 'success',
+      });
+      expect(await geocodeJobs(id)).toHaveLength(0);
+    });
+
+    it('takes the new position when a new address arrives with its own coordinates', async () => {
+      const id = await addLocated();
+      await controller.update({
+        tenant_id: tenantId,
+        id,
+        row: { ...LOCATED, city: 'Toronto', lat: 43.65, lng: -79.38, formatted_address: 'New address' } as any,
+      });
+      expect(await readRow(id)).toMatchObject({
+        lat: 43.65,
+        lng: -79.38,
+        formatted_address: 'New address',
+        geocoding_status: 'success',
+      });
+      expect(await geocodeJobs(id)).toHaveLength(0);
+    });
   });
 
   it('should refuse to update the placeholder household', async () => {

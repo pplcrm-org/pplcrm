@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import type { WritableSignal } from '@angular/core';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -163,19 +164,26 @@ export class PersonCampaignFacts {
       const personId = this.personId();
       void untracked(() => this.load(personId));
     });
+    // The effects below also read personId(). Moving to a person whose stored value is the same does
+    // not change the input, and a choice just saved for the first person would stay on the card.
     effect(() => {
+      this.personId();
       this.doNotContact.set(this.dncFlag());
     });
     effect(() => {
+      this.personId();
       this.volunteerSel.set(this.volunteerStatus() ?? '');
     });
     effect(() => {
+      this.personId();
       this.staffSel.set(this.staffStatus() ?? '');
     });
     effect(() => {
+      this.personId();
       this.deceased.set(this.deceasedAt() != null);
     });
     effect(() => {
+      this.personId();
       // '' is "never asked", which is a different answer from "no" — see the migration.
       const senior = this.senior();
       this.seniorSel.set(senior == null ? '' : String(senior));
@@ -209,13 +217,25 @@ export class PersonCampaignFacts {
   }
 
   protected async onSupportChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value;
+    const control = event.target as HTMLSelectElement;
+    const value = control.value;
     await this.saveFact({ support_level: value === '' ? null : (value as SupportLevel) });
+    this.showSaved(control, this.activeFact()?.support_level);
   }
 
   protected async onVotingChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value;
+    const control = event.target as HTMLSelectElement;
+    const value = control.value;
     await this.saveFact({ voting_status: value === '' ? null : (value as VotingStatus) });
+    this.showSaved(control, this.activeFact()?.voting_status);
+  }
+
+  /**
+   * Make a dropdown show the stored value. After a save that failed, the value it is bound to has
+   * not changed, so Angular does not write to it again and it would keep the choice.
+   */
+  private showSaved(control: HTMLSelectElement, value: string | null | undefined): void {
+    control.value = value ?? '';
   }
 
   protected async setSubscription(status: 'subscribed' | 'unsubscribed'): Promise<void> {
@@ -234,6 +254,7 @@ export class PersonCampaignFacts {
   }
 
   protected async toggleDnc(): Promise<void> {
+    const personId = this.personId();
     const next = !this.doNotContact();
     if (next) {
       const confirmed = await this.dialogs.confirm({
@@ -247,8 +268,9 @@ export class PersonCampaignFacts {
     }
     this.saving.set(true);
     try {
-      await this.personsSvc.update(this.personId(), { do_not_contact: next });
-      this.doNotContact.set(next);
+      await this.personsSvc.update(personId, { do_not_contact: next });
+      // The card may show another person by now; leave that one alone.
+      if (this.personId() === personId) this.doNotContact.set(next);
       this.alerts.showSuccess(next ? 'Marked as do-not-contact' : 'Do-not-contact removed');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not update do-not-contact'));
@@ -267,6 +289,7 @@ export class PersonCampaignFacts {
    * is not ours to make.
    */
   protected async toggleDeceased(): Promise<void> {
+    const personId = this.personId();
     const next = !this.deceased();
     if (next) {
       const confirmed = await this.dialogs.confirm({
@@ -280,12 +303,14 @@ export class PersonCampaignFacts {
     }
     this.saving.set(true);
     try {
-      await this.personsSvc.update(this.personId(), {
+      await this.personsSvc.update(personId, {
         deceased_at: next ? new Date() : null,
         ...(next ? { do_not_contact: true } : {}),
       });
-      this.deceased.set(next);
-      if (next) this.doNotContact.set(true);
+      if (this.personId() === personId) {
+        this.deceased.set(next);
+        if (next) this.doNotContact.set(true);
+      }
       this.alerts.showSuccess(next ? 'Recorded as deceased' : 'Deceased mark removed');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not update this record'));
@@ -295,27 +320,30 @@ export class PersonCampaignFacts {
   }
 
   protected async onSeniorChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value;
+    const control = event.target as HTMLSelectElement;
+    const value = control.value;
     const next = value === '' ? null : value === 'true';
-    await this.saveGlobalStatus({ senior: next }, this.seniorSel, value, 'age band');
+    await this.saveGlobalStatus({ senior: next }, this.seniorSel, control, 'age band');
   }
 
   protected async onVolunteerStatusChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value;
+    const control = event.target as HTMLSelectElement;
+    const value = control.value;
     const next = value === '' ? null : (value as VolunteerStatus);
-    await this.saveGlobalStatus({ volunteer_status: next }, this.volunteerSel, value, 'volunteer status');
+    await this.saveGlobalStatus({ volunteer_status: next }, this.volunteerSel, control, 'volunteer status');
   }
 
   protected async onStaffStatusChange(event: Event): Promise<void> {
-    const value = (event.target as HTMLSelectElement).value;
+    const control = event.target as HTMLSelectElement;
+    const value = control.value;
     const next = value === '' ? null : (value as StaffStatus);
-    await this.saveGlobalStatus({ staff_status: next }, this.staffSel, value, 'staff status');
+    await this.saveGlobalStatus({ staff_status: next }, this.staffSel, control, 'staff status');
   }
 
   /**
-   * Persist a global person status (volunteer/staff, §15). Optimistically stores
-   * the new value on success; reverts on error by re-reading nothing (the select
-   * is re-bound to the signal, so we just leave the prior value on failure).
+   * Persist a global person status (volunteer/staff, §15). The choice is stored in the signal at
+   * once, so moving to another person while it saves resets the dropdown, and it is taken back if
+   * the save fails. Another person's value is never touched.
    */
   private async saveGlobalStatus(
     change: {
@@ -323,16 +351,22 @@ export class PersonCampaignFacts {
       staff_status?: StaffStatus | null;
       senior?: boolean | null;
     },
-    target: { set(v: string): void },
-    value: string,
+    target: WritableSignal<string>,
+    control: HTMLSelectElement,
     label: string,
   ): Promise<void> {
+    const personId = this.personId();
+    const previous = target();
+    target.set(control.value);
     this.saving.set(true);
     try {
-      await this.personsSvc.update(this.personId(), change);
-      target.set(value);
+      await this.personsSvc.update(personId, change);
       this.alerts.showSuccess('Saved');
     } catch (err) {
+      if (this.personId() === personId) {
+        target.set(previous);
+        this.showSaved(control, previous);
+      }
       this.alerts.showError(getUserErrorMessage(err, `Could not update ${label}`));
     } finally {
       this.saving.set(false);

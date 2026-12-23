@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
+import { torontoYear } from '../donation-time';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
 
@@ -476,6 +477,96 @@ describe('DonationReceiptsController', () => {
     const successor = await controller.reissueReceipt(auth(), cumulative.id);
     expect(successor.amount_cents).toBe(10000);
     expect(successor.replaces_receipt_id).toBe(cumulative.id);
+  });
+
+  describe('replacing a yearly receipt that covers gifts to a candidate', () => {
+    const paymentIntentId = 'pi_candidate_reissue';
+    let cumulativeId: string;
+
+    const setDistrict = async (district: string): Promise<void> => {
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: seed.tenantId,
+          key: 'receipts.electoral_district',
+          value: JSON.stringify(district),
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .execute();
+    };
+    const districtOf = async (receiptId: string): Promise<string | undefined> => {
+      const row = await db
+        .selectFrom('donation_receipts')
+        .select('issuer_snapshot')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', receiptId)
+        .executeTakeFirstOrThrow();
+      return row.issuer_snapshot.electoral_district;
+    };
+
+    beforeEach(async () => {
+      await db
+        .deleteFrom('settings')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('key', 'like', 'receipts.%')
+        .execute();
+      await seedReceiptSettings(db, seed.tenantId, seed.userId, {
+        'receipts.regime': 'political_bc',
+        'receipts.agent_name': 'Financial Agent',
+        'receipts.polling_day': '2026-10-17',
+      });
+      await db
+        .updateTable('campaigns')
+        .set({
+          kind: 'election',
+          jurisdiction: 'ca_provincial',
+          office_region: 'BC',
+          seat_name: 'Vancouver-Point Grey',
+        })
+        .where('id', '=', seed.campaignId)
+        .execute();
+      await insertDonation(db, seed, 10000);
+      await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
+      const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
+      cumulativeId = cumulative.id;
+      await new DonationsController().recordPartialRefund(seed.tenantId, seed.userId, {
+        paymentIntentId,
+        invoiceId: null,
+        refundedCents: 2000,
+      });
+    });
+
+    it('prints the campaign’s electoral district', async () => {
+      expect(await districtOf(cumulativeId)).toBe('Vancouver-Point Grey');
+      const successor = await controller.reissueReceipt(auth(), cumulativeId);
+      expect(successor.amount_cents).toBe(13000);
+      expect(await districtOf(successor.id)).toBe('Vancouver-Point Grey');
+    });
+
+    it('prefers the campaign’s district over the workspace setting', async () => {
+      await setDistrict('Burnaby North');
+      const successor = await controller.reissueReceipt(auth(), cumulativeId);
+      expect(await districtOf(successor.id)).toBe('Vancouver-Point Grey');
+    });
+
+    it('is refused, and uses no number, when no district is known', async () => {
+      await db.updateTable('campaigns').set({ seat_name: null }).where('id', '=', seed.campaignId).execute();
+      await expect(controller.reissueReceipt(auth(), cumulativeId)).rejects.toThrow(/Missing: .*district/i);
+      const receipts = await db
+        .selectFrom('donation_receipts')
+        .select(['id', 'reissue_required'])
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      expect(receipts).toEqual([{ id: cumulativeId, reissue_required: true }]);
+      const counter = await db
+        .selectFrom('receipt_counters')
+        .select('n')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('kind', '=', 'official')
+        .executeTakeFirstOrThrow();
+      expect(Number(counter.n)).toBe(1);
+    });
   });
 
   it('generateStatementForDonor is idempotent per donor-year and statements carry no serial', async () => {

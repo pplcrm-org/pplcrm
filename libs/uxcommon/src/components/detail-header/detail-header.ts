@@ -100,6 +100,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 [signalForm]="form()"
                 [disabled]="disabled()"
                 [saveAlwaysEnabled]="saveAlwaysEnabled()"
+                [dirtyFieldCount]="dirtyFieldCount()"
                 [buttonsToShow]="formActionsButtons()"
                 [btn1Text]="btn1Text()"
                 [btn1Icon]="btn1Icon()"
@@ -122,6 +123,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
               [signalForm]="form()"
               [disabled]="disabled()"
               [saveAlwaysEnabled]="saveAlwaysEnabled()"
+              [dirtyFieldCount]="dirtyFieldCount()"
               [buttonsToShow]="formActionsButtons()"
               [btn1Text]="btn1Text()"
               [btn1Icon]="btn1Icon()"
@@ -227,7 +229,7 @@ export class DetailHeader {
   public prevLabel = input<string>('Previous record');
   public nextLabel = input<string>('Next record');
 
-  /** When > 0, replaces the subtitle with an amber "Unsaved changes · N fields" line. */
+  /** When > 0, replaces the subtitle with an amber "Unsaved changes · N fields" line and enables Save. */
   public dirtyFieldCount = input<number>(0);
 
   // Delete moved to the overflow menu. Suppressing the third button whenever

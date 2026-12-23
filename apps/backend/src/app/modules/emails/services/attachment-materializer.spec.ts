@@ -296,6 +296,99 @@ describe('materializeAttachment (integration)', () => {
     expect(await materializeAttachment(db, tenantId, attachment)).toEqual({ status: 'forbidden' });
   });
 
+  // inbox-edge-3: the part used to be found by filename alone, so every same-named attachment of an
+  // email was stored with the first one's bytes.
+  describe('several Gmail attachments with the same filename', () => {
+    /** Gmail lists `parts` and answers a payload request with the bytes named after the id asked for. */
+    function stubParts(parts: Array<{ id: string; size: number }>) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          const id = /\/attachments\/(.+)$/.exec(String(url))?.[1];
+          if (id) return Response.json({ data: Buffer.from(`bytes of ${id}`).toString('base64url') });
+          return Response.json({
+            payload: {
+              parts: parts.map((p) => ({ filename: 'report.pdf', body: { attachmentId: p.id, size: p.size } })),
+            },
+          });
+        }),
+      );
+    }
+
+    /** An email with one deferred report.pdf per given size; `size_bytes` is a string, as the driver returns it. */
+    async function seedReports(providerId: string, sizes: number[]) {
+      const first = await seedDeferredAttachment({ folderId: INBOX, providerId });
+      await db.deleteFrom('email_attachments').where('tenant_id', '=', tenantId).where('id', '=', first.id).execute();
+      const rows = [];
+      for (const [i, size] of sizes.entries()) {
+        rows.push(
+          await db
+            .insertInto('email_attachments')
+            .values({
+              tenant_id: tenantId,
+              email_id: first.email_id,
+              filename: 'report.pdf',
+              content_type: 'application/pdf',
+              size_bytes: size,
+              is_inline: false,
+              pos: i + 1,
+              remote_ref: `STALE_${i + 1}`,
+              createdby_id: userId,
+              updatedby_id: userId,
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow(),
+        );
+      }
+      return rows;
+    }
+
+    const storedText = () => uploadSpy.mock.calls.map((c: unknown[]) => String(c[1]));
+
+    it('stores each one with its own bytes, told apart by size', async () => {
+      const [first, second] = await seedReports('google:TWO_SIZES', [300_000, 400_000]);
+      stubParts([
+        { id: 'FRESH_1', size: 300_000 },
+        { id: 'FRESH_2', size: 400_000 },
+      ]);
+
+      expect((await materializeAttachment(db, tenantId, second)).status).toBe('ok');
+      expect((await materializeAttachment(db, tenantId, first)).status).toBe('ok');
+      expect(storedText()).toEqual(['bytes of FRESH_2', 'bytes of FRESH_1']);
+    });
+
+    it('tells equal sizes apart by their order, or by the stored id when Gmail still uses it', async () => {
+      const [, first, second] = await seedReports('google:SAME_SIZE', [100, 300_000, 300_000]);
+      stubParts([
+        { id: 'FRESH_1', size: 300_000 },
+        { id: 'FRESH_2', size: 300_000 },
+        { id: 'SMALL', size: 100 },
+      ]);
+      await materializeAttachment(db, tenantId, second);
+      await materializeAttachment(db, tenantId, first);
+      expect(storedText()).toEqual(['bytes of FRESH_2', 'bytes of FRESH_1']);
+
+      uploadSpy.mockClear();
+      const [, other] = await seedReports('google:SAME_ID', [300_000, 300_000]);
+      stubParts([
+        { id: 'STALE_2', size: 300_000 },
+        { id: 'STALE_1', size: 300_000 },
+      ]);
+      await materializeAttachment(db, tenantId, other);
+      expect(storedText()).toEqual(['bytes of STALE_2']);
+    });
+
+    it('uses the stored id, not another file, when no size matches', async () => {
+      const [row] = await seedReports('google:NO_SIZE', [999]);
+      stubParts([
+        { id: 'FRESH_1', size: 300_000 },
+        { id: 'FRESH_2', size: 400_000 },
+      ]);
+      await materializeAttachment(db, tenantId, row);
+      expect(storedText()).toEqual(['bytes of STALE_1']);
+    });
+  });
+
   describe('Microsoft message whose ids changed after a folder move', () => {
     const content = Buffer.from('graph attachment bytes');
 

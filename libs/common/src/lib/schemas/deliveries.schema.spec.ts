@@ -28,12 +28,8 @@ describe('MAX_BULK_IDS and the bulk status change', () => {
     expect(SetDeliveryRequestStatusObj.safeParse({ ids: [], status: 'approved' }).success).toBe(false);
   });
 
-  // KNOWN DEFECT (no ID; found by the frontend-quality audit) — the id list has a minimum of one
-  // but no maximum. Every other bulk endpoint caps at MAX_BULK_IDS because the ids become
-  // `where id in (...)`; this one lets a single request carry any number. Asserts the correct
-  // behaviour; expected to fail until fixed. When this starts failing because the code now
-  // passes, change it.fails to it.
-  it.fails('rejects MAX_BULK_IDS + 1 ids', () => {
+  // The ids become `where id in (...)`, so the list has the same cap as every other bulk endpoint.
+  it('rejects MAX_BULK_IDS + 1 ids', () => {
     expect(SetDeliveryRequestStatusObj.safeParse({ ids: ids(MAX_BULK_IDS + 1), status: 'approved' }).success).toBe(
       false,
     );

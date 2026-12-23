@@ -285,7 +285,7 @@ describe('Usage Limits System', () => {
     });
   });
 
-  describe('notify-then-adjust bracket sync (purchasable plans only)', () => {
+  describe('adjust-then-notify bracket sync (purchasable plans only)', () => {
     it('sends a bracket-up email once (dedup) and syncs the Stripe quantity when the list crosses into a higher bracket', async () => {
       await db
         .updateTable('tenants')
@@ -398,6 +398,132 @@ describe('Usage Limits System', () => {
       });
       expect(subscriberAlert).toBeDefined();
       expect(vi.mocked(syncSubscriptionQuantity)).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('who gets the emails, and how often', () => {
+    const LIMIT_90 = 'approaching your';
+    const LIMIT_100 = 'have reached your';
+    const BRACKET_UP = 'new price bracket';
+    const BRACKET_TOP = 'outgrown its top bracket';
+
+    /** Addresses of the queued emails whose subject contains `subject`. */
+    const recipients = async (subject: string): Promise<string[]> => {
+      const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
+      return jobs
+        .map((j: any) => (typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload))
+        .filter((p: any) => p.type === 'send-transactional-email' && p.subject?.includes(subject))
+        .map((p: any) => String(p.to))
+        .sort();
+    };
+    const savedFlags = async (): Promise<Record<string, boolean>> => {
+      const row = await db
+        .selectFrom('settings')
+        .select('value')
+        .where('tenant_id', '=', tenantId)
+        .where('key', '=', 'billing.limit_alerts_sent')
+        .executeTakeFirst();
+      if (!row) return {};
+      return typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
+    };
+    const addUser = async (role: string, extras: Record<string, unknown> = {}): Promise<string> => {
+      const id = String(Math.floor(Math.random() * 100000000) + 1000000);
+      const email = `${role}-${id}@example.com`;
+      await db
+        .insertInto('authusers')
+        .values({
+          id,
+          tenant_id: tenantId,
+          email,
+          password: 'password',
+          first_name: 'Extra',
+          last_name: 'User',
+          role,
+          verified: true,
+          createdby_id: userId,
+          updatedby_id: userId,
+          ...extras,
+        })
+        .execute();
+      return email;
+    };
+    const setPlan = async (quantity: number): Promise<void> => {
+      await db
+        .updateTable('tenants')
+        .set({ subscription_plan: 'grassroots', subscription_quantity: quantity })
+        .where('id', '=', tenantId)
+        .execute();
+    };
+    /** Files that fill the given share of the plan's storage. */
+    const fillStorage = async (share: number): Promise<void> => {
+      const size = Math.ceil(getPlanLimits('grassroots').storageBytes * share);
+      await db
+        .insertInto('files')
+        .values({
+          tenant_id: tenantId,
+          filename: 'big.zip',
+          size_bytes: size,
+          storage_key: `uploads/${tenantId}/big.zip`,
+        })
+        .execute();
+    };
+
+    let ownerEmail: string;
+    beforeEach(async () => {
+      ownerEmail = `admin-${userId}@example.com`;
+      await db.updateTable('authusers').set({ role: 'owner' }).where('id', '=', userId).execute();
+    });
+
+    it('emails a workspace that has only an owner at 90% and at 100% of a limit', async () => {
+      await setPlan(1);
+      await fillStorage(0.95);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(LIMIT_90)).toEqual([ownerEmail]);
+
+      await fillStorage(0.05);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(LIMIT_100)).toEqual([ownerEmail]);
+    });
+
+    it('emails the owner when the price bracket goes up, and when the top one is passed', async () => {
+      await setPlan(1);
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => 2);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(BRACKET_UP)).toEqual([ownerEmail]);
+
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => null);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(BRACKET_TOP)).toEqual([ownerEmail]);
+    });
+
+    it('emails each owner and admin once, and no other role or deactivated owner', async () => {
+      const adminEmail = await addUser('admin');
+      await addUser('user');
+      await addUser('owner', { deactivated_at: new Date() });
+      await setPlan(1);
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => 2);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(BRACKET_UP)).toEqual([adminEmail, ownerEmail].sort());
+    });
+
+    it.each([
+      ['a higher bracket', BRACKET_UP, 2],
+      ['the top bracket', BRACKET_TOP, null],
+    ] as const)('%s: says nothing until Stripe accepts the change, then says it once', async (_, subject, target) => {
+      await setPlan(1);
+      await fillStorage(0.95);
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => target);
+      vi.mocked(syncSubscriptionQuantity).mockRejectedValueOnce(new Error('stripe down'));
+
+      await expect(checkTenantUsage(tenantId, db)).rejects.toThrow('stripe down');
+      expect(await recipients(subject)).toEqual([]);
+      expect(await recipients(LIMIT_90)).toEqual([ownerEmail]);
+      expect(await savedFlags()).toMatchObject({ storage_90: true });
+
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => target);
+      await checkTenantUsage(tenantId, db);
+      expect(await recipients(subject)).toEqual([ownerEmail]);
+      expect(await recipients(LIMIT_90)).toEqual([ownerEmail]);
     });
   });
 });

@@ -17,6 +17,7 @@ const REMOTE_IMAGE = '<p>Hello</p><img src="https://tracker.example/a.png">';
 describe('EmailBody', () => {
   let fixture: ComponentFixture<EmailBody>;
   const body = signal<string | undefined>(undefined);
+  const header = signal<unknown>(null);
   const alerts = { showError: vi.fn() };
   const service = { getImageSenders: vi.fn(), setAlwaysShowImages: vi.fn() };
 
@@ -45,6 +46,7 @@ describe('EmailBody', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    header.set(null);
     TestBed.configureTestingModule({
       imports: [EmailBody],
       providers: [
@@ -56,7 +58,7 @@ describe('EmailBody', () => {
           provide: EmailsStore,
           useValue: {
             getEmailBodyById: () => body,
-            getEmailHeaderById: () => signal(null),
+            getEmailHeaderById: () => header,
             loadEmailWithHeaders: vi.fn().mockResolvedValue(null),
           },
         },
@@ -75,6 +77,42 @@ describe('EmailBody', () => {
     expect(frame()?.srcdoc).toContain('Hello');
     // The message itself never enters the app's own page.
     expect(element().querySelector('img')).toBeNull();
+  });
+
+  // inbox-edge-1: a file the sender marked "inline" that the message does not show was listed nowhere.
+  describe('the attachment list', () => {
+    const attachment = (filename: string, cid: string | null, is_inline = true) => ({
+      id: filename,
+      filename,
+      cid,
+      is_inline,
+      size_bytes: 10,
+    });
+    const listed = () => ['form.pdf', 'logo.png'].filter((name) => element().textContent?.includes(name));
+    const attach = (cid: string | null) =>
+      header.set({ attachments: [attachment('form.pdf', null), attachment('logo.png', cid)] });
+
+    it.each([
+      ['a signed address', '7/attachments/cid/Logo%40x%261?st=abc', ALL_FOLDERS.INBOX],
+      ['a stored address', '7/attachments/cid/logo@x&amp;1', ALL_FOLDERS.INBOX],
+      ['the original reference, in spam', 'cid:logo@x&amp;1', ALL_FOLDERS.SPAM],
+    ])('leaves out only an inline file that the body shows by %s', async (_how, src, folder_id) => {
+      attach('logo@x&1');
+      await render(`<p>Hi</p><img src="${src}">`, email({ folder_id }));
+      expect(listed()).toEqual(['form.pdf']);
+    });
+
+    it('lists an inline file whose id the body does not use, also when it uses a longer one', async () => {
+      attach('logo');
+      await render('<img src="7/attachments/cid/logo2?st=abc">');
+      expect(listed()).toEqual(['form.pdf', 'logo.png']);
+    });
+
+    it('leaves inline files out until the body has loaded', async () => {
+      attach('logo');
+      await render(undefined);
+      expect(listed()).toEqual([]);
+    });
   });
 
   it('shows no frame until the body has loaded', async () => {

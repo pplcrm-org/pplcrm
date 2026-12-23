@@ -336,6 +336,15 @@ describe('ImportsPage', () => {
     expect(el.textContent).not.toContain('0 rows');
   });
 
+  it('offers the reasons of an import that skipped nothing but left something out of a row', async () => {
+    // accounts-public-8: a task imported without its assignee is not a skipped row or an error.
+    mockImportsSvc.list.mockResolvedValue([{ ...baseItem, canDownloadSkipped: true }]);
+    await component['load']();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('download reasons');
+  });
+
   it('should abort in-flight requests and stop an active poll on destroy', async () => {
     fixture.destroy();
     mockImportsSvc.list.mockResolvedValue([{ ...baseItem, status: 'processing' }]);

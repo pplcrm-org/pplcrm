@@ -12,6 +12,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -208,7 +209,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private readonly tagCellCtrl = inject(TagCellController);
   private readonly filterChipsCtrl = inject(FilterChipsController);
   private readonly reorder = inject(ReorderController);
-  public readonly searchTerm = this.searchSvc.searchSignal;
+  /** The top search box's text, or nothing in a grid that ignores it. */
+  public readonly searchTerm = linkedSignal(() => (this.ignoreGlobalSearch() ? '' : this.searchSvc.searchSignal()));
   private readonly hasEditableColumns = signal(false);
   // A "door" column (e.g. the People Name cell) opens the record on click and
   // replaces the hover open-icon; when present the selection column narrows to 36px.
@@ -597,8 +599,13 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly toIdFn = (row: unknown) => this.toId(row);
   public readonly inputTypeForFn = (col: ColDef) => this.inputTypeFor(col);
   public readonly createPayloadFn = (row: GridRow, key: string) => this.utilsSvc.createPayload(row, key);
-  public readonly updateEditedRowInCachesFn = (id: string, f: string | undefined, v: unknown, prev?: unknown) =>
-    this.updateEditedRowInCaches(id, f, v, prev);
+  public readonly updateEditedRowInCachesFn = (
+    id: string,
+    f: string | undefined,
+    v: unknown,
+    prev?: unknown,
+    tagType?: 'tag' | 'issue',
+  ) => this.updateEditedRowInCaches(id, f, v, prev, tagType);
   public readonly updateTableWindowFn = (s: number, e: number) => this.updateTableWindow(s, e);
   // Expose a simple persist method for header/directives
   public requestPersist() {
@@ -683,6 +690,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public isCellEditableOverride = input<((row: GridRow, col: ColDef) => boolean) | null>(null);
 
   public readonly externalAdvancedFilterModel = input<QueryBuilderGroupNode | null>(null);
+  /** Set on a grid inside a form: the text in the top search box then does not filter its rows. */
+  public readonly ignoreGlobalSearch = input<boolean>(false);
   public listId = input<string | null>(null);
   public title = input<string | null>(null);
   public description = input<string | null>(null);
@@ -1062,7 +1071,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
 
     // Tell the navbar a grid is consuming the search term on this page (⌘K = filter).
-    this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
+    if (!this.ignoreGlobalSearch()) this.searchSvc.registerGridConsumer(this.hostRef.nativeElement);
 
     void (async () => {
       this.undoMgr.initialize(this);
@@ -1364,8 +1373,15 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return c?.headerName || id;
   }
 
+  /** Close the editor of one cell. A save that took a while must not close the cell opened since. */
+  public closeEditor(id: string, field: string | undefined) {
+    const open = this.editingCell();
+    if (open?.id === id && open.field === field) this.editingCell.set(null);
+  }
+
   protected async commitEdit(row: GridRow, col: ColDef) {
     if (!col.field) return;
+    const id = this.toId(row);
 
     if (this.isTagColumn(col)) {
       await this.commitTagColumn(row, col);
@@ -1376,7 +1392,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (this.editingCtrl) {
       await this.editingCtrl.commitSingleCell(row, col, this.coerceEditingValue(col, value));
     }
-    this.editingCell.set(null);
+    this.closeEditor(id, col.field);
   }
 
   protected confirmMerge() {
@@ -2432,12 +2448,18 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }, 1300);
   }
 
-  public updateEditedRowInCaches(id: string, field: string | undefined, value: unknown, prevValue?: unknown) {
+  public updateEditedRowInCaches(
+    id: string,
+    field: string | undefined,
+    value: unknown,
+    prevValue?: unknown,
+    tagType?: 'tag' | 'issue',
+  ) {
     if (!field) return;
     if (this.store) {
       const targetRow = this.rows().find((r) => String(this.toId(r)) === id);
       const prev = prevValue !== undefined ? prevValue : targetRow ? targetRow[field] : undefined;
-      this.store.recordSnapshotBeforeCommit(id, field, prev, value);
+      this.store.recordSnapshotBeforeCommit(id, field, prev, value, tagType);
     }
     // Update visible rows array
     this.rows.update((curr) => curr.map((r) => (this.toId(r) === id ? { ...r, [field]: value } : r)));

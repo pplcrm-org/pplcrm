@@ -14,8 +14,8 @@ const mockEmail = {
   status: 'sent',
   subject: 'Spring is here',
   preview_text: 'Photos and totals inside',
-  // Local (zone-less) timestamps so bucket math is deterministic across machines.
-  send_date: new Date('2026-03-01T10:00:00'),
+  // Sent partway through an hour, as real newsletters are.
+  send_date: new Date('2026-03-01T14:30:00Z'),
   last_engagement_at: new Date('2026-03-02T10:00:00'),
   created_at: new Date('2026-02-01T00:00:00'),
   updated_at: new Date('2026-02-15T00:00:00'),
@@ -39,9 +39,9 @@ const mockEmail = {
 
 const mockReport = {
   timeline: [
-    { time: '2026-03-01 10:00', opens: 5, clicks: 1 },
-    { time: '2026-03-01 11:00', opens: 12, clicks: 4 },
-    { time: '2026-03-02 09:00', opens: 2, clicks: 0 },
+    { time: '2026-03-01T14:00:00Z', opens: 5, clicks: 1 },
+    { time: '2026-03-01T15:00:00Z', opens: 12, clicks: 4 },
+    { time: '2026-03-02T13:00:00Z', opens: 2, clicks: 0 },
   ],
   opens_in_24h_pct: 89,
   bounces: {
@@ -199,7 +199,8 @@ describe('NewsletterDetailComponent', () => {
   it('should bucket the timeline into 3-hour bars over the first 48 hours', () => {
     const chart = component['engagementChart']();
     expect(chart).toHaveLength(16);
-    // 10:00 and 11:00 land in bucket 0; 23 hours later lands in bucket 7.
+    // The send hour and the hour after it land in bucket 0, whatever the viewer's time zone
+    // (frontend-a-6); 23 hours later lands in bucket 7.
     expect(chart?.[0]?.opens).toBe(17);
     expect(chart?.[0]?.clicks).toBe(5);
     expect(chart?.[7]?.opens).toBe(2);

@@ -20,6 +20,7 @@ import {
   formatDueDate,
   localDateKey,
 } from '../services/task-due-date';
+import { taskDetailsLine } from '../services/task-details-line';
 import { computeTaskSla } from '../services/task-sla';
 
 type ListTab = 'all' | 'mine' | 'unassigned' | 'done';
@@ -33,7 +34,8 @@ interface ListTask {
   assigned_to: string | null;
   due_at: string | Date | null;
   created_at: string | null;
-  details: string | null;
+  /** First line of the description as plain text. */
+  detailsLine: string | null;
 }
 
 const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warning' | 'info' | 'neutral' }> = {
@@ -193,7 +195,7 @@ export class TasksList implements OnInit {
       assigned_to: r['assigned_to'] == null ? null : String(r['assigned_to']),
       due_at: typeof dueAt === 'string' || dueAt instanceof Date ? dueAt : null,
       created_at: (r['created_at'] as string | null) ?? null,
-      details: (r['details'] as string | null) ?? null,
+      detailsLine: taskDetailsLine(r['details'] as string | null),
     };
   }
 
@@ -226,9 +228,7 @@ export class TasksList implements OnInit {
   }
 
   protected waitingReason(t: ListTask): string | null {
-    if (t.status !== 'waiting' || !t.details) return null;
-    const oneLine = t.details.trim().split('\n')[0] ?? '';
-    return oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine || null;
+    return t.status === 'waiting' ? t.detailsLine : null;
   }
 
   /** Short scan-friendly badge for the list row; the full honest breakdown still lives on the detail page (task-view). */

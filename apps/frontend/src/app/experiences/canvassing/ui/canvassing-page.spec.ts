@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrgModeService } from '../../../services/org-mode.service';
 import { DeliveriesRequestsService } from '../../deliveries/services/deliveries-requests-service';
-import { CanvassingService, type Coverage, type FieldReport } from '../services/canvassing-service';
+import { CanvassingService, type Coverage, type FieldReport, type TurfListItem } from '../services/canvassing-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingPage } from './canvassing-page';
 
@@ -320,6 +320,46 @@ describe('CanvassingPage', () => {
       await openReport();
       expect(caption()).toContain('9,000 doors are in this view — too many to draw one by one');
     });
+  });
+
+  // field-8: refreshing a retired outing took approved requests out of the pool.
+  it('offers to refresh the doors of a turf in use, and not of a retired one', async () => {
+    const turf = {
+      id: '1',
+      campaign_id: '1',
+      name: 'Outing 1',
+      status: 'assigned',
+      mode: 'delivery',
+      travel: 'drive',
+      list_id: null,
+      list_name: null,
+      target_doors: 20,
+      boundary_name: null,
+      boundary_set_id: null,
+      centroid_lat: null,
+      centroid_lng: null,
+      door_count: 3,
+      attempted: 0,
+      conversations: 0,
+      canvassers: [],
+      has_link: false,
+      last_activity_at: null,
+    } satisfies TurfListItem;
+    const menuText = async (status: TurfListItem['status']): Promise<string> => {
+      svc.getTurfs.mockResolvedValue([{ ...turf, status }]);
+      fixture = TestBed.createComponent(CanvassingPage);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component['selectTab']('turfs');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+    expect(await menuText('assigned')).toContain('Refresh doors from the request pool');
+    const retired = await menuText('retired');
+    expect(retired).toContain('Retire turf');
+    expect(retired).not.toContain('Refresh doors');
   });
 
   it('labels each day with the date the server sent', async () => {

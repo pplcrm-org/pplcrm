@@ -286,6 +286,22 @@ describe('AuthController.updateUser - owner protection', () => {
       expect(mail.mock.calls.map(([options]) => options.to)).toEqual([next, admin.email]);
     });
 
+    // Somebody who mistyped the new address corrects it before confirming. The second change used to
+    // park the unconfirmed address and the temporary viewer role, so they stayed a viewer for good.
+    it('correcting a pending email change keeps the real address and role parked', async () => {
+      const mistyped = nextEmail();
+      const corrected = nextEmail();
+      await controller.updateUser(asOwner(), owner.id, { email: mistyped }, PASSWORD_PROOF);
+      await controller.updateUser(asOwner(), owner.id, { email: corrected }, PASSWORD_PROOF);
+
+      const after = await readUser(owner.id);
+      expect(after.email).toBe(corrected);
+      expect(after.verified).toBe(false);
+      expect(after.role).toBe('viewer');
+      expect(after.previous_email).toBe(owner.email);
+      expect(after.previous_role).toBe('owner');
+    });
+
     // The user page sends the whole identity form, email included, on every save.
     it.each([
       ['the same address', (email: string) => email],

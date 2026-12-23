@@ -24,7 +24,7 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../../../errors/
 import { volunteerMayRoam } from '../../../lib/canvass-roam-policy';
 import { chunk } from '../../../lib/chunk';
 import { resolveTurfBoundary } from '../lib/turf-boundary';
-import { generateTurfToken } from '../repositories/turf-assignments.repo';
+import { assignmentExpired, generateTurfToken } from '../repositories/turf-assignments.repo';
 import type { LastDoorKnock } from '../repositories/turf-knocks.repo';
 import type { TurfRow } from '../repositories/turfs.repo';
 import type { CompanionContext } from '../types';
@@ -293,8 +293,8 @@ export class CompanionTurfService extends CanvassingService {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
 
-    const [mineIds, rows, progress, canvassers, mayRoam, campaigns, boundary] = await Promise.all([
-      this.assignments.activeTurfIdsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+    const [assigned, rows, progress, canvassers, mayRoam, campaigns, boundary] = await Promise.all([
+      this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.knocks.getProgressByTenant(tenant_id),
       this.assignments.canvassersByTurf({ tenant_id }),
@@ -306,7 +306,10 @@ export class CompanionTurfService extends CanvassingService {
       resolveTurfBoundary(this.knocks.db, { tenant_id, campaign_id: null }),
     ]);
 
-    const mineSet = new Set(mineIds);
+    // An expired assignment opens nothing, so its turf is offered again instead of listed as theirs.
+    // It still counts for the campaigns they may reach: leaving it out would open the others to them.
+    const mineSet = new Set(assigned.filter((a) => !a.expired).map((a) => a.turf_id));
+    const mineIds = assigned.map((a) => a.turf_id);
     const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: rows });
     const campaignNames = new Map(campaigns.map((c) => [String(c.id), c.name]));
 
@@ -384,8 +387,9 @@ export class CompanionTurfService extends CanvassingService {
       volunteer_person_id: session.person_id,
     });
     // Already on it — return success rather than an error. Two taps on a slow
-    // connection should not read as a failure.
-    if (existing) return { turf_id: turfId };
+    // connection should not read as a failure. An expired assignment opens nothing, so that one
+    // goes through every check below like a first claim and is replaced.
+    if (existing && !assignmentExpired(existing)) return { turf_id: turfId };
 
     if (!(await volunteerMayRoam(this.knocks.db, { tenant_id, can_roam: session.can_roam }))) {
       throw new ForbiddenError('Your organizer assigns turfs for this campaign.');
@@ -397,11 +401,12 @@ export class CompanionTurfService extends CanvassingService {
 
     // Same campaign guard as the picker, so a guessed turf id cannot reach further
     // than the list would have offered.
-    const [mineIds, all, campaigns] = await Promise.all([
-      this.assignments.activeTurfIdsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
+    const [assigned, all, campaigns] = await Promise.all([
+      this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.campaignsRepo.getSwitcherList({ tenant_id }),
     ]);
+    const mineIds = assigned.map((a) => a.turf_id);
     const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: all });
     if (!myCampaigns.has(String(turf.campaign_id ?? ''))) {
       throw new ForbiddenError('That turf belongs to another campaign.');
@@ -414,6 +419,12 @@ export class CompanionTurfService extends CanvassingService {
     const token = generateTurfToken();
     const expiresAt = await this.lookups.assignmentExpiry(tenant_id, String(turf.campaign_id ?? ''));
     await this.assignments.transaction().execute(async (trx) => {
+      if (existing) {
+        await this.assignments.revokeForVolunteer(
+          { tenant_id, turf_id: turfId, volunteer_person_id: session.person_id, user_id: actor },
+          trx,
+        );
+      }
       await this.assignments.create(
         {
           tenant_id,

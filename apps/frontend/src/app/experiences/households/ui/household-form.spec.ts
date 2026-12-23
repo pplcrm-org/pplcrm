@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
@@ -161,6 +161,40 @@ describe('HouseholdForm', () => {
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household added.');
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
     });
+
+    // Sweep frontend-b-2: both editors are on the new-household form, but nothing saved them.
+    it('saves the tags and issues typed before the household existed, then opens the household', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await runInit();
+      component['tags'].set(['donor']);
+      component['issues'].set(['housing']);
+
+      expect(await component['save']()).toBe(true);
+
+      expect(mockHouseholdsSvc.attachTag.mock.calls).toEqual([
+        ['456', 'donor', 'tag'],
+        ['456', 'housing', 'issue'],
+      ]);
+      expect(mockHouseholdsSvc.attachTag.mock.invocationCallOrder[1]).toBeLessThan(
+        navigate.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+    });
+
+    it('names a tag that could not be saved, and still counts the household as added', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      mockHouseholdsSvc.attachTag.mockRejectedValueOnce(new Error('no connection'));
+      await runInit();
+      component['tags'].set(['donor']);
+      component['issues'].set(['housing']);
+
+      expect(await component['save']()).toBe(true);
+
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('tag "donor"'));
+      expect(mockHouseholdsSvc.attachTag).toHaveBeenCalledWith('456', 'housing', 'issue');
+      expect(navigate).toHaveBeenCalledWith(['/households', '456']);
+    });
   });
 
   describe('edit mode', () => {
@@ -275,6 +309,69 @@ describe('HouseholdForm', () => {
       });
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Household updated.');
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
+    });
+
+    // Sweep records-1: the old coordinates were sent back with the new address.
+    const NO_LOCATION = { lat: null, lng: null, formatted_address: null, type: null };
+
+    it('drops the stored map position when the address is changed by hand', async () => {
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'King St' }));
+
+      expect(component['addressString']()).toBe('Apt Suite 100 1600 King St, Mountain View, CA, 94043, US');
+      await component['save']();
+
+      expect(mockHouseholdsSvc.update).toHaveBeenCalledWith('123', expect.objectContaining(NO_LOCATION));
+    });
+
+    it('drops the position of a picked address that is then changed by hand', async () => {
+      await runInit();
+      component.handleAddressChange({
+        street_num: '100',
+        street1: 'Robson St',
+        city: 'Vancouver',
+        lat: 49.282,
+        lng: -123.12,
+        formatted_address: '100 Robson St, Vancouver',
+        type: 'street_address',
+      } as AddressType);
+      component['payload'].update((prev) => ({ ...prev, city: 'Burnaby' }));
+      await component['save']();
+
+      expect(mockHouseholdsSvc.update).toHaveBeenCalledWith('123', expect.objectContaining(NO_LOCATION));
+    });
+
+    it('keeps the map position when only the unit changes', async () => {
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, apt: 'Suite 200' }));
+      await component['save']();
+
+      expect(mockHouseholdsSvc.update).toHaveBeenCalledWith(
+        '123',
+        expect.objectContaining({ apt: 'Suite 200', lat: 37.422, lng: -122.084 }),
+      );
+    });
+
+    // Sweep frontend-b-8: the form stayed blank, and saving it erased the address.
+    it('fills the form and says so when only the tags cannot be loaded', async () => {
+      mockHouseholdsSvc.getTags.mockRejectedValue(new Error('no connection'));
+      await runInit();
+
+      expect(component['payload']().city).toBe('Mountain View');
+      expect(component['peopleCount']()).toBe(3);
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses to save a household that was never loaded', async () => {
+      mockHouseholdsSvc.getById.mockRejectedValue(new Error('no connection'));
+      await runInit();
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+
+      component['payload'].update((prev) => ({ ...prev, home_phone: '555' }));
+      expect(await component['save']()).toBe(false);
+
+      expect(mockHouseholdsSvc.update).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(2);
     });
 
     it('should call householdsSvc attachTag and detachTag when tag interactions occur', async () => {

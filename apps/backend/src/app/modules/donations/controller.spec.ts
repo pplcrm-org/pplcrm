@@ -506,6 +506,27 @@ describe('DonationsController Unit & Integration', () => {
     });
   });
 
+  it('lists the next payment of a monthly gift as a plain calendar day', async () => {
+    const pledge = {
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      person_id: personId,
+      monthly_amount: 2500,
+      createdby_id: userId,
+      updatedby_id: userId,
+    };
+    await db
+      .insertInto('donation_pledges')
+      .values([
+        { ...pledge, next_billing_date: '2027-01-15' },
+        { ...pledge, next_billing_date: null },
+      ])
+      .execute();
+    const days = (await controller.getTenantPledgesList(tenantId)).map((p) => p.next_billing_date);
+    expect(days).toHaveLength(2);
+    expect(days).toEqual(expect.arrayContaining(['2027-01-15', null]));
+  });
+
   describe('Refunds & chargebacks', () => {
     const year = new Date().getFullYear();
 

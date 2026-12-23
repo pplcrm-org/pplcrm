@@ -223,6 +223,50 @@ describe('EventViewComponent', () => {
       expect(component['personSearchResults']()).toEqual([{ id: 'p2', first_name: 'John', last_name: 'Smith' }]);
     });
 
+    // frontend-a-10
+    describe('when answers come back late', () => {
+      const answers = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
+      const found = (id: string) => ({ rows: [{ id, first_name: id, last_name: '' }], count: 1 });
+      const shown = () => component['personSearchResults']().map((person: { id: string }) => person.id);
+
+      beforeEach(async () => {
+        await fixture.whenStable();
+        answers.clear();
+        mockPersonsSvc.getAll.mockImplementation(
+          ({ searchStr }: { searchStr: string }) =>
+            new Promise((resolve, reject) => answers.set(searchStr, { resolve, reject })),
+        );
+      });
+
+      it('keeps the results of the newest search', async () => {
+        const [older, failing, newest] = ['jo', 'joh', 'john'].map((query) => component['onPersonSearch'](query));
+        answers.get('john')?.resolve(found('newest'));
+        await newest;
+        answers.get('jo')?.resolve(found('older'));
+        answers.get('joh')?.reject(new Error('offline'));
+        await Promise.all([older, failing]);
+        expect(shown()).toEqual(['newest']);
+      });
+
+      it.each([
+        ['a person was picked', () => component['selectPerson']({ id: 'p9', first_name: 'Jane', last_name: 'Doe' })],
+        ['the box was cleared', () => component['onPersonSearch']('')],
+        [
+          'the registration was added',
+          () => {
+            component['selectedPersonId'].set('p9');
+            return component['addRegistration']();
+          },
+        ],
+      ])('does not open the list again after %s', async (_what, act) => {
+        const search = component['onPersonSearch']('jane');
+        await act();
+        answers.get('jane')?.resolve(found('late'));
+        await search;
+        expect(shown()).toEqual([]);
+      });
+    });
+
     it('should clear results when the search query is empty', async () => {
       await fixture.whenStable();
       fixture.detectChanges();

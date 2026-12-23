@@ -54,7 +54,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Review',
             detail:
-              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. For other record types, review the totals and reasons for skipped rows.',
+              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
           },
           {
             title: 'Import',
@@ -69,7 +69,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         items: [
           'Spot-check a few records against the source file.',
           'If you chose "import as new anyway" for any matched duplicates, run the [Duplicates](/duplicates) finder to reconcile them when convenient.',
-          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows or rows lost to a chunk error.',
+          'The import history row shows what type each import was and keeps the original file downloadable for 90 days — by the person who ran the import and by admins and owners, who are also the only people who can delete it; every import type records a reason for each skipped row, and a download link for those reasons appears whenever an import has skipped rows, rows lost to a chunk error, or tasks imported without the due date or assignee in the file. The row numbers are the rows of your file, not counting the header.',
           'An import or export that fails shows a short plain reason in its row. If the cause was a fault on our side, the row says so in general terms; run it again, and contact support if it keeps failing.',
           'An import started by an Editor belongs to the campaign they work in, and so does a list they add the imported people to. If the imported people also have records in a campaign you cannot open, the delete dialog says so without naming it, and its counts cover only your own campaign.',
           'Deleting an import can optionally delete the people it created. A person you have since merged with someone who did not come from that import is kept. The dialog lists what else those people carry (gifts, receipts, event registrations, subscriptions), and the delete is refused while any of them holds an issued tax receipt — cancel those receipts first. It is also refused while any of them has a monthly gift that is still running, because their card would still be charged. If you also delete the households, one where somebody from outside the import lives is kept. If any of the deleted people were volunteers, their Canvass Companion access ends at once.',
@@ -186,7 +186,11 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If the two people live at different addresses, the merged person stays at the kept record’s address. The other household is removed if nobody lives there any more, unless it has delivery requests, a place in a turf or door knocks.',
+        text: 'If the two people live at different addresses, the merged person stays at the kept record’s address. If the kept record has no address, the merged person takes the removed record’s. The other household is removed if nobody lives there any more, unless it has delivery requests, a place in a turf or door knocks.',
+      },
+      {
+        kind: 'p',
+        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record.',
       },
       {
         kind: 'p',

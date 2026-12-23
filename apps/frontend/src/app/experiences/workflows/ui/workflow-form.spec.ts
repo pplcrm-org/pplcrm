@@ -7,11 +7,11 @@ import { ActivityService } from '@experiences/activity/services/activity.service
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
-import { TeamsService } from '@experiences/teams/services/teams-service';
 import { WorkflowFormComponent } from './workflow-form';
 import { WorkflowsService } from '../services/workflows-service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { UserService } from '../../../services/user.service';
 
 // These tests drive component logic through its signals/methods (no template render) so they stay
 // fast and don't need the deep DI of the query-builder / rich-email editor.
@@ -24,7 +24,7 @@ describe('WorkflowFormComponent', () => {
   let mockTagsSvc: any;
   let mockFormsSvc: any;
   let mockListsSvc: any;
-  let mockTeamsSvc: any;
+  let mockUserSvc: any;
   let mockAlertSvc: any;
   let mockActivitySvc: any;
   let mockDialogSvc: any;
@@ -52,7 +52,13 @@ describe('WorkflowFormComponent', () => {
     mockTagsSvc = { getAll: vi.fn().mockResolvedValue({ rows: [{ id: 't1', name: 'volunteer' }], count: 1 }) };
     mockFormsSvc = { getAll: vi.fn().mockResolvedValue(emptyList) };
     mockListsSvc = { getAll: vi.fn().mockResolvedValue(emptyList) };
-    mockTeamsSvc = { getAll: vi.fn().mockResolvedValue(emptyList) };
+    mockUserSvc = {
+      getUsers: vi.fn().mockResolvedValue([
+        { id: '11', email: 'jo@example.com', first_name: 'Jo', last_name: 'Smith' },
+        { id: '12', email: 'sam@example.com', first_name: '', last_name: null },
+        { id: '13', email: 'gone@example.com', first_name: 'Gone', last_name: null, deactivated_at: new Date() },
+      ]),
+    };
     mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
     mockActivitySvc = { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) };
     mockDialogSvc = { confirm: vi.fn().mockResolvedValue(true) };
@@ -67,6 +73,7 @@ describe('WorkflowFormComponent', () => {
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: ActivityService, useValue: mockActivitySvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
+        { provide: UserService, useValue: mockUserSvc },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
       ],
@@ -79,7 +86,6 @@ describe('WorkflowFormComponent', () => {
             { provide: TagsService, useValue: mockTagsSvc },
             { provide: FormsService, useValue: mockFormsSvc },
             { provide: ListsService, useValue: mockListsSvc },
-            { provide: TeamsService, useValue: mockTeamsSvc },
           ],
         },
       })
@@ -244,5 +250,101 @@ describe('WorkflowFormComponent', () => {
     expect(component['steps']()[0].kind).toBe('wait');
     expect(component['enrollments']().length).toBe(1);
     expect(component['runs']().length).toBe(1);
+  });
+
+  // Sweep finding frontend-a-1: the picker offered teams, and a team id was saved as the user to notify.
+  it('offers the workspace users for a Notify team step and saves the chosen user id', async () => {
+    await createComponent();
+    component.ngOnInit();
+    await vi.waitFor(() => expect(component['teamMembers']()).not.toEqual([]));
+    component['selectTrigger']('manual');
+    component['steps'].set([]);
+    component['addStepAt'](0, 'notify_team');
+
+    expect(component['teamMembers']()).toEqual([
+      { id: '11', name: 'Jo Smith' },
+      { id: '12', name: 'sam@example.com' },
+    ]);
+    component['setStepNotifyMember'](0, '11');
+    await component['save']();
+    expect(mockWorkflowsSvc.addWithSteps.mock.calls[0][1][0].config).toEqual({
+      notify_user_id: '11',
+      notify_user_name: 'Jo Smith',
+    });
+  });
+
+  // Sweep finding frontend-a-5: these dropdowns showed their first option instead of the stored one.
+  describe('dropdowns show the stored choice after reopening', () => {
+    const twoOf = (kind: string) => ({
+      rows: [
+        { id: '1', name: `${kind} one`, object: 'people', is_dynamic: false, enddate: '2027-01-01' },
+        { id: '2', name: `${kind} two`, object: 'people', is_dynamic: false, enddate: '2027-02-01' },
+      ],
+      count: 2,
+    });
+    const step = (kind: string, config: object) => ({ kind, config, delay_days: 0, delay_unit: 'days', subject: 'Hi' });
+
+    /** Opens the stored automation and returns what each dropdown shows, top to bottom. */
+    async function shownAfter(pickersArrive: 'before' | 'after', record: object, steps: object[]): Promise<string[]> {
+      let deliver: () => void = () => undefined;
+      const picker = new Promise<void>((resolve) => (deliver = resolve));
+      mockTagsSvc.getAll.mockImplementation(() => picker.then(() => twoOf('Tag')));
+      mockListsSvc.getAll.mockImplementation(() => picker.then(() => twoOf('List')));
+      let deliverRecord: () => void = () => undefined;
+      const stored = new Promise<void>((resolve) => (deliverRecord = resolve));
+      mockWorkflowsSvc.getById.mockImplementation(() =>
+        stored.then(() => ({ name: 'Stored', status: 'active', conditions: null, ...record })),
+      );
+      mockWorkflowsSvc.getSteps.mockImplementation(() => stored.then(() => steps));
+      mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('wf-1');
+      await createComponent();
+
+      const order = pickersArrive === 'before' ? [deliver, deliverRecord] : [deliverRecord, deliver];
+      fixture.detectChanges();
+      for (const arrive of order) {
+        arrive();
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+      }
+      const page: HTMLElement = fixture.nativeElement;
+      const flow = page.querySelector('[cdkDropList], .cdk-drop-list');
+      return Array.from(flow?.querySelectorAll('select') ?? []).map(
+        (select) => select.selectedOptions[0]?.textContent?.trim() ?? '',
+      );
+    }
+
+    it.each(['before', 'after'] as const)('when the options arrive %s the automation', async (when) => {
+      const shown = await shownAfter(when, { trigger_type: 'tag_added', trigger_event_id: '2' }, [
+        step('add_tag', { tag_id: '2' }),
+        step('add_to_list', { list_id: '2' }),
+        step('send_email', {}),
+        step('send_email', { send_condition: 'previous_opened' }),
+        step('notify_team', { notify_user_id: '12' }),
+      ]);
+      expect(shown).toEqual([
+        'Tag two',
+        'Tag two',
+        'List two',
+        'Only if they opened the previous email',
+        'sam@example.com',
+      ]);
+    });
+
+    it('says so when the stored choice is not among the options', async () => {
+      const shown = await shownAfter('after', { trigger_type: 'tag_added', trigger_event_id: '9' }, [
+        step('add_tag', { tag_id: '9' }),
+        step('add_to_list', { list_id: '9' }),
+        step('notify_team', { notify_user_id: '9' }),
+      ]);
+      expect(shown).toEqual(Array(4).fill('Saved choice not found. Choose again.'));
+    });
+
+    it('shows the first option when nothing is stored', async () => {
+      const shown = await shownAfter('after', { trigger_type: 'tag_added', trigger_event_id: null }, [
+        step('add_tag', {}),
+        step('notify_team', {}),
+      ]);
+      expect(shown).toEqual(['Any', 'Choose a tag…', 'Automation owner']);
+    });
   });
 });

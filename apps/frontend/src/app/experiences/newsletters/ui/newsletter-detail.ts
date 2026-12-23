@@ -284,11 +284,14 @@ export class NewsletterDetailComponent {
     const email = this.email();
     const firstBucket = report.timeline[0];
     if (!firstBucket) return null;
-    const start = email?.send_date ? new Date(email.send_date).getTime() : this.bucketTime(firstBucket.time);
+    // Buckets start on the hour, so the chart does too: otherwise opens in the rest of the send hour
+    // would fall before the start and be dropped.
+    const firstTime = new Date(email?.send_date ?? firstBucket.time).getTime();
+    const start = Math.floor(firstTime / MS_PER_HOUR) * MS_PER_HOUR;
 
     const buckets = Array.from({ length: CHART_BUCKETS }, () => ({ opens: 0, clicks: 0 }));
     for (const point of report.timeline) {
-      const index = Math.floor((this.bucketTime(point.time) - start) / (CHART_BUCKET_HOURS * MS_PER_HOUR));
+      const index = Math.floor((new Date(point.time).getTime() - start) / (CHART_BUCKET_HOURS * MS_PER_HOUR));
       if (index < 0 || index >= CHART_BUCKETS) continue; // engagement past 48h isn't in this chart
       const bucket = buckets[index];
       if (!bucket) continue;
@@ -730,11 +733,6 @@ export class NewsletterDetailComponent {
     const date = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(date.getTime())) return '';
     return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-  }
-
-  /** Timeline bucket keys are 'YYYY-MM-DD HH24:00' strings; parse as local time. */
-  private bucketTime(bucket: string): number {
-    return new Date(bucket.replace(' ', 'T')).getTime();
   }
 
   private initials(name: string): string {

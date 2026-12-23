@@ -90,8 +90,29 @@ export function scopedDefinition(
   definition: getAllOptionsType,
   campaign_id: string | null | undefined,
 ): getAllOptionsType {
-  if (!campaign_id) return definition;
-  return { ...(definition ?? {}), campaignId: (definition ?? {})?.campaignId ?? String(campaign_id) };
+  const rules = withoutDuplicateTags(definition);
+  if (!campaign_id) return rules;
+  return { ...(rules ?? {}), campaignId: rules?.campaignId ?? String(campaign_id) };
+}
+
+/**
+ * Drops `tags` from a definition that has a rule tree. The New list page used to put the value of
+ * every "is" rule there, whatever its field, so "Volunteer status is Active" also required a tag
+ * named "active" and the list had no members. The tree already holds the real tag rules. A
+ * definition with `tags` and no rules keeps them.
+ */
+function withoutDuplicateTags(definition: getAllOptionsType): getAllOptionsType {
+  if (!definition?.tags) return definition;
+  // The same tree the grid queries read.
+  if (!hasRule(definition.advancedFilterModel || definition.filterModel?.['tags_expression'])) return definition;
+  const { tags: _tags, ...rest } = definition;
+  return rest;
+}
+
+/** Whether a rule group holds at least one rule, at any depth. */
+function hasRule(group: unknown): boolean {
+  if (!isRecord(group) || !Array.isArray(group['rules'])) return false;
+  return group['rules'].some((node: unknown) => isRecord(node) && (typeof node['field'] === 'string' || hasRule(node)));
 }
 
 /**

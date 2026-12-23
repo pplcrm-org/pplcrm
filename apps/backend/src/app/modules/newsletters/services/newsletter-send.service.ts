@@ -47,6 +47,15 @@ export interface SendTestEmailInput {
   fromEmail?: string;
 }
 
+export interface SendNewsletterCallOptions {
+  /**
+   * Passed by the scheduled-newsletters cron only: send only while the newsletter is still scheduled
+   * for this time or earlier. The cron reads the due rows in one go and works through them, so a user
+   * may have cancelled or moved the schedule since. "Send now" and "Resume" send from other states.
+   */
+  onlyIfDueAt?: Date;
+}
+
 /** What the composer's Review step shows before send. `cap: null` = unlimited (enterprise). */
 export interface SendQuota {
   cap: number | null;
@@ -135,12 +144,25 @@ export class NewsletterSendService extends NewsletterService {
     return new ListsController().refreshSmartPeopleLists(tenant_id, ids, userId);
   }
 
-  public async sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
+  public async sendNewsletter(
+    tenant_id: string,
+    id: string,
+    userId: string,
+    options: SendNewsletterCallOptions = {},
+  ): Promise<any> {
+    const { onlyIfDueAt } = options;
     // Sending is locked during the demo test drive (no plan yet, no sender identity).
     await assertNotDemoMode(this.getRepo().db, tenant_id);
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) {
       throw new NotFoundError('Newsletter not found');
+    }
+    if (onlyIfDueAt) {
+      const sendDate = newsletter['send_date'];
+      const isDue = sendDate != null && new Date(sendDate as Date | string) <= onlyIfDueAt;
+      if (newsletter['status'] !== 'scheduled' || !isDue) {
+        throw new ConflictError('This newsletter is no longer due to be sent');
+      }
     }
     if (newsletter['status'] === 'sent' || newsletter['status'] === 'queuing' || newsletter['status'] === 'sending') {
       throw new BadRequestError('Newsletter has already been sent or is currently sending');
@@ -233,6 +255,7 @@ export class NewsletterSendService extends NewsletterService {
           delivered_count: resumeDelivered,
           send_offset: resumeOffset,
           send_cursor: resumeCursor,
+          only_if_due_at: onlyIfDueAt,
         },
         trx,
       );
@@ -255,15 +278,20 @@ export class NewsletterSendService extends NewsletterService {
     });
 
     if (!claimed) {
-      // Another request claimed or archived it between our status read and the conditional update.
-      throw new ConflictError('Newsletter has already been sent, is currently sending or is archived');
+      // Another request claimed, archived or (for a scheduled send) rescheduled it between our status
+      // read and the conditional update.
+      throw new ConflictError(
+        onlyIfDueAt
+          ? 'This newsletter is no longer due to be sent'
+          : 'Newsletter has already been sent, is currently sending or is archived',
+      );
     }
 
     return claimed;
   }
 
   /** Take a `scheduled` newsletter off the calendar: back to draft, send_date cleared. The
-   * scheduled-newsletters cron only fires rows still in `scheduled`, so this is the whole
+   * scheduled-newsletters cron only claims rows still `scheduled` and due, so this is the whole
    * cancellation — there is no queued job to hunt down. */
   public async cancelSchedule(tenant_id: string, id: string, userId: string): Promise<void> {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;

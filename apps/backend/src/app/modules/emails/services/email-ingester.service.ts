@@ -21,6 +21,8 @@ import { getFreshInboxPurgeStatus, inboxPurgeStillDue } from '../../billing/inbo
 export interface IngestableEmail {
   id: string; // Remote provider's unique message ID
   internetMessageId?: string | null;
+  /** The Reply-To header, one or more addresses in one string. A reply in the CRM goes there. */
+  replyTo?: string | null;
   fromEmail: string | null;
   toEmail: string | null;
   subject: string | null;
@@ -79,6 +81,20 @@ interface DeferredAttachment {
   cid: string | null;
   is_inline: boolean;
   remote_ref: string | null;
+}
+
+/** Matches where a body shows the attachment with this Content-ID as an image. */
+function cidReference(cid: string): RegExp {
+  return new RegExp(`src=['"]cid:${cid.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}['"]`, 'gi');
+}
+
+/**
+ * Whether an attachment is part of the body rather than a file of its own. The inbox leaves inline
+ * attachments out of the attachment list, and some mail programs (Apple Mail) mark ordinary files
+ * "inline", so the provider's flag alone would leave those files with no place where they are shown.
+ */
+function isShownInBody(att: { isInline: boolean; contentId: string | null }, html: string): boolean {
+  return att.isInline && !!att.contentId && cidReference(att.contentId).test(html);
 }
 
 export class EmailIngesterService {
@@ -616,7 +632,15 @@ export class EmailIngesterService {
     const materialized: MaterializedAttachment[] = [];
     const deferred: DeferredAttachment[] = [];
 
+    // Sanitize up front: which attachments are inline depends on the body, and the email row
+    // carries the display snippet, which must come from the same extract as
+    // `email_bodies.body_text`. The cid rewrite below only edits `src` attributes,
+    // and the extractor strips all tags — so extracting here and after the rewrite are
+    // identical, and this avoids sanitizing twice.
+    const sanitizedHtml = sanitizeHtml(email.bodyHtml);
+
     for (const att of email.attachments) {
+      const isInline = isShownInBody(att, sanitizedHtml);
       const shouldFetchNow = eagerAllowed && att.size <= EAGER_ATTACHMENT_MAX_BYTES;
 
       if (!shouldFetchNow) {
@@ -625,7 +649,7 @@ export class EmailIngesterService {
           content_type: att.contentType,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
         continue;
@@ -637,7 +661,7 @@ export class EmailIngesterService {
           ...stored,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
       } catch (err) {
@@ -649,17 +673,11 @@ export class EmailIngesterService {
           content_type: att.contentType,
           size_bytes: att.size,
           cid: att.contentId,
-          is_inline: att.isInline,
+          is_inline: isInline,
           remote_ref: att.remoteRef,
         });
       }
     }
-
-    // Sanitize up front: the email row carries the display snippet, which must come from the same
-    // extract as `email_bodies.body_text`. The cid rewrite below only edits `src` attributes,
-    // and the extractor strips all tags — so extracting here and after the rewrite are
-    // identical, and this avoids sanitizing twice.
-    const sanitizedHtml = sanitizeHtml(email.bodyHtml);
 
     // The row id is drawn from the emails sequence UP FRONT (the same sequence the insert default
     // uses) because the CID rewrite bakes it into attachment URLs and the body blob must be
@@ -682,11 +700,12 @@ export class EmailIngesterService {
     // payloads are never fetched anyway.
     let bodyHtml = sanitizedHtml;
     if (allowsInlineImages(folderId)) {
-      const inlineCids = [...materialized, ...deferred].filter((a) => a.is_inline && a.cid);
-      for (const att of inlineCids) {
-        const cidEscaped = (att.cid as string).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
-        const regex = new RegExp(`src=['"]cid:${cidEscaped}['"]`, 'gi');
-        bodyHtml = bodyHtml.replace(regex, `src="${env.apiUrl}/api/emails/${emailId}/attachments/cid/${att.cid}"`);
+      for (const { cid, is_inline } of [...materialized, ...deferred]) {
+        if (!is_inline || !cid) continue;
+        bodyHtml = bodyHtml.replace(
+          cidReference(cid),
+          `src="${env.apiUrl}/api/emails/${emailId}/attachments/cid/${cid}"`,
+        );
       }
     }
 
@@ -844,7 +863,10 @@ export class EmailIngesterService {
           .values({
             tenant_id: tenantId,
             email_id: emailId,
-            headers_json: JSON.stringify({ internetMessageId }),
+            headers_json: JSON.stringify({
+              internetMessageId,
+              ...(email.replyTo ? { 'reply-to': email.replyTo } : {}),
+            }),
             raw_headers: rawHeaders,
             date_sent: email.dateSent,
             createdby_id: requestedBy,

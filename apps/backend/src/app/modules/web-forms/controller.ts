@@ -246,7 +246,11 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     if (patch.confirm_email_on !== undefined) row['send_confirmation'] = patch.confirm_email_on;
     if (patch.confirm_subject !== undefined) row['confirm_subject'] = patch.confirm_subject;
     if (patch.confirm_body !== undefined) row['confirm_body'] = patch.confirm_body;
-    if (patch.notify_team_on !== undefined) row['notify_team_on'] = patch.notify_team_on;
+    if (patch.notify_team_on !== undefined) {
+      row['notify_team_on'] = patch.notify_team_on;
+      // The column the email job reads.
+      row['send_alert'] = patch.notify_team_on;
+    }
     if (patch.target_tags !== undefined) row['target_tags'] = JSON.stringify(patch.target_tags);
     if (patch.target_lists !== undefined) row['target_lists'] = JSON.stringify(patch.target_lists);
     if (patch.fields !== undefined) {

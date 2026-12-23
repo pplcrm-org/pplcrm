@@ -277,6 +277,7 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaign_subscriptions').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
@@ -330,5 +331,70 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
     expect(message).toContain('1 recipients skipped');
     expect(message).toContain(`after ${EMAIL_A} (exclusive)`);
     expect(message).toContain(`up to ${EMAIL_B} inclusive`);
+  });
+
+  // mail-jobs-11: a resend is a new newsletter row, but the files belong to the original's id.
+  describe('attachments of a resend to non-openers', () => {
+    let originalId: string;
+
+    async function attach(entityId: string, filename: string): Promise<void> {
+      await db
+        .insertInto('files')
+        .values({
+          tenant_id: tenantId,
+          filename,
+          mime_type: 'application/pdf',
+          size_bytes: 1024,
+          storage_key: `uploads/${tenantId}/${filename}`,
+          entity_type: 'newsletter',
+          entity_id: entityId,
+        })
+        .execute();
+    }
+
+    /** The filenames handed to the mail service for every batch of this send. */
+    async function sentFilenames(): Promise<(string[] | undefined)[]> {
+      const send = vi
+        .spyOn(NewsletterEmailService.prototype, 'sendNewsletter')
+        .mockImplementation((options) => Promise.resolve(options.recipients.length));
+      await runAndCatch(null, 1, 0);
+      return send.mock.calls.map(([options]) => options.attachments?.map((a) => a.filename));
+    }
+
+    beforeEach(async () => {
+      originalId = rand();
+      await db
+        .insertInto('newsletters')
+        .values({
+          id: originalId,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          name: 'Original',
+          subject: 'First subject',
+          status: 'sent',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      await attach(originalId, 'programme.pdf');
+    });
+
+    const makeResend = (): Promise<unknown> =>
+      db.updateTable('newsletters').set({ resend_of_id: originalId }).where('id', '=', newsletterId).execute();
+
+    it('include the files of the original', async () => {
+      await makeResend();
+      expect(await sentFilenames()).toEqual([['programme.pdf']]);
+    });
+
+    it('include its own files as well', async () => {
+      await makeResend();
+      await attach(newsletterId, 'map.pdf');
+      expect((await sentFilenames()).map((names) => names?.sort())).toEqual([['map.pdf', 'programme.pdf']]);
+    });
+
+    it('control: an ordinary newsletter does not get the files of another one', async () => {
+      expect(await sentFilenames()).toEqual([undefined]);
+    });
   });
 });

@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { knockStands, lastUndoPerDoor } from '../../canvassing/lib/standing-knock';
 
 /** Inbox / Sent folder ids, as everywhere else in the emails module. */
 const INBOX_FOLDER_ID = '11';
@@ -164,7 +165,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .execute();
   }
 
-  /** The most recently edited newsletter that has not been sent. */
+  /** The most recently edited draft newsletter. */
   public findLatestDraftNewsletter(
     tenant_id: string,
     campaignPin: string | null,
@@ -173,7 +174,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .selectFrom('newsletters')
       .select(['id', 'name', 'total_recipients'])
       .where('tenant_id', '=', tenant_id)
-      .where('status', '=', 'pending')
+      .where('status', '=', 'draft')
       .$if(campaignPin !== null, (qb) => qb.where('campaign_id', '=', campaignPin))
       .orderBy('updated_at', 'desc')
       .limit(1)
@@ -227,7 +228,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .executeTakeFirst();
   }
 
-  /** Doors on turfs that are not retired, and how many of them have been knocked at least once. */
+  /** Doors on turfs that are not retired, and how many of them have a result nobody undid. */
   public countTurfDoorCoverage(
     tenant_id: string,
     campaignPin: string | null,
@@ -235,6 +236,9 @@ export class DashboardRepo extends BaseRepository<'emails'> {
     return this.db
       .selectFrom('turf_households as th')
       .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'th.turf_id').on('t.tenant_id', '=', tenant_id))
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join.onRef('last_undo.turf_id', '=', 'th.turf_id').onRef('last_undo.household_id', '=', 'th.household_id'),
+      )
       .select([
         sql<number>`count(*)`.as('total'),
         sql<number>`count(*) FILTER (WHERE EXISTS (
@@ -242,7 +246,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           WHERE k.tenant_id = th.tenant_id
             AND k.turf_id = th.turf_id
             AND k.household_id = th.household_id
-            AND k.outcome <> 'cleared'
+            AND ${knockStands('k')}
         ))`.as('knocked'),
       ])
       .where('th.tenant_id', '=', tenant_id)

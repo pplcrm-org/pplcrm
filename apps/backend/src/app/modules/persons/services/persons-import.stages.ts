@@ -2,6 +2,7 @@ import type { Selectable } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
+import { fileRowOf } from '../../../lib/import-rows';
 import { readImportedAreas } from '../../households/electoral-areas';
 import type { HouseholdRepo } from '../../households/repositories/households.repo';
 
@@ -57,11 +58,12 @@ export type ValidEntry = {
   isBlankAddress: boolean;
   fp_street: string | null;
   fp_full: string | null;
+  /** 1-based data row of the uploaded file. */
   rowNumber: number;
 };
 
 /** A row whose email matches a person already on file, to be merged into that person. */
-export type MergeEntry = { entry: ValidEntry; personId: string };
+export type MergeEntry = { entry: ValidEntry; personId: string; householdId: string };
 
 /** A tag the chunk's transaction created or found. */
 export type TagRecord = { name: string; id: string };
@@ -155,7 +157,7 @@ export function classifyChunkRows(
   const { results, skipReasons } = run;
   const validEntries: ValidEntry[] = [];
   for (const [chunkIdx, raw] of chunk.entries()) {
-    const rowNumber = chunkStartRow + chunkIdx + 1;
+    const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
     const sanitized = sanitizeRow(raw);
     if (!sanitized.first_name && !sanitized.last_name && !sanitized.email && !sanitized.mobile && !sanitized.notes) {
       results.skipped += 1;

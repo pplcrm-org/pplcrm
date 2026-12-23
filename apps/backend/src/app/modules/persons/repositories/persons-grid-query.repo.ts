@@ -398,6 +398,12 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       }
 
       // Apply advanced query builder filters if present
+      const tagLookup = {
+        mapTable: 'map_peoples_tags',
+        ownerColumn: 'person_id',
+        recordRef: 'persons.id',
+        tenantId,
+      } as const;
       const columnMapping = {
         first_name: { col: 'persons.first_name' },
         last_name: { col: 'persons.last_name' },
@@ -410,9 +416,9 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         street1: { col: 'households.street1' },
         street_num: { col: 'households.street_num::text', isCast: true },
         zip: { col: 'households.zip' },
-        tag: { col: 'tags.name' },
-        tags: { col: 'tags.name' },
-        issues: { col: 'tags.name' },
+        tag: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        tags: { tagLookup: { ...tagLookup, type: 'tag' as const } },
+        issues: { tagLookup: { ...tagLookup, type: 'issue' as const } },
         company_name: { col: 'companies.name' },
         notes: { col: 'persons.notes' },
         country: { col: 'households.country' },

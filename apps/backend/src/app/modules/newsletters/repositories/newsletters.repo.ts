@@ -434,8 +434,8 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
 
   /**
    * Claim a newsletter for sending: set it to `queuing` with the given send position, only when it
-   * is not already sent, queuing, sending or archived. Returns the row, or undefined when it could
-   * not be claimed.
+   * is not already sent, queuing, sending or archived. With `only_if_due_at` it must also still be
+   * scheduled for that time or earlier. Returns the row, or undefined when it could not be claimed.
    */
   public claimForSending(
     input: {
@@ -446,9 +446,11 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       delivered_count: number;
       send_offset: number;
       send_cursor: string | null;
+      only_if_due_at?: Date;
     },
     trx: Transaction<Models>,
   ): Promise<NewsletterRow | undefined> {
+    const dueAt = input.only_if_due_at;
     return trx
       .updateTable('newsletters')
       .set({
@@ -464,6 +466,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
       .where('status', 'not in', ['sent', 'queuing', 'sending', 'archived'])
+      .$if(dueAt !== undefined, (qb) => qb.where('status', '=', 'scheduled').where('send_date', '<=', dueAt ?? null))
       .returningAll()
       .executeTakeFirst();
   }

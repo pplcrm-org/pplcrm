@@ -151,6 +151,7 @@ export const NewsletterReportObj = z.object({
   /** Hourly opens/clicks buckets from raw events (empty once events are pruned). */
   timeline: z.array(
     z.object({
+      /** Start of the hour in UTC, as ISO text. */
       time: z.string(),
       opens: z.number().int().nonnegative(),
       clicks: z.number().int().nonnegative(),

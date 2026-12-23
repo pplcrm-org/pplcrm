@@ -155,7 +155,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'address-map', text: 'The address, the map, and electoral boundaries' },
       {
         kind: 'p',
-        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household, so its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies.',
+        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household, so its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies. Until then the household has no pin, and its electoral areas are blank unless they came from an import. Changing only the unit number keeps the pin.',
       },
       {
         kind: 'p',

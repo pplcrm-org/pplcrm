@@ -1,0 +1,217 @@
+import type { Transaction } from 'kysely';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The daily scan queues its own next run, which is not what these tests are about.
+vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  scheduleNextRun: vi.fn(() => Promise.resolve()),
+}));
+
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { handleDetectLapsedSupporters } from './workflows.handlers';
+
+const rand = (): string => String(Math.floor(Math.random() * 900000000) + 100000000);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number): Date => new Date(Date.now() - days * DAY_MS);
+const onlyFirstName = (value: string) => ({
+  kind: 'group',
+  conjunction: 'AND',
+  rules: [{ kind: 'rule', field: 'first_name', op: 'is', value }],
+});
+
+/**
+ * The daily "Supporter goes quiet" scan (sweep findings mail-jobs-2 and mail-jobs-6). It enrolled
+ * people in other automations on the same trigger, and it took the first 500 quiet people without
+ * looking at the automation's conditions.
+ */
+describe('handleDetectLapsedSupporters', () => {
+  const ctx = useTestTransaction();
+  // Untyped on purpose: the insert types require every column that has a database default.
+  let trx: any;
+  let tenantId: string;
+  let userId: string;
+  let campaignId: string;
+  let householdId: string;
+  let audit: { createdby_id: string; updatedby_id: string };
+
+  beforeEach(async () => {
+    trx = ctx.trx as Transaction<Models>;
+    tenantId = rand();
+    userId = rand();
+    campaignId = rand();
+    householdId = rand();
+    audit = { createdby_id: userId, updatedby_id: userId };
+    await trx.insertInto('tenants').values({ id: tenantId, name: 'Lapsed scan' }).execute();
+    await trx
+      .insertInto('authusers')
+      .values({
+        id: userId,
+        tenant_id: tenantId,
+        email: `lapsed-${userId}@example.com`,
+        password: 'password',
+        first_name: 'Test',
+        last_name: 'Owner',
+        verified: true,
+        ...audit,
+      })
+      .execute();
+    await trx.updateTable('tenants').set({ admin_id: userId }).where('id', '=', tenantId).execute();
+    await trx
+      .insertInto('campaigns')
+      .values({ id: campaignId, tenant_id: tenantId, admin_id: userId, name: 'Office', ...audit })
+      .execute();
+    await trx
+      .insertInto('households')
+      .values({ id: householdId, tenant_id: tenantId, campaign_id: campaignId, ...audit })
+      .execute();
+  });
+
+  /** Subscribed long ago, no opens or clicks since. Returned in id order. */
+  async function addQuietPeople(firstName: string, count: number): Promise<string[]> {
+    const people: { id: string; email: string }[] = await trx
+      .insertInto('persons')
+      .values(
+        Array.from({ length: count }, (_, i) => ({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          household_id: householdId,
+          first_name: firstName,
+          email: `${firstName.toLowerCase()}-${i}-${tenantId}@example.com`,
+          ...audit,
+        })),
+      )
+      .returning(['id', 'email'])
+      .execute();
+    await trx
+      .insertInto('campaign_subscriptions')
+      .values(
+        people.map((p) => ({
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          person_id: p.id,
+          email: p.email,
+          status: 'subscribed',
+          consent_at: daysAgo(400),
+          ...audit,
+        })),
+      )
+      .execute();
+    return people.map((p) => String(p.id));
+  }
+
+  async function addWorkflow(conditions: object | null): Promise<string> {
+    const id = rand();
+    await trx
+      .insertInto('workflows')
+      .values({
+        id,
+        tenant_id: tenantId,
+        name: 'Win back',
+        trigger_type: 'supporter_lapsed',
+        trigger_event_id: '90',
+        status: 'active',
+        conditions: conditions ? JSON.stringify(conditions) : null,
+        ...audit,
+      })
+      .execute();
+    await trx
+      .insertInto('workflow_steps')
+      .values({
+        tenant_id: tenantId,
+        workflow_id: id,
+        step_number: 1,
+        kind: 'wait',
+        config: '{}',
+        delay_days: 5,
+        delay_unit: 'days',
+      })
+      .execute();
+    return id;
+  }
+
+  async function enrolledIn(workflowId: string): Promise<string[]> {
+    const rows = await trx
+      .selectFrom('workflow_enrollments')
+      .select('person_id')
+      .where('tenant_id', '=', tenantId)
+      .where('workflow_id', '=', workflowId)
+      .execute();
+    return rows.map((r: { person_id: unknown }) => String(r.person_id));
+  }
+
+  it('enrolls a person in the scanned automation only, not in another one they recently finished', async () => {
+    const [pat] = await addQuietPeople('Pat', 1);
+    const failing = await addWorkflow(onlyFirstName('Sam'));
+    const passing = await addWorkflow(onlyFirstName('Pat'));
+    await trx
+      .insertInto('workflow_enrollments')
+      .values({
+        tenant_id: tenantId,
+        workflow_id: passing,
+        person_id: pat,
+        status: 'completed',
+        current_step_number: 1,
+        created_at: daysAgo(10),
+      })
+      .execute();
+
+    await handleDetectLapsedSupporters(ctx.trx);
+
+    expect(await enrolledIn(passing)).toEqual([pat]);
+    expect(await enrolledIn(failing)).toEqual([]);
+  });
+
+  it('enrolls once a person who meets the conditions and was not enrolled before', async () => {
+    const [pat] = await addQuietPeople('Pat', 1);
+    const failing = await addWorkflow(onlyFirstName('Sam'));
+    const passing = await addWorkflow(onlyFirstName('Pat'));
+
+    await handleDetectLapsedSupporters(ctx.trx);
+    await handleDetectLapsedSupporters(ctx.trx);
+
+    expect(await enrolledIn(passing)).toEqual([pat]);
+    expect(await enrolledIn(failing)).toEqual([]);
+  });
+
+  it('continues with the other people when one still has an older active enrollment', async () => {
+    const [first, second] = await addQuietPeople('Pat', 2);
+    const workflowId = await addWorkflow(null);
+    await trx
+      .insertInto('workflow_enrollments')
+      .values({
+        tenant_id: tenantId,
+        workflow_id: workflowId,
+        person_id: first,
+        status: 'active',
+        current_step_number: 1,
+        created_at: daysAgo(300),
+      })
+      .execute();
+
+    await handleDetectLapsedSupporters(ctx.trx);
+
+    expect((await enrolledIn(workflowId)).sort()).toEqual([first, second].sort());
+  });
+
+  it('finds the one matching person behind 501 quiet people who fail the conditions', async () => {
+    await addQuietPeople('Other', 501);
+    const [match] = await addQuietPeople('Pat', 1);
+    const workflowId = await addWorkflow(onlyFirstName('Pat'));
+
+    await handleDetectLapsedSupporters(ctx.trx);
+
+    expect(await enrolledIn(workflowId)).toEqual([match]);
+  });
+
+  it('enrolls at most 500 people in one run and the rest in the next', async () => {
+    await addQuietPeople('Pat', 501);
+    const workflowId = await addWorkflow(onlyFirstName('Pat'));
+
+    await handleDetectLapsedSupporters(ctx.trx);
+    expect(await enrolledIn(workflowId)).toHaveLength(500);
+
+    await handleDetectLapsedSupporters(ctx.trx);
+    expect(new Set(await enrolledIn(workflowId)).size).toBe(501);
+  });
+});

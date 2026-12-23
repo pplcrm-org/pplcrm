@@ -537,6 +537,33 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect((await storedBody('LATIN1'))?.body_text).toBe('Café crème');
   });
 
+  // inbox-edge-2: a reply goes to the stored Reply-To, so the sync has to store it.
+  it('stores the Reply-To header, and nothing when the message has none', async () => {
+    const replyTo = '"Voter, Ann" <voter@example.com>, team@example.com';
+    stubLabels({ INBOX: ['WITH_REPLY_TO', 'WITHOUT'] }, (id) => {
+      const message = textMessage(id, ['INBOX'], Buffer.from('hi'));
+      if (id === 'WITH_REPLY_TO') message.payload.headers.push({ name: 'Reply-To', value: replyTo });
+      return message;
+    });
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+
+    const headersOf = async (id: string) =>
+      (
+        await db
+          .selectFrom('emails')
+          .innerJoin('email_headers', 'email_headers.email_id', 'emails.id')
+          .select('email_headers.headers_json as headers_json')
+          .where('emails.tenant_id', '=', tenantId)
+          .where('emails.provider_message_id', '=', `google:${id}`)
+          .executeTakeFirstOrThrow()
+      ).headers_json;
+    expect(await headersOf('WITH_REPLY_TO')).toEqual({
+      internetMessageId: '<WITH_REPLY_TO@example.com>',
+      'reply-to': replyTo,
+    });
+    expect(await headersOf('WITHOUT')).toEqual({ internetMessageId: '<WITHOUT@example.com>' });
+  });
+
   it('files a message by its labels, so one sent to yourself is not moved to Sent', async () => {
     stubLabels({ INBOX: ['SELF'], SENT: ['SELF'] }, (id) => textMessage(id, ['INBOX', 'SENT'], Buffer.from('hi')));
     await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);

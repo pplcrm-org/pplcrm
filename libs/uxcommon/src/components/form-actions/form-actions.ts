@@ -42,6 +42,9 @@ export class FormActions {
    */
   public saveAlwaysEnabled = input<boolean>(false);
 
+  /** Changes the page counts itself, some of which it may keep outside `signalForm` (a picker, a list). */
+  public dirtyFieldCount = input<number>(0);
+
   public showDelete = input<boolean>(false);
 
   /** Whether to render the Cancel button. Read/detail views turn this off — a
@@ -74,7 +77,7 @@ export class FormActions {
     if (this.saveAlwaysEnabled()) return false;
     const sigF = this.signalForm();
     if (sigF) {
-      return sigF().invalid() || !sigF().dirty();
+      return sigF().invalid() || (!sigF().dirty() && this.dirtyFieldCount() === 0);
     }
     // No form at all: plain button bar (e.g. list-view) — never gate Save.
     return false;

@@ -43,6 +43,8 @@ apps/
           2026-12-22-restore-placeholder-households.ts
           2026-12-22-store-emails-lowercase.ts
           2026-12-22-z-drop-covered-indexes.ts
+          2026-12-23-form-notify-team.ts
+          2026-12-23-import-verified-offset.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -290,6 +292,7 @@ apps/
               cutting-engine.ts
               refresh-bounds.ts
               report-window.ts
+              standing-knock.ts
               turf-boundary.ts
               turf-pin.ts
             repositories/

@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely';
+import { findMentions } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { NotificationsRepo } from '../../modules/notifications/repositories/notifications.repo';
@@ -35,9 +36,7 @@ export async function processMentions(
 ): Promise<void> {
   if (!commentText || !commentText.trim()) return;
 
-  // Find matches for @username (characters, numbers, dots, dashes, underscores)
-  const matches = [...commentText.matchAll(/\B@([a-zA-Z0-9._-]+)/g)].flatMap((m) => (m[1] ? [m[1].toLowerCase()] : []));
-  if (matches.length === 0) return;
+  if (!commentText.includes('@')) return;
 
   try {
     // Retrieve all users in the tenant
@@ -61,6 +60,8 @@ export async function processMentions(
       .where('authusers.deactivated_at', 'is', null)
       .execute();
 
+    const mentioned = new Set(findMentions(commentText, users).flatMap((mention) => mention.users));
+
     const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
     const notificationsRepo = new NotificationsRepo();
 
@@ -69,12 +70,7 @@ export async function processMentions(
       const userIdStr = String(user.id);
       if (userIdStr === String(authorId)) continue; // Don't notify the author
 
-      const emailPrefix = user.email.split('@')[0]?.toLowerCase() || '';
-      const firstNameLower = user.first_name?.toLowerCase() || '';
-
-      // Match either @first_name or the email username prefix (e.g. @john)
-      const isMentioned = matches.includes(firstNameLower) || matches.includes(emailPrefix);
-      if (!isMentioned) continue;
+      if (!mentioned.has(user)) continue;
 
       // Campaigns §15 — the notice quotes the comment and links to the record, so it goes only to
       // people who can open that record's campaign.

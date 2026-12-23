@@ -24,6 +24,7 @@ vi.mock('../../lib/stripe-platform-client', () => ({
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { STRIPE_ACCOUNT_ID_KEY } from '../donations/stripe-connect';
+import { HouseholdsService } from '../households/services/households.service';
 import { DonorPortalController } from './controller';
 import type { ResolvedPortalLink } from './repositories/portal-links.repo';
 
@@ -327,6 +328,12 @@ describe('DonorPortalController (integration)', () => {
     expect(summary.receipts[0].pdf_ready).toBe(false); // file_id is null — PDF not rendered yet
   });
 
+  it('getSummary returns the next payment as a plain calendar day', async () => {
+    await addPledge({ next_billing_date: '2027-01-15' });
+    const summary = await controller.getSummary(link);
+    expect(summary.pledges.map((p) => p.next_billing_date)).toEqual(['2027-01-15']);
+  });
+
   it('getSummary computes can_manage_card: true only with a customer id and a real (non-mock) subscription', async () => {
     const manageable = await addPledge({ stripe_subscription_id: `sub_live_${rand()}` });
     const mock = await addPledge(); // sub_mock_ prefix
@@ -564,6 +571,12 @@ describe('DonorPortalController (integration)', () => {
       await expect(controller.changePledgeAmount(link, pledge.id, 10_000)).rejects.toThrow('contribution limit');
     });
 
+    it('does not count a payment due on 1 January toward this year', async () => {
+      await giveThisYear(120_000);
+      const pledge = await addPledge({ next_billing_date: '2027-01-01' });
+      await expect(controller.changePledgeAmount(link, pledge.id, 10_000)).resolves.toMatchObject({ status: 'ok' });
+    });
+
     it('refuses an amount that passes the limit over the next full year', async () => {
       const pledge = await addPledge({ next_billing_date: new Date('2027-01-05T16:00:00Z') });
       await expect(controller.changePledgeAmount(link, pledge.id, 10_001)).rejects.toThrow('over a full year');
@@ -738,6 +751,43 @@ describe('DonorPortalController (integration)', () => {
       .executeTakeFirstOrThrow();
     expect(hh.street1).toBe('77 Fresh Ave');
     expect(hh.city).toBe('Testville');
+  });
+
+  // Sweep records-2: the donor was moved into the stranger's household on the same street line.
+  it('updateAddress gives the donor a new household when only the street line matches an existing one', async () => {
+    await db
+      .updateTable('persons')
+      .set({ household_id: seed.placeholderHouseholdId })
+      .where('tenant_id', '=', seed.tenantId)
+      .where('id', '=', seed.personId)
+      .execute();
+    // Stored by the same code path, so the row carries the street fingerprint the old lookup used.
+    const stranger = (await new HouseholdsService({
+      getCurrentCampaignId: (): Promise<string> => Promise.resolve(seed.campaignId),
+    }).addHousehold({ street1: '100 Main St', city: 'Ottawa', state: 'ON', country: 'Canada' }, {
+      tenant_id: seed.tenantId,
+      user_id: seed.userId,
+      session_id: 'test',
+    } as never)) as { id: string };
+
+    await controller.updateAddress(link, {
+      street: '100 Main St',
+      apt: '',
+      city: 'Toronto',
+      state: 'ON',
+      zip: '',
+      country: 'Canada',
+    });
+
+    const newHouseholdId = await donorHouseholdId();
+    expect(newHouseholdId).not.toBe(String(stranger.id));
+    const household = await db
+      .selectFrom('households')
+      .select('city')
+      .where('tenant_id', '=', seed.tenantId)
+      .where('id', '=', newHouseholdId)
+      .executeTakeFirstOrThrow();
+    expect(household.city).toBe('Toronto');
   });
 
   it('updateAddress moves ONLY the donor off a shared household, leaving the housemate untouched', async () => {

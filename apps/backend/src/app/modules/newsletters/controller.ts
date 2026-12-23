@@ -19,7 +19,12 @@ import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { NewsletterReportService } from './services/newsletter-report.service';
 import type { NewsletterDeps } from './services/newsletter-service.base';
-import { NewsletterSendService, type SendQuota, type SendTestEmailInput } from './services/newsletter-send.service';
+import {
+  NewsletterSendService,
+  type SendNewsletterCallOptions,
+  type SendQuota,
+  type SendTestEmailInput,
+} from './services/newsletter-send.service';
 
 export type { SendQuota, SendTestEmailInput } from './services/newsletter-send.service';
 
@@ -342,8 +347,13 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     return this.sendService.buildRecipientQuery(tenant_id, newsletter);
   }
 
-  public sendNewsletter(tenant_id: string, id: string, userId: string): Promise<any> {
-    return this.sendService.sendNewsletter(tenant_id, id, userId);
+  public sendNewsletter(
+    tenant_id: string,
+    id: string,
+    userId: string,
+    options?: SendNewsletterCallOptions,
+  ): Promise<any> {
+    return this.sendService.sendNewsletter(tenant_id, id, userId, options);
   }
 
   public cancelSchedule(tenant_id: string, id: string, userId: string): Promise<void> {

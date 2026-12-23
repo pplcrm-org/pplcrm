@@ -165,6 +165,21 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .executeTakeFirst();
   }
 
+  /** The status of a person's subscription in one campaign, or undefined when there is none. */
+  public async findSubscriptionStatus(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; campaign_id: string; person_id: string },
+  ): Promise<string | undefined> {
+    const row = await trx
+      .selectFrom('campaign_subscriptions')
+      .select('status')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('campaign_id', '=', input.campaign_id)
+      .where('person_id', '=', input.person_id)
+      .executeTakeFirst();
+    return row?.status;
+  }
+
   /** Turn every pending subscription of a person into a subscribed one. */
   public async confirmPendingSubscriptions(input: { tenant_id: string; person_id: string }): Promise<UpdateResult> {
     return this.db

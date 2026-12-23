@@ -4,6 +4,7 @@ import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
 import type { SupportLevel, VotingStatus, VolunteerStatus, StaffStatus } from '../../../../../../../libs/common/src';
+import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -367,6 +368,11 @@ export class PersonForm implements OnInit {
 
   public async save(done?: () => void, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
+    // Every field is sent, so saving a form that was never filled in would erase the record.
+    if (this.id() && !this.person()) {
+      this.alertSvc.showError('This person has not loaded, so nothing was saved. Reload the page and try again.');
+      return false;
+    }
     this.form().markAsTouched();
     if (this.form().invalid()) {
       // §4: Save never disables — instead of blocking, surface the errors and
@@ -627,9 +633,11 @@ export class PersonForm implements OnInit {
       data = { ...data, staff_status: this.draftStaff() } as UpdatePersonsType;
     }
 
-    // Snapshot the campaign-scoped standing NOW, before the success handler resets
-    // the draft signals — it is applied after the person id exists.
+    // Snapshot the tags, issues and campaign-scoped standing NOW, before the success handler
+    // resets their signals — they are applied after the person id exists.
     const standing = {
+      tags: this.tags(),
+      issues: this.issues(),
       support: this.draftSupport(),
       voting: this.draftVoting(),
       subscribe: this.draftSubscribe(),
@@ -674,16 +682,29 @@ export class PersonForm implements OnInit {
   }
 
   /**
-   * Apply the standing captured on the add form once the person exists (§15).
+   * Apply the tags, issues and standing captured on the add form once the person exists (§15).
    * Campaign-scoped writes are keyed to the active context; a failure here does
    * not undo the person — it was already saved — so we surface a soft error.
    */
   private async applyStanding(
     created: unknown,
-    standing: { support: SupportLevel | ''; voting: VotingStatus | ''; subscribe: boolean; email: string },
+    standing: {
+      tags: string[];
+      issues: string[];
+      support: SupportLevel | '';
+      voting: VotingStatus | '';
+      subscribe: boolean;
+      email: string;
+    },
   ): Promise<void> {
     const personId = isRecord(created) && created['id'] != null ? String(created['id']) : null;
     if (!personId) return;
+
+    if (standing.tags.length > 0 || standing.issues.length > 0) {
+      const failed = await attachToNewRecord(this.personsSvc, this.tagOptionsSvc, personId, standing);
+      if (failed) this.alertSvc.showError(`The person was added, but these could not be saved: ${failed}.`);
+      this.personsSvc.triggerRefresh();
+    }
 
     const wantsFact = !!standing.support || !!standing.voting;
     const wantsSubscription = standing.subscribe && !!standing.email.trim();
@@ -772,10 +793,16 @@ export class PersonForm implements OnInit {
     try {
       this.person.set((await this.personsSvc.getById(id)) as Selectable<Persons>);
 
-      await this.updateTags();
-      await this.loadVolunteerInfo();
-
+      // Before the tags: a failed tag request must not leave the form blank.
       this.refreshForm();
+      try {
+        await this.updateTags();
+      } catch (err) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
+      }
+      await this.loadVolunteerInfo();
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
     } finally {
       end();
     }

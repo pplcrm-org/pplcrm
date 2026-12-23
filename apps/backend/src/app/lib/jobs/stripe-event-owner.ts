@@ -31,6 +31,12 @@ export function invoiceSubscriptionOwner(invoice: unknown, tenantId: string): St
   return metadata['personId'] && String(metadata['tenantId']) === tenantId ? 'pplcrm' : 'other';
 }
 
+/** Whether a subscription object is a monthly gift to this workspace, from the metadata named above. */
+export function isPledgeSubscription(subscription: unknown, tenantId: string): boolean {
+  const metadata = isRecord(subscription) ? subscription['metadata'] : null;
+  return isRecord(metadata) && Boolean(metadata['personId']) && String(metadata['tenantId']) === tenantId;
+}
+
 /**
  * Our one-time checkouts put no metadata on the charge, but Stripe does record on every charge the
  * Connect platform that created it (`application`) and the fee that platform took

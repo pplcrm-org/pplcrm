@@ -190,7 +190,82 @@ describe('EventFormComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/events/pages', 'e-1']);
   });
 
+  // frontend-a-4: the collected fields are ticked in a picker, not in the form.
+  it('lets a change to only the collected fields be saved, and has nothing unsaved after that', async () => {
+    mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', ...validPayload, fields: ['email', 'notes'] });
+    mockEventsFrontendSvc.update.mockResolvedValue(undefined);
+    await createComponent('e-1');
+    await vi.waitFor(() => expect(component['detail']()).not.toBeNull());
+    await fixture.whenStable();
+    component['slugChecking'].set(false);
+    const count = () => component['unsavedChanges'].dirtyCount();
+    const saveButton = (): HTMLButtonElement | undefined => {
+      fixture.detectChanges();
+      const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('pc-form-actions button')];
+      return buttons.find((button) => button.textContent?.includes('Save event'));
+    };
+    expect(count()).toBe(0);
+    expect(saveButton()?.disabled).toBe(true);
+
+    component['selectedFields'].set(['email']);
+    expect(count()).toBe(1);
+    expect(saveButton()?.disabled).toBe(false);
+
+    let countWhenLeaving: number | undefined;
+    mockRouter.navigate.mockImplementation(() => {
+      countWhenLeaving = count();
+      return Promise.resolve(true);
+    });
+    saveButton()?.click();
+    await vi.waitFor(() => expect(countWhenLeaving).toBe(0));
+    expect(mockEventsFrontendSvc.update).toHaveBeenCalledWith('e-1', expect.objectContaining({ fields: ['email'] }));
+  });
+
+  it('has nothing unsaved after creating an event with other collected fields', async () => {
+    mockEventsFrontendSvc.add.mockResolvedValue({ id: 'e-2' });
+    await createComponent();
+    component['payload'].set(validPayload);
+    component['selectedFields'].set(['email']);
+    expect(component['unsavedChanges'].dirtyCount()).toBe(1);
+    mockRouter.navigate.mockImplementation(() => {
+      expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+      return Promise.resolve(true);
+    });
+    expect(await component['save']()).toBe(true);
+    expect(mockRouter.navigate).toHaveBeenCalledOnce();
+  });
+
   describe('ticket types', () => {
+    // frontend-a-9
+    it('creates one ticket type on a double click, and can be tried again after a failure', async () => {
+      mockEventsFrontendSvc.getById.mockResolvedValue({ id: 'e-1', name: 'Town Hall' });
+      let fail: (reason: Error) => void = () => undefined;
+      mockEventsSvc.addTicketType.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+      await createComponent('e-1');
+      await vi.waitFor(() => expect(component['detail']()).not.toBeNull());
+      component['startAddTicket']();
+      component['newTicket'].set({ name: 'VIP', description: '', price_cents: 0, capacity: null });
+      fixture.detectChanges();
+      const button = (label: string): HTMLButtonElement =>
+        fixture.nativeElement.querySelector(`button[aria-label="${label}"]`);
+
+      button('Save this ticket type').click();
+      const second = component['saveNewTicket']();
+      fixture.detectChanges();
+      expect(mockEventsSvc.addTicketType).toHaveBeenCalledOnce();
+      expect(button('Save this ticket type').disabled).toBe(true);
+      expect(button('Cancel adding a ticket type').disabled).toBe(true);
+
+      fail(new Error('offline'));
+      await second;
+      await vi.waitFor(() => expect(mockAlertSvc.showError).toHaveBeenCalledWith('offline'));
+      fixture.detectChanges();
+      expect(button('Save this ticket type').disabled).toBe(false);
+      mockEventsSvc.addTicketType.mockResolvedValue({ id: 't1' });
+      await component['saveNewTicket']();
+      expect(mockEventsSvc.addTicketType).toHaveBeenCalledTimes(2);
+    });
+
     it('should show an error when adding a ticket type without a name', async () => {
       await createComponent('e-1');
       await fixture.whenStable();

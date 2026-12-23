@@ -8,7 +8,7 @@ import { publicOrgName, type PublicTenant } from '../../../lib/public-tenant';
 import { DonationsService } from '../../donations/services/donations.service';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
-import { mayThankSubmitter, requireSubmissionEmail } from '../../../lib/public-submission';
+import { maySendConfirmationLink, mayThankSubmitter, requireSubmissionEmail } from '../../../lib/public-submission';
 import { isRateLimited } from '../../../lib/rate-limiter';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
 import { assertPlanFeature } from '../../../lib/plan-gate';
@@ -91,6 +91,8 @@ interface SubmissionWrite {
   email: string;
   contact: SubmissionContact;
   thankSubmitter: boolean;
+  /** Whether a double opt-in link may still be emailed to this address today. */
+  mayConfirm: boolean;
 }
 
 export class PublicSubmissionService extends WebFormsService {
@@ -232,15 +234,27 @@ export class PublicSubmissionService extends WebFormsService {
     await this.countAcceptedSubmission(tenantId, opts);
     const contact = gatherContactFields(payload);
 
-    // Counted before the transaction, which must not wait for a second database connection. An
+    // Both counted before the transaction, which must not wait for a second database connection. An
     // integration with the workspace's own key is trusted, as with the limits above.
-    const thankSubmitter = opts?.skipIpRateLimit === true || (await mayThankSubmitter(tenantId, email));
+    const trusted = opts?.skipIpRateLimit === true;
+    const thankSubmitter = trusted || (await mayThankSubmitter(tenantId, email));
+    const mayConfirm = trusted || (await maySendConfirmationLink(tenantId, email));
 
     // 11. Find or Create person & apply merges/tags
     const { resolvedPersonId, resolvedCreatorId } = await this.getRepo()
       .transaction()
       .execute((trx: Transaction<Models>) =>
-        this.writeSubmission(trx, { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter }),
+        this.writeSubmission(trx, {
+          tenantId,
+          form,
+          formId,
+          fieldArray,
+          payload,
+          email,
+          contact,
+          thankSubmitter,
+          mayConfirm,
+        }),
       );
 
     // 12. If donation/recurring form, initialize checkout session after transactional writes commit
@@ -377,7 +391,7 @@ export class PublicSubmissionService extends WebFormsService {
     trx: Transaction<Models>,
     input: SubmissionWrite,
   ): Promise<{ resolvedPersonId: string; resolvedCreatorId: string }> {
-    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter } = input;
+    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter, mayConfirm } = input;
     const tenantRow = await this.submissionRepo.findTenantPlaceholderHousehold(trx, tenantId);
 
     const householdId = tenantRow?.placeholder_household_id;
@@ -432,7 +446,6 @@ export class PublicSubmissionService extends WebFormsService {
       creatorId,
       email,
       contact,
-      doubleOptIn,
     });
 
     await recordFormConsent(trx, this.submissionRepo, {
@@ -440,7 +453,9 @@ export class PublicSubmissionService extends WebFormsService {
       campaignId,
       personId,
       email,
+      firstName: contact.firstName,
       doubleOptIn,
+      mayConfirm,
       creatorId,
     });
 

@@ -313,13 +313,47 @@ export async function handleSendShiftReminder(
   }
 }
 
+/**
+ * The confirmation a form sends to the person who submitted it: the subject and body saved in the form
+ * editor, each replaced by the standard text when it is empty. `[First name]` becomes the person's name.
+ */
+function formConfirmation(
+  form: { name: string; confirm_subject: string | null; confirm_body: string | null },
+  firstName: string,
+): Pick<SendMailOptions, 'subject' | 'text' | 'html'> {
+  // A function as the replacement, because `$` in a plain replacement string has a special meaning.
+  const personalize = (saved: string | null): string =>
+    (saved ?? '')
+      .trim()
+      .replace(/\r\n?/g, '\n')
+      .replace(/\[first name\]/gi, () => firstName);
+  const subject = personalize(form.confirm_subject) || `Thank you for your submission to ${form.name}`;
+  const text = personalize(form.confirm_body);
+  if (text) {
+    const paragraphs = text
+      .split(/\n{2,}/)
+      .map((paragraph) => html`<p>${joinHtml(paragraph.split('\n'), trustedHtml('<br />'))}</p>`);
+    return { subject, text, html: joinHtml(paragraphs, trustedHtml('')) };
+  }
+  return {
+    subject,
+    text: `Hi ${firstName},\n\nThank you for submitting our form "${form.name}". We have received your request and our team will follow up with you soon.`,
+    html: html`<h2>Thank you for your submission</h2>
+      <p>Hi ${firstName},</p>
+      <p>
+        Thank you for submitting our form <strong>"${form.name}"</strong>. We have received your request and our team
+        will follow up with you soon.
+      </p>`,
+  };
+}
+
 export async function handleSendWebformNotifications(
   payload: JobPayloadOf<'send-webform-notifications'>,
   db: Kysely<Models>,
 ): Promise<void> {
   let formQuery = db
     .selectFrom('web_forms')
-    .select(['name', 'send_confirmation', 'send_alert', 'tenant_id'])
+    .select(['name', 'send_confirmation', 'confirm_subject', 'confirm_body', 'send_alert', 'tenant_id'])
     .where('id', '=', payload.formId);
   if (payload.tenantId != null) {
     formQuery = formQuery.where('tenant_id', '=', payload.tenantId);
@@ -339,14 +373,8 @@ export async function handleSendWebformNotifications(
   if (form.send_confirmation !== false && payload.thankSubmitter !== false) {
     messages.push({
       to: payload.email,
-      subject: `Thank you for your submission to ${form.name}`,
-      text: `Hi ${payload.firstName || 'there'},\n\nThank you for submitting our form "${form.name}". We have received your request and our team will follow up with you soon.`,
-      html: html`<h2>Thank you for your submission</h2>
-        <p>Hi ${payload.firstName || 'there'},</p>
-        <p>
-          Thank you for submitting our form <strong>"${form.name}"</strong>. We have received your request and our team
-          will follow up with you soon.
-        </p>`,
+      // Line breaks in the name become spaces, so a public answer cannot add a line to the subject.
+      ...formConfirmation(form, (payload.firstName ?? '').replace(/\s+/g, ' ').trim() || 'there'),
       tenant_id: form.tenant_id,
       audience: 'contact',
     });
@@ -525,11 +553,11 @@ export async function handleSendEventReminder(
   const sent = await sendOrDrop(
     {
       to: person.email,
-      subject: `Reminder: ${event.name} is tomorrow`,
-      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}" tomorrow.\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
+      subject: `Reminder: ${event.name}`,
+      text: `Hi ${person.first_name || 'there'},\n\nThis is a reminder that you're registered for "${event.name}".\n\nDate & time: ${when}\nLocation: ${event.location_address || 'TBD'}${mapsUrl ? `\nDirections: ${mapsUrl}` : ''}\n\nWe look forward to seeing you there!`,
       html: html`<h2>Event reminder</h2>
         <p>Hi ${person.first_name || 'there'},</p>
-        <p>This is a reminder that you're registered for <strong>"${event.name}"</strong> tomorrow.</p>
+        <p>This is a reminder that you're registered for <strong>"${event.name}"</strong>.</p>
         <div class="panel">
           <p><strong>Date &amp; time:</strong> ${when}</p>
           <p><strong>Location:</strong> ${event.location_address || 'TBD'}</p>

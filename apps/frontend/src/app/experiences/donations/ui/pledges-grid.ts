@@ -118,6 +118,11 @@ export class PledgesGridComponent implements OnInit {
     }
   }
 
+  /** A calendar day ("YYYY-MM-DD"). Read as local midnight, or the day before shows west of UTC. */
+  protected formatDay(day: string | null | undefined): string {
+    return this.formatDate(day ? `${day}T00:00:00` : null);
+  }
+
   protected toStr(val: any): string {
     return String(val);
   }

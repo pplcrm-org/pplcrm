@@ -503,7 +503,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     svc = {
       deleteDraft: vi.fn().mockResolvedValue(undefined),
       sendEmail: vi.fn().mockResolvedValue({ id: 'sent-1' }),
-      syncEmails: vi.fn().mockResolvedValue({ inserted: 0, failedProviders: [], needsReconnect: false }),
+      syncEmails: vi.fn().mockResolvedValue({ failedProviders: [], needsReconnect: false }),
     };
 
     TestBed.resetTestingModule();

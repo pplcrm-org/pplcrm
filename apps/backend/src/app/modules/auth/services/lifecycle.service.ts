@@ -62,12 +62,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       throw new BadRequestError('The deletion window has already passed and data has been removed.');
     }
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(auth.tenant_id);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', auth.tenant_id).execute();
@@ -123,12 +118,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       throw new BadRequestError('The deletion window has already passed and data has been removed.');
     }
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', tenantId)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(tenantId);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ deletion_scheduled_at: null }).where('id', '=', tenantId).execute();
@@ -195,12 +185,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     if (!tenant) throw new NotFoundError('Tenant not found');
     if (tenant.paused_at) throw new BadRequestError('Account is already paused.');
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findCaller(auth);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ paused_at: new Date() }).where('id', '=', auth.tenant_id).execute();
@@ -243,12 +228,7 @@ export class AuthLifecycleService extends AuthServiceBase {
     if (!tenant) throw new NotFoundError('Tenant not found');
     if (!tenant.paused_at) throw new BadRequestError('Account is not paused.');
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findActiveOwner(auth.tenant_id);
 
     await db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set({ paused_at: null }).where('id', '=', auth.tenant_id).execute();
@@ -331,12 +311,7 @@ export class AuthLifecycleService extends AuthServiceBase {
 
     await assertReauthenticated(auth, 'delete-workspace', reauth);
 
-    const ownerEmail = await db
-      .selectFrom('authusers')
-      .select(['email', 'first_name'])
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('role', '=', 'owner')
-      .executeTakeFirst();
+    const ownerEmail = await this.findCaller(auth);
 
     const deletionDate = new Date(Date.now() + WORKSPACE_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000);
     const cancelToken = this.makeDeletionCancelToken(String(auth.tenant_id));
@@ -392,5 +367,29 @@ export class AuthLifecycleService extends AuthServiceBase {
     });
 
     return { success: true };
+  }
+
+  /** The owner who made the request, for the emails about something only an owner can do. */
+  private findCaller(auth: IAuthKeyPayload) {
+    return this.getRepo()
+      .db.selectFrom('authusers')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', auth.tenant_id)
+      .where('id', '=', auth.user_id)
+      .executeTakeFirst();
+  }
+
+  /** The longest-standing owner who can still sign in, for requests that an owner need not have made. */
+  private findActiveOwner(tenantId: string) {
+    return this.getRepo()
+      .db.selectFrom('authusers')
+      .select(['email', 'first_name'])
+      .where('tenant_id', '=', tenantId)
+      .where('role', '=', 'owner')
+      .where('deleted_at', 'is', null)
+      .where('deactivated_at', 'is', null)
+      .orderBy('id')
+      .limit(1)
+      .executeTakeFirst();
   }
 }

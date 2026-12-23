@@ -571,6 +571,48 @@ describe('DeliveriesController — request purposes (one open request per househ
     expect(standing.open_in_other_campaign).toBeNull();
   });
 
+  // field-11: flyers were written to the history as yard signs.
+  it('writes each request to the history as what it is, a flyer or a yard sign', async () => {
+    const householdId = await freshHousehold();
+    const add = (purpose: 'flyer' | 'yard_sign') =>
+      controller.addRequest(staffAuth, {
+        household_id: householdId,
+        campaign_id: s.campaignId,
+        person_id: s.volunteerPersonId,
+        purpose,
+      });
+    const messages = async (entity: 'households' | 'persons', requestId: string): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('user_activity')
+        .select('metadata')
+        .where('tenant_id', '=', s.tenantId)
+        .where('entity', '=', entity)
+        .orderBy('id')
+        .execute();
+      return rows
+        .map((r) => r.metadata as { request_id?: string; message?: string; entity_label?: string } | null)
+        .filter((m) => m?.request_id === requestId)
+        .map((m) => {
+          expect(m?.entity_label).toBe(m?.message);
+          return m?.message ?? '';
+        });
+    };
+
+    const flyer = await add('flyer');
+    const sign = await add('yard_sign');
+    await controller.setRequestStatus(staffAuth, { ids: [flyer.id], status: 'approved' });
+    await controller.setRequestStatus(staffAuth, { ids: [flyer.id, sign.id], status: 'delivered' });
+
+    for (const entity of ['households', 'persons'] as const) {
+      expect(await messages(entity, flyer.id)).toEqual([
+        'Flyer request recorded',
+        'Flyer request approved',
+        'Flyer marked delivered',
+      ]);
+      expect(await messages(entity, sign.id)).toEqual(['Yard sign request recorded', 'Yard sign marked delivered']);
+    }
+  });
+
   it('undoHouseholdSignDelivery leaves a delivered flyer request untouched', async () => {
     const householdId = await freshHousehold();
     const flyer = await db

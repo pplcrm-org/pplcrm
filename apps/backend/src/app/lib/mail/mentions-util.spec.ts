@@ -103,6 +103,37 @@ describe('processMentions', () => {
     expect(sendMail.mock.calls.every((call) => call[0].tenant_id === tenantId)).toBe(true);
   });
 
+  // Sweep finding mail-jobs-8: only a plain first name followed by a space or a comma was recognised.
+  describe('recognises who is mentioned', () => {
+    const mentionedIn = async (comment: string, users: Record<string, string>): Promise<string[]> => {
+      const nameOf = new Map([[`alice-${aliceId}@example.com`, 'alice']]);
+      for (const [emailName, firstName] of Object.entries(users)) {
+        const id = rand();
+        await addUser(id, firstName, `${emailName}@${id}.example.com`);
+        nameOf.set(`${emailName}@${id}.example.com`, emailName);
+      }
+      const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
+      await processMentions(ctx.trx, tenantId, comment, 'https://app.example/tasks/1', authorId);
+      return attempted(sendMail)
+        .map((to) => nameOf.get(to) ?? to)
+        .sort();
+    };
+
+    it('at the end of a sentence, and with a space or an accent in the name', async () => {
+      const users = { m1: 'Mary', m2: 'Mary Ann', j1: 'José' };
+      expect(await mentionedIn('Thanks @alice. Also @Mary Ann and @José', users)).toEqual(['alice', 'j1', 'm2']);
+    });
+
+    it('by the longest name that fits, not by its first part', async () => {
+      const users = { 'sarah.jones': 'Sal', s1: 'Sarah' };
+      expect(await mentionedIn('Ask @sarah.jones', users)).toEqual(['sarah.jones']);
+    });
+
+    it('not inside a longer word or an email address', async () => {
+      expect(await mentionedIn('@alicent wrote to x@alice.com', {})).toEqual([]);
+    });
+  });
+
   it('never emails a user whose account was deleted', async () => {
     // Deleted accounts keep their row for foreign-key integrity with their identity scrubbed.
     const goneId = rand();

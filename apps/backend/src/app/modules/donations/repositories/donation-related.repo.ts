@@ -164,11 +164,11 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
   }
 
   public listCampaignKindsAndSeats(
-    trx: Transaction<Models>,
     tenantId: string,
     campaignIds: string[],
+    trx?: Transaction<Models>,
   ): Promise<Columns<'campaigns', 'kind' | 'seat_name'>[]> {
-    return trx
+    return (trx ?? this.db)
       .selectFrom('campaigns')
       .select(['kind', 'seat_name'])
       .where('tenant_id', '=', tenantId)

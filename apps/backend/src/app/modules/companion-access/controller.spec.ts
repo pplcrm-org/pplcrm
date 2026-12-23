@@ -768,6 +768,38 @@ describe('CompanionAccessController', () => {
     expect(stillOne).toHaveLength(1);
   });
 
+  // field-7: a scan used to report success and leave the expired assignment in place.
+  it('gives a volunteer whose assignment expired a new one when they open the turf’s join code', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
+    const confirm = await controller.verifyConfirm('turf', s.token, verifyCode, null);
+    const volunteers = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+    const active = () =>
+      db
+        .selectFrom('turf_assignments')
+        .select(['id', 'expires_at'])
+        .where('tenant_id', '=', s.tenantId)
+        .where('turf_id', '=', s.turfId)
+        .where('volunteer_person_id', '=', s.personId)
+        .where('status', '=', 'active')
+        .execute();
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    const [old] = await active();
+
+    const code = await makeJoinCode({ turf_id: s.turfId });
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBe(s.turfId);
+
+    const now = await active();
+    expect(now).toHaveLength(1);
+    expect(now[0]?.id).not.toBe(old?.id);
+    expect(new Date(now[0]?.expires_at ?? 0).getTime()).toBeGreaterThan(Date.now());
+  });
+
   it('refuses join-code attach without an approved session, and answers an unscoped code with no turf', async () => {
     const scoped = await makeJoinCode({ turf_id: s.turfId });
 

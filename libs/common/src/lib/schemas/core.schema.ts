@@ -281,7 +281,9 @@ export const dataExportRecord = z.object({
     .optional(),
 });
 
-export const dbIdSchema = z.string().regex(/^\d+$/, 'Invalid ID format');
+/** Digits in the largest Postgres bigint (9223372036854775807). */
+export const MAX_DB_ID_DIGITS = 19;
+export const dbIdSchema = z.string().max(MAX_DB_ID_DIGITS, 'Invalid ID format').regex(/^\d+$/, 'Invalid ID format');
 export const uuidSchema = z.string().uuid('Invalid UUID format');
 export const idSchema = dbIdSchema;
 

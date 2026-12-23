@@ -62,6 +62,8 @@ export class EventViewComponent {
 
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard();
+  /** Separate from the page load, so that a search does not cancel it. */
+  private readonly personSearchGuard = createRequestGuard();
 
   protected readonly event = signal<any | null>(null);
   protected readonly ticketTypes = signal<any[]>([]);
@@ -196,6 +198,7 @@ export class EventViewComponent {
   }
 
   protected async onPersonSearch(query: string) {
+    const isCurrent = this.personSearchGuard.begin();
     this.personSearch.set(query);
     this.selectedPersonId.set(null);
     if (!query.trim()) {
@@ -204,13 +207,14 @@ export class EventViewComponent {
     }
     try {
       const res = await this.personsSvc.getAll({ searchStr: query.toLowerCase().trim(), startRow: 0, endRow: 10 });
-      this.personSearchResults.set(res?.rows || []);
+      if (isCurrent()) this.personSearchResults.set(res?.rows || []);
     } catch {
-      this.personSearchResults.set([]);
+      if (isCurrent()) this.personSearchResults.set([]);
     }
   }
 
   protected selectPerson(person: any) {
+    this.personSearchGuard.begin(); // A search still running must not open the list again.
     this.selectedPersonId.set(String(person.id));
     this.personSearch.set(`${person.first_name} ${person.last_name}`.trim());
     this.personSearchResults.set([]);
@@ -230,6 +234,7 @@ export class EventViewComponent {
         ticket_type_id: this.selectedTicketTypeId() || null,
       });
       this.alertSvc.showSuccess('Registration added');
+      this.personSearchGuard.begin();
       this.personSearch.set('');
       this.selectedPersonId.set(null);
       this.selectedTicketTypeId.set(null);

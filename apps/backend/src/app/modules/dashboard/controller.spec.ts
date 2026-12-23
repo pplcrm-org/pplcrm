@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DashboardController } from './controller';
 import { computeDashboardSnapshot } from './dashboard-stats.service';
 import { BaseRepository } from '../../lib/base.repo';
+import { runWithTenant } from '../../lib/tenant-context';
 
 describe('DashboardController Closed Emails Attribution', () => {
   const controller = new DashboardController();
@@ -223,6 +224,7 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
     await db.deleteFrom('turf_households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('donations').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
@@ -288,6 +290,27 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
           tenant_id: tenantId,
           turf_id: turfId,
           household_id: doorIds[1],
+          outcome: 'cleared',
+          source: 'companion',
+          knocked_at: new Date(),
+          createdby_id: userId,
+          updatedby_id: userId,
+        },
+        // Door 3: a result that was undone a moment later, so nobody has covered it.
+        {
+          tenant_id: tenantId,
+          turf_id: turfId,
+          household_id: doorIds[2],
+          outcome: 'no_answer',
+          source: 'companion',
+          knocked_at: new Date(Date.now() - 1000),
+          createdby_id: userId,
+          updatedby_id: userId,
+        },
+        {
+          tenant_id: tenantId,
+          turf_id: turfId,
+          household_id: doorIds[2],
           outcome: 'cleared',
           source: 'companion',
           knocked_at: new Date(),
@@ -378,5 +401,53 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
     // One via the stop's acted_at, one via the direct flip — each request once.
     expect(stats.field.signsDelivered7d).toBe(2);
     expect(stats.donations).toEqual({ thisMonthCents: 2500, thisMonthCount: 1 });
+  });
+
+  describe('draft newsletter (mail-jobs-9)', () => {
+    const auth = (): any => ({ tenant_id: tenantId, user_id: userId, name: 'Tile' });
+    const audit = (): object => ({ createdby_id: userId, updatedby_id: userId });
+
+    async function addNewsletter(values: object): Promise<string> {
+      const id = rand();
+      await db
+        .insertInto('newsletters')
+        .values({ id, tenant_id: tenantId, campaign_id: campaignId, name: 'N', subject: 'S', ...audit(), ...values })
+        .execute();
+      return id;
+    }
+
+    it('returns the saved draft, not a newsletter that was sent after it', async () => {
+      const draftId = await addNewsletter({
+        name: 'June update',
+        status: 'draft',
+        total_recipients: 12,
+        updated_at: new Date('2026-06-01T00:00:00Z'),
+      });
+      await addNewsletter({ name: 'Sent one', status: 'sent', updated_at: new Date('2026-06-02T00:00:00Z') });
+
+      const stats = await controller.getStats(auth());
+
+      expect(stats.draftNewsletter).toEqual({ id: draftId, name: 'June update', total_recipients: 12 });
+    });
+
+    it('does not show a draft of another campaign to a user limited to one campaign', async () => {
+      const otherCampaignId = rand();
+      await db
+        .insertInto('campaigns')
+        .values({
+          id: otherCampaignId,
+          tenant_id: tenantId,
+          admin_id: userId,
+          name: 'Other',
+          kind: 'election',
+          ...audit(),
+        })
+        .execute();
+      await addNewsletter({ status: 'draft', campaign_id: otherCampaignId });
+
+      const pinned = await runWithTenant(tenantId, () => controller.getStats(auth()), campaignId);
+      expect(pinned.draftNewsletter).toBeNull();
+      expect((await controller.getStats(auth())).draftNewsletter).not.toBeNull(); // control
+    });
   });
 });

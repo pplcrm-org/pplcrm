@@ -1729,6 +1729,8 @@ interface DataImports extends RecordType {
    * string, so readers must Number() it; writers may pass a number.
    */
   processed_row_offset: Generated<number | string>;
+  /** Rows whose email addresses were checked (people imports only). */
+  verified_row_offset: Generated<number | string>;
   /** Email-verification summary (EmailVerificationSummary) written by the import job's DNS/disposable checkup. */
   email_verification: Json | null;
 }

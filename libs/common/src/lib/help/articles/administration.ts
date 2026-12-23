@@ -249,7 +249,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. A lower bracket applies at renewal.',
+        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. A lower bracket applies at renewal.',
       },
       { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
       {

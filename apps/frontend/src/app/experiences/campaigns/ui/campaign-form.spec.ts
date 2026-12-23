@@ -392,6 +392,57 @@ describe('CampaignFormComponent', () => {
       expect(sent.seat_areas).toEqual([]);
     });
 
+    // frontend-a-3: the areas are not a form field, so changing only them left Save disabled and the
+    // page could be left without a warning.
+    it('counts a changed list of areas as unsaved and lets it be saved', async () => {
+      mockCampaignsSvc.getById.mockResolvedValue(provincialCampaign);
+      mockCampaignsSvc.getAreas.mockResolvedValue([
+        { id: 'a-1', name: 'Ward 3', code: null, set_id: null },
+        { id: 'a-2', name: 'Ward 4', code: null, set_id: null },
+      ]);
+      await createComponent('c-1');
+      const count = () => component['unsavedChanges'].dirtyCount();
+      const saveButton = (): HTMLButtonElement | undefined => {
+        fixture.detectChanges();
+        const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('pc-form-actions button')];
+        return buttons.find((button) => button.textContent?.includes('Save campaign'));
+      };
+      expect(count()).toBe(0);
+      expect(saveButton()?.disabled).toBe(true);
+
+      component['removeArea']('Ward 3');
+      expect(count()).toBe(1);
+      expect(saveButton()?.disabled).toBe(false);
+      // The same areas in another order are the same answer.
+      component['addArea']('Ward 3', null);
+      expect(count()).toBe(0);
+
+      component['removeArea']('Ward 3');
+      let countWhenLeaving: number | undefined;
+      mockRouter.navigate.mockImplementation(() => {
+        countWhenLeaving = count();
+      });
+      saveButton()?.click();
+      await vi.waitFor(() => expect(countWhenLeaving).toBe(0));
+      expect(mockCampaignsSvc.update).toHaveBeenCalledWith(
+        'c-1',
+        expect.objectContaining({ seat_areas: [{ name: 'Ward 4', set_id: null }] }),
+      );
+    });
+
+    it('asks nothing on the way out after creating a campaign with areas', async () => {
+      await createComponent();
+      setOffice({ ...provincialCampaign });
+      component['addArea']('Ward 3', null);
+      expect(component['unsavedChanges'].dirtyCount()).toBeGreaterThan(0);
+      let countWhenLeaving: number | undefined;
+      mockRouter.navigate.mockImplementation(() => {
+        countWhenLeaving = component['unsavedChanges'].dirtyCount();
+      });
+      await component['save']();
+      expect(countWhenLeaving).toBe(0);
+    });
+
     it('asks for area suggestions when the office changes, and not on every keystroke', async () => {
       await createComponent();
       const afterFirstLoad = mockCampaignsSvc.getAreaSuggestions.mock.calls.length;

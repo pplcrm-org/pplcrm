@@ -186,6 +186,8 @@ export class TurfAssignmentService extends CanvassingService {
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
+        // First, so a refresh running now finishes before its requests are released below.
+        await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turfId });
         await this.assignments.revokeForTurf(
           { tenant_id: auth.tenant_id, turf_id: turfId, user_id: auth.user_id },
           trx,

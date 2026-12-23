@@ -109,6 +109,16 @@ const MULTI_MEMBER_JURISDICTIONS: readonly JurisdictionId[] = ['us_state', 'us_l
  */
 const AREA_SUGGESTION_LIMIT = 8;
 
+interface SeatArea {
+  name: string;
+  set_id: string | null;
+}
+
+/** The same text for the same areas, whatever order they were chosen in. */
+function areasKey(areas: readonly SeatArea[]): string {
+  return JSON.stringify(areas.map((area) => JSON.stringify([area.name, area.set_id])).sort());
+}
+
 /**
  * Campaigns §15 — create/edit. New campaigns are always elections: the office
  * context is permanent and created at signup, so there is never a second one.
@@ -193,7 +203,19 @@ export class CampaignFormComponent implements OnInit {
     validateStandardSchema(p, () => CampaignFormSchema);
   });
 
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  /** The areas this campaign represents (see below). `set_id` is the map a name came from, null when typed. */
+  protected readonly seatAreas = signal<SeatArea[]>([]);
+  /** The areas as last read or saved; they are chosen in a list of their own, not in the form. */
+  private readonly savedAreas = signal<readonly SeatArea[]>([]);
+  protected readonly unsavedChanges = injectUnsavedChanges(
+    this.form,
+    this.payload,
+    computed(() => {
+      // Until the stored areas are read, a save leaves them out, so there is nothing to save.
+      if (!this.isNew() && !this.areasLoaded()) return [];
+      return areasKey(this.seatAreas()) === areasKey(this.savedAreas()) ? [] : ['represented areas'];
+    }),
+  );
 
   /** Every jurisdiction the picker offers, each with the one sentence that explains it. */
   protected readonly jurisdictionOptions = JURISDICTION_IDS.map((id) => JURISDICTIONS[id]);
@@ -235,8 +257,6 @@ export class CampaignFormComponent implements OnInit {
   // the city and the areas say the ward. Several areas because one seat can be elected by several —
   // a regional councillor by two wards — and a door in any of them is in their territory.
 
-  /** The areas chosen so far. `set_id` records the map a name came from, null when it was typed. */
-  protected readonly seatAreas = signal<{ name: string; set_id: string | null }[]>([]);
   /** Names offered by whichever map covers this office. Empty is ordinary: most wards have no map. */
   protected readonly areaSuggestions = signal<SeatAreaSuggestionType[]>([]);
   protected readonly loadingAreaSuggestions = signal(false);
@@ -424,6 +444,7 @@ export class CampaignFormComponent implements OnInit {
         await this.context.refresh();
         this.detail.set(result);
         this.form().reset();
+        this.savedAreas.set(this.seatAreas());
         this.alerts.showSuccess('Campaign created');
         if (typeof done === 'function') done();
         else if (!stayPut) await this.router.navigate(['/workspace/campaigns']);
@@ -447,6 +468,7 @@ export class CampaignFormComponent implements OnInit {
         this.campaignsSvc.triggerRefresh();
         await this.context.refresh();
         this.detail.set(result);
+        this.savedAreas.set(this.seatAreas());
         this.setForm(result);
         this.form().reset();
         this.alerts.showSuccess('Campaign updated');
@@ -637,7 +659,9 @@ export class CampaignFormComponent implements OnInit {
     void this.campaignsSvc
       .getAreas(campaignId)
       .then((areas) => {
-        this.seatAreas.set(areas.map((area) => ({ name: area.name, set_id: area.set_id })));
+        const stored = areas.map((area) => ({ name: area.name, set_id: area.set_id }));
+        this.seatAreas.set(stored);
+        this.savedAreas.set(stored);
         this.areasLoaded.set(true);
       })
       .catch(() => {

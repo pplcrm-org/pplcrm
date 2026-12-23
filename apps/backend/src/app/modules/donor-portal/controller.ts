@@ -16,6 +16,8 @@ import { signedFileDownloadUrl } from '../../lib/signed-download';
 import { assertPlanFeature } from '../../lib/plan-gate';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { dateColumnString } from '../../lib/pdf/pdf-common';
+import { torontoDateRange } from '../donations/donation-time';
 import { donorPortalUrl, withParam } from './portal-url';
 import {
   isWithinOnlineDonationLimits,
@@ -63,8 +65,10 @@ export interface DonorPortalSummary {
 /** When the next payment of a monthly gift is taken; now when that is unknown or already past. */
 function nextPaymentDate(pledge: Pick<Selectable<Models['donation_pledges']>, 'next_billing_date'>): Date {
   const now = new Date();
-  const next = pledge.next_billing_date;
-  return next && next > now ? next : now;
+  if (!pledge.next_billing_date) return now;
+  // The column holds a calendar day. Read it as that day in Toronto, where payments are counted.
+  const next = torontoDateRange(dateColumnString(pledge.next_billing_date), null).start;
+  return next > now ? next : now;
 }
 
 /**
@@ -173,7 +177,7 @@ export class DonorPortalController {
         currency: p.currency,
         status: String(p.status),
         started_at: new Date(p.started_at as unknown as string).toISOString(),
-        next_billing_date: p.next_billing_date ? String(p.next_billing_date) : null,
+        next_billing_date: p.next_billing_date ? dateColumnString(p.next_billing_date) : null,
         cancelled_at: p.cancelled_at ? new Date(p.cancelled_at as unknown as string).toISOString() : null,
         can_manage_card:
           !!p.stripe_customer_id &&

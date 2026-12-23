@@ -26,6 +26,13 @@ import { CanvassingService } from './canvassing-service.base';
 
 type TurfCore = NonNullable<Awaited<ReturnType<TurfsRepo['getTurfCore']>>>;
 
+/** Its doors may have been cut into other turfs since, and nobody can be assigned to it any more. */
+function refuseRetired(status: string | null): void {
+  if (status === 'retired') {
+    throw new BadRequestError('A retired turf cannot be refreshed. Cut new turfs for its doors instead.');
+  }
+}
+
 /** Cutting a universe of doors into turfs, and refreshing a turf from its list or request pool. */
 export class TurfCuttingService extends CanvassingService {
   // ---------------------------------------------------------- cut turfs -----
@@ -335,6 +342,7 @@ export class TurfCuttingService extends CanvassingService {
   public async refreshFromList(auth: IAuthKeyPayload, turfId: string): Promise<TurfRefreshResult> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
     if (!turf) throw new NotFoundError('Turf not found');
+    refuseRetired(turf.status);
     // A delivery turf's universe is the request pool, never a list. Without this branch a
     // null list_id would read as the "Everyone" universe below and pour every located
     // household in the workspace onto a delivery outing.
@@ -357,6 +365,8 @@ export class TurfCuttingService extends CanvassingService {
       .transaction()
       .execute(async (trx) => {
         await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
+        // Again, now that a retire has to wait: one may have finished since the check above.
+        refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turfId }));
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turfId, household_ids: removed },
           trx,
@@ -470,6 +480,8 @@ export class TurfCuttingService extends CanvassingService {
       .transaction()
       .execute(async (trx) => {
         await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
+        // Again, now that a retire has to wait: one may have finished since `refreshFromList` checked.
+        refuseRetired(await this.turfsRepo().lockStatus(trx, { tenant_id: auth.tenant_id, id: turf.id }));
         await this.turfHouseholds.removeDoors(
           { tenant_id: auth.tenant_id, turf_id: turf.id, household_ids: removed },
           trx,

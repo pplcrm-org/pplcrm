@@ -490,17 +490,22 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
 const LAPSED_DEFAULT_DAYS = 90;
 const LAPSED_MIN_DAYS = 7;
 const MAX_LAPSED_ENROLLMENTS_PER_RUN = 500;
+/** How many quiet people are read at a time while their conditions are checked. */
+const LAPSED_SCAN_PAGE_SIZE = 500;
 
 /**
  * Daily scan behind the `supporter_lapsed` trigger ("Supporter goes quiet"). For each active
  * workflow on that trigger, find subscribed people whose consent predates the workflow's
  * inactivity window (trigger_event_id, days; default 90) and who have no opens/clicks inside
- * it, then enroll them through the normal trigger path (conditions respected).
+ * it, then enroll those who meet the workflow's conditions, in that workflow only. Going through
+ * `triggerWorkflow` instead would enroll them in every other workflow on this trigger too, without
+ * the re-enrollment check below, which looks at the scanned workflow.
  *
  * Re-enrollment hygiene: `enrollPerson` only blocks people with an ACTIVE enrollment, so a
  * completed win-back sequence would otherwise re-enroll the same person every day. Anyone
  * enrolled in this workflow within the last 2×N days is excluded — a person gets at most one
- * win-back per two windows. First activation on a big stale list is capped at 500 enrollments
+ * win-back per two windows. People who fail the conditions leave no such record, so the scan reads
+ * past them in id order instead of stopping at a fixed number of candidates. First activation on a big stale list is capped at 500 enrollments
  * per workflow per day (the sends are additionally metered by the tenant's caps).
  */
 export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<void> {
@@ -510,7 +515,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
   // eslint-disable-next-line local/no-unscoped-db-query
   const lapsedWorkflows = await db
     .selectFrom('workflows')
-    .select(['id', 'tenant_id', 'trigger_event_id'])
+    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions'])
     .where('trigger_type', '=', 'supporter_lapsed')
     .where('status', '=', 'active')
     .execute();
@@ -527,9 +532,25 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
       const dedupeCutoff = new Date(now.getTime() - 2 * days * DAY_MS);
 
       try {
+        const tenant = await db.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+        if (!tenant?.admin_id) {
+          logger.warn({ workflowId, tenantId }, '[supporter-lapsed] Skipped: the workspace has no admin_id');
+          continue;
+        }
+        const actorId = String(tenant.admin_id);
+        // Without a step nobody can be enrolled, so do not read the whole audience to find that out.
+        const firstStep = await db
+          .selectFrom('workflow_steps')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('workflow_id', '=', workflowId)
+          .limit(1)
+          .executeTakeFirst();
+        if (!firstStep) continue;
+
         const candidatesQuery = db
           .selectFrom('persons')
-          .select(['persons.id'])
+          .selectAll('persons')
           .where('persons.tenant_id', '=', tenantId)
           .where('persons.email', 'is not', null)
           .where('persons.email', '!=', '')
@@ -586,19 +607,29 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
               ),
             ),
           )
-          .limit(MAX_LAPSED_ENROLLMENTS_PER_RUN);
-        const candidates = await executeWithStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, candidatesQuery);
+          .orderBy('persons.id')
+          .limit(LAPSED_SCAN_PAGE_SIZE);
 
-        for (const candidate of candidates) {
-          // The trigger path evaluates the workflow's "ONLY ENROLL IF" conditions; passing the
-          // workflow's own trigger_event_id keeps differently-windowed workflows separate.
-          await controller.triggerWorkflow(tenantId, String(candidate.id), 'supporter_lapsed', wf.trigger_event_id);
-        }
-        if (candidates.length > 0) {
-          logger.info(
-            { workflowId, tenantId, enrolled: candidates.length, days },
-            '[supporter-lapsed] Enrolled quiet supporters',
+        let enrolled = 0;
+        let lastPersonId = '0';
+        let morePages = true;
+        while (morePages && enrolled < MAX_LAPSED_ENROLLMENTS_PER_RUN) {
+          const candidates = await executeWithStatementTimeout(
+            db,
+            LONG_STATEMENT_TIMEOUT_MS,
+            candidatesQuery.where('persons.id', '>', lastPersonId),
           );
+          morePages = candidates.length === LAPSED_SCAN_PAGE_SIZE;
+          for (const candidate of candidates) {
+            if (enrolled >= MAX_LAPSED_ENROLLMENTS_PER_RUN) break;
+            lastPersonId = String(candidate.id);
+            // Each enrollment gets its own transaction, unless the caller is already inside one.
+            const trx = db.isTransaction ? db : undefined;
+            if (await controller.enrollIfConditionsMet(tenantId, candidate, wf, actorId, trx)) enrolled += 1;
+          }
+        }
+        if (enrolled > 0) {
+          logger.info({ workflowId, tenantId, enrolled, days }, '[supporter-lapsed] Enrolled quiet supporters');
         }
       } catch (err) {
         logger.error({ err, workflowId }, '[supporter-lapsed] Failed to scan workflow');
@@ -1035,8 +1066,9 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
           .where('enrollment_id', '=', ctx.enrollmentId)
           .where('step_kind', '=', 'send_email')
           .where('status', '=', 'success')
-          .where('step_number', '<', step.step_number)
-          .orderBy('step_number', 'desc')
+          // By run, not by step number: editing the steps renumbers them, and a recorded run keeps
+          // the number its step had when it ran. This step itself has no successful run yet.
+          .orderBy('id', 'desc')
           .limit(1)
           .executeTakeFirst();
         const verdict = evaluateSendCondition(sendCondition, previous ?? null);
@@ -1289,7 +1321,24 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'notify_team': {
-      const targetUserId = str(config['notify_user_id']) || ctx.actorId;
+      const chosenUserId = str(config['notify_user_id']);
+      if (chosenUserId) {
+        // The foreign key accepts a user of any workspace, so check whose user this is.
+        const user = await trx
+          .selectFrom('authusers')
+          .select('id')
+          .where('tenant_id', '=', ctx.tenantId)
+          .where('id', '=', chosenUserId)
+          .where('deleted_at', 'is', null)
+          .where('deactivated_at', 'is', null)
+          .executeTakeFirst();
+        if (!user) {
+          throw new Error(
+            'The person to notify is no longer an active user of this workspace. Edit the step and choose someone else.',
+          );
+        }
+      }
+      const targetUserId = chosenUserId || ctx.actorId;
       if (!targetUserId) throw new Error('No team member configured to notify');
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'a contact';
       const message = str(config['notify_message']) || `Automation update for ${contactName}`;

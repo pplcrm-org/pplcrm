@@ -12,23 +12,24 @@ import { EmailFoldersStore } from './email-folders.store';
 import { EmailStateStore } from './email-state.store';
 import { EmailsStore } from './emailstore';
 
-function setup(folderId: string) {
+function setup(folderId: string, emailSvc: Record<string, unknown> = {}) {
   const actions = {
     deleteEmail: vi.fn().mockResolvedValue(undefined),
     toggleEmailReadStatus: vi.fn().mockResolvedValue(undefined),
   };
   const confirm = vi.fn().mockResolvedValue(false);
+  const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       EmailsStore,
       EmailStateStore,
       { provide: Router, useValue: { navigate: vi.fn() } },
-      { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+      { provide: AlertService, useValue: alerts },
       { provide: ConfirmDialogService, useValue: { confirm } },
       { provide: EmailActionsStore, useValue: actions },
       { provide: EmailCacheStore, useValue: {} },
-      { provide: EmailsService, useValue: {} },
+      { provide: EmailsService, useValue: emailSvc },
       {
         provide: EmailFoldersStore,
         useValue: {
@@ -39,6 +40,8 @@ function setup(folderId: string) {
           isLoading: () => false,
           isFetching: () => false,
           sortOrder: () => 'newest',
+          refreshFolder: vi.fn().mockResolvedValue(undefined),
+          refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
         },
       },
     ],
@@ -49,7 +52,7 @@ function setup(folderId: string) {
     { id: '1', folder_id: folderId, is_favourite: false, is_read: false, updated_at: '2026-12-01T00:00:00Z' },
   ]);
   const store = TestBed.inject(EmailsStore);
-  return { store, state, actions, confirm };
+  return { store, state, actions, confirm, alerts };
 }
 
 describe('EmailsStore.deleteEmail', () => {
@@ -92,5 +95,77 @@ describe('EmailsStore marks read only an email the user chose', () => {
     await vi.advanceTimersByTimeAsync(1500);
     TestBed.tick();
     expect(actions.toggleEmailReadStatus).toHaveBeenCalledWith('1', true);
+  });
+});
+
+// inbox-edge-4: "Sync now" only queues the sync, so the result is what the mailboxes say afterwards.
+describe('EmailsStore.syncEmails', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const google = { provider: 'Google', syncing: false, failed: false, needsReconnect: false };
+
+  /** Runs a sync whose status checks answer `states` in turn; the last answer repeats. */
+  async function sync(states: unknown[], started: object = { failedProviders: [], needsReconnect: false }) {
+    const getMailboxSyncStates = vi.fn();
+    states.slice(0, -1).forEach((s) => getMailboxSyncStates.mockResolvedValueOnce(s));
+    getMailboxSyncStates.mockResolvedValue(states.at(-1));
+    const { store, alerts } = setup(ALL_FOLDERS.INBOX, {
+      syncEmails: vi.fn().mockResolvedValue(started),
+      getMailboxSyncStates,
+    });
+    const run = store.syncEmails();
+    await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+    await run;
+    return { store, alerts, getMailboxSyncStates };
+  }
+
+  it('says the inbox is synced, without a count the server never gives', async () => {
+    const { store, alerts } = await sync([[{ ...google, syncing: true }], [google]]);
+    expect(alerts.showSuccess).toHaveBeenCalledExactlyOnceWith('Inbox synced');
+    expect(store.lastSyncedAt()).not.toBeNull();
+  });
+
+  it.each([
+    ['failed', { ...google, failed: true }, 'Google sync failed. Please try again.'],
+    [
+      'must be reconnected',
+      { ...google, failed: true, needsReconnect: true },
+      'Google sync failed. Reconnect the account under Settings → Email sync.',
+    ],
+  ])('shows an error, not success, for a mailbox that %s', async (_what, state, message) => {
+    const { store, alerts } = await sync([[{ ...google, provider: 'Microsoft' }, state]]);
+    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith(message);
+    expect(alerts.showSuccess).not.toHaveBeenCalled();
+    expect(store.lastSyncedAt()).toBeNull();
+  });
+
+  it('uses the outcome stored just after the sync ended, not the one from before', async () => {
+    const failedLate = await sync([[google], [{ ...google, failed: true }]]);
+    expect(failedLate.alerts.showError).toHaveBeenCalledExactlyOnceWith('Google sync failed. Please try again.');
+    expect(failedLate.alerts.showSuccess).not.toHaveBeenCalled();
+
+    const clearedLate = await sync([[{ ...google, failed: true }], [google]]);
+    expect(clearedLate.alerts.showSuccess).toHaveBeenCalledExactlyOnceWith('Inbox synced');
+    expect(clearedLate.alerts.showError).not.toHaveBeenCalled();
+  });
+
+  it('names a mailbox once when it both failed to start and holds an error', async () => {
+    const { alerts } = await sync([[{ ...google, failed: true }]], {
+      failedProviders: ['Google'],
+      needsReconnect: false,
+    });
+    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('Google sync failed. Please try again.');
+  });
+
+  it('keeps asking while the status cannot be read, and never calls that synced', async () => {
+    const recovered = await sync([null, null, [google]]);
+    // Two unreadable checks, the one that found it finished, and the second look at the outcome.
+    expect(recovered.getMailboxSyncStates).toHaveBeenCalledTimes(4);
+    expect(recovered.alerts.showSuccess).toHaveBeenCalledExactlyOnceWith('Inbox synced');
+
+    const never = await sync([null]);
+    expect(never.alerts.showSuccess).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('still running'));
+    expect(never.store.lastSyncedAt()).toBeNull();
   });
 });

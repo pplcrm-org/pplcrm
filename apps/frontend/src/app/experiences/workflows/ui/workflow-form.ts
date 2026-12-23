@@ -29,11 +29,11 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
-import { TeamsService } from '@experiences/teams/services/teams-service';
 import { CampaignsService } from '@experiences/campaigns/services/campaigns-service';
 import { EventsFrontendService } from '@experiences/events/services/events-frontend-service';
 import { QueryBuilderComponent, QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { UserService } from '../../../services/user.service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { VisualNewsletterEditorComponent } from '../../newsletters/ui/visual-newsletter-editor';
 import { WorkflowsService } from '../services/workflows-service';
@@ -85,6 +85,9 @@ interface RunRow {
  */
 type StepsLoadState = { status: 'loading' } | { status: 'loaded'; storedStepCount: number } | { status: 'error' };
 
+/** Whether this page holds the automation's stored settings. A new automation starts `loaded`. */
+type WorkflowLoadState = 'loading' | 'loaded' | 'error';
+
 interface EnrollmentRow {
   id: string;
   status: string;
@@ -122,15 +125,7 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
     CdkDragPlaceholder,
   ],
   templateUrl: './workflow-form.html',
-  providers: [
-    ShiftsService,
-    TagsService,
-    FormsService,
-    ListsService,
-    TeamsService,
-    CampaignsService,
-    EventsFrontendService,
-  ],
+  providers: [ShiftsService, TagsService, FormsService, ListsService, CampaignsService, EventsFrontendService],
 })
 export class WorkflowFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -141,7 +136,7 @@ export class WorkflowFormComponent implements OnInit {
   private readonly tagsSvc = inject(TagsService);
   private readonly formsSvc = inject(FormsService);
   private readonly listsSvc = inject(ListsService);
-  private readonly teamsSvc = inject(TeamsService);
+  private readonly usersSvc = inject(UserService);
   private readonly campaignsSvc = inject(CampaignsService);
   private readonly eventsSvc = inject(EventsFrontendService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -173,6 +168,11 @@ export class WorkflowFormComponent implements OnInit {
    * from the `loaded` state, and the step editor is withheld in the other two.
    */
   protected readonly stepsState = signal<StepsLoadState>({ status: 'loaded', storedStepCount: 0 });
+  /**
+   * Until the settings are read the form holds a new automation's defaults, and saving those would
+   * turn a live automation into a manual draft. The form is shown and saved only once `loaded`.
+   */
+  protected readonly workflowState = signal<WorkflowLoadState>('loaded');
   protected readonly enrollments = signal<EnrollmentRow[]>([]);
   protected readonly runs = signal<RunRow[]>([]);
 
@@ -181,7 +181,13 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly webForms = signal<OptionRow[]>([]);
   protected readonly lists = signal<OptionRow[]>([]);
   protected readonly volunteerEvents = signal<OptionRow[]>([]);
+  /** Active workspace users, for the Notify team step. */
   protected readonly teamMembers = signal<OptionRow[]>([]);
+  private readonly pickersLoaded = signal(false);
+  /** Shown by a dropdown whose stored choice is not among its options. */
+  protected readonly unknownChoiceLabel = computed(() =>
+    this.pickersLoaded() ? 'Saved choice not found. Choose again.' : 'Loading…',
+  );
   protected readonly events = signal<OptionRow[]>([]);
   // Rich list rows so the add-to-list step and the date trigger can filter by type.
   private readonly listRows = signal<ListOptionRow[]>([]);
@@ -406,6 +412,11 @@ export class WorkflowFormComponent implements OnInit {
     this.triggerSelected.set(false);
   }
 
+  /** True when something is stored but the dropdown has no option for it, so it needs its own. */
+  protected isUnknownChoice(id: string | null | undefined, options: readonly OptionRow[]): boolean {
+    return !!id && !options.some((option) => option.id === id);
+  }
+
   protected setTriggerTarget(id: string): void {
     this.payload.update((p) => ({ ...p, trigger_event_id: id }));
   }
@@ -616,6 +627,10 @@ export class WorkflowFormComponent implements OnInit {
   protected async save(done?: (() => void) | Event): Promise<boolean> {
     if (done instanceof Event) done.preventDefault();
     if (this.saving()) return false;
+    if (this.workflowState() !== 'loaded') {
+      this.alertSvc.showError('This automation has not loaded, so nothing was saved. Load it again first.');
+      return false;
+    }
     this.form().markAsTouched();
     if (!this.form().valid()) {
       this.alertSvc.showError('Please give the automation a name.');
@@ -783,12 +798,12 @@ export class WorkflowFormComponent implements OnInit {
 
   // ── loaders ────────────────────────────────────────────────────────────────
   private async loadPickers(): Promise<void> {
-    const [tags, forms, listRaw, shifts, teams, events, campaignsRaw] = await Promise.all([
+    const [tags, forms, listRaw, shifts, users, events, campaignsRaw] = await Promise.all([
       this.safeRows(() => this.tagsSvc.getAll({ limit: 1000 })),
       this.safeRows(() => this.formsSvc.getAll({ limit: 1000 })),
       this.safeRawRows(() => this.listsSvc.getAll({ limit: 1000 })),
       this.safeRows(() => this.volunteerEventsSvc.getAll({ limit: 1000 })),
-      this.safeRows(() => this.teamsSvc.getAll({ limit: 1000 })),
+      this.loadUsers(),
       this.safeRows(() => this.eventsSvc.getAll({ limit: 1000 })),
       this.safeRawRows(() => this.campaignsSvc.getAll({ limit: 1000 })),
     ]);
@@ -804,7 +819,7 @@ export class WorkflowFormComponent implements OnInit {
       })),
     );
     this.volunteerEvents.set(shifts);
-    this.teamMembers.set(teams);
+    this.teamMembers.set(users);
     this.events.set(events);
     // Only campaigns with an end date can anchor a countdown; label carries the date so the
     // author sees what the trigger counts down to.
@@ -813,6 +828,22 @@ export class WorkflowFormComponent implements OnInit {
         .filter((r) => typeof r['enddate'] === 'string' && r['enddate'] !== '')
         .map((r) => ({ id: String(r['id']), name: `${String(r['name'] ?? r['id'])} — ends ${String(r['enddate'])}` })),
     );
+    this.pickersLoaded.set(true);
+  }
+
+  private async loadUsers(): Promise<OptionRow[]> {
+    try {
+      const users = await this.usersSvc.getUsers();
+      // A deactivated user cannot sign in to read the notification, and the worker refuses one.
+      return users
+        .filter((u) => !u.deactivated_at)
+        .map((u) => ({
+          id: String(u.id),
+          name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email,
+        }));
+    } catch {
+      return [];
+    }
   }
 
   /** Like safeRows but keeps the raw records, for pickers that need more than id+name. */
@@ -844,48 +875,55 @@ export class WorkflowFormComponent implements OnInit {
   private async loadWorkflow(): Promise<void> {
     const id = this.workflowId();
     if (!id) return;
+    this.workflowState.set('loading');
     const end = this._loading.begin();
     try {
       const record = await this.workflowsSvc.getById(id);
-      if (record) {
-        const storedClass = (record as Record<string, unknown>)['message_class'];
-        const trigger = record.trigger_type || 'manual';
-        this.payload.set({
-          name: record.name || '',
-          description: record.description || '',
-          trigger_type: trigger,
-          trigger_event_id: record.trigger_event_id || '',
-          message_class:
-            storedClass === 'relationship' || storedClass === 'marketing'
-              ? storedClass
-              : defaultMessageClassForTrigger(trigger),
-          status: record.status || 'draft',
-        });
-        const cond = record.conditions;
-        if (cond != null && typeof cond === 'object' && (cond as { kind?: string }).kind === 'group') {
-          this.conditions.set(cond as QueryBuilderGroupNode);
-        }
-        const exits = (record as Record<string, unknown>)['exit_conditions'];
-        if (Array.isArray(exits)) {
-          const known = EXIT_CONDITION_OPTIONS.map((o) => o.value as string);
-          this.exitConditions.set(exits.filter((e): e is WorkflowExitCondition => known.includes(String(e))));
-        }
-        if (trigger === 'date_arrives') {
-          const config = parseDateArrivesConfig(record.trigger_event_id);
-          if (config) {
-            this.dateArrivesDaysBefore.set(config.days_before);
-            this.dateArrivesCampaignId.set(config.campaign_id);
-            this.dateArrivesListId.set(config.list_id);
-          }
-        }
-        const loaded = this.outline();
-        this.savedOutline.update((saved) => ({ ...loaded, steps: saved.steps }));
+      if (!record) throw new Error('The automation did not arrive.');
+      const storedClass = (record as Record<string, unknown>)['message_class'];
+      const trigger = record.trigger_type || 'manual';
+      this.payload.set({
+        name: record.name || '',
+        description: record.description || '',
+        trigger_type: trigger,
+        trigger_event_id: record.trigger_event_id || '',
+        message_class:
+          storedClass === 'relationship' || storedClass === 'marketing'
+            ? storedClass
+            : defaultMessageClassForTrigger(trigger),
+        status: record.status || 'draft',
+      });
+      const cond = record.conditions;
+      if (cond != null && typeof cond === 'object' && (cond as { kind?: string }).kind === 'group') {
+        this.conditions.set(cond as QueryBuilderGroupNode);
       }
+      const exits = (record as Record<string, unknown>)['exit_conditions'];
+      if (Array.isArray(exits)) {
+        const known = EXIT_CONDITION_OPTIONS.map((o) => o.value as string);
+        this.exitConditions.set(exits.filter((e): e is WorkflowExitCondition => known.includes(String(e))));
+      }
+      if (trigger === 'date_arrives') {
+        const config = parseDateArrivesConfig(record.trigger_event_id);
+        if (config) {
+          this.dateArrivesDaysBefore.set(config.days_before);
+          this.dateArrivesCampaignId.set(config.campaign_id);
+          this.dateArrivesListId.set(config.list_id);
+        }
+      }
+      const loaded = this.outline();
+      this.savedOutline.update((saved) => ({ ...loaded, steps: saved.steps }));
+      this.workflowState.set('loaded');
     } catch {
+      this.workflowState.set('error');
       this.alertSvc.showError('Could not load the automation.');
     } finally {
       end();
     }
+  }
+
+  /** Try the settings read again, for the "Try again" button the failure message offers. */
+  protected retryLoadWorkflow(): void {
+    void this.loadWorkflow();
   }
 
   /** Try the step read again, for the "Try again" button the failure message offers. */

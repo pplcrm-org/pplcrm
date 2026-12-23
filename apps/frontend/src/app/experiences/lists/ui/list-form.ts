@@ -146,6 +146,7 @@ const COUNT_TYPING_PAUSE_MS = 400;
     [showToolbar]="showToolbar()"
     [enableSelection]="enableSelection()"
     [externalAdvancedFilterModel]="externalAdvancedFilterModel()"
+    [ignoreGlobalSearch]="true"
   ></pc-datagrid>`,
   providers: [{ provide: AbstractAPIService, useExisting: HouseholdsService }],
 })
@@ -183,9 +184,6 @@ export class HouseholdFilterGrid {
   public getCountRowSelected() {
     return this.grid()?.getCountRowSelected() ?? 0;
   }
-  public getDefinition() {
-    return this.grid()?.getDefinition();
-  }
   public triggerFilterChanged() {
     this.grid()?.triggerFilterChanged();
   }
@@ -207,6 +205,7 @@ export class HouseholdFilterGrid {
     [showToolbar]="showToolbar()"
     [enableSelection]="enableSelection()"
     [externalAdvancedFilterModel]="externalAdvancedFilterModel()"
+    [ignoreGlobalSearch]="true"
   ></pc-datagrid>`,
   providers: [{ provide: AbstractAPIService, useExisting: PersonsService }],
 })
@@ -246,9 +245,6 @@ export class PeopleFilterGrid {
 
   public getCountRowSelected() {
     return this.grid()?.getCountRowSelected() ?? 0;
-  }
-  public getDefinition() {
-    return this.grid()?.getDefinition();
   }
   public triggerFilterChanged() {
     this.grid()?.triggerFilterChanged();
@@ -339,8 +335,36 @@ export class ListForm implements OnInit {
 
   protected readonly isDynamic = computed<boolean>(() => this.payload().is_dynamic);
 
+  /**
+   * Also drops the rules the new type has no field for. The server ignores a rule on a field it does
+   * not know, so a kept "First name" rule would make a household list hold every household.
+   */
   protected setObject(object: 'people' | 'households'): void {
+    if (object === this.listType()) return;
     this.payload.update((p) => ({ ...p, object }));
+
+    const fields = new Set(this.listFields().map((field) => field.name));
+    let removed = 0;
+    const keepKnown = (group: QueryBuilderGroupNode): QueryBuilderGroupNode => ({
+      ...group,
+      rules: group.rules.flatMap((node): QueryBuilderNode[] => {
+        if (node.kind === 'group') {
+          const kept = keepKnown(node);
+          return kept.rules.length ? [kept] : [];
+        }
+        if (fields.has(node.field)) return [node];
+        removed += 1;
+        return [];
+      }),
+    });
+    const rules = keepKnown(this.rulesRoot());
+    if (removed === 0) return;
+    this.rulesRoot.set(rules);
+    this.alertSvc.showInfo(
+      removed === 1
+        ? `Removed 1 rule because it does not apply to ${object}.`
+        : `Removed ${removed} rules because they do not apply to ${object}.`,
+    );
   }
 
   protected setDynamic(is_dynamic: boolean): void {
@@ -586,30 +610,12 @@ export class ListForm implements OnInit {
 
   protected readonly counting = this.matchCountResource.isLoading;
 
-  protected readonly previewTags = computed(() => this.flattenPositiveTags(this.rulesRoot()));
-
   // Wizard state
   protected step = signal<1 | 2 | 3 | 4>(1);
 
   protected back() {
     const s = this.step();
     if (s > 1) this.step.set((s - 1) as unknown as 1 | 2 | 3 | 4);
-  }
-
-  protected flattenPositiveTags(group: QueryBuilderGroupNode): string[] {
-    const out: string[] = [];
-    const walk = (rules: QueryBuilderNode[]) => {
-      for (const it of rules) {
-        if (it.kind === 'rule') {
-          const r = it as { kind: 'rule'; op: 'eq' | 'neq'; value: string };
-          if (r.op === 'eq' && r.value) out.push(r.value);
-        } else if (it.kind === 'group') {
-          walk(it.rules as QueryBuilderNode[]);
-        }
-      }
-    };
-    walk(group.rules);
-    return Array.from(new Set(out));
   }
 
   protected goto(step: 1 | 2 | 3 | 4) {
@@ -662,32 +668,11 @@ export class ListForm implements OnInit {
         is_dynamic: formValue.is_dynamic,
       };
 
-      if (payload.is_dynamic) {
-        // Dynamic lists: use current filters/search as definition
-        const def =
-          payload.object === 'people' ? this.peopleGrid()?.getDefinition() : this.householdGrid()?.getDefinition();
-        const tags_expression = this.rulesRoot();
-        payload.definition = {
-          ...(def ?? {}),
-          filterModel: { ...(def?.filterModel ?? {}), tags_expression },
-          advancedFilterModel: tags_expression,
-          // provide a simplified positive-tags list for compatibility
-          tags: this.flattenPositiveTags(tags_expression),
-        };
-      } else {
-        // Static lists: persist a snapshot based on the full filter definition
-        const def =
-          payload.object === 'people' ? this.peopleGrid()?.getDefinition() : this.householdGrid()?.getDefinition();
-        const tags_expression = this.rulesRoot();
-        payload.definition = {
-          ...(def ?? {}),
-          filterModel: { ...(def?.filterModel ?? {}), tags_expression },
-          advancedFilterModel: tags_expression,
-          tags: this.flattenPositiveTags(tags_expression),
-        };
-        // Do not send member_ids limited to the current page; backend will expand definition to all matches
-        delete (payload as Record<string, unknown>)['member_ids'];
-      }
+      // The rules and nothing else. The preview grid also has the text of the top search box, a sort
+      // and column filters; saved with the list, they would limit its members without showing it.
+      // A static list sends no member ids: the backend saves everyone the rules match.
+      const rules = this.rulesRoot();
+      payload.definition = { filterModel: { tags_expression: rules }, advancedFilterModel: rules };
       savePromise = this.listsSvc.add(payload);
     } else {
       const payload: UpdateListType = {
@@ -699,6 +684,8 @@ export class ListForm implements OnInit {
 
     try {
       await savePromise;
+      // Nothing is unsaved any more: without this the leave guard asks about the name just saved.
+      this.form().reset();
       this.alertSvc.showSuccess(this.isNew() ? 'List added' : 'List updated');
       this.listsRefresh.trigger();
       doneFn();
@@ -720,7 +707,6 @@ export class ListForm implements OnInit {
               ? 'Failed to add list'
               : 'Failed to update list';
       this.alertSvc.showError(message);
-      doneFn();
       return false;
     } finally {
       end();

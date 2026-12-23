@@ -16,6 +16,23 @@ import { buildEmailFrameDocument } from './email-frame-document';
 /** Why the message's remote images are blocked or shown; drives the bar above the message. */
 type ImageState = 'blocked' | 'shown-once' | 'always-shown';
 
+const INLINE_REFERENCE = /\/attachments\/cid\/([^"'?]+)|src=["']cid:([^"']+)/gi;
+
+/** A Content-ID as the body spells it: HTML-escaped, and percent-encoded in a signed address. */
+function normalizedCid(raw: string): string {
+  const cid = raw.replace(/&amp;/g, '&');
+  try {
+    return decodeURIComponent(cid).toLowerCase();
+  } catch {
+    return cid.toLowerCase(); // A stored address is not encoded, so it may hold a bare "%".
+  }
+}
+
+/** The Content-IDs of the attachments that a body shows as images. In spam they are still `cid:`. */
+function cidsShownIn(html: string): Set<string> {
+  return new Set([...html.matchAll(INLINE_REFERENCE)].map((m) => normalizedCid(m[1] ?? m[2] ?? '')));
+}
+
 @Component({
   selector: 'pc-email-body',
   imports: [FileSizePipe, AttachmentIconComponent, Icon],
@@ -124,7 +141,13 @@ export class EmailBody {
     const id = this.emailId();
     if (!id) return [] as any[];
     const header = this.store.getEmailHeaderById(id)();
-    return (header?.attachments || []).filter((a: any) => !a.is_inline);
+    const body = this.store.getEmailBodyById(id)();
+    // Emails stored earlier can hold files marked inline that the body does not show, so the mark
+    // alone does not hide a file. Until the body has loaded it does, so the list does not flicker.
+    const shown = body === undefined ? null : cidsShownIn(body);
+    return (header?.attachments || []).filter(
+      (a: any) => !a.is_inline || (shown !== null && !(a.cid && shown.has(normalizedCid(a.cid)))),
+    );
   });
   /**
    * Spam messages are shown in full — subject, sender, body text and the attachment list — so a

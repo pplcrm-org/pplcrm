@@ -7,11 +7,11 @@ import { ActivityService } from '@experiences/activity/services/activity.service
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
-import { TeamsService } from '@experiences/teams/services/teams-service';
 import { WorkflowFormComponent } from './workflow-form';
 import { WorkflowsService } from '../services/workflows-service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { UserService } from '../../../services/user.service';
 
 // Audit finding COM-3 (REVIEW8.md / REVIEW10.md). A save used to send whatever step list the page
 // held, including the empty list it holds before the step read returns and after the read fails.
@@ -62,6 +62,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
           useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) },
         },
         { provide: ConfirmDialogService, useValue: dialogSvc },
+        { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: vi.fn().mockReturnValue('wf-1') } } } },
       ],
@@ -74,7 +75,6 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
             { provide: TagsService, useValue: { getAll: vi.fn().mockResolvedValue(emptyList) } },
             { provide: FormsService, useValue: { getAll: vi.fn().mockResolvedValue(emptyList) } },
             { provide: ListsService, useValue: { getAll: vi.fn().mockResolvedValue(emptyList) } },
-            { provide: TeamsService, useValue: { getAll: vi.fn().mockResolvedValue(emptyList) } },
           ],
         },
       })
@@ -318,6 +318,51 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       await settle();
 
       await expect(component.canDeactivate()).resolves.toBe(true);
+    });
+  });
+
+  // Sweep finding frontend-a-8: a save then sent the blank form's defaults, which turned a live
+  // automation into a manual draft without conditions.
+  describe('when the automation itself was not read', () => {
+    async function nameAndSave(): Promise<boolean> {
+      component['payload'].update((p) => ({ ...p, name: 'Typed name' }));
+      return component['save']();
+    }
+
+    it.each([
+      ['the read failed', () => Promise.reject(new Error('network down'))],
+      ['the read has not returned', () => new Promise(() => undefined)],
+      ['the read returned no automation', () => Promise.resolve(null)],
+    ])('refuses to save when %s', async (_name, read) => {
+      wfSvc.getById.mockImplementation(read);
+      await openExisting();
+      await settle();
+
+      await expect(nameAndSave()).resolves.toBe(false);
+
+      expect(wfSvc.update).not.toHaveBeenCalled();
+      expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
+      expect(alertSvc.showError).toHaveBeenCalled();
+    });
+
+    it('offers Try again in place of the form, and saves the stored settings after it worked', async () => {
+      wfSvc.getById.mockRejectedValueOnce(new Error('network down'));
+      await openExisting(true);
+      await settle();
+      fixture.detectChanges();
+      const page: HTMLElement = fixture.nativeElement;
+      expect(page.textContent).toContain('We could not load this automation');
+      expect(page.querySelector('pc-form-actions')).toBeNull();
+      expect(page.querySelector('pc-tabs')).toBeNull();
+
+      const retry = Array.from(page.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again');
+      retry?.click();
+      await vi.waitFor(() => expect(component['payload']().name).toBe('Volunteer follow-up'));
+      fixture.detectChanges();
+      expect(page.querySelector('pc-form-actions')).not.toBeNull();
+
+      await expect(component['save']()).resolves.toBe(true);
+      expect(wfSvc.updateWithSteps.mock.calls[0][1]).toMatchObject({ trigger_type: 'manual', status: 'active' });
     });
   });
 });

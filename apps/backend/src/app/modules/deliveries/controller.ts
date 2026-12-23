@@ -423,19 +423,18 @@ export class DeliveriesController {
         }
         // Declining (or reopening to 'new') a request a delivery turf is carrying: clear
         // the pointer — one of its two clear sites — and take the door off the volunteer's
-        // list, so nobody drives to deliver a task the office just cancelled. Knock history
+        // list, so nobody drives to deliver a task the office just cancelled. A door where the
+        // turf carries another request (a sign beside a flyer) stays: read the doors before the
+        // update clears the pointers, and look for what is left after it. Knock history
         // is kept; removeDoors only unlinks the household from the turf. A manual staff
         // 'delivered' deliberately does neither: the pointer stays as provenance and the
         // door stays on the turf, where the companion shows it as already served.
+        const doorsByTurf = new Map<string, string[]>();
         if (input.status === 'declined' || input.status === 'new') {
           const carried = await this.requestsRepo.findCarriedDoors(trx, auth.tenant_id, directIds);
-          const byTurf = new Map<string, string[]>();
           for (const r of carried) {
             const turfId = String(r.turf_id);
-            byTurf.set(turfId, [...(byTurf.get(turfId) ?? []), String(r.household_id)]);
-          }
-          for (const [turf_id, household_ids] of byTurf) {
-            await this.turfHouseholds.removeDoors({ tenant_id: auth.tenant_id, turf_id, household_ids }, trx);
+            doorsByTurf.set(turfId, [...(doorsByTurf.get(turfId) ?? []), String(r.household_id)]);
           }
         }
         await this.requestsRepo.setStatusForIds(trx, {
@@ -444,6 +443,12 @@ export class DeliveriesController {
           status: input.status,
           user_id: auth.user_id,
         });
+        for (const [turf_id, doors] of doorsByTurf) {
+          const door = { tenant_id: auth.tenant_id, turf_id };
+          const still = await this.requestsRepo.findHouseholdsCarriedByTurf(trx, { ...door, household_ids: doors });
+          const household_ids = doors.filter((h) => !still.has(h));
+          await this.turfHouseholds.removeDoors({ ...door, household_ids }, trx);
+        }
         await this.requestsService.triggerSignDeliveredWorkflows(trx, auth.tenant_id, newlyDelivered);
       }
       await this.requestsService.logRequestStanding(trx, auth, input.ids, input.status);

@@ -95,8 +95,8 @@ export async function findOrCreateAddressHousehold(
 
 /**
  * Links the submission to the contact who already has this email (filling only an empty name or
- * mobile), or creates the person in `finalHouseholdId`, announces `person.created` (a failure is
- * only logged) and queues the double opt-in email. Returns the person's id.
+ * mobile), or creates the person in `finalHouseholdId` and announces `person.created` (a failure is
+ * only logged). Returns the person's id.
  */
 export async function linkOrCreatePerson(
   trx: Transaction<Models>,
@@ -109,10 +109,9 @@ export async function linkOrCreatePerson(
     creatorId: string;
     email: string;
     contact: SubmissionContact;
-    doubleOptIn: boolean;
   },
 ): Promise<string> {
-  const { existing, tenantId, campaignId, finalHouseholdId, creatorId, email, doubleOptIn } = args;
+  const { existing, tenantId, campaignId, finalHouseholdId, creatorId, email } = args;
   const { firstName, lastName, mobile, notes } = args.contact;
   let personId: string;
 
@@ -169,22 +168,12 @@ export async function linkOrCreatePerson(
     } catch (err) {
       logger.error({ err }, 'Failed to trigger contact_created workflow in WebFormsController');
     }
-
-    // Queue the double opt-in confirmation email (transactional outbox) for brand-new subscribers.
-    if (doubleOptIn) {
-      await enqueueSubscriptionConfirmation(trx, submissionRepo, {
-        tenantId,
-        personId,
-        email,
-        firstName,
-      });
-    }
   }
   return personId;
 }
 
 /**
- * Inserts a transactional-outbox job that emails a new subscriber a signed confirmation link. The job
+ * Inserts a transactional-outbox job that emails a person a signed confirmation link. The job
  * runs only if the surrounding submission transaction commits, keeping the pending person and the
  * confirmation email consistent.
  */
@@ -217,8 +206,9 @@ async function enqueueSubscriptionConfirmation(
 }
 
 /**
- * Records consent for the form's campaign and, when a subscribed row was really added, announces
- * it. A failure of the announcement is only logged.
+ * Records consent for the form's campaign. With double opt-in it queues the email with the link to
+ * confirm, for everyone whose consent is waiting and unless `mayConfirm` is false. Without it, when a
+ * subscribed row was really added, it announces that; a failure of the announcement is only logged.
  */
 export async function recordFormConsent(
   trx: Transaction<Models>,
@@ -228,11 +218,13 @@ export async function recordFormConsent(
     campaignId: string;
     personId: string;
     email: string;
+    firstName: string | null;
     doubleOptIn: boolean;
+    mayConfirm: boolean;
     creatorId: string;
   },
 ): Promise<void> {
-  const { tenantId, campaignId, personId, email, doubleOptIn, creatorId } = args;
+  const { tenantId, campaignId, personId, email, firstName, doubleOptIn, mayConfirm, creatorId } = args;
   // Consent lives in campaign_subscriptions (§15): a form submission is
   // consent for THIS form's campaign only — pending until confirmed when
   // the tenant requires double opt-in. doNothing keeps an existing row
@@ -246,6 +238,20 @@ export async function recordFormConsent(
     consent_at: doubleOptIn ? null : new Date(),
     user_id: creatorId,
   });
+
+  // The link is the only way to confirm, so it goes to someone who was already a contact too, and again
+  // to someone who has not confirmed yet (the link expires). Never to a person who is already subscribed
+  // or who unsubscribed.
+  if (doubleOptIn && mayConfirm) {
+    const waiting =
+      insertedSubscription !== undefined ||
+      (await submissionRepo.findSubscriptionStatus(trx, {
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        person_id: personId,
+      })) === 'pending';
+    if (waiting) await enqueueSubscriptionConfirmation(trx, submissionRepo, { tenantId, personId, email, firstName });
+  }
 
   // REVIEW4 T1-2: a row that landed 'subscribed' just now is a real signup — fire the
   // new_subscriber automations. Not fired for 'pending' rows (those fire on double opt-in

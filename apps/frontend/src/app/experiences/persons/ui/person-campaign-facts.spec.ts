@@ -24,6 +24,9 @@ describe('PersonCampaignFacts', () => {
   let fixture: ComponentFixture<PersonCampaignFacts>;
   let mode: ReturnType<typeof signal<OrgMode>>;
   let modules: ReturnType<typeof signal<ReadonlySet<ModuleId>>>;
+  let updatePerson: ReturnType<typeof vi.fn>;
+  let upsertPersonFact: ReturnType<typeof vi.fn>;
+  let getPersonFacts: ReturnType<typeof vi.fn>;
 
   const text = (): string => fixture.nativeElement.textContent ?? '';
 
@@ -31,6 +34,9 @@ describe('PersonCampaignFacts', () => {
     TestBed.resetTestingModule();
     mode = signal<OrgMode>(orgMode);
     modules = signal<ReadonlySet<ModuleId>>(new Set(enabled));
+    updatePerson = vi.fn().mockResolvedValue(undefined);
+    upsertPersonFact = vi.fn().mockResolvedValue(undefined);
+    getPersonFacts = vi.fn().mockResolvedValue([]);
 
     TestBed.configureTestingModule({
       imports: [PersonCampaignFacts],
@@ -51,7 +57,8 @@ describe('PersonCampaignFacts', () => {
         {
           provide: CampaignsService,
           useValue: {
-            getPersonFacts: vi.fn().mockResolvedValue([]),
+            getPersonFacts,
+            upsertPersonFact,
             getPersonSubscriptions: vi.fn().mockResolvedValue({
               email: 'someone@example.com',
               do_not_contact: false,
@@ -63,7 +70,7 @@ describe('PersonCampaignFacts', () => {
             setSubscription: vi.fn(),
           },
         },
-        { provide: PersonsService, useValue: { update: vi.fn() } },
+        { provide: PersonsService, useValue: { update: updatePerson } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
@@ -121,6 +128,126 @@ describe('PersonCampaignFacts', () => {
 
     it('still offers the do-not-contact override', () => {
       expect(text()).toContain('do-not-contact');
+    });
+  });
+
+  // Sweep frontend-b-9.
+  describe('a choice that is still being saved, or was not saved', () => {
+    beforeEach(async () => {
+      await build('campaign', []);
+    });
+
+    const settle = async (): Promise<void> => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    /** The dropdown under this label. */
+    const select = (label: string): HTMLSelectElement => {
+      const labels: HTMLLabelElement[] = Array.from(fixture.nativeElement.querySelectorAll('label'));
+      const found = labels.find((el) => el.textContent?.includes(label))?.querySelector('select');
+      if (!found) throw new Error(`No "${label}" dropdown on the card`);
+      return found;
+    };
+
+    const choose = (label: string, value: string): void => {
+      const control = select(label);
+      control.value = value;
+      control.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    const pendingUpdate = (): { resolve: () => void; reject: () => void } => {
+      let resolve: () => void = () => undefined;
+      let reject: () => void = () => undefined;
+      updatePerson.mockReturnValueOnce(
+        new Promise<void>((res, rej) => {
+          resolve = res;
+          reject = () => rej(new Error('no connection'));
+        }),
+      );
+      return { resolve, reject };
+    };
+
+    it('does not carry one person’s saved status over to a next person with the same stored value', async () => {
+      choose('Volunteer status', 'active');
+      await settle();
+      expect(select('Volunteer status').value).toBe('active');
+
+      fixture.componentRef.setInput('personId', 'p2');
+      fixture.detectChanges();
+      await settle();
+
+      expect(select('Volunteer status').value).toBe('');
+    });
+
+    it.each([
+      ['Volunteer status', 'active'],
+      ['Staff status', 'active'],
+      ['Senior (65+)', 'true'],
+    ])('puts %s back when the save fails', async (label, value) => {
+      updatePerson.mockRejectedValueOnce(new Error('no connection'));
+      choose(label, value);
+      expect(updatePerson).toHaveBeenCalledTimes(1);
+      await settle();
+
+      expect(select(label).value).toBe('');
+    });
+
+    it.each(['resolve', 'reject'] as const)(
+      'leaves the next person’s status alone when the first save finishes late (%s)',
+      async (outcome) => {
+        const save = pendingUpdate();
+        choose('Volunteer status', 'active');
+        fixture.componentRef.setInput('personId', 'p2');
+        fixture.detectChanges();
+        expect(select('Volunteer status').value).toBe('');
+
+        save[outcome]();
+        await settle();
+
+        expect(updatePerson).toHaveBeenCalledWith('p1', { volunteer_status: 'active' });
+        expect(select('Volunteer status').value).toBe('');
+      },
+    );
+
+    it.each([
+      ['Mark as do-not-contact', { do_not_contact: true }],
+      ['Mark as deceased', { deceased_at: expect.any(Date), do_not_contact: true }],
+    ])('leaves the next person as they were when "%s" on the first person finishes late', async (action, change) => {
+      const save = pendingUpdate();
+      const button = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find((el) =>
+        el.textContent?.includes(action),
+      );
+      button?.click();
+      await vi.waitFor(() => expect(updatePerson).toHaveBeenCalledWith('p1', change));
+
+      fixture.componentRef.setInput('personId', 'p2');
+      fixture.detectChanges();
+      await settle();
+      save.resolve();
+      await settle();
+
+      expect(text()).toContain('Mark as do-not-contact');
+      expect(text()).toContain('Mark as deceased');
+      expect(text()).not.toContain('All outreach is suppressed');
+    });
+
+    it.each([
+      ['Support level', 'support_level', 'strong', 'against'],
+      ['Voting status', 'voting_status', 'will_vote', 'not_voting'],
+    ])('puts %s back to the saved value when the save fails', async (label, column, stored, picked) => {
+      getPersonFacts.mockResolvedValue([{ campaign_id: 'c1', [column]: stored }]);
+      fixture.componentRef.setInput('personId', 'p2');
+      fixture.detectChanges();
+      await settle();
+      expect(select(label).value).toBe(stored);
+
+      upsertPersonFact.mockRejectedValueOnce(new Error('no connection'));
+      choose(label, picked);
+      expect(upsertPersonFact).toHaveBeenCalledTimes(1);
+
+      await vi.waitFor(() => expect(select(label).value).toBe(stored));
     });
   });
 

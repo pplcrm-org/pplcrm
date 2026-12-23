@@ -70,7 +70,7 @@ async function cancelSupersededSubscription(tenantId: string, subscriptionId: st
 
 const settingsRepo = new SettingsRepo();
 
-/** Dedup flag prefix shared with `usage-limits.ts`'s notify-then-adjust bracket alerts — cleared
+/** Dedup flag prefix shared with `usage-limits.ts`'s adjust-then-notify bracket alerts — cleared
  * here once a cycle-boundary downgrade lands, so a future re-growth past the same bracket sends
  * a fresh notice instead of staying suppressed forever. */
 const BRACKET_FLAG_PREFIX = 'bracket_';
@@ -100,7 +100,7 @@ async function clearBracketFlags(tenantId: string, adminUserId: string): Promise
 }
 
 /**
- * Cycle-boundary downgrade reconciliation (base plan §4): notify-then-adjust only ever moves the
+ * Cycle-boundary downgrade reconciliation (base plan §4): adjust-then-notify only ever moves the
  * billed quantity *up* mid-cycle (see `usage-limits.checkTenantUsage`) — a shrink in emailable
  * subscribers is applied here instead, on `invoice.paid`, which proves we've just crossed a
  * billing-cycle boundary. No-ops for free/enterprise (no Stripe quantity to reconcile).

@@ -84,6 +84,25 @@ describe('TasksBoard', () => {
     expect(component['countSentence']()).toContain('waiting for an owner');
   });
 
+  it('shows the waiting reason as text, without the HTML of the description', async () => {
+    mockTasksSvc.getAll.mockResolvedValue({
+      rows: [
+        {
+          ...baseRow,
+          status: 'waiting',
+          details: '<p>Waiting on the <strong>printer</strong> quote</p><p>More</p>',
+        },
+      ],
+      count: 1,
+    });
+    await runInit();
+    fixture.detectChanges();
+
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toContain('Waiting on the printer quote');
+    expect(text).not.toContain('<p>');
+  });
+
   it('says so when the server holds more tasks than the capped load returned', async () => {
     mockTasksSvc.getAll.mockResolvedValue({ rows: [baseRow], count: 4200 });
     await runInit();

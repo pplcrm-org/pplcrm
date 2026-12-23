@@ -164,25 +164,14 @@ export class HouseholdRepo extends BaseRepository<'households'> {
       .executeTakeFirst();
   }
 
-  public async findByFingerprint(
-    input: { tenant_id: string; fp_street: string | null; fp_full?: string | null },
-    trx?: Transaction<Models>,
-  ) {
-    const sel = this.getSelect(trx).where('tenant_id', '=', input.tenant_id);
-
-    if (input.fp_full) {
-      const full = await sel.where('address_fp_full', '=', input.fp_full).selectAll().limit(1).executeTakeFirst();
-      if (full) return full;
-    }
-    if (input.fp_street) {
-      return await this.getSelect(trx)
-        .where('tenant_id', '=', input.tenant_id)
-        .where('address_fp_street', '=', input.fp_street)
-        .selectAll()
-        .limit(1)
-        .executeTakeFirst();
-    }
-    return undefined;
+  /** The household at exactly this address, unit and city included. The street line alone is not a match. */
+  public async findByFingerprint(input: { tenant_id: string; fp_full: string }, trx?: Transaction<Models>) {
+    return this.getSelect(trx)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('address_fp_full', '=', input.fp_full)
+      .selectAll()
+      .limit(1)
+      .executeTakeFirst();
   }
 
   /**

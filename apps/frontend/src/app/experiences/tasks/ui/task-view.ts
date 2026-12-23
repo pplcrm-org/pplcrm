@@ -145,6 +145,12 @@ export class TaskView {
       // An editor left open on the previous task must not save its text onto this one.
       this.isEditingDetails.set(false);
       this.isEditingDueDate.set(false);
+      // Nor may a comment, subtask or attachment typed for the previous task be added to this one.
+      this.newComment.set('');
+      this.subtaskName.set('');
+      this.attName.set('');
+      this.attUrl.set('');
+      this.mc.updateFromInput('', 0);
       void untracked(() => this.load(currentId));
     });
   }
@@ -192,19 +198,23 @@ export class TaskView {
     }
   }
 
+  // Each reload below is dropped if the person has moved to another task before it answers.
   private async loadComments() {
-    const list = await this.tasks.api.tasks.getComments.query(this.id());
-    this.comments.set(list);
+    const id = this.id();
+    const list = await this.tasks.api.tasks.getComments.query(id);
+    if (this.id() === id) this.comments.set(list);
   }
 
   private async loadAttachments() {
-    const list = await this.tasks.api.tasks.getAttachments.query(this.id());
-    this.attachments.set(list);
+    const id = this.id();
+    const list = await this.tasks.api.tasks.getAttachments.query(id);
+    if (this.id() === id) this.attachments.set(list);
   }
 
   private async loadSubtasks() {
-    const list = await this.tasks.api.tasks.getSubtasks.query(this.id());
-    this.subtasks.set(list);
+    const id = this.id();
+    const list = await this.tasks.api.tasks.getSubtasks.query(id);
+    if (this.id() === id) this.subtasks.set(list);
   }
 
   protected asDate(v: any) {
@@ -315,8 +325,11 @@ export class TaskView {
     if (!name || this.adding.has('subtask')) return;
     this.adding.add('subtask');
     const end = this._loading.begin();
+    const id = this.id();
     try {
-      await this.tasks.api.tasks.addSubtask.mutate({ task_id: this.id(), name });
+      await this.tasks.api.tasks.addSubtask.mutate({ task_id: id, name });
+      // The person may have moved to another task while this was saving; leave that one alone.
+      if (this.id() !== id) return;
       this.subtaskName.set('');
       await this.loadSubtasks();
       this.refreshActivities();
@@ -382,8 +395,10 @@ export class TaskView {
     if (!plain || this.adding.has('comment')) return;
     this.adding.add('comment');
     const end = this._loading.begin();
+    const id = this.id();
     try {
-      await this.tasks.api.tasks.addComment.mutate({ task_id: this.id(), comment: plain });
+      await this.tasks.api.tasks.addComment.mutate({ task_id: id, comment: plain });
+      if (this.id() !== id) return;
       this.newComment.set('');
       await Promise.all([this.loadComments(), this.loadAttachments(), this.loadSubtasks()]);
       this.refreshActivities();
@@ -402,8 +417,10 @@ export class TaskView {
     if (!name || this.adding.has('attachment')) return;
     this.adding.add('attachment');
     const end = this._loading.begin();
+    const id = this.id();
     try {
-      await this.tasks.api.tasks.addAttachment.mutate({ task_id: this.id(), filename: name, url });
+      await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url });
+      if (this.id() !== id) return;
       this.attName.set('');
       this.attUrl.set('');
       await this.loadAttachments();

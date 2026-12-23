@@ -169,13 +169,20 @@ export class FilesRepo extends BaseRepository<'files'> {
   public findBySha256(input: {
     tenant_id: string;
     sha256_hex: string;
+    /** Only a file that belongs to this record. */
+    entity?: { type: string; id: string | null };
   }): Promise<Selectable<Models['files']> | undefined> {
-    return this.db
+    let query = this.db
       .selectFrom('files')
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
-      .where('sha256_hex', '=', input.sha256_hex)
-      .executeTakeFirst();
+      .where('sha256_hex', '=', input.sha256_hex);
+    if (input.entity) {
+      query = query
+        .where('entity_type', '=', input.entity.type)
+        .where('entity_id', input.entity.id === null ? 'is' : '=', input.entity.id);
+    }
+    return query.executeTakeFirst();
   }
 
   /** The id and blob key of one file in the tenant. */

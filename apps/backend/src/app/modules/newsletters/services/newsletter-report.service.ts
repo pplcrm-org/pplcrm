@@ -316,8 +316,8 @@ export class NewsletterReportService extends NewsletterService {
       let total = 0;
       for (const t of timelinePoints) {
         total += t.opens;
-        // Bucket keys are Postgres-local hour strings; treat them as local time.
-        if (new Date(t.time.replace(' ', 'T')).getTime() <= cutoff) within += t.opens;
+        // A bucket is the start of its hour in UTC, as ISO text.
+        if (new Date(t.time).getTime() <= cutoff) within += t.opens;
       }
       opensIn24hPct = total > 0 ? (within / total) * 100 : null;
     }

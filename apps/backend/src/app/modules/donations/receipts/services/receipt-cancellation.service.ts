@@ -81,20 +81,24 @@ export class ReceiptCancellationService extends ReceiptsService {
       throw new BadRequestError('Give a short reason — it is recorded on the cancelled receipt.');
     }
 
-    const campaign = await this.lookups.loadCampaignFacts(tenantId, predecessor.campaign_id);
-    const { settings } = await this.settings.assertIssuable(tenantId, campaign);
-    if (settings.regime !== predecessor.regime) {
-      throw new PreconditionFailedError(
-        'The workspace regime changed since this receipt was issued. Cancel it and issue a fresh receipt instead.',
-      );
-    }
-
     const items = await this.getRepo().getItems(tenantId, receiptId);
     const donationIds = items.map((i) => i.donation_id);
     const donations = donationIds.length ? await this.donationsRepo.listDonationsByIds(tenantId, donationIds) : [];
     const surviving = donations.filter((d) => d.status === 'succeeded');
     if (surviving.length === 0) {
       throw new PreconditionFailedError('Every gift on this receipt was refunded — there is nothing left to reissue.');
+    }
+
+    // A cumulative receipt stores no campaign of its own; the gifts it covers say which rules apply.
+    const campaign =
+      predecessor.kind === 'cumulative'
+        ? await this.lookups.cumulativeCampaignFacts(tenantId, surviving)
+        : await this.lookups.loadCampaignFacts(tenantId, predecessor.campaign_id);
+    const { settings } = await this.settings.assertIssuable(tenantId, campaign);
+    if (settings.regime !== predecessor.regime) {
+      throw new PreconditionFailedError(
+        'The workspace regime changed since this receipt was issued. Cancel it and issue a fresh receipt instead.',
+      );
     }
 
     const perGiftDonation = predecessor.kind === 'per_gift' ? surviving[0] : null;

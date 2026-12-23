@@ -306,15 +306,51 @@ describe('Seats at an event', () => {
     expect(await attempt).toMatchObject({ status: 'registered' });
   });
 
+  const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+  const markSent = () =>
+    db
+      .updateTable('background_jobs')
+      .set({ status: 'completed' })
+      .where('tenant_id', '=', tenant_id)
+      .where('status', '=', 'pending')
+      .execute();
+
+  // accounts-public-7: only a cancelled registration got its reminder back.
+  describe('when a wrong "Attended" or "No Show" is set back to "Registered"', () => {
+    const back = (id: string) => controller.updateRegistration(id, { status: 'registered' }, auth);
+
+    it('clears the check-in time and queues the reminder again', async () => {
+      const event = await addEvent(null);
+      const id = String((await add(event.id, await addPerson())).id);
+      await controller.checkIn(id, auth);
+      expect(await reminders()).toEqual([]);
+      expect(await back(id)).toMatchObject({ status: 'registered', checked_in_at: null });
+      expect(await reminders()).toEqual([REMINDER_AT]);
+
+      await controller.updateRegistration(id, { status: 'no_show' }, auth);
+      expect(await reminders()).toEqual([]);
+      await back(id);
+      expect(await reminders()).toEqual([REMINDER_AT]);
+      // Saving the status it already has changes nothing.
+      await markSent();
+      await back(id);
+      expect(await reminders()).toEqual([]);
+    });
+
+    it('sends no second reminder in the last day, when the first has gone out', async () => {
+      const event = await addEvent(null);
+      await controller.updateEvent(event.id, { start_time: inHours(3), end_time: inHours(5) }, auth);
+      const id = String((await add(event.id, await addPerson())).id);
+      expect(await reminders()).toHaveLength(1);
+      await markSent();
+
+      await controller.checkIn(id, auth);
+      await back(id);
+      expect(await reminders()).toEqual([]);
+    });
+  });
+
   describe('when the event is edited after reminders went out', () => {
-    const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
-    const markSent = () =>
-      db
-        .updateTable('background_jobs')
-        .set({ status: 'completed' })
-        .where('tenant_id', '=', tenant_id)
-        .where('status', '=', 'pending')
-        .execute();
     /** An event that starts in 10 hours, whose one person has already been reminded. */
     const remindedEvent = async () => {
       const event = await addEvent(null);

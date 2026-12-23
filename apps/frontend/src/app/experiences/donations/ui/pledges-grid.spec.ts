@@ -24,7 +24,7 @@ describe('PledgesGridComponent', () => {
       monthly_amount: 2000,
       status: 'active',
       started_at: '2026-01-01T00:00:00Z',
-      next_billing_date: '2026-02-01T00:00:00Z',
+      next_billing_date: '2027-01-15',
       state: 'ON',
       country: 'CA',
     },
@@ -134,6 +134,22 @@ describe('PledgesGridComponent', () => {
 
     const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'));
     expect(rows.map((row) => row.querySelector('button') !== null)).toEqual([true, true, true, false]);
+  });
+
+  it('shows the next payment on the day the server sent, west of UTC too', async () => {
+    // The test zone (vite.config.ts) must be west of UTC, or a one-day shift would not show.
+    expect(new Date('2027-01-15').getDate()).toBe(14);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const cells = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr:first-child td');
+    const expected = new Date(2027, 0, 15).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    expect(cells[4]?.textContent?.trim()).toBe(expected);
   });
 
   it('should map pledge status to the correct badge class', () => {

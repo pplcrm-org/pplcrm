@@ -1,7 +1,6 @@
 import formBody from '@fastify/formbody';
 import type { FastifyPluginCallback } from 'fastify';
 
-import { BaseRepository } from '../../../lib/base.repo';
 import { PUBLIC_FAILURE_MESSAGE, httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
 import { checkRateLimit } from '../../../lib/rate-limiter';
 import { logger } from '../../../logger';
@@ -9,8 +8,10 @@ import { emitDomainEvent } from '../../../lib/domain-events';
 import { decodeUnsubscribeToken, type UnsubscribeTokenPayload } from '../unsubscribe-token';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { bindRequestTenant } from '../../../lib/tenant-context';
+import { CampaignSubscriptionsRepo } from '../../campaigns/repositories/campaign-subscriptions.repo';
 
-const db = new BaseRepository('campaign_subscriptions').db;
+const subscriptions = new CampaignSubscriptionsRepo();
+const db = subscriptions.db;
 
 // One-click unsubscribe (RFC 8058) for both outbound paths: automation emails, and the
 // List-Unsubscribe header on newsletters. The token authenticates the request: it names exactly
@@ -149,28 +150,99 @@ function confirmPromptPage(email: string, actionPath: string, orgName: string | 
 </html>`;
 }
 
+interface OptOutPerson {
+  id: string;
+  email: string | null;
+}
+
 /**
  * Whose consent this link changes. Normally the person it names. Once that record has been merged into
  * another one it no longer exists, and the remaining record is found by the address the link was sent
  * to: otherwise the page would say "You're unsubscribed" while mail to that address went on.
  */
-async function peopleForToken(payload: UnsubscribeTokenPayload): Promise<string[]> {
+async function peopleForToken(payload: UnsubscribeTokenPayload): Promise<OptOutPerson[]> {
   const named = await db
     .selectFrom('persons')
-    .select('id')
+    .select(['id', 'email'])
     .where('tenant_id', '=', payload.tenantId)
     .where('id', '=', payload.personId)
     .executeTakeFirst();
-  if (named) return [String(named.id)];
+  if (named) return [{ id: String(named.id), email: named.email }];
 
   const email = payload.email.trim().toLowerCase();
   const sameAddress = await db
     .selectFrom('persons')
-    .select('id')
+    .select(['id', 'email'])
     .where('tenant_id', '=', payload.tenantId)
     .where((eb) => eb.or([eb('email', '=', email), eb('email2', '=', email)]))
     .execute();
-  return sameAddress.map((person) => String(person.id));
+  return sameAddress.map((person) => ({ id: String(person.id), email: person.email }));
+}
+
+/**
+ * Store the opt-out for these people and return the ids of those whose consent changed.
+ *
+ * Someone with no subscription row in the link's scope gets an 'unsubscribed' one. Relationship
+ * automations may email a person who has no row, so without it their opt-out would leave no trace and
+ * the next step would email them. One row, in the office campaign, is enough for an automation link:
+ * the automation consent check looks at every campaign.
+ */
+async function recordOptOut(payload: UnsubscribeTokenPayload, people: OptOutPerson[]): Promise<Set<string>> {
+  const { tenantId, campaignId } = payload;
+  const personIds = people.map((person) => person.id);
+  return db.transaction().execute(async (trx) => {
+    const updated = await trx
+      .updateTable('campaign_subscriptions')
+      .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('person_id', 'in', personIds)
+      .where('status', '!=', 'unsubscribed')
+      .$if(Boolean(campaignId), (qb) => qb.where('campaign_id', '=', String(campaignId)))
+      .returning('person_id')
+      .execute();
+    const changed = new Set(updated.map((row) => String(row.person_id)));
+
+    const rows = await trx
+      .selectFrom('campaign_subscriptions')
+      .select('person_id')
+      .where('tenant_id', '=', tenantId)
+      .where('person_id', 'in', personIds)
+      .$if(Boolean(campaignId), (qb) => qb.where('campaign_id', '=', String(campaignId)))
+      .execute();
+    const withRow = new Set(rows.map((row) => String(row.person_id)));
+    const withoutRow = people.filter((person) => !withRow.has(person.id));
+    if (withoutRow.length === 0) return changed;
+
+    const tenant = await trx.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+    const campaign = await trx
+      .selectFrom('campaigns')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .$if(Boolean(campaignId), (qb) => qb.where('id', '=', String(campaignId)))
+      .$if(!campaignId, (qb) => qb.where('kind', '=', 'office'))
+      .executeTakeFirst();
+    // Never report success for an opt-out that was not stored: the error page offers another try.
+    // A plain Error: its text goes to the log, never to the page.
+    if (!tenant?.admin_id || !campaign) {
+      throw new Error('Cannot store an unsubscribe: the workspace has no admin or no campaign for it');
+    }
+    for (const person of withoutRow) {
+      await subscriptions.setStatus(
+        {
+          tenant_id: tenantId,
+          campaign_id: String(campaign.id),
+          person_id: person.id,
+          email: person.email ?? payload.email.trim().toLowerCase(),
+          status: 'unsubscribed',
+          consent_source: 'manual',
+          user_id: String(tenant.admin_id),
+        },
+        trx,
+      );
+      changed.add(person.id);
+    }
+    return changed;
+  });
 }
 
 const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
@@ -222,20 +294,8 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
     }
     bindRequestTenant(payload.tenantId);
 
-    const personIds = await peopleForToken(payload);
-    const unsubscribed = new Set<string>();
-    if (personIds.length > 0) {
-      let update = db
-        .updateTable('campaign_subscriptions')
-        .set({ status: 'unsubscribed', unsubscribed_at: new Date() })
-        .where('tenant_id', '=', payload.tenantId)
-        .where('person_id', 'in', personIds)
-        .where('status', '!=', 'unsubscribed');
-      if (payload.campaignId) {
-        update = update.where('campaign_id', '=', payload.campaignId);
-      }
-      for (const row of await update.returning('person_id').execute()) unsubscribed.add(String(row.person_id));
-    }
+    const people = await peopleForToken(payload);
+    const unsubscribed = people.length > 0 ? await recordOptOut(payload, people) : new Set<string>();
 
     logger.info(
       { tenantId: payload.tenantId, personId: payload.personId, campaignId: payload.campaignId ?? null },
@@ -246,7 +306,7 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
     // REVIEW4 T1-2: a row landing 'unsubscribed' fires the new_unsubscriber automations
     // (win-back/goodbye). Best-effort only — this route is public and the consent write above
-    // must NEVER fail because enrollment failed. A repeat click updates zero rows and fires nothing.
+    // must NEVER fail because enrollment failed. A repeat click changes nothing and fires nothing.
     for (const personId of unsubscribed) {
       try {
         await emitDomainEvent({
