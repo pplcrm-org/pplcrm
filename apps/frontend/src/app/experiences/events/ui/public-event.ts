@@ -3,6 +3,7 @@ import { PublicOrgHeader } from '../../../shared/components/public-org-header/pu
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, type WorkspaceCurrency } from '@common';
 
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
@@ -148,7 +149,7 @@ const COUNTRY_OPTIONS = [
                           }
                         </div>
                         <span class="text-sm font-semibold tabular-nums text-primary">
-                          {{ ticket.price_cents ? '$' + (ticket.price_cents / 100).toFixed(2) : 'Free' }}
+                          {{ formatPrice(ticket.price_cents) }}
                         </span>
                       </div>
                     }
@@ -281,6 +282,8 @@ export class PublicEventComponent implements OnInit {
   protected readonly orgName = signal('Our organization');
   protected readonly event = signal<PublicEventInfo | null>(null);
   protected readonly tickets = signal<PublicTicket[]>([]);
+  /** The workspace's currency, sent with the event: a visitor has no workspace settings to read. */
+  private readonly currency = signal<WorkspaceCurrency>(DEFAULT_CURRENCY);
   protected readonly isPast = signal(false);
   protected readonly isFull = signal(false);
   protected readonly remaining = signal<number | null>(null);
@@ -333,6 +336,10 @@ export class PublicEventComponent implements OnInit {
         return next;
       });
     }
+  }
+
+  protected formatPrice(cents: number | null): string {
+    return cents ? formatMoney(cents, this.currency()) : 'Free';
   }
 
   protected async submit(): Promise<void> {
@@ -401,6 +408,7 @@ export class PublicEventComponent implements OnInit {
       if (data?.orgName) this.orgName.set(String(data.orgName));
       this.event.set(data.event as PublicEventInfo);
       this.tickets.set(Array.isArray(data.tickets) ? (data.tickets as PublicTicket[]) : []);
+      this.currency.set(toWorkspaceCurrency(data.currency));
       this.isPast.set(!!data.isPast);
       this.isFull.set(!!data.isFull);
       this.remaining.set(typeof data.remaining === 'number' ? data.remaining : null);

@@ -72,8 +72,7 @@
           <div class="flex justify-between text-xs px-1">
             <span class="font-semibold">{{ ticket.name }}</span>
             <span class="text-base-content/60">
-              {{ ticket.price_cents ? '$' + (ticket.price_cents / 100).toFixed(2) : 'Free' }} @if (ticket.capacity) { ·
-              {{ ticket.capacity }} max }
+              {{ formatPrice(ticket.price_cents) }} @if (ticket.capacity) { · {{ ticket.capacity }} max }
             </span>
           </div>
           } }

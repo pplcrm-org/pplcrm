@@ -304,7 +304,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Set a capacity if seats are limited',
             detail:
-              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
           },
           {
             title: 'Review turnout',

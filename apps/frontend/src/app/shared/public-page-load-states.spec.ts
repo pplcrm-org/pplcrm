@@ -63,6 +63,23 @@ describe('public page load states', () => {
     });
   });
 
+  it.each([
+    ['GBP', '£25.00'],
+    ['EUR', '€25.00'],
+  ])('an event page shows ticket prices in the currency the server sends (%s)', async (currency, price) => {
+    const event = { name: 'Rally', start_time: '2027-01-05T18:00:00Z', end_time: '2027-01-05T20:00:00Z', fields: [] };
+    const tickets = [
+      { name: 'Standard', price_cents: 2500 },
+      { name: 'Student', price_cents: 0 },
+    ];
+    const text = await textFor(PublicEventComponent, () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ event, tickets, currency }) }),
+    );
+    expect(text).toContain(price);
+    expect(text).toContain('Free');
+    expect(text).not.toContain('$');
+  });
+
   it('says a form is closed only when the server says so', async () => {
     const text = await textFor(PublicFormComponent, () =>
       Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: 'closed', orgName: 'Org' }) }),

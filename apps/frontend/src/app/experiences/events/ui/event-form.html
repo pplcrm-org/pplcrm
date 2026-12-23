@@ -205,7 +205,7 @@
                       placeholder="0"
                       min="0"
                       step="1"
-                      title="Price in cents (e.g. 2500 = $25.00)"
+                      [title]="'Price in cents (e.g. 2500 = ' + formatPrice(2500) + ')'"
                       [value]="newTicket().price_cents"
                       (input)="setNewTicketPrice($event)"
                     />

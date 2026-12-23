@@ -183,6 +183,30 @@ describe('PersonView', () => {
     expect(component['activityData']().newsletters).toHaveLength(1);
   });
 
+  describe('links on the Volunteer tab', () => {
+    async function volunteerTabLinks(): Promise<(string | null)[]> {
+      await personLoaded();
+      component['activeTab'].set('volunteer');
+      fixture.detectChanges();
+      const links = (fixture.nativeElement as HTMLElement).querySelectorAll('pc-tab-panel#volunteer a');
+      return [...links].map((link) => link.getAttribute('href'));
+    }
+
+    it('opens the event a signup belongs to, not a page numbered after the signup', async () => {
+      mockVolunteerSvc.getHistoryForPerson.mockResolvedValue([
+        { id: 's1', event_id: 'ev9', event_name: 'Cleanup', status: 'attended' },
+      ]);
+      await component['loadAllData']();
+      expect(await volunteerTabLinks()).toEqual(['/events/shifts/ev9']);
+    });
+
+    it('offers to create a volunteer shift when the person has none', async () => {
+      mockVolunteerSvc.getHistoryForPerson.mockResolvedValue([]);
+      await component['loadAllData']();
+      expect(await volunteerTabLinks()).toEqual(['/events/shifts/add']);
+    });
+  });
+
   it('should copy text to clipboard and show success alert', async () => {
     await fixture.whenStable();
     fixture.detectChanges();

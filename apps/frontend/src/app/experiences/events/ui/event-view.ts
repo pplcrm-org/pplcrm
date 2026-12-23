@@ -18,6 +18,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { AuthService } from '../../../auth/auth-service';
 import { downloadCsv } from '../../../shared/csv-download';
 import { publicPageUrl } from '../../../shared/public-pages';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
 import { PersonsService } from '../../persons/services/persons-service';
@@ -55,6 +56,7 @@ export class EventViewComponent {
   private readonly auth = inject(AuthService);
   private readonly eventsFrontendSvc = inject(EventsFrontendService);
   private readonly eventsSvc = inject(EventsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly personsSvc = inject(PersonsService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -312,6 +314,10 @@ export class EventViewComponent {
     }
   }
 
+  protected formatPrice(cents: number | null | undefined): string {
+    return cents ? this.money.format(cents) : 'Free';
+  }
+
   protected exportCsv() {
     const regs = this.registrations().filter((r) => r.status !== 'cancelled');
     const headers = ['First Name', 'Last Name', 'Email', 'Mobile', 'Ticket Type', 'Price', 'Status', 'Checked In At'];
@@ -321,7 +327,7 @@ export class EventViewComponent {
       r.email ?? '',
       r.mobile ?? '',
       r.ticket_type_name ?? '',
-      r.ticket_price_cents != null ? `$${(r.ticket_price_cents / 100).toFixed(2)}` : 'Free',
+      this.formatPrice(r.ticket_price_cents),
       r.status ?? '',
       r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '',
     ]);

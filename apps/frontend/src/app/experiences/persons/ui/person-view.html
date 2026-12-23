@@ -382,12 +382,12 @@
                 i18n-hint="PersonView|Volunteer empty hint@@person.volunteer.emptyHint"
                 hint="Shifts they sign up for or are assigned to appear here."
               >
-                <!-- /events has no index child — only /events/shifts renders (REVIEW7 D3). -->
+                <!-- No page lists events or shifts: /events and /events/shifts are blank. -->
                 <a
                   class="btn btn-outline btn-primary btn-sm mt-1"
-                  [routerLink]="['/events/shifts']"
+                  [routerLink]="['/events/shifts/add']"
                   i18n="@@person.volunteer.emptyCta"
-                  >Browse events &amp; shifts</a
+                  >Create a volunteer shift</a
                 >
               </pc-empty-state>
               } @else {
@@ -406,7 +406,7 @@
                     @for (shift of volunteerHistory(); track shift.id) {
                     <tr class="hover:bg-base-200/50">
                       <td class="font-semibold">
-                        <a class="hover:text-primary" [routerLink]="['/events/shifts', shift.id]"
+                        <a class="hover:text-primary" [routerLink]="['/events/shifts', shift.event_id]"
                           >{{ shift.event_name }}</a
                         >
                       </td>

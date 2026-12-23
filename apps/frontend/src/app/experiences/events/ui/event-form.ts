@@ -16,6 +16,7 @@ import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-sele
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 import { AuthService } from '../../../auth/auth-service';
 import { publicPageUrl } from '../../../shared/public-pages';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 
 import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../../libs/common/src';
 import { EventsService } from '../../../services/api/events-service';
@@ -57,6 +58,7 @@ export class EventFormComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly eventsFrontendSvc = inject(EventsFrontendService);
   private readonly eventsSvc = inject(EventsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly router = inject(Router);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -261,8 +263,7 @@ export class EventFormComponent implements OnInit {
   }
 
   protected formatPrice(cents: number): string {
-    if (!cents) return 'Free';
-    return `$${(cents / 100).toFixed(2)}`;
+    return cents ? this.money.format(cents) : 'Free';
   }
 
   protected async loadEvent() {

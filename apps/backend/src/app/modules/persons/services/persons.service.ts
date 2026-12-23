@@ -185,7 +185,7 @@ export class PersonsService {
             const createdPerson = result as Record<string, unknown>;
             const personName =
               `${createdPerson['first_name'] || ''} ${createdPerson['last_name'] || ''}`.trim() || 'unnamed contact';
-            const link = `${env.appUrl}/persons/${createdPerson['id']}`;
+            const link = `${env.appUrl}/people/${createdPerson['id']}`;
             if (notificationEnabled(assignee.profile_preferences, 'person_assigned_in_app')) {
               const notificationsRepo = new NotificationsRepo();
               await notificationsRepo.pushNotification({
@@ -194,7 +194,7 @@ export class PersonsService {
                 title: 'Contact Assigned',
                 message: `You have been assigned ownership of the contact: "${personName}"`,
                 type: 'person',
-                link: `/persons/${createdPerson['id']}`,
+                link: `/people/${createdPerson['id']}`,
               });
             }
             if (assignee.email && notificationEnabled(assignee.profile_preferences, 'person_assigned')) {
@@ -297,7 +297,7 @@ export class PersonsService {
             if (assignee) {
               const personName =
                 `${updatedPerson['first_name'] || ''} ${updatedPerson['last_name'] || ''}`.trim() || 'unnamed contact';
-              const link = `${env.appUrl}/persons/${updatedPerson['id']}`;
+              const link = `${env.appUrl}/people/${updatedPerson['id']}`;
               if (notificationEnabled(assignee.profile_preferences, 'person_assigned_in_app')) {
                 const notificationsRepo = new NotificationsRepo();
                 await notificationsRepo.pushNotification({
@@ -306,7 +306,7 @@ export class PersonsService {
                   title: 'Contact Assigned',
                   message: `You have been assigned ownership of the contact: "${personName}"`,
                   type: 'person',
-                  link: `/persons/${updatedPerson['id']}`,
+                  link: `/people/${updatedPerson['id']}`,
                 });
               }
               if (assignee.email && notificationEnabled(assignee.profile_preferences, 'person_assigned')) {

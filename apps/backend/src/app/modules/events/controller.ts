@@ -7,7 +7,7 @@ import { BaseController } from '../../lib/base.controller';
 import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
-import { publicOrgName } from '../../lib/public-tenant';
+import { publicOrgName, publicWorkspaceCurrency } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { REMINDER_LEAD_MS, rescheduleReminders } from '../../lib/jobs/reminder-jobs';
@@ -106,7 +106,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   /**
    * Everything the public /e/:slug SPA page renders, in one payload: the event, its ticket types,
-   * live capacity, and the org name. Unpublished/unknown slugs throw NOT_FOUND.
+   * live capacity, the org name, and the currency the ticket prices are in. Unpublished/unknown slugs throw NOT_FOUND.
    */
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventBySlug(tenantId, slug);
@@ -115,8 +115,9 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     }
 
     const eventId = String(event.id);
-    const [orgName, tickets, regCount] = await Promise.all([
+    const [orgName, currency, tickets, regCount] = await Promise.all([
       publicOrgName(tenantId),
+      publicWorkspaceCurrency(tenantId),
       this.getTicketTypesByEventId(eventId, tenantId),
       this.getRegistrationCountForEvent(eventId, tenantId),
     ]);
@@ -134,6 +135,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
     return {
       orgName,
+      currency,
       event: {
         name: String(event.name),
         description: event.description ?? null,

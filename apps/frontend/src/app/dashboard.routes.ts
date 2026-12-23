@@ -54,6 +54,9 @@ export const dashboardRoutes: Routes = [
     ],
   },
 
+  // Back-compat: contact-assignment emails and notifications sent before 2026-12-22 link to /persons/:id.
+  { path: 'persons', redirectTo: 'people', pathMatch: 'prefix' },
+
   {
     path: 'households',
     data: { breadcrumb: 'Households' },

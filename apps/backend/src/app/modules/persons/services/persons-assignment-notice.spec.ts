@@ -79,6 +79,17 @@ describe('PersonsService contact-assignment notice', () => {
     expect(sendMail.mock.calls[0]?.[0]).toMatchObject({ to: 'sam@example.com', tenant_id: 'tenant-1' });
   });
 
+  it.each(['addPerson', 'updatePerson'] as const)('%s links to the page that shows the contact', async (method) => {
+    if (method === 'addPerson') await service.addPerson(payload('user-2'), auth);
+    else await service.updatePerson('p-1', payload('user-2'), auth);
+
+    expect(push.mock.calls[0]?.[0]).toMatchObject({ link: '/people/p-1' });
+    const mail = sendMail.mock.calls[0]?.[0];
+    expect(mail?.text).toContain('/people/p-1');
+    expect(String(mail?.html)).toContain('/people/p-1');
+    expect(`${mail?.text}${String(mail?.html)}`).not.toContain('/persons/');
+  });
+
   it('addPerson sends nothing when you assign the contact to yourself', async () => {
     await service.addPerson(payload('user-1'), auth);
 

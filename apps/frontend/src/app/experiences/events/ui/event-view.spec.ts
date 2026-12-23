@@ -11,6 +11,11 @@ import { PersonsService } from '../../persons/services/persons-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { signal } from '@angular/core';
+import { SettingsService } from '@experiences/settings/services/settings-service';
+import { downloadCsv } from '../../../shared/csv-download';
+
+vi.mock('../../../shared/csv-download', () => ({ downloadCsv: vi.fn() }));
 
 const mockEventData = {
   id: '1',
@@ -85,6 +90,10 @@ describe('EventViewComponent', () => {
         { provide: ActivityService, useValue: mockActivitySvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
         { provide: AuthService, useValue: { getUser: vi.fn().mockReturnValue({ tenant_slug: 'testorg' }) } },
+        {
+          provide: SettingsService,
+          useValue: { snapshotSignal: signal<Record<string, unknown>>({ 'organization.currency': 'GBP' }) },
+        },
       ],
     })
       .overrideComponent(EventViewComponent, {
@@ -109,6 +118,23 @@ describe('EventViewComponent', () => {
     expect(component['event']()).toEqual(mockEventData);
     expect(component['ticketTypes']()).toEqual([{ id: 't1', name: 'General', price_cents: 2000 }]);
     expect(component['registrations']()).toHaveLength(1);
+  });
+
+  it("shows ticket prices in the workspace's currency, on the page and in the attendee file", async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('£20.00');
+    expect(text).not.toContain('$');
+
+    const person = { first_name: 'Jane', last_name: 'Doe', status: 'registered' };
+    component['registrations'].set([
+      { ...person, id: 'r1', ticket_price_cents: 2000 },
+      { ...person, id: 'r2', ticket_price_cents: null },
+    ]);
+    component['exportCsv']();
+    const [, rows] = vi.mocked(downloadCsv).mock.lastCall ?? [];
+    expect(rows?.slice(1).map((row) => row[5])).toEqual(['£20.00', 'Free']);
   });
 
   it('shows the old status again when the server refuses the new one', async () => {

@@ -7,6 +7,8 @@ import { EventFormComponent } from './event-form';
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { signal } from '@angular/core';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 
 const validPayload = {
   name: 'Town Hall',
@@ -64,6 +66,10 @@ describe('EventFormComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: {} },
         { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        {
+          provide: SettingsService,
+          useValue: { snapshotSignal: signal<Record<string, unknown>>({ 'organization.currency': 'GBP' }) },
+        },
       ],
     })
       .overrideComponent(EventFormComponent, {
@@ -84,6 +90,13 @@ describe('EventFormComponent', () => {
     expect(component['isNew']()).toBe(true);
     expect(mockEventsFrontendSvc.getById).not.toHaveBeenCalled();
     expect(component['payload']().name).toBe('');
+  });
+
+  it("shows ticket prices in the workspace's currency", async () => {
+    await createComponent();
+
+    expect(component['formatPrice'](2500)).toBe('£25.00');
+    expect(component['formatPrice'](0)).toBe('Free');
   });
 
   it('should load an existing event and its ticket types in edit mode', async () => {
@@ -421,14 +434,6 @@ describe('EventFormComponent', () => {
       await fixture.whenStable();
 
       expect(component['slugify']('Weekend Door Knocking!')).toBe('weekend-door-knocking');
-    });
-
-    it('should format prices in cents as dollar amounts', async () => {
-      await createComponent();
-      await fixture.whenStable();
-
-      expect(component['formatPrice'](0)).toBe('Free');
-      expect(component['formatPrice'](1500)).toBe('$15.00');
     });
   });
 });
