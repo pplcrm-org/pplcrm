@@ -1,5 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, WritableSignal, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  WritableSignal,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormField, email, form, pattern, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -21,6 +32,7 @@ import { ReauthService } from '../../auth/reauth/reauth.service';
 import { OrgModeService } from '../../services/org-mode.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
 import { warnBeforeTabCloses } from '../../services/unsaved-changes-guard';
+import { markSaved } from '../../shared/saved-form';
 import { HouseholdsService } from '../households/services/households-service';
 import { AccountSettingsComponent } from './account/account-settings';
 import { ApiKeysSettingsComponent } from './api-keys/api-keys-settings';
@@ -102,6 +114,9 @@ export class SettingsPage implements OnInit {
   private readonly orgMode = inject(OrgModeService);
   private readonly reauth = inject(ReauthService);
   private readonly router = inject(Router);
+
+  /** The open donations section, which keeps its own values and saves them itself. */
+  private readonly donationsSection = viewChild(DonationsSettingsComponent);
 
   /** Kept so existing template/route bindings read naturally; the page is workspace-only now. */
   protected readonly currentMode = 'workspace' as const;
@@ -297,6 +312,13 @@ export class SettingsPage implements OnInit {
     });
 
     effect(() => {
+      this.section();
+      untracked(() => {
+        if (this.hasLoaded()) void this.readSettingsAgain();
+      });
+    });
+
+    effect(() => {
       const snapshot = this.snapshotSignal();
       this.applySnapshot(snapshot, false);
     });
@@ -367,11 +389,12 @@ export class SettingsPage implements OnInit {
   }
 
   /** Route-level guard (unsavedChangesGuard): any config-driven section with unsaved edits —
-   *  not just the one currently shown — blocks navigating away, matching the per-section dirty
-   *  dot that's otherwise only visible while the user stays on this page. */
+   *  not just the one currently shown — and the open donations section block navigating away,
+   *  matching the per-section dirty dot that's otherwise only visible while the user stays on this
+   *  page. */
   public async canDeactivate(): Promise<boolean> {
     if (!this.hasUnsavedSection()) return true;
-    return this.dialogs.confirm({
+    const discard = await this.dialogs.confirm({
       title: 'Leave without saving?',
       message: 'Your unsaved workspace settings changes will be lost.',
       variant: 'warning',
@@ -379,17 +402,36 @@ export class SettingsPage implements OnInit {
       cancelText: 'Keep editing',
       emphasizeCancel: true,
     });
+    // The router keeps this page when only the section changes, so the edits have to be removed here.
+    if (discard) {
+      this.applySnapshot(this.settingsSvc.snapshot(), true);
+      this.donationsSection()?.discardChanges();
+    }
+    return discard;
   }
 
   private hasUnsavedSection(): boolean {
-    return this.sectionStates.some((s) => s.form().dirty());
+    return this.sectionStates.some((s) => s.form().dirty()) || (this.donationsSection()?.hasUnsavedChanges() ?? false);
+  }
+
+  /**
+   * Opening a section shows what is stored now, for example an address verified in another tab. The
+   * answer reaches the fields through the snapshot, which never replaces an unsaved edit.
+   */
+  private async readSettingsAgain(): Promise<void> {
+    try {
+      await this.settingsSvc.refresh({ skipErrorHandler: true });
+    } catch (err) {
+      // The values read when the page was opened stay on screen.
+      console.error('Failed to read the workspace settings again', err);
+    }
   }
 
   /** Also the failed page's Try again. */
   protected async loadOnInit(): Promise<void> {
     this.loadFailed.set(false);
     try {
-      await this.settingsSvc.load(false, { skipErrorHandler: true });
+      await this.settingsSvc.refresh({ skipErrorHandler: true });
     } catch (err) {
       console.error('Failed to load workspace settings', err);
       this.loadFailed.set(true);
@@ -524,7 +566,7 @@ export class SettingsPage implements OnInit {
   }
 
   protected async saveSection(section: SectionState) {
-    if (!section.form().dirty()) return;
+    if (!section.form().dirty() || this.isSaving(section)) return;
 
     const entries: SettingsEntryType[] = [];
     for (const field of section.fields) {
@@ -535,6 +577,7 @@ export class SettingsPage implements OnInit {
       entries.push({ key: field.config.key, value });
     }
 
+    const sent = section.payload();
     this.savingSectionId.set(section.config.id);
     try {
       if (entries.length > 0) {
@@ -543,7 +586,8 @@ export class SettingsPage implements OnInit {
           : await this.settingsSvc.upsert(entries);
         // The person closed the password dialog: nothing was saved, and their edits stay on the page.
         if (snapshot === null) return;
-        this.applySnapshot(snapshot ?? this.settingsSvc.snapshot(), true, section);
+        markSaved(section.form, section.payload, sent);
+        this.applySnapshot(snapshot ?? this.settingsSvc.snapshot(), false, section);
       }
 
       this.alerts.showSuccess('Settings updated.');

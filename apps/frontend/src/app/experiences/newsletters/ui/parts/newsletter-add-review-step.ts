@@ -6,10 +6,13 @@ import { Icon } from '@icons/icon';
 import {
   estimatedPeopleLabel,
   formatCount,
+  localDateValue,
   preflightBandCopy,
   preflightGaugeClass,
   preflightSeverityClass,
   preflightSeverityIcon,
+  scheduledDateLabel,
+  scheduledWhenLabel,
 } from '../newsletter-add.helpers';
 import {
   SCHEDULE_COACH,
@@ -100,10 +103,16 @@ export class NewsletterAddReviewStepComponent {
   }
 
   protected scheduledDateDisplay(): string {
-    const value = this.scheduledDateValue();
-    if (!value) return 'Select a date';
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? value : this.dateFormatter.format(parsed);
+    return scheduledDateLabel(this.scheduledDateValue()) || 'Select a date';
+  }
+
+  /** The Timing row: the picked date and time, or which of the two is still missing. */
+  protected timingSummary(): string {
+    const { timingMode, scheduledDate, scheduledTime } = this.regularPayload();
+    if (timingMode !== 'schedule') return 'Send now';
+    if (!scheduledDate) return 'No date chosen';
+    const when = scheduledWhenLabel(scheduledDate, scheduledTime);
+    return scheduledTime ? when : `${when}, no time chosen`;
   }
 
   protected scheduledDateValue(): string {
@@ -136,7 +145,7 @@ export class NewsletterAddReviewStepComponent {
     if (!text) return null;
     if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
     const parsed = new Date(text);
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+    return Number.isNaN(parsed.getTime()) ? null : localDateValue(parsed);
   }
 
   private readCalendarRaw(event: unknown): string | null {

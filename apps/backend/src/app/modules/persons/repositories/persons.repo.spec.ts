@@ -347,6 +347,28 @@ describe('PersonsRepo Integration', () => {
     expect(addressGroup.persons.map((p: any) => p.id)).toContain(p4.id);
   });
 
+  // C2:ADMIN-4: the merge page can only warn about the values it is given.
+  it('sends every value that a merge would delete with each possible duplicate', async () => {
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    const company = await db
+      .insertInto('companies')
+      .values({ ...audit, name: 'Acme' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const person = { ...audit, campaign_id: campaignId, household_id: householdId, first_name: 'Mia', last_name: 'O' };
+    await repo.add({ row: { ...person, email2: 'mia.work@example.com', notes: 'n', company_id: company.id } });
+    await repo.add({ row: { ...person, linkedin: 'in/mia' } });
+    await new DuplicateMaintenanceService().recomputeAllDuplicates(tenantId);
+
+    const { groups } = await repo.getPotentialDuplicates(tenantId);
+    const persons = (groups as { persons: Record<string, unknown>[] }[])[0]?.persons ?? [];
+
+    expect(persons).toHaveLength(2);
+    for (const field of MERGE_FILLED_FIELDS) expect(persons[0]).toHaveProperty(field);
+    expect(persons.find((p) => p['email2'] === 'mia.work@example.com')).toMatchObject({ company_name: 'Acme' });
+    expect(persons.find((p) => p['linkedin'] === 'in/mia')).toMatchObject({ company_name: null });
+  });
+
   it('should transactionally merge source person into target person', async () => {
     const target = await repo.add({
       row: {

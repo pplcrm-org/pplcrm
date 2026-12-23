@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { HouseholdsService } from '@experiences/households/services/households-service';
+import { PersonsService } from '@experiences/persons/services/persons-service';
 import { DuplicatesService } from './services/duplicates-service';
 import { HouseholdDuplicatesComponent } from './duplicates-households';
 
@@ -47,6 +48,7 @@ describe('HouseholdDuplicatesComponent', () => {
         total: 1,
       }),
       mergeHouseholds: vi.fn().mockResolvedValue({ id: 'h1' }),
+      triggerRefresh: vi.fn(),
     };
 
     mockAlertSvc = { showError: vi.fn(), showSuccess: vi.fn() };
@@ -99,6 +101,16 @@ describe('HouseholdDuplicatesComponent', () => {
 
   it('should report "No address details" when a household has no address fields at all', () => {
     expect(component.getFullAddress({} as any)).toBe('No address details');
+  });
+
+  // S7:UI-4: these pages stay in memory and reload only when they are told to.
+  it('reloads the Households and People pages after a merge', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await component.mergeGroup(0);
+
+    expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(PersonsService).refreshCount()).toBe(1);
   });
 
   it('should merge the selected household pair and remove the group on success', async () => {

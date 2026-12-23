@@ -74,6 +74,10 @@ function matchJobRow(fields: BoundaryMatchJobFields, runAt: Date) {
  * pattern: a rolled-back save must not leave a job behind that re-matches against polygons that
  * were never committed.
  *
+ * A pending job that is reused is locked until that transaction ends. The worker skips a locked job, so
+ * it cannot start before the change is stored. When the worker is already taking the job, this waits,
+ * finds it no longer pending and queues another.
+ *
  * Coalescing looks only at fresh (uncursored) pending jobs with the same target and scope. A
  * continuation job — one carrying a cursor, mid-way through a large workspace — never suppresses a
  * fresh enqueue, because it resumes from its cursor and would skip everything before it.
@@ -94,6 +98,7 @@ export async function enqueueBoundaryMatch(
     .where(sql<string>`payload->>'scope'`, '=', scope)
     .where(sql<boolean>`payload->>'cursor' IS NULL`)
     .where(sql<boolean>`payload->>'set_id' IS NOT DISTINCT FROM ${setId}`)
+    .forUpdate()
     .executeTakeFirst();
   if (existing) return;
 

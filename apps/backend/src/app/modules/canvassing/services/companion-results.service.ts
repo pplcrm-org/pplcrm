@@ -7,15 +7,34 @@ import type {
 } from '../../../../../../../libs/common/src';
 import { CompanionOpResultObj } from '../../../../../../../libs/common/src';
 import { BadRequestError } from '../../../errors/app-errors';
-import { publicMessageOf } from '../../../lib/public-route-errors';
+import { isAppErrorLike } from '../../../errors/to-trpc-errors';
+import type { DomainEventOf } from '../../../lib/domain-events';
+import { emitDomainEvent } from '../../../lib/domain-events';
+import { httpStatusOf, publicMessageOf } from '../../../lib/public-route-errors';
+import { inSavepoint } from '../../../lib/savepoint';
+import { logger } from '../../../logger';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
+import type { DeliveryUndoOutcome } from '../../deliveries/services/delivery-requests.service';
 import type { CompanionContext } from '../types';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
 import type { CompanionSideEffectsService } from './companion-side-effects.service';
 
 const COMPANION_SOURCE = 'companion';
+const ADDED_AT_DOOR_TAG = 'Added at door';
+const DOOR_ANNOUNCEMENT_SAVEPOINT = 'door_announcement';
+const FIRST_SERVER_ERROR_STATUS = 500;
+
+/** What the volunteer is told when their undo left the delivery as it is. */
+const UNDO_WARNINGS: Record<DeliveryUndoOutcome, string | null> = {
+  undone: null,
+  nothing_to_undo: null,
+  not_theirs:
+    'Somebody else recorded this delivery, so it still counts as delivered. If that is wrong, tell your organizer.',
+  requested_again:
+    'This household has a newer request for the same thing, so the earlier delivery was not changed. If it was not delivered, tell your organizer.',
+};
 
 /** What the volunteer phone app writes: door results, location pings and the end of a shift. */
 export class CompanionResultsService extends CanvassingService {
@@ -32,6 +51,10 @@ export class CompanionResultsService extends CanvassingService {
    * companion_ops ledger — a retried op acks `duplicate` and re-applies
    * nothing — and each op commits in its own transaction so one bad op never
    * blocks the rest of an offline queue from draining.
+   *
+   * An op the server refuses acks `rejected`. An op that failed for a reason of ours (the database
+   * restarted, two results met on one row) gets no ack: its transaction left nothing behind, and the
+   * phone keeps a result without an answer and sends it again.
    */
   public async postCompanionResults(
     token: string,
@@ -176,12 +199,18 @@ export class CompanionResultsService extends CanvassingService {
             turf_mode: turfMode,
             actor: assignment.created_by,
             canvasser_name: canvasserName,
+            volunteer_person_id: assignment.volunteer_person_id != null ? String(assignment.volunteer_person_id) : null,
           });
           await this.rememberOpResult(trx, tenant_id, op.op_id, ack);
           return ack;
         });
         acks.push(ack);
       } catch (err: unknown) {
+        const refused = isAppErrorLike(err) && httpStatusOf(err) < FIRST_SERVER_ERROR_STATUS;
+        if (!refused) {
+          logger.error({ err, tenant_id, turf_id, op_id: op.op_id, op_type: op.type }, 'Companion result not saved');
+          continue;
+        }
         // Acks go back to an unauthenticated companion device — only the app's own
         // error family carries client-safe messages (same rule as the public routes).
         acks.push({
@@ -257,12 +286,14 @@ export class CompanionResultsService extends CanvassingService {
       turf_mode: TurfMode;
       actor: string;
       canvasser_name: string;
+      volunteer_person_id: string | null;
     },
   ): Promise<CompanionOpAck> {
-    const { op, tenant_id, turf_id, turf_mode, actor, canvasser_name } = input;
+    const { op, tenant_id, turf_id, turf_mode, actor, canvasser_name, volunteer_person_id } = input;
     const householdId = String(op.payload.household_id);
     const knockedAt = this.clampRecordedAt(op.recorded_at);
     const via = `via Canvass Companion (${canvasser_name})`;
+    const handover = { delivered_at: knockedAt, delivered_by_person_id: volunteer_person_id };
 
     const insertKnock = async (fields: {
       person_id: string | null;
@@ -341,12 +372,16 @@ export class CompanionResultsService extends CanvassingService {
           household_id: householdId,
           actor,
           via,
+          canvasser_name,
+          volunteer_person_id,
           survey: p,
           op_id: op.op_id,
           recorded_at: knockedAt,
         });
-        await logActivity('household', householdId, { outcome: 'conversation', response: p.support ?? null });
-        if (personId) await logActivity('person', personId, { outcome: 'conversation', response: p.support ?? null });
+        // The history adds the note and issues when it is read, by this id, for those who may see them.
+        const logged = { outcome: 'conversation', response: p.support ?? null, op_id: op.op_id };
+        await logActivity('household', householdId, logged);
+        if (personId) await logActivity('person', personId, logged);
         return { op_id: op.op_id, status: 'applied', ...(warning ? { warning } : {}) };
       }
       case 'person_result': {
@@ -375,6 +410,7 @@ export class CompanionResultsService extends CanvassingService {
         return { op_id: op.op_id, status: 'applied' };
       }
       case 'yard_sign': {
+        let warning: string | null = null;
         // On a DELIVERY outing the tap is the visit itself: resolve what this turf
         // carries at the door by the pointer (purpose-blind — a 'both' outing hands
         // over the sign and the flyer in one stop) and write a knock row, because the
@@ -386,6 +422,7 @@ export class CompanionResultsService extends CanvassingService {
               turf_id,
               household_id: householdId,
               via,
+              handover,
             });
             if (result === 'none') {
               throw new BadRequestError(
@@ -397,19 +434,22 @@ export class CompanionResultsService extends CanvassingService {
               await logActivity('household', householdId, { outcome: 'delivered' });
             }
           } else {
-            const changed = await this.deliveries.undoTurfCarriedDelivery(trx, auth, {
+            const outcome = await this.deliveries.undoTurfCarriedDelivery(trx, auth, {
               turf_id,
               household_id: householdId,
+              volunteer_person_id,
               via,
+              undone_at: knockedAt,
             });
-            if (changed) {
+            warning = UNDO_WARNINGS[outcome];
+            if (outcome === 'undone') {
               // The append-only un-count: the delivered knock stays, the cleared marker
               // says the outcome was undone — same convention as clear_outcome.
               await insertKnock({ person_id: null, outcome: 'cleared' });
               await logActivity('household', householdId, { outcome: 'cleared', yard_sign_delivered: false });
             }
           }
-          return { op_id: op.op_id, status: 'applied' };
+          return { op_id: op.op_id, status: 'applied', ...(warning ? { warning } : {}) };
         }
         // CANVASS/GOTV: no knock row — handing over a sign is not a report of a visit,
         // and counting it as one would inflate the turf's door numbers.
@@ -423,6 +463,7 @@ export class CompanionResultsService extends CanvassingService {
             campaign_id: campaignId,
             person_id: null,
             via,
+            handover,
           });
           // Another campaign holds this household's open request, so the handover was recorded
           // NOWHERE. An 'applied' ack here painted "delivered" on the volunteer's phone all
@@ -435,16 +476,20 @@ export class CompanionResultsService extends CanvassingService {
           }
           changed = result === 'delivered';
         } else {
-          changed = await this.deliveries.undoHouseholdSignDelivery(trx, auth, {
+          const outcome = await this.deliveries.undoHouseholdSignDelivery(trx, auth, {
             household_id: householdId,
             campaign_id: campaignId,
+            volunteer_person_id,
             via,
+            undone_at: knockedAt,
           });
+          warning = UNDO_WARNINGS[outcome];
+          changed = outcome === 'undone';
         }
-        // Nothing changed means it was already in that state — a retried op, or a second
-        // canvasser at the same door. Still 'applied': the world matches what was asked.
+        // Nothing changed without a warning means it was already in that state — a retried op, or a
+        // second canvasser at the same door. Still 'applied': the world matches what was asked.
         if (changed) await logActivity('household', householdId, { yard_sign_delivered: op.payload.delivered });
-        return { op_id: op.op_id, status: 'applied' };
+        return { op_id: op.op_id, status: 'applied', ...(warning ? { warning } : {}) };
       }
       case 'delivery_result': {
         // "Couldn't deliver" — only a delivery outing's door has this button, and only
@@ -470,6 +515,15 @@ export class CompanionResultsService extends CanvassingService {
         const lastSpace = name.lastIndexOf(' ');
         const first = lastSpace > 0 ? name.slice(0, lastSpace) : name;
         const last = lastSpace > 0 ? name.slice(lastSpace + 1) : null;
+        // Somebody who joins a household marked do not contact gets the mark too: letters, emails and
+        // calls are decided by person. The lock waits for a colleague who is marking the household now.
+        const household = await trx
+          .selectFrom('households')
+          .select('do_not_contact')
+          .where('tenant_id', '=', tenant_id)
+          .where('id', '=', householdId)
+          .forShare()
+          .executeTakeFirst();
         const created = await trx
           .insertInto('persons')
           .values({
@@ -477,6 +531,8 @@ export class CompanionResultsService extends CanvassingService {
             household_id: householdId,
             first_name: first,
             last_name: last,
+            // No channels are named, which means every channel.
+            do_not_contact: household?.do_not_contact ?? false,
             createdby_id: actor,
             updatedby_id: actor,
           } as OperationDataType<'persons', 'insert'>)
@@ -484,14 +540,38 @@ export class CompanionResultsService extends CanvassingService {
           .executeTakeFirst();
         const personId = String(created?.id ?? '');
         if (!personId) throw new BadRequestError('Could not add this person.');
-        await this.attachTagInTrx(trx, tenant_id, personId, 'Added at door', actor);
+        const tagId = await this.attachTagInTrx(trx, tenant_id, personId, ADDED_AT_DOOR_TAG, actor);
         await logActivity('person', personId, { created_at_door: true });
+        const about = { tenantId: tenant_id, personId, origin: 'canvassing' } as const;
+        await this.announceInTrx(trx, { type: 'person.created', ...about });
+        if (tagId) {
+          await this.announceInTrx(trx, { type: 'person.tag_added', tagId, tagName: ADDED_AT_DOOR_TAG, ...about });
+        }
         return { op_id: op.op_id, status: 'applied', person_id: personId };
       }
       default: {
         const _exhaustive: never = op;
         return _exhaustive;
       }
+    }
+  }
+
+  /**
+   * Tell the automations and Zapier about a person added at the door, or their tag, in the transaction
+   * that added them. A repeated op never gets here, so each is announced once. A fault in the
+   * announcement must not lose the person.
+   */
+  private async announceInTrx(
+    trx: Transaction<Models>,
+    event: DomainEventOf<'person.created'> | DomainEventOf<'person.tag_added'>,
+  ): Promise<void> {
+    try {
+      await inSavepoint(trx, DOOR_ANNOUNCEMENT_SAVEPOINT, () => emitDomainEvent(event, trx));
+    } catch (err: unknown) {
+      logger.error(
+        { err, tenant_id: event.tenantId, person_id: event.personId, event: event.type },
+        'Failed to announce a person added at the door',
+      );
     }
   }
 
@@ -516,6 +596,7 @@ export class CompanionResultsService extends CanvassingService {
    * Attach a tag by name inside the op's transaction (find-or-create + map).
    * PersonsService.attachTag exists but manages its own connections/workflow
    * triggers outside a transaction — this is the minimal transactional core.
+   * Returns the tag's id when the person did not have the tag yet; the caller announces it.
    */
   private async attachTagInTrx(
     trx: Transaction<Models>,
@@ -523,7 +604,7 @@ export class CompanionResultsService extends CanvassingService {
     person_id: string,
     name: string,
     actor: string,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     await trx
       .insertInto('tags')
       .values({
@@ -542,8 +623,8 @@ export class CompanionResultsService extends CanvassingService {
       .where('tenant_id', '=', tenant_id)
       .where('name', '=', name)
       .executeTakeFirst();
-    if (!tag) return;
-    await trx
+    if (!tag) return undefined;
+    const added = await trx
       .insertInto('map_peoples_tags')
       .values({
         tenant_id,
@@ -553,7 +634,9 @@ export class CompanionResultsService extends CanvassingService {
         updatedby_id: actor,
       } as OperationDataType<'map_peoples_tags', 'insert'>)
       .onConflict((oc) => oc.doNothing())
-      .execute();
+      .returning('tag_id')
+      .executeTakeFirst();
+    return added ? String(added.tag_id) : undefined;
   }
 
   /** On-device timestamps keep their true door time, but never land in the future. */

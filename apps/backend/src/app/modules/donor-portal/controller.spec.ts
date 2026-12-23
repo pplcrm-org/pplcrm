@@ -5,6 +5,7 @@ const platform = vi.hoisted(() => ({
   isMockMode: true,
   sessionRetrieve: vi.fn(),
   setupIntentRetrieve: vi.fn(),
+  subscriptionRetrieve: vi.fn(),
   subscriptionUpdate: vi.fn(),
   subscriptionCancel: vi.fn(),
   customerUpdate: vi.fn(),
@@ -16,15 +17,22 @@ vi.mock('../../lib/stripe-platform-client', () => ({
   getStripe: () => ({
     checkout: { sessions: { retrieve: platform.sessionRetrieve } },
     setupIntents: { retrieve: platform.setupIntentRetrieve },
-    subscriptions: { update: platform.subscriptionUpdate, cancel: platform.subscriptionCancel },
+    subscriptions: {
+      retrieve: platform.subscriptionRetrieve,
+      update: platform.subscriptionUpdate,
+      cancel: platform.subscriptionCancel,
+    },
     customers: { update: platform.customerUpdate },
   }),
 }));
+
+import { sql } from 'kysely';
 
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { STRIPE_ACCOUNT_ID_KEY } from '../donations/stripe-connect';
 import { HouseholdsService } from '../households/services/households.service';
+import { WorkflowsController } from '../workflows/controller';
 import { DonorPortalController } from './controller';
 import type { ResolvedPortalLink } from './repositories/portal-links.repo';
 
@@ -173,6 +181,9 @@ async function cleanTenant(tenantId: string): Promise<void> {
     .execute();
   for (const table of [
     'background_jobs',
+    'workflow_enrollments',
+    'workflow_steps',
+    'workflows',
     'user_activity',
     'delivery_requests',
     'campaign_subscriptions',
@@ -584,6 +595,157 @@ describe('DonorPortalController (integration)', () => {
       const pledge = await addPledge({ next_billing_date: new Date('2027-01-05T16:00:00Z') });
       await expect(controller.changePledgeAmount(link, pledge.id, 10_001)).rejects.toThrow('over a full year');
     });
+
+    // S2:MONEY-5. The old payments of the gift being changed are replaced, not added to the new ones.
+    it('leaves the payments of the gift being changed out, and counts those of the other monthly gifts', async () => {
+      await giveThisYear(100_000);
+      const next = { next_billing_date: '2026-11-05' };
+      const pledge = await addPledge({ ...next, monthly_amount: 5_000 });
+      await addPledge({ ...next, monthly_amount: 3_000 });
+      // $1,000 given and 2 × $30 of the other gift leave $140 for November and December.
+      await expect(controller.changePledgeAmount(link, pledge.id, 7_001)).rejects.toThrow('contribution limit');
+      await expect(controller.changePledgeAmount(link, pledge.id, 7_000)).resolves.toMatchObject({ status: 'ok' });
+    });
+
+    // Stripe takes the payment that failed at the old amount, whatever the new amount is.
+    it('counts a failed payment of the changed gift that is being tried again, at the old amount', async () => {
+      await giveThisYear(100_000);
+      const pledge = await addPledge({
+        next_billing_date: '2026-11-05',
+        monthly_amount: 5_000,
+        status: 'past_due',
+      });
+      // $1,000 given and the failed $50 leave $150 for November and December.
+      await expect(controller.changePledgeAmount(link, pledge.id, 7_501)).rejects.toThrow('contribution limit');
+      await expect(controller.changePledgeAmount(link, pledge.id, 7_500)).resolves.toMatchObject({ status: 'ok' });
+    });
+
+    it('does not count the last payment of the changed gift again before the next day is stored', async () => {
+      await giveThisYear(90_000);
+      const pledge = await addPledge({ next_billing_date: '2026-10-05' });
+      await db
+        .insertInto('donations')
+        .values({
+          tenant_id: seed.tenantId,
+          campaign_id: seed.campaignId,
+          person_id: seed.personId,
+          pledge_id: pledge.id,
+          amount: 10_000,
+          status: 'succeeded',
+          created_at: new Date('2026-10-05T16:00:00Z'),
+        })
+        .execute();
+      // $1,000 given; November and December are left for $100 each.
+      await expect(controller.changePledgeAmount(link, pledge.id, 10_000)).resolves.toMatchObject({ status: 'ok' });
+    });
+
+    // M1:FIN-05: a workspace accepts gifts in one currency.
+    it('refuses a raise of a monthly gift in another currency, and still allows a smaller amount', async () => {
+      const pledge = await addPledge({ currency: 'EUR' });
+      await expect(controller.changePledgeAmount(link, pledge.id, 3_000)).rejects.toThrow('gifts in CAD');
+      await expect(controller.changePledgeAmount(link, pledge.id, 2_000)).resolves.toMatchObject({ status: 'ok' });
+    });
+  });
+
+  // D3:money-5
+  describe('changePledgeAmount while another change of the same gift is on its way to Stripe', () => {
+    /** Long enough for a request that does not wait for the other one to finish. */
+    const NOT_WAITING_MS = 400;
+    let subscriptionId: string;
+    let stripeAmount: number;
+    let releaseFirst: () => void;
+    let firstReachedStripe: Promise<void>;
+
+    /** The first call to Stripe takes effect there at once, and its answer waits for `releaseFirst`. */
+    const holdFirstAnswer = (call: typeof platform.subscriptionUpdate, effect: (amount: number) => void): void => {
+      let reached = (): void => undefined;
+      firstReachedStripe = new Promise((resolve) => (reached = resolve));
+      const released = new Promise<void>((resolve) => (releaseFirst = resolve));
+      let isFirst = true;
+      call.mockReset().mockImplementation(async (_id: string, body: Record<string, unknown>) => {
+        const items = body['items'] as Array<{ price_data: { unit_amount: number } }> | undefined;
+        effect(items?.[0]?.price_data.unit_amount ?? 0);
+        if (isFirst) {
+          isFirst = false;
+          reached();
+          await released;
+        }
+        return {};
+      });
+    };
+    const livePledge = async (monthly_amount: number): Promise<string> => {
+      stripeAmount = monthly_amount;
+      return (await addPledge({ stripe_subscription_id: subscriptionId, monthly_amount })).id;
+    };
+    const stored = (pledgeId: string) =>
+      db
+        .selectFrom('donation_pledges')
+        .select(['monthly_amount', 'status'])
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', pledgeId)
+        .executeTakeFirstOrThrow();
+    /** Starts `second` while `first` waits for Stripe, lets the first finish, and returns the second's result. */
+    const overlap = async (first: Promise<unknown>, second: () => Promise<unknown>): Promise<unknown> => {
+      await firstReachedStripe;
+      const late = second().catch((err: unknown) => err);
+      await Promise.race([late, new Promise((resolve) => setTimeout(resolve, NOT_WAITING_MS))]);
+      releaseFirst();
+      await first;
+      return late;
+    };
+
+    beforeEach(async () => {
+      platform.isMockMode = false;
+      subscriptionId = `sub_live_${rand()}`;
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: seed.tenantId, key: STRIPE_ACCOUNT_ID_KEY, value: JSON.stringify('acct_portal_1') })
+        .execute();
+      platform.subscriptionRetrieve
+        .mockReset()
+        .mockResolvedValue({ items: { data: [{ id: 'si_1', price: { currency: 'cad', product: 'prod_1' } }] } });
+      platform.subscriptionCancel.mockReset().mockResolvedValue({});
+      holdFirstAnswer(platform.subscriptionUpdate, (amount) => (stripeAmount = amount));
+    });
+
+    it('stores the amount that Stripe charges', async () => {
+      const pledgeId = await livePledge(2500);
+      const second = await overlap(controller.changePledgeAmount(link, pledgeId, 4000), () =>
+        controller.changePledgeAmount(link, pledgeId, 6000),
+      );
+      expect(second).toEqual({ status: 'ok', monthly_amount_cents: 6000 });
+      expect(stripeAmount).toBe(6000);
+      expect(await stored(pledgeId)).toEqual({ monthly_amount: 6000, status: 'active' });
+    });
+
+    it('does not raise an amount that was lowered in the meantime without checking the limit', async () => {
+      const pledgeId = await livePledge(6000);
+      const second = await overlap(controller.changePledgeAmount(link, pledgeId, 4000), () =>
+        controller.changePledgeAmount(link, pledgeId, 5000),
+      );
+      expect(second).toBeInstanceOf(PreconditionFailedError);
+      expect(stripeAmount).toBe(4000);
+      expect(await stored(pledgeId)).toEqual({ monthly_amount: 4000, status: 'active' });
+    });
+
+    it('is refused when the gift is cancelled first', async () => {
+      holdFirstAnswer(platform.subscriptionCancel, () => undefined);
+      platform.subscriptionUpdate.mockReset().mockResolvedValue({});
+      const pledgeId = await livePledge(2500);
+      const second = await overlap(controller.cancelPledge(link, pledgeId), () =>
+        controller.changePledgeAmount(link, pledgeId, 2000),
+      );
+      expect(second).toBeInstanceOf(PreconditionFailedError);
+      expect(platform.subscriptionUpdate).not.toHaveBeenCalled();
+      expect(await stored(pledgeId)).toEqual({ monthly_amount: 2500, status: 'cancelled' });
+    });
+
+    it('stores nothing when Stripe refuses the change', async () => {
+      platform.subscriptionUpdate.mockReset().mockRejectedValue(new Error('stripe down'));
+      const pledgeId = await livePledge(2500);
+      await expect(controller.changePledgeAmount(link, pledgeId, 2000)).rejects.toThrow('stripe down');
+      expect(await stored(pledgeId)).toEqual({ monthly_amount: 2500, status: 'active' });
+    });
   });
 
   // ── Emails to the donor about a changed monthly gift ────────────────────────
@@ -889,6 +1051,30 @@ describe('DonorPortalController (integration)', () => {
     expect(new Date(after.updated_at).getTime()).toBe(new Date(before.updated_at).getTime());
   });
 
+  // C3:MONEY-2: receipts print the second street line, and the giving page has no field for it.
+  it.each([
+    ['another address', { street: '31 Solo Way', apt: '2', city: 'Testville', zip: 'K4D 3D3' }],
+    ['the address as the page shows it', { street: '12 Maple St', apt: '', city: 'Testville', zip: 'K1A 0A1' }],
+  ])('updateAddress keeps no second street line that the donor did not enter: %s', async (_name, entered) => {
+    await db
+      .updateTable('households')
+      .set({ street2: 'Rear building' })
+      .where('tenant_id', '=', seed.tenantId)
+      .where('id', '=', seed.householdId)
+      .execute();
+
+    await controller.updateAddress(link, { ...entered, state: 'ON', country: 'Canada' });
+
+    expect(await donorHouseholdId()).toBe(seed.householdId);
+    const row = await db
+      .selectFrom('households')
+      .select(['street1', 'street2', 'apt', 'zip'])
+      .where('tenant_id', '=', seed.tenantId)
+      .where('id', '=', seed.householdId)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ street1: entered.street, street2: null, apt: entered.apt || null, zip: entered.zip });
+  });
+
   // ── setSubscription ─────────────────────────────────────────────────────────
 
   const addSubscription = async (overrides: Record<string, unknown> = {}): Promise<void> => {
@@ -968,6 +1154,76 @@ describe('DonorPortalController (integration)', () => {
       .where('email', '=', seed.personEmail.toLowerCase())
       .execute();
     expect(suppressions).toHaveLength(1);
+  });
+
+  // S3:MAIL-3, E1:EV-05b
+  describe('setSubscription and the "New subscriber" automation', () => {
+    beforeEach(async () => {
+      const workflow = await db
+        .insertInto('workflows')
+        .values({
+          tenant_id: seed.tenantId,
+          name: 'Welcome',
+          status: 'active',
+          trigger_type: 'new_subscriber',
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('workflow_steps')
+        .values({
+          tenant_id: seed.tenantId,
+          workflow_id: workflow.id,
+          step_number: 1,
+          kind: 'create_task',
+          config: JSON.stringify({ task_title: 'Say hello' }),
+          delay_days: 0,
+          delay_unit: 'days',
+        })
+        .execute();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+    const enrolled = async (): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('workflow_enrollments')
+        .select('person_id')
+        .where('tenant_id', '=', seed.tenantId)
+        .execute();
+      return rows.map((row: { person_id: string }) => String(row.person_id));
+    };
+
+    it('starts it when the donor subscribes again', async () => {
+      await addSubscription({ status: 'unsubscribed', unsubscribed_at: new Date() });
+      await controller.setSubscription(link, seed.campaignId, 'subscribed');
+      expect(await enrolled()).toEqual([seed.personId]);
+    });
+
+    it('starts nothing, and keeps the first consent, when the donor is subscribed already', async () => {
+      const consentAt = new Date('2026-01-05T12:00:00Z');
+      await addSubscription({ consent_at: consentAt });
+      expect(await controller.setSubscription(link, seed.campaignId, 'subscribed')).toEqual({ status: 'subscribed' });
+      expect(await enrolled()).toEqual([]);
+      expect(await subscriptionRow()).toMatchObject({ consent_source: 'form', consent_at: consentAt });
+    });
+
+    it.each(['subscribed', 'unsubscribed'] as const)(
+      'saves the choice "%s" when starting the automation fails',
+      async (status) => {
+        await addSubscription({ status: status === 'subscribed' ? 'unsubscribed' : 'subscribed' });
+        const trigger = vi
+          .spyOn(WorkflowsController.prototype, 'triggerSubscriptionChanged')
+          .mockImplementation(async (_tenantId, _personId, _status, trx) => {
+            await sql`select 1 / 0`.execute(trx ?? db);
+          });
+        expect(await controller.setSubscription(link, seed.campaignId, status)).toEqual({ status });
+        expect(trigger).toHaveBeenCalledTimes(1);
+        expect((await subscriptionRow()).status).toBe(status);
+      },
+    );
   });
 
   // ── expressVolunteerInterest ────────────────────────────────────────────────

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { WorkflowsRepo } from '../workflows/repositories/workflows.repo';
@@ -268,6 +269,20 @@ describe('TagsRepo.mergeTags', () => {
           .executeTakeFirstOrThrow()
       ).trigger_event_id;
 
+    /** Waits until a statement on `workflows` in this database waits for a lock. */
+    async function mergeIsWaiting(): Promise<void> {
+      await vi.waitFor(
+        async () => {
+          const { rows } = await sql`
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%update%workflows%'
+          `.execute(db);
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 5000, interval: 20 },
+      );
+    }
+
     const configOf = async (id: string): Promise<unknown> =>
       (
         await db
@@ -304,6 +319,47 @@ describe('TagsRepo.mergeTags', () => {
         .where('tenant_id', '=', tenantId)
         .execute();
       expect(enrolled).toHaveLength(0);
+    });
+
+    // Noted in the review of the 2026-12-22 repairs. The automation job holds the automation while it runs
+    // a step. The merge must ask for the automation before it writes the rows that a step also writes, or
+    // each waits for the other and Postgres stops one of them.
+    it('do not deadlock with a merge while one of them adds the surviving tag', async () => {
+      const onTag = await addWorkflow('tag_added', sourceTagId);
+      let merge: Promise<unknown> = Promise.resolve();
+
+      await db.transaction().execute(async (trx: typeof db) => {
+        await trx
+          .selectFrom('workflows')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', onTag)
+          .forShare()
+          .execute();
+        merge = repo.mergeTags({
+          tenant_id: tenantId,
+          source_id: sourceTagId,
+          target_id: targetTagId,
+          user_id: userId,
+        });
+        // Looked at after this transaction ends; until then a failure must not be unhandled.
+        merge.catch(() => undefined);
+        await mergeIsWaiting();
+        await trx
+          .insertInto('map_peoples_tags')
+          .values({
+            tenant_id: tenantId,
+            person_id: sourceOnlyPersonId,
+            tag_id: targetTagId,
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .execute();
+      });
+
+      await merge;
+      expect(await triggerOf(onTag)).toBe(targetTagId);
+      expect((await personTagRows()).map((row) => row.tag_id)).toEqual([targetTagId, targetTagId]);
     });
 
     it('show the new name after a rename', async () => {

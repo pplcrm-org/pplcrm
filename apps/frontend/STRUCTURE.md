@@ -70,6 +70,8 @@ apps/
                 record-activities.ts
               activity-feed.html
               activity-feed.ts
+            connection-text.ts
+            event-time-fields.ts
           campaigns/
             services/
               campaigns-service.ts
@@ -162,6 +164,7 @@ apps/
                 email-images.store.ts
                 email-state.store.ts
                 emailstore.ts
+                local-email-changes.ts
               answer-marker.ts
               email-printer.ts
               email-sla.ts
@@ -218,6 +221,7 @@ apps/
               event-view.ts
               events-grid.ts
               public-event.ts
+              typed-times.ts
           exports/
             services/
               exports-service.ts
@@ -260,6 +264,7 @@ apps/
               households-service.ts
             ui/
               geocode-retry.ts
+              household-do-not-contact.ts
               household-form.html
               household-form.ts
               household-view.html
@@ -267,6 +272,7 @@ apps/
               households-grid.ts
           imports/
             services/
+              import-watch.service.ts
               imports-service.ts
             ui/
               import-wizard.html
@@ -308,6 +314,7 @@ apps/
                 newsletter-add-save-template-dialog.ts
                 newsletter-add-template-step.html
                 newsletter-add-template-step.ts
+              image-upload-leave.ts
               newsletter-add.helpers.ts
               newsletter-add.html
               newsletter-add.model.ts
@@ -560,6 +567,7 @@ apps/
           cached-page-shown.service.ts
           preload-when-signed-in.ts
           public-routes.ts
+          replace-address.ts
           route-reuse-strategy.ts
           session-end.ts
           stale-bundle.ts
@@ -597,6 +605,7 @@ apps/
           jsend.interceptor.ts
           keyboard-shortcuts.service.ts
           org-mode.service.ts
+          record-lists.service.ts
           record-navigation.service.ts
           record-slug.resolver.ts
           shared-dialog.service.ts
@@ -674,19 +683,25 @@ apps/
               query-builder.html
               query-builder.ts
           pipes/
+            pc-date-time.pipe.ts
             pc-date.pipe.ts
             resolve-avatar.pipe.ts
+            time-zone-label.pipe.ts
           services/
             currency.service.ts
             date-format.service.ts
           csv-download.ts
+          delete-title.ts
           dollars-to-cents.ts
+          format-in-zone.ts
           help-doors.ts
           pending-window.ts
           platform-keys.ts
           public-page-meta.ts
           public-pages.ts
+          saved-form.ts
         testing/
+          many-lists.ts
           pretend-time-zone.ts
         app-version.ts
         app.config.ts

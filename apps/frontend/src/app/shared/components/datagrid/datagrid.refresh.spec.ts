@@ -640,12 +640,9 @@ describe('DataGrid refresh (doRefresh) and filter changes', () => {
       expect(pagerText()).toContain('Page 1 of 2');
     });
 
-    // This pins what the grid does today; it is not a statement that the behaviour is right.
-    // When the larger page size leaves the page on screen beyond the new last page, two effects
-    // react to the one change: the page-size effect requests the first page, and the
-    // out-of-range check then requests the last page. The second request is the newer one, so
-    // the grid shows the last page.
-    it('a page-size change on page 3 that leaves page 3 out of range makes two requests and shows the last page', async () => {
+    // F4:GRID-7. A second effect used to react to the page number that no longer exists, and its
+    // request for the last page replaced this one.
+    it('a page-size change on page 3 that leaves page 3 out of range also makes one request, for the first page', async () => {
       await openPage3();
       const callsBefore = requestCount();
 
@@ -653,12 +650,9 @@ describe('DataGrid refresh (doRefresh) and filter changes', () => {
       await settle();
 
       const sent = svc.getAll.mock.calls.slice(callsBefore).map((c) => c[0] as RequestOptions);
-      expect(sent.map((o) => [o.startRow, o.endRow])).toEqual([
-        [0, 50],
-        [50, 100],
-      ]);
-      expect(internals().pageIndex()).toBe(1);
-      expect(pagerText()).toContain('Page 2 of 2');
+      expect(sent.map((o) => [o.startRow, o.endRow])).toEqual([[0, 50]]);
+      expect(internals().pageIndex()).toBe(0);
+      expect(pagerText()).toContain('Page 1 of 2');
     });
   });
 });

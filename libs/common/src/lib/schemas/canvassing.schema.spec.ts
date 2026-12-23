@@ -7,6 +7,7 @@ import {
   CompanionOpObj,
   CompanionResultsEnvelopeObj,
   CompanionSurveyObj,
+  UpdateTurfObj,
 } from './canvassing.schema';
 
 // The Companion results contract (REVIEW10 CMP-1): what one survey may carry, and what a
@@ -40,7 +41,6 @@ describe('CompanionSurveyObj', () => {
       wants_yard_sign: false,
       yard_sign_delivered: false,
       set_dnc: false,
-      senior: false,
       subscribe: false,
       notes: 'Side gate.',
     });
@@ -112,5 +112,12 @@ describe('CompanionResultsEnvelopeObj', () => {
     expect(envelope.success).toBe(true);
     expect(envelope.data?.ops[0]).toEqual(invalid);
     expect(CompanionOpObj.safeParse(envelope.data?.ops[0]).success).toBe(false);
+  });
+});
+
+// D1:F4: a status sent here was stored without ending the turf's links or releasing its requests.
+describe('UpdateTurfObj', () => {
+  it('leaves out a status, which only retiring or assigning a turf changes', () => {
+    expect(UpdateTurfObj.parse({ name: 'Elm Street', status: 'retired' })).toEqual({ name: 'Elm Street' });
   });
 });

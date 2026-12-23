@@ -86,7 +86,8 @@ describe('ShiftViewComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(mockShiftsSvc.getById).toHaveBeenCalledWith('1');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockShiftsSvc.getById).toHaveBeenCalledWith('1', { skipErrorHandler: true });
     expect(mockVolunteerSvc.getShiftsForEvent).toHaveBeenCalledWith('1');
     expect(component['event']()).toEqual(mockShiftData);
     expect(component['roster']()).toHaveLength(1);
@@ -197,6 +198,50 @@ describe('ShiftViewComponent', () => {
       await component['deleteEvent']();
 
       expect(mockAlertSvc.showError).toHaveBeenCalledWith('Server exploded');
+    });
+  });
+
+  // F4:SHR-1: J or K moved on under the open question, and the next shift was deleted.
+  describe('when the record changes', () => {
+    const loadNext = async (load: Promise<unknown>) => {
+      mockShiftsSvc.getById.mockReturnValueOnce(load);
+      fixture.componentRef.setInput('id', '2');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('deletes the shift the question was asked about', async () => {
+      await fixture.whenStable();
+      let answer: (yes: boolean) => void = () => undefined;
+      mockDialogSvc.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      mockShiftsSvc.delete.mockResolvedValue(true);
+      const deleting = component['deleteEvent']();
+      // Item 305: the next shift can be on screen behind the question, so the question names its own.
+      expect(mockDialogSvc.confirm.mock.calls.at(-1)?.[0].title).toBe(`Delete “${component['event']()?.name}”?`);
+      await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+      expect(component['event']()?.id).toBe('2');
+      answer(true);
+      await deleting;
+      expect(mockShiftsSvc.delete.mock.calls).toEqual([['1']]);
+    });
+
+    it('takes the previous shift off the screen when the next one cannot be loaded', async () => {
+      await fixture.whenStable();
+      await loadNext(Promise.reject(new Error('network')));
+      expect(component['event']()).toBeNull();
+      await component['deleteEvent']();
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockShiftsSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not keep the volunteers of the previous shift when those of the next one fail to load', async () => {
+      await fixture.whenStable();
+      expect(component['roster']()).toHaveLength(1);
+      mockVolunteerSvc.getShiftsForEvent.mockRejectedValueOnce(new Error('network'));
+      await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+      expect(component['event']()?.id).toBe('2');
+      expect(component['roster']()).toEqual([]);
     });
   });
 });

@@ -62,6 +62,9 @@ function toShiftRow(r: Selectable<Models['canvass_shifts']>): ShiftRow {
   };
 }
 
+/** A phone sends its location and its results at the same moment, so one of the two may have to look again. */
+const OPEN_SHIFT_ATTEMPTS = 3;
+
 /**
  * Canvassing shifts and their location pings (the Live tab).
  *
@@ -115,6 +118,18 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
     },
     trx?: Transaction<Models>,
   ): Promise<ShiftRow> {
+    for (let attempt = 0; attempt < OPEN_SHIFT_ATTEMPTS; attempt++) {
+      const shift = await this.resumeOrOpenShift(input, trx);
+      if (shift) return shift;
+    }
+    throw new Error(`No shift could be opened for volunteer ${input.volunteer_person_id}`);
+  }
+
+  /** Null when another request of the same volunteer opened a shift after this one looked for it. */
+  private async resumeOrOpenShift(
+    input: Parameters<CanvassShiftsRepo['ensureOpenShift']>[0],
+    trx?: Transaction<Models>,
+  ): Promise<ShiftRow | null> {
     const now = new Date();
     const recorded = input.recorded_at ?? [];
     const open = await this.getSelect(trx)
@@ -163,9 +178,10 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
         started_at,
         last_activity_at: now,
       } as OperationDataType<'canvass_shifts', 'insert'>)
+      .onConflict((oc) => oc.columns(['tenant_id', 'volunteer_person_id']).where('ended_at', 'is', null).doNothing())
       .returningAll()
-      .executeTakeFirstOrThrow();
-    return toShiftRow(inserted);
+      .executeTakeFirst();
+    return inserted ? toShiftRow(inserted) : null;
   }
 
   /**

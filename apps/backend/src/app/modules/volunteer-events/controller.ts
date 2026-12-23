@@ -1,20 +1,26 @@
 import { BaseController } from '../../lib/base.controller';
 import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
+import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { BadRequestError, ConflictError } from '../../errors/app-errors';
 import { VolunteerEventsRepo, type ShiftStatus } from './repositories/volunteer-events.repo';
 import { ShiftReminderJobsRepo } from './repositories/shift-reminder-jobs.repo';
 import { PublicSignupRepo } from './repositories/public-signup.repo';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
-import type { AddVolunteerShiftType, UpdateVolunteerShiftType } from '../../../../../../libs/common/src';
+import type {
+  AddVolunteerShiftType,
+  UpdateVolunteerShiftType,
+  VolunteerStatus,
+} from '../../../../../../libs/common/src';
 import type { OperationDataType, Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction, UpdateObject } from 'kysely';
 import { sql } from 'kysely';
+import { slugAfterRename } from '@common';
 import { TRPCError } from '@trpc/server';
-import { publicOrgName } from '../../lib/public-tenant';
+import { publicOrgName, publicWorkspaceTimeZone } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
-import { REMINDER_LEAD_MS, rescheduleReminders } from '../../lib/jobs/reminder-jobs';
+import { REMINDER_LEAD_MS, rescheduleReminders, wasReminded } from '../../lib/jobs/reminder-jobs';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
@@ -27,6 +33,13 @@ const SIGNUP_RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 // (SHIFT_STATUS_OPTIONS in apps/frontend/.../workflows/ui/workflow-form.ts). 'signed_up' is
 // deliberately absent — signups fire the separate 'volunteer_signup' trigger.
 const AUTOMATION_SHIFT_STATUSES: readonly string[] = ['attended', 'no_show', 'cancelled'];
+
+/**
+ * The volunteer status of someone who signs up on the public page and had none, as for "I want to
+ * volunteer" in a door survey or on a giving page. Staff make them active. It is what puts them in the
+ * "All Volunteers" list and in the volunteer pickers; the tag does not.
+ */
+const SIGNUP_VOLUNTEER_STATUS = 'prospective' satisfies VolunteerStatus;
 
 type LockedEvent = Awaited<ReturnType<VolunteerEventsRepo['lockEvent']>>;
 
@@ -364,7 +377,16 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           shift_id: String(id),
         };
         await this.clearShiftReminder(trx, target);
-        if (payload.status === 'signed_up') await this.queueShiftReminder(trx, event, target);
+        if (payload.status === 'signed_up') {
+          // Undoing a wrong 'attended' or 'no_show': the reminder may have gone out before it.
+          const reminded = await wasReminded(trx, {
+            tenant_id: auth.tenant_id,
+            type: 'send-shift-reminder',
+            target_id: target.shift_id,
+            start_time: new Date(event.start_time),
+          });
+          if (before.status === 'cancelled' || !reminded) await this.queueShiftReminder(trx, event, target);
+        }
       }
       return { result, statusBefore: before.status };
     });
@@ -482,7 +504,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
   /**
    * Everything the public /v/:slug SPA page renders in one payload: the event, live signup count,
-   * and the org name. Unknown slugs throw NOT_FOUND.
+   * the org name, and the time zone the event's times are in. Unknown slugs throw NOT_FOUND.
    */
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventPublic(tenantId, slug);
@@ -490,7 +512,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
     }
 
-    const orgName = await publicOrgName(tenantId);
+    const [orgName, timeZone] = await Promise.all([publicOrgName(tenantId), publicWorkspaceTimeZone(tenantId)]);
     const volunteersCount = Number(event.volunteers_count || 0);
     const isPast = new Date(event.end_time) < new Date();
     const isFull = event.capacity !== null && volunteersCount >= event.capacity;
@@ -504,6 +526,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
     return {
       orgName,
+      timeZone,
       event: {
         name: String(event.name),
         description: event.description ?? null,
@@ -525,9 +548,14 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
 
   /** Upcoming public volunteer events for the tenant's /volunteer listing page. */
   public async getPublicEventListing(tenantId: string) {
-    const [orgName, events] = await Promise.all([publicOrgName(tenantId), this.getUpcomingEventsPublic(tenantId)]);
+    const [orgName, timeZone, events] = await Promise.all([
+      publicOrgName(tenantId),
+      publicWorkspaceTimeZone(tenantId),
+      this.getUpcomingEventsPublic(tenantId),
+    ]);
     return {
       orgName,
+      timeZone,
       events: events.map((ev) => {
         const volunteersCount = Number(ev.volunteers_count || 0);
         const remaining = ev.capacity !== null ? Math.max(0, ev.capacity - volunteersCount) : null;
@@ -585,10 +613,12 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     // 4. Validate email
     const email = requireSubmissionEmail(payload);
 
-    const firstName = payload['first_name'] || payload['firstName'] || null;
-    const lastName = payload['last_name'] || payload['lastName'] || null;
-    const mobile = payload['mobile'] || payload['phone'] || null;
-    const notes = payload['notes'] || payload['message'] || null;
+    if (new Date(event.end_time) < new Date()) {
+      throw new BadRequestError('This event has ended and sign-up is closed.');
+    }
+
+    const answers = readPublicEventAnswers(payload, event.fields);
+    const { firstName, lastName, mobile, notes, address } = answers;
 
     // 5. Transaction to find/create person, tags, and shift
     await this.getRepo()
@@ -627,7 +657,9 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           };
           if (!existing.first_name && firstName) updateRow.first_name = firstName;
           if (!existing.last_name && lastName) updateRow.last_name = lastName;
+          Object.assign(updateRow, slugAfterRename(updateRow, existing));
           if (!existing.mobile && mobile) updateRow.mobile = mobile;
+          if (existing.volunteer_status == null) updateRow.volunteer_status = SIGNUP_VOLUNTEER_STATUS;
           // Notes stay on the shift: anyone can type this person's address, so a visitor must not be
           // able to write in their record.
 
@@ -646,9 +678,14 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
             email: email,
             mobile: mobile,
             notes: notes,
+            volunteer_status: SIGNUP_VOLUNTEER_STATUS,
           };
           const insertRes = await this.signupRepo.insertPerson(trx, insertRow);
           personId = String(insertRes.id);
+          if (address) {
+            const given = { tenantId, personId, campaignId, userId: String(creatorId), address };
+            await emitDomainEvent({ type: 'person.address_submitted', ...given }, trx);
+          }
 
           // Trigger contact created workflow
           try {
@@ -664,7 +701,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           person_id: personId,
           status: 'signed_up',
           hours_worked: null,
-          notes,
+          notes: existing ? notesWithAddress(answers) : notes,
           user_id: String(creatorId),
           alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
         });
@@ -675,56 +712,40 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           const normalizedTagName = tagName.trim().toLowerCase();
           if (!normalizedTagName) continue;
 
-          let tag = await this.signupRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
+          const tag = await this.signupRepo.findOrCreateTag(trx, {
+            tenant_id: tenantId,
+            name: normalizedTagName,
+            user_id: creatorId,
+          });
+          const mapExists = await this.signupRepo.findPersonTag(trx, {
+            tenant_id: tenantId,
+            person_id: personId,
+            tag_id: tag.id,
+          });
 
-          if (!tag) {
-            try {
-              const insertTagRes = await this.signupRepo.insertTag(trx, {
-                tenant_id: tenantId,
-                name: normalizedTagName,
-                user_id: creatorId,
-              });
-              if (insertTagRes) {
-                tag = { id: insertTagRes.id };
-              }
-            } catch (insertErr) {
-              // Concurrent insert fallback: fetch the tag that was just inserted
-              tag = await this.signupRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
-              if (!tag) throw insertErr;
-            }
-          }
-
-          if (tag) {
-            const mapExists = await this.signupRepo.findPersonTag(trx, {
+          if (!mapExists) {
+            await this.signupRepo.insertPersonTag(trx, {
               tenant_id: tenantId,
               person_id: personId,
               tag_id: tag.id,
+              user_id: creatorId,
             });
 
-            if (!mapExists) {
-              await this.signupRepo.insertPersonTag(trx, {
-                tenant_id: tenantId,
-                person_id: personId,
-                tag_id: tag.id,
-                user_id: creatorId,
-              });
-
-              // Trigger tag_added and specialized subscriber workflows
-              try {
-                await emitDomainEvent(
-                  {
-                    type: 'person.tag_added',
-                    tenantId,
-                    personId,
-                    tagId: String(tag.id),
-                    tagName: normalizedTagName,
-                    origin: 'volunteer_signup',
-                  },
-                  trx,
-                );
-              } catch (err) {
-                logger.error({ err }, 'Failed to trigger tag_added workflow in signupVolunteerPublic');
-              }
+            // Trigger tag_added and specialized subscriber workflows
+            try {
+              await emitDomainEvent(
+                {
+                  type: 'person.tag_added',
+                  tenantId,
+                  personId,
+                  tagId: String(tag.id),
+                  tagName: normalizedTagName,
+                  origin: 'volunteer_signup',
+                },
+                trx,
+              );
+            } catch (err) {
+              logger.error({ err }, 'Failed to trigger tag_added workflow in signupVolunteerPublic');
             }
           }
         }

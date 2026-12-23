@@ -1,8 +1,9 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { RecordDonationDialog } from './record-donation-dialog';
+import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
@@ -206,6 +207,53 @@ describe('RecordDonationDialog', () => {
 
     expect(mockPersonsSvc.getAllWithAddress).toHaveBeenCalledWith({ searchStr: 'jane', startRow: 0, endRow: 10 });
     expect(component['donorResults']()).toEqual([donor]);
+  });
+
+  // P1:FE-6
+  describe('a donor search that answers late', () => {
+    const SEARCH_PAUSE_MS = 300;
+    const sam = { id: 'p2', first_name: 'Sam', last_name: 'Lee', email: 'sam@example.com' };
+    let answerSlow: (result: { rows: unknown[] }) => void;
+
+    const shownDonors = (): (string | null)[] => component['donorResults']().map((p) => p.first_name);
+
+    /** Types "ja" and waits until its request, which does not answer yet, was sent. */
+    async function searchSlowly(): Promise<void> {
+      mockPersonsSvc.getAllWithAddress.mockReturnValueOnce(new Promise((resolve) => (answerSlow = resolve)));
+      component['onDonorSearchChange']('ja');
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(mockPersonsSvc.getAllWithAddress).toHaveBeenCalledTimes(1);
+    }
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('does not replace the donors found for the text typed after it', async () => {
+      await searchSlowly();
+      mockPersonsSvc.getAllWithAddress.mockResolvedValue({ rows: [sam] });
+      component['onDonorSearchChange']('sam');
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(shownDonors()).toEqual(['Sam']);
+
+      answerSlow({ rows: [donor] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shownDonors()).toEqual(['Sam']);
+    });
+
+    it.each([
+      ['a donor was chosen', () => component['selectDonor'](sam)],
+      ['the search box was emptied', () => component['onDonorSearchChange']('')],
+      ['the dialog was opened again', () => component.open()],
+    ])('shows nothing after %s', async (_what, act) => {
+      vi.spyOn(TestBed.inject(CampaignContextService), 'ensureLoaded').mockResolvedValue(undefined);
+      mockDonationsSvc.getResidencyContext = vi.fn().mockResolvedValue({ country: null });
+      await searchSlowly();
+      act();
+      answerSlow({ rows: [donor] });
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(shownDonors()).toEqual([]);
+      expect(component['isSearching']()).toBe(false);
+    });
   });
 
   // The address printed on a tax receipt must be the donor's own.

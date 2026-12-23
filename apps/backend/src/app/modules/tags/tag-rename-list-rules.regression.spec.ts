@@ -6,7 +6,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
+import { ListsController } from '../lists/controller';
 import { NewslettersController } from '../newsletters/controller';
 import { TagsRepo } from './repositories/tags.repo';
 
@@ -61,6 +63,8 @@ describe('tag rename / merge rewrites smart-list rules by exact name', () => {
   afterAll(async () => {
     for (const t of [mine, other]) {
       for (const table of [
+        'background_jobs',
+        'user_activity',
         'newsletters',
         'campaign_subscriptions',
         'map_peoples_tags',
@@ -166,6 +170,65 @@ describe('tag rename / merge rewrites smart-list rules by exact name', () => {
     expect(mineAfter.filterModel.tags_expression.rules[0].value).toBe('patron-target');
 
     expect(await definitionOf(other, theirList)).toEqual(definitionFor('donor'));
+  });
+
+  // S5:RECORDS-3: a rule matches a tag whatever its capital letters, but only rules spelled exactly like
+  // the stored name were rewritten. After a rename or a merge the other lists matched nobody.
+  it('a rename reaches a rule typed with capital letters or spaces', async () => {
+    const tagId = await addTag(mine, 'canvasser');
+    const typed = await addList(mine, { ...definitionFor(' Canvasser'), tags: ['Canvasser', 'other'] });
+
+    await repo.renameTag({ tenant_id: mine.tenantId, id: tagId, new_name: 'doorknocker', user_id: mine.userId });
+
+    const after = await definitionOf(mine, typed);
+    expect(after.advancedFilterModel.rules.map((r: any) => r.value)).toEqual([
+      'doorknocker',
+      ' Canvasser-major',
+      ' Canvasser',
+      undefined,
+    ]);
+    expect(after.filterModel.tags_expression.rules[0].value).toBe('doorknocker');
+    expect(after.tags.sort()).toEqual(['doorknocker', 'other']);
+  });
+
+  describe('saving a smart list', () => {
+    const lists = new ListsController();
+    const auth = (): IAuthKeyPayload => ({
+      tenant_id: mine.tenantId,
+      user_id: mine.userId,
+      name: 'Tag Rules',
+      session_id: 'spec',
+      role: 'owner',
+    });
+    const definition = {
+      advancedFilterModel: {
+        kind: 'group' as const,
+        id: 'root',
+        conjunction: 'AND' as const,
+        rules: [
+          { kind: 'rule' as const, id: 'r1', field: 'tags', op: 'equals', value: 'Donor ' },
+          { kind: 'rule' as const, id: 'r2', field: 'issues', op: 'equals', value: 'Housing' },
+          { kind: 'rule' as const, id: 'r3', field: 'first_name', op: 'equals', value: 'Dora' },
+        ],
+      },
+    };
+    const values = (stored: any): string[] => stored.advancedFilterModel.rules.map((r: any) => r.value);
+
+    it('stores tag and issue names as tags store them, on create and on change', async () => {
+      const created = await lists.addList(
+        { name: `Typed ${rand()}`, object: 'people', is_dynamic: true, definition } as never,
+        auth(),
+      );
+      const id = String((created as { id: unknown }).id);
+      expect(values(await definitionOf(mine, id))).toEqual(['donor', 'housing', 'Dora']);
+
+      const changed = structuredClone(definition);
+      changed.advancedFilterModel.rules.reverse();
+      await lists.updateList(id, { definition: changed } as never, auth());
+      expect(values(await definitionOf(mine, id))).toEqual(['Dora', 'housing', 'donor']);
+      // The caller's own object is not changed.
+      expect(values(changed)).toEqual(['Dora', 'Housing', 'Donor ']);
+    });
   });
 
   // Sweep finding mail-jobs-3: newsletters.segments holds tag names too. After a rename the

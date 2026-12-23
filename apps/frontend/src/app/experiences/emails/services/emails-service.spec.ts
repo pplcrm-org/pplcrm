@@ -87,6 +87,15 @@ describe('EmailsService', () => {
     };
   });
 
+  // REVIEW12, F3:INB-2: the server moves an email to Trash unless it is told to delete it for good.
+  it('tells the server to delete for good only when asked to', async () => {
+    mockApi.emails.delete.mutate.mockResolvedValue(true);
+    await service.delete('1', false);
+    expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith('1', expect.anything());
+    await service.delete('1', true);
+    expect(mockApi.emails.delete.mutate).toHaveBeenLastCalledWith({ id: '1', permanent: true }, expect.anything());
+  });
+
   describe('Initialization', () => {
     it('should be created', () => {
       expect(service).toBeTruthy();

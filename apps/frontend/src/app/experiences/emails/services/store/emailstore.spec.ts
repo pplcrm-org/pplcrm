@@ -5,6 +5,7 @@ import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.servic
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ALL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
+import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { EmailsService } from '../emails-service';
 import { EmailActionsStore } from './email-actions.store';
 import { EmailCacheStore } from './email-cache.store';
@@ -29,6 +30,7 @@ function setup(folderId: string, emailSvc: Record<string, unknown> = {}) {
       { provide: ConfirmDialogService, useValue: { confirm } },
       { provide: EmailActionsStore, useValue: actions },
       { provide: EmailCacheStore, useValue: {} },
+      { provide: CampaignContextService, useValue: { activeCampaignId: () => 'camp-a' } },
       { provide: EmailsService, useValue: emailSvc },
       {
         provide: EmailFoldersStore,
@@ -64,7 +66,7 @@ describe('EmailsStore.deleteEmail', () => {
 
     confirm.mockResolvedValueOnce(true);
     await expect(store.deleteEmail('1')).resolves.toBe(true);
-    expect(actions.deleteEmail).toHaveBeenCalledWith('1');
+    expect(actions.deleteEmail).toHaveBeenCalledWith('1', { permanent: true });
   });
 
   it('moves an email outside Trash to Trash without asking', async () => {

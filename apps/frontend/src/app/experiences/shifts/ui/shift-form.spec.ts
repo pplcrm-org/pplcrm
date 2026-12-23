@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ShiftFormComponent } from './shift-form';
 import { ShiftsService } from '../services/shifts-service';
@@ -72,6 +74,13 @@ describe('ShiftFormComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: {} },
         { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        {
+          provide: SettingsService,
+          useValue: {
+            snapshotSignal: signal<Record<string, unknown>>({ 'organization.timezone': 'America/Toronto' }),
+            load: vi.fn().mockResolvedValue({}),
+          },
+        },
       ],
     })
       .overrideComponent(ShiftFormComponent, {
@@ -235,17 +244,30 @@ describe('ShiftFormComponent', () => {
       component['volunteerSearch'].set('volunteer');
       await component['fetchVolunteerMatches']();
 
-      // The query goes to the backend (searchStr + volunteer tag), windowed to a dropdown's
-      // worth with a narrow column list — not a whole-table load filtered in the browser.
+      // The query goes to the backend, windowed to a dropdown's worth with a narrow column list, not
+      // a whole-table load filtered in the browser. C5:FORMS-3: it goes by volunteer status, because
+      // most volunteers do not have the old `volunteer` tag.
       expect(mockPersonsSvc.getAll).toHaveBeenCalledWith({
         searchStr: 'volunteer',
-        tags: ['volunteer'],
+        volunteerStatus: ['prospective', 'active', 'inactive'],
         startRow: 0,
         endRow: 25,
         columns: ['id', 'first_name', 'last_name', 'email'],
       });
       // v1 is already on the roster, so only v2 is offered.
       expect(component['volunteerSearchResults']().map((v: { id: string }) => v.id)).toEqual(['v2']);
+    });
+
+    it('says who the search covers when it finds nobody', async () => {
+      mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
+      await createComponent('v-1');
+      await fixture.whenStable();
+      component['volunteerSearch'].set('nobody');
+      await component['fetchVolunteerMatches']();
+      fixture.detectChanges();
+      const text = String((fixture.nativeElement as HTMLElement).textContent).replace(/\s+/g, ' ');
+      expect(text).toContain('volunteer status of Prospective, Active or Inactive');
+      expect(text).not.toContain('tagged');
     });
 
     it('should remove a volunteer after confirmation', async () => {
@@ -339,6 +361,36 @@ describe('ShiftFormComponent', () => {
     });
   });
 
+  // F2:OPS-15, the same fault on the page for shifts
+  it('asks nothing about edits of an event that was just deleted', async () => {
+    mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload, fields: ['email', 'notes'] });
+    mockVolunteerSvc.getShiftsForEvent.mockResolvedValue([{ id: 's1', person_id: 'p1', first_name: 'Jane' }]);
+    await createComponent('v-1');
+    await vi.waitFor(() => expect(component['roster']()).toHaveLength(1));
+    component['form'].name().value.set('Weekend Canvass 2');
+    component['form'].name().markAsDirty();
+    component['selectedFields'].set(['email']);
+    component['updateShiftHours'](component['roster']()[0], 3);
+    expect(component['dirtyFieldCount']()).toBe(3);
+    let unsavedOnLeaving: number | undefined;
+    mockRouter.navigate.mockImplementation(() => {
+      unsavedOnLeaving = component['dirtyFieldCount']();
+      return Promise.resolve(true);
+    });
+    await component['deleteEvent']();
+    expect(unsavedOnLeaving).toBe(0);
+  });
+
+  // X1:FE-05
+  it('says in which time zone the times are typed', async () => {
+    await createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toMatch(
+      /Both times are in your workspace’s time zone, America\/Toronto \(E[DS]T\)/,
+    );
+  });
+
   describe('canDeactivate', () => {
     it('should allow navigation without prompting when nothing has changed', async () => {
       mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
@@ -382,6 +434,55 @@ describe('ShiftFormComponent', () => {
 
       expect(component['roster']()[1]).toMatchObject({ id: 's2', hours_worked: 5 });
       expect([...component['dirtyShiftIds']()]).toEqual(['s2']);
+    });
+
+    // F2:UNPROVEN-1: the answer of the save marked the row as saved and read it again.
+    describe('typed while a save of the same volunteer is running', () => {
+      let stored: Record<string, unknown>;
+      let finish: () => void;
+
+      beforeEach(async () => {
+        stored = { id: 's1', status: 'attended', hours_worked: 1, notes: null };
+        mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload });
+        mockShiftsSvc.update.mockResolvedValue(undefined);
+        mockVolunteerSvc.getShiftsForEvent.mockImplementation(() => Promise.resolve([{ ...stored }]));
+        mockVolunteerSvc.updateShift.mockImplementation(
+          (_id: string, row: object) =>
+            new Promise<void>((resolve) => {
+              finish = () => {
+                Object.assign(stored, row);
+                resolve();
+              };
+            }),
+        );
+        await createComponent('v-1');
+        await vi.waitFor(() => expect(component['roster']()).toHaveLength(1));
+        component['slugChecking'].set(false);
+      });
+
+      it.each([
+        ['a status change', () => component['updateShiftStatus'](component['roster']()[0], 'no_show')],
+        ['the row’s own save button', () => component['saveShiftDetails'](component['roster']()[0])],
+        ['Save event', () => component['save']()],
+      ])('keeps the typing and counts it as unsaved: %s', async (_what, save) => {
+        component['updateShiftNotes'](component['roster']()[0], 'Van');
+        const saving = save();
+        await vi.waitFor(() => expect(mockVolunteerSvc.updateShift).toHaveBeenCalledTimes(1));
+        component['updateShiftHours'](component['roster']()[0], 3);
+        finish();
+        await saving;
+        expect(component['roster']()[0]).toMatchObject({ hours_worked: 3, notes: 'Van' });
+        expect([...component['dirtyShiftIds']()]).toEqual(['s1']);
+      });
+
+      it('has nothing unsaved when nothing was typed meanwhile', async () => {
+        component['updateShiftHours'](component['roster']()[0], 2);
+        const saving = component['updateShiftStatus'](component['roster']()[0], 'attended');
+        finish();
+        await saving;
+        expect(component['roster']()[0]).toMatchObject({ hours_worked: 2 });
+        expect(component['dirtyShiftIds']().size).toBe(0);
+      });
     });
 
     it('counts a changed signup field as unsaved', async () => {

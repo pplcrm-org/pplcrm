@@ -2,16 +2,17 @@
 <div class="flex min-h-full flex-col bg-base-200/50 p-6">
   <div class="w-full max-w-7xl">
     <pc-detail-header
-      [title]="person()?.id ? formName() || 'Edit person' : 'New person'"
-      [eyebrow]="person()?.id ? 'Edit person' : 'New person'"
+      [title]="isNewMode() ? 'New person' : formName() || 'Edit person'"
+      [eyebrow]="isNewMode() ? 'New person' : 'Edit person'"
       [crumbs]="crumbs()"
       [form]="form"
       [isLoading]="isLoading() || saving()"
       [saveAlwaysEnabled]="true"
       [buttonsToShow]="buttonsToShow()"
-      [btn1Text]="person()?.id ? 'Save person' : 'Create person'"
+      [btn1Text]="isNewMode() ? 'Create person' : 'Save person'"
       [showDelete]="!!person()?.id"
       [dirtyFieldCount]="unsavedChanges.dirtyCount()"
+      [hideActions]="loadFailed()"
       deleteText="Delete person"
       (save)="save($event)"
       (delete)="deletePerson()"
@@ -19,11 +20,17 @@
 
     <progress class="progress mt-6 w-full" [class.hidden]="!isLoading()"></progress>
 
+    @if (loadFailed()) {
+    <div class="pc-panel mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">This person could not be loaded.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
+    </div>
+    } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <form (submit)="save()" novalidate class="flex flex-col gap-6 lg:col-span-2">
-        <fieldset [disabled]="isLoading()" class="flex flex-col gap-6">
+        <fieldset [disabled]="isLoading() || waitingForRecord()" class="flex flex-col gap-6">
           <pc-card>
-            @if (!person()?.id) {
+            @if (isNewMode()) {
             <p class="text-xs text-base-content/65">
               Add a name, an email or a phone number. Everything else is optional.
             </p>
@@ -273,7 +280,7 @@
           [volunteerStatus]="p.volunteer_status ?? null"
           [staffStatus]="p.staff_status ?? null"
         ></pc-person-campaign-facts>
-        } @else {
+        } @else if (isNewMode()) {
         <!-- New person: capture standing now; it is applied once the person is created (§15) -->
         <pc-person-standing-draft
           [email]="payload().email"
@@ -287,6 +294,7 @@
         }
       </div>
     </div>
+    }
   </div>
 
   <!-- Right-side drawer: Assign to a different household -->

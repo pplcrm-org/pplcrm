@@ -69,6 +69,33 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     tenant_id: idSchema,
     application_fee_id: z.string(),
   }),
+  // Clean-up outside the database after a workspace was wiped, stored by the wipe itself. The key is
+  // `wiped_tenant_id` and not `tenant_id`, because the worker runs a job inside the workspace its
+  // `tenant_id` names, and this one no longer exists.
+  z.object({
+    type: z.literal('cancel-wiped-tenant-subscription'),
+    wiped_tenant_id: idSchema,
+    subscription_id: z.string(),
+    /** The connected account that charges a donor's monthly gift; null for the workspace's own plan. */
+    account_id: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal('close-wiped-tenant-gifts'),
+    wiped_tenant_id: idSchema,
+    account_id: z.string(),
+  }),
+  z.object({
+    type: z.literal('delete-wiped-tenant-files'),
+    wiped_tenant_id: idSchema,
+    keys: z.array(z.string()),
+  }),
+  // Delete an uploaded file that nothing names a day after its upload address was given out. The key is
+  // `upload_tenant_id` for the same reason as `wiped_tenant_id` above: the workspace may be gone by then.
+  z.object({
+    type: z.literal('delete-unused-upload'),
+    upload_tenant_id: idSchema,
+    storage_key: z.string(),
+  }),
   // Donor portal: look up the address typed into the public "email me my link" page and, when it
   // matches a person, mint + email a giving-portal link. The lookup lives HERE, not in the route,
   // so the route's answer is identical for matching and non-matching addresses (no donor probing).
@@ -140,10 +167,14 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
    * Fire the `tag_added` automation trigger for person/tag pairs a CSV import actually created
    * (the `.returning()`-confirmed new map_peoples_tags rows only — pairs the contact already had
    * never re-fire). Same in-transaction chunked enqueue as trigger_contact_created.
+   *
+   * Also queued for a tag added to many people at once, and for one added by an automation step; then
+   * `by_workflow_id` is that automation, which the tag does not start again.
    */
   z.object({
     type: z.literal('trigger_tag_added'),
     tenant_id: idSchema,
+    by_workflow_id: idSchema.optional(),
     pairs: z.array(
       z.object({
         person_id: idSchema,
@@ -151,6 +182,12 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
         tag_name: z.string().default(''),
       }),
     ),
+  }),
+  /** Start the `donation_recorded` automations for a donor's first gift. Queued with the gift itself. */
+  z.object({
+    type: z.literal('trigger_donation_recorded'),
+    tenant_id: idSchema,
+    donation_id: idSchema,
   }),
   z.object({
     type: z.literal('enrich_company_google'),
@@ -265,12 +302,17 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     // Optional (not required): already-enqueued rows in the live DB predate this field and
     // would fail a required check at claim time. Tighten once old rows have drained.
     tenantId: z.string().optional(),
+    /** The start it was queued for. */
+    startTime: z.string().optional(),
   }),
   z.object({
     type: z.literal('send-webform-notifications'),
     formId: idSchema,
     // False when this address already had its thank-you emails for today. Missing on older rows.
     thankSubmitter: z.boolean().optional(),
+    // On a donation form until the gift is recorded. A job whose time comes with it still set belongs to
+    // a payment that was never made, and sends nothing.
+    awaitsPayment: z.boolean().optional(),
     email: z.string(),
     firstName: z.string().nullish(),
     lastName: z.string().nullish(),
@@ -292,6 +334,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     // Optional (not required): already-enqueued rows in the live DB predate this field and
     // would fail a required check at claim time. Tighten once old rows have drained.
     tenantId: z.string().optional(),
+    /** The start it was queued for. */
+    startTime: z.string().optional(),
   }),
   z.object({
     type: z.literal('send-transactional-email'),
@@ -306,6 +350,10 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     notificationSettingsLink: z.boolean().nullish(),
     /** Set on mail that waits out the hourly cap or a sending pause instead of being dropped. */
     retry_blocked_until: z.string().nullish(),
+    /** Set on mail that waits out the hourly cap only. A sending pause drops it. */
+    retry_capped_until: z.string().nullish(),
+    /** Not sent after this time, whatever delayed it. */
+    send_before: z.string().nullish(),
   }),
   z.object({
     type: z.literal('send-sms'),
@@ -447,6 +495,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     columns: z.array(z.string()).nullish(),
     user_id: idSchema.nullish(),
     file_name: z.string().nullish(),
+    // Rows ticked in a grid. When set, the file holds these rows and no filter picks any.
+    selected_ids: z.array(idSchema).min(1).nullish(),
   }),
 ]);
 

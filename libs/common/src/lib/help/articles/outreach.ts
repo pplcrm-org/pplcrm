@@ -88,7 +88,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'autosave', text: 'Your draft saves itself' },
       {
         kind: 'p',
-        text: 'Once you change something, the newsletter is saved as a draft a few seconds after you stop typing, and at least every 20 seconds while you keep going. The line next to **Save draft** says where things stand: **Unsaved changes**, **Saving…**, **Saved at** a time, or **Not saved** with the reason. A failed save is tried again after 30 seconds, and it does not interrupt you. If you close the tab before your latest changes are saved, your browser asks before it closes. A newsletter you open and leave without changing is not saved, so it does not add an empty draft.',
+        text: 'Once you change something, the newsletter is saved as a draft a few seconds after you stop typing, and at least every 20 seconds while you keep going. The line next to **Save draft** says where things stand: **Unsaved changes**, **Saving…**, **Saved at** a time, or **Not saved** with the reason. A failed save is tried again after 30 seconds, and it does not interrupt you. If somebody schedules the newsletter while you still have it open, your changes are no longer saved automatically, so the schedule stays as it is. **Save draft** still saves them, but it also cancels the schedule: a message says so, and the newsletter is not sent until you schedule or send it again. While you send or schedule, the fields are locked. A change that still arrives in that moment is not part of the email: it stays in the editor and is saved as a new draft. If you close the tab before your latest changes are saved, your browser asks before it closes. A newsletter you open and leave without changing is not saved, so it does not add an empty draft.',
       },
       {
         kind: 'p',
@@ -97,7 +97,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'images', text: 'Add images' },
       {
         kind: 'p',
-        text: 'Add an **Image** block, select it, and click **Upload image** in the Customize panel to pick a picture from your computer. You can also paste the address of an image that is already online into **Or paste an image address**. The same button works in automation emails.',
+        text: 'Add an **Image** block, select it, and click **Upload image** in the Customize panel to pick a picture from your computer. You can also paste the address of an image that is already online into **Or paste an image address**. The same button works in automation emails. Wait until the upload has finished before you go to another step or save the draft. If you leave the editor during an upload, you are asked first, because the image would be lost.',
       },
       {
         kind: 'list',
@@ -121,7 +121,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'audience', text: 'Choose the audience' },
       {
         kind: 'p',
-        text: 'Audiences are built from your [lists](/help/lists) and refined with tags. Include the tags you want, exclude the ones you do not (exclude always wins). The estimated recipient count updates as you adjust, so you know the reach **before** you send, not after.',
+        text: 'Audiences are built from your [lists](/help/lists) and refined with tags. Only lists of people are offered, because a newsletter cannot go to a list of households. Include the tags and issues you want, exclude the ones you do not (exclude always wins). When a tag and an issue have the same name, including it means the tag, and excluding it leaves out the people with either. If something you excluded no longer exists, for example a list that was deleted, the newsletter is not sent until you remove it from the audience. The estimated recipient count updates as you adjust, so you know the reach **before** you send, not after.',
       },
       {
         kind: 'callout',
@@ -137,7 +137,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Change a scheduled send**. Find the **Scheduled** newsletter in [Newsletters](/newsletters). Select **Cancel schedule** to return it to drafts, or open it and select **Send now**.',
+          '**Change a scheduled send**. Find the **Scheduled** newsletter in [Newsletters](/newsletters). Select **Cancel schedule** to return it to drafts, or open it and select **Send now**. Archiving its campaign also returns it to drafts, and it cannot be sent while the campaign is archived.',
           '**Send a draft from the list**. Click **Send…** and confirm. If the button is disabled, hover over it to see what’s missing. Check the audience, subject, content and your organization’s mailing address for the footer.',
           '**If a scheduled send is blocked**, the newsletter returns to drafts and you’ll get a notification explaining why. Check for a sending pause or failed deliverability check. At send time, pplCRM also checks that you’re using a verified domain or your workspace’s pplCRM address.',
         ],
@@ -164,7 +164,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'resend', text: 'Resend to non-openers' },
       {
         kind: 'p',
-        text: 'A sent newsletter’s page offers **Resend to non-openers**: one follow-up, only to the people who received it but never opened or clicked it, with a new subject line (required; a fresh angle beats a tweak). The text and the attached files stay the same; the resend’s own page lists the original’s files. Wait two to three days after the original so slow readers have had their chance, and know that each newsletter can be resent only once. Anyone who engages with the original before the resend goes out is dropped automatically. One caveat: Apple Mail marks many emails as opened on its own, so some quiet readers look like openers and will not receive the resend.',
+        text: 'A sent newsletter’s page offers **Resend to non-openers**: one follow-up, only to the people who received it but never opened or clicked it, with a new subject line (required; a fresh angle beats a tweak). The text and the attached files stay the same; the resend’s own page lists the original’s files. Wait two to three days after the original so slow readers have had their chance, and know that each newsletter can be resent only once. Anyone who engages with the original before the resend goes out is dropped automatically. One caveat: Apple Mail marks many emails as opened on its own, so some quiet readers look like openers and will not receive the resend. For some older newsletters pplCRM no longer has the full list of who received them. A resend of those reaches fewer people, or is refused when nobody is left.',
       },
       {
         kind: 'p',
@@ -178,11 +178,15 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'Read the engagement report' },
       {
         kind: 'p',
-        text: 'The report opens with delivered, open rate, click rate, replies and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison of the last five sends in the campaign. Bounced addresses that match a person in the CRM link straight to their profile.',
+        text: 'The report opens with delivered, open rate, click rate and bounces, then breaks the send down: a delivery funnel (sent → delivered → opened → clicked), every bounced address with the provider’s reason and a hard/soft label plus a CSV export, an hour-by-hour chart of the first 48 hours, the top links clicked, and a comparison of the last five sends in the campaign. Bounced addresses that match a person in the CRM link straight to their profile. Before the send, the page shows the estimated audience and says that nothing has been sent yet. During a send, or while it is paused, the numbers cover only the part sent so far.',
       },
       {
         kind: 'p',
-        text: 'The **What to do next** panel turns the numbers into actions: **Create list of N clickers** snapshots everyone who clicked into a static list for the follow-up send, replies link to the [Inbox](/inbox), and the most engaged readers are listed by name. The side panels show the audience composition at send, unsubscribe and spam-report rates, and the exact content that went out. **Duplicate newsletter** starts the next send from a copy of this one.',
+        text: 'The **What to do next** panel turns the numbers into actions: **Create list of N clickers** snapshots everyone who clicked into a static list for the follow-up send, a link opens the [Inbox](/inbox), where you read the replies when your mailbox is connected, and the most engaged readers are listed by name. The side panels show the audience composition at send, unsubscribe and spam-report rates, and the exact content that went out. **Duplicate newsletter** starts the next send from a copy of this one.',
+      },
+      {
+        kind: 'p',
+        text: 'The copy is a new draft with the same content, sender and audience, including everyone you exclude. If this newsletter excludes a tag, an issue or a list that no longer exists, it cannot be duplicated, because the copy would go to people you left out. A resend cannot be duplicated either; duplicate the original instead.',
       },
       { kind: 'h2', id: 'compliance', text: 'The footer and opt-in rules' },
       {
@@ -421,14 +425,14 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'Answer oldest first. Each open conversation in the Inbox that nobody has replied to shows an **SLA pill** with the time left to reply (it turns amber as the deadline nears, red once it’s overdue), and the [Dashboard](/dashboard) rolls breaches up into a status.',
-          'Scan the list by status. Each row carries a chip: **Unassigned** (needs an owner), the assignee’s first name (**You** when it is yours; hover for the full name), or **Closed**. The **Mine** and **Unassigned** folders leave the chip off, since the folder already says who owns every row. Assigning a conversation to a teammate notifies them in-app and by email (each tunable in their personal notification settings); assigning to yourself stays silent. You can assign a conversation only to people who can open its campaign.',
+          'Scan the list by status. Each row carries a chip: **Unassigned** (needs an owner), the assignee’s first name (**You** when it is yours; hover for the full name), or **Closed**. The **Mine** and **Unassigned** folders leave the chip off, since the folder already says who owns every row. Assigning a conversation to a teammate notifies them in-app and by email (each tunable in their personal notification settings); assigning to yourself stays silent. You can assign a conversation only to people who can open its campaign. A conversation you are reading stays open after you assign it, also when the open folder no longer lists it.',
           'Watch your own queue. The **Inbox** entry in the sidebar carries a badge with the open conversations assigned to you — the same count as the **Mine** triage folder.',
           'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Favourites** folder too. Unstarring it removes it for everyone.',
-          'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first; the copy in your connected mailbox is not affected. Mail you deleted in Gmail or Outlook is listed in Trash too. **Restore** puts it back in the inbox here (or in Sent, if you sent it), but it stays deleted in your mailbox.',
+          'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first. The copy in your connected mailbox is not affected, and a later sync does not bring the email back. Mail you deleted in Gmail or Outlook is listed in Trash too. **Restore** puts it back in the inbox here (or in Sent, if you sent it), but it stays deleted in your mailbox.',
           'Drafts are private. Your **Drafts** folder holds only the messages you started, and nobody else can open, change or delete them. Comments are shared with everyone who can open the conversation; a comment can be deleted by the person who wrote it, or by an administrator or owner.',
           'The **Triage** rail on the left starts collapsed to an icon strip so the conversation list gets the room; hover it to read the folder names, or click the **»** button in its header to pin it open. Your choice is remembered on this browser.',
-          '**Sync now** pulls new mail. It says when the sync is finished, or which mailbox could not be synced; the line beneath it shows when the inbox last synced.',
-          'While replies are sending, the top bar shows a sending indicator with a count; you can navigate away freely.',
+          '**Sync now** pulls new mail. It says when the sync is finished, or which mailbox could not be synced; the line beneath it shows when you last synced the active campaign’s inbox.',
+          'While replies are sending, the top bar shows a sending indicator with a count; you can open other pages meanwhile, but keep the browser tab open. If a send fails after you left the inbox, the text is saved in **Drafts**.',
           'Notifications alert you to activity that needs you. Tune them under **Settings** in the avatar menu.',
         ],
       },
@@ -449,7 +453,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           '**Reply** goes to the address in the sender’s Reply-To header when the email has one, otherwise to the sender. **Reply all** also includes everyone else on the email, minus you and the campaign’s connected mailbox. Both quote the original message beneath an “On <date>, <sender> wrote:” line, and both stay in the original conversation, in your mailbox and in the recipient’s. A reply saved as a draft remembers the email it answers, so it stays in that conversation when you send it later.',
           '**Answered emails are marked.** Once a reply or forward is sent, the original shows a reply or forward icon in the list (hover it for who and when) and a line in its header such as “Sam replied on Dec 21, 3:04 PM”. Replies written in Gmail or Outlook directly count too and read “Replied from the mailbox”; forwards are marked only when they are sent from pplCRM.',
           '**Forward** includes the original message with its sender, date, subject and recipients. Its attachments are not forwarded, and images in a quoted or forwarded message are left out.',
-          'Saved drafts keep the text, and any unfinished address in To, Cc or Bcc, but not attached files. If you open another email while files are attached, pplCRM asks before it closes the composer.',
+          'Saved drafts keep the text, and any unfinished address in To, Cc or Bcc, but not attached files. If you open another email or another page while you are writing, pplCRM saves your text in **Drafts** first. It asks before it closes the composer when files are attached.',
         ],
       },
       {
@@ -548,11 +552,11 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a subscription change or a campaign date. You can limit registrations to one event. A delivery enrols the person who requested the sign. **Supporter goes quiet** uses the number of days since the last open or click. For a missed task deadline (SLA), the linked person can enter at most once a week. Tasks created by automations don’t count.',
-          '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it re-reads the campaign’s end date daily, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day.',
-          '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner. A contact an automation adds to a static list also fires any **List joined** automations watching that list.',
+          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a subscription change or a campaign date. You can limit registrations to one event. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click, from 7 to 730. For a missed task deadline (SLA), the linked person can enter at most once a week. Tasks created by automations don’t count.',
+          '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it re-reads the campaign’s end date daily, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day. If the automation could not run that day, or you activated it a day or two late, it still enrolls them up to two days later. It never enrolls anyone after the campaign’s end date has passed.',
+          '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner. A contact an automation adds to a static list also fires any **List joined** automations watching that list. A tag an automation adds also starts the **Tag added** automations for that tag, but only if the contact did not have the tag yet. An automation never starts itself again with a tag it adds.',
           '**Email conditions**: from the second email on, a Send email step can be gated on what the person did with the previous email in the sequence, for example **Only if they didn’t open the previous email**. Put a Wait before a conditioned email so people have time to engage; a skipped step shows as a neutral **Skipped** with the reason.',
-          '**End early when** sets sequence goals on the right rail: end the sequence the moment they donate, open any email in it, or click any email in it. Someone who converts stops getting the rest of the asks.',
+          '**End early when** sets sequence goals on the right rail: end the sequence the moment they donate, open any email in it, or click any email in it. Someone who converts stops getting the rest of the asks. A gift counts from the moment it is entered in pplCRM, so a cheque dated last week and entered today also ends the sequence.',
           '**Only enroll if** sets optional conditions on the right rail. With none, everyone who hits the trigger enrolls.',
           '**Active / Paused**: Active runs every time the trigger fires. Pausing stops new runs immediately; nothing queues while paused.',
         ],
@@ -609,7 +613,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'For both types, pplCRM skips unsubscribed contacts, bounced addresses and anyone marked do-not-contact. Check **Skipped** in the run for the reason.',
+        text: 'For both types, pplCRM skips unsubscribed contacts, bounced addresses and anyone marked do-not-contact. It also skips an address that is the second email address of a contact marked do-not-contact, or of a contact who has unsubscribed, unless the person receiving the email has subscribed. Check **Skipped** in the run for the reason.',
       },
       {
         kind: 'p',
@@ -630,7 +634,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'enrolled', text: 'Who’s enrolled' },
       {
         kind: 'p',
-        text: 'The Enrolled contacts tab shows who is moving through the sequence and where they are. Enrollment is per contact. Someone already in the sequence isn’t enrolled twice by the same trigger.',
+        text: 'The Enrolled contacts tab shows who is moving through the sequence and where they are. It lists 50 contacts at a time, newest first; use **Previous** and **Next** to see the others. The totals count everyone. Enrollment is per contact. Someone already in the sequence isn’t enrolled twice by the same trigger.',
       },
       {
         kind: 'callout',

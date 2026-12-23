@@ -73,6 +73,18 @@ export const TourStateObj = z.object({
 });
 
 /**
+ * A change to the tour progress: only the fields that change. Written out, and not
+ * `TourStateObj.partial()`, because `.partial()` keeps the defaults: a request that names only the step
+ * would arrive with the other fields set to null, and saving it would erase them.
+ */
+export const TourStatePatchObj = z.object({
+  lastStep: z.number().int().min(0).optional(),
+  startedAt: z.string().nullable().optional(),
+  completedAt: z.string().nullable().optional(),
+  dismissedAt: z.string().nullable().optional(),
+});
+
+/**
  * Shape of the profiles.preferences jsonb column (formerly the untyped
  * profiles.json grab-bag). Unknown keys from older rows are preserved rather than rejected.
  */

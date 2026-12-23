@@ -90,6 +90,11 @@ export const WorkflowsRouter = router({
     .input(z.object({ workflowId: idSchema, options: getAllOptions.optional() }))
     .query(({ input, ctx }) => workflows.getEnrollments(ctx.auth.tenant_id, input.workflowId, input.options)),
 
+  // The totals behind the editor's counts: getEnrollments answers one page of rows.
+  getEnrollmentCounts: authProcedure
+    .input(idSchema)
+    .query(({ input, ctx }) => workflows.getEnrollmentCounts(ctx.auth.tenant_id, input)),
+
   enrollPerson: authProcedure
     .input(z.object({ workflowId: idSchema, personId: idSchema }))
     .mutation(async ({ input, ctx }) =>

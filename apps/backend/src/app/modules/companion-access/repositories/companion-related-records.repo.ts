@@ -94,6 +94,7 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
       .select(['id', 'status', 'campaign_id'])
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', turf_id)
+      .forNoKeyUpdate()
       .executeTakeFirst();
   }
 

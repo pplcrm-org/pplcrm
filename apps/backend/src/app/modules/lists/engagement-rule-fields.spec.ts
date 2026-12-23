@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { sql } from 'kysely';
+
 import { BaseRepository } from '../../lib/base.repo';
+import { torontoYear } from '../donations/donation-time';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 
@@ -272,6 +275,7 @@ async function cleanup(db: typeof BaseRepository.dbInstance, tenantId: string): 
   await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('donation_pledges').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('donations').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -321,6 +325,63 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
     // $150 five days ago counts; the $50 gift 400 days ago does not.
     expect(await matchingPersonIds('donation_total_year', 'gte', '100')).toEqual([s.personActive]);
     expect(await matchingPersonIds('donation_total_year', 'gte', '151')).toEqual([]);
+  });
+
+  // S2:MONEY-6, D3:money-8, M1:FIN-10. The hosted database runs in UTC; a developer's own may not.
+  it.each(['UTC', 'America/Toronto', 'Pacific/Auckland'])(
+    'donation_total_year is the year in Toronto, as on receipts, when the database runs in %s',
+    async (zone) => {
+      const year = torontoYear(new Date());
+      const gift = (amount: number, created_at: string) => ({
+        tenant_id: s.tenantId,
+        campaign_id: s.campaignA,
+        person_id: s.personQuiet,
+        amount,
+        status: 'succeeded',
+        created_at: new Date(created_at),
+      });
+      await db
+        .insertInto('donations')
+        .values([
+          gift(100, `${year}-01-01T04:59:59Z`), // 23:59:59 on 31 December of last year in Toronto
+          gift(2000, `${year}-01-01T05:00:00Z`), // midnight on 1 January in Toronto
+          gift(40_000, `${year + 1}-01-01T02:00:00Z`), // 21:00 on 31 December of this year
+          gift(800_000, `${year + 1}-01-01T05:00:00Z`),
+        ])
+        .execute();
+
+      const page = await db.transaction().execute(async (trx) => {
+        await sql`select set_config('TimeZone', ${zone}, true)`.execute(trx);
+        return new PersonsRepo().getAllWithAddress(
+          { tenant_id: s.tenantId, options: { campaignId: s.campaignA } },
+          trx,
+        );
+      });
+      const row = page.rows.find((r) => String(r['id']) === s.personQuiet);
+      expect(Number(row?.['donation_total_year'])).toBe(420);
+    },
+  );
+
+  // M1:FIN-05
+  it('donation_total_year leaves out gifts in another currency than the workspace one', async () => {
+    const gift = (amount: number, currency: string) => ({
+      tenant_id: s.tenantId,
+      campaign_id: s.campaignA,
+      person_id: s.personQuiet,
+      amount,
+      currency,
+      status: 'succeeded',
+    });
+    await db
+      .insertInto('donations')
+      .values([gift(5_000, 'CAD'), gift(20_000, 'EUR')])
+      .execute();
+    expect(await matchingPersonIds('donation_total_year', 'lte', '50')).toEqual([s.personQuiet]);
+    await db
+      .insertInto('settings')
+      .values({ tenant_id: s.tenantId, key: 'organization.currency', value: JSON.stringify('EUR') })
+      .execute();
+    expect(await matchingPersonIds('donation_total_year', 'gte', '200')).toEqual([s.personQuiet]);
   });
 
   it('has_active_pledge answers yes/no through the boolean cast', async () => {

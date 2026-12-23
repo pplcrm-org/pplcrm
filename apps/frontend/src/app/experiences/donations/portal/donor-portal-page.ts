@@ -11,7 +11,7 @@ import { DonorAddressForm } from './donor-address-form';
 import { DonorGetInvolved } from './donor-get-involved';
 import { DonorGivingHistory } from './donor-giving-history';
 import { DonorPledgeCard } from './donor-pledge-card';
-import { DonorPortalApiService, DonorPortalSummary, isDeadLinkError } from './donor-portal-api';
+import { DonorPortalApiService, DonorPortalSummary, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
 import { DonorPreferences } from './donor-preferences';
 
 type PageState = 'loading' | 'open' | 'dead' | 'error';
@@ -94,7 +94,7 @@ export class DonorPortalPage implements OnInit {
     } catch (err) {
       // A dead link surfaces on the summary load right after; anything else is worth a toast.
       if (!isDeadLinkError(err)) {
-        this.alerts.showError('We could not confirm your card update. Try again.');
+        this.alerts.showError(donorErrorMessage(err, 'We could not confirm your card update. Try again.'));
       }
     }
 

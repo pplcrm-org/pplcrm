@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark } from './csv';
+import { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark, withoutFormulaGuard } from './csv';
 
 describe('escapeCsvCell', () => {
   it.each([
@@ -40,6 +40,21 @@ describe('escapeCsvCell', () => {
 
   it('writes objects as JSON', () => {
     expect(escapeCsvCell({ a: 1 })).toBe('"{""a"":1}"');
+  });
+});
+
+// C2:ADMIN-3: an exported file kept the apostrophe when it was imported again.
+describe('withoutFormulaGuard', () => {
+  it.each(['=1+1', '+1 416 555 0100', '-5', '@handle', '\tcmd', 'Jane Doe', "'t Hooft", '', "'"])(
+    'gives back the text that was exported: %j',
+    (text) => {
+      expect(withoutFormulaGuard(escapeCsvCell(text))).toBe(text);
+    },
+  );
+
+  it('takes off one apostrophe only', () => {
+    expect(withoutFormulaGuard("''=1")).toBe("''=1");
+    expect(withoutFormulaGuard("'+'+1")).toBe("+'+1");
   });
 });
 

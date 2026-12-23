@@ -7,7 +7,7 @@ import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { FullScanBatch } from '../../../lib/paging';
 import { PersonsGridQueryRepo } from './persons-grid-query.repo';
-import { PersonsMergeRepo } from './persons-merge.repo';
+import { MERGE_FILLED_FIELDS, PersonsMergeRepo } from './persons-merge.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { anyElectoralAreaSubquery } from '../../households/electoral-areas';
 
@@ -205,6 +205,31 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
+  /**
+   * Everyone who lives in any of these households. The placeholder household answers with nobody:
+   * it is never deleted, so its people must not be offered for deletion with it.
+   */
+  public async getIdsInHouseholds(input: {
+    tenant_id: string;
+    household_ids: string[];
+  }): Promise<{ id: string; household_id: string }[]> {
+    if (!input.household_ids.length) return [];
+    const rows = await this.getSelect()
+      .innerJoin('tenants', 'tenants.id', 'persons.tenant_id')
+      .where('persons.tenant_id', '=', input.tenant_id)
+      .where('persons.household_id', 'in', input.household_ids)
+      .where(({ eb, ref }) =>
+        eb.or([
+          eb('tenants.placeholder_household_id', 'is', null),
+          eb('persons.household_id', '!=', ref('tenants.placeholder_household_id')),
+        ]),
+      )
+      .select(['persons.id', 'persons.household_id'])
+      .orderBy('persons.id')
+      .execute();
+    return rows.map((row) => ({ id: String(row.id), household_id: String(row.household_id) }));
+  }
+
   public getByCompanyId(
     input: { id: string; tenant_id: string; options: QueryParams<'persons'> },
     trx?: Transaction<Models>,
@@ -396,17 +421,16 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       .selectFrom('potential_duplicates')
       .innerJoin('persons', 'potential_duplicates.person_id', 'persons.id')
       .leftJoin('households', 'households.id', 'persons.household_id')
+      .leftJoin('companies', (join) =>
+        join.onRef('companies.id', '=', 'persons.company_id').onRef('companies.tenant_id', '=', 'persons.tenant_id'),
+      )
+      // The merge keeps only the kept person's value of each of these, so the page has to see them all.
+      .select(MERGE_FILLED_FIELDS.map((field) => `persons.${field}` as const))
       .select([
         'potential_duplicates.group_key',
         'potential_duplicates.reason',
         'persons.id',
-        'persons.first_name',
-        'persons.last_name',
-        'persons.email',
-        'persons.mobile',
-        'persons.home_phone',
-        'persons.notes',
-        'persons.company_id',
+        'companies.name as company_name',
         'persons.household_id',
         'persons.created_at',
         // Replaces `households.ward`. The field-grid comparison shows where each candidate lives,
@@ -467,8 +491,8 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return { groups: sortedGroups, total };
   }
 
-  public async mergePersons(input: { tenant_id: string; target_id: string; source_id: string; user_id: string }) {
-    return this.mergeQuery.mergePersons(input);
+  public async mergePersons(...args: Parameters<PersonsMergeRepo['mergePersons']>) {
+    return this.mergeQuery.mergePersons(...args);
   }
 
   /** Point every person of one household at another household, inside the caller's transaction. */

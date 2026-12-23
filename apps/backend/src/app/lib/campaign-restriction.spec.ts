@@ -850,6 +850,15 @@ describe('campaign restriction', () => {
       expect((await readRow('donation_pledges', pledge))?.['status']).toBe('active');
     });
 
+    // S1:SCOPE-5
+    it("shows a donor's remaining contribution room only for their own campaign", async () => {
+      const donations = DonationsRouter.createCaller(ctx(who()));
+      await expect(
+        donations.getDonationStats({ personId: sharedPerson, campaign_id: rec.y.campaign }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect((await donations.getDonationStats({ personId: sharedPerson })).remainingAmount).toBeGreaterThan(0);
+    });
+
     it("refuses to change another campaign's mail", async () => {
       const c = who();
       const mail = EmailsRouter.createCaller(ctx(c));

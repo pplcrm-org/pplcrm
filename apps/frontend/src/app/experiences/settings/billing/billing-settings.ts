@@ -33,6 +33,9 @@ import { TRPCService } from '../../../services/api/trpc-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 
+/** The interval a first purchase starts on. */
+const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
+
 /** Stripe statuses that mean the latest invoice was not paid. */
 const PAYMENT_PROBLEM_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 
@@ -156,9 +159,10 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
    * next newsletter, so offering the button would be offering a downgrade that breaks sending. */
   protected readonly outgrewFree = computed(() => (this.usage()?.subscribers ?? 0) > this.freeSubscriberCap);
 
-  /** Billing interval for the upgrade cards. Monthly is the deliberate default — electoral
-   * campaigns often end mid-year and shouldn't be nudged into annual prepay. */
-  protected readonly billingInterval = signal<BillingInterval>('month');
+  /** Billing interval for the upgrade cards. A subscriber starts on the interval they pay on now
+   * (see `syncIntervalToSubscription`). For a first purchase, monthly is the deliberate default —
+   * electoral campaigns often end mid-year and shouldn't be nudged into annual prepay. */
+  protected readonly billingInterval = signal<BillingInterval>(DEFAULT_BILLING_INTERVAL);
   protected readonly annualBadge = `${ANNUAL_MONTHS_FREE} months free`;
 
   protected readonly sliderStops = SUBSCRIBER_SLIDER_STOPS;
@@ -361,6 +365,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
         this.api.billing.getDetails.query(),
         this.api.billing.getUsage.query(),
       ]);
+      this.syncIntervalToSubscription(details);
       this.details.set(details);
       this.usage.set(usage);
       this.syncSliderToUsage(usage);
@@ -375,6 +380,14 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     } finally {
       end();
     }
+  }
+
+  /** Points the Monthly/Annual toggle at the interval the live subscription is billed on, so a plan
+   * change keeps it. Without a subscription the user's own choice stays, except when a subscription
+   * has just ended: the next one is a new purchase and starts on the default. */
+  private syncIntervalToSubscription(next: BillingDetailsSnapshot): void {
+    if (next.canModifySubscription) this.billingInterval.set(next.interval);
+    else if (this.hasLiveSubscription()) this.billingInterval.set(DEFAULT_BILLING_INTERVAL);
   }
 
   /** Snaps the slider to the tenant's live subscriber count, rounded up to the nearest stop.
@@ -481,6 +494,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   private async confirmSwitch(plan: PlanDef, interval: BillingInterval): Promise<boolean> {
     const intervalOnly = this.isCurrentPlan(plan);
     const isDowngrade = !intervalOnly && !this.isUpgrade(plan);
+    const currentInterval = this.details()?.interval;
+    const changesInterval = !intervalOnly && currentInterval != null && currentInterval !== interval;
+    const intervalCharge =
+      interval === 'year'
+        ? `Stripe invoices the annual price now (10× monthly — ${this.annualBadge}), minus a credit for the unused part of the current monthly period.`
+        : 'The unused part of your annual payment becomes a credit that covers future monthly invoices.';
     const lines: string[] = [];
 
     // switchPlan bills by the REAL emailable-subscriber count, not the slider — so the dialog
@@ -498,15 +517,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     }
 
     if (intervalOnly) {
-      if (interval === 'year') {
-        lines.push(
-          `Stripe invoices the annual price now (10× monthly — ${this.annualBadge}), minus a credit for the unused part of the current monthly period.`,
-        );
-      } else {
-        lines.push(
-          'Your billing changes to monthly. The unused part of your annual payment becomes a credit that covers future monthly invoices.',
-        );
-      }
+      lines.push(interval === 'year' ? intervalCharge : `Your billing changes to monthly. ${intervalCharge}`);
     } else if (isDowngrade) {
       const lost = this.featuresLostOn(plan.key as PurchasablePlanKey);
       if (lost.length) {
@@ -520,11 +531,24 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
         );
       }
       lines.push(
-        'The switch applies immediately; the unused part of what you already paid becomes a credit on future invoices.',
+        changesInterval
+          ? 'The switch applies immediately.'
+          : 'The switch applies immediately; the unused part of what you already paid becomes a credit on future invoices.',
       );
     } else {
       lines.push(
-        `Your ${plan.name} plan starts now. Stripe will charge the difference for the rest of this billing period today.`,
+        changesInterval
+          ? `Your ${plan.name} plan starts now.`
+          : `Your ${plan.name} plan starts now. Stripe will charge the difference for the rest of this billing period today.`,
+      );
+    }
+
+    // The toggle starts on the subscribed interval, so this names a change the user picked there.
+    if (changesInterval) {
+      const [from, to] = interval === 'year' ? ['monthly', 'annual'] : ['annual', 'monthly'];
+      lines.push(
+        `Your billing also changes from ${from} to ${to}. ${intervalCharge}`,
+        `To stay on ${from} billing, go back and select ${from === 'annual' ? 'Annual' : 'Monthly'} above the plans first.`,
       );
     }
 

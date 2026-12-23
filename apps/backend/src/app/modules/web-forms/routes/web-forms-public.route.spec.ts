@@ -804,6 +804,42 @@ describe('web-forms public route (/api/forms)', () => {
       expect(await submissions()).toHaveLength(1);
     });
 
+    // C5:FORMS-1, X1:FE-03. Two ticked boxes of one question arrive as two answers with one name.
+    it('stores both options a visitor ticked on a form pasted into a website', async () => {
+      const slug = `issues-${seed.publishedSlug}`;
+      await db
+        .insertInto('web_forms')
+        .values({
+          tenant_id: seed.tenantId,
+          campaign_id: seed.campaignId,
+          name: 'Survey',
+          slug,
+          status: 'published',
+          form_type: 'standard',
+          type: 'survey',
+          fields: JSON.stringify([
+            { key: 'email', label: 'Email', type: 'text', on: true, required: true },
+            { key: 'issues', label: 'Issues', type: 'checks', options: ['Roads', 'Schools'], on: true, required: true },
+          ]),
+          target_tags: JSON.stringify([]),
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .execute();
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/forms/submit/${slug}?t=${seed.tenantSlug}`,
+        remoteAddress: nextIp(),
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload: 'email=carl%40example.com&issues=Roads&issues=Schools&_hp=',
+      });
+
+      expect(res.statusCode).toBe(302);
+      const [submission] = await submissions();
+      // The same text as from the hosted page.
+      expect(parseJson(submission.answers)).toEqual({ email: 'carl@example.com', issues: 'Roads, Schools' });
+    });
+
     it('rejects a submission with no email (the identity-key invariant) and writes nothing', async () => {
       const res = await postJson(seed.publishedSlug, seed.tenantSlug, { full_name: 'No Email' });
 

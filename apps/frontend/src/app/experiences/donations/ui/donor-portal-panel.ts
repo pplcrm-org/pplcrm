@@ -167,6 +167,8 @@ export class DonorPortalPanel {
   }
 
   protected async revoke(): Promise<void> {
+    // Read before the question: the page can move to another person while it is open.
+    const personId = this.personId();
     const confirmed = await this.dialogs.confirm({
       variant: 'danger',
       title: 'Revoke all giving-portal links?',
@@ -180,8 +182,8 @@ export class DonorPortalPanel {
 
     this.busy.set(true);
     try {
-      await this.donations.revokePortalLinks(this.personId());
-      this.lastUrl.set(null);
+      await this.donations.revokePortalLinks(personId);
+      if (this.personId() === personId) this.lastUrl.set(null);
       this.alerts.showSuccess('All giving-portal links revoked.');
       await this.load(this.personId());
     } catch {

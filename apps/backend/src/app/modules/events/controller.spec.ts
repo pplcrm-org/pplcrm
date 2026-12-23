@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { IAuthKeyPayload } from '@common';
+import { AddTicketTypeObj, type IAuthKeyPayload } from '@common';
 import { EventsController } from './controller';
 import { WorkflowsController } from '../workflows/controller';
 import { BaseRepository } from '../../lib/base.repo';
@@ -261,6 +261,30 @@ describe('EventsController', () => {
 
     const publicList = await controller.getTicketTypesByEventId(eventId, tenantId);
     expect(publicList.map((t) => t.name)).toEqual(['C', 'B', 'A']);
+  });
+
+  // C5:FORMS-7: a new ticket type was stored at position 0, before or between the ordered ones.
+  it('lists a new ticket type last, for staff and on the public page', async () => {
+    const event = await controller.addEvent(eventPayload(), auth);
+    const event_id = String(event.id);
+    const add = (name: string, more: { sort_order?: number } = {}) =>
+      controller.addTicketType(AddTicketTypeObj.parse({ event_id, name, price_cents: 0, ...more }), auth);
+    const names = async (): Promise<string[][]> => [
+      (await controller.getTicketTypesForEvent(event_id, auth)).map((t) => t.name),
+      (await controller.getTicketTypesByEventId(event_id, tenantId)).map((t) => t.name),
+    ];
+    const general = await add('General');
+    const student = await add('Student');
+    await controller.reorderTicketTypes({ event_id, ordered_ids: [String(student.id), String(general.id)] }, auth);
+
+    await add('VIP');
+    const inOrder = ['Student', 'General', 'VIP'];
+    expect(await names()).toEqual([inOrder, inOrder]);
+
+    // A position that is given is kept. Equal positions list the older one first.
+    await add('Press', { sort_order: 0 });
+    const withPress = ['Student', 'Press', 'General', 'VIP'];
+    expect(await names()).toEqual([withPress, withPress]);
   });
 
   it('rejects a ticket reorder whose ids are not exactly the event’s ticket types', async () => {

@@ -94,7 +94,8 @@ const MAX_CANVASSER_CHIPS = 2;
 /**
  * Door-dot colours on the coverage map, the same three the turf page uses so one door
  * never changes colour between two screens: still to walk carries the attention colour,
- * knocked with no answer is information, talked is done.
+ * visited without a conversation is information, talked is done. The map shows canvassing and
+ * delivery turfs together, so the middle one does not say that nobody answered.
  */
 const COVERAGE_VARIANT: Record<CoverageStatus, PcMapVariant> = {
   conversation: 'success',
@@ -104,7 +105,7 @@ const COVERAGE_VARIANT: Record<CoverageStatus, PcMapVariant> = {
 
 const COVERAGE_LEGEND: { status: CoverageStatus; label: string; dot: string }[] = [
   { status: 'not_yet', label: 'To walk', dot: 'bg-warning' },
-  { status: 'attempted', label: 'Knocked, no answer', dot: 'bg-info' },
+  { status: 'attempted', label: 'Visited, no conversation', dot: 'bg-info' },
   { status: 'conversation', label: 'Talked', dot: 'bg-success' },
 ];
 
@@ -780,10 +781,15 @@ export class CanvassingPage implements OnInit {
     return Math.round((value / max) * 100);
   }
 
+  /** The doors a volunteer came to talk at. A sign or flyer left at a door asked nobody anything. */
+  protected canvassedDoors(r: FieldReport): number {
+    return r.doors - r.deliveries;
+  }
+
   protected maxPerDay(): number {
     const r = this.report();
     if (!r) return 0;
-    return Math.max(1, ...r.perDay.map((d) => d.conversations + d.no_answer));
+    return Math.max(1, ...r.perDay.map((d) => d.conversations + d.no_answer + d.deliveries));
   }
 
   protected maxByHour(): number {

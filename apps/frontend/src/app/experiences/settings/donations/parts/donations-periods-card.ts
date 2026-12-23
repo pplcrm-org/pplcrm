@@ -142,11 +142,17 @@ export class DonationsPeriodsCardComponent {
     }
   }
 
-  protected async togglePeriodActive(period: DonationPeriod) {
+  protected async togglePeriodActive(period: DonationPeriod, event: Event) {
+    const toggle = event.target as HTMLInputElement;
     try {
-      await this.donationsSvc.updateDonationPeriod({ id: period.id, is_active: !period.is_active });
+      const changed = { ...period, is_active: !period.is_active };
+      await this.donationsSvc.updateDonationPeriod({ id: changed.id, is_active: changed.is_active });
+      // Kept here too, because the read below can fail, and the next change would then send this same value again.
+      this.state.donationPeriods.update((periods) => periods.map((p) => (p.id === changed.id ? changed : p)));
       await this.state.loadPeriods();
     } catch (err) {
+      // The period did not change, so Angular sees nothing to draw: put the switch back here.
+      toggle.checked = period.is_active;
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to update period');
     }
   }

@@ -75,7 +75,10 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
 
   public shouldReuseRoute(future: ActivatedRouteSnapshot, curr: ActivatedRouteSnapshot): boolean {
     this.ensureRouterSubscription();
-    return future.routeConfig === curr.routeConfig;
+    if (future.routeConfig !== curr.routeConfig) return false;
+    // `ownPagePerRecord`: this form reads its record once and saves to the id in the address. Kept for
+    // another record, it would save the first record's data over the second.
+    return !future.data['ownPagePerRecord'] || future.params['id'] === curr.params['id'];
   }
 
   public store(route: ActivatedRouteSnapshot, handle: DetachedRouteHandle | null): void {

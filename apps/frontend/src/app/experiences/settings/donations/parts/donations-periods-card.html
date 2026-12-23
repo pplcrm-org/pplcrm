@@ -42,7 +42,7 @@
           type="checkbox"
           class="toggle toggle-xs toggle-success"
           [checked]="period.is_active"
-          (change)="togglePeriodActive(period)"
+          (change)="togglePeriodActive(period, $event)"
           title="Enable/disable period"
         />
         <button

@@ -37,6 +37,12 @@ export function toConsumers(value: unknown): ConsumersShape {
   return { newsletters, forms, teams, otherCampaignCount, total };
 }
 
+/** Why the server would refuse to delete the list now, or null. The page says it instead of asking. */
+export function deletionRefusal(value: unknown): string | null {
+  const refusal = isRecord(value) ? value['delete_refusal'] : null;
+  return typeof refusal === 'string' && refusal !== '' ? refusal : null;
+}
+
 function joinNames(items: NamedConsumer[]): string {
   return items.map((i) => i.name).join(', ');
 }

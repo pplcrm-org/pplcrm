@@ -64,7 +64,9 @@ tenant_id)` once after inserting — set-based, id-suffixed on collision, no
   `getBySlug`); persons use the dedicated `personRecordIdResolver` (public_id
   decode — see "Persons").
 - After the record loads, the view swaps the address bar to the slug URL with
-  `Location.replaceState(...)` — cosmetic only, no re-navigation. Old numeric
+  `replaceAddress(...)` (`routing/replace-address.ts`) — cosmetic only, no
+  re-navigation. It keeps the history entry's state, which the router needs to
+  undo a refused Back; `Location.replaceState` drops it. Old numeric
   deep links therefore still resolve and end up displaying the slug URL.
 
 ## Persons — opaque public_id (the exception)
@@ -94,6 +96,10 @@ URL name prefix is decorative and ignored on resolution.
   23505 violation up to 5 times (`isPersonPublicIdConflict`) — no
   check-then-insert `uniqueSlug` for persons. Bulk paths (CSV import) call
   `backfillPersonPublicIds(db, tenant_id)` instead of `backfillMissingSlugs`.
+- **Rename:** a write that changes a person's name also stores the slug from
+  `slugAfterRename(update, stored)` (`libs/common/src/lib/public-id.ts`):
+  `PersonsService.updatePerson`, a merge of two people, and an import that fills
+  a blank name.
 - **Resolution:** `getByPublicId` tRPC query → controller normalizes the segment
   → repo `getByPublicId`, tenant-scoped. The frontend `personRecordIdResolver`
   decodes the segment with `extractPublicIdFromSlug` (bare id, hyphen-split id,
@@ -122,4 +128,4 @@ URL name prefix is decorative and ignored on resolution.
 4. Router: `getBySlug` procedure (tenant-scoped).
 5. Frontend: service `getBySlug`; add a resolver via `recordSlugResolver` in
    `record-slug.resolver.ts`; register `resolve: { id: … }` on the `:id`
-   routes; `Location.replaceState` in the view after load.
+   routes; `replaceAddress` in the view after load.

@@ -1,3 +1,4 @@
+import { CsvError } from 'csv-parse';
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 import { env } from '../../../env';
@@ -756,6 +757,9 @@ export async function handleImportCsvJob(
         }
       }
     } catch (err) {
+      // Only the parser can tell that the file itself is bad. Anything else (the storage service, the
+      // network) may work on the next try, so the worker runs the job again.
+      if (!(err instanceof CsvError)) throw err;
       logger.error(
         { err, importId: payload.import_id, tenantId: payload.tenant_id },
         'Uploaded import file could not be parsed as CSV',

@@ -62,6 +62,11 @@ async function workspace(): Promise<Workspace> {
     .set({ admin_id: userId, createdby_id: userId, placeholder_household_id: householdId })
     .where('id', '=', tenantId)
     .execute();
+  // Adding a person asks for the current campaign.
+  await db
+    .insertInto('settings')
+    .values({ ...by, key: 'current_campaign', value: { id: Number(campaignId) } })
+    .execute();
   const person = async (email: string): Promise<string> => {
     const id = rand();
     await db
@@ -160,6 +165,64 @@ describe('what a workspace API key can reach', () => {
     expect([res.status, res.body.action]).toEqual([200, 'updated']);
     expect([await firstName(ours), await firstName(theirs)]).toEqual(['Renamed', `Dana ${theirs.tenantId}`]);
   });
+
+  // C5:FORMS-8: upsert answered with every column of the row, among them the workspace id.
+  it.each([
+    ['updated', 200, SHARED],
+    ['created', 201, 'new-person@example.com'],
+  ])('upsert answers a person it %s with the fields that search answers with', async (action, status, email) => {
+    const res = await ask('POST', '/persons/upsert', ours.key, { email, first_name: 'Renamed' });
+    expect([res.status, res.body.action]).toEqual([status, action]);
+    const [found] = (await ask('GET', `/persons/search?email=${email}`, ours.key)).body;
+    expect(found).toMatchObject({ email, first_name: 'Renamed' });
+    expect(res.body.person).toEqual(found);
+  });
+
+  // D4:12: the oldest administrator acted for the API key even after their account was closed.
+  it.each(['deleted_at', 'deactivated_at'] as const)(
+    'does not act as an administrator with %s set',
+    async (closedAt) => {
+      const admins = db.selectFrom('authusers').select('id').where('tenant_id', '=', ours.tenantId);
+      const closed = String((await admins.executeTakeFirstOrThrow()).id);
+      await db
+        .updateTable('authusers')
+        .set({ [closedAt]: new Date() })
+        .where('tenant_id', '=', ours.tenantId)
+        .where('id', '=', closed)
+        .execute();
+      const change = (first_name: string) =>
+        ask('POST', '/persons/upsert', ours.key, { email: ours.ownEmail, first_name });
+      expect(await change('Refused')).toMatchObject({
+        status: 500,
+        body: { error: 'Tenant has no admin user configured' },
+      });
+
+      const active = String(BigInt(closed) + 1n);
+      await db
+        .insertInto('authusers')
+        .values({
+          id: active,
+          tenant_id: ours.tenantId,
+          email: `active-${active}@example.com`,
+          password: 'x',
+          first_name: 'Ada',
+          last_name: 'Active',
+          role: 'admin',
+          verified: true,
+          createdby_id: active,
+          updatedby_id: active,
+        })
+        .execute();
+      expect((await change('Accepted')).status).toBe(200);
+      const person = await db
+        .selectFrom('persons')
+        .select(['first_name', 'updatedby_id'])
+        .where('tenant_id', '=', ours.tenantId)
+        .where('email', '=', ours.ownEmail)
+        .executeTakeFirstOrThrow();
+      expect([person.first_name, String(person.updatedby_id)]).toEqual(['Accepted', active]);
+    },
+  );
 
   it('tag and untag change the person of its own workspace', async () => {
     const payload = { email: ' Dana@Example.com '.trim(), tag_name: 'donor' };

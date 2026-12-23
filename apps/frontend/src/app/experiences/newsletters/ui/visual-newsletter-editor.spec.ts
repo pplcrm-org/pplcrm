@@ -573,6 +573,28 @@ describe('VisualNewsletterEditorComponent', () => {
       await first;
       expect(component['uploadingBlockId']()).toBeNull();
     });
+
+    // F6:OUT-5. In code view the finished upload replaced HTML typed in the meantime.
+    it('cannot be switched to the HTML view until the upload has ended', async () => {
+      let finish: (value: { ok: true; url: string }) => void = () => undefined;
+      mockImageUploads.upload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const block = component['blocks']()[0] as EmailBlock;
+      const viewHtml = (): HTMLButtonElement | undefined => {
+        fixture.detectChanges();
+        const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+        return buttons.find((b) => b.textContent?.trim() === 'View HTML');
+      };
+      expect(viewHtml()?.disabled).toBe(false);
+
+      const running = component['onImageFileSelected'](block, pick(new File(['x'], 'a.png', { type: 'image/png' })));
+      expect(component.imageUploading()).toBe(true);
+      expect(viewHtml()?.disabled).toBe(true);
+
+      finish({ ok: true, url: IMAGE_URL });
+      await running;
+      expect(component.imageUploading()).toBe(false);
+      expect(viewHtml()?.disabled).toBe(false);
+    });
   });
 
   describe('undo and redo', () => {

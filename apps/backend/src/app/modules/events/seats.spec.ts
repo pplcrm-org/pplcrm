@@ -337,6 +337,18 @@ describe('Seats at an event', () => {
       expect(await reminders()).toEqual([]);
     });
 
+    // J1:BG-1: a reminder over the hourly limit waits, so the last day does not mean that it was sent.
+    it('queues the reminder again in the last day, when the first was still waiting', async () => {
+      const event = await addEvent(null);
+      await controller.updateEvent(event.id, { start_time: inHours(3), end_time: inHours(5) }, auth);
+      const id = String((await add(event.id, await addPerson())).id);
+
+      await controller.checkIn(id, auth);
+      expect(await reminders()).toEqual([]);
+      await back(id);
+      expect(await reminders()).toHaveLength(1);
+    });
+
     it('sends no second reminder in the last day, when the first has gone out', async () => {
       const event = await addEvent(null);
       await controller.updateEvent(event.id, { start_time: inHours(3), end_time: inHours(5) }, auth);

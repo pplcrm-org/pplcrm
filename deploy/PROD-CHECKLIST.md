@@ -290,7 +290,7 @@ live separately):
 - [ ] Create a webhook endpoint with **"Listen to events on Connected accounts"** at
       `https://api.pplcrm.com/api/donations/webhook`, subscribed to: `checkout.session.completed`,
       `invoice.payment_succeeded`, `invoice.payment_failed`, `customer.subscription.updated`,
-      `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`,
+      `customer.subscription.deleted`, `charge.refunded`, `refund.failed`, `charge.dispute.created`,
       `charge.dispute.funds_withdrawn`, `charge.dispute.closed`, `account.updated`. Its signing secret is
       `STRIPE_CONNECT_WEBHOOK_SECRET` (distinct from the billing endpoint's `STRIPE_WEBHOOK_SECRET`).
 - [ ] Cost note: Express-dashboard connected accounts carry Stripe's per-**monthly-active**-account
@@ -338,6 +338,23 @@ live separately):
   then check that `/healthz` reports that commit. This does not undo database migrations; they are
   additive, so an earlier build normally runs on the newer schema, but read the migrations added since
   that commit first. The next push to `main` deploys the newest code again, so revert the faulty commit too.
+- **Revert a faulty commit, but keep its migration files.** Production records every migration it has run
+  by its file name. When a release has no file with that name, the `migrate` job stops with
+  "previously executed migration … is missing", and no later release goes out until the file is back.
+  So put the migrations back before you commit the revert:
+
+  ```bash
+  git revert --no-commit <faulty commit>
+  git restore --source=HEAD --staged --worktree -- apps/backend/src/app/_migrations
+  git fetch origin && node tools/deploy/check-migration-names.mjs
+  git commit
+  ```
+
+  The third line fails when a migration that is on `main` is missing or renamed. The database keeps what
+  the migration changed. To undo that as well, add a new migration, with a later name, that reverses it.
+  If the file is already gone from `main`, bring it back unchanged with
+  `git restore --source=<faulty commit> -- apps/backend/src/app/_migrations/<file>`, commit and push.
+
 - [ ] Turn on recovery of deleted files on the production storage account (7 days). It is in
       `infra/azure/main.bicep`, which is deployed by hand, so either deploy that or run:
       `az storage account blob-service-properties update --account-name <storage account> -g <resource group> --enable-delete-retention true --delete-retention-days 7 --enable-container-delete-retention true --container-delete-retention-days 7`

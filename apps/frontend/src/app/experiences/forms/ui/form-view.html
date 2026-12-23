@@ -126,7 +126,7 @@
       <pc-tabs [tabs]="formTabs()" [(activeTab)]="activeTab">
         <pc-tab-panel id="activity" [activeTab]="activeTab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'web_forms'" [entityId]="id()!"></pc-record-activities>
+            <pc-record-activities [entity]="'web_forms'" [entityId]="formRecord().id"></pc-record-activities>
           </div>
         </pc-tab-panel>
 

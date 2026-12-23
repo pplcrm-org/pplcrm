@@ -2,6 +2,8 @@ import { DatePipe, DecimalPipe, SlicePipe } from '@angular/common';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  DestroyRef,
+  WritableSignal,
   computed,
   effect,
   inject,
@@ -38,6 +40,9 @@ import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avata
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { MOD_KEY_WORD } from '../../../shared/platform-keys';
+
+/** This page shows every failure itself, so the shared request code must not show it as well. */
+const QUIET = { context: { skipErrorHandler: true } };
 
 @Component({
   selector: 'pc-task-view',
@@ -78,11 +83,17 @@ export class TaskView {
   protected readonly submitComboHint = `${MOD_KEY_WORD}+Enter`;
 
   protected readonly task = signal<any | null>(null);
+
+  /** The task on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.task();
+    return record?.id == null ? null : String(record.id);
+  });
   protected readonly comments = signal<any[]>([]);
   protected readonly attachments = signal<any[]>([]);
   protected readonly subtasks = signal<any[]>([]);
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly isLoading = this._loading.visible;
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly assignedTo = signal<string>('');
@@ -142,17 +153,35 @@ export class TaskView {
     // Track id() so record navigation (prev/next reuses this component) reloads the task.
     effect(() => {
       const currentId = this.id();
-      // An editor left open on the previous task must not save its text onto this one.
-      this.isEditingDetails.set(false);
-      this.isEditingDueDate.set(false);
-      // Nor may a comment, subtask or attachment typed for the previous task be added to this one.
-      this.newComment.set('');
-      this.subtaskName.set('');
-      this.attName.set('');
-      this.attUrl.set('');
-      this.mc.updateFromInput('', 0);
-      void untracked(() => this.load(currentId));
+      untracked(() => {
+        this.discardTypedText();
+        void this.load(currentId);
+      });
     });
+  }
+
+  /**
+   * An editor left open on the previous task must not save its text onto the next one, nor may a
+   * comment, subtask or attachment typed for the previous task be added to the next one.
+   */
+  private discardTypedText(): void {
+    this.isEditingDetails.set(false);
+    this.isEditingDueDate.set(false);
+    this.newComment.set('');
+    this.subtaskName.set('');
+    this.attName.set('');
+    this.attUrl.set('');
+    this.mc.updateFromInput('', 0);
+  }
+
+  /** Put another task on screen, or none, without anything that belongs to the one shown until now. */
+  private replaceTask(next: unknown): void {
+    // The previous task stays on screen while the next one loads, so text can be typed for it until now.
+    this.discardTypedText();
+    this.comments.set([]);
+    this.attachments.set([]);
+    this.subtasks.set([]);
+    this.task.set(next);
   }
 
   // Load task and its children
@@ -170,10 +199,12 @@ export class TaskView {
       ]);
       if (!isCurrent()) return; // superseded — do not land stale data
       if (!t) {
+        this.replaceTask(null);
         this.alertSvc.showError('Task not found.');
         return;
       }
-      this.task.set(t as any);
+      if (this.recordId() === id) this.task.set(t);
+      else this.replaceTask(t);
       if (us) this.users.set(us);
       if (ts) this.teamsList.set(ts.rows ?? []);
       const assigned = (t as any)?.assigned_to;
@@ -183,38 +214,44 @@ export class TaskView {
 
       // Load subtasks, comments, attachments
       const [comments, attachments, subtasks] = await Promise.all([
-        this.tasks.api.tasks.getComments.query(id),
-        this.tasks.api.tasks.getAttachments.query(id),
-        this.tasks.api.tasks.getSubtasks.query(id),
+        this.tasks.api.tasks.getComments.query(id, QUIET),
+        this.tasks.api.tasks.getAttachments.query(id, QUIET),
+        this.tasks.api.tasks.getSubtasks.query(id, QUIET),
       ]);
       if (!isCurrent()) return;
       this.comments.set(comments);
       this.attachments.set(attachments);
       this.subtasks.set(subtasks);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this task, so the previous one must not stay on screen.
+      if (this.recordId() !== id) this.replaceTask(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the task. Please try again.'));
     } finally {
       end();
     }
   }
 
-  // Each reload below is dropped if the person has moved to another task before it answers.
+  // Each reload below is dropped if another task is on screen before it answers.
   private async loadComments() {
-    const id = this.id();
-    const list = await this.tasks.api.tasks.getComments.query(id);
-    if (this.id() === id) this.comments.set(list);
+    const id = this.recordId();
+    if (!id) return;
+    const list = await this.tasks.api.tasks.getComments.query(id, QUIET);
+    if (this.recordId() === id) this.comments.set(list);
   }
 
   private async loadAttachments() {
-    const id = this.id();
-    const list = await this.tasks.api.tasks.getAttachments.query(id);
-    if (this.id() === id) this.attachments.set(list);
+    const id = this.recordId();
+    if (!id) return;
+    const list = await this.tasks.api.tasks.getAttachments.query(id, QUIET);
+    if (this.recordId() === id) this.attachments.set(list);
   }
 
   private async loadSubtasks() {
-    const id = this.id();
-    const list = await this.tasks.api.tasks.getSubtasks.query(id);
-    if (this.id() === id) this.subtasks.set(list);
+    const id = this.recordId();
+    if (!id) return;
+    const list = await this.tasks.api.tasks.getSubtasks.query(id, QUIET);
+    if (this.recordId() === id) this.subtasks.set(list);
   }
 
   protected asDate(v: any) {
@@ -227,13 +264,13 @@ export class TaskView {
 
   /** Save a change to this task. Resolves false, after showing the error, when it was not saved. */
   protected async update(patch: any): Promise<boolean> {
-    if (!this.task()) return false;
-    const id = this.id();
+    const id = this.recordId();
+    if (!id) return false;
     try {
       await this.tasks.update(id, patch);
       this.tasks.triggerRefresh();
       // The person may have moved to another task while this was saving; leave that one alone.
-      if (this.id() !== id) return true;
+      if (this.recordId() !== id) return true;
       this.task.update((t) => ({ ...(t ?? {}), ...patch }));
       if (Object.prototype.hasOwnProperty.call(patch, 'assigned_to')) {
         const v = patch.assigned_to;
@@ -261,9 +298,9 @@ export class TaskView {
     patch: any,
     savedValue: () => string,
   ): Promise<void> {
-    const id = this.id();
+    const id = this.recordId();
     const saved = await this.update(patch);
-    if (!saved && control && this.id() === id) control.value = savedValue();
+    if (!saved && control && this.recordId() === id) control.value = savedValue();
   }
 
   protected onTeamChange(event: any) {
@@ -273,11 +310,12 @@ export class TaskView {
 
   /** Rename via prompt dialog — the header owns the title, so there is no in-body name field. */
   protected async renameTask() {
-    const id = this.id();
+    const id = this.recordId();
+    if (!id) return;
     let message = 'Enter a new name for this task.';
     let draft: string = this.task()?.name || '';
     // The dialog closes as soon as it is confirmed, so a failed save opens it again with the typed name.
-    while (this.id() === id) {
+    while (this.recordId() === id) {
       const name = await this.dialogs.prompt({
         title: 'Rename task',
         message,
@@ -286,7 +324,7 @@ export class TaskView {
         confirmText: 'Rename',
       });
       const nextName = name?.trim();
-      if (!nextName || nextName === this.task()?.name || this.id() !== id) return;
+      if (!nextName || nextName === this.task()?.name || this.recordId() !== id) return;
       if (await this.update({ name: nextName })) return;
       draft = nextName;
       message = 'The new name was not saved. Try again, or cancel to keep the old name.';
@@ -301,12 +339,13 @@ export class TaskView {
 
   protected async saveDetails() {
     if (this.isSavingDetails()) return;
-    const id = this.id();
+    const id = this.recordId();
+    const details = this.tempDetails();
     this.isSavingDetails.set(true);
     try {
-      const saved = await this.update({ details: this.tempDetails() });
-      // Keep the editor, and the text in it, until the text is stored.
-      if (saved && this.id() === id) this.isEditingDetails.set(false);
+      const saved = await this.update({ details });
+      // Keep the editor, and the text in it, until the text is stored: also what was typed during this save.
+      if (saved && this.recordId() === id && this.tempDetails() === details) this.isEditingDetails.set(false);
     } finally {
       this.isSavingDetails.set(false);
     }
@@ -319,18 +358,24 @@ export class TaskView {
   /** The add actions on their way. The buttons are not disabled at once, so a double click added twice. */
   private readonly adding = new Set<'subtask' | 'comment' | 'attachment'>();
 
+  /** Empty a text box after its text was saved, unless something else was typed in it meanwhile. */
+  private clearIfUnchanged(box: WritableSignal<string>, saved: string): void {
+    if (box() === saved) box.set('');
+  }
+
   // Subtask Actions
   protected async addSubtask() {
-    const name = this.subtaskName().trim();
-    if (!name || this.adding.has('subtask')) return;
+    const id = this.recordId();
+    const typed = this.subtaskName();
+    const name = typed.trim();
+    if (!id || !name || this.adding.has('subtask')) return;
     this.adding.add('subtask');
     const end = this._loading.begin();
-    const id = this.id();
     try {
-      await this.tasks.api.tasks.addSubtask.mutate({ task_id: id, name });
+      await this.tasks.api.tasks.addSubtask.mutate({ task_id: id, name }, QUIET);
       // The person may have moved to another task while this was saving; leave that one alone.
-      if (this.id() !== id) return;
-      this.subtaskName.set('');
+      if (this.recordId() !== id) return;
+      this.clearIfUnchanged(this.subtaskName, typed);
       await this.loadSubtasks();
       this.refreshActivities();
     } catch (err) {
@@ -346,7 +391,8 @@ export class TaskView {
    * full new order in one transaction; rolls back to the snapshot on failure.
    */
   protected async onSubtaskDrop(event: CdkDragDrop<any[]>): Promise<void> {
-    if (event.previousIndex === event.currentIndex) return;
+    const id = this.recordId();
+    if (!id || event.previousIndex === event.currentIndex) return;
     const snapshot = this.subtasks();
     const next = [...snapshot];
     const [moved] = next.splice(event.previousIndex, 1);
@@ -355,12 +401,13 @@ export class TaskView {
     this.subtasks.set(next);
     try {
       await this.tasks.reorderSubtasks(
-        this.id(),
+        id,
         next.map((s) => String(s.id)),
       );
       this.refreshActivities();
     } catch (err) {
-      this.subtasks.set(snapshot);
+      // Another task may be on screen by now; it keeps its own subtasks.
+      if (this.recordId() === id) this.subtasks.set(snapshot);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not reorder subtasks. Please try again.'));
     }
   }
@@ -369,10 +416,10 @@ export class TaskView {
     const isDone = checkbox.checked;
     const end = this._loading.begin();
     try {
-      await this.tasks.api.tasks.updateSubtask.mutate({
-        id: String(s.id),
-        data: { status: isDone ? 'done' : 'todo' },
-      });
+      await this.tasks.api.tasks.updateSubtask.mutate(
+        { id: String(s.id), data: { status: isDone ? 'done' : 'todo' } },
+        QUIET,
+      );
     } catch (err) {
       checkbox.checked = !isDone;
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the subtask. Please try again.'));
@@ -391,15 +438,16 @@ export class TaskView {
 
   // Comment Actions
   protected async addComment() {
-    const plain = this.newComment().trim();
-    if (!plain || this.adding.has('comment')) return;
+    const id = this.recordId();
+    const typed = this.newComment();
+    const plain = typed.trim();
+    if (!id || !plain || this.adding.has('comment')) return;
     this.adding.add('comment');
     const end = this._loading.begin();
-    const id = this.id();
     try {
-      await this.tasks.api.tasks.addComment.mutate({ task_id: id, comment: plain });
-      if (this.id() !== id) return;
-      this.newComment.set('');
+      await this.tasks.api.tasks.addComment.mutate({ task_id: id, comment: plain }, QUIET);
+      if (this.recordId() !== id) return;
+      this.clearIfUnchanged(this.newComment, typed);
       await Promise.all([this.loadComments(), this.loadAttachments(), this.loadSubtasks()]);
       this.refreshActivities();
     } catch (err) {
@@ -412,17 +460,19 @@ export class TaskView {
 
   // Attachment Actions
   protected async addAttachment() {
-    const name = this.attName().trim();
-    const url = this.attUrl().trim();
-    if (!name || this.adding.has('attachment')) return;
+    const id = this.recordId();
+    const typedName = this.attName();
+    const typedUrl = this.attUrl();
+    const name = typedName.trim();
+    const url = typedUrl.trim();
+    if (!id || !name || this.adding.has('attachment')) return;
     this.adding.add('attachment');
     const end = this._loading.begin();
-    const id = this.id();
     try {
-      await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url });
-      if (this.id() !== id) return;
-      this.attName.set('');
-      this.attUrl.set('');
+      await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url: url || undefined }, QUIET);
+      if (this.recordId() !== id) return;
+      this.clearIfUnchanged(this.attName, typedName);
+      this.clearIfUnchanged(this.attUrl, typedUrl);
       await this.loadAttachments();
       this.refreshActivities();
     } catch (err) {
@@ -449,6 +499,12 @@ export class TaskView {
     void this.updateFromControl(event?.target, { due_at: value }, () => this.dateOnly(this.task()?.due_at));
   }
 
+  protected async removeDueDate(): Promise<void> {
+    const id = this.recordId();
+    const saved = await this.update({ due_at: null });
+    if (saved && this.recordId() === id) this.isEditingDueDate.set(false);
+  }
+
   protected onAssignedChange(event: any) {
     const control = event.target;
     void this.updateFromControl(control, { assigned_to: control.value || null }, () => this.assignedTo());
@@ -473,6 +529,9 @@ export class TaskView {
   }
 
   protected async deleteTask() {
+    // Read before the question: the page can move to another task while it is open.
+    const id = this.recordId();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: this.task()?.name ? `Delete “${this.task()?.name}”?` : 'Delete this task?',
       message: 'You can’t undo this.',
@@ -483,7 +542,7 @@ export class TaskView {
     if (confirmed) {
       const end = this._loading.begin();
       try {
-        const deleted = await this.tasks.delete(this.id());
+        const deleted = await this.tasks.delete(id);
         if (deleted) {
           this.tasks.triggerRefresh();
           this.alertSvc.showSuccess('Task deleted.');

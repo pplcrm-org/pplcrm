@@ -6,7 +6,7 @@ import { Icon } from '@icons/icon';
 
 import { residentSummary } from './canvass-derive';
 import { CanvassStore } from './canvass-store';
-import { lastVisitLabel, navigateUrl } from './canvass-ui';
+import { doorChipClass, doorChipLabel, lastVisitLabel, navigateUrl } from './canvass-ui';
 
 /** How often the "… ago" line is recomputed while a door is open. */
 const CLOCK_TICK_MS = 30_000;
@@ -63,6 +63,19 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
           </div>
         }
 
+        <!-- Said after the request was made. The buttons stay: the item may be handed over already. -->
+        @if (h.dnc && h.delivery_status !== 'delivered') {
+          <div
+            class="flex items-center gap-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error"
+            role="alert"
+          >
+            <pc-icon name="shield-exclamation" [size]="5"></pc-icon>
+            <p class="text-sm font-medium">
+              This household asked not to be contacted. Skip this door and tell your organizer.
+            </p>
+          </div>
+        }
+
         <!-- The campaign's delivery notes ("signs by the walkway…") — the payload's script
              is already the delivery one on a delivery turf, selected server-side. -->
         @if (store.payload()?.script; as script) {
@@ -74,8 +87,15 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
             <div class="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
               <pc-icon name="check-circle" [size]="5" class="text-success"></pc-icon>
               <p class="flex-1 text-sm font-medium text-success">Delivered</p>
-              <button type="button" class="btn btn-ghost btn-xs" (click)="undo(h)">Undo</button>
+              @if (h.delivered_by_you !== false) {
+                <button type="button" class="btn btn-ghost btn-xs" (click)="undo(h)">Undo</button>
+              }
             </div>
+            @if (h.delivered_by_you === false) {
+              <p class="text-xs text-base-content/70">
+                Somebody else recorded this delivery. If it is wrong, tell your organizer.
+              </p>
+            }
           }
           @case ('undeliverable') {
             <div class="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
@@ -172,15 +192,11 @@ export class DeliveryHousehold implements OnDestroy {
   }
 
   protected chipClass(h: CompanionHousehold): string {
-    if (h.delivery_status === 'delivered') return 'badge badge-success';
-    if (h.delivery_status === 'undeliverable') return 'badge badge-warning';
-    return 'badge badge-ghost';
+    return doorChipClass(h, 'delivery');
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    if (h.delivery_status === 'delivered') return 'Delivered';
-    if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
-    return 'Waiting';
+    return doorChipLabel(h, 'delivery');
   }
 
   protected residents(h: CompanionHousehold): string {

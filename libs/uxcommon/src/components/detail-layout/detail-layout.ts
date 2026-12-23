@@ -32,6 +32,11 @@ import { EmptyState } from '../empty-state/empty-state';
  * Keeping the previous record on screen while the next one loads (rather than blanking to
  * a skeleton) matches React's transition behaviour and TanStack Query's
  * `keepPreviousData`, both of which hold stale content and dim it instead of unmounting it.
+ *
+ * So for a while the address names one record and the screen shows another. A page must therefore
+ * act on the record it has loaded, never on its `id()` input, and must read that record's id before
+ * it asks a question. If the next record cannot be loaded, the page sets its record to null: the
+ * previous one must not stay under the next one's address.
  */
 @Component({
   selector: 'pc-detail-layout',
@@ -61,6 +66,7 @@ import { EmptyState } from '../empty-state/empty-state';
           [deleteText]="deleteText()"
           [btn1Text]="btn1Text()"
           [btn1Icon]="btn1Icon()"
+          buttonsToShow="two"
           [positionLabel]="positionLabel()"
           [hasPrev]="hasPrev()"
           [hasNext]="hasNext()"
@@ -151,7 +157,10 @@ export class DetailLayout {
   public btn1Icon = input<PcIconNameType>('pencil-square');
   public disabled = input<boolean>(false);
 
-  /** Optional "N of M filtered" pager; also drives J/K keyboard navigation while this page is open. */
+  /**
+   * Optional "N of M filtered" pager; also drives J/K keyboard navigation while this page is open
+   * and no dialog is.
+   */
   public positionLabel = input<string | null>(null);
   public hasPrev = input<boolean>(false);
   public hasNext = input<boolean>(false);
@@ -194,6 +203,8 @@ export class DetailLayout {
     if (!this.positionLabel()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (isEditableTarget(event.target)) return;
+    // An open dialog asks about the record on screen, so the page must stay on that record.
+    if (document.querySelector('dialog[open]')) return;
 
     const key = event.key.toLowerCase();
     if (key === 'j' && this.hasNext()) {

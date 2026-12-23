@@ -406,7 +406,12 @@
         <pc-icon name="chevron-left" [size]="4"></pc-icon>
         Back
       </button>
-      <button type="button" class="btn btn-primary gap-2" (click)="goToStep('confirm')">
+      <button
+        type="button"
+        class="btn btn-primary gap-2"
+        [disabled]="duplicateCheck() === 'running'"
+        (click)="goToStep('confirm')"
+      >
         Continue to import
         <pc-icon name="chevron-right" [size]="4"></pc-icon>
       </button>
@@ -474,6 +479,36 @@
           <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
           Go to import history
         </button>
+      </div>
+      } @case ('still_running') {
+      <!-- Not an error, and no "Try again": a second run would import the same rows twice. -->
+      <div class="flex flex-col items-center gap-3 py-10 text-center" role="status">
+        <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
+        <p class="text-base-content font-medium">This import has not finished yet</p>
+        <p class="text-sm text-base-content/60 max-w-lg">
+          It is taking longer than usual and continues in the background. You do not need to import the file again. The
+          result appears here and in the import history.
+        </p>
+        <button type="button" class="btn btn-primary btn-sm gap-2 mt-2" (click)="backToHistory()">
+          <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
+          Go to import history
+        </button>
+      </div>
+      } @case ('no_answer') {
+      <div class="flex flex-col gap-4">
+        <div class="alert alert-warning gap-2" role="alert">
+          <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+          <span>
+            This import may have started, but the connection was lost before we got an answer. Look in the import
+            history. Import the file again only if it is not listed there.
+          </span>
+        </div>
+        <div>
+          <button type="button" class="btn btn-primary gap-2" (click)="backToHistory()">
+            <pc-icon name="clipboard-document-list" [size]="4"></pc-icon>
+            Go to import history
+          </button>
+        </div>
       </div>
       } @case ('done') {
       <div class="flex flex-col gap-4">

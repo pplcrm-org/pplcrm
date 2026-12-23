@@ -114,7 +114,8 @@ describe('TeamViewComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(mockTeamsSvc.getById).toHaveBeenCalledWith('team-1');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockTeamsSvc.getById).toHaveBeenCalledWith('team-1', { skipErrorHandler: true });
     expect(mockTasksSvc.getAll).toHaveBeenCalledWith({
       filterModel: { team_id: { value: 'team-1' } },
     });
@@ -228,6 +229,24 @@ describe('TeamViewComponent', () => {
     expect(component['getUserName']('unknown-user')).toBe('?');
   });
 
+  // Item 308: the names arrived in a plain variable, so the page kept "Created by ?".
+  it('shows who created and changed the team when the names arrive after the team', async () => {
+    let arrive: (users: object[]) => void = () => undefined;
+    mockUserService.getUsers.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    mockTeamsSvc.getById.mockResolvedValue({ ...mockTeamData, team_lead_user_id: null });
+    fixture = TestBed.createComponent(TeamViewComponent);
+    fixture.componentRef.setInput('id', 'team-1');
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text()).toContain('Outreach Team');
+    expect(text()).toContain('Created by ?');
+
+    arrive([{ id: 'u1', first_name: 'Olive' }]);
+    await vi.waitFor(() => expect(text()).toContain('Created by Olive'));
+    expect(text()).not.toContain('by ?');
+  });
+
   it('should map created_at/updated_at strings to Date objects', async () => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -310,6 +329,50 @@ describe('TeamViewComponent', () => {
       await component['deleteTeam']();
 
       expect(mockAlertSvc.showError).toHaveBeenCalledWith('Team has active shifts');
+    });
+  });
+
+  // F4:SHR-1: J or K moved on under the open question, and the next team was deleted.
+  describe('when the record changes', () => {
+    const loadNext = async (load: Promise<unknown>) => {
+      mockTeamsSvc.getById.mockReturnValueOnce(load);
+      fixture.componentRef.setInput('id', 'team-2');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('deletes the team the question was asked about', async () => {
+      await fixture.whenStable();
+      let answer: (yes: boolean) => void = () => undefined;
+      mockDialogSvc.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      mockTeamsSvc.delete.mockResolvedValue(true);
+      const deleting = component['deleteTeam']();
+      // Item 305: the next team can be on screen behind the question, so the question names its own.
+      expect(mockDialogSvc.confirm.mock.calls.at(-1)?.[0].title).toBe('Delete “Outreach Team”?');
+      await loadNext(Promise.resolve({ ...component['team'](), id: 'team-2' }));
+      expect(component['team']()?.id).toBe('team-2');
+      answer(true);
+      await deleting;
+      expect(mockTeamsSvc.delete.mock.calls).toEqual([['team-1']]);
+    });
+
+    it('takes the previous team off the screen when the next one cannot be loaded', async () => {
+      await fixture.whenStable();
+      await loadNext(Promise.reject(new Error('network')));
+      expect(component['team']()).toBeNull();
+      await component['deleteTeam']();
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockTeamsSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not keep the tasks of the previous team when those of the next one fail to load', async () => {
+      await fixture.whenStable();
+      expect(component['teamTasks']().length).toBeGreaterThan(0);
+      mockTasksSvc.getAll.mockRejectedValueOnce(new Error('network'));
+      await loadNext(Promise.resolve({ ...component['team'](), id: 'team-2' }));
+      expect(component['team']()?.id).toBe('team-2');
+      expect(component['teamTasks']()).toEqual([]);
     });
   });
 });

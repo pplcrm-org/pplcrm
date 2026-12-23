@@ -10,6 +10,7 @@
       [btn1Text]="isNewMode() ? 'Create company' : 'Save company'"
       [showDelete]="!isNewMode()"
       [dirtyFieldCount]="unsavedChanges.dirtyCount()"
+      [hideActions]="loadFailed()"
       deleteText="Delete company"
       (save)="save($event)"
       (delete)="deleteCompany()"
@@ -17,10 +18,16 @@
 
     <progress class="progress mt-6 w-full" [class.hidden]="!isLoading()"></progress>
 
+    @if (loadFailed()) {
+    <div class="pc-panel mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">This company could not be loaded.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
+    </div>
+    } @else {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
       <!-- Form Section -->
       <form (submit)="save($event)" novalidate class="lg:col-span-2">
-        <fieldset [disabled]="isLoading()">
+        <fieldset [disabled]="isLoading() || waitingForRecord()">
           <pc-card>
             <!-- Name -->
             <div class="flex flex-col gap-1.5">
@@ -107,5 +114,6 @@
         }
       </div>
     </div>
+    }
   </div>
 </div>

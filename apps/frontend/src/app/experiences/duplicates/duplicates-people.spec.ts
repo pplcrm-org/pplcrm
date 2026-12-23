@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
+import { CompaniesService } from '@experiences/companies/services/companies-service';
+import { HouseholdsService } from '@experiences/households/services/households-service';
 import { DuplicatesService } from './services/duplicates-service';
 import { PeopleDuplicatesComponent } from './duplicates-people';
 
@@ -46,6 +48,7 @@ describe('PeopleDuplicatesComponent', () => {
       }),
       mergePersons: vi.fn().mockResolvedValue({ id: 'p1' }),
       mergeWarning: vi.fn().mockResolvedValue(null),
+      triggerRefresh: vi.fn(),
     };
 
     mockAlertSvc = {
@@ -273,6 +276,26 @@ describe('PeopleDuplicatesComponent', () => {
     expect(component.totalGroups()).toBe(0);
   });
 
+  // S7:UI-4: these pages stay in memory and reload only when they are told to.
+  it('reloads the People, Households and Companies pages after a merge', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await component.mergeGroup(0);
+
+    expect(mockPersonsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(HouseholdsService).refreshCount()).toBe(1);
+    expect(TestBed.inject(CompaniesService).refreshCount()).toBe(1);
+  });
+
+  it('control: reloads no page when the merge fails', async () => {
+    mockPersonsSvc.mergePersons.mockRejectedValue(new Error('refused'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await component.mergeGroup(0);
+
+    expect(mockPersonsSvc.triggerRefresh).not.toHaveBeenCalled();
+  });
+
   it('should not merge when the confirmation dialog is rejected', async () => {
     mockDialogSvc.confirm.mockResolvedValue(false);
 
@@ -352,5 +375,98 @@ describe('PeopleDuplicatesComponent', () => {
       expect(opts.message).toContain('permanently delete this duplicate person');
       expect(opts.message).not.toContain('companion');
     });
+  });
+});
+
+// C2:ADMIN-4: the merge keeps only the kept person's value and deletes the other, so the page must name it.
+describe('PeopleDuplicatesComponent: what the merge will do', () => {
+  const alike = {
+    first_name: 'Mia',
+    middle_names: null,
+    last_name: 'Osei',
+    email: 'mia@example.com',
+    email2: 'mia.work@example.com',
+    mobile: '4165550100',
+    home_phone: '4165550111',
+    notes: 'Prefers evening calls',
+    company_name: 'Acme',
+    linkedin: null,
+    household_id: '9',
+    any_electoral_area: null,
+    tags: [],
+  };
+  let page: HTMLElement;
+
+  async function show(kept: Record<string, unknown>, removed: Record<string, unknown>): Promise<void> {
+    const persons = [
+      { ...alike, ...kept, id: '1', created_at: '2026-01-01T00:00:00Z' },
+      { ...alike, ...removed, id: '2', created_at: '2026-02-01T00:00:00Z' },
+    ];
+    await TestBed.configureTestingModule({
+      imports: [PeopleDuplicatesComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DuplicatesService,
+          useValue: { getSweepInfo: vi.fn().mockResolvedValue({ lastSweepAt: null, queueCount: 1 }) },
+        },
+        {
+          provide: PersonsService,
+          useValue: {
+            getPotentialDuplicates: vi
+              .fn()
+              .mockResolvedValue({ groups: [{ reason: 'Same name', group_key: 'k', persons }], total: 1 }),
+          },
+        },
+        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PeopleDuplicatesComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    page = fixture.nativeElement as HTMLElement;
+  }
+
+  it('says that both agree when every compared value is the same', async () => {
+    await show({}, { home_phone: '416-555-0111', notes: ' Prefers evening calls ' });
+    expect(page.textContent).toContain('both records already agreed');
+  });
+
+  it.each([
+    ['first_name', 'Maya', 'first name Maya'],
+    ['last_name', 'Oseh', 'last name Oseh'],
+    ['email2', 'old@example.com', 'secondary email old@example.com'],
+    ['mobile', '4165559999', 'mobile 4165559999'],
+    ['home_phone', '4165558888', 'home phone 4165558888'],
+    ['notes', 'Wants a lawn sign.', 'notes'],
+    ['company_name', 'Beta', 'company Beta'],
+  ])('names a different %s, which the merge deletes', async (field, value, named) => {
+    await show({}, { [field]: value });
+    expect(page.textContent).not.toContain('already agreed');
+    expect(page.textContent).toContain(`the duplicate's ${named} will be deleted, not kept`);
+  });
+
+  it('names a value that fills in a blank one as kept', async () => {
+    await show({ home_phone: null, notes: ' ', company_name: null }, {});
+    expect(page.textContent).toContain('home phone, company and notes filled in from the duplicate');
+    expect(page.textContent).toContain('nothing overwritten');
+  });
+
+  it('does not say that both agree when they live at different addresses', async () => {
+    await show({}, { household_id: '10' });
+    expect(page.textContent).not.toContain('already agreed');
+  });
+
+  it('shows the values in the comparison table', async () => {
+    await show({}, { home_phone: '4165558888', notes: 'Wants a lawn sign.', email2: null, company_name: 'Beta' });
+    const cells = [...page.querySelectorAll('tbody tr')].map((row) =>
+      [...row.querySelectorAll('td')].slice(0, 3).map((cell) => cell.textContent?.trim()),
+    );
+    expect(cells).toContainEqual(['Secondary email', 'mia.work@example.com', '—']);
+    expect(cells).toContainEqual(['Home phone', '4165550111', '4165558888']);
+    expect(cells).toContainEqual(['Company', 'Acme', 'Beta']);
+    expect(cells).toContainEqual(['Notes', 'Prefers evening calls', 'Wants a lawn sign.']);
   });
 });

@@ -27,6 +27,7 @@ describe('PersonCampaignFacts', () => {
   let updatePerson: ReturnType<typeof vi.fn>;
   let upsertPersonFact: ReturnType<typeof vi.fn>;
   let getPersonFacts: ReturnType<typeof vi.fn>;
+  const triggerRefresh = vi.fn();
 
   const text = (): string => fixture.nativeElement.textContent ?? '';
 
@@ -70,7 +71,7 @@ describe('PersonCampaignFacts', () => {
             setSubscription: vi.fn(),
           },
         },
-        { provide: PersonsService, useValue: { update: updatePerson } },
+        { provide: PersonsService, useValue: { update: updatePerson, triggerRefresh } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
@@ -128,6 +129,39 @@ describe('PersonCampaignFacts', () => {
 
     it('still offers the do-not-contact override', () => {
       expect(text()).toContain('do-not-contact');
+    });
+  });
+
+  // F5:REC-6: the People page stays in memory and shows these values.
+  describe('the People page kept in memory', () => {
+    beforeEach(async () => {
+      await build('campaign', []);
+    });
+
+    const button = (label: string): HTMLButtonElement | undefined =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(label),
+      );
+
+    it.each([0, 1, 2, 3, 4])('reloads after a change of dropdown %i', async (index) => {
+      const select = (fixture.nativeElement as HTMLElement).querySelectorAll('select')[index];
+      if (!select) throw new Error('no such dropdown');
+      select.value = [...select.options].map((o) => o.value).find((value) => value !== select.value) ?? '';
+      select.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(triggerRefresh).toHaveBeenCalledTimes(1));
+    });
+
+    it.each(['Unsubscribe', 'do-not-contact', 'deceased'])('reloads after "%s"', async (label) => {
+      button(label)?.click();
+      await vi.waitFor(() => expect(triggerRefresh).toHaveBeenCalledTimes(1));
+    });
+
+    it('control: does not reload when the change was refused', async () => {
+      updatePerson.mockRejectedValue(new Error('refused'));
+      button('do-not-contact')?.click();
+      await vi.waitFor(() => expect(updatePerson).toHaveBeenCalled());
+      await fixture.whenStable();
+      expect(triggerRefresh).not.toHaveBeenCalled();
     });
   });
 

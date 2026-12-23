@@ -197,8 +197,9 @@ export class CompanionSettingsDialog implements OnInit {
       this.deliveryScript.set(settings.delivery_script ?? '');
       this.precision.set(settings.location_precision);
       this.loaded.set(true);
-    } catch {
-      this.alerts.showError('Could not load settings');
+    } catch (err) {
+      // The server's own sentence says why, for example that the selected campaign is archived.
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load settings'));
       this.closed.emit();
     }
   }

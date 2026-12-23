@@ -57,7 +57,8 @@ export class FormActions {
 
   public readonly deleteClicked = output<void>();
 
-  public readonly btn1Clicked = output<() => void>();
+  /** The page calls the function once the record is saved. It returns true when the user chose to add another one. */
+  public readonly btn1Clicked = output<() => boolean>();
 
   public btn1Icon = input<PcIconNameType>('save');
 
@@ -103,11 +104,12 @@ export class FormActions {
     this.btn1Clicked.emit(this.stayOrCancel);
   }
 
-  public stayOrCancel = (): void => {
+  public stayOrCancel = (): boolean => {
     if (this.stay) {
       this.signalForm()?.().reset();
     } else {
       this.cancel();
     }
+    return this.stay;
   };
 }

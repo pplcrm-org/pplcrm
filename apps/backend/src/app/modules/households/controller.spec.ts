@@ -209,6 +209,44 @@ describe('HouseholdsController', () => {
     expect(second.id).toBe(first.id);
   });
 
+  // C6:CORE-4: the typed phone and notes were dropped without a word.
+  describe('adding a household at an address that already has one', () => {
+    const address = { street1: '456 Oak Ave', city: 'Metropolis', state: 'NY', zip: '10001' };
+    const stored = (id: string) =>
+      db
+        .selectFrom('households')
+        .select(['home_phone', 'notes'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    it('fills the blank phone and notes, and says that the household was there', async () => {
+      const first = (await controller.addHousehold(address, auth)) as { id: string };
+      const typed = { home_phone: '416-555-0104', notes: 'Side door' };
+
+      expect(await controller.addHousehold({ ...address, ...typed }, auth)).toEqual({
+        id: String(first.id),
+        already_existed: true,
+        not_saved: [],
+      });
+      expect(await stored(first.id)).toEqual(typed);
+    });
+
+    it('keeps what is stored and names what it did not save', async () => {
+      const first = (await controller.addHousehold({ ...address, home_phone: '416-555-0100' }, auth)) as { id: string };
+      const again = await controller.addHousehold({ ...address, home_phone: '416-555-0104', notes: 'Side door' }, auth);
+
+      expect(again).toEqual({ id: String(first.id), already_existed: true, not_saved: ['home_phone'] });
+      expect(await stored(first.id)).toEqual({ home_phone: '416-555-0100', notes: 'Side door' });
+    });
+
+    it('does not report a value that is stored already', async () => {
+      const payload = { ...address, home_phone: '416-555-0100', notes: '' };
+      await controller.addHousehold(payload, auth);
+      expect(await controller.addHousehold(payload, auth)).toMatchObject({ already_existed: true, not_saved: [] });
+    });
+  });
+
   // Sweep records-2: only the street line was compared, so the other unit's household came back.
   it('adds a separate household for another unit or another city on the same street line', async () => {
     const unit3 = { street1: '100 Main St', apt: '3', city: 'Ottawa' };
@@ -233,6 +271,13 @@ describe('HouseholdsController', () => {
       [null, 'Toronto'],
     ]);
     expect(await add(unit3)).toBe(first);
+  });
+
+  // D4:3, S8:OPS-2
+  it('adds a separate household each time only a town is given', async () => {
+    const add = async (): Promise<string> =>
+      String(((await controller.addHousehold({ city: 'Ottawa', zip: 'K1A 0B1' }, auth)) as { id: string }).id);
+    expect(await add()).not.toBe(await add());
   });
 
   it('getCount excludes the placeholder household from the grain/count number', async () => {

@@ -31,8 +31,9 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
     return this.api.tags.count.query();
   }
 
-  public override async delete(id: string): Promise<boolean> {
-    const res = await super.delete(id);
+  /** `context`: `{ skipErrorHandler: true }` for a caller that shows a failure itself. */
+  public override async delete(id: string, context?: { skipErrorHandler: boolean }): Promise<boolean> {
+    const res = context ? (await this.api.tags.delete.mutate(id, { context })) !== null : await super.delete(id);
     this.triggerRefresh();
     return res;
   }
@@ -56,8 +57,12 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
     return this.api.tags.findByName.query({ name, type });
   }
 
-  public getAll(options?: getAllOptionsType): Promise<{ rows: { [x: string]: any }[]; count: number }> {
-    return this.getAllWithCounts(options);
+  /** `context`: `{ skipErrorHandler: true }` for a caller that shows a failure itself. */
+  public getAll(
+    options?: getAllOptionsType,
+    context?: { skipErrorHandler: boolean },
+  ): Promise<{ rows: { [x: string]: any }[]; count: number }> {
+    return this.getAllWithCounts(options, context);
   }
 
   // We don't support archives
@@ -65,10 +70,9 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public getAllWithCounts(options?: getAllOptionsType) {
-    return this.api.tags.getAllWithCounts.query(options, {
-      signal: this.ac.signal,
-    });
+  public getAllWithCounts(options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    const { signal } = this.ac;
+    return this.api.tags.getAllWithCounts.query(options, context ? { signal, context } : { signal });
   }
 
   public getById(id: string) {
@@ -105,14 +109,15 @@ export class TagsService extends AbstractAPIService<'tags', AddTagType> {
     return this.api.tags.countDistinctPeople.query({ type });
   }
 
+  /** TagAdminActions, the only caller of this and of merge(), shows a failure itself. */
   public async rename(id: string, newName: string): Promise<RouterOutputs['tags']['rename']> {
-    const res = await this.api.tags.rename.mutate({ id, newName });
+    const res = await this.api.tags.rename.mutate({ id, newName }, { context: { skipErrorHandler: true } });
     this.triggerRefresh();
     return res;
   }
 
   public async merge(sourceId: string, targetId: string): Promise<RouterOutputs['tags']['merge']> {
-    const res = await this.api.tags.merge.mutate({ sourceId, targetId });
+    const res = await this.api.tags.merge.mutate({ sourceId, targetId }, { context: { skipErrorHandler: true } });
     this.triggerRefresh();
     return res;
   }

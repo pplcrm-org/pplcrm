@@ -70,6 +70,8 @@
           type="button"
           class="btn btn-xs btn-outline btn-primary"
           [class.btn-active]="editorMode() === 'code'"
+          [disabled]="imageUploading()"
+          [attr.title]="imageUploading() ? 'Available when the image has finished uploading' : null"
           (click)="toggleEditorMode()"
         >
           @if (editorMode() === 'visual') {

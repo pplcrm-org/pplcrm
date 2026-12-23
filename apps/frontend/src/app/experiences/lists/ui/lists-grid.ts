@@ -7,6 +7,7 @@ import { provideDataGridConfig } from '@frontend/shared/components/datagrid/data
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { MAX_PAGE_SIZE, UpdateListType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -106,26 +107,34 @@ export class ListsGridComponent implements OnInit {
     effect(() => {
       const count = this.refreshSvc.refreshCount();
       if (count > 0) {
-        untracked(() => {
-          void this.grid()?.refresh();
-          void this.loadCounts();
-        });
+        untracked(() => void this.grid()?.refresh());
       }
+    });
+
+    // Now, and after every change. The form announces one through the first service and the page of a
+    // list through the second, which the grid listens to by itself.
+    effect(() => {
+      this.refreshSvc.refreshCount();
+      this.listsSvc.refreshCount();
+      untracked(() => void this.loadCounts());
     });
   }
 
   public ngOnInit(): void {
     void this.campaignCtx.ensureLoaded();
-    void this.loadCounts();
   }
 
+  private readonly countsGuard = createRequestGuard();
+
   private async loadCounts(): Promise<void> {
+    const isCurrent = this.countsGuard.begin();
     try {
       // A full page window, and the total from the response's `count` — a bare getAll() gets the
       // repo's 100-row default, and counting rows.length made the header say "100 lists" for a
       // workspace with 300. The smart/static split still derives from the returned rows, which
       // covers every real workspace (the window is the server's page ceiling).
       const result = await this.listsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
+      if (!isCurrent()) return;
       const rows = isRecord(result) && Array.isArray(result['rows']) ? result['rows'] : [];
       const total = isRecord(result) && typeof result['count'] === 'number' ? result['count'] : rows.length;
       let smart = 0;

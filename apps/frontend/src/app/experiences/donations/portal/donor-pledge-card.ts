@@ -13,7 +13,13 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { StatusBadge, PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 
-import { DonorPortalApiService, DonorPortalPledge, DonorPortalPledgeStatus, isDeadLinkError } from './donor-portal-api';
+import {
+  DonorPortalApiService,
+  DonorPortalPledge,
+  DonorPortalPledgeStatus,
+  donorErrorMessage,
+  isDeadLinkError,
+} from './donor-portal-api';
 
 /**
  * One monthly pledge on the donor portal: amount, status, and the donor's own controls — update
@@ -178,11 +184,11 @@ export class DonorPledgeCard {
     return formatMoney(cents, toWorkspaceCurrency(this.pledge().currency));
   }
 
-  private fail(err: unknown, message: string): void {
+  private fail(err: unknown, fallback: string): void {
     if (isDeadLinkError(err)) {
       this.linkDead.emit();
       return;
     }
-    this.alerts.showError(message);
+    this.alerts.showError(donorErrorMessage(err, fallback));
   }
 }

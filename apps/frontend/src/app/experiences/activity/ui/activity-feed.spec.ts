@@ -5,6 +5,7 @@ import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ActivityService } from '../services/activity.service';
 import { UserService } from '../../../services/user.service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { ActivityFeed } from './activity-feed';
 
 const activityRow = (id: string, activity: string, extra: Record<string, unknown> = {}) => ({
@@ -160,6 +161,21 @@ describe('ActivityFeed', () => {
     expect(fixture.nativeElement.textContent).toContain('Try again');
   });
 
+  // D5:8: these rows are written now, and read "assigned person Sam Lee to someone".
+  it.each([
+    ['assign', 'connected person Sam Lee to Ada Ray (Spouse / Partner)'],
+    ['unassign', 'removed the connection of person Sam Lee to Ada Ray (Spouse / Partner)'],
+  ])('says who was connected to whom in a row of %s', (activity, expected) => {
+    const metadata = { entity_label: 'Sam Lee', relation_type: 'spouse', to_person_id: '8', to_person_name: 'Ada Ray' };
+    const row = activityRow('a1', activity, { metadata });
+    const text = [
+      component['getActivityPrefix'](row),
+      component['getEntityLabelText'](row),
+      component['getActivitySuffix'](row),
+    ];
+    expect(text.join('').trim()).toBe(expected);
+  });
+
   // Sweep frontend2-4: the row's first_name and last_name are the staff member who acted.
   describe('naming the person a row is about', () => {
     const row = (extra: Record<string, unknown>) =>
@@ -269,5 +285,22 @@ describe('ActivityFeed', () => {
     expect(component['activities']()).toHaveLength(2);
     expect(fixture.nativeElement.textContent).not.toContain(formId);
     expect(fixture.nativeElement.textContent).not.toContain('2026-12-23T02:10');
+  });
+
+  // S7:UI-6: a changed event time was shown on the browser's clock, without its zone.
+  it("shows a changed event time on the workspace's clock, with the zone named", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
+    const changes = {
+      start_time: { from: '2027-08-01T04:00:00.000Z', to: '2027-08-01T05:00:00.000Z' },
+      end_time: { from: null, to: '2027-08-01T07:00:00.000Z' },
+    };
+    mockActivitySvc.getFeed.mockResolvedValue({
+      rows: [activityRow('a1', 'update', { entity: 'events', metadata: { name: 'Rally', changes } })],
+    });
+    fixture.detectChanges();
+    await flush();
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('start time from July 31, 2027, 9:00 PM PDT to July 31, 2027, 10:00 PM PDT');
+    expect(text).toContain('end time from none to August 1, 2027, 12:00 AM PDT');
   });
 });

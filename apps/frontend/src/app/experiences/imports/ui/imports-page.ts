@@ -18,6 +18,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
 import { ExportsService } from '../../exports/services/exports-service';
+import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
@@ -47,6 +48,7 @@ export class ImportsPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
   private readonly imports = inject(ImportsService);
+  private readonly importWatch = inject(ImportWatchService);
   private readonly exports = inject(ExportsService);
   private readonly tokenSvc = inject(TokenService);
   private readonly router = inject(Router);
@@ -63,8 +65,8 @@ export class ImportsPage {
   protected readonly tab = signal<HistoryTab>('imports');
 
   protected readonly historyTabs = computed<PcTabOption[]>(() => [
-    { id: 'imports', label: 'Imports', badge: this.itemCount() },
-    { id: 'exports', label: 'Exports', badge: this.exportCount() },
+    { id: 'imports', label: 'Imports', badge: this.importsLoaded() ? this.itemCount() : undefined },
+    { id: 'exports', label: 'Exports', badge: this.exportsLoaded() ? this.exportCount() : undefined },
   ]);
 
   private readonly _loading = createLoadingGate();
@@ -72,6 +74,8 @@ export class ImportsPage {
   private isLoadActive = false;
   protected readonly deleting = signal(false);
   protected readonly items = signal<ImportListItem[]>([]);
+  /** The list was read at least once. Before that no number may be shown, not even zero. */
+  protected readonly importsLoaded = signal(false);
   protected readonly itemCount = computed(() => this.items().length);
   protected readonly pendingDelete = signal<ImportListItem | null>(null);
   protected readonly deletePeople = signal(false);
@@ -199,6 +203,8 @@ export class ImportsPage {
 
   // --- Exports tab ---
   protected readonly exportJobs = signal<DataExportRecordType[]>([]);
+  /** Read when the tab is opened for the first time; see `importsLoaded`. */
+  protected readonly exportsLoaded = signal(false);
   protected readonly exportCount = computed(() => this.exportJobs().length);
   protected readonly exportsThisYear = computed(
     () => this.exportJobs().filter((job) => new Date(job.created_at).getFullYear() === new Date().getFullYear()).length,
@@ -263,6 +269,7 @@ export class ImportsPage {
     try {
       const list = await this.imports.list();
       this.items.set(list ?? []);
+      this.importWatch.observe(this.items());
     } catch (err) {
       // Transient — the next tick retries; the effect stops the interval once nothing is active.
       console.error('Failed to poll imports status:', err);
@@ -315,12 +322,14 @@ export class ImportsPage {
 
     this.deleting.set(true);
     try {
-      await this.imports.delete(item.id, {
+      const withRecords = {
         deletePeople: this.deletePeople(),
         deleteHouseholds: this.deleteHouseholds(),
         deleteCompanies: this.deleteCompanies(),
         deleteTasks: this.deleteTasks(),
-      });
+      };
+      await this.imports.delete(item.id, withRecords);
+      this.importWatch.recordsDeleted(withRecords);
       this.alerts.showSuccess('Import deleted');
       await this.load();
       this.closeDeleteDialog(dialog);
@@ -341,10 +350,9 @@ export class ImportsPage {
   }
 
   protected downloadSource(item: ImportListItem): void {
-    const token = this.tokenSvc.getAuthToken();
     void downloadWithAuthHeader(
       `${environment.apiUrl}/api/imports/download/${item.id}/source`,
-      token,
+      this.tokenSvc,
       item.fileName,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
@@ -353,10 +361,9 @@ export class ImportsPage {
   }
 
   protected downloadSkipped(item: ImportListItem): void {
-    const token = this.tokenSvc.getAuthToken();
     void downloadWithAuthHeader(
       `${environment.apiUrl}/api/imports/download/${item.id}/skipped`,
-      token,
+      this.tokenSvc,
       `${item.fileName.replace(/\.csv$/i, '')}-skipped-rows.csv`,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
@@ -372,6 +379,8 @@ export class ImportsPage {
     try {
       const list = await this.imports.list();
       this.items.set(list ?? []);
+      this.importWatch.observe(this.items());
+      this.importsLoaded.set(true);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -389,6 +398,12 @@ export class ImportsPage {
       end();
     }
   }
+
+  /** The line under the title for the open tab, once its numbers are known. */
+  protected readonly totalSentence = computed<string | null>(() => {
+    if (this.tab() === 'imports') return this.importsLoaded() ? this.historySentence() : null;
+    return this.exportsLoaded() ? this.exportsSentence() : null;
+  });
 
   // --- Exports tab ---
 
@@ -438,8 +453,11 @@ export class ImportsPage {
       return;
     }
     try {
-      const token = this.tokenSvc.getAuthToken();
-      await downloadWithAuthHeader(`${environment.apiUrl}/api/exports/download/${job.id}`, token, job.file_name);
+      await downloadWithAuthHeader(
+        `${environment.apiUrl}/api/exports/download/${job.id}`,
+        this.tokenSvc,
+        job.file_name,
+      );
     } catch {
       this.alerts.showError('Failed to download export');
     }
@@ -467,6 +485,7 @@ export class ImportsPage {
     try {
       const list = await this.exports.list();
       this.exportJobs.set(list ?? []);
+      this.exportsLoaded.set(true);
     } catch {
       this.alerts.showError('Failed to load exports. Please try again.');
     } finally {

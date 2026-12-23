@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
+import { EmailsController } from '../emails/controller';
 import { EmailIngesterService } from '../emails/services/email-ingester.service';
 import { MAX_SAVE_TRIES, MailboxSyncRun } from '../emails/services/sync-retry-list';
 import { GoogleSyncService } from './google-sync.service';
@@ -589,6 +590,24 @@ describe('GoogleSyncService initial window (integration)', () => {
       .executeTakeFirstOrThrow();
     expect(String(row.folder_id)).toBe(TRASH);
     expect(row.detached_at).toBeNull();
+  });
+
+  // REVIEW12, S4:INBOX-1: "Re-sync recent mail" lists the last 48 hours again, deleted messages included.
+  it('does not bring back a message staff deleted for good when recent mail is re-synced', async () => {
+    const run = async (position: string) =>
+      new GoogleSyncService(db, (await makeOAuthStub(position)) as any).syncTenant(tenantId, campaignId, userId);
+    stubLabels({ INBOX: ['GONE', 'KEPT'] }, (id) => textMessage(id, ['INBOX'], Buffer.from('hi')));
+    await run(NEEDS_FULL_SYNC);
+    const emailId = String((await rowFor('GONE'))?.id);
+    const controller = new EmailsController();
+    await controller.deleteMany(tenantId, [emailId]);
+    await controller.deleteMany(tenantId, [emailId], undefined, undefined, { permanent: true });
+    expect(await survives('GONE')).toBe(false);
+
+    await run(NEEDS_FULL_SYNC);
+
+    expect(await survives('GONE')).toBe(false);
+    expect(await survives('KEPT')).toBe(true);
   });
 
   // A run takes minutes; the connection can change under it. It used to write its own positions

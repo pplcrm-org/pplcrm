@@ -27,6 +27,33 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 
+/** How many scheduled newsletters the archive confirmation names before it only counts the rest. */
+const MAX_NAMED_NEWSLETTERS = 5;
+
+function newsletterCount(count: number): string {
+  return count === 1 ? '1 scheduled newsletter' : `${count} scheduled newsletters`;
+}
+
+/** Everything archiving stops, for the confirmation. The newsletters come first: mail that does not go out cannot wait. */
+function archiveMessage(scheduled: readonly string[]): string {
+  const paragraphs = [
+    'Its public forms, donation pages and event registration pages close. Visitors see that they are closed. Monthly gifts that already exist continue.',
+    'The campaign becomes read-only: its supporter data, consent and outreach history stay viewable, but nothing new can be recorded in it. Users assigned to it move back to the office context. Its open yard-sign requests are declined and its delivery outings are retired.',
+    'You can unarchive it later. Its forms and pages then open again.',
+  ];
+  if (scheduled.length > 0) {
+    paragraphs.push(
+      'The newsletters stay drafts, also after you unarchive the campaign, until you schedule them again.',
+    );
+    const named = scheduled.slice(0, MAX_NAMED_NEWSLETTERS).map((name) => `• ${name}`);
+    const rest = scheduled.length - named.length;
+    if (rest > 0) named.push(`• and ${rest} more`);
+    const heading = `${newsletterCount(scheduled.length)} will not be sent and will return to draft:`;
+    paragraphs.unshift([heading, ...named].join('\n'));
+  }
+  return paragraphs.join('\n\n');
+}
+
 /**
  * Campaigns §15 — campaign detail. Elections can be archived (read-only history)
  * and unarchived; the office context is permanent and shows neither action.
@@ -217,20 +244,40 @@ export class CampaignViewComponent {
   }
 
   protected async archive(): Promise<void> {
+    // The dialog opens only after the server has answered: a second click meanwhile would open it again.
+    if (this._loading.active()) return;
+    const id = this.id();
+    const scheduled = await this.loadScheduledNewsletters(id);
+    // Another campaign may have been opened while the server was asked.
+    if (!scheduled || id !== this.id()) return;
     const confirmed = await this.dialogs.confirm({
       title: 'Archive campaign',
-      message:
-        'Archiving makes this campaign read-only: its supporter data, consent, and outreach history stay viewable, but nothing new can be recorded in it. Users assigned to this campaign move back to the office context. Open yard-sign requests in this campaign are declined and its delivery routes are canceled. You can unarchive it later.',
+      message: archiveMessage(scheduled),
       confirmText: 'Archive',
     });
     if (!confirmed) return;
     const end = this._loading.begin();
     try {
-      await this.campaignsSvc.archive(this.id());
-      await Promise.all([this.load(this.id()), this.context.refresh()]);
-      this.alerts.showSuccess('Campaign archived');
+      const { newsletters_returned_to_draft: stopped } = await this.campaignsSvc.archive(id);
+      await Promise.all([this.load(this.id()), this.refreshCampaignContext()]);
+      this.alerts.showSuccess(
+        stopped > 0 ? `Campaign archived. ${newsletterCount(stopped)} returned to draft.` : 'Campaign archived',
+      );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to archive the campaign'));
+    } finally {
+      end();
+    }
+  }
+
+  /** The scheduled newsletters that archiving would stop, or null, after an error message, when it is not known. */
+  private async loadScheduledNewsletters(id: string): Promise<readonly string[] | null> {
+    const end = this._loading.begin();
+    try {
+      return (await this.campaignsSvc.getArchivePreview(id)).scheduled_newsletters;
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not check what archiving would stop. Please try again.'));
+      return null;
     } finally {
       end();
     }
@@ -240,12 +287,24 @@ export class CampaignViewComponent {
     const end = this._loading.begin();
     try {
       await this.campaignsSvc.unarchive(this.id());
-      await Promise.all([this.load(this.id()), this.context.refresh()]);
+      await Promise.all([this.load(this.id()), this.refreshCampaignContext()]);
       this.alerts.showSuccess('Campaign unarchived');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Unable to unarchive the campaign'));
     } finally {
       end();
+    }
+  }
+
+  /**
+   * Read the campaign list again for the switcher and the labels. The change is already stored by then,
+   * so a failure must not be reported as a refused change; the app-wide error message reports it.
+   */
+  private async refreshCampaignContext(): Promise<void> {
+    try {
+      await this.context.refresh();
+    } catch {
+      // Reported by the app-wide error message; see above.
     }
   }
 

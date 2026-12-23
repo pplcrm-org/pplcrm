@@ -70,6 +70,7 @@ export interface Models {
   newsletters: Newsletters;
   newsletter_templates: NewsletterTemplates;
   newsletter_events: NewsletterEvents;
+  newsletter_recipients: NewsletterRecipients;
   newsletter_send_log: NewsletterSendLog;
   newsletter_content_checks: NewsletterContentChecks;
   person_newsletter_engagements: PersonNewsletterEngagements;
@@ -82,6 +83,7 @@ export interface Models {
   email_trash: EmailTrash;
   email_read_states: EmailReadStates;
   email_image_senders: EmailImageSenders;
+  deleted_provider_messages: DeletedProviderMessages;
   task_comments: TaskComments;
   task_subtasks: TaskSubtasks;
   task_attachments: TaskAttachments;
@@ -364,6 +366,14 @@ export interface Households extends Omit<RecordType, 'createdby_id' | 'updatedby
   address_fp_street: string | null;
   address_fp_full: string | null;
   is_placeholder: Generated<boolean>;
+  /** No door visits and no deliveries until staff clear it. The residents carry their own
+   * `persons.do_not_contact`. Never set it on the household in `tenants.placeholder_household_id`: the
+   * database does not refuse that, and `is_placeholder` above is never set. */
+  do_not_contact: Generated<boolean>;
+  /** When it was asked for. NULL whenever `do_not_contact` is false (a CHECK), like the name below. */
+  do_not_contact_at: Timestamp | null;
+  /** Name of the volunteer or staff member who recorded it, like `turf_knocks.canvasser_name`. */
+  do_not_contact_by: string | null;
   /**
    * Electoral geography is NOT here. An address sits inside several boundaries at once — a
    * congressional district AND two legislative districts AND a council district AND a precinct —
@@ -598,6 +608,10 @@ export interface DeliveryRequests extends Omit<RecordType, 'updatedby_id'> {
   turf_id: string | null;
   notes: string | null;
   skip_reason: string | null;
+  /** When it was handed over. NULL on a request that is not delivered. */
+  delivered_at: Timestamp | null;
+  /** The volunteer who handed it over; NULL when staff recorded it, or when it is not known. */
+  delivered_by_person_id: string | null;
 }
 
 export interface DeliveryRoutes extends Omit<RecordType, 'updatedby_id'> {
@@ -1054,8 +1068,13 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
   stripe_payment_intent_id: string | null;
   /** When a refund or lost chargeback reversed this gift; null while it stands. */
   refunded_at: ColumnType<Date, Date | string, Date | string> | null;
-  /** Stripe's cumulative refund on a gift that was partly refunded. A full refund sets `status` instead. */
+  /**
+   * What the donor has back of a gift that still counts in part: Stripe's running refund total plus
+   * the chargebacks in `lost_disputes`. A gift given back in full sets `status` instead.
+   */
   refunded_amount: Generated<number>;
+  /** Stripe dispute id to cents, for each chargeback the workspace lost. */
+  lost_disputes: Generated<Json>;
   /** `amount` less what was refunded, worked out by the database. Every total counts this, not `amount`. */
   kept_amount: Computed<number>;
   pledge_id: string | null;
@@ -1069,6 +1088,8 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
   zip: string | null;
   country: string | null;
   method: Generated<string>;
+  /** When the gift was entered. `created_at` holds the date it was received, which can be earlier. */
+  recorded_at: Generated<Timestamp>;
 }
 
 /**
@@ -1340,6 +1361,11 @@ interface Tenants
    * monthly, "2 months free"). Synced from the Stripe price on webhooks. */
   subscription_interval: string;
   subscription_ends_at: Timestamp | null;
+  /** The quantity paid for until `subscription_paid_until`, when it is higher than `subscription_quantity`
+   * (the size was lowered during a paid period). Both are NULL or both are set (a CHECK). */
+  subscription_paid_quantity: number | null;
+  /** End of the period `subscription_paid_quantity` is paid for. After this time the pair means nothing. */
+  subscription_paid_until: Timestamp | null;
   deletion_scheduled_at: Timestamp | null;
   suspended_at: Timestamp | null;
   paused_at: Timestamp | null;
@@ -1372,6 +1398,8 @@ interface Tenants
    * to Free — the inbox is Grassroots+). NULL = nothing scheduled. Written only by
    * `syncInboxPurgeSchedule` (billing/inbox-purge.ts); executed by the purge cron. */
   inbox_purge_scheduled_at: Timestamp | null;
+  /** START time of the last duplicate check of this workspace that finished without an error. */
+  duplicates_checked_at: Timestamp | null;
 }
 
 interface WorkspaceApiKeys {
@@ -1511,6 +1539,14 @@ export interface NewsletterEvents {
   bounce_type: string | null;
   timestamp: Timestamp;
   created_at: Generated<Timestamp>;
+}
+
+/** The addresses the mail provider accepted a newsletter for. "Resend to people who did not open" may
+ * only write to these. A resend itself gets no rows. Kept as long as the newsletter. */
+export interface NewsletterRecipients {
+  tenant_id: string;
+  newsletter_id: string;
+  email: string;
 }
 
 /** One row per delivered newsletter batch — SUM(recipient_count) over a window drives the
@@ -1683,6 +1719,20 @@ export interface EmailImageSenders {
   user_id: string;
   sender_email: string;
   created_at: Generated<Timestamp>;
+}
+
+/** A message staff deleted for good while it is still in the mailbox; the sync must not store it again.
+ * Kept as long as the mailbox is connected. */
+export interface DeletedProviderMessages {
+  tenant_id: string;
+  /** The campaign the mailbox belongs to. */
+  campaign_id: string;
+  /** As in `emails.provider_message_id`: `google:<id>` or `ms:<id>`. */
+  provider_message_id: string;
+  /** Outlook changes the id when a message moves. Compare only together with `date_sent`. */
+  internet_message_id: string | null;
+  date_sent: Timestamp | null;
+  deleted_at: Generated<Timestamp>;
 }
 
 interface UserActivity extends RecordType {
@@ -2106,6 +2156,9 @@ export interface WorkflowEnrollments {
   current_step_number: number;
   next_run_at: Timestamp | null;
   enrolled_at: Generated<Timestamp>;
+  /** The event that enrolled this person, with the person in it, e.g. `job:<job id>:<person id>`. Unique
+   * per workflow. NULL when no event is known (enrolled by hand). */
+  trigger_key: string | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }

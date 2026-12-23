@@ -1052,6 +1052,7 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
               email: person?.email ?? null,
               stripe_session_id: null,
               created_at: daysAgo(d.createdDaysAgo),
+              recorded_at: daysAgo(d.createdDaysAgo),
             };
           }),
         )

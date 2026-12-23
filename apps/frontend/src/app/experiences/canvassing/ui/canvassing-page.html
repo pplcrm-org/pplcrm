@@ -166,7 +166,7 @@
                 }
               </div>
               <div class="text-xs text-base-content/50">
-                {{ universeLine(t.list_name, t.target_doors) }}@if (t.travel === 'drive') { · driving }
+                {{ universeLine(t.list_name, t.target_doors, t.mode) }}@if (t.travel === 'drive') { · driving }
               </div>
             </td>
             <td class="whitespace-nowrap">{{ t.door_count }} doors</td>
@@ -428,12 +428,19 @@
     <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
       <div class="flex h-3 w-full overflow-hidden rounded-full">
-        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, r.doors)"></div>
-        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, r.doors)"></div>
-        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, r.doors)"></div>
-        <div class="h-full bg-base-content/30" [style.width.%]="barPct(r.responseMix.not_voting, r.doors)"></div>
-        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, r.doors)"></div>
-        <div class="h-full bg-base-300" [style.width.%]="barPct(r.responseMix.no_answer, r.doors)"></div>
+        <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, canvassedDoors(r))"></div>
+        <div class="h-full bg-warning" [style.width.%]="barPct(r.responseMix.undecided, canvassedDoors(r))"></div>
+        <div class="h-full bg-error" [style.width.%]="barPct(r.responseMix.non_supporter, canvassedDoors(r))"></div>
+        <div
+          class="h-full bg-base-content/30"
+          [style.width.%]="barPct(r.responseMix.not_voting, canvassedDoors(r))"
+        ></div>
+        <div class="h-full bg-info" [style.width.%]="barPct(r.responseMix.already_voted, canvassedDoors(r))"></div>
+        <div
+          class="h-full bg-base-300"
+          data-mix="no_answer"
+          [style.width.%]="barPct(r.responseMix.no_answer, canvassedDoors(r))"
+        ></div>
       </div>
       <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
         <span>Supporters {{ r.responseMix.supporter }}</span>
@@ -442,6 +449,9 @@
         <span>Not voting {{ r.responseMix.not_voting }}</span>
         <span>Already voted {{ r.responseMix.already_voted }}</span>
         <span>No answer {{ r.responseMix.no_answer }}</span>
+        @if (r.deliveries > 0) {
+        <span class="text-base-content/50">Deliveries {{ r.deliveries }} (not in the bar)</span>
+        }
       </div>
     </div>
 
@@ -452,6 +462,7 @@
         @for (d of r.perDay; track d.day) {
         <div class="flex flex-1 flex-col items-center justify-end gap-1">
           <div class="flex w-6 flex-col justify-end" style="height: 90px">
+            <div class="w-full rounded-t bg-info" [style.height.%]="barPct(d.deliveries, maxPerDay())"></div>
             <div class="w-full rounded-t bg-base-300" [style.height.%]="barPct(d.no_answer, maxPerDay())"></div>
             <div class="w-full rounded-t bg-primary" [style.height.%]="barPct(d.conversations, maxPerDay())"></div>
           </div>
@@ -462,6 +473,9 @@
       <div class="mt-2 flex gap-3 text-xs text-base-content/60">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Conversation</span>
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-base-300"></span> No answer</span>
+        @if (r.deliveries > 0) {
+        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-info"></span> Delivery</span>
+        }
       </div>
     </div>
 
@@ -535,7 +549,8 @@
 
     <p class="mt-4 text-xs text-base-content/50">
       Every number here flows in from synced Canvass Companions. Nothing is entered by hand. Contact rate counts
-      conversations per door attempted; support IDs are strong + lean support. Totals include retired turfs.
+      conversations per door attempted, without sign and flyer deliveries; support IDs are strong + lean support. Totals
+      include retired turfs.
     </p>
     } }
   </section>

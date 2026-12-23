@@ -367,20 +367,60 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     });
     const cancelledByHook = await getReceiptRow(db, seed.tenantId, cumulative.id);
     expect(cancelledByHook.status).toBe('cancelled');
-    expect(cancelledByHook.reissue_required).toBe(true);
+    // D3:money-4: no gift is left to reissue it for, so staff are not asked to.
+    expect(cancelledByHook.reissue_required).toBe(false);
+    expect(cancelledByHook.cancelled_reason).toBe('A covered donation was refunded');
 
     await expect(controller.reissueReceipt(auth(), cumulative.id)).rejects.toThrow(/nothing left to reissue/);
 
     const row = await getReceiptRow(db, seed.tenantId, cumulative.id);
     expect(row.status).toBe('cancelled');
-    expect(row.reissue_required).toBe(true); // refusal did not clear the flag or write a successor
+    expect(row.reissue_required).toBe(false);
     const successors = await db
       .selectFrom('donation_receipts')
       .selectAll()
       .where('tenant_id', '=', seed.tenantId)
       .where('replaces_receipt_id', '=', cumulative.id)
       .execute();
-    expect(successors).toHaveLength(0);
+    expect(successors).toHaveLength(0); // the refusal wrote no successor
+  });
+
+  // D3:money-4
+  it('asks for a reissue while a gift is left, or a chargeback may still be won', async () => {
+    const [first, second] = [`pi_first_${seed.tenantId}`, `pi_second_${seed.tenantId}`];
+    await insertDonation(db, seed, 8000, { stripe_payment_intent_id: first });
+    await insertDonation(db, seed, 2000, { stripe_payment_intent_id: second });
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const reverse = async (paymentIntentId: string, status: 'refunded' | 'disputed'): Promise<boolean> => {
+      await new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
+        paymentIntentId,
+        invoiceId: null,
+        status,
+      });
+      return (await getReceiptRow(db, seed.tenantId, cumulative.id)).reissue_required;
+    };
+
+    expect(await reverse(first, 'refunded')).toBe(true);
+    expect(await reverse(second, 'disputed')).toBe(true);
+    expect(await reverse(second, 'refunded')).toBe(false);
+  });
+
+  // D3:money-4: the refund comes second here, so the open chargeback is on the other gift.
+  it('still asks for a reissue when one gift is refunded and the chargeback on the other is won', async () => {
+    const [disputed, refunded] = [`pi_disputed_${seed.tenantId}`, `pi_refunded_${seed.tenantId}`];
+    await insertDonation(db, seed, 8000, { stripe_payment_intent_id: disputed });
+    await insertDonation(db, seed, 2000, { stripe_payment_intent_id: refunded });
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const donations = new DonationsController();
+    const reverse = (paymentIntentId: string, status: 'refunded' | 'disputed') =>
+      donations.reverseDonation(seed.tenantId, seed.userId, { paymentIntentId, invoiceId: null, status });
+
+    await reverse(disputed, 'disputed');
+    await reverse(refunded, 'refunded');
+    expect((await getReceiptRow(db, seed.tenantId, cumulative.id)).reissue_required).toBe(true);
+
+    await donations.restoreDisputedDonation(seed.tenantId, seed.userId, { paymentIntentId: disputed, invoiceId: null });
+    expect((await controller.reissueReceipt(auth(), cumulative.id)).amount_cents).toBe(8000);
   });
 
   // ── Refusals: donor has no mailing address at reissue time ───────────────────

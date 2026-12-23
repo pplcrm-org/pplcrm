@@ -17,7 +17,7 @@
         </h2>
         @if (partlyRefunded()) {
         <p class="text-center text-xs text-base-content/70 mb-1 tabular-nums">
-          {{ formatCurrency(d.refunded_amount) }} of {{ formatCurrency(d.amount) }} was refunded
+          {{ formatCurrency(d.refunded_amount) }} of {{ formatCurrency(d.amount) }} was refunded or charged back
         </p>
         }
         <p class="text-center text-xs text-base-content/50 mb-4">{{ formatDate(d.created_at) }}</p>
@@ -25,9 +25,13 @@
         <div class="w-full flex flex-col gap-3 text-sm border-t border-base-200 pt-4">
           <pc-detail-row icon="user-circle" iconClass="text-primary">
             <span>Donor:</span>
+            @if (d.person_id) {
             <a pc-row-action class="font-bold text-primary hover:underline" [routerLink]="['/people', d.person_id]">
               {{ donorName() || 'Deleted contact' }}
             </a>
+            } @else {
+            <span pc-row-action class="font-bold">{{ donorName() || 'Deleted contact' }}</span>
+            }
           </pc-detail-row>
           <pc-detail-row icon="credit-card" iconClass="text-primary">
             <span>Method:</span>
@@ -75,9 +79,9 @@
       <div class="alert alert-warning text-sm">
         <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
         <span>
-          @if (partlyRefunded()) { Part of this gift was refunded, so its receipt was cancelled. } @else { The receipt
-          for this gift was cancelled because another gift on it was refunded. } @if (isAdmin()) { Reissue it below for
-          the amount that remains. } @else { An admin must reissue it for the amount that remains. }
+          @if (partlyRefunded()) { Part of this gift was refunded or charged back, so its receipt was cancelled. } @else
+          { The receipt for this gift was cancelled because an amount on it changed. } @if (isAdmin()) { Reissue it
+          below for the amount that remains. } @else { An admin must reissue it for the amount that remains. }
         </span>
       </div>
       }
@@ -141,8 +145,8 @@
             </button>
           </div>
           <p class="text-xs text-base-content/55 mt-2">
-            Cancelled because part of this gift was refunded. The new receipt states {{ formatCurrency(d.kept_amount)
-            }}.
+            Cancelled because the amount kept of this gift changed. The new receipt states {{
+            formatCurrency(d.kept_amount) }}.
           </p>
           } @else {
           <p class="text-sm text-base-content/60">

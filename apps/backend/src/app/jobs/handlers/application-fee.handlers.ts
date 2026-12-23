@@ -1,12 +1,8 @@
-import Stripe from 'stripe';
-
 import { logger } from '../../logger';
+import { isTemporaryStripeFailure } from '../../lib/stripe-errors';
 import { getStripe } from '../../lib/stripe-platform-client';
 import { OutsideServiceError } from '../../lib/jobs/job-errors';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
-
-const RATE_LIMITED_STATUS = 429;
-const SERVER_ERROR_STATUS = 500;
 
 /**
  * Returns what is left of one platform fee. Application fees live on the PLATFORM account, so there is
@@ -39,12 +35,4 @@ export async function handleRefundApplicationFee(payload: JobPayloadOf<'refund-a
     }
     throw new Error(message, { cause: err });
   }
-}
-
-/** A network failure, a rate limit or a fault at Stripe: the same request can succeed later. */
-function isTemporaryStripeFailure(err: unknown): boolean {
-  if (err instanceof Stripe.errors.StripeConnectionError) return true;
-  if (!(err instanceof Stripe.errors.StripeError)) return false;
-  const status = err.statusCode ?? 0;
-  return status === RATE_LIMITED_STATUS || status >= SERVER_ERROR_STATUS;
 }

@@ -115,6 +115,28 @@ export async function updateCachedAccountStatus(
   });
 }
 
+/**
+ * Store the state of an account Stripe reported a change for. The account is read from Stripe, because
+ * events can arrive in any order and an older one describes a state that has passed. An account the
+ * workspace is no longer connected to is ignored: its events still arrive (see
+ * resolveStripeAccountTenant), and they say nothing about the current one.
+ */
+export async function refreshAccountStatusAfterChange(
+  tenantId: string,
+  userId: string,
+  accountId: string,
+): Promise<void> {
+  if ((await getConnectedAccountId(tenantId)) !== accountId) {
+    logger.info({ tenantId, accountId }, '[StripeConnect] Ignoring a change to an account that is not connected now');
+    return;
+  }
+  const account = await getStripe().accounts.retrieve(accountId);
+  await updateCachedAccountStatus(tenantId, userId, {
+    detailsSubmitted: account.details_submitted === true,
+    chargesEnabled: account.charges_enabled === true,
+  });
+}
+
 /** Live status for the settings page: retrieves the account from Stripe and refreshes the cache;
  * falls back to the cache if the retrieve fails. */
 export async function getConnectStatus(tenantId: string, userId: string): Promise<StripeConnectStatus> {

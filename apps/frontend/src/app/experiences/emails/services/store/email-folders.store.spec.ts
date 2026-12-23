@@ -1,8 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Router } from '@angular/router';
 
-import type { ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
+import { SPECIAL_FOLDERS, type ServerEmail } from '../../../../../../../../libs/common/src/lib/emails';
 import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { EmailsService } from '../emails-service';
 import { AUTO_REFRESH_INTERVAL_MS, EmailFoldersStore } from './email-folders.store';
@@ -354,5 +355,56 @@ describe('EmailFoldersStore auto-refresh', () => {
     store.startAutoRefresh();
     await tick();
     expect(getFoldersWithCounts).toHaveBeenCalledTimes(1);
+  });
+});
+
+// F3:INB-8, S4:INBOX-5: the sidebar shows this number while the user is on other pages.
+describe('EmailFoldersStore count of open emails assigned to the user', () => {
+  const campaign = signal<string | null>('office');
+  let getFoldersWithCounts: ReturnType<typeof vi.fn>;
+  let store: EmailFoldersStore;
+
+  const mine = (count: number) => [{ id: SPECIAL_FOLDERS.ASSIGNED_TO_ME, name: 'Mine', email_count: count }];
+
+  beforeEach(() => {
+    campaign.set('office');
+    getFoldersWithCounts = vi.fn().mockResolvedValue(mine(4));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: EmailsService, useValue: { getFoldersWithCounts } },
+        {
+          provide: CampaignContextService,
+          useValue: { ensureLoaded: vi.fn().mockResolvedValue(undefined), activeCampaignId: campaign },
+        },
+        { provide: Router, useValue: { url: '/people' } },
+      ],
+    });
+    store = TestBed.inject(EmailFoldersStore);
+  });
+
+  it('is unknown after a campaign switch until the folders of that campaign were counted', async () => {
+    await store.loadAllFoldersWithCounts();
+    expect(store.assignedOpenCount()).toBe(4);
+
+    campaign.set('election');
+    expect(store.assignedOpenCount()).toBeNull();
+
+    getFoldersWithCounts.mockResolvedValueOnce(mine(1));
+    await store.loadAllFoldersWithCounts();
+    expect(store.assignedOpenCount()).toBe(1);
+  });
+
+  it('ignores the counts of the previous campaign when they arrive last', async () => {
+    let answer: (folders: unknown) => void = () => undefined;
+    getFoldersWithCounts.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const office = store.loadAllFoldersWithCounts();
+    await Promise.resolve();
+    campaign.set('election');
+    getFoldersWithCounts.mockResolvedValueOnce(mine(1));
+    await store.loadAllFoldersWithCounts();
+    answer(mine(4));
+    await office;
+    expect(store.assignedOpenCount()).toBe(1);
+    expect(store.allFolders()).toEqual(mine(1));
   });
 });

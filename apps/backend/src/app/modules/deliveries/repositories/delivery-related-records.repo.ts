@@ -27,6 +27,18 @@ export class DeliveryRelatedRecordsRepo extends BaseRepository<'turfs'> {
       .executeTakeFirst();
   }
 
+  /** Which of these households are marked do-not-contact. */
+  public async findHouseholdsDoNotContact(tenantId: string, householdIds: string[]): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('households')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', householdIds)
+      .where('do_not_contact', '=', true)
+      .execute();
+    return rows.map((row) => String(row.id));
+  }
+
   /** Household, do-not-contact and deceased state of these people. */
   public async findPersonsContactState(
     tenantId: string,
@@ -53,7 +65,10 @@ export class DeliveryRelatedRecordsRepo extends BaseRepository<'turfs'> {
       .execute();
   }
 
-  /** The delivery turfs of one campaign that are not retired. */
+  /**
+   * The delivery turfs of one campaign that are not retired, locked until `trx` ends (the same lock as
+   * `TurfsRepo.lockStatus`), so that nobody is put on one while it is being retired.
+   */
   public async findUnretiredDeliveryTurfs(
     trx: Transaction<Models>,
     tenantId: string,
@@ -66,6 +81,8 @@ export class DeliveryRelatedRecordsRepo extends BaseRepository<'turfs'> {
       .where('campaign_id', '=', campaignId)
       .where('mode', '=', 'delivery')
       .where('status', '!=', 'retired')
+      .orderBy('id')
+      .forNoKeyUpdate()
       .execute();
   }
 

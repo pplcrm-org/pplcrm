@@ -2,8 +2,8 @@ import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import { NotFoundError } from '../../../errors/app-errors';
 import { resolveTurfBoundary } from '../lib/turf-boundary';
 import type { TurfCanvasser } from '../repositories/turf-assignments.repo';
-import type { CanvasserWork } from '../repositories/turf-knocks.repo';
-import type { TurfListItem, FieldSummary, TurfDoor, TurfRosterEntry, TurfDetail } from '../types';
+import type { CanvasserWork, DoorSurvey } from '../repositories/turf-knocks.repo';
+import type { DoorSurveyNote, TurfListItem, FieldSummary, TurfDoor, TurfRosterEntry, TurfDetail } from '../types';
 import { MIN_HULL_POINTS, convexHull } from '../lib/convex-hull';
 import { type CanvassingDeps, CanvassingService } from './canvassing-service.base';
 import type { TurfLookupsService } from './turf-lookups.service';
@@ -65,9 +65,10 @@ export class TurfReadsService extends CanvassingService {
     const row = await this.turfsRepo().getTurfRow({ tenant_id, id: turfId });
     if (!row) throw new NotFoundError('Turf not found');
 
-    const [doorRows, activity, roster, work, campaign, boundaryContext] = await Promise.all([
+    const [doorRows, activity, surveys, roster, work, campaign, boundaryContext] = await Promise.all([
       this.turfHouseholds.getDoors({ tenant_id, turf_id: turfId }),
       this.knocks.getDoorActivity({ tenant_id, turf_id: turfId }),
+      this.knocks.getSurveysWithNotes({ tenant_id, turf_id: turfId }),
       this.assignments.canvassersByTurf({ tenant_id, turf_id: turfId }),
       this.knocks.getCanvasserWork({ tenant_id, turf_id: turfId }),
       this.lookups.companionCampaign(tenant_id, String(row.campaign_id ?? '')),
@@ -77,6 +78,8 @@ export class TurfReadsService extends CanvassingService {
       tenant_id,
       doorRows.map((d) => d.household_id),
     );
+
+    const surveyNotes = this.surveyNotesByDoor(surveys);
 
     const doors: TurfDoor[] = doorRows.map((d, i) => {
       const a = activity.get(d.household_id);
@@ -96,6 +99,7 @@ export class TurfReadsService extends CanvassingService {
         last_canvasser: a?.last_canvasser ?? null,
         last_knocked_at: a?.last_knocked_at?.toISOString() ?? null,
         residents: residents.get(d.household_id) ?? [],
+        survey_notes: surveyNotes.get(d.household_id) ?? [],
       };
     });
 
@@ -137,6 +141,33 @@ export class TurfReadsService extends CanvassingService {
       canvassers,
       doors,
     };
+  }
+
+  /**
+   * The surveys to show at each door, newest first as they come in. A survey saved again repeats the
+   * issues, and leaves the note empty because phones never get it back; it is left out when it adds
+   * nothing to the one before it from the same person.
+   */
+  private surveyNotesByDoor(surveys: DoorSurvey[]): Map<string, DoorSurveyNote[]> {
+    const byDoor = new Map<string, DoorSurveyNote[]>();
+    const lastShown = new Map<string, { note: string | null; issues: string }>();
+    for (const survey of [...surveys].reverse()) {
+      const who = `${survey.household_id}:${survey.person_id ?? ''}`;
+      const last = lastShown.get(who);
+      const issues = JSON.stringify([...survey.issues].sort());
+      if (last && issues === last.issues && (survey.note == null || survey.note === last.note)) continue;
+      lastShown.set(who, { note: survey.note ?? last?.note ?? null, issues });
+      const { person_name, canvasser_name, recorded_at, note } = survey;
+      const shown = {
+        person_name,
+        canvasser_name,
+        recorded_at: recorded_at.toISOString(),
+        note,
+        issues: survey.issues,
+      };
+      byDoor.set(survey.household_id, [shown, ...(byDoor.get(survey.household_id) ?? [])]);
+    }
+    return byDoor;
   }
 
   /**

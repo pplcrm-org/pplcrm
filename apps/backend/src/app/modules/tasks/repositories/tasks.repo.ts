@@ -2,9 +2,11 @@ import type { RawBuilder, Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
+import { fullNameSql } from '../../../lib/full-name';
+import { escapeLike } from '../../../lib/like-escape';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
+import { TASK_OPEN_FIRST_SORT, TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { GridFilterModel, ReorderTasksType } from '../../../../../../../libs/common/src';
 
 type TaskStatus = NonNullable<Models['tasks']['status']>;
@@ -123,12 +125,16 @@ export class TasksRepo extends BaseRepository<'tasks'> {
     // Extract priority/assigned_to sort to apply custom ordering
     const pri = options?.sortModel?.find((s) => s.colId === 'priority');
     const ass = options?.sortModel?.find((s) => s.colId === 'assigned_to');
+    // The sort model as given: this one has to come before the columns after it.
+    const openFirst = options?.sortModel?.some((s) => s.colId === TASK_OPEN_FIRST_SORT) ? options.sortModel : null;
 
     const rest = {
       ...(options || {}),
       // team_name is a joined column (teams.name), not a real tasks column; select() below adds it.
       columns: options?.columns?.filter((c) => String(c) !== 'team_name'),
-      sortModel: options?.sortModel?.filter((s) => s.colId !== 'priority' && s.colId !== 'assigned_to'),
+      sortModel: openFirst
+        ? undefined
+        : options?.sortModel?.filter((s) => s.colId !== 'priority' && s.colId !== 'assigned_to'),
     } as QueryParams<'tasks'>;
 
     const hasAssignedFilter = !!filterModel?.['assigned_to']?.value || typeof filterModel?.['assigned_to'] === 'string';
@@ -139,7 +145,9 @@ export class TasksRepo extends BaseRepository<'tasks'> {
 
     const applyGridFilters = <QB extends ReturnType<typeof this.getSelectWithColumns>>(qb: QB) =>
       qb
-        .$if(!!filterModel?.['name']?.value, (q) => q.where('tasks.name', 'ilike', `%${filterModel['name']?.value}%`))
+        .$if(!!filterModel?.['name']?.value, (q) =>
+          q.where('tasks.name', 'ilike', `%${escapeLike(String(filterModel['name']?.value))}%`),
+        )
         .$if(!!filterModel?.['status']?.value, (q) => {
           const raw = filterModel['status']?.value;
           const vals = Array.isArray(raw) ? raw : [raw];
@@ -153,7 +161,9 @@ export class TasksRepo extends BaseRepository<'tasks'> {
           return norm.length ? q.where('tasks.priority', 'in', norm as TaskPriority[]) : q;
         })
         .$if(!!filterModel?.['due_at']?.value, (q) =>
-          q.where(sql<boolean>`CAST(tasks.due_at AS TEXT) ILIKE ${'%' + String(filterModel['due_at']?.value) + '%'}`),
+          q.where(
+            sql<boolean>`CAST(tasks.due_at AS TEXT) ILIKE ${'%' + escapeLike(String(filterModel['due_at']?.value)) + '%'}`,
+          ),
         )
         .$if(!!hasAssignedFilter, (q) => {
           const raw = filterModel['assigned_to']?.value ?? filterModel['assigned_to'];
@@ -167,10 +177,10 @@ export class TasksRepo extends BaseRepository<'tasks'> {
               const isNumeric = /^\d+$/.test(val);
               if (isNumeric)
                 return sql<boolean>`(
-                  COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '') ILIKE ${'%' + val + '%'} OR
+                  ${fullNameSql('au_assign')} ILIKE ${'%' + escapeLike(val) + '%'} OR
                   tasks.assigned_to = ${Number(val)}
                 )`;
-              return sql<boolean>`COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '') ILIKE ${'%' + val + '%'}`;
+              return sql<boolean>`${fullNameSql('au_assign')} ILIKE ${'%' + escapeLike(val) + '%'}`;
             })
             .filter((p): p is RawBuilder<boolean> => p !== null);
           if (!parts.length) return q;
@@ -187,10 +197,10 @@ export class TasksRepo extends BaseRepository<'tasks'> {
               const isNumeric = /^\d+$/.test(val);
               if (isNumeric)
                 return sql<boolean>`(
-                  COALESCE(au_created.first_name || ' ' || au_created.last_name, '') ILIKE ${'%' + val + '%'} OR
+                  ${fullNameSql('au_created')} ILIKE ${'%' + escapeLike(val) + '%'} OR
                   tasks.createdby_id = ${Number(val)}
                 )`;
-              return sql<boolean>`COALESCE(au_created.first_name || ' ' || au_created.last_name, '') ILIKE ${'%' + val + '%'}`;
+              return sql<boolean>`${fullNameSql('au_created')} ILIKE ${'%' + escapeLike(val) + '%'}`;
             })
             .filter((p): p is RawBuilder<boolean> => p !== null);
           if (!parts.length) return q;
@@ -218,12 +228,20 @@ export class TasksRepo extends BaseRepository<'tasks'> {
             LOWER(COALESCE(teams.name, '')) LIKE ${text} OR
             LOWER(COALESCE(au_assign.first_name, '')) LIKE ${text} OR
             LOWER(COALESCE(au_assign.last_name, '')) LIKE ${text} OR
-            LOWER(COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '')) LIKE ${text} OR
+            LOWER(${fullNameSql('au_assign')}) LIKE ${text} OR
             LOWER(COALESCE(au_created.first_name, '')) LIKE ${text} OR
             LOWER(COALESCE(au_created.last_name, '')) LIKE ${text} OR
-            LOWER(COALESCE(au_created.first_name || ' ' || au_created.last_name, '')) LIKE ${text}
+            LOWER(${fullNameSql('au_created')}) LIKE ${text}
           )`,
         ),
+      )
+      .$if(!!openFirst, (qb) =>
+        (openFirst ?? []).reduce((q, { colId, sort }) => {
+          if (colId === TASK_OPEN_FIRST_SORT) {
+            return q.orderBy(sql`(tasks.status IN (${sql.join([...TASK_OPEN_STATUSES])})) IS NOT TRUE`, sort);
+          }
+          return colId === 'position' || colId === 'created_at' ? q.orderBy(`tasks.${colId}`, sort) : q;
+        }, qb),
       )
       .$if(!!pri, (qb) =>
         qb.orderBy(
@@ -231,7 +249,7 @@ export class TasksRepo extends BaseRepository<'tasks'> {
           pri?.sort,
         ),
       )
-      .$if(!!ass, (qb) => qb.orderBy(sql`COALESCE(au_assign.first_name || ' ' || au_assign.last_name, '')`, ass?.sort))
+      .$if(!!ass, (qb) => qb.orderBy(fullNameSql('au_assign'), ass?.sort))
       .orderBy('tasks.id');
   }
 
@@ -304,18 +322,23 @@ export class TasksRepo extends BaseRepository<'tasks'> {
       .execute();
   }
 
-  /** Seat one card at `position` in the board column `status`, inside the reorder's transaction. */
+  /**
+   * Seat one card at `position` in the board column `status`, inside the reorder's transaction. Only the
+   * card that was `moved` there may change status; any other card is written only while it is still in
+   * that column, so a change of status that somebody else saves at the same moment is kept.
+   */
   public async setBoardPosition(
     input: {
       tenant_id: string;
       id: string;
       position: number;
       status: ReorderTasksType['columns'][number]['status'];
+      moved: boolean;
       user_id: string;
     },
     trx: Transaction<Models>,
   ): Promise<void> {
-    await trx
+    const update = trx
       .updateTable('tasks')
       .set({
         position: input.position,
@@ -323,8 +346,8 @@ export class TasksRepo extends BaseRepository<'tasks'> {
         updatedby_id: input.user_id,
       } as OperationDataType<'tasks', 'update'>)
       .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.id)
-      .execute();
+      .where('id', '=', input.id);
+    await (input.moved ? update : update.where('status', '=', input.status)).execute();
   }
 
   /** The resume offset, counters and recorded reasons of one import. */

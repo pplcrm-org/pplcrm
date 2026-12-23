@@ -187,7 +187,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       receipt.kind === 'statement' ? `Giving-statement-${receipt.year}` : `Receipt-${receipt.receipt_number}`;
     void downloadWithAuthHeader(
       `${environment.apiUrl}/api/files/download/${receipt.file_id}`,
-      this.tokenSvc.getAuthToken(),
+      this.tokenSvc,
       `${base}.pdf`,
     ).catch((err: unknown) => {
       console.error('Download failed', err);

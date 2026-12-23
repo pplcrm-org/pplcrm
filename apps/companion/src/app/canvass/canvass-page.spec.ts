@@ -1,5 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompanionTurfPayload } from '@common/companion';
@@ -64,7 +65,7 @@ describe('CanvassPage with no signal', () => {
 
   async function open(token: string): Promise<void> {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ imports: [CanvassPage] });
+    TestBed.configureTestingModule({ imports: [CanvassPage], providers: [provideRouter([])] });
     const session = TestBed.inject(CompanionSessionService);
     if (session.sessionToken() == null) session.saveSession('session-one', '2099-01-01T00:00:00Z');
     fixture = TestBed.createComponent(CanvassPage);
@@ -140,7 +141,7 @@ describe('CanvassPage with no signal', () => {
     await open('link-one');
 
     expect(localStorage.getItem('pc-canvass-turf')).toBeNull();
-    expect(text()).toContain('1 result is waiting on this phone. To send it, sign in here and open your turf.');
+    expect(text()).toContain('1 result is waiting on this phone. To send it, tap Continue where you left off.');
   });
 
   it('says what stayed on the phone once the shift has ended', async () => {

@@ -139,10 +139,10 @@ describe('TagsController Integration', () => {
     expect(updated.name).toBe('original');
   });
 
-  it('should lowercase the name when updating a tag', async () => {
+  it('should lowercase the name when renaming a tag', async () => {
     const created = await controller.addTag({ name: 'Original' }, auth);
 
-    const updated = await controller.updateTag(created.id, { name: 'RENAMED' }, auth);
+    const updated = await controller.renameTag(created.id, 'RENAMED', auth);
 
     expect(updated.name).toBe('renamed');
   });

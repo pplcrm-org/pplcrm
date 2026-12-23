@@ -39,6 +39,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       }),
       getSteps: vi.fn().mockResolvedValue([storedStep]),
       getEnrollments: vi.fn().mockResolvedValue([]),
+      getEnrollmentCounts: vi.fn().mockResolvedValue({ total: 0, active: 0 }),
       getRuns: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({ id: 'wf-1' }),
       updateWithSteps: vi.fn().mockResolvedValue({ success: true }),

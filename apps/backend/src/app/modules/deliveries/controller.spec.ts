@@ -485,6 +485,22 @@ describe('DeliveriesController — sign_delivered automation trigger', () => {
     expect(triggerSpy).toHaveBeenCalledTimes(1);
     expect(triggerSpy).toHaveBeenCalledWith(s.tenantId, s.volunteerPersonId, 'sign_delivered', null, expect.anything());
   });
+
+  // E1:EV-11
+  it('a delivered flyer fires nothing, also in one batch with a sign', async () => {
+    const [sign, flyer] = await seededRequests();
+    const change = (id: string | undefined, row: { person_id: string; purpose?: 'flyer' }): Promise<unknown> =>
+      db.updateTable('delivery_requests').set(row).where('tenant_id', '=', s.tenantId).where('id', '=', id).execute();
+    await change(sign, { person_id: s.volunteerPersonId });
+    await change(flyer, { person_id: s.volunteerPersonId, purpose: 'flyer' });
+
+    await controller.setRequestStatus(staffAuth, { ids: [flyer], status: 'delivered' });
+    expect(triggerSpy).not.toHaveBeenCalled();
+
+    await controller.setRequestStatus(staffAuth, { ids: [flyer], status: 'approved' });
+    await controller.setRequestStatus(staffAuth, { ids: [sign, flyer], status: 'delivered' });
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('DeliveriesController — request purposes (one open request per household PER KIND)', () => {
@@ -663,6 +679,43 @@ describe('DeliveriesController — request purposes (one open request per househ
     }
   });
 
+  // S6:FIELD-7: a request declined when its campaign was archived could be opened again there.
+  it.each(['new', 'approved', 'delivered'] as const)(
+    'a declined request of an archived campaign cannot be set to %s, nor its notes changed',
+    async (status) => {
+      const stillOpen = await controller.addRequest(staffAuth, {
+        household_id: await freshHousehold(),
+        campaign_id: s.campaignId,
+      });
+      const { id } = await controller.addRequest(staffAuth, {
+        household_id: await freshHousehold(),
+        campaign_id: s.campaignId,
+      });
+      const stored = () =>
+        db
+          .selectFrom('delivery_requests')
+          .select(['status', 'notes'])
+          .where('tenant_id', '=', s.tenantId)
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow();
+      const setCampaign = (value: 'active' | 'archived') =>
+        db.updateTable('campaigns').set({ status: value }).where('tenant_id', '=', s.tenantId).execute();
+
+      await controller.setRequestStatus(staffAuth, { ids: [id], status: 'declined' });
+      await setCampaign('archived');
+      await expect(controller.setRequestStatus(staffAuth, { ids: [id], status })).rejects.toThrow('archived');
+      await expect(controller.updateRequestNotes(staffAuth, id, { notes: 'Changed' })).rejects.toThrow('archived');
+      expect(await stored()).toEqual({ status: 'declined', notes: null });
+      // An open request keeps the household's only place of its kind, so it can still be declined.
+      await controller.setRequestStatus(staffAuth, { ids: [stillOpen.id], status: 'declined' });
+
+      // Control: the same change is accepted once the campaign is in use again.
+      await setCampaign('active');
+      await controller.setRequestStatus(staffAuth, { ids: [id], status });
+      expect(await stored()).toEqual({ status, notes: null });
+    },
+  );
+
   it('undoHouseholdSignDelivery leaves a delivered flyer request untouched', async () => {
     const householdId = await freshHousehold();
     const flyer = await db
@@ -687,10 +740,12 @@ describe('DeliveriesController — request purposes (one open request per househ
       controller.undoHouseholdSignDelivery(trx, staffAuth, {
         household_id: householdId,
         campaign_id: s.campaignId,
+        volunteer_person_id: null,
         via: 'via Canvass Companion (test)',
+        undone_at: new Date(),
       }),
     );
-    expect(undone).toBe(false);
+    expect(undone).toBe('nothing_to_undo');
 
     const row = await db
       .selectFrom('delivery_requests')

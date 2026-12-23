@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nameSchema, notesSchema, idSchema } from './core.schema';
+import { nameSchema, notesSchema, idSchema, optionalIdSchema } from './core.schema';
 
 /**
  * Canonical task status vocabulary (spec §4). This is the single source of truth —
@@ -23,6 +23,9 @@ export type TaskBoardStatus = (typeof TASK_BOARD_STATUSES)[number];
 /** Statuses that count as "open" for SLA-breach and count-sentence purposes. */
 export const TASK_OPEN_STATUSES = ['todo', 'in_progress', 'waiting'] as const;
 
+/** `sortModel.colId` for "open tasks first", for a page that loads only the first tasks of the workspace. */
+export const TASK_OPEN_FIRST_SORT = 'open_first';
+
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: 'To do',
   in_progress: 'In progress',
@@ -44,6 +47,12 @@ export function isTaskBoardStatus(value: unknown): value is TaskBoardStatus {
 const taskStatusEnum = z.enum(TASK_STATUSES);
 const taskPriorityEnum = z.enum(['low', 'medium', 'high', 'urgent']);
 
+/**
+ * A date of a task that an update can also remove. null, or the "" of an emptied date field, removes
+ * it; leaving the field out changes nothing.
+ */
+const removableDate = z.preprocess((val) => (val === '' ? null : val), z.coerce.date().nullable().optional());
+
 export const AddTaskObj = z.object({
   name: nameSchema('Task name', 200),
   details: z.string().trim().max(10000, 'Details too long').optional(),
@@ -52,9 +61,9 @@ export const AddTaskObj = z.object({
   priority: taskPriorityEnum.optional(),
   completed_at: z.preprocess((val) => (val === '' || val === null ? undefined : val), z.coerce.date().optional()),
   position: z.number().int().optional(),
-  assigned_to: idSchema.or(z.literal('')).nullable().optional(),
-  team_id: idSchema.or(z.literal('')).nullable().optional(),
-  person_id: idSchema.or(z.literal('')).nullable().optional(),
+  assigned_to: optionalIdSchema,
+  team_id: optionalIdSchema,
+  person_id: optionalIdSchema,
 });
 
 export const TasksObj = z.object({
@@ -74,35 +83,54 @@ export const TasksObj = z.object({
 export const UpdateTaskObj = z.object({
   name: nameSchema('Task name', 200).optional(),
   details: notesSchema,
-  due_at: z.preprocess((val) => (val === '' || val === null ? undefined : val), z.coerce.date().optional()),
+  due_at: removableDate,
   status: taskStatusEnum.optional(),
   priority: taskPriorityEnum.optional(),
-  completed_at: z.preprocess((val) => (val === '' || val === null ? undefined : val), z.coerce.date().optional()),
+  completed_at: removableDate,
   position: z.number().int().optional(),
-  assigned_to: idSchema.or(z.literal('')).nullable().optional(),
-  team_id: idSchema.or(z.literal('')).nullable().optional(),
-  person_id: idSchema.or(z.literal('')).nullable().optional(),
+  assigned_to: optionalIdSchema,
+  team_id: optionalIdSchema,
+  person_id: optionalIdSchema,
 });
 
 /**
  * Board drag-and-drop persistence (spec §4). One drop touches one or two board
  * columns: dragging within a column re-seats that single column; dragging across
  * two columns re-seats the source and target. Each column lists its cards in the
- * new top-to-bottom order — the backend writes `position = index` per id and sets
- * every id's `status` to its column, all in one transaction. `archived` is not a
- * board column, so only the four `TASK_BOARD_STATUSES` are accepted.
+ * new top-to-bottom order — the backend writes `position = index` per id, all in one
+ * transaction. `archived` is not a board column, so only the four `TASK_BOARD_STATUSES`
+ * are accepted.
+ *
+ * `moved_id` is the card that was dragged to another column: the only card whose `status`
+ * the drop changes. Leave it out for a drag inside one column. The other cards are listed
+ * as the sender's page last loaded them, and somebody else may have moved them since.
  */
-export const ReorderTasksObj = z.object({
-  columns: z
-    .array(
-      z.object({
-        status: z.enum(TASK_BOARD_STATUSES),
-        ids: z.array(idSchema).min(1, 'A column must list at least one task').max(1000, 'Too many tasks in one column'),
-      }),
-    )
-    .min(1, 'At least one column is required')
-    .max(2, 'A single drop touches at most two columns'),
-});
+export const ReorderTasksObj = z
+  .object({
+    columns: z
+      .array(
+        z.object({
+          status: z.enum(TASK_BOARD_STATUSES),
+          ids: z
+            .array(idSchema)
+            .min(1, 'A column must list at least one task')
+            .max(1000, 'Too many tasks in one column'),
+        }),
+      )
+      .min(1, 'At least one column is required')
+      .max(2, 'A single drop touches at most two columns'),
+    moved_id: idSchema.optional(),
+  })
+  .refine(({ columns, moved_id }) => moved_id === undefined || columns.some((col) => col.ids.includes(moved_id)), {
+    message: 'The moved task must be in one of the columns',
+    path: ['moved_id'],
+  })
+  // Two columns are only sent when a card went from one to the other. A page that was loaded before
+  // `moved_id` existed does not name it; without this check its drag would seem saved and change nothing.
+  .refine(({ columns, moved_id }) => columns.length < 2 || moved_id !== undefined, {
+    message: 'Reload the page, then move the task again',
+    path: ['moved_id'],
+  });
 
 /** Subtask drag-to-reorder (task detail): the full ordered id list for one task. */
 export const ReorderSubtasksObj = z.object({

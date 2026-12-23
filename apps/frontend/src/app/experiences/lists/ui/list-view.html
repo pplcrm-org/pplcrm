@@ -60,7 +60,16 @@
     <progress class="progress progress-primary w-56"></progress>
     <p class="text-sm text-base-content/60 mt-4 animate-pulse">Loading list insights...</p>
   </div>
-  } @else {
+  } @else { @if (hasUnfinishedRule()) {
+  <div class="alert alert-warning mb-6 text-sm">
+    <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
+    <span>
+      One of the rules of this list has no value. That rule is skipped, so the list can hold more {{ object() }} than
+      you meant. Newsletters cannot be sent to it, and turfs and automations cannot use it. The rules of a saved list
+      cannot be changed, so make a new list with complete rules and use that one.
+    </span>
+  </div>
+  }
   <!-- KPI Stats Cards -->
   <!-- KPI Stats Cards -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">

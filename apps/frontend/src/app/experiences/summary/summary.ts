@@ -4,6 +4,7 @@ import { DashboardService, DashboardStats, DashboardUserLiveRow } from './servic
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { SpinOnClickDirective } from '@uxcommon/directives/spin-on-click.directive';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { SlaDetails, type SlaListState } from './sla-details';
@@ -14,6 +15,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { OrgModeService } from '../../services/org-mode.service';
 import { WorkspaceCurrencyService } from '../../shared/services/currency.service';
+import { DateFormatService } from '../../shared/services/date-format.service';
 import { DeliveriesRequestsService } from '../deliveries/services/deliveries-requests-service';
 import { VolunteerAccessService } from '../volunteer-access/services/volunteer-access-service';
 import {
@@ -93,6 +95,7 @@ export class Summary implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly orgMode = inject(OrgModeService);
   private readonly money = inject(WorkspaceCurrencyService);
+  private readonly dates = inject(DateFormatService);
   private readonly deliveriesSvc = inject(DeliveriesRequestsService);
   private readonly volunteerAccessSvc = inject(VolunteerAccessService);
 
@@ -162,6 +165,8 @@ export class Summary implements OnInit {
    * final answer, not a reason to ask again (ADM-2).
    */
   private readonly firstPageRequested: Record<SlaTab, boolean> = { emails: false, tasks: false };
+  private readonly emailsGuard = createRequestGuard(this.destroyRef);
+  private readonly tasksGuard = createRequestGuard(this.destroyRef);
 
   constructor() {
     // The readiness counts load once the gate opens. On a cold load the user signal (which
@@ -471,12 +476,17 @@ export class Summary implements OnInit {
     // pages were requested. An open drill-down reloads the tab it is showing now; the other tab
     // reloads when it is next opened. This call is the reload — the opening effect no longer
     // watches the lists, so emptying them does not start a request by itself.
+    // A page requested before belongs to the old lists, so its answer is ignored.
+    this.emailsGuard.begin();
+    this.isLoadingEmails.set(false);
     this.breachedEmails.set([]);
     this.emailPage.set(1);
     this.hasMoreEmails.set(false);
     this.firstPageRequested.emails = false;
     this.emailsState.set('loading');
 
+    this.tasksGuard.begin();
+    this.isLoadingTasks.set(false);
     this.breachedTasks.set([]);
     this.taskPage.set(1);
     this.hasMoreTasks.set(false);
@@ -618,7 +628,9 @@ export class Summary implements OnInit {
       const changed = status.computedAt !== this.snapshotComputedAt();
       if (changed) {
         this.applyStats(await this.dashboardSvc.getStats());
-        this.stopPolling();
+        // Another refresh can be queued already. Then the asking goes on, with a new time limit.
+        if (this.snapshotRefreshPending()) this.pollStartedAt = Date.now();
+        else this.stopPolling();
       } else if (!status.refreshPending) {
         this.stopPolling();
         this.snapshotRefreshPending.set(false);
@@ -637,12 +649,7 @@ export class Summary implements OnInit {
   }
 
   protected formatEventTime(dateStr: string): string {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    } catch {
-      return dateStr;
-    }
+    return this.dates.formatDateTime(dateStr, 'EEE');
   }
 
   protected formatDate(dateStr: string): string {
@@ -685,8 +692,10 @@ export class Summary implements OnInit {
   protected async loadMoreEmails() {
     if (this.isLoadingEmails()) return;
     this.isLoadingEmails.set(true);
+    const isCurrent = this.emailsGuard.begin();
     try {
       const res = await this.dashboardSvc.getBreachedEmails(this.emailPage(), 10);
+      if (!isCurrent()) return;
       if (this.emailPage() === 1) {
         this.breachedEmails.set(res.items);
       } else {
@@ -696,6 +705,7 @@ export class Summary implements OnInit {
       this.emailsState.set('loaded');
       this.emailPage.update((p) => p + 1);
     } catch {
+      if (!isCurrent()) return;
       // The first page is still missing: let Try again or the next opening of the tab request it.
       // Nothing re-requests it automatically. A failed later page keeps its "Load more" button.
       if (this.emailPage() === 1) {
@@ -704,15 +714,17 @@ export class Summary implements OnInit {
       }
       this.alertSvc.showError('We couldn’t load overdue conversations.');
     } finally {
-      this.isLoadingEmails.set(false);
+      if (isCurrent()) this.isLoadingEmails.set(false);
     }
   }
 
   protected async loadMoreTasks() {
     if (this.isLoadingTasks()) return;
     this.isLoadingTasks.set(true);
+    const isCurrent = this.tasksGuard.begin();
     try {
       const res = await this.dashboardSvc.getBreachedTasks(this.taskPage(), 10);
+      if (!isCurrent()) return;
       if (this.taskPage() === 1) {
         this.breachedTasks.set(res.items);
       } else {
@@ -722,6 +734,7 @@ export class Summary implements OnInit {
       this.tasksState.set('loaded');
       this.taskPage.update((p) => p + 1);
     } catch {
+      if (!isCurrent()) return;
       // Same rule as the emails list: only Try again or the next opening of the tab retries a failed first page.
       if (this.taskPage() === 1) {
         this.firstPageRequested.tasks = false;
@@ -729,7 +742,7 @@ export class Summary implements OnInit {
       }
       this.alertSvc.showError('We couldn’t load overdue tasks.');
     } finally {
-      this.isLoadingTasks.set(false);
+      if (isCurrent()) this.isLoadingTasks.set(false);
     }
   }
 }

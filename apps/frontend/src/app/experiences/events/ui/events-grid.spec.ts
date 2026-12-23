@@ -30,7 +30,7 @@ const LISTS = [
     service: EventsFrontendService,
     base: '/events/pages',
     row: { id: '7', name: 'Rally', start_time: START, location_address: 'Hall', registrations_count: 3, capacity: 50 },
-    shows: ['Rally', 'January 5, 2027, 1:00 PM', 'Hall', '3 of 50', 'Draft'],
+    shows: ['Rally', 'January 5, 2027, 1:00 PM EST', 'Hall', '3 of 50', 'Draft'],
   },
   {
     name: 'volunteer shifts',
@@ -38,7 +38,7 @@ const LISTS = [
     service: ShiftsService,
     base: '/events/shifts',
     row: { id: '9', name: 'Cleanup', start_time: START, location_address: 'Park', volunteers_count: 4, capacity: null },
-    shows: ['Cleanup', 'January 5, 2027, 1:00 PM', 'Park', '4'],
+    shows: ['Cleanup', 'January 5, 2027, 1:00 PM EST', 'Park', '4'],
   },
 ] as const;
 

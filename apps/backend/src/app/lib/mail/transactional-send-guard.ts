@@ -73,11 +73,14 @@ export type TransactionalSendBlockReason = 'suspended' | 'sending_paused' | 'rat
 
 export class TransactionalSendBlockedError extends Error {
   public readonly reason: TransactionalSendBlockReason;
+  /** 'rate_capped' only: when the next hour's allowance begins. */
+  public readonly retryAt?: Date;
 
-  constructor(message: string, reason: TransactionalSendBlockReason = 'suspended') {
+  constructor(message: string, reason: TransactionalSendBlockReason = 'suspended', retryAt?: Date) {
     super(message);
     this.name = 'TransactionalSendBlockedError';
     this.reason = reason;
+    this.retryAt = retryAt;
   }
 }
 
@@ -85,7 +88,8 @@ export class TransactionalSendBlockedError extends Error {
  * Throws when this tenant may not send audience-facing transactional mail right now.
  *
  * Callers in the job worker should catch and drop the message rather than retry — a
- * suspended tenant will still be suspended on the next attempt.
+ * suspended tenant will still be suspended on the next attempt. The hourly limit is the exception:
+ * it ends by itself, so `sendMailOrPostpone` (./send-or-drop.ts) sends that mail later.
  */
 export async function assertTenantMaySendTransactional(
   tenantId: string | null | undefined,
@@ -153,6 +157,7 @@ export async function assertTenantMaySendTransactional(
     throw new TransactionalSendBlockedError(
       `Tenant ${tenantId} exceeded the hourly ${audience} mail cap (${cap}) — message withheld.`,
       'rate_capped',
+      new Date(Date.now() + result.retryAfterSec * 1000),
     );
   }
 }

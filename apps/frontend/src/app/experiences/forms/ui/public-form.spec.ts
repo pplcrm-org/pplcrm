@@ -142,4 +142,27 @@ describe('PublicFormComponent — post-submit redirect', () => {
     // The thank-you state is never reached: the component navigates and returns.
     expect(res.state).toBe('open');
   });
+
+  // X1:FE-11. The browser needs a moment to leave the page, and the form stays usable meanwhile.
+  it('sends the response once when the visitor clicks again while the next page is loading', async () => {
+    await submitWithRedirect(`${window.location.origin}${window.location.pathname}#next`);
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button[type="submit"]');
+    expect(button.disabled).toBe(true);
+
+    await component.submit();
+    // The form's settings, then one response.
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('can send again when the visitor comes back with the Back button', async () => {
+    await submitWithRedirect(`${window.location.origin}${window.location.pathname}#next`);
+    const show = (persisted: boolean): boolean => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+      return component.submitting();
+    };
+    // The browser says this on every first load too; only `persisted` means the page was kept as it was.
+    expect(show(false)).toBe(true);
+    expect(show(true)).toBe(false);
+  });
 });

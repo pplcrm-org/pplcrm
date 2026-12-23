@@ -36,6 +36,7 @@ const SORTABLE_HOUSEHOLD_COLUMNS: readonly string[] = [
   'address_fp_street',
   'address_fp_full',
   'geocoding_status',
+  'do_not_contact',
   'tenant_id',
   'updatedby_id',
   'created_at',
@@ -443,6 +444,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         'hd_areas.electoral_area',
         'hd_areas.any_electoral_area',
         'households.geocoding_status',
+        'households.do_not_contact',
         'households.updated_at',
       ])
       // Selected for the same preview-parity reason as the electoral columns above.
@@ -506,6 +508,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         ...areaSetRefs(areaSetColumns),
         ...(dataIncludesStats ? ['hstats.last_knock_days'] : []),
         'households.geocoding_status',
+        'households.do_not_contact',
         'households.created_at',
         'households.updated_at',
         'households.campaign_id',

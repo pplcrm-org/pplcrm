@@ -38,6 +38,27 @@ function assertInlineExportWithinCap(rowCount: number): void {
   }
 }
 
+/** Columns whose changes are never written to a record's history. */
+const FIELDS_LEFT_OUT_OF_HISTORY: readonly string[] = [
+  'id',
+  'tenant_id',
+  'createdby_id',
+  'updatedby_id',
+  'created_at',
+  'updated_at',
+  'address_fp_street',
+  'address_fp_full',
+  'password',
+  'password_reset_code',
+  'password_reset_code_created_at',
+];
+
+/** Two reads of the same moment give two Date objects, so dates are compared by their time. */
+function isSameValue(before: unknown, after: unknown): boolean {
+  if (before instanceof Date && after instanceof Date) return before.getTime() === after.getTime();
+  return before === after;
+}
+
 export class BaseController<T extends keyof Models, R extends BaseRepository<T>> {
   protected readonly userActivity = new UserActivityRepo();
 
@@ -98,6 +119,8 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
         );
       }
     } catch (e) {
+      // Swallowed here, the caller's commit would silently undo the insert and report success.
+      if (trx) throw e;
       logger.error({ err: e }, 'Failed to log create activity');
     }
     return result;
@@ -217,25 +240,12 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
         const metadata: Record<string, unknown> = { id: input.id };
         const resultObj = result as Record<string, unknown> | undefined;
         if (original && resultObj) {
-          const skipKeys = [
-            'id',
-            'tenant_id',
-            'createdby_id',
-            'updatedby_id',
-            'created_at',
-            'updated_at',
-            'address_fp_street',
-            'address_fp_full',
-            'password',
-            'password_reset_code',
-            'password_reset_code_created_at',
-          ];
           const changes: Record<string, unknown> = {};
           for (const key of Object.keys(rowObj)) {
-            if (skipKeys.includes(key)) continue;
+            if (FIELDS_LEFT_OUT_OF_HISTORY.includes(key)) continue;
             const oldVal = original[key];
             const newVal = resultObj[key];
-            if (oldVal !== newVal) {
+            if (!isSameValue(oldVal, newVal)) {
               changes[key] = { from: oldVal ?? null, to: newVal ?? null };
             }
           }
@@ -247,8 +257,14 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
         }
         let activity: UserActivityType = 'update';
         if (String(this.repo.getTableName()) === 'tasks' && 'due_at' in rowObj) {
-          metadata['action'] = 'change_due_date';
-          metadata['due_at'] = rowObj['due_at'];
+          // Without the row as it was, the change cannot be ruled out.
+          const changed = !original || !resultObj || !isSameValue(original['due_at'], resultObj['due_at']);
+          if (changed) {
+            metadata['action'] = 'change_due_date';
+            metadata['due_at'] = rowObj['due_at'];
+          } else if (Object.keys(rowObj).every((key) => key === 'due_at' || FIELDS_LEFT_OUT_OF_HISTORY.includes(key))) {
+            return result;
+          }
         }
         if (String(this.repo.getTableName()) === 'tasks' && 'assigned_to' in rowObj) {
           const assigneeId = rowObj['assigned_to'];

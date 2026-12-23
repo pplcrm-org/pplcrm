@@ -9,10 +9,9 @@
  * the worker splits on lines first and therefore cannot handle quoted fields containing
  * newlines; here correctness at full-file scale is the point.
  */
-import { parse } from 'csv-parse';
-import { once } from 'node:events';
+import { parse, type Parser } from 'csv-parse';
 
-import { withoutByteOrderMark } from '../../../../../../libs/common/src';
+import { withoutByteOrderMark, withoutFormulaGuard } from '../../../../../../libs/common/src';
 
 /** Delimiters considered by detection — same candidate set, same order, as the browser worker. */
 export const CSV_DELIMITERS = [',', '\t', ';'] as const;
@@ -66,6 +65,25 @@ export interface CsvStream {
   records: AsyncGenerator<string[], void, undefined>;
 }
 
+/** Waits until the parser takes more input. Also ends when the parser closes, because then it never will. */
+async function untilWritable(parser: Parser): Promise<void> {
+  if (parser.destroyed) return;
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      parser.off('drain', done);
+      parser.off('close', done);
+      resolve();
+    };
+    parser.once('drain', done);
+    parser.once('close', done);
+  });
+}
+
+/** Ends a download that nobody reads any more. A read that is waiting for its next piece ends too. */
+function closeSource(stream: NodeJS.ReadableStream): void {
+  if ('destroy' in stream && typeof stream.destroy === 'function') stream.destroy();
+}
+
 /**
  * Open a CSV byte stream as an async record generator.
  *
@@ -75,6 +93,8 @@ export interface CsvStream {
  * rest of the stream through `csv-parse` with `bom` (UTF-8 BOM stripped), `relax_column_count`
  * (ragged rows tolerated, as the browser worker tolerates them) and `relax_quotes` (a stray
  * quote degrades to a literal character instead of failing the file).
+ *
+ * A consumer that stops before the last record closes `stream`.
  */
 export async function openCsvStream(stream: NodeJS.ReadableStream, knownDelimiter?: CsvDelimiter): Promise<CsvStream> {
   const iterator = (stream as AsyncIterable<unknown>)[Symbol.asyncIterator]();
@@ -92,10 +112,11 @@ export async function openCsvStream(stream: NodeJS.ReadableStream, knownDelimite
     bufferedBytes += chunk.length;
   }
   const delimiter = knownDelimiter ?? detectDelimiter(Buffer.concat(buffered).toString('utf8'));
-  return { delimiter, records: recordGenerator(iterator, buffered, sourceDone, delimiter) };
+  return { delimiter, records: recordGenerator(stream, iterator, buffered, sourceDone, delimiter) };
 }
 
 async function* recordGenerator(
+  source: NodeJS.ReadableStream,
   iterator: AsyncIterator<unknown>,
   buffered: readonly Buffer[],
   sourceDone: boolean,
@@ -110,17 +131,19 @@ async function* recordGenerator(
   });
 
   // Writer side: replay the sniffed head, then pump the rest of the source, honouring
-  // backpressure. Never rejects — a failure destroys the parser, which surfaces the error to
-  // the reader side below as a thrown iteration error.
+  // backpressure. Stops when the parser is closed. Never rejects — a failure destroys the parser,
+  // which surfaces the error to the reader side below as a thrown iteration error.
   const pump = (async (): Promise<void> => {
     try {
       for (const chunk of buffered) {
-        if (!parser.write(chunk)) await once(parser, 'drain');
+        if (!parser.write(chunk)) await untilWritable(parser);
+        if (parser.destroyed) return;
       }
       if (!sourceDone) {
         let next = await iterator.next();
         while (!next.done) {
-          if (!parser.write(toBuffer(next.value))) await once(parser, 'drain');
+          if (!parser.write(toBuffer(next.value))) await untilWritable(parser);
+          if (parser.destroyed) return;
           next = await iterator.next();
         }
       }
@@ -143,17 +166,19 @@ async function* recordGenerator(
     finished = true;
   } finally {
     if (!finished) {
-      // The consumer stopped early (or iteration threw): tear the parser down so the pump's
-      // pending write/drain settles instead of dangling.
+      // The consumer stopped early (or iteration threw). Closing both ends settles whatever the
+      // pump waits for: room in the parser, or the next piece of the file.
       parser.destroy(new Error('CSV record consumer stopped before the end of the file'));
-      await pump.catch(() => undefined);
+      closeSource(source);
+      await pump;
     }
   }
 }
 
 /**
  * Apply a saved column mapping (stringified 0-based column index → import field key) to one
- * record, mirroring the wizard's `mappedRows`: values trimmed, blank cells dropped, and when
+ * record, mirroring the wizard's `mappedRows`: values trimmed, the apostrophe that our own exports
+ * put before text that starts like a formula taken off, blank cells dropped, and when
  * two columns map to the same field the earlier column wins.
  */
 export function applyColumnMapping(
@@ -168,7 +193,8 @@ export function applyColumnMapping(
   for (const idx of indexes) {
     const field = mapping[String(idx)];
     if (!field) continue;
-    const value = (record[idx] ?? '').trim();
+    // The trim comes last as well, because the guarded text may start with a tab.
+    const value = withoutFormulaGuard((record[idx] ?? '').trim()).trim();
     if (value && !(field in out)) out[field] = value;
   }
   return out;

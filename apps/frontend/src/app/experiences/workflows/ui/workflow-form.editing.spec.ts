@@ -1,0 +1,420 @@
+import type { ComponentFixture } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ActivityService } from '@experiences/activity/services/activity.service';
+import { FormsService } from '@experiences/forms/services/forms-service';
+import { ListsService } from '@experiences/lists/services/lists-service';
+import { TagsService } from '@experiences/tags/services/tags-service';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { UserService } from '../../../services/user.service';
+import { NewsletterImageUploadService } from '../../newsletters/services/newsletter-image-upload.service';
+import { VisualNewsletterEditorComponent } from '../../newsletters/ui/visual-newsletter-editor';
+import { ShiftsService } from '../../shifts/services/shifts-service';
+import { TRIGGER_CARDS } from '../models/automations.model';
+import { WorkflowsService } from '../services/workflows-service';
+import { WorkflowFormComponent } from './workflow-form';
+
+interface EnrollmentStub {
+  id: string;
+  status: string;
+  current_step_number: number;
+  person_first_name: string;
+}
+
+const LISTS = [
+  { id: '1', name: 'Static people', object: 'people', is_dynamic: false },
+  { id: '2', name: 'Smart people', object: 'people', is_dynamic: true },
+  { id: '3', name: 'Static households', object: 'households', is_dynamic: false },
+];
+
+/** Editing an existing automation: what the page shows must be what the server stores and runs. */
+describe('WorkflowFormComponent, editing an existing automation', () => {
+  let component: WorkflowFormComponent;
+  let fixture: ComponentFixture<WorkflowFormComponent>;
+  /** Untyped on purpose: only the calls this page makes are stubbed. */
+  let wfSvc: any;
+  let alertSvc: Record<'showSuccess' | 'showError' | 'showInfo', ReturnType<typeof vi.fn>>;
+  let dialogs: { confirm: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn> };
+  let routeId: string | null;
+
+  beforeEach(() => {
+    routeId = 'wf-1';
+    router = { navigate: vi.fn().mockResolvedValue(true) };
+    alertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
+    dialogs = { confirm: vi.fn().mockResolvedValue(true) };
+    wfSvc = {
+      getById: vi.fn().mockResolvedValue(stored({})),
+      getSteps: vi.fn().mockResolvedValue([email('Hello', null)]),
+      getEnrollments: vi.fn().mockResolvedValue([]),
+      getEnrollmentCounts: vi.fn().mockResolvedValue({ total: 0, active: 0 }),
+      getRuns: vi.fn().mockResolvedValue([]),
+      addWithSteps: vi.fn().mockResolvedValue({ id: 'wf-9' }),
+      updateWithSteps: vi.fn().mockResolvedValue({ success: true }),
+      cancelEnrollment: vi.fn().mockResolvedValue({ success: true }),
+      triggerRefresh: vi.fn(),
+    };
+  });
+
+  function stored(changes: Record<string, unknown>): Record<string, unknown> {
+    return {
+      name: 'Follow-up',
+      description: '',
+      trigger_type: 'manual',
+      trigger_event_id: null,
+      status: 'draft',
+      conditions: null,
+      ...changes,
+    };
+  }
+
+  function email(subject: string, config: object | null): Record<string, unknown> {
+    return { kind: 'send_email', config, delay_days: 0, delay_unit: 'days', subject };
+  }
+
+  async function open(): Promise<void> {
+    const none = { getAll: vi.fn().mockResolvedValue({ rows: [], count: 0 }) };
+    await TestBed.configureTestingModule({
+      imports: [WorkflowFormComponent],
+      providers: [
+        { provide: AlertService, useValue: alertSvc },
+        {
+          provide: ActivityService,
+          useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }) },
+        },
+        { provide: ConfirmDialogService, useValue: dialogs },
+        { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
+        { provide: Router, useValue: router },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => routeId } } } },
+      ],
+    })
+      .overrideComponent(WorkflowFormComponent, {
+        set: {
+          providers: [
+            { provide: WorkflowsService, useValue: wfSvc },
+            { provide: ShiftsService, useValue: none },
+            { provide: TagsService, useValue: none },
+            { provide: FormsService, useValue: none },
+            { provide: ListsService, useValue: { getAll: vi.fn().mockResolvedValue({ rows: LISTS, count: 3 }) } },
+          ],
+        },
+      })
+      .compileComponents();
+    fixture = TestBed.createComponent(WorkflowFormComponent);
+    component = fixture.componentInstance;
+    await settle();
+  }
+
+  /** Lets the page's own loads arrive and draws the result. */
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    fixture.detectChanges();
+  }
+
+  const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const buttonNamed = (text: string): HTMLButtonElement | undefined =>
+    Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.trim().startsWith(text));
+
+  async function openEnrolledTab(): Promise<void> {
+    buttonNamed('Enrolled contacts')?.click();
+    await settle();
+  }
+
+  async function savedSteps(): Promise<{ subject: string; config: { send_condition?: string } | null }[]> {
+    await component['save']();
+    return wfSvc.updateWithSteps.mock.calls[0][2];
+  }
+
+  // F6:OUT-8. The page hides the condition of an email with no email before it, but still saved it,
+  // so "Only if they opened the previous email" skipped everyone.
+  describe('the condition of a follow-up email with no email before it', () => {
+    beforeEach(() => {
+      wfSvc.getSteps.mockResolvedValue([
+        email('First', null),
+        email('Follow-up', { send_condition: 'previous_opened' }),
+      ]);
+    });
+
+    it('control: is shown and saved while there is an earlier email', async () => {
+      await open();
+      expect(page().textContent).toContain('Checked when this step runs');
+      expect((await savedSteps())[1]?.config).toEqual({ send_condition: 'previous_opened' });
+    });
+
+    it('is not saved after the earlier email is removed', async () => {
+      await open();
+      component['removeStep'](0);
+      await settle();
+      expect(page().textContent).not.toContain('Checked when this step runs');
+
+      expect((await savedSteps()).map((s) => s.config?.send_condition ?? null)).toEqual([null]);
+    });
+
+    it('is not saved after the email is dragged to the front', async () => {
+      await open();
+      // The rest of the drag event is not read.
+      component['reorderStep']({ previousIndex: 1, currentIndex: 0 } as any);
+
+      const steps = await savedSteps();
+      expect(steps.map((s) => s.subject)).toEqual(['Follow-up', 'First']);
+      expect(steps[0]?.config?.send_condition ?? null).toBeNull();
+    });
+
+    it('is removed by the next save when it was stored by an older version', async () => {
+      wfSvc.getSteps.mockResolvedValue([email('Follow-up', { send_condition: 'previous_opened' })]);
+      await open();
+      expect((await savedSteps())[0]?.config?.send_condition ?? null).toBeNull();
+    });
+  });
+
+  // P1:FE-3 and F6:OUT-13.
+  describe('the enrolled contacts', () => {
+    /** Answers as the server does: one page of rows, and the totals separately. */
+    function enrol(count: number, active = count): EnrollmentStub[] {
+      const all = Array.from({ length: count }, (_, i) => ({
+        id: String(i + 1),
+        status: i < active ? 'active' : 'completed',
+        current_step_number: 1,
+        person_first_name: `Contact ${i + 1}`,
+      }));
+      wfSvc.getEnrollments.mockImplementation(
+        (_id: string, { startRow = 0, endRow = 50 }: { startRow?: number; endRow?: number } = {}) =>
+          Promise.resolve(all.slice(startRow, endRow)),
+      );
+      wfSvc.getEnrollmentCounts.mockImplementation(() =>
+        Promise.resolve({ total: all.length, active: all.filter((e) => e.status === 'active').length }),
+      );
+      return all;
+    }
+
+    const names = (): string[] =>
+      Array.from(page().querySelectorAll('pc-tab-panel table tbody tr')).map(
+        (row) => row.querySelector('td')?.textContent?.trim() ?? '',
+      );
+
+    it('are counted from the server totals, not from the rows on the page', async () => {
+      enrol(5000, 4000);
+      await open();
+
+      expect(component['tabs']().find((t) => t.id === 'enrolled')?.badge).toBe(5000);
+      expect(component['activeEnrollmentCount']()).toBe(4000);
+      const overview = Array.from(page().querySelectorAll('section')).find((s) =>
+        s.textContent?.includes('Sequence overview'),
+      );
+      expect(overview?.textContent).toContain('5000');
+    });
+
+    it('control: show one page without page buttons when they fit on it', async () => {
+      enrol(40);
+      await open();
+      await openEnrolledTab();
+
+      expect(names()).toHaveLength(40);
+      expect(buttonNamed('Next')).toBeUndefined();
+    });
+
+    it('can all be reached, one page at a time', async () => {
+      enrol(120);
+      await open();
+      await openEnrolledTab();
+      expect(names()).toHaveLength(50);
+      expect(page().textContent).toContain('1–50 of 120');
+      expect(buttonNamed('Previous')?.disabled).toBe(true);
+
+      buttonNamed('Next')?.click();
+      await settle();
+      expect(names()[0]).toBe('Contact 51');
+
+      buttonNamed('Next')?.click();
+      await settle();
+      expect(names()).toHaveLength(20);
+      expect(page().textContent).toContain('101–120 of 120');
+      expect(buttonNamed('Next')?.disabled).toBe(true);
+
+      buttonNamed('Previous')?.click();
+      await settle();
+      expect(names()[0]).toBe('Contact 51');
+    });
+
+    it('go back to the last page that exists when the open page has become empty', async () => {
+      const all = enrol(51);
+      await open();
+      await openEnrolledTab();
+      buttonNamed('Next')?.click();
+      await settle();
+      expect(names()).toEqual(['Contact 51']);
+
+      all.pop();
+      await component['cancelEnrollment']('51');
+      await settle();
+      expect(names()).toHaveLength(50);
+    });
+
+    it('show the page asked for last when an earlier answer arrives late', async () => {
+      const all = enrol(120);
+      await open();
+      await openEnrolledTab();
+
+      let answerFirst: (rows: EnrollmentStub[]) => void = () => undefined;
+      wfSvc.getEnrollments.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+      buttonNamed('Next')?.click();
+      void component['showEnrollmentPage'](2);
+      await settle();
+      answerFirst(all.slice(50, 100));
+      await settle();
+
+      expect(names()[0]).toBe('Contact 101');
+    });
+
+    it('are read again when the tab is opened', async () => {
+      const all = enrol(1);
+      await open();
+      all.push({ id: '2', status: 'active', current_step_number: 1, person_first_name: 'Contact 2' });
+
+      await openEnrolledTab();
+
+      expect(component['activeTab']()).toBe('enrolled');
+      expect(names()).toEqual(['Contact 1', 'Contact 2']);
+    });
+  });
+
+  // C4:MAIL-7. Joining a smart list or a household list never starts an automation.
+  it('offers only static lists of people for the List joined trigger', async () => {
+    await open();
+    component['selectTrigger']('list_joined');
+    expect(component['triggerTargetOptions']().map((o) => o.name)).toEqual(['Static people']);
+  });
+
+  // C4:MAIL-8. A sign-up starts the separate volunteer sign-up trigger, and a cancellation was not named.
+  it('describes the shift trigger by the statuses that start it', async () => {
+    await open();
+    component['selectTrigger']('volunteer_shift_status');
+    expect(component['triggerTargetOptions']().map((o) => o.name)).toEqual(['Attended', 'No-show', 'Cancelled']);
+
+    const description = TRIGGER_CARDS.find((c) => c.type === 'volunteer_shift_status')?.description ?? '';
+    expect(description).not.toContain('signed up');
+    for (const status of ['attended', 'no-show', 'cancelled']) expect(description).toContain(status);
+  });
+
+  // C4:MAIL-6. The page kept 3 or 0 although the daily check used 7 and 90 days.
+  describe('the number of days of "Supporter goes quiet"', () => {
+    const daysInput = (): HTMLInputElement => {
+      const input = page().querySelector<HTMLInputElement>('[data-testid="lapsed-days"]');
+      if (!input) throw new Error('The number of days is not on the page.');
+      return input;
+    };
+
+    async function openLapsed(days: string | null): Promise<void> {
+      wfSvc.getById.mockResolvedValue(stored({ trigger_type: 'supporter_lapsed', trigger_event_id: days }));
+      await open();
+    }
+
+    it.each([
+      ['3', '7'],
+      ['0', '7'],
+      ['-5', '7'],
+      ['5000', '730'],
+      ['30.7', '30'],
+      ['', '90'],
+      ['45', '45'],
+    ])('typing "%s" shows and saves %s', async (typed, used) => {
+      await openLapsed('7');
+      const input = daysInput();
+      input.value = typed;
+      input.dispatchEvent(new Event('change'));
+      await settle();
+
+      expect(daysInput().value).toBe(used);
+      expect(component['payload']().trigger_event_id).toBe(used);
+    });
+
+    it.each([
+      ['3', '7'],
+      ['0', '90'],
+      [null, '90'],
+      ['60', '60'],
+    ])('a stored %s is shown as %s, the number that runs', async (value, shown) => {
+      await openLapsed(value);
+      expect(daysInput().value).toBe(shown);
+      await component['save']();
+      expect(wfSvc.updateWithSteps.mock.calls[0][1].trigger_event_id).toBe(shown);
+    });
+  });
+
+  /** Whether the browser would warn before the tab is closed. */
+  function tabCloseIsHeld(): boolean {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  // F6:OUT-5. The email designer is the same editor, so closing it during an upload lost the image.
+  it('keeps the email designer open until the image in it has finished uploading', async () => {
+    const block = { id: 'img-1', type: 'image', content: '', imageUrl: 'https://example.com/old.png' };
+    const html = `<html><body><!-- PPLCRM_VISUAL_BLOCKS_DATA: ${encodeURIComponent(JSON.stringify([block]))} --></body></html>`;
+    wfSvc.getSteps.mockResolvedValue([{ ...email('Hello', null), html_content: html }]);
+    let finish: (value: { ok: true; url: string }) => void = () => undefined;
+    await open();
+    vi.spyOn(TestBed.inject(NewsletterImageUploadService), 'upload').mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    component['openEmailDesigner'](0);
+    await settle();
+    const editor: VisualNewsletterEditorComponent = fixture.debugElement.query(
+      By.directive(VisualNewsletterEditorComponent),
+    ).componentInstance;
+    const input = document.createElement('input');
+    input.type = 'file';
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'photo.png')] });
+    const image = editor['blocks']()[0];
+    if (!image) throw new Error('The editor has no image block.');
+    const upload = editor['onImageFileSelected'](image, { target: input } as unknown as Event);
+
+    buttonNamed('Done')?.click();
+    expect(component['editingEmailStepIndex']()).toBe(0);
+    expect(alertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining('still uploading'));
+    dialogs.confirm.mockResolvedValueOnce(false);
+    expect(await component.canDeactivate()).toBe(false);
+    // Nothing in the form has changed yet, so only the upload can make the browser warn.
+    expect(tabCloseIsHeld()).toBe(true);
+
+    finish({ ok: true, url: 'https://example.com/new.png' });
+    await upload;
+    buttonNamed('Done')?.click();
+    expect(component['editingEmailStepIndex']()).toBeNull();
+    expect(component['steps']()[0]?.html_content).toContain('https://example.com/new.png');
+  });
+
+  // F6:OUT-10, the same fault on this page: the answer to a save moved a user who had already left.
+  it('does not open the new automation when the page was left while it was being created', async () => {
+    routeId = null;
+    await open();
+    component['selectTrigger']('manual');
+    let created: (row: { id: string }) => void = () => undefined;
+    wfSvc.addWithSteps.mockReturnValue(new Promise((resolve) => (created = resolve)));
+    const save = component['save']();
+    await settle();
+    fixture.destroy();
+    created({ id: 'wf-9' });
+    await save;
+
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not open the list of automations when the page was left while one was being deleted', async () => {
+    await open();
+    let deleted: (value: boolean) => void = () => undefined;
+    wfSvc.delete = vi.fn().mockReturnValue(new Promise((resolve) => (deleted = resolve)));
+    const deletion = component['deleteWorkflow']();
+    await vi.waitFor(() => expect(wfSvc.delete).toHaveBeenCalledWith('wf-1'));
+    fixture.destroy();
+    deleted(true);
+    await deletion;
+
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+});

@@ -6,6 +6,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
+import { workspaceCurrencySql } from '../../../lib/workspace-currency';
 import { torontoDateRange, torontoMonthStart, torontoYearRange } from '../donation-time';
 
 /**
@@ -172,7 +173,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
   /**
    * Get the cumulative sum of successful donations for a person in a given year, less any part
-   * refunded. Amounts are represented in cents.
+   * refunded. Amounts are represented in cents of the workspace currency; gifts in another are left out.
    *
    * The year is the calendar year in Toronto (see donation-time.ts), the same zone the receipt
    * prints the gift date in — not the server's zone, which is UTC in production.
@@ -191,6 +192,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .where('status', '=', 'succeeded')
+      .where('currency', '=', workspaceCurrencySql(tenantId))
       .where('created_at', '>=', start)
       .where('created_at', '<', endExclusive)
       .$if(campaignId !== undefined, (qb) => qb.where('campaign_id', '=', campaignId ?? ''))
@@ -201,7 +203,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
   /**
    * Get the cumulative sum of a person's successful donations to one campaign within an explicit date range.
-   * Used when a donation_period has been configured.
+   * Used when a donation_period has been configured. Only gifts in the workspace currency are counted.
    *
    * `firstDay` and `lastDay` are calendar dates, "YYYY-MM-DD" — the period's `start_date` and
    * `end_date` columns. Both days are whole days in Toronto: a gift counts from 00:00 Toronto time
@@ -222,6 +224,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .where('person_id', '=', personId)
       .where('campaign_id', '=', campaignId)
       .where('status', '=', 'succeeded')
+      .where('currency', '=', workspaceCurrencySql(tenantId))
       .where('created_at', '>=', start);
 
     if (endExclusive) {
@@ -230,6 +233,21 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
     const result = await query.executeTakeFirst();
     return Number(result?.total || 0);
+  }
+
+  /**
+   * Whether the workspace has a gift in its own currency, besides `exceptIds`. In any status: a refund
+   * can fail and a chargeback can be won, and then the gift counts again.
+   */
+  public async hasAnyInWorkspaceCurrency(tenantId: string, exceptIds: string[]): Promise<boolean> {
+    const row = await this.getSelect()
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('currency', '=', workspaceCurrencySql(tenantId))
+      .$if(exceptIds.length > 0, (qb) => qb.where('id', 'not in', exceptIds))
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /**
@@ -375,7 +393,8 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    * every donation date is read in (donation-time.ts).
    *
    * `byCurrency` holds the money: a gift keeps the currency it was charged in, and amounts in
-   * different currencies cannot be added up. The other amounts are correct only when it has one entry.
+   * different currencies cannot be added up. The other amounts are those of the workspace currency; the
+   * counts are of all gifts.
    */
   public async getLedgerSummary(
     tenantId: string,
@@ -402,6 +421,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     const totalsQuery = this.getSelect()
       .select([
         'donations.currency',
+        sql<boolean>`donations.currency = ${workspaceCurrencySql(tenantId)}`.as('is_workspace_currency'),
         sql<string>`COALESCE(SUM(donations.kept_amount), 0)`.as('total_cents'),
         sql<string>`COUNT(*)`.as('total_count'),
         sql<string>`COALESCE(SUM(donations.kept_amount) FILTER (WHERE donations.created_at >= ${monthStart}), 0)`.as(
@@ -463,16 +483,17 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       thisMonthCount: Number(row.this_month_count),
       lastMonthCents: Number(row.last_month_cents),
     }));
-    const sum = (key: Exclude<keyof LedgerCurrencyTotals, 'currency'>): number =>
+    const own = byCurrency[totals.findIndex((row) => row.is_workspace_currency)];
+    const count = (key: 'totalCount' | 'thisMonthCount'): number =>
       byCurrency.reduce((total, row) => total + row[key], 0);
 
     return {
       byCurrency,
-      totalCents: sum('totalCents'),
-      totalCount: sum('totalCount'),
-      thisMonthCents: sum('thisMonthCents'),
-      thisMonthCount: sum('thisMonthCount'),
-      lastMonthCents: sum('lastMonthCents'),
+      totalCents: own?.totalCents ?? 0,
+      totalCount: count('totalCount'),
+      thisMonthCents: own?.thisMonthCents ?? 0,
+      thisMonthCount: count('thisMonthCount'),
+      lastMonthCents: own?.lastMonthCents ?? 0,
       acknowledgedThisMonth: Number(acknowledged?.total ?? 0),
       activePledgeCount: Number(pledges?.total ?? 0),
     };
@@ -580,8 +601,11 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .executeTakeFirstOrThrow();
   }
 
-  /** One earlier successful gift of a pledge, if there is any. */
-  public findSucceededGiftOfPledge(
+  /**
+   * One earlier payment of a pledge, if there is any. A payment that was refunded or charged back
+   * since still counts: the plan's next payment is not its first.
+   */
+  public findEarlierGiftOfPledge(
     trx: Transaction<Models>,
     tenantId: string,
     pledgeId: string,
@@ -591,7 +615,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .select('id')
       .where('tenant_id', '=', tenantId)
       .where('pledge_id', '=', pledgeId)
-      .where('status', '=', 'succeeded')
+      .where('status', '!=', 'pending')
       .limit(1)
       .executeTakeFirst();
   }
@@ -655,15 +679,36 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .execute();
   }
 
-  public async setRefundedAmount(
+  /**
+   * Store what the donor has back of a gift that is kept in part or in full. A gift that stands
+   * again ('succeeded') loses the time of its reversal; an open chargeback keeps it.
+   */
+  public async setReturnedAmount(
     trx: Transaction<Models>,
-    tenantId: string,
-    donationId: string,
-    refundedCents: number,
+    input: { tenant_id: string; id: string; status: 'succeeded' | 'disputed'; refunded_amount: number },
   ): Promise<void> {
     await trx
       .updateTable('donations')
-      .set({ refunded_amount: refundedCents, updated_at: new Date() })
+      .set({
+        status: input.status,
+        refunded_amount: input.refunded_amount,
+        ...(input.status === 'succeeded' ? { refunded_at: null } : {}),
+        updated_at: new Date(),
+      })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .execute();
+  }
+
+  public async setLostDisputes(
+    trx: Transaction<Models>,
+    tenantId: string,
+    donationId: string,
+    lostDisputes: Record<string, number>,
+  ): Promise<void> {
+    await trx
+      .updateTable('donations')
+      .set({ lost_disputes: JSON.stringify(lostDisputes), updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', donationId)
       .execute();

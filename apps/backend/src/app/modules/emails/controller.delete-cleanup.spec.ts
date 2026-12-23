@@ -148,7 +148,7 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
     const storageKey = `emails/attachments/${rand()}_doc.pdf`;
     const { emailId, fileId } = await seedTrashedEmailWithAttachment(storageKey, rand() + rand());
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     // Email + attachments gone (cascade), file row gone, blob deleted.
     const email = await db
@@ -205,12 +205,12 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
       .execute();
 
     // Delete the first email — the file is still referenced by email2, keep it.
-    await controller.deleteMany(tenantId as any, [first.emailId]);
+    await controller.deleteMany(tenantId as any, [first.emailId], undefined, undefined, { permanent: true });
     expect(await fileExists(first.fileId)).toBe(true);
     expect(storageDeleteSpy).not.toHaveBeenCalled();
 
     // Delete the second — now nothing references the file, purge it.
-    await controller.deleteMany(tenantId as any, [String(email2.id)]);
+    await controller.deleteMany(tenantId as any, [String(email2.id)], undefined, undefined, { permanent: true });
     expect(await fileExists(first.fileId)).toBe(false);
     expect(storageDeleteSpy).toHaveBeenCalledWith(sharedKey);
   });
@@ -235,7 +235,7 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
       })
       .execute();
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     expect(storageDeleteSpy).toHaveBeenCalledWith(bodyKey);
   });
@@ -272,7 +272,7 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
 
   // ---------------------------------------------------------------------------------------------
   // Cross-feature protection. A `files` row is shared whenever two uploads have the same bytes,
-  // so the row an email attachment points at can equally be a profile photo, a person photo or a
+  // so the row an email attachment points at can equally be a profile photo, a boundary map or a
   // newsletter image. Deleting the email must not destroy those.
   // ---------------------------------------------------------------------------------------------
 
@@ -288,35 +288,32 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
       .values({ id: rand(), tenant_id: tenantId, auth_id: userId, avatar_file_id: fileId })
       .execute();
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     expect(await fileExists(fileId)).toBe(true);
     expect(storageDeleteSpy).not.toHaveBeenCalledWith(storageKey);
   });
 
-  it('keeps a file that a person photo also points at', async () => {
-    const storageKey = `emails/attachments/${rand()}_portrait.png`;
+  it('keeps a file that a boundary map also points at', async () => {
+    // The file_id of a person is not used here: it holds the number of an import, not of a file.
+    const storageKey = `emails/attachments/${rand()}_wards.geojson`;
     const { emailId, fileId } = await seedTrashedEmailWithAttachment(storageKey, rand() + rand());
 
-    const household = await db
-      .insertInto('households')
-      .values({ tenant_id: tenantId, createdby_id: userId, updatedby_id: userId })
-      .returning('id')
-      .executeTakeFirstOrThrow();
     await db
-      .insertInto('persons')
+      .insertInto('boundary_sets')
       .values({
         tenant_id: tenantId,
-        household_id: String(household.id),
-        first_name: 'Photo',
-        last_name: 'Owner',
+        slug: `wards-${rand()}`,
+        label: 'Wards',
+        jurisdiction: 'other',
+        role: 'subdivision',
+        source: 'upload',
         file_id: fileId,
         createdby_id: userId,
-        updatedby_id: userId,
       })
       .execute();
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     expect(await fileExists(fileId)).toBe(true);
     expect(storageDeleteSpy).not.toHaveBeenCalledWith(storageKey);
@@ -346,7 +343,7 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
       .where('id', '=', fileId)
       .execute();
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     expect(await fileExists(fileId)).toBe(true);
     expect(storageDeleteSpy).not.toHaveBeenCalledWith(storageKey);
@@ -365,7 +362,7 @@ describe('EmailsController attachment delete cleanup (integration)', () => {
       .where('id', '=', fileId)
       .execute();
 
-    await controller.deleteMany(tenantId as any, [emailId]);
+    await controller.deleteMany(tenantId as any, [emailId], undefined, undefined, { permanent: true });
 
     expect(await fileExists(fileId)).toBe(false);
     expect(storageDeleteSpy).toHaveBeenCalledWith(storageKey);

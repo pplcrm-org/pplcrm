@@ -297,9 +297,11 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
 
   /**
    * Board drag-and-drop persistence (spec §4). Re-seats one or two board columns
-   * in a single transaction: every listed id gets `position = index`, and its
-   * `status` is set to the column it now lives in. Ids are verified to belong to
-   * the tenant first (a foreign or unknown id rejects the whole drop).
+   * in a single transaction: every listed id gets `position = index`, and the card
+   * that was dragged to another column (`moved_id`) gets that column's `status`. A
+   * listed card that is no longer in its column was moved, finished or archived by
+   * somebody else since the sender's page loaded: it is left as it is. Ids are verified
+   * to belong to the tenant first (a foreign or unknown id rejects the whole drop).
    *
    * `completed_at` note: the single-task update path (`updateTask` → BaseController)
    * has NO automatic completed_at behavior — it only writes completed_at when the
@@ -307,7 +309,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
    * status change here (including to/from `done`) intentionally writes no
    * completed_at, matching the chevron/setStatus path exactly. The one real status
    * side effect the single-write path has is the activity-log entry, which we
-   * replicate below for each card whose status actually changed.
+   * replicate below when the dragged card's status actually changed.
    */
   public async reorderTasks(auth: IAuthKeyPayload, input: ReorderTasksType) {
     const allIds = input.columns.flatMap((c) => c.ids);
@@ -319,16 +321,21 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         if (!byId.has(String(id))) throw new NotFoundError('One or more tasks were not found');
       }
 
+      let updated = 0;
       for (const col of input.columns) {
-        let index = 0;
-        for (const id of col.ids) {
+        for (const [index, id] of col.ids.entries()) {
+          const before = byId.get(String(id));
+          const statusDiffers = before?.status !== col.status;
+          const moved = id === input.moved_id;
+          if (statusDiffers && !moved) continue;
+
           await repo.setBoardPosition(
-            { tenant_id: auth.tenant_id, id, position: index, status: col.status, user_id: auth.user_id },
+            { tenant_id: auth.tenant_id, id, position: index, status: col.status, moved, user_id: auth.user_id },
             trx,
           );
+          updated += 1;
 
-          const before = byId.get(String(id));
-          if (before && before.status !== col.status) {
+          if (before && statusDiffers) {
             await this.userActivity.log(
               {
                 tenant_id: auth.tenant_id,
@@ -345,11 +352,10 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
               trx,
             );
           }
-          index += 1;
         }
       }
 
-      return { ok: true as const, updated: allIds.length };
+      return { ok: true as const, updated };
     });
   }
 

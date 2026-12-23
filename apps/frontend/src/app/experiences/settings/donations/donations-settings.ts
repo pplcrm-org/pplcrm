@@ -81,6 +81,15 @@ export class DonationsSettingsComponent implements OnInit {
     this.state.reset();
   }
 
+  /** Read by the settings page before it lets the user leave. */
+  public hasUnsavedChanges(): boolean {
+    return this.state.hasUnsavedChanges();
+  }
+
+  public discardChanges(): void {
+    this.state.discardChanges();
+  }
+
   protected save(): Promise<void> {
     return this.state.save();
   }

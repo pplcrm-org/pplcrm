@@ -4,10 +4,10 @@ import type { CompanionHousehold } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 
-import { doorStatus, doorStatusLabel, isAttempted, residentSummary } from './canvass-derive';
+import { isAttempted, residentSummary } from './canvass-derive';
 import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
 import { CanvassStore } from './canvass-store';
-import { lastVisitLabel, navigateUrl, statusBadgeClass } from './canvass-ui';
+import { doorChipClass, doorChipLabel, lastVisitLabel, navigateUrl } from './canvass-ui';
 
 /** Same cadence as the walk list: fresh enough for a group, kind to a pocketed phone. */
 const REFRESH_MS = 60_000;
@@ -313,21 +313,11 @@ export class DriveList {
 
   /** Delivery rows wear their delivery state; every other mode wears the knock status. */
   protected chipClass(h: CompanionHousehold): string {
-    if (this.store.mode() === 'delivery') {
-      if (h.delivery_status === 'delivered') return 'badge badge-success';
-      if (h.delivery_status === 'undeliverable') return 'badge badge-warning';
-      return 'badge badge-ghost';
-    }
-    return statusBadgeClass(doorStatus(h));
+    return doorChipClass(h, this.store.mode());
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    if (this.store.mode() === 'delivery') {
-      if (h.delivery_status === 'delivered') return 'Delivered';
-      if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
-      return 'Waiting';
-    }
-    return doorStatusLabel(doorStatus(h));
+    return doorChipLabel(h, this.store.mode());
   }
 
   protected residents(h: CompanionHousehold): string {

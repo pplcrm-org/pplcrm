@@ -38,6 +38,7 @@ describe('WorkflowFormComponent', () => {
       getById: vi.fn().mockResolvedValue(null),
       getSteps: vi.fn().mockResolvedValue([]),
       getEnrollments: vi.fn().mockResolvedValue([]),
+      getEnrollmentCounts: vi.fn().mockResolvedValue({ total: 0, active: 0 }),
       getRuns: vi.fn().mockResolvedValue([]),
       list: vi.fn().mockResolvedValue({ rows: [], summary: { total: 0, active: 0, runs30d: 0 } }),
       addWithSteps: vi.fn().mockResolvedValue({ id: 'new-1' }),

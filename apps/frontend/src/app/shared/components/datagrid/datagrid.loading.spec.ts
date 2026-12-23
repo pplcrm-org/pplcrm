@@ -3,6 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -348,5 +349,12 @@ describe('DataGrid loading, typing and deleting', () => {
       expect(requests()).toBe(1);
       expect(lastRequest()).toMatchObject({ searchStr: 'ada' });
     });
+  });
+
+  // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
+  it('offers every list of the workspace in the Lists filter', async () => {
+    getLists.mockImplementation(answerWithManyLists);
+    await create();
+    expect(grid['availableLists']()).toHaveLength(MANY_LISTS);
   });
 });

@@ -541,6 +541,8 @@ describe('event times printed in emails', () => {
   ];
 
   beforeEach(async () => {
+    // The dates below are fixed, and an event that has started gets no email.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T12:00:00.000Z') });
     tenantId = rand();
     ownerId = rand();
     campaignId = rand();
@@ -598,6 +600,7 @@ describe('event times printed in emails', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

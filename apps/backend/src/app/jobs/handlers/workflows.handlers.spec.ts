@@ -19,9 +19,12 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 // The SLA-breach scan dynamically imports the controller to enroll through the normal
 // trigger path; stub it so the fake-db tests can assert the enrollment call.
 const triggerWorkflowSpy = vi.hoisted(() => vi.fn());
+// The date-arrivals scan enrolls into the scanned workflow only, so it calls this one instead.
+const enrollSpy = vi.hoisted(() => vi.fn());
 vi.mock('../../modules/workflows/controller', () => ({
   WorkflowsController: class {
     public triggerWorkflow = triggerWorkflowSpy;
+    public enrollIfConditionsMet = enrollSpy;
   },
 }));
 // The date-arrivals scan dynamically imports the lists controller for live list membership;
@@ -107,6 +110,7 @@ function makeFakeDb(data: Record<string, unknown>) {
       'limit',
       'offset',
       'forUpdate',
+      'forShare',
       'skipLocked',
       'groupBy',
       'onConflict',
@@ -471,14 +475,16 @@ describe('handleDetectDateArrivals', () => {
 
   const CONFIG = JSON.stringify({ days_before: 14, campaign_id: 'c1', list_id: 'L1' });
   const DATE_WORKFLOW = { id: 'w1', tenant_id: '42', trigger_event_id: CONFIG };
-  const TENANT = { admin_id: 'u9' };
+  const TENANT = { admin_id: 'u9', subscription_plan: 'movement' };
+  const [P1, P2] = [{ id: 'p1' }, { id: 'p2' }];
 
   beforeEach(() => {
     // Pin the JS clock (the handler reads "today" from `new Date()`), so the day offsets built
     // by utcDateString() and the handler's own "today" cannot straddle UTC midnight.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
-    triggerWorkflowSpy.mockReset();
+    enrollSpy.mockReset();
+    enrollSpy.mockResolvedValue(true);
     getCurrentMembersSpy.mockReset();
     getCurrentMembersSpy.mockResolvedValue({ object: 'people', ids: ['p1', 'p2'], count: 2 });
   });
@@ -492,13 +498,14 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: utcDateString(14), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(db as any);
 
-    expect(triggerWorkflowSpy).toHaveBeenCalledTimes(2);
-    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p1', 'date_arrives', CONFIG);
-    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p2', 'date_arrives', CONFIG);
+    expect(enrollSpy).toHaveBeenCalledTimes(2);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
   });
 
   it('still fires inside the grace window, so a missed worker day cannot skip the send', async () => {
@@ -507,12 +514,13 @@ describe('handleDetectDateArrivals', () => {
       // End date 13 days out: the 14-days-before target was yesterday.
       campaigns: { enddate: utcDateString(13), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(db as any);
-    expect(triggerWorkflowSpy).toHaveBeenCalledTimes(2);
-    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p1', 'date_arrives', CONFIG);
-    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p2', 'date_arrives', CONFIG);
+    expect(enrollSpy).toHaveBeenCalledTimes(2);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P1, DATE_WORKFLOW, 'u9', undefined);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
   });
 
   it('does nothing before the target day', async () => {
@@ -520,11 +528,12 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: utcDateString(20), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(db as any);
     expect(getCurrentMembersSpy).not.toHaveBeenCalled();
-    expect(triggerWorkflowSpy).not.toHaveBeenCalled();
+    expect(enrollSpy).not.toHaveBeenCalled();
   });
 
   it('skips members already enrolled inside the dedupe window (the grace window cannot double-enroll)', async () => {
@@ -532,11 +541,12 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: utcDateString(14), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [{ person_id: 'p1' }],
     });
     await handleDetectDateArrivals(db as any);
-    expect(triggerWorkflowSpy).toHaveBeenCalledTimes(1);
-    expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p2', 'date_arrives', CONFIG);
+    expect(enrollSpy).toHaveBeenCalledTimes(1);
+    expect(enrollSpy).toHaveBeenCalledWith('42', P2, DATE_WORKFLOW, 'u9', undefined);
   });
 
   it('skips an active workflow whose config does not parse', async () => {
@@ -544,10 +554,11 @@ describe('handleDetectDateArrivals', () => {
       workflows: [{ ...DATE_WORKFLOW, trigger_event_id: 'not json' }],
       campaigns: { enddate: utcDateString(14), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(db as any);
-    expect(triggerWorkflowSpy).not.toHaveBeenCalled();
+    expect(enrollSpy).not.toHaveBeenCalled();
   });
 
   it('skips archived campaigns and campaigns without an end date', async () => {
@@ -555,6 +566,7 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: utcDateString(14), status: 'archived' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(archived.db as any);
@@ -562,10 +574,11 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: null, status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(dateless.db as any);
-    expect(triggerWorkflowSpy).not.toHaveBeenCalled();
+    expect(enrollSpy).not.toHaveBeenCalled();
   });
 
   it('skips a household list rather than enrolling nothing silently', async () => {
@@ -574,9 +587,10 @@ describe('handleDetectDateArrivals', () => {
       workflows: [DATE_WORKFLOW],
       campaigns: { enddate: utcDateString(14), status: 'active' },
       tenants: TENANT,
+      persons: [P1, P2],
       workflow_enrollments: [],
     });
     await handleDetectDateArrivals(db as any);
-    expect(triggerWorkflowSpy).not.toHaveBeenCalled();
+    expect(enrollSpy).not.toHaveBeenCalled();
   });
 });

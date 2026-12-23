@@ -2,18 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the shared platform client: the worker's Connect paths must never hit the network, and the
 // application-fee refund call needs a spy.
-const platform = vi.hoisted(() => ({ isMockMode: false, applicationFeeRefund: vi.fn() }));
+const platform = vi.hoisted(() => ({ isMockMode: false, applicationFeeRefund: vi.fn(), retrieveAccount: vi.fn() }));
 vi.mock('../stripe-platform-client', () => ({
   get isMockMode() {
     return platform.isMockMode;
   },
-  getStripe: () => ({ applicationFees: { createRefund: platform.applicationFeeRefund } }),
+  getStripe: () => ({
+    accounts: { retrieve: platform.retrieveAccount },
+    applicationFees: { createRefund: platform.applicationFeeRefund },
+  }),
 }));
 
 import { BaseRepository } from '../base.repo';
 import { dateColumnString } from '../pdf/pdf-common';
 import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { STRIPE_ACCOUNT_STATUS_KEY } from '../../modules/donations/stripe-connect';
+import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../../modules/donations/stripe-connect';
 import { WebhookEventWorker } from './webhook-worker';
 
 const db = (BaseRepository as any)._db;
@@ -127,6 +130,7 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
     vi.restoreAllMocks();
     platform.isMockMode = false;
     platform.applicationFeeRefund.mockReset();
+    platform.retrieveAccount.mockReset();
     billingSpy = vi.spyOn(BillingWebhookService.prototype, 'processWebhookEvent').mockResolvedValue(undefined as any);
     ({ tenantId, userId: adminId } = await seedTenantWithAdmin());
   });
@@ -139,6 +143,18 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
   });
 
   it('account.updated refreshes the cached Connect status (this is what opens the charges gate)', async () => {
+    // The workspace is connected to this account; the worker reads the account's state from Stripe.
+    await db
+      .insertInto('settings')
+      .values({
+        tenant_id: tenantId,
+        key: STRIPE_ACCOUNT_ID_KEY,
+        value: JSON.stringify('acct_w1'),
+        createdby_id: adminId,
+        updatedby_id: adminId,
+      })
+      .execute();
+    platform.retrieveAccount.mockResolvedValueOnce({ id: 'acct_w1', details_submitted: true, charges_enabled: true });
     const eventId = await enqueueEvent(tenantId, {
       id: 'evt_acct_upd_1',
       type: 'account.updated',

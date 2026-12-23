@@ -273,6 +273,9 @@ export class CampaignFormComponent implements OnInit {
    */
   private readonly areasLoaded = signal(false);
 
+  /** The campaign a "new" form has already created, so that saving it again changes that campaign. */
+  private createdId: string | undefined;
+
   /** True when reading the stored areas failed, which the areas block says out loud. */
   protected readonly areasLoadFailed = signal(false);
 
@@ -423,11 +426,12 @@ export class CampaignFormComponent implements OnInit {
     if (this.form().invalid()) return false;
 
     const raw = this.payload();
+    const existingId = this.id() ?? this.createdId;
     this.saving.set(true);
     this.error.set(null);
 
     try {
-      if (this.isNew()) {
+      if (!existingId) {
         const payload: AddCampaignType = {
           name: raw.name.trim(),
           description: raw.description.trim() || null,
@@ -440,11 +444,13 @@ export class CampaignFormComponent implements OnInit {
           ...this.officeFields(true),
         };
         const result: CampaignDetail = await this.campaignsSvc.add(payload);
+        const createdId = (result as Record<string, unknown> | null)?.['id'];
+        this.createdId = createdId == null ? undefined : String(createdId);
         this.campaignsSvc.triggerRefresh();
-        await this.context.refresh();
         this.detail.set(result);
         this.form().reset();
         this.savedAreas.set(this.seatAreas());
+        await this.refreshCampaignContext();
         this.alerts.showSuccess('Campaign created');
         if (typeof done === 'function') done();
         else if (!stayPut) await this.router.navigate(['/workspace/campaigns']);
@@ -461,19 +467,20 @@ export class CampaignFormComponent implements OnInit {
           // The areas ride along only once the stored ones have been read back. Until then the
           // list on screen is not this campaign's answer, and sending it would replace the stored
           // areas with it. Once it has been read, the list is sent even when it is empty, because
-          // an emptied list is a real answer: the user removed every area.
-          ...(this.isElectoral() ? this.officeFields(this.areasLoaded()) : {}),
+          // an emptied list is a real answer: the user removed every area. A form that created the
+          // campaign itself has always known its areas.
+          ...(this.isElectoral() ? this.officeFields(this.isNew() || this.areasLoaded()) : {}),
         };
-        const result = await this.campaignsSvc.update(this.id()!, payload);
+        const result = await this.campaignsSvc.update(existingId, payload);
         this.campaignsSvc.triggerRefresh();
-        await this.context.refresh();
         this.detail.set(result);
         this.savedAreas.set(this.seatAreas());
         this.setForm(result);
         this.form().reset();
+        await this.refreshCampaignContext();
         this.alerts.showSuccess('Campaign updated');
         if (typeof done === 'function') done();
-        else if (!stayPut) await this.router.navigate(['/workspace/campaigns', this.id()]);
+        else if (!stayPut) await this.router.navigate(['/workspace/campaigns', existingId]);
       }
       return true;
     } catch (err) {
@@ -483,6 +490,20 @@ export class CampaignFormComponent implements OnInit {
       return false;
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /**
+   * Read the campaign list again, so the switcher and the labels show the saved campaign.
+   *
+   * The campaign is already stored by then, so a failure must not be reported as a failed save. The
+   * app-wide error message reports it, and the list is read again the next time the app is opened.
+   */
+  private async refreshCampaignContext(): Promise<void> {
+    try {
+      await this.context.refresh();
+    } catch {
+      // Reported by the app-wide error message; see above.
     }
   }
 

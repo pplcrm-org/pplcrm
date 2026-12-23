@@ -216,10 +216,7 @@
   </pc-grid-header>
 
   @if (loaded() && forms().length === 0) {
-  <pc-empty-state
-    icon="clipboard-document-list"
-    title="No forms yet. Create one to start collecting signups, RSVPs and more."
-  >
+  <pc-empty-state icon="clipboard-document-list" [title]="noFormsText()">
     <button class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
       <pc-icon name="add-form" [size]="4"></pc-icon>
       New form

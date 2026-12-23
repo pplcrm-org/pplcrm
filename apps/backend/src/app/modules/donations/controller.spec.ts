@@ -196,6 +196,21 @@ describe('DonationsController Unit & Integration', () => {
       expect(check.publicReason).not.toContain('additional allowed');
     });
 
+    // C3:MONEY-5, M1:FIN-12. 1025.1 * 100 is 102509.99999999999 and 0.29 * 100 is 28.999999999999996.
+    it.each([
+      [1025, 102_500],
+      [1025.1, 102_510],
+      [1050.35, 105_035],
+      [0.29, 29],
+    ])('accepts a gift of exactly a yearly limit of %d and refuses one cent more', async (dollars, limitCents) => {
+      await db
+        .insertInto('settings')
+        .values({ tenant_id: tenantId, key: 'donations.limit', value: JSON.stringify(dollars) })
+        .execute();
+      expect((await controller.checkEligibility(tenantId, personId, limitCents, {})).eligible).toBe(true);
+      expect((await controller.checkEligibility(tenantId, personId, limitCents + 1, {})).eligible).toBe(false);
+    });
+
     // money2-6
     it('states the limit in the workspace currency', async () => {
       await db
@@ -258,6 +273,36 @@ describe('DonationsController Unit & Integration', () => {
         });
         expect(await mayGive(election, 10_001)).toBe(false);
         expect(await mayGive(campaignId, 10_001)).toBe(true);
+      });
+
+      // S1:SCOPE-5: the person page always showed the room left for the office.
+      describe('the room shown on the person page', () => {
+        const room = async (campaign?: string) =>
+          (await controller.getDonationStats(tenantId, personId, campaign)).remainingAmount;
+
+        it('is that of the campaign asked for, the same one the gift is checked against', async () => {
+          const election = await otherCampaign();
+          await give(campaignId, 240_000);
+          await give(election, 40_000);
+          expect(await room(election)).toBe(2000);
+          expect(await mayGive(election, 200_000)).toBe(true);
+          expect(await mayGive(election, 200_001)).toBe(false);
+          expect(await room(campaignId)).toBe(0);
+          expect(await mayGive(campaignId, 500)).toBe(false);
+        });
+
+        it('can still be read for an archived campaign', async () => {
+          const election = await otherCampaign();
+          await give(election, 40_000);
+          await db.updateTable('campaigns').set({ status: 'archived' }).where('id', '=', election).execute();
+          expect(await room(election)).toBe(2000);
+        });
+
+        it('is refused for a campaign of another workspace', async () => {
+          const other = await createTestSeed(db);
+          await expect(room(other.campaignId)).rejects.toThrow('Campaign not found');
+          await cleanTenant(db, other.tenantId, other.personId);
+        });
       });
     });
 

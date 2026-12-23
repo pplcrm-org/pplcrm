@@ -1,4 +1,5 @@
 import type { IAuthKeyPayload, PersonMergeImpactType } from '../../../../../../../libs/common/src';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { PersonsServiceBase } from './persons-service.base';
 
 export class PersonDuplicatesService extends PersonsServiceBase {
@@ -62,12 +63,24 @@ export class PersonDuplicatesService extends PersonsServiceBase {
   }
 
   public async mergePersons(input: { target_id: string; source_id: string }, auth: IAuthKeyPayload) {
-    const result = await this.personsRepo.mergePersons({
-      tenant_id: auth.tenant_id,
-      target_id: input.target_id,
-      source_id: input.source_id,
-      user_id: auth.user_id,
-    });
+    const result = await this.personsRepo.mergePersons(
+      {
+        tenant_id: auth.tenant_id,
+        target_id: input.target_id,
+        source_id: input.source_id,
+        user_id: auth.user_id,
+      },
+      // The merged-away person is gone, as after a delete: systems that keep a copy must hear of it.
+      (trx, { id, email, first_name, last_name }) =>
+        emitDomainEvent(
+          {
+            type: 'people.deleted',
+            tenantId: auth.tenant_id,
+            people: [{ id: String(id), email, first_name, last_name }],
+          },
+          trx,
+        ),
+    );
     await this.userActivity.log({
       tenant_id: auth.tenant_id,
       user_id: auth.user_id,

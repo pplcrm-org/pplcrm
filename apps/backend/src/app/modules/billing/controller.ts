@@ -16,7 +16,8 @@ import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { logger } from '../../logger';
 import { WebhookEventsRepo } from './repositories/webhook-events.repo';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
-import { syncSubscriptionQuantity } from './subscription-sync';
+import { allowanceQuantity, NOTHING_PAID_BEYOND, paidColumnsAfterChange } from './paid-quantity';
+import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from './inbox-purge';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
@@ -193,7 +194,8 @@ export class BillingController {
     }
 
     const plan = getPlanDef(tenant.subscription_plan) ?? PLANS_BY_KEY.free;
-    const billedQuantity = tenant.subscription_quantity ?? 1;
+    // The size paid for in this period. The next renewal can charge a lower one (paid-quantity.ts).
+    const billedQuantity = allowanceQuantity(tenant, new Date());
     const subscribers = await countEmailableSubscribers(auth.tenant_id, tenantsRepo.db);
     const limits = getPlanLimits(plan.key, billedQuantity);
 
@@ -370,6 +372,8 @@ export class BillingController {
       throw new BadRequestError('The subscription has no line item to change — contact support.');
     }
 
+    // Without this, a size lowered just before the renewal would reduce the credit for the old plan.
+    await restorePaidQuantity(tenant.id, item);
     const updated = await getStripe().subscriptions.update(subscriptionId, {
       items: [{ id: item.id, price: priceId, quantity }],
       proration_behavior: 'always_invoice',
@@ -385,6 +389,7 @@ export class BillingController {
         subscription_ends_at: subscriptionPeriodEnd(updated),
         subscription_quantity: quantity,
         subscription_interval: interval,
+        ...NOTHING_PAID_BEYOND,
       },
     });
     logger.info(`[switchPlan] Tenant ${auth.tenant_id} switched to ${plan} (${interval}), quantity ${quantity}`);
@@ -500,6 +505,7 @@ export class BillingController {
           subscription_ends_at: new Date().toISOString(),
           subscription_quantity: 1,
           subscription_interval: 'month',
+          ...NOTHING_PAID_BEYOND,
         },
       });
       logger.info(`[syncSubscriptionFromStripe] No live subscription — tenant ${tenant.id} set to free`);
@@ -541,16 +547,21 @@ export class BillingController {
       );
     }
 
+    const periodEnd = subscriptionPeriodEnd(live);
+    const size = {
+      stripe_subscription_id: live.id,
+      subscription_plan: planName,
+      subscription_quantity: quantity,
+      subscription_interval: interval,
+    };
     await tenantsRepo.update({
       tenant_id: tenant.id,
       id: tenant.id,
       row: {
-        stripe_subscription_id: live.id,
-        subscription_plan: planName,
+        ...size,
+        ...paidColumnsAfterChange(tenant, size, periodEnd, new Date()),
         subscription_status: live.status,
-        subscription_ends_at: subscriptionPeriodEnd(live),
-        subscription_quantity: quantity,
-        subscription_interval: interval,
+        subscription_ends_at: periodEnd,
       },
     });
     logger.info(`[syncSubscriptionFromStripe] Tenant ${tenant.id} synced to plan '${planName}' (${live.status})`);
@@ -685,6 +696,7 @@ export class BillingController {
         subscription_status: 'active',
         subscription_quantity: 1,
         subscription_interval: 'month',
+        ...NOTHING_PAID_BEYOND,
         // Free never lapses, so there is no renewal or end date to show.
         subscription_ends_at: null,
       },
@@ -727,6 +739,7 @@ export class BillingController {
         subscription_ends_at: expiry.toISOString(),
         subscription_quantity: clampedQuantity,
         subscription_interval: interval,
+        ...NOTHING_PAID_BEYOND,
       },
     });
 
@@ -752,6 +765,7 @@ export class BillingController {
         subscription_ends_at: null,
         subscription_quantity: 1,
         subscription_interval: 'month',
+        ...NOTHING_PAID_BEYOND,
       },
     });
 

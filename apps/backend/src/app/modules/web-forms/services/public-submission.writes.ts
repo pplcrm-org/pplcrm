@@ -1,9 +1,10 @@
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
+import { slugAfterRename } from '@common';
 import { env } from '../../../../env';
 import { createSigner } from 'fast-jwt';
-import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
-import { HouseholdRepo } from '../../households/repositories/households.repo';
+import { findOrCreateSubmittedAddressHousehold, type SubmittedAddress } from '../../households/submitted-address';
+import { InternalError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import type { PublicSubmissionRepo } from '../repositories/public-submission.repo';
@@ -12,7 +13,6 @@ import type { WebFormsDeps } from './web-forms-service.base';
 import {
   HONEYPOT_FIELD,
   isDonationType,
-  type SubmissionAddress,
   type SubmissionContact,
   type SubmissionPayload,
 } from './public-submission.stages';
@@ -27,149 +27,115 @@ import {
 export type PublishedForm = NonNullable<Awaited<ReturnType<WebFormsRepo['getBySlugPublic']>>>;
 
 /** The contact a submitted email already belongs to. */
-export type ExistingPerson = NonNullable<Awaited<ReturnType<PublicSubmissionRepo['findPersonByEmail']>>>;
-
-/**
- * For a brand-new person who sent an address: the campaign's household at that address, created
- * when there is none. Returns `fallbackHouseholdId` only if the insert returned no row.
- */
-export async function findOrCreateAddressHousehold(
-  trx: Transaction<Models>,
-  submissionRepo: PublicSubmissionRepo,
-  args: {
-    tenantId: string;
-    campaignId: string;
-    creatorId: string;
-    address: SubmissionAddress;
-    fallbackHouseholdId: string;
-  },
-): Promise<string> {
-  const { tenantId, campaignId, creatorId } = args;
-  const { street1, city, state, zip, country } = args.address;
-  let finalHouseholdId = args.fallbackHouseholdId;
-  const fp_street = fingerprintStreet({ street1 });
-  const fp_full = fingerprintFull({
-    street1,
-    city,
-    state,
-    zip,
-    country,
-  });
-
-  const householdRepo = new HouseholdRepo();
-  const existingHh = await submissionRepo.findHouseholdIdByAddress(trx, {
-    tenant_id: tenantId,
-    campaign_id: campaignId,
-    address_fp_full: fp_full,
-  });
-
-  if (existingHh) {
-    finalHouseholdId = String(existingHh.id);
-  } else {
-    const createdHhs = await householdRepo.addMany(
-      {
-        rows: [
-          {
-            tenant_id: tenantId,
-            campaign_id: campaignId,
-            createdby_id: creatorId,
-            updatedby_id: creatorId,
-            street1,
-            city,
-            state,
-            zip,
-            country,
-            address_fp_street: fp_street,
-            address_fp_full: fp_full,
-          } as any,
-        ],
-      },
-      trx,
-    );
-    if (createdHhs && createdHhs[0] && createdHhs[0].id) {
-      finalHouseholdId = String(createdHhs[0].id);
-    }
-  }
-  return finalHouseholdId;
-}
+type ExistingPerson = NonNullable<Awaited<ReturnType<PublicSubmissionRepo['findPersonByEmail']>>>;
 
 /**
  * Links the submission to the contact who already has this email (filling only an empty name or
- * mobile), or creates the person in `finalHouseholdId` and announces `person.created` (a failure is
- * only logged). Returns the person's id.
+ * mobile), or creates the person and announces `person.created` (a failure is only logged). Returns
+ * the person's id and their household.
+ *
+ * The insert decides who is new, not the lookup before it: when the same visitor submits twice at one
+ * moment, the second insert waits for the first and then links to the person it created. Only a person
+ * this submission created is put at the address it carries. Matching a contact by email is a LINK, not
+ * permission to edit them: a stranger who types someone's email address must not move them.
  */
 export async function linkOrCreatePerson(
   trx: Transaction<Models>,
   submissionRepo: PublicSubmissionRepo,
   args: {
-    existing: ExistingPerson | undefined;
     tenantId: string;
     campaignId: string;
-    finalHouseholdId: string;
+    placeholderHouseholdId: string;
     creatorId: string;
     email: string;
     contact: SubmissionContact;
+    address: SubmittedAddress | null;
   },
-): Promise<string> {
-  const { existing, tenantId, campaignId, finalHouseholdId, creatorId, email } = args;
-  const { firstName, lastName, mobile, notes } = args.contact;
-  let personId: string;
+): Promise<{ personId: string; householdId: string }> {
+  const { tenantId, campaignId, placeholderHouseholdId, creatorId, email, contact, address } = args;
+  const byEmail = { tenant_id: tenantId, lowercase_email: email.toLowerCase() };
 
-  if (existing) {
-    personId = String(existing.id);
+  const existing = await submissionRepo.findPersonByEmail(trx, byEmail);
+  if (existing) return linkExistingPerson(trx, submissionRepo, { existing, tenantId, creatorId, contact });
 
-    // The ONLY writes an anonymous submission may make to a contact who already exists:
-    // fill a name or mobile that is currently empty. It can never overwrite a value that is
-    // already there, never move the person's household, and never touch their notes.
-    //
-    // Filling blanks is kept deliberately. Email is this feature's identity key, so a
-    // supporter imported from a voter file with nothing but an address signing up here is
-    // the normal case, and refusing to record their name would gut the feature. It is
-    // strictly additive, bounded by the per-answer length cap, and reversible by staff.
-    //
-    // The submitted notes are NOT appended. They are already stored verbatim on the
-    // form_submissions row below and shown in the Responses tab, so appending them to the
-    // contact duplicated the data while giving an anonymous stranger unbounded append access
-    // to a text column on someone else's record.
-    const updateRow: OperationDataType<'persons', 'update'> = {};
-    if (!existing.first_name && firstName) updateRow.first_name = firstName;
-    if (!existing.last_name && lastName) updateRow.last_name = lastName;
-    if (!existing.mobile && mobile) updateRow.mobile = mobile;
+  const inserted = await submissionRepo.insertPerson(trx, {
+    tenant_id: tenantId,
+    campaign_id: campaignId,
+    household_id: placeholderHouseholdId,
+    createdby_id: creatorId,
+    updatedby_id: creatorId,
+    first_name: contact.firstName,
+    last_name: contact.lastName,
+    email,
+    mobile: contact.mobile,
+    notes: contact.notes,
+  });
+  if (!inserted) {
+    const justCreated = await submissionRepo.findPersonByEmail(trx, byEmail);
+    // Only possible when that person was deleted in the instant between the two statements.
+    if (!justCreated) throw new InternalError('The person with the submitted email could not be found or created.');
+    return linkExistingPerson(trx, submissionRepo, { existing: justCreated, tenantId, creatorId, contact });
+  }
 
-    // Count real field changes rather than map keys. The old guard was
-    // `Object.keys(updateRow).length > 2`, correct only because exactly two keys were always
-    // seeded — any future unconditional field would have made every submission write.
-    if (Object.keys(updateRow).length > 0) {
-      await submissionRepo.updatePerson(trx, {
-        tenant_id: tenantId,
-        id: existing.id,
-        row: { ...updateRow, updatedby_id: creatorId, updated_at: new Date() },
-      });
-    }
-  } else {
-    const insertRow = {
+  const personId = String(inserted.id);
+  let householdId = placeholderHouseholdId;
+  if (address) {
+    householdId = await findOrCreateSubmittedAddressHousehold(trx, {
       tenant_id: tenantId,
       campaign_id: campaignId,
-      household_id: finalHouseholdId,
-      createdby_id: creatorId,
-      updatedby_id: creatorId,
-      first_name: firstName,
-      last_name: lastName,
-      email: email,
-      mobile: mobile,
-      notes: notes,
-    };
-    const insertRes = await submissionRepo.insertPerson(trx, insertRow);
-    personId = String(insertRes.id);
-
-    // Trigger contact created workflow
-    try {
-      await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web_form' }, trx);
-    } catch (err) {
-      logger.error({ err }, 'Failed to trigger contact_created workflow in WebFormsController');
-    }
+      user_id: creatorId,
+      address,
+    });
+    await submissionRepo.updatePerson(trx, { tenant_id: tenantId, id: personId, row: { household_id: householdId } });
   }
-  return personId;
+
+  // Trigger contact created workflow
+  try {
+    await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web_form' }, trx);
+  } catch (err) {
+    logger.error({ err }, 'Failed to trigger contact_created workflow in WebFormsController');
+  }
+  return { personId, householdId };
+}
+
+/**
+ * The ONLY writes an anonymous submission may make to a contact who already exists: fill a name or
+ * mobile that is currently empty. It can never overwrite a value that is already there, never move the
+ * person's household, and never touch their notes.
+ *
+ * Filling blanks is kept deliberately. Email is this feature's identity key, so a supporter imported
+ * from a voter file with nothing but an address signing up here is the normal case, and refusing to
+ * record their name would gut the feature. It is strictly additive, bounded by the per-answer length
+ * cap, and reversible by staff.
+ *
+ * The submitted notes are NOT appended. They are already stored verbatim on the form_submissions row
+ * and shown in the Responses tab, so appending them to the contact duplicated the data while giving an
+ * anonymous stranger unbounded append access to a text column on someone else's record.
+ */
+async function linkExistingPerson(
+  trx: Transaction<Models>,
+  submissionRepo: PublicSubmissionRepo,
+  args: { existing: ExistingPerson; tenantId: string; creatorId: string; contact: SubmissionContact },
+): Promise<{ personId: string; householdId: string }> {
+  const { existing, tenantId, creatorId } = args;
+  const { firstName, lastName, mobile } = args.contact;
+  const updateRow: OperationDataType<'persons', 'update'> = {};
+  if (!existing.first_name && firstName) updateRow.first_name = firstName;
+  if (!existing.last_name && lastName) updateRow.last_name = lastName;
+  Object.assign(updateRow, slugAfterRename(updateRow, existing));
+  if (!existing.mobile && mobile) updateRow.mobile = mobile;
+
+  // Count real field changes rather than map keys. The old guard was
+  // `Object.keys(updateRow).length > 2`, correct only because exactly two keys were always
+  // seeded — any future unconditional field would have made every submission write.
+  if (Object.keys(updateRow).length > 0) {
+    await submissionRepo.updatePerson(trx, {
+      tenant_id: tenantId,
+      id: existing.id,
+      row: { ...updateRow, updatedby_id: creatorId, updated_at: new Date() },
+    });
+  }
+  return { personId: String(existing.id), householdId: String(existing.household_id ?? '') };
 }
 
 /**
@@ -281,55 +247,44 @@ export async function applyFormTags(
     : JSON.parse((form.target_tags as any) || '[]');
   const systemTagName = `source: ${form.name}`;
   // "Donor" is derived from donations data (§15) — no tag on donation forms.
-  const allTagsToApply = [...targetTags, systemTagName];
+  // Sorted, so that two submissions which both create several tags wait for each other in one order.
+  const tagNames = [...new Set([...targetTags, systemTagName].map((name) => name.trim().toLowerCase()))]
+    .filter((name) => name !== '')
+    .sort();
 
-  for (const tagName of allTagsToApply) {
-    const normalizedTagName = tagName.trim().toLowerCase();
-    if (!normalizedTagName) continue;
-
-    let tag = await submissionRepo.findTagIdByName(trx, { tenant_id: tenantId, name: normalizedTagName });
-
-    if (!tag) {
-      const insertTagRes = await submissionRepo.insertTag(trx, {
-        tenant_id: tenantId,
-        name: normalizedTagName,
-        user_id: creatorId,
-      });
-      tag = { id: insertTagRes.id };
-    }
-
-    const mapExists = await submissionRepo.findPersonTag(trx, {
+  for (const tagName of tagNames) {
+    const tagId = await findOrCreateTag(trx, submissionRepo, { tenantId, name: tagName, creatorId });
+    const added = await submissionRepo.insertPersonTag(trx, {
       tenant_id: tenantId,
       person_id: personId,
-      tag_id: tag.id,
+      tag_id: tagId,
+      user_id: creatorId,
     });
+    if (!added) continue;
 
-    if (!mapExists) {
-      await submissionRepo.insertPersonTag(trx, {
-        tenant_id: tenantId,
-        person_id: personId,
-        tag_id: tag.id,
-        user_id: creatorId,
-      });
-
-      // Trigger tag_added and specialized subscriber workflows
-      try {
-        await emitDomainEvent(
-          {
-            type: 'person.tag_added',
-            tenantId,
-            personId,
-            tagId: String(tag.id),
-            tagName: normalizedTagName,
-            origin: 'web_form',
-          },
-          trx,
-        );
-      } catch (err) {
-        logger.error({ err }, 'Failed to trigger tag_added workflow in WebFormsController');
-      }
+    // Trigger tag_added and specialized subscriber workflows
+    try {
+      await emitDomainEvent({ type: 'person.tag_added', tenantId, personId, tagId, tagName, origin: 'web_form' }, trx);
+    } catch (err) {
+      logger.error({ err }, 'Failed to trigger tag_added workflow in WebFormsController');
     }
   }
+}
+
+/** The tag with this name (trimmed, lower case), created when the workspace has none. Returns its id. */
+async function findOrCreateTag(
+  trx: Transaction<Models>,
+  submissionRepo: PublicSubmissionRepo,
+  args: { tenantId: string; name: string; creatorId: string },
+): Promise<string> {
+  const { tenantId, name, creatorId } = args;
+  const tag =
+    (await submissionRepo.findTagIdByName(trx, { tenant_id: tenantId, name })) ??
+    (await submissionRepo.insertTag(trx, { tenant_id: tenantId, name, user_id: creatorId })) ??
+    // Another submission created it since the first look: the insert waited for that one to finish.
+    (await submissionRepo.findTagIdByName(trx, { tenant_id: tenantId, name }));
+  if (!tag) throw new InternalError(`The tag "${name}" could not be found or created.`);
+  return String(tag.id);
 }
 
 /**
@@ -350,34 +305,28 @@ export async function addToTargetLists(
     web_form_id: formId,
   });
   for (const { list_id: listId } of targetListRows) {
-    const inList = await repos.submissionRepo.findListMembership(trx, {
+    const added = await repos.submissionRepo.insertListMembership(trx, {
       tenant_id: tenantId,
       person_id: personId,
       list_id: listId,
+      user_id: creatorId,
     });
+    if (!added) continue;
 
-    if (!inList) {
-      await repos.submissionRepo.insertListMembership(trx, {
-        tenant_id: tenantId,
-        person_id: personId,
-        list_id: listId,
-        user_id: creatorId,
-      });
-
-      // Trigger list joined workflows
-      try {
-        await emitDomainEvent({ type: 'person.joined_list', tenantId, personId, listId }, trx);
-      } catch (err) {
-        logger.error({ err }, 'Failed to trigger list_joined workflow in WebFormsController');
-      }
+    // Trigger list joined workflows
+    try {
+      await emitDomainEvent({ type: 'person.joined_list', tenantId, personId, listId }, trx);
+    } catch (err) {
+      logger.error({ err }, 'Failed to trigger list_joined workflow in WebFormsController');
     }
   }
 }
 
 /**
  * The last step of the transaction: announces `web_form.submitted` (a failure is only logged),
- * writes the activity entry, stores the answers of a standard form, and queues the notification
- * emails job.
+ * writes the activity entry, stores the answers of a standard form, and queues the job that sends the
+ * thank-you and the staff alert. On a donation form that job waits for the payment: until then there is
+ * no gift to thank for or to report. Returns the id of the waiting job, or null when it runs at once.
  */
 export async function recordSubmissionAndQueueEmails(
   trx: Transaction<Models>,
@@ -393,7 +342,7 @@ export async function recordSubmissionAndQueueEmails(
     contact: SubmissionContact;
     thankSubmitter: boolean;
   },
-): Promise<void> {
+): Promise<string | null> {
   const { form, tenantId, formId, personId, creatorId, payload, email, thankSubmitter } = args;
   const { firstName, lastName, mobile, notes } = args.contact;
   // Trigger web form submitted workflows
@@ -440,14 +389,17 @@ export async function recordSubmissionAndQueueEmails(
   }
 
   // Queue email notification job in background
-  await submissionRepo.queueFormNotification(trx, {
+  const awaitsPayment = isDonationType(form.form_type);
+  const jobId = await submissionRepo.queueFormNotification(trx, {
     tenant_id: tenantId,
     form_id: String(form.id),
     thank_submitter: thankSubmitter,
+    awaits_payment: awaitsPayment,
     email,
     first_name: firstName,
     last_name: lastName,
     mobile,
     notes,
   });
+  return awaitsPayment ? jobId : null;
 }

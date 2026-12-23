@@ -297,4 +297,112 @@ describe('CompanyForm', () => {
 
     expect(mockCompaniesSvc.delete).not.toHaveBeenCalled();
   });
+
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const typeName = (value: string): HTMLInputElement => {
+    const input = fixture.nativeElement.querySelector('pc-input input') as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    return input;
+  };
+
+  // F5:REC-4: every field is sent, so saving a form that was never filled in erased the record.
+  it('shows an error instead of the form when the company cannot be loaded, and saves nothing', async () => {
+    mockCompaniesSvc.getById.mockRejectedValueOnce(new Error('network'));
+    await createComponent();
+    fixture.componentRef.setInput('id', 'c-1');
+    await settle();
+
+    component['payload'].update((p) => ({ ...p, name: 'Acme Two' }));
+    expect(await component['save']()).toBe(false);
+    expect(mockCompaniesSvc.update).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+
+    mockCompaniesSvc.getById.mockResolvedValue({ id: 'c-1', name: 'Acme', notes: 'N' });
+    const retry = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Try again'),
+    );
+    retry?.click();
+    await settle();
+    typeName('Acme Two');
+    await component['save']();
+    expect(mockCompaniesSvc.update).toHaveBeenCalledWith(
+      'c-1',
+      expect.objectContaining({ name: 'Acme Two', notes: 'N' }),
+    );
+  });
+
+  // F5:REC-10
+  describe('the Google lookup for the typed name', () => {
+    const google = (website: string) => ({ website, phone: '', industry: '', description: '' });
+    let answer: Record<string, (value: unknown) => void>;
+
+    beforeEach(async () => {
+      answer = {};
+      mockCompaniesSvc.checkNameExists = vi.fn().mockResolvedValue(false);
+      mockCompaniesSvc.lookupEnrichment = vi.fn((name: string) => new Promise((resolve) => (answer[name] = resolve)));
+      await createComponent();
+      await settle();
+      typeName('Acme').dispatchEvent(new Event('blur'));
+    });
+
+    it('does not fill in the form after the name was changed', async () => {
+      const input = typeName('Beta');
+      answer['Acme']?.(google('https://acme.test'));
+      await settle();
+      expect(component['payload']().website).toBe('');
+
+      input.dispatchEvent(new Event('blur'));
+      answer['Beta']?.(google('https://beta.test'));
+      await settle();
+      expect(component['payload']()).toMatchObject({ name: 'Beta', website: 'https://beta.test' });
+    });
+
+    it('keeps saying that it is looking while a newer lookup is still running', async () => {
+      typeName('Beta').dispatchEvent(new Event('blur'));
+      answer['Acme']?.(google('https://acme.test'));
+      await settle();
+      expect(component['lookingUp']()).toBe(true);
+    });
+
+    it('looks the first name up again when the user types it again', async () => {
+      const input = typeName('Beta');
+      answer['Acme']?.(google('https://acme.test'));
+      await settle();
+      typeName('Acme');
+      input.dispatchEvent(new Event('blur'));
+      answer['Acme']?.(google('https://acme.test'));
+      await settle();
+      expect(component['payload']()).toMatchObject({ name: 'Acme', website: 'https://acme.test' });
+    });
+
+    // The same fault in the check beside it: a late answer about the old name set the message for the new one.
+    it('does not say that the new name exists already because the old one does', async () => {
+      let answerAcme: (exists: boolean) => void = () => undefined;
+      mockCompaniesSvc.checkNameExists.mockImplementation((name: string) =>
+        name === 'Acme' ? new Promise((resolve) => (answerAcme = resolve)) : Promise.resolve(false),
+      );
+      typeName('Acme').dispatchEvent(new Event('blur'));
+      typeName('Beta').dispatchEvent(new Event('blur'));
+      await settle();
+      answerAcme(true);
+      await settle();
+      expect(component['duplicateName']()).toBe(false);
+      typeName('Acme').dispatchEvent(new Event('blur'));
+      answerAcme(true);
+      await settle();
+      expect(component['duplicateName']()).toBe(true);
+    });
+
+    it('control: fills in the blank fields while the name is the same', async () => {
+      answer['Acme']?.(google('https://acme.test'));
+      await settle();
+      expect(component['payload']().website).toBe('https://acme.test');
+    });
+  });
 });

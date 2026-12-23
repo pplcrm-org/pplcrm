@@ -6,9 +6,11 @@ import {
   NotificationPreferencesObj,
   ProfilePreferencesObj,
   TourStateObj,
+  TourStatePatchObj,
   UpdateAuthUserObj,
   Verify2FAObj,
 } from './auth.schema';
+import { PHONE_MAX_LENGTH } from './core.schema';
 
 const INVITE = { email: 'new.user@example.org', first_name: 'Ada' };
 
@@ -75,9 +77,9 @@ describe('UpdateAuthUserObj', () => {
     expect(UpdateAuthUserObj.safeParse({}).success).toBe(true);
   });
 
-  it('mobile accepts 30 characters and rejects 31', () => {
-    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(30) }).success).toBe(true);
-    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(31) }).success).toBe(false);
+  it('mobile accepts the shared phone limit and rejects one character more', () => {
+    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(PHONE_MAX_LENGTH) }).success).toBe(true);
+    expect(UpdateAuthUserObj.safeParse({ mobile: '1'.repeat(PHONE_MAX_LENGTH + 1) }).success).toBe(false);
   });
 
   it('rejects an unknown role', () => {
@@ -135,6 +137,13 @@ describe('notification and profile preference schemas', () => {
   it('ProfilePreferencesObj keeps unknown keys (catchall) but still validates the known ones', () => {
     expect(ProfilePreferencesObj.parse({ legacy_flag: { a: 1 } })).toEqual({ legacy_flag: { a: 1 } });
     expect(ProfilePreferencesObj.safeParse({ active_campaign_id: 5 }).success).toBe(false);
+  });
+
+  // B1:3: the change was read with the defaults of the stored state, which erased the fields it left out.
+  it('TourStatePatchObj keeps only the fields that were sent', () => {
+    expect(TourStatePatchObj.parse({ lastStep: 2 })).toEqual({ lastStep: 2 });
+    expect(TourStatePatchObj.parse({ dismissedAt: null })).toEqual({ dismissedAt: null });
+    expect(TourStatePatchObj.safeParse({ lastStep: -1 }).success).toBe(false);
   });
 
   it('TourStateObj accepts non-negative whole steps only', () => {

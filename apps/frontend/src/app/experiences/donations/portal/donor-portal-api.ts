@@ -10,7 +10,8 @@ import { apiBase, tenantQuery } from '../../../shared/public-pages';
  * Error contract: the backend answers HTTP 404 with one uniform body for every dead token —
  * missing, expired, and revoked look identical by design. Callers treat EVERY 404 as the
  * dead-link state; a network failure or 5xx is a transient error (status 0 / 5xx here), never
- * proof the link is dead.
+ * proof the link is dead. A refusal (400, 412, 429) carries the server's reason: show it with
+ * `donorErrorMessage`.
  */
 
 export type DonorPortalPledgeStatus = 'active' | 'past_due' | 'cancelled' | 'unpaid';
@@ -85,9 +86,28 @@ export class DonorPortalApiError extends Error {
     message: string,
     /** HTTP status; 0 means the request never reached the server. */
     public readonly status: number,
+    /** Why the server refused, in words written for the donor. Only for {@link REFUSED_STATUSES}. */
+    public readonly reason?: string,
   ) {
     super(message);
   }
+}
+
+/** Not allowed, not possible right now, too many requests: the answers whose `error` text is meant for the donor. */
+const REFUSED_STATUSES: readonly number[] = [400, 412, 429];
+
+/** The server's own reason for a refusal; `fallback` for any other failure. */
+export function donorErrorMessage(err: unknown, fallback: string): string {
+  return (err instanceof DonorPortalApiError && err.reason) || fallback;
+}
+
+async function refusalReason(res: Response): Promise<string | undefined> {
+  if (!REFUSED_STATUSES.includes(res.status)) return undefined;
+  const body: unknown = await res.json().catch(() => null);
+  if (typeof body !== 'object' || body === null || !('error' in body) || typeof body.error !== 'string') {
+    return undefined;
+  }
+  return body.error.trim() || undefined;
 }
 
 /** True when this failure means the link itself is dead, not that the network hiccuped. */
@@ -173,7 +193,7 @@ export class DonorPortalApiService {
       throw new DonorPortalApiError('Could not reach the server', 0);
     }
     if (!res.ok) {
-      throw new DonorPortalApiError('Request failed', res.status);
+      throw new DonorPortalApiError('Request failed', res.status, await refusalReason(res));
     }
     return (await res.json().catch(() => ({}))) as T;
   }

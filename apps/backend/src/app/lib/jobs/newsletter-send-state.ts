@@ -239,6 +239,23 @@ export async function recordDeliveredPosition(db: Kysely<Models>, progress: News
 }
 
 /**
+ * Saves the addresses of an accepted batch. "Resend to non-openers" may only write to these. If the
+ * server stops before this, the delivery events of those people make up for it.
+ */
+export async function recordNewsletterRecipients(
+  db: Kysely<Models>,
+  { tenantId, newsletterId }: NewsletterRef,
+  emails: string[],
+): Promise<void> {
+  if (emails.length === 0) return;
+  await db
+    .insertInto('newsletter_recipients')
+    .values(emails.map((email) => ({ tenant_id: tenantId, newsletter_id: newsletterId, email })))
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+}
+
+/**
  * Treats batches claimed earlier with an unknown outcome as delivered, so no later resume mails
  * them again. Does nothing when the payload is not ahead or the batches are known undelivered.
  */

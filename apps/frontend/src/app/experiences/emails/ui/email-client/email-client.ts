@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
 
@@ -28,7 +28,7 @@ import {
   replyTargets,
 } from '../../services/reply-builder';
 import { answerFieldsOf } from '../../services/answer-marker';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'pc-email-client',
@@ -60,6 +60,11 @@ export class EmailClient {
   private readonly emailSvc = inject(EmailsService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly campaignContext = inject(CampaignContextService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** Goes up by one with each reply, forward or new email the user asks for; see {@link beginAnswer}. */
+  private composeRequests = 0;
 
   protected composePrefill = signal<ComposeInitial | null>(null);
   protected draftIdToLoad = signal<string | null>(null);
@@ -133,10 +138,16 @@ export class EmailClient {
   /** Router query-param input (`?email=<id>`); name matches the binding, no alias. */
   readonly email = input<string | undefined>(undefined);
 
+  /** Route-level leave check (unsavedChangesGuard): the same as when another email is opened. */
+  public canDeactivate(): Promise<boolean> {
+    return this.leaveCompose();
+  }
+
   private async loadEmailData(emailId: string): Promise<void> {
     try {
       // 1. Fetch the email header/details from backend to know its folder_id
       const res = await this.emailSvc.getEmailHeader(emailId);
+      if (!this.isLinkCurrent(emailId)) return;
       if (res && res.email) {
         const folderId = res.email.folder_id;
 
@@ -144,6 +155,7 @@ export class EmailClient {
         let folders = this.store.allFolders();
         if (!folders || folders.length === 0) {
           folders = await this.store.loadAllFoldersWithCounts();
+          if (!this.isLinkCurrent(emailId)) return;
         }
 
         // 3. Find the folder
@@ -180,6 +192,25 @@ export class EmailClient {
     } catch (err) {
       console.error('Failed to pre-select email from notification link', err);
     }
+    this.clearEmailLink(emailId);
+  }
+
+  /** False once another link was followed, or the inbox was left, while the email was loading. */
+  private isLinkCurrent(emailId: string): boolean {
+    return !this.destroyRef.destroyed && this.email() === emailId;
+  }
+
+  /**
+   * Takes `?email=` out of the address once the link has been handled. The router ignores a link to
+   * the address it is already at, so a second notification for the same email would do nothing. The
+   * history entry is replaced: Back still goes to the page before the link.
+   */
+  private clearEmailLink(emailId: string): void {
+    // A page change already under way would be cancelled by this one.
+    if (!this.isLinkCurrent(emailId) || this.router.currentNavigation()) return;
+    this.router
+      .navigate([], { queryParams: { email: null }, queryParamsHandling: 'merge', replaceUrl: true })
+      .catch((e: unknown) => console.error('Failed to clear the email link', e));
   }
 
   public readonly emails = this.store.emailsInSelectedFolder;
@@ -273,7 +304,9 @@ export class EmailClient {
 
   public async onForward(email: EmailType): Promise<void> {
     const forwardOf = this.replyLink(email, false)?.emailId;
+    const stillWanted = this.beginAnswer(email);
     const original = await this.loadOriginal(email);
+    if (!stillWanted()) return;
     await this.openCompose({
       subject: prefixedSubject('Fwd:', email.subject),
       html: original ? buildForwardBody(original) : '',
@@ -283,7 +316,9 @@ export class EmailClient {
 
   public async onReply(email: EmailType): Promise<void> {
     const inReplyTo = this.replyLink(email, false);
+    const stillWanted = this.beginAnswer(email);
     const original = await this.loadOriginal(email);
+    if (!stillWanted()) return;
     const to = original ? replyTargets(original) : email.from_email ? [email.from_email] : [];
     await this.openCompose({
       to: to.join(', '),
@@ -295,8 +330,10 @@ export class EmailClient {
 
   public async onReplyAll(email: EmailType): Promise<void> {
     const inReplyTo = this.replyLink(email, true);
+    const stillWanted = this.beginAnswer(email);
     const original = (await this.loadOriginal(email)) ?? this.fallbackOriginal(email);
     const own = await this.ownAddresses();
+    if (!stillWanted()) return;
     const { to, cc } = replyAllRecipients(original, own);
     await this.openCompose({
       to: to.join(', '),
@@ -307,7 +344,22 @@ export class EmailClient {
     });
   }
 
+  /**
+   * Call before loading the email to answer. The returned function says whether the compose window
+   * may still open: not when the user has selected another email meanwhile, or asked for another
+   * reply, forward or new email.
+   */
+  private beginAnswer(email: EmailType): () => boolean {
+    const request = ++this.composeRequests;
+    const selectedBefore = this.selectedEmail()?.id;
+    return () => {
+      const selected = this.selectedEmail()?.id;
+      return request === this.composeRequests && (selected === selectedBefore || selected === email.id);
+    };
+  }
+
   public async openCompose(prefill?: ComposeInitial | null): Promise<void> {
+    this.composeRequests++;
     // Opening another compose replaces the one on screen, so it is left the same way as when
     // another email is clicked.
     if (!(await this.leaveCompose())) return;

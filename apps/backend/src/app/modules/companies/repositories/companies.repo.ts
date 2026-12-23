@@ -11,6 +11,7 @@ import {
 import { BadRequestError } from '../../../errors/app-errors';
 import type { AnyQB, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { assertDifferentRecords, pickMergePair } from '../../../lib/merge-pair';
 
 /** SQL comparison for each operator the People filter offers with a number. */
 const COUNT_COMPARISONS = { equals: '=', gt: '>', lt: '<' } as const;
@@ -274,21 +275,17 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
   }
 
   public async mergeCompanies(input: { tenant_id: string; target_id: string; source_id: string; user_id: string }) {
+    assertDifferentRecords(input, 'company');
     return this.transaction().execute(async (trx) => {
-      const target = (await this.getOneBy(
-        'id',
-        { tenant_id: input.tenant_id as TypeTenantId<'companies'>, value: input.target_id },
-        trx,
-      )) as Selectable<Models['companies']>;
-      const source = (await this.getOneBy(
-        'id',
-        { tenant_id: input.tenant_id as TypeTenantId<'companies'>, value: input.source_id },
-        trx,
-      )) as Selectable<Models['companies']>;
-
-      if (!target || !source) {
-        throw new Error('Target or Source company not found');
-      }
+      const locked = await trx
+        .selectFrom('companies')
+        .selectAll()
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', 'in', [input.target_id, input.source_id])
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const { target, source } = pickMergePair(locked, input, 'company');
 
       // 1. Merge fields (copy null/empty fields from source to target)
       const targetUpdate: Record<string, any> = {};
@@ -306,6 +303,13 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
         }
       }
 
+      // `file_id` names the import that created a company, and deleting that import can delete every
+      // company carrying its id. So the kept company never takes the other one's id, and keeps its own
+      // only when both came from the same import. The person and household merges follow the same rule.
+      if (target.file_id != null && (source.file_id == null || String(source.file_id) !== String(target.file_id))) {
+        targetUpdate['file_id'] = null;
+      }
+
       if (Object.keys(targetUpdate).length > 0) {
         targetUpdate['updatedby_id'] = input.user_id;
         targetUpdate['updated_at'] = sql`now()`;
@@ -320,7 +324,17 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
         .where('company_id', '=', input.source_id)
         .execute();
 
-      // 3. Delete source company
+      // 3. The activity log names a company by its id with no foreign key, so the source's entries would
+      // keep naming a company that is gone. Older entries carry the singular name.
+      await trx
+        .updateTable('user_activity')
+        .set({ entity_id: String(target.id), updated_at: sql`now()`, updatedby_id: input.user_id })
+        .where('tenant_id', '=', input.tenant_id)
+        .where('entity', 'in', ['company', 'companies'])
+        .where('entity_id', '=', String(source.id))
+        .execute();
+
+      // 4. Delete source company
       await this.delete({ tenant_id: input.tenant_id, id: input.source_id }, trx);
 
       return { success: true };

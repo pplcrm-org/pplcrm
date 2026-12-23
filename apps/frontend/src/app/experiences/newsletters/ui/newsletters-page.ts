@@ -100,7 +100,7 @@ export class NewslettersPage {
     gate: this.loading,
     noun: 'newsletters',
     fetch: async () => {
-      await this.context.ensureLoaded();
+      await this.context.ensureLoaded({ silent: true });
       // An explicit page window, not a bare getAll(): the bare call leaned on the backend's
       // default limit, which is a contract this page never chose. Same shape as the Lists page.
       return this.svc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
@@ -117,6 +117,12 @@ export class NewslettersPage {
   protected readonly orgAddressSet = computed(() => {
     const value = this.settings.snapshotSignal()['organization.address'];
     return typeof value === 'string' && value.trim().length > 0;
+  });
+
+  /** The page shows the newsletters of the selected campaign only, so an empty page names that campaign. */
+  protected readonly noNewslettersText = computed(() => {
+    const campaign = this.context.activeCampaign()?.name;
+    return campaign ? `No newsletters in “${campaign}” yet` : 'No newsletters yet';
   });
 
   /** The campaign context the current rows were loaded for; undefined = never loaded. */

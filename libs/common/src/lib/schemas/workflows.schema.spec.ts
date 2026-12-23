@@ -12,6 +12,8 @@ import {
   WORKFLOW_STEP_KINDS,
   WORKFLOW_TRIGGER_TYPES,
   defaultMessageClassForTrigger,
+  isAllowedLapsedDays,
+  lapsedSupporterDays,
   encodeDateArrivesConfig,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
@@ -165,5 +167,31 @@ describe('saving settings and steps together', () => {
       workflow: { name: 'x' },
       steps: [],
     });
+  });
+});
+
+// C4:MAIL-6. The daily check and the automation page read the stored number with the same function.
+describe('the days of the supporter_lapsed trigger', () => {
+  it.each([
+    [null, 90],
+    [undefined, 90],
+    ['', 90],
+    ['0', 90],
+    ['soon', 90],
+    ['3', 7],
+    ['-5', 7],
+    ['7', 7],
+    ['45', 45],
+    ['30.7', 30],
+    // Stored before there was a maximum: it keeps running as it was set.
+    ['1000', 1000],
+  ])('reads %s as %i', (stored, days) => {
+    expect(lapsedSupporterDays(stored)).toBe(days);
+  });
+
+  it('accepts whole numbers from 7 to 730', () => {
+    for (const ok of ['7', '90', '730']) expect(isAllowedLapsedDays(ok), ok).toBe(true);
+    for (const bad of ['', '6', '731', '-7', '30.5', '7 days', '1e2'])
+      expect(isAllowedLapsedDays(bad), bad).toBe(false);
   });
 });

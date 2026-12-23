@@ -7,6 +7,7 @@ import {
   idSchema,
   MAX_BULK_IDS,
   MAX_PAGE_SIZE,
+  MAX_QUERY_IDS,
   PersonMergeImpactObj,
 } from '../../../../../../libs/common/src';
 import { z } from 'zod';
@@ -135,6 +136,12 @@ function getByHouseholdId() {
     .query(({ input, ctx }) => persons.getByHouseholdId(input.id, ctx.auth, input.options));
 }
 
+function getIdsInHouseholds() {
+  return authProcedure
+    .input(z.array(idSchema).min(1, 'At least one ID is required').max(MAX_QUERY_IDS, 'Too many households'))
+    .query(({ input, ctx }) => persons.getIdsInHouseholds(ctx.auth, input));
+}
+
 function getByCompanyId() {
   return authProcedure
     .input(z.object({ id: idSchema, options: getAllOptions }))
@@ -223,6 +230,8 @@ function importMany() {
     // Add every imported/merged person to this static list (created if it
     // doesn't exist yet). Resolved by exact, case-insensitive name match.
     list_name: z.string().trim().min(1).max(100).optional(),
+    // The campaign the import is for; the office context when absent (Campaigns §15).
+    campaign_id: idSchema.optional(),
   });
 
   return authProcedure.input(Input).mutation(async ({ input, ctx }) =>
@@ -234,6 +243,7 @@ function importMany() {
         file_name: input.file_name,
         duplicate_decision: input.duplicate_decision,
         list_name: input.list_name,
+        campaign_id: input.campaign_id,
       },
       ctx.auth,
     ),
@@ -311,6 +321,7 @@ export const PersonsRouter = router({
   deleteMany: deleteMany(),
   getDistinctTags: getDistinctTags(),
   getByHouseholdId: getByHouseholdId(),
+  getIdsInHouseholds: getIdsInHouseholds(),
   getByCompanyId: getByCompanyId(),
   countByCompanyId: countByCompanyId(),
   countWithCompany: countWithCompany(),

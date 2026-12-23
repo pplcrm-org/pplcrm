@@ -7,7 +7,7 @@ import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
-import { UpdateTaskType } from '../../../../../../../libs/common/src';
+import { TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
@@ -93,6 +93,11 @@ export class TasksList implements OnInit {
         this.svc.getAll({
           limit: 1000,
           columns: ['id', 'name', 'status', 'priority', 'assigned_to', 'due_at', 'created_at', 'details'],
+          // Which tasks fit in the limit. The list itself is in the order the tasks were made.
+          sortModel: [
+            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+            { colId: 'created_at', sort: 'desc' },
+          ],
         }),
         this.userService.getUsers(),
         this.svc.getSummaryCounts(),
@@ -102,7 +107,9 @@ export class TasksList implements OnInit {
       this.counts.set(counts);
 
       const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      this.tasks.set(rows.map((r) => this.toListTask(r)));
+      this.tasks.set(
+        rows.map((r) => this.toListTask(r)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
+      );
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.flashNewTask();
     },

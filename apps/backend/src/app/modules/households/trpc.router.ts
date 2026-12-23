@@ -37,6 +37,8 @@ export const HouseholdsRouter = router({
         mapping: HouseholdsImportMappingObj,
         tags: z.array(z.string().trim().min(1).max(50)).optional(),
         file_name: z.string().trim().min(1).max(255).optional(),
+        // The campaign the import is for; the office context when absent (Campaigns §15).
+        campaign_id: idSchema.optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -47,6 +49,7 @@ export const HouseholdsRouter = router({
           mapping: input.mapping,
           tags: input.tags,
           file_name: input.file_name,
+          campaign_id: input.campaign_id,
         },
         ctx.auth,
       );
@@ -125,6 +128,11 @@ export const HouseholdsRouter = router({
   retryGeocoding: authProcedure
     .input(idSchema)
     .mutation(({ input, ctx }) => households.retryGeocoding(input, ctx.auth)),
+
+  /** Removes the household's own do-not-contact mark. Viewers are refused by `authProcedure`, as for every edit. */
+  clearDoNotContact: authProcedure
+    .input(idSchema)
+    .mutation(({ input, ctx }) => households.clearDoNotContact(input, ctx.auth)),
 
   getPeopleCount: authProcedure.input(idSchema).query(({ input, ctx }) => households.getPeopleCount(input, ctx.auth)),
 

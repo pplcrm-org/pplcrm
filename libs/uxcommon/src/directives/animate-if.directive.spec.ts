@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnimateIfDirective } from './animate-if.directive';
 
@@ -48,5 +49,38 @@ describe('AnimateIfDirective', () => {
     // The element should be removed immediately without waiting for duration/timeout
     const el = fixture.debugElement.query(By.css('div'));
     expect(el).toBeNull();
+  });
+
+  describe('hidden and shown again', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const shown = (): number => fixture.nativeElement.querySelectorAll('div').length;
+
+    function show(visible: boolean): void {
+      component.isVisible.set(visible);
+      fixture.detectChanges();
+    }
+
+    // F4:SHR-2
+    it.each([0, 100, 299, 300, 400])('stays on the page when it is shown again after %i ms', async (pause) => {
+      show(false);
+      await vi.advanceTimersByTimeAsync(pause);
+      show(true);
+      expect(shown()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(shown()).toBe(1);
+    });
+
+    it('is removed at the end of the exit animation of the last time it was hidden', async () => {
+      show(false);
+      await vi.advanceTimersByTimeAsync(200);
+      show(true);
+      show(false);
+      await vi.advanceTimersByTimeAsync(299);
+      expect(shown()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(shown()).toBe(0);
+    });
   });
 });

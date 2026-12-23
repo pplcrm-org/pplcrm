@@ -13,7 +13,7 @@ import type {
   getAllOptionsType,
 } from '../../../../../../libs/common/src';
 
-import { ConflictError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
 import { chunk } from '../../lib/chunk';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -26,8 +26,12 @@ import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.r
 // and persons — never this module or canvassing.
 import { ListsService } from '../lists/services/lists.service';
 import { DeliveryRelatedRecordsRepo } from './repositories/delivery-related-records.repo';
-import { DeliveryRequestsRepo } from './repositories/delivery-requests.repo';
-import { DeliveryRequestsService } from './services/delivery-requests.service';
+import { DeliveryRequestsRepo, type Handover } from './repositories/delivery-requests.repo';
+import {
+  DeliveryRequestsService,
+  type DeliveryUndo,
+  type DeliveryUndoOutcome,
+} from './services/delivery-requests.service';
 
 /**
  * The partial unique index enforcing "one open delivery request per household PER PURPOSE"
@@ -76,12 +80,12 @@ export class DeliveriesController {
     return this.requestsRepo.getAllWithCounts({ tenant_id: tenant, options: options as never });
   }
 
-  public getRequestCounts(tenant: string) {
-    return this.requestsRepo.getStatusCounts(tenant);
+  public getRequestCounts(tenant: string, options?: { campaignId?: string }) {
+    return this.requestsRepo.getStatusCounts(tenant, options);
   }
 
-  public getReadyCount(tenant: string) {
-    return this.requestsRepo.getReadyCount(tenant);
+  public getReadyCount(tenant: string, options?: { campaignId?: string }) {
+    return this.requestsRepo.getReadyCount(tenant, options);
   }
 
   // ---- The delivery-turf pool (pointer-column design, 2026-09-06) ---------
@@ -130,18 +134,23 @@ export class DeliveriesController {
   public async deliverTurfCarriedRequests(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { turf_id: string; household_id: string; via: string },
+    input: { turf_id: string; household_id: string; via: string; handover: Handover },
   ): Promise<'delivered' | 'already_delivered' | 'none'> {
     return this.requestsService.deliverTurfCarriedRequests(trx, auth, input);
   }
 
-  /** Undo of the tap above: this outing's delivered requests at the door go back to owed. */
+  /** Undo of the tap above: what this volunteer delivered at the door for this outing goes back to owed. */
   public async undoTurfCarriedDelivery(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { turf_id: string; household_id: string; via: string },
-  ): Promise<boolean> {
+    input: DeliveryUndo & { turf_id: string },
+  ): Promise<DeliveryUndoOutcome> {
     return this.requestsService.undoTurfCarriedDelivery(trx, auth, input);
+  }
+
+  /** The households at which this volunteer delivered something for this outing. */
+  public householdsDeliveredBy(input: { tenant_id: string; turf_id: string; person_id: string }): Promise<Set<string>> {
+    return this.requestsService.householdsDeliveredBy(input);
   }
 
   /** "Couldn't deliver": the reason lands on this outing's open requests at the door. */
@@ -185,6 +194,12 @@ export class DeliveriesController {
 
   public async addRequest(auth: IAuthKeyPayload, input: AddDeliveryRequestType) {
     const purpose = input.purpose ?? 'yard_sign';
+    const barred = await this.relatedRepo.findHouseholdsDoNotContact(auth.tenant_id, [input.household_id]);
+    if (barred.length > 0) {
+      throw new BadRequestError(
+        'This household asked not to be contacted, so nothing can be delivered there. If they changed their mind, remove the "do not contact" mark on the household page first.',
+      );
+    }
     // Guard: a household with an OPEN request of this kind (new/approved, incl. routed) can't
     // have a second one. A different kind (sign vs flyer) may coexist.
     const open = await this.requestsRepo.getOpenForHousehold(auth.tenant_id, input.household_id, purpose);
@@ -238,6 +253,7 @@ export class DeliveriesController {
    *  - a household list contributes its households with no requester; a household whose
    *    every living resident is DNC is skipped (they asked not to hear from us — a
    *    doorstep drop is a message like any other). Empty households pass.
+   *  - a household marked do-not-contact is skipped, whoever lives there.
    *  - the tenant's placeholder household never gets a request (no real door).
    *  - households already holding an OPEN request of this purpose are skipped, and the
    *    per-purpose partial index catches any race the pre-check misses (DO NOTHING).
@@ -310,6 +326,12 @@ export class DeliveriesController {
       }
     }
 
+    for (const ids of chunk([...requesterByHousehold.keys()])) {
+      for (const hid of await this.relatedRepo.findHouseholdsDoNotContact(auth.tenant_id, ids)) {
+        if (requesterByHousehold.delete(hid)) skippedBarred++;
+      }
+    }
+
     // Skip households already holding an open request of this kind (tenant-wide, like the
     // index). The pre-check keeps the counts honest; the DO NOTHING below wins any race.
     let skippedOpen = 0;
@@ -371,6 +393,7 @@ export class DeliveriesController {
   }
 
   public async updateRequestNotes(auth: IAuthKeyPayload, id: string, input: UpdateDeliveryRequestType) {
+    await this.assertCampaignsWritable(auth.tenant_id, [id]);
     const updated = await this.requestsRepo.update({
       tenant_id: auth.tenant_id,
       id,
@@ -381,6 +404,13 @@ export class DeliveriesController {
     });
     if (!updated) throw new NotFoundError('Request not found');
     return { id };
+  }
+
+  /** An archived campaign is read-only (§15), and with it the requests that belong to it. */
+  private async assertCampaignsWritable(tenant_id: string, ids: string[], trx?: Transaction<Models>): Promise<void> {
+    for (const campaign_id of await this.requestsRepo.findCampaignIds(tenant_id, ids, trx)) {
+      await this.campaignsRepo.assertWritable({ tenant_id, campaign_id }, trx);
+    }
   }
 
   public async setRequestStatus(auth: IAuthKeyPayload, input: SetDeliveryRequestStatusType) {
@@ -414,6 +444,8 @@ export class DeliveriesController {
         // One request of another campaign refuses the whole batch (§15): the statements below match
         // by id alone and would otherwise change it, or report it as updated.
         await this.requestsRepo.assertWithinPin({ tenant_id: auth.tenant_id, ids: directIds }, trx);
+        // Declining stays possible: an open request keeps the household's only place of its kind.
+        if (input.status !== 'declined') await this.assertCampaignsWritable(auth.tenant_id, directIds, trx);
         // The sign_delivered trigger fires only on a genuine transition, so capture which of
         // these rows were not already delivered before the blanket update below.
         let newlyDelivered: string[] = [];
@@ -466,7 +498,7 @@ export class DeliveriesController {
   public async deliverHouseholdSign(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { household_id: string; campaign_id: string; person_id: string | null; via: string },
+    input: { household_id: string; campaign_id: string; person_id: string | null; via: string; handover: Handover },
   ): Promise<'delivered' | 'already_delivered' | 'other_campaign'> {
     return this.requestsService.deliverHouseholdSign(trx, auth, input);
   }
@@ -475,8 +507,8 @@ export class DeliveriesController {
   public async undoHouseholdSignDelivery(
     trx: Transaction<Models>,
     auth: IAuthKeyPayload,
-    input: { household_id: string; campaign_id: string; via: string },
-  ): Promise<boolean> {
+    input: DeliveryUndo & { campaign_id: string },
+  ): Promise<DeliveryUndoOutcome> {
     return this.requestsService.undoHouseholdSignDelivery(trx, auth, input);
   }
 

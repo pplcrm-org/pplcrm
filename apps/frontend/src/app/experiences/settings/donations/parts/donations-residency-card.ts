@@ -3,7 +3,6 @@ import { CA_PROVINCES, US_STATES } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
-import { SettingsService } from '../../services/settings-service';
 import { DonationsSettingsState } from '../donations-settings.state';
 
 /**
@@ -27,7 +26,6 @@ import { DonationsSettingsState } from '../donations-settings.state';
   host: { class: 'contents' },
 })
 export class DonationsResidencyCardComponent {
-  private readonly settingsSvc = inject(SettingsService);
   private readonly alerts = inject(AlertService);
   private readonly state = inject(DonationsSettingsState);
 
@@ -218,7 +216,7 @@ export class DonationsResidencyCardComponent {
         { key: 'donations.allowed_regions', value: this.selectedRegions().join(',') },
         { key: 'donations.residency_acknowledged', value: true },
       ];
-      await this.settingsSvc.upsert(entries);
+      await this.state.store(entries);
       this.residencyAcknowledged.set(true);
       this.residencyContext.update((ctx) => (ctx ? { ...ctx, residencyAcknowledged: true } : ctx));
       this.alerts.showSuccess('Residency settings confirmed. Donations are no longer paused.');

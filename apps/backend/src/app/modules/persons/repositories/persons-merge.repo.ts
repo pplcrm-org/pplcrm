@@ -1,8 +1,12 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
-import type { Models, TypeTenantId } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+import { slugAfterRename } from '@common';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { isBlankAddress } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
+import { assertDifferentRecords, KEEP_DELIVERY_TIME, pickMergePair } from '../../../lib/merge-pair';
+import { torontoDateString } from '../../../lib/pdf/pdf-common';
 import {
   mergeCampaignPersonFacts,
   mergeEventRegistrations,
@@ -62,23 +66,25 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
    * break a unique key, and the source person is deleted only after every row naming it has moved.
    * Every step lives in this file, below this method: `merge-person-references.spec.ts` reads the
    * file from this method down and fails if a table that names a person is not mentioned.
+   *
+   * `onMerged` runs last, inside the transaction, with the merged-away person's row as it was before
+   * the merge. What it writes is saved only if the merge is.
    */
-  public async mergePersons(input: { tenant_id: string; target_id: string; source_id: string; user_id: string }) {
+  public async mergePersons(
+    input: { tenant_id: string; target_id: string; source_id: string; user_id: string },
+    onMerged?: (trx: Transaction<Models>, removed: Readonly<Selectable<Models['persons']>>) => Promise<void>,
+  ) {
+    assertDifferentRecords(input, 'person');
     return this.transaction().execute(async (trx) => {
-      const target = (await this.getOneBy(
-        'id',
-        { tenant_id: input.tenant_id as TypeTenantId<'persons'>, value: input.target_id },
-        trx,
-      )) as Selectable<Models['persons']>;
-      const source = (await this.getOneBy(
-        'id',
-        { tenant_id: input.tenant_id as TypeTenantId<'persons'>, value: input.source_id },
-        trx,
-      )) as Selectable<Models['persons']>;
-
-      if (!target || !source) {
-        throw new Error('Target or Source person not found');
-      }
+      const locked = await trx
+        .selectFrom('persons')
+        .selectAll()
+        .where('tenant_id', '=', input.tenant_id)
+        .where('id', 'in', [input.target_id, input.source_id])
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const { target, source } = pickMergePair(locked, input, 'person');
 
       const ctx: PersonMergeContext = { input, target, source };
 
@@ -87,9 +93,10 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       await transferLists(trx, ctx);
       await transferTeamMemberships(trx, ctx);
       await reassignTeamCaptaincy(trx, ctx);
+      await cancelOutdatedStatements(trx, ctx);
       await repointRowsWithNoPerPersonUniqueness(trx, ctx);
+      await closeAllButNewestOpenShift(trx, ctx);
       await repointCanvassShiftsAndPings(trx, ctx);
-      await cancelStatementsAndRepointDonationReceipts(trx, ctx);
 
       // 7. Children keyed uniquely per person: one row has to go when both exist; re-point the rest.
       await mergeCampaignPersonFacts(trx, input);
@@ -111,6 +118,7 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       await this.delete({ tenant_id: input.tenant_id, id: input.source_id }, trx);
 
       await deleteSourceHouseholdIfEmpty(trx, ctx);
+      await onMerged?.(trx, source);
 
       return { success: true };
     });
@@ -136,6 +144,9 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
         targetUpdate[field] = sourceVal;
       }
     }
+
+    // A name that was blank until now also goes into the person's web address.
+    Object.assign(targetUpdate, slugAfterRename(targetUpdate, target));
 
     if (await onlySourceHasAddress(trx, ctx)) targetUpdate['household_id'] = source.household_id;
 
@@ -341,8 +352,78 @@ async function reassignTeamCaptaincy(trx: Transaction<Models>, { input }: Person
 }
 
 /**
+ * Cancels the issued year-end statements that the merge makes wrong, so that running the year again
+ * writes one statement with both people's gifts. Must run before the gifts and the receipts move:
+ * the affected years are read from the merged-away person, and issued statements are unique per
+ * person and year.
+ *
+ * - The merged-away person's statement: the donor it was written for no longer exists.
+ * - The kept person's statement for a year in which the merged-away person has gifts or a statement:
+ *   it does not list those gifts, and the year-end run skips a donor who still has a statement.
+ *
+ * Official tax receipts (per_gift, cumulative) are numbered and are never cancelled here. A year for
+ * which either person holds an issued cumulative receipt is skipped by the year-end run, so a cancelled
+ * statement would not be replaced. In such a year a statement is cancelled only when both people have
+ * one, and then it is the merged-away person's.
+ */
+async function cancelOutdatedStatements(trx: Transaction<Models>, { input }: PersonMergeContext): Promise<void> {
+  const gifts = await trx
+    .selectFrom('donations')
+    .select('created_at')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('person_id', '=', input.source_id)
+    .where('status', '=', 'succeeded')
+    .execute();
+  // The year a statement counts a gift in: its calendar year in Toronto.
+  const giftYears = [...new Set(gifts.map((gift) => Number(torontoDateString(gift.created_at).slice(0, 4))))];
+  await sql`
+    WITH issued AS (
+      SELECT id, person_id, kind, coalesce(coverage_year, year) AS covered_year
+      FROM donation_receipts
+      WHERE tenant_id = ${input.tenant_id}
+        AND person_id IN (${input.target_id}, ${input.source_id})
+        AND kind IN ('statement', 'cumulative')
+        AND status = 'issued'
+    ), affected AS (
+      SELECT covered_year FROM issued WHERE kind = 'statement' AND person_id = ${input.source_id}
+      UNION
+      SELECT unnest(${giftYears}::int[])
+    )
+    UPDATE donation_receipts
+    SET status = 'cancelled',
+        cancelled_reason = 'Donor records merged — rerun year-end statements',
+        cancelled_at = now(),
+        cancelled_by = ${input.user_id},
+        updated_at = now(),
+        updatedby_id = ${input.user_id}
+    WHERE tenant_id = ${input.tenant_id}
+      AND id IN (
+        SELECT statement.id
+        FROM issued AS statement
+        JOIN affected USING (covered_year)
+        WHERE statement.kind = 'statement'
+          AND (
+            NOT EXISTS (
+              SELECT 1 FROM issued AS receipt
+              WHERE receipt.kind = 'cumulative' AND receipt.covered_year = statement.covered_year
+            )
+            OR (
+              statement.person_id = ${input.source_id}
+              AND EXISTS (
+                SELECT 1 FROM issued AS other
+                WHERE other.kind = 'statement'
+                  AND other.person_id = ${input.target_id}
+                  AND other.covered_year = statement.covered_year
+              )
+            )
+          )
+      )
+  `.execute(trx);
+}
+
+/**
  * Moves the rows that name the merged-away person and have no per-person unique key: donations,
- * pledges, giving-portal links, delivery requests and routes, knocks, form submissions, tasks,
+ * pledges, receipts, giving-portal links, delivery requests and routes, knocks, form submissions, tasks,
  * workflow runs and street claims. A plain update each, in this order.
  */
 async function repointRowsWithNoPerPersonUniqueness(
@@ -367,6 +448,13 @@ async function repointRowsWithNoPerPersonUniqueness(
     .where('tenant_id', '=', input.tenant_id)
     .where('person_id', '=', input.source_id)
     .execute();
+  // The donor name and address printed on an issued receipt are a frozen snapshot and stay as issued.
+  await trx
+    .updateTable('donation_receipts')
+    .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('person_id', '=', input.source_id)
+    .execute();
   // Giving-portal links follow the surviving person — without this the composite person FK
   // would either reject the source delete or (via CASCADE) silently kill the donor's links.
   await trx
@@ -377,9 +465,16 @@ async function repointRowsWithNoPerPersonUniqueness(
     .execute();
   await trx
     .updateTable('delivery_requests')
-    .set({ person_id: input.target_id })
+    .set({ person_id: input.target_id, delivered_at: KEEP_DELIVERY_TIME })
     .where('tenant_id', '=', input.tenant_id)
     .where('person_id', '=', input.source_id)
+    .execute();
+  // The volunteer who handed the item over.
+  await trx
+    .updateTable('delivery_requests')
+    .set({ delivered_by_person_id: input.target_id, delivered_at: KEEP_DELIVERY_TIME })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('delivered_by_person_id', '=', input.source_id)
     .execute();
   await trx
     .updateTable('delivery_routes')
@@ -422,13 +517,37 @@ async function repointRowsWithNoPerPersonUniqueness(
     .execute();
 }
 
+/**
+ * A person has at most one open canvassing shift (a unique index holds this). When both people have
+ * one, the shift used last stays open and the other is closed at its last activity, the way a shift
+ * that nobody ended is closed.
+ */
+async function closeAllButNewestOpenShift(trx: Transaction<Models>, { input }: PersonMergeContext): Promise<void> {
+  const open = await trx
+    .selectFrom('canvass_shifts')
+    .select('id')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('volunteer_person_id', 'in', [input.target_id, input.source_id])
+    .where('ended_at', 'is', null)
+    .orderBy('last_activity_at', 'desc')
+    .orderBy('id', 'desc')
+    .forUpdate()
+    .execute();
+  const older = open.slice(1).map((shift) => shift.id);
+  if (older.length === 0) return;
+  await trx
+    .updateTable('canvass_shifts')
+    .set({ ended_at: sql`last_activity_at`, end_reason: 'timeout' })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('id', 'in', older)
+    .execute();
+}
+
 /** Moves the merged-away person's walked canvass shifts and location pings to the kept person. */
 async function repointCanvassShiftsAndPings(trx: Transaction<Models>, { input }: PersonMergeContext): Promise<void> {
   // canvass_shifts / canvass_location_pings CASCADE-delete with the person, which would
-  // silently erase walked-shift history (and tonight's live pings) on a merge. Neither
-  // column is part of any unique key, so a plain re-point keeps the shifts. The unlikely
-  // seam — both people somehow holding an open shift at merge time — is left to the
-  // shift lifecycle itself: the next ping's ensureOpenShift closes the older one.
+  // silently erase walked-shift history (and tonight's live pings) on a merge. The one unique
+  // key, one open shift per volunteer, was made safe by closeAllButNewestOpenShift.
   await trx
     .updateTable('canvass_shifts')
     .set({ volunteer_person_id: input.target_id })
@@ -440,43 +559,6 @@ async function repointCanvassShiftsAndPings(trx: Transaction<Models>, { input }:
     .set({ volunteer_person_id: input.target_id })
     .where('tenant_id', '=', input.tenant_id)
     .where('volunteer_person_id', '=', input.source_id)
-    .execute();
-}
-
-/**
- * Cancels the merged-away person's issued year-end statements, then moves all of that person's
- * receipts to the kept person. The cancel must run first: live statements are unique per person and year.
- */
-async function cancelStatementsAndRepointDonationReceipts(
-  trx: Transaction<Models>,
-  { input }: PersonMergeContext,
-): Promise<void> {
-  // donation_receipts: official receipts (per_gift/cumulative) have no per-person
-  // uniqueness — plain re-point; the donor name/address PRINTED on an issued receipt is a
-  // frozen snapshot and stays exactly as issued. Live STATEMENTS are unique per
-  // (person, year), and a merged donor's statement is wrong anyway (it must cover both
-  // histories), so the source's live statements are cancelled first — rerunning the year
-  // regenerates one combined statement — and then every receipt row is re-pointed.
-  await trx
-    .updateTable('donation_receipts')
-    .set({
-      status: 'cancelled',
-      cancelled_reason: 'Donor records merged — rerun year-end statements',
-      cancelled_at: sql`now()`,
-      cancelled_by: input.user_id,
-      updated_at: sql`now()`,
-      updatedby_id: input.user_id,
-    })
-    .where('tenant_id', '=', input.tenant_id)
-    .where('person_id', '=', input.source_id)
-    .where('kind', '=', 'statement')
-    .where('status', '=', 'issued')
-    .execute();
-  await trx
-    .updateTable('donation_receipts')
-    .set({ person_id: input.target_id, updatedby_id: input.user_id, updated_at: sql`now()` })
-    .where('tenant_id', '=', input.tenant_id)
-    .where('person_id', '=', input.source_id)
     .execute();
 }
 
@@ -706,17 +788,20 @@ async function repointPersonConnections(trx: Transaction<Models>, { input }: Per
 }
 
 /** Moves the merged-away person's activity log entries to the kept person. */
-async function repointUserActivity(trx: Transaction<Models>, { input }: PersonMergeContext): Promise<void> {
+async function repointUserActivity(
+  trx: Transaction<Models>,
+  { input, target, source }: PersonMergeContext,
+): Promise<void> {
   // 9b. user_activity keys history by a plain (entity, entity_id) text pair with no foreign
   // key, so the duplicate's logged door-knocks, calls and notes would keep naming an id that
   // no longer exists and become unreachable from either record. Re-point them onto the
-  // survivor so the merged person's history stays complete.
+  // survivor so the merged person's history stays complete. Older entries carry the singular name.
   await trx
     .updateTable('user_activity')
-    .set({ entity_id: String(input.target_id), updated_at: sql`now()`, updatedby_id: input.user_id })
+    .set({ entity_id: String(target.id), updated_at: sql`now()`, updatedby_id: input.user_id })
     .where('tenant_id', '=', input.tenant_id)
-    .where('entity', '=', 'persons')
-    .where('entity_id', '=', String(input.source_id))
+    .where('entity', 'in', ['person', 'persons'])
+    .where('entity_id', '=', String(source.id))
     .execute();
 }
 
@@ -724,12 +809,13 @@ async function repointUserActivity(trx: Transaction<Models>, { input }: PersonMe
  * Deletes the merged-away person's household, with its tag and list rows, when nobody lives there
  * any more. Must run after the merged-away person has been deleted.
  *
- * Two kinds of household stay even when empty:
+ * Three kinds of household stay even when empty:
  * - The workspace's placeholder household. Deleting it clears `tenants.placeholder_household_id`
  *   (ON DELETE SET NULL), and then nobody without an address can be added.
  * - An address with delivery requests, turf doors or door knocks. The delete would remove the
  *   first two and blank the notes on the third, and they describe the address, not the person: moving
  *   them to the kept person's household would send a yard sign to a different house.
+ * - A do-not-contact address. Deleting it would lose the mark, and volunteers could be sent there again.
  */
 async function deleteSourceHouseholdIfEmpty(
   trx: Transaction<Models>,
@@ -739,11 +825,22 @@ async function deleteSourceHouseholdIfEmpty(
   const sourceHhId = source.household_id;
   if (!sourceHhId || sourceHhId === target.household_id) return;
 
+  // Locked first, in its own statement: a row that names this household and is being saved right now is
+  // then either seen by the check below or refused. Without the lock it is deleted with the household.
+  await trx
+    .selectFrom('households')
+    .select('id')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('id', '=', sourceHhId)
+    .forUpdate()
+    .execute();
+
   const removable = await trx
     .selectFrom('households')
     .select('households.id')
     .where('households.tenant_id', '=', input.tenant_id)
     .where('households.id', '=', sourceHhId)
+    .where('households.do_not_contact', '=', false)
     .where((eb) =>
       eb.not(
         eb.or([

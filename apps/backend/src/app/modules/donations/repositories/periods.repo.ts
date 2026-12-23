@@ -1,7 +1,21 @@
 import { sql, type Insertable, type Selectable, type Updateable } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
-import { torontoDateString } from '../../../lib/pdf/pdf-common';
+import { dateColumnString, torontoDateString } from '../../../lib/pdf/pdf-common';
+
+/** A donation period with its first and last day as `YYYY-MM-DD` text, which is what the settings page reads. */
+export type DonationPeriodRow = Omit<Selectable<Models['donation_periods']>, 'start_date' | 'end_date'> & {
+  start_date: string;
+  end_date: string | null;
+};
+
+function withDateText(row: Selectable<Models['donation_periods']>): DonationPeriodRow {
+  return {
+    ...row,
+    start_date: dateColumnString(row.start_date),
+    end_date: row.end_date && dateColumnString(row.end_date),
+  };
+}
 
 export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
   constructor() {
@@ -9,15 +23,16 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
   }
 
   /** The periods the caller may see: all of them, or only their own campaign's (Campaigns §15). */
-  public async getAllForTenant(tenantId: string): Promise<Selectable<Models['donation_periods']>[]> {
+  public async getAllForTenant(tenantId: string): Promise<DonationPeriodRow[]> {
     const campaignId = this.campaignPin();
-    return this.db
+    const rows = await this.db
       .selectFrom('donation_periods')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
       .orderBy('start_date', 'desc')
       .execute();
+    return rows.map(withDateText);
   }
 
   /**
@@ -53,23 +68,25 @@ export class DonationPeriodsRepo extends BaseRepository<'donation_periods'> {
     return row ?? null;
   }
 
-  public insertPeriod(row: Insertable<Models['donation_periods']>): Promise<Selectable<Models['donation_periods']>> {
-    return this.db.insertInto('donation_periods').values(row).returningAll().executeTakeFirstOrThrow();
+  public async insertPeriod(row: Insertable<Models['donation_periods']>): Promise<DonationPeriodRow> {
+    const inserted = await this.db.insertInto('donation_periods').values(row).returningAll().executeTakeFirstOrThrow();
+    return withDateText(inserted);
   }
 
   /** Update one period and return it. Throws when no row matches. */
-  public updatePeriod(
+  public async updatePeriod(
     tenantId: string,
     id: string,
     set: Updateable<Models['donation_periods']>,
-  ): Promise<Selectable<Models['donation_periods']>> {
-    return this.db
+  ): Promise<DonationPeriodRow> {
+    const updated = await this.db
       .updateTable('donation_periods')
       .set(set)
       .where('id', '=', id)
       .where('tenant_id', '=', tenantId)
       .returningAll()
       .executeTakeFirstOrThrow();
+    return withDateText(updated);
   }
 
   public async deletePeriod(tenantId: string, id: string): Promise<void> {

@@ -1,6 +1,9 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FormsService } from './forms-service';
 
+/** The page that made the call shows its failure, so the shared request code must not. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 describe('FormsService', () => {
   let service: FormsService;
   let mockApi: any;
@@ -20,7 +23,7 @@ describe('FormsService', () => {
     (service as any).api = mockApi;
     (service as any).ac = new AbortController();
     // No active context in unit tests (§15): reads go unscoped, writes unstamped.
-    (service as any).campaignContext = { activeCampaignId: () => null };
+    (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => null };
   });
 
   it('should add a new web form via the add mutation', async () => {
@@ -28,7 +31,7 @@ describe('FormsService', () => {
 
     const result = await service.add({ name: 'Signup Form' } as any);
 
-    expect(mockApi.webForms.add.mutate).toHaveBeenCalledWith({ name: 'Signup Form' });
+    expect(mockApi.webForms.add.mutate).toHaveBeenCalledWith({ name: 'Signup Form' }, CALLER_SHOWS_FAILURE);
     expect(result).toEqual({ id: 'f1' });
   });
 
@@ -107,7 +110,10 @@ describe('FormsService', () => {
 
     const result = await service.update('f1', { name: 'Updated' } as any);
 
-    expect(mockApi.webForms.update.mutate).toHaveBeenCalledWith({ id: 'f1', data: { name: 'Updated' } });
+    expect(mockApi.webForms.update.mutate).toHaveBeenCalledWith(
+      { id: 'f1', data: { name: 'Updated' } },
+      CALLER_SHOWS_FAILURE,
+    );
     expect(result).toEqual({ id: 'f1', name: 'Updated' });
   });
 
@@ -116,7 +122,7 @@ describe('FormsService', () => {
 
     const result = await service.getSubmissionsCount('f1');
 
-    expect(mockApi.webForms.getSubmissionsCount.query).toHaveBeenCalledWith('f1');
+    expect(mockApi.webForms.getSubmissionsCount.query).toHaveBeenCalledWith('f1', CALLER_SHOWS_FAILURE);
     expect(result).toBe(12);
   });
 
@@ -134,7 +140,7 @@ describe('FormsService', () => {
 
   describe('campaign scoping (§15)', () => {
     beforeEach(() => {
-      (service as any).campaignContext = { activeCampaignId: () => 'camp-1' };
+      (service as any).campaignContext = { ensureLoaded: () => Promise.resolve(), activeCampaignId: () => 'camp-1' };
     });
 
     it('scopes getAll reads to the active campaign', async () => {
@@ -153,11 +159,10 @@ describe('FormsService', () => {
 
       await service.createForm({ name: 'Signup', type: 'signup' } as any);
 
-      expect(mockApi.webForms.create.mutate).toHaveBeenCalledWith({
-        name: 'Signup',
-        type: 'signup',
-        campaign_id: 'camp-1',
-      });
+      expect(mockApi.webForms.create.mutate).toHaveBeenCalledWith(
+        { name: 'Signup', type: 'signup', campaign_id: 'camp-1' },
+        CALLER_SHOWS_FAILURE,
+      );
     });
   });
 });

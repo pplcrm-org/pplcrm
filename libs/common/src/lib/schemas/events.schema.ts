@@ -81,7 +81,8 @@ export const AddTicketTypeObj = z.object({
   description: descriptionSchema(500),
   price_cents: z.number().int().min(0, 'Price cannot be negative').default(0),
   capacity: z.number().int().positive().nullable().optional(),
-  sort_order: z.number().int().min(0).default(0).optional(),
+  /** Left out: the new ticket type goes last. */
+  sort_order: z.number().int().min(0).optional(),
 });
 
 export const TicketTypeObj = z.object({

@@ -292,9 +292,18 @@ describe('purge_downgraded_inboxes cron', () => {
 
   it('destroys the mail, bodies, attachments, drafts and mailbox grants of a Free tenant past the deadline', async () => {
     const ws = await seedWorkspace({ plan: 'free', purgeScheduledAt: daysFromNow(-1), emailCount: 2 });
+    // A message staff deleted for good before. It must not stay away once a mailbox is connected again.
+    const deletedMessage = { tenant_id: ws.tenantId, campaign_id: ws.campaignId, provider_message_id: 'google:gone' };
+    await db.insertInto('deleted_provider_messages').values(deletedMessage).execute();
 
     await handlePurgeDowngradedInboxes(db);
 
+    const remembered = await db
+      .selectFrom('deleted_provider_messages')
+      .select('provider_message_id')
+      .where('tenant_id', '=', ws.tenantId)
+      .execute();
+    expect(remembered).toEqual([]);
     expect(await countRows('emails', ws.tenantId)).toBe(0);
     expect(await countRows('email_bodies', ws.tenantId)).toBe(0);
     expect(await countRows('email_attachments', ws.tenantId)).toBe(0);

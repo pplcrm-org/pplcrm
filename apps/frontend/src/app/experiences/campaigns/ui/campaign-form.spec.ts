@@ -461,6 +461,55 @@ describe('CampaignFormComponent', () => {
     });
   });
 
+  /**
+   * The campaign list (the switcher's) is read again after a save. A failure there was reported as a
+   * failed save, and the form still said "new", so saving again created a second campaign. (F1:ADM-8)
+   */
+  describe('saving when the campaign list cannot be read again', () => {
+    beforeEach(() => {
+      mockContext.refresh.mockRejectedValue(new Error('Could not reach the server'));
+    });
+
+    it('reports a new campaign as created, and never creates it twice', async () => {
+      await createComponent();
+      setOffice({ name: 'Ward 5 2026' });
+
+      expect(await component['save']()).toBe(true);
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Campaign created');
+      expect(mockAlerts.showError).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/workspace/campaigns']);
+
+      // Should the form still be on screen, another save changes the campaign that was created.
+      setOffice({ name: 'Ward 5, 2026' });
+      await component['save']();
+      expect(mockCampaignsSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockCampaignsSvc.update).toHaveBeenCalledWith(
+        'new-id',
+        expect.objectContaining({ name: 'Ward 5, 2026', seat_areas: [] }),
+      );
+    });
+
+    it('reports an existing campaign as updated', async () => {
+      mockCampaignsSvc.getById.mockResolvedValue({ id: 'c-1', name: 'Ward 5' });
+      await createComponent('c-1');
+      setOffice({ name: 'Ward 5 2026' });
+
+      expect(await component['save']()).toBe(true);
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Campaign updated');
+      expect(mockAlerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('control: still reports a save that the server refuses', async () => {
+      mockCampaignsSvc.add.mockRejectedValue(new Error('refused'));
+      await createComponent();
+      setOffice({ name: 'Ward 5 2026' });
+
+      expect(await component['save']()).toBe(false);
+      expect(mockAlerts.showError).toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('loading an existing campaign', () => {
     it('reads every office field back into the form', async () => {
       mockCampaignsSvc.getById.mockResolvedValue({

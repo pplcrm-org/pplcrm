@@ -236,6 +236,43 @@ describe('mergePersons re-points everything that names the source person', () =>
     expect(String(task.person_id)).toBe(String(target.id));
   });
 
+  // D1:F10
+  it('keeps the name of the volunteer who handed a sign over', async () => {
+    const target = await addPerson('Target');
+    const source = await addPerson('Source');
+    const request = await db
+      .insertInto('delivery_requests')
+      .values({
+        tenant_id: seed.tenantId,
+        campaign_id: seed.campaignId,
+        household_id: seed.householdId,
+        source: 'canvass',
+        status: 'delivered',
+        delivered_at: new Date(),
+        delivered_by_person_id: source.id,
+        createdby_id: seed.userId,
+        updatedby_id: seed.userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    const { delivered_by_person_id } = await db
+      .selectFrom('delivery_requests')
+      .select('delivered_by_person_id')
+      .where('tenant_id', '=', seed.tenantId)
+      .where('id', '=', request.id)
+      .executeTakeFirstOrThrow();
+    expect(String(delivered_by_person_id)).toBe(String(target.id));
+    await db.deleteFrom('delivery_requests').where('tenant_id', '=', seed.tenantId).execute();
+  });
+
   it('re-points official receipts and cancels the source’s live statement (unique per donor-year)', async () => {
     const target = await addPerson('Target');
     const source = await addPerson('Source');
@@ -294,8 +331,9 @@ describe('mergePersons re-points everything that names the source person', () =>
     expect((byId.get(sourceStatementId) as any).status).toBe('cancelled');
     expect((byId.get(sourceStatementId) as any).cancelled_reason).toContain('merged');
     expect(String((byId.get(sourceStatementId) as any).person_id)).toBe(String(target.id));
-    // The target's own statement stands.
-    expect((byId.get(targetStatementId) as any).status).toBe('issued');
+    // The target's own statement lists only the target's gifts, and the year-end run skips a donor who
+    // still has one, so it is cancelled too (D3:money-2). merged-donor-summary.spec.ts covers the years.
+    expect((byId.get(targetStatementId) as any).status).toBe('cancelled');
   });
 
   it('re-points giving-portal links so a merged donor’s emailed links keep working', async () => {
@@ -469,6 +507,53 @@ describe('mergePersons re-points everything that names the source person', () =>
       .where('shift_id', '=', shiftId)
       .executeTakeFirst();
     expect(String(mergedPing.volunteer_person_id)).toBe(String(target.id));
+  });
+
+  // D1: uq_canvass_shifts_open_volunteer allows one open shift per person.
+  it.each([
+    ['the removed person', true],
+    ['the kept person', false],
+  ])('closes the older of two open shifts when %s canvassed last', async (_name, sourceIsNewer) => {
+    const target = await addPerson('Target');
+    const source = await addPerson('Source');
+    const turfId = await addTurf();
+    const EARLIER = new Date('2026-05-01T17:00:00Z');
+    const LATER = new Date('2026-05-01T18:00:00Z');
+    const openShift = async (volunteer_person_id: string, last_activity_at: Date): Promise<string> => {
+      const row = await db
+        .insertInto('canvass_shifts')
+        .values({
+          tenant_id: seed.tenantId,
+          turf_id: turfId,
+          volunteer_person_id,
+          canvasser_name: 'Canvasser',
+          started_at: new Date('2026-05-01T16:00:00Z'),
+          last_activity_at,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(row.id);
+    };
+    const newer = await openShift(sourceIsNewer ? source.id : target.id, LATER);
+    const older = await openShift(sourceIsNewer ? target.id : source.id, EARLIER);
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    const shifts = await db
+      .selectFrom('canvass_shifts')
+      .select(['id', 'volunteer_person_id', 'ended_at', 'end_reason'])
+      .where('tenant_id', '=', seed.tenantId)
+      .orderBy('last_activity_at')
+      .execute();
+    expect(shifts).toEqual([
+      { id: older, volunteer_person_id: String(target.id), ended_at: EARLIER, end_reason: 'timeout' },
+      { id: newer, volunteer_person_id: String(target.id), ended_at: null, end_reason: null },
+    ]);
   });
 
   it('moves the companion volunteer row when only the source person is a volunteer', async () => {
@@ -719,6 +804,18 @@ describe('mergePersons re-points everything that names the source person', () =>
       await db.deleteFrom('delivery_requests').where('tenant_id', '=', seed.tenantId).execute();
     });
 
+    it('is kept when the address is do-not-contact', async () => {
+      const id = await mergeAwayFromOwnHousehold(async (householdId) => {
+        await db
+          .updateTable('households')
+          .set({ do_not_contact: true, do_not_contact_by: 'Sam' })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', householdId)
+          .execute();
+      });
+      expect(await householdExists(id)).toBe(true);
+    });
+
     it('is kept, in its turf, when it is a door in one', async () => {
       const turfId = await addTurf();
       const id = await mergeAwayFromOwnHousehold(async (householdId) => {
@@ -938,17 +1035,29 @@ describe('mergePersons re-points everything that names the source person', () =>
       .filter((helper) => ownBody.includes(`${helper.slice(0, helper.indexOf('('))}(`));
     const mergeBody = [ownBody, ...calledHelpers].join('\n');
 
-    const unhandled = columns.rows
-      .filter((row) => {
-        if (NOT_RE_POINTED[`${row.table_name}.${row.column_name}`]) return false;
-        return !new RegExp(`['"\`]${row.table_name}['"\`]`).test(mergeBody);
-      })
-      .map((row) => `${row.table_name}.${row.column_name}`);
+    // Looks for the column being set to the kept person in a statement on that table: a table can name
+    // two people (delivery_requests: who asked, who handed it over), and moving one is not enough.
+    const unhandledIn = (body: string): string[] =>
+      columns.rows
+        .filter((row) => {
+          if (NOT_RE_POINTED[`${row.table_name}.${row.column_name}`]) return false;
+          return !new RegExp(
+            `(?:updateTable|insertInto)\\(['"\`]${row.table_name}['"\`]\\)[^;]*?\\b${row.column_name}: (?:input|ids)\\.target_id`,
+          ).test(body);
+        })
+        .map((row) => `${row.table_name}.${row.column_name}`);
+    const unhandled = unhandledIn(mergeBody);
+
+    // The check must notice one forgotten column of a table whose other column is moved.
+    expect(unhandledIn(mergeBody.replace('delivered_by_person_id: input.target_id', ''))).toEqual([
+      'delivery_requests.delivered_by_person_id',
+      ...unhandled,
+    ]);
 
     expect(
       unhandled,
       [
-        `These columns name a person but mergePersons() never mentions their table:`,
+        `These columns name a person but mergePersons() never moves them to the kept person:`,
         `  ${unhandled.join('\n  ')}`,
         ``,
         `Merging two people hard-deletes the source person row, so each of these either`,

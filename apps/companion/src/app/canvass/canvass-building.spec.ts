@@ -54,6 +54,15 @@ describe('CanvassBuilding', () => {
     expect(await chips('delivery', units)).toEqual(['Delivered', "Couldn't deliver", 'Waiting']);
   });
 
+  // C1:FIELD-1: said after the request was made. What was delivered before it stays delivered.
+  it('shows a unit still waiting for its delivery as do not contact when the household asked for that', async () => {
+    const units = [
+      unit('101', { delivery_status: 'delivered', dnc: true }),
+      unit('102', { delivery_status: 'pending', dnc: true }),
+    ];
+    expect(await chips('delivery', units)).toEqual(['Delivered', 'Do not contact']);
+  });
+
   it('shows the knock status of each unit when canvassing', async () => {
     const units = [unit('101', { door_outcome: 'no_answer' }), unit('102', {})];
     expect(await chips('canvass', units)).toEqual(['No answer', 'Not visited']);

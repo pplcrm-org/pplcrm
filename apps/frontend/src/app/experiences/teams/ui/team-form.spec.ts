@@ -1,6 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PersonsService } from '../../persons/services/persons-service';
@@ -428,5 +428,86 @@ describe('TeamFormComponent', () => {
     // The effect should trigger and update the payload to clean invalid choices
     expect(component['payload']().team_captain_id).toBe('');
     expect(component['payload']().volunteer_ids).toEqual(['2']);
+  });
+
+  describe('links and leaving', () => {
+    async function openTeam(): Promise<void> {
+      mockTeamsSvc.getById.mockResolvedValue({ id: '123', name: 'North', description: '', volunteers: [] });
+      mockTeamsSvc.delete.mockResolvedValue(true);
+      await TestBed.configureTestingModule({
+        imports: [TeamFormComponent],
+        providers: [
+          provideRouter([]),
+          { provide: TeamsService, useValue: mockTeamsSvc },
+          { provide: PersonsService, useValue: mockPersonsSvc },
+          { provide: AlertService, useValue: mockAlertSvc },
+          { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        ],
+      }).compileComponents();
+      fixture = TestBed.createComponent(TeamFormComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('id', '123');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    /** Runs the route's leave check during `navigate`, as the router does, and counts its questions. */
+    function countLeaveQuestions(): ReturnType<typeof vi.fn> {
+      const choose = vi.fn().mockResolvedValue('discard');
+      mockConfirmDialogSvc.choose = choose;
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(() => component.canDeactivate());
+      return choose;
+    }
+
+    // F1:ADM-6
+    it('"Add task" opens the task form with this team', async () => {
+      await openTeam();
+      const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a[href*="/tasks/add"]'));
+      // One link in the card's header and one in its empty state.
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/tasks/add?team_id=123',
+        '/tasks/add?team_id=123',
+      ]);
+    });
+
+    // F1:ADM-12
+    it('asks nothing about unsaved edits of a team that was just deleted', async () => {
+      await openTeam();
+      const choose = countLeaveQuestions();
+      component['form'].name().value.set('North 2');
+      component['form'].name().markAsDirty();
+      await component['deleteTeam']();
+      expect(mockTeamsSvc.delete).toHaveBeenCalledTimes(1);
+      expect(choose).not.toHaveBeenCalled();
+    });
+
+    it('control: still asks about unsaved edits when the delete was refused', async () => {
+      await openTeam();
+      const choose = countLeaveQuestions();
+      mockTeamsSvc.delete.mockRejectedValue(new Error('refused'));
+      component['form'].name().value.set('North 2');
+      component['form'].name().markAsDirty();
+      await component['deleteTeam']();
+      await component.canDeactivate();
+      expect(choose).toHaveBeenCalledTimes(1);
+    });
+
+    // Same mistake as F1:ADM-12: the Enter key saves without the header's own way out.
+    it('asks nothing after a new team was created with the Enter key', async () => {
+      mockTeamsSvc.add.mockResolvedValue({ id: '9', name: 'South' });
+      await createComponent();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const choose = vi.fn().mockResolvedValue('save');
+      mockConfirmDialogSvc.choose = choose;
+      mockRouter.navigate.mockImplementation(() => component.canDeactivate());
+      component['form'].name().value.set('South');
+      component['form'].name().markAsDirty();
+      await component['save'](new Event('submit', { cancelable: true }));
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/teams']);
+      expect(choose).not.toHaveBeenCalled();
+      expect(mockTeamsSvc.add).toHaveBeenCalledTimes(1);
+    });
   });
 });

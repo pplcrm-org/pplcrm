@@ -104,6 +104,10 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: '**Support level** and **voting status** are picked from a list and belong to the campaign you are working in. **Is not set** finds people with no answer in that campaign. **Is set, but not** finds people with a different answer and leaves out people with none. For text columns on People, Households and Companies, **does not contain** and **does not equal** include records where the column is empty.',
       },
+      {
+        kind: 'p',
+        text: 'In text filters on People, Households and Companies, in list rules and in the search box, `*` stands for any text: `sm*th` finds Smith and Smyth. Every other character stands for itself, `_` and `%` included.',
+      },
       { kind: 'h2', id: 'advanced', text: 'Per-column filters' },
       {
         kind: 'p',
@@ -158,7 +162,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Add tag**: type a tag name and apply it to every selected row at once.',
-          '**Export**: download the selected rows as CSV.',
+          '**Export**: save the selected rows as CSV, also those you selected on other pages. If some of them are not on the page you see, the file is prepared in the background: find it under **Import / export → Exports**.',
           '**Delete**: remove the selected rows, after a confirmation that states the count.',
           '**Clone**: available with exactly one row selected; duplicates it as a starting point.',
           '**Merge**: available with exactly two rows selected; combines them into one record.',

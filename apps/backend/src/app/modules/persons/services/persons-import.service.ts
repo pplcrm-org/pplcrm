@@ -8,7 +8,6 @@ import { chunkRows, IMPORT_CHUNK_SIZE } from '../../../lib/import-rows';
 import { backfillMissingSlugs } from '../../../lib/slug';
 import { backfillPersonPublicIds } from '../../../lib/person-public-id';
 import { resolveCampaignPin } from '../../../lib/campaign-pin';
-import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { logger } from '../../../logger';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -40,7 +39,9 @@ import {
   queueAutomationTriggers,
   resolveBlankHousehold,
   resolveCompanies,
+  rowsThatUseTheirCompany,
   splitByExistingEmail,
+  stillExisting,
   writeElectoralAreas,
 } from './persons-import.writes';
 
@@ -83,6 +84,8 @@ export interface PersonsUploadImportInput {
   tags?: string[];
   duplicate_decision?: 'merge' | 'skip' | 'import_new';
   list_name?: string;
+  /** The campaign the import is for; the caller's own, or the office context, when absent (Campaigns §15). */
+  campaign_id?: string;
 }
 
 export class PersonsImportService extends PersonsServiceBase {
@@ -91,8 +94,12 @@ export class PersonsImportService extends PersonsServiceBase {
    * `import_csv` job — the file is already in blob storage, so nothing row-shaped happens here.
    */
   private async importFromUpload(input: PersonsUploadImportInput, auth: IAuthKeyPayload) {
-    // An Editor's import belongs to the campaign they work in, so the list it creates is one they can open.
-    const campaign_id = pinnedCampaignId() ?? ((await this.currentCampaign.getCurrentCampaignId(auth)) as string);
+    // An import belongs to the campaign the user works in, so the list it creates is one they can open.
+    // An Admin works in the campaign selected in the browser, which the request names.
+    const campaign_id = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: input.campaign_id,
+    });
     await this.assertListNameUsable(auth.tenant_id, campaign_id, input.list_name);
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -412,7 +419,7 @@ export class PersonsImportService extends PersonsServiceBase {
       skipReasons.push(...outcome.chunkSkipReasons);
       if (outcome.blankHouseholdId) run.cachedBlankHouseholdId = outcome.blankHouseholdId;
       for (const [lowerName, companyId] of outcome.companyIdByName) companyIdByName.set(lowerName, companyId);
-      if (!run.autoTagId && outcome.autoTagId) run.autoTagId = outcome.autoTagId;
+      if (outcome.autoTagId) run.autoTagId = outcome.autoTagId;
       if (outcome.staticListId) run.staticListId = outcome.staticListId;
       return true;
     } catch (err: unknown) {
@@ -468,20 +475,39 @@ export class PersonsImportService extends PersonsServiceBase {
     const moves = await findMergesThatAddAnAddress(trx, ctx, mergeEntries);
 
     localBlankHouseholdId = await resolveBlankHousehold(trx, ctx, attemptEntries, localBlankHouseholdId, tally);
-    const fpCache = await findExistingHouseholdsByAddress(trx, ctx, validEntries);
+    const householdIdByKey = await findExistingHouseholdsByAddress(trx, ctx, validEntries);
     const housedEntries = [...attemptEntries, ...[...moves.values()].map((m) => m.entry)];
-    await createMissingHouseholds(trx, ctx, housedEntries, fpCache, tally);
+    await createMissingHouseholds(trx, ctx, housedEntries, householdIdByKey, tally);
     // Every row, skipped ones included: an area is a fact about an address already on file.
-    await writeElectoralAreas(trx, ctx, validEntries, fpCache);
+    await writeElectoralAreas(trx, ctx, validEntries, householdIdByKey);
 
-    const localCompanyIdByName = await resolveCompanies(trx, ctx, keptEntries, run.companyIdByName);
+    const localCompanyIdByName = await resolveCompanies(
+      trx,
+      ctx,
+      rowsThatUseTheirCompany(attemptEntries, mergeEntries),
+      run.companyIdByName,
+    );
     const companyIdFor = (entry: ValidEntry): string | null => {
       const name = entry.sanitized.company;
       return name ? (localCompanyIdByName.get(name.toLowerCase()) ?? null) : null;
     };
 
-    const insertedPersons = await insertPersons(trx, ctx, attemptEntries, localBlankHouseholdId, fpCache, companyIdFor);
-    const mergedPersonIds = await fillBlankFieldsOfMatchedPersons(trx, ctx, mergeEntries, companyIdFor, moves, fpCache);
+    const insertedPersons = await insertPersons(
+      trx,
+      ctx,
+      attemptEntries,
+      localBlankHouseholdId,
+      householdIdByKey,
+      companyIdFor,
+    );
+    const mergedPersonIds = await fillBlankFieldsOfMatchedPersons(
+      trx,
+      ctx,
+      mergeEntries,
+      companyIdFor,
+      moves,
+      householdIdByKey,
+    );
 
     const tagged = await this.upsertChunkTags(trx, ctx, keptEntries, localAutoTagId);
     const { tagRecords } = tagged;
@@ -561,8 +587,9 @@ export class PersonsImportService extends PersonsServiceBase {
 
   /**
    * Chunk step 4. Finds or creates each tag the chunk uses, once per distinct name. Returns the tag
-   * records and the import's own tag id, which is `knownAutoTagId` unless that was empty and this
-   * chunk resolved the tag. Must run inside the chunk's transaction.
+   * records and the import's own tag id. That id is read again for each chunk, because staff can
+   * delete the tag between two chunks; `knownAutoTagId` is the answer only when the import has no tag
+   * of its own. Must run inside the chunk's transaction.
    */
   private async upsertChunkTags(
     trx: Transaction<Models>,
@@ -589,7 +616,7 @@ export class PersonsImportService extends PersonsServiceBase {
         updatedby_id: user_id,
       } as OperationDataType<'tags', 'insert'>;
       const tag = await this.tagsRepo.addOrGet({ row, onConflictColumn: 'name' }, trx);
-      if (name === autoTag && tag?.id != null && !localAutoTagId) localAutoTagId = String(tag.id);
+      if (name === autoTag && tag?.id != null) localAutoTagId = String(tag.id);
       if (tag?.id) {
         tagRecords.push({ name, id: String(tag.id) });
         tagIdByLowerName.set(name.toLowerCase(), String(tag.id));
@@ -613,7 +640,7 @@ export class PersonsImportService extends PersonsServiceBase {
     const advanced = await this.importsRepo.db
       .updateTable('data_imports')
       .set({
-        tag_id: run.autoTagId,
+        // Not tag_id: a committed chunk has stored it, and the tag may have been deleted since.
         inserted_count: results.inserted,
         error_count: results.errors,
         skipped_count: skippedBase + results.skipped,
@@ -741,7 +768,9 @@ export class PersonsImportService extends PersonsServiceBase {
     const trimmedName = listName.trim();
     if (!trimmedName) return null;
 
-    let listId = knownListId ?? undefined;
+    // Staff can delete the list between two chunks. It is then found by name or made again.
+    const listExists = knownListId && (await stillExisting(trx, 'lists', tenant_id, [knownListId])).has(knownListId);
+    let listId = listExists ? knownListId : undefined;
     let listCampaignId = campaign_id;
     if (!listId) {
       // Campaigns §15 — this runs in the import job, where no campaign is bound to the context, so ask

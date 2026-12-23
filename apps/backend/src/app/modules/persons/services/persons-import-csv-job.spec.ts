@@ -600,6 +600,33 @@ describe('import_csv job: list creation and skip accounting against real Postgre
       expect(Number((await importRecord())['households_created'])).toBe(0);
     });
 
+    // D4:3, S8:OPS-2: a town is not a home, so it must not put strangers in one household.
+    it('gives people whose rows name only a town a household each, and keeps the town and the area', async () => {
+      mockCsvBlob(
+        `${HEADER}Ada,ada@example.com,,Springfield,,Ward 4,\nBob,bob@example.com,,Springfield,,Ward 5,\nCy,cy@example.com,.,,,,\n`,
+      );
+
+      await handleImportCsvJob(csvPayload({ mapping }), db);
+
+      const homes = await db
+        .selectFrom('persons')
+        .innerJoin('households', 'households.id', 'persons.household_id')
+        .leftJoin('household_districts', 'household_districts.household_id', 'households.id')
+        .select(['persons.first_name', 'households.id', 'city', 'address_fp_full', 'household_districts.name as ward'])
+        .where('persons.tenant_id', '=', tenantId)
+        .orderBy('persons.first_name')
+        .execute();
+      expect(homes.map((home) => [home.first_name, home.city, home.address_fp_full])).toEqual([
+        ['Ada', 'Springfield', null],
+        ['Bob', 'Springfield', null],
+        // Nothing in this address can be read, so Cy joins the people without one.
+        ['Cy', null, null],
+      ]);
+      expect(new Set(homes.map((home) => home.id)).size).toBe(3);
+      expect(new Set(homes.slice(0, 2).map((home) => home.ward)).size).toBe(2);
+      expect(homes[2]?.ward).toBeNull();
+    });
+
     it('a repeated email in the file creates no household for the dropped row', async () => {
       mockCsvBlob(
         `${HEADER}Ada,ada@example.com,9 New St,Springfield,,,\nAda Two,ada@example.com,10 Other St,Springfield,,,\n`,

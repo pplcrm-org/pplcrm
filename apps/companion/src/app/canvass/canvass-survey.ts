@@ -12,6 +12,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 
 import { CanvassStore, type SurveyDraft } from './canvass-store';
+import type { InterruptedSurvey } from './canvass-store.types';
 import { supportLevelLabel } from './canvass-ui';
 
 /**
@@ -220,7 +221,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
             <span>
               Subscribe to updates
               @if (!canSubscribe()) {
-                <span class="block text-xs text-base-content/60">Add a phone or email to subscribe</span>
+                <span class="block text-xs text-base-content/60">Add an email to subscribe</span>
               }
             </span>
             <input
@@ -322,6 +323,8 @@ export class CanvassSurvey {
   protected readonly yardSignDelivered = signal(false);
   protected readonly setDnc = signal(false);
   protected readonly senior = signal(false);
+  /** "65 or older" as the screen opened. Only a change is an answer worth sending. */
+  private seniorOnFile = false;
   protected readonly phone = signal('');
   protected readonly email = signal('');
   protected readonly subscribe = signal(false);
@@ -348,6 +351,8 @@ export class CanvassSurvey {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   /** The survey exactly as the screen opened. Differing from it is what earns an op. */
   private baseline = '';
+  /** The answers the draft op holds. Closing the screen saves again only when they changed since. */
+  private savedFingerprint: string | null = null;
   /** A one-tap code replaced this visit's survey; the exit save must not resurrect it. */
   private draftWithdrawn = false;
   private savedThisVisit = false;
@@ -396,9 +401,9 @@ export class CanvassSurvey {
     const email = this.email().trim();
     return email === '' || SURVEY_EMAIL.safeParse(email).success;
   });
-  /** A subscription needs somewhere to go: a phone, or an email that is actually one. */
+  /** Updates go out by email, so a subscription needs an address: one typed here, or one on file. */
   protected readonly canSubscribe = computed(
-    () => this.phone().trim() !== '' || (this.email().trim() !== '' && this.emailValid()),
+    () => (this.email().trim() !== '' && this.emailValid()) || this.person()?.has_email === true,
   );
 
   /** Anything on this screen differs from how it opened. Drives the auto-save line. */
@@ -413,12 +418,15 @@ export class CanvassSurvey {
     inject(DestroyRef).onDestroy(() => this.finishVisit());
     const opened = this.openedFor;
     if (opened == null) return;
-    const household = this.store.householdById(opened.household_id);
+    // A page reload closed this screen while it was being filled in: carry on with those answers.
+    const interrupted = this.store.resumeSurveyDraft(opened.household_id, opened.person_id);
+    const household = interrupted?.before ?? this.store.householdById(opened.household_id);
     const person = opened.person_id == null ? null : household?.people.find((p) => p.id === opened.person_id);
     // Age comes off the PERSON, not off a knock: it is a fact about them that any earlier
     // canvasser may have recorded, and pre-filling it is what makes un-ticking it a
     // correction rather than a blanket "not a senior" claim about the whole turf.
-    this.senior.set(person?.senior === true);
+    this.seniorOnFile = person?.senior === true;
+    this.senior.set(this.seniorOnFile);
     const prefill = opened.person_id == null ? household?.hh_survey : person?.survey;
     if (prefill) {
       this.support.set(prefill.support);
@@ -431,6 +439,7 @@ export class CanvassSurvey {
     // After the pre-fill: the baseline is what the volunteer SEES when the screen opens,
     // and only an answer that moves away from it is a conversation worth an op.
     this.baseline = this.fingerprint();
+    if (interrupted) this.continueSurvey(interrupted);
   }
 
   protected back(): void {
@@ -451,7 +460,7 @@ export class CanvassSurvey {
     const personId = this.personId();
     const note = this.errorNote().trim();
     if (householdId == null || personId == null || !note) return;
-    this.store.personResult(householdId, personId, 'data_error', note);
+    if (!this.store.personResult(householdId, personId, 'data_error', note)) return;
     this.alerts.showSuccess('Sent. An organizer will check this record');
     this.cancelCorrection();
     this.back();
@@ -464,7 +473,7 @@ export class CanvassSurvey {
     const householdId = this.householdId();
     const personId = this.personId();
     if (householdId == null || personId == null) return;
-    this.store.personResult(householdId, personId, 'deceased');
+    if (!this.store.personResult(householdId, personId, 'deceased')) return;
     this.alerts.showSuccess('Recorded. They will not be contacted again');
     this.cancelCorrection();
     this.back();
@@ -539,7 +548,7 @@ export class CanvassSurvey {
     const householdId = this.householdId();
     const personId = this.personId();
     if (householdId == null || personId == null) return;
-    this.store.personResult(householdId, personId, result);
+    if (!this.store.personResult(householdId, personId, result)) return;
     const option = this.quickCodes.find((o) => o.result === result);
     this.alerts.showSuccess(`Marked "${option?.label ?? result}"`);
     this.back();
@@ -562,7 +571,7 @@ export class CanvassSurvey {
       wants_yard_sign: this.wantsYardSign(),
       yard_sign_delivered: this.yardSignDelivered(),
       set_dnc: this.setDnc(),
-      senior: isPerson ? this.senior() : false,
+      ...(isPerson && this.senior() !== this.seniorOnFile ? { senior: this.senior() } : {}),
       contact_phone: isPerson && this.phone().trim() ? this.phone().trim() : null,
       // A half-typed email is left out rather than saved wrong; the inline message under
       // the field says so. Everything else still saves.
@@ -570,6 +579,24 @@ export class CanvassSurvey {
       subscribe: isPerson && this.canSubscribe() ? this.subscribe() : false,
       notes: this.notes().trim() ? this.notes().trim() : null,
     };
+  }
+
+  /** Show the answers given before the reload and keep saving them under the same op. */
+  private continueSurvey({ op_id, draft }: InterruptedSurvey): void {
+    this.support.set(draft.support);
+    this.issues.set([...draft.issues]);
+    this.wantsVolunteer.set(draft.wants_volunteer);
+    this.wantsYardSign.set(draft.wants_yard_sign);
+    this.yardSignDelivered.set(draft.yard_sign_delivered);
+    this.setDnc.set(draft.set_dnc);
+    if (draft.senior !== undefined) this.senior.set(draft.senior);
+    this.phone.set(draft.contact_phone ?? '');
+    this.email.set(draft.contact_email ?? '');
+    this.subscribe.set(draft.subscribe);
+    this.notes.set(draft.notes ?? '');
+    this.draftOpId = op_id;
+    this.savedFingerprint = this.fingerprint();
+    this.savedThisVisit = true;
   }
 
   /** Order-blind on issues: re-picking the same chips is the same survey. */
@@ -591,20 +618,21 @@ export class CanvassSurvey {
     }
     const opened = this.openedFor;
     if (opened == null || this.draftWithdrawn) return;
-    if (this.fingerprint() === this.baseline) {
+    const answers = this.fingerprint();
+    if (answers === this.baseline) {
       if (this.draftOpId != null && this.store.discardSurveyDraft(this.draftOpId)) {
         this.draftOpId = null;
+        this.savedFingerprint = null;
         this.savedThisVisit = false;
       }
       return;
     }
-    this.draftOpId = this.store.saveSurveyDraft(
-      opened.household_id,
-      this.personId(),
-      this.currentDraft(),
-      this.draftOpId,
-    );
-    this.savedThisVisit = true;
+    if (answers === this.savedFingerprint) return;
+    const opId = this.store.saveSurveyDraft(opened.household_id, this.personId(), this.currentDraft(), this.draftOpId);
+    this.savedThisVisit = opId != null;
+    if (opId == null) return;
+    this.draftOpId = opId;
+    this.savedFingerprint = answers;
   }
 
   private scheduleSave(): void {

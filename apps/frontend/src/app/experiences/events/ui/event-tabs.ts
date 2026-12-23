@@ -11,6 +11,3 @@ export function placesTaken(taken: unknown, capacity: unknown): string {
   const count = Number(taken ?? 0);
   return capacity == null ? String(count) : `${count} of ${Number(capacity)}`;
 }
-
-/** Follows the workspace's date format, for a column that shows when something starts. */
-export const START_TIME_SUFFIX = ', h:mm a';

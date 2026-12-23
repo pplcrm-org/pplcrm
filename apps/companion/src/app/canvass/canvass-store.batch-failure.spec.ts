@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompanionHousehold, CompanionOpAck, CompanionPerson, CompanionTurfPayload } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
-import { CanvassStore, classifyResultsResponse, type ResultsVerdict } from './canvass-store';
+import { CanvassStore, MAX_UNANSWERED_SENDS, classifyResultsResponse, type ResultsVerdict } from './canvass-store';
 
 // Batch-level failures during sync: the server answers a whole results POST with an HTTP error
 // rather than answering per operation. REVIEW8.md CMP-1 / CMP-2, confirmed in REVIEW10.md.
@@ -572,6 +572,62 @@ describe('CanvassStore sync, batch-level rejection', () => {
 
       expect(store.queue().map((e) => e.op.op_id)).toEqual([first, second]);
       expect(store.blocked()).toHaveLength(0);
+    });
+  });
+
+  // O1:OFF-9: the server leaves a result without an answer when saving it failed on its side.
+  describe('a result the server did not answer', () => {
+    /** Answers every op except those `unanswered` names. */
+    function partialServer(unanswered: () => readonly string[]) {
+      const posts: string[][] = [];
+      const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST' || !String(url).endsWith('/results')) {
+          return Promise.resolve(jsonResponse(turfPayload(FIRST_TURF)));
+        }
+        const ids = (JSON.parse(String(init.body)) as { ops: SentOp[] }).ops.map((op) => op.op_id);
+        posts.push(ids);
+        const acks = ids.filter((id) => !unanswered().includes(id)).map((op_id) => ({ op_id, status: 'applied' }));
+        return Promise.resolve(jsonResponse({ acks }));
+      });
+      return { fetchMock, posts };
+    }
+
+    it('stays queued and visible while the others are saved, and goes out on the next sync', async () => {
+      vi.stubGlobal('fetch', serverMock(() => null).fetchMock);
+      await store.load(TOKEN);
+      const { first, second } = queueTwoDoors();
+      let failing: string[] = [first];
+      const server = partialServer(() => failing);
+      vi.stubGlobal('fetch', server.fetchMock);
+
+      await store.flush();
+      expect(server.posts).toEqual([[first, second]]);
+      expect(store.queue().map((e) => e.op.op_id)).toEqual([first]);
+      expect(store.blocked()).toHaveLength(0);
+
+      failing = [];
+      await store.flush();
+      expect(store.queue()).toHaveLength(0);
+      expect(store.syncStatus()).toBe('idle');
+    });
+
+    it('is set aside where the volunteer can see it once it has failed again and again', async () => {
+      vi.stubGlobal('fetch', serverMock(() => null).fetchMock);
+      await store.load(TOKEN);
+      const { first } = queueTwoDoors();
+      const server = partialServer(() => [first]);
+      vi.stubGlobal('fetch', server.fetchMock);
+
+      for (let i = 0; i < MAX_UNANSWERED_SENDS - 1; i++) await store.flush();
+      expect(store.queue().map((e) => e.op.op_id)).toEqual([first]);
+      await store.flush();
+
+      expect(store.queue()).toHaveLength(0);
+      expect(store.blocked().map((b) => [b.entry.op.op_id, b.retryable])).toEqual([[first, true]]);
+
+      // "Try again" starts the count over instead of setting it aside at the first failure.
+      await store.retryBlocked();
+      expect(store.queue().map((e) => e.op.op_id)).toEqual([first]);
     });
   });
 

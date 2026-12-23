@@ -1,10 +1,10 @@
 import { Icon } from '@icons/icon';
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, type WorkspaceCurrency } from '@common';
+import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, workspaceTimeZone, type WorkspaceCurrency } from '@common';
 
+import { formatStart, formatStartAndEnd } from '../../../shared/format-in-zone';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
@@ -43,7 +43,7 @@ interface FormFieldDef {
   kind: 'text' | 'email' | 'area' | 'country';
 }
 
-type PageState = 'loading' | 'open' | 'notfound' | 'error' | 'thanks';
+type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks';
 
 const FIELD_LABELS: Record<string, string> = {
   first_name: 'First name',
@@ -72,7 +72,7 @@ const COUNTRY_OPTIONS = [
 @Component({
   selector: 'pc-public-event',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, PublicOrgHeader, DatePipe, RouterLink],
+  imports: [Icon, PublicOrgHeader, RouterLink],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
       @switch (state()) {
@@ -101,10 +101,7 @@ const COUNTRY_OPTIONS = [
               <div class="mb-6 flex flex-col gap-2 text-sm text-base-content">
                 <div class="flex items-baseline gap-2">
                   <span class="pc-eyebrow w-24 shrink-0">When</span>
-                  <span>
-                    {{ event()!.start_time | date: 'EEEE, MMMM d, y' }} ·
-                    {{ event()!.start_time | date: 'shortTime' }} – {{ event()!.end_time | date: 'shortTime' }}
-                  </span>
+                  <span>{{ when() }}</span>
                 </div>
                 @if (event()!.location_address) {
                   <div class="flex items-baseline gap-2">
@@ -246,9 +243,7 @@ const COUNTRY_OPTIONS = [
             </h1>
             @if (event(); as details) {
               <p class="text-sm font-medium">{{ details.name }}</p>
-              <p class="text-sm text-base-content/60">
-                {{ details.start_time | date: 'EEEE, MMMM d, y' }} · {{ details.start_time | date: 'shortTime' }}
-              </p>
+              <p class="text-sm text-base-content/60">{{ startsAt() }}</p>
               @if (details.location_address) {
                 <p class="text-sm text-base-content/60">{{ details.location_address }}</p>
               }
@@ -259,6 +254,14 @@ const COUNTRY_OPTIONS = [
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
             <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load this event</h1>
             <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
+          </div>
+        }
+        @case ('closed') {
+          <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
+            <h1 class="mb-2 text-xl font-bold text-base-content">Registration is closed</h1>
+            <p class="text-sm text-base-content/60">
+              {{ orgName() }} isn’t taking registrations for {{ closedName() }}.
+            </p>
           </div>
         }
         @case ('notfound') {
@@ -281,9 +284,21 @@ export class PublicEventComponent implements OnInit {
   private readonly pageMeta = inject(PublicPageMeta);
   protected readonly orgName = signal('Our organization');
   protected readonly event = signal<PublicEventInfo | null>(null);
+  /** The name of an event that takes no registrations, which is all the server says about it. */
+  protected readonly closedName = signal('');
   protected readonly tickets = signal<PublicTicket[]>([]);
   /** The workspace's currency, sent with the event: a visitor has no workspace settings to read. */
   private readonly currency = signal<WorkspaceCurrency>(DEFAULT_CURRENCY);
+  /** The workspace's time zone, sent with the event for the same reason. */
+  private readonly timeZone = signal(workspaceTimeZone(undefined));
+  protected readonly when = computed(() => {
+    const event = this.event();
+    return event ? formatStartAndEnd(event.start_time, event.end_time, this.timeZone()) : '';
+  });
+  protected readonly startsAt = computed(() => {
+    const event = this.event();
+    return event ? formatStart(event.start_time, this.timeZone()) : '';
+  });
   protected readonly isPast = signal(false);
   protected readonly isFull = signal(false);
   protected readonly remaining = signal<number | null>(null);
@@ -406,9 +421,16 @@ export class PublicEventComponent implements OnInit {
       }
       const data = await res.json();
       if (data?.orgName) this.orgName.set(String(data.orgName));
+      if (data?.status === 'closed') {
+        this.closedName.set(String(data.name ?? 'this event'));
+        this.state.set('closed');
+        this.pageMeta.set(this.closedName(), this.orgName());
+        return;
+      }
       this.event.set(data.event as PublicEventInfo);
       this.tickets.set(Array.isArray(data.tickets) ? (data.tickets as PublicTicket[]) : []);
       this.currency.set(toWorkspaceCurrency(data.currency));
+      this.timeZone.set(workspaceTimeZone(data.timeZone));
       this.isPast.set(!!data.isPast);
       this.isFull.set(!!data.isFull);
       this.remaining.set(typeof data.remaining === 'number' ? data.remaining : null);

@@ -13,8 +13,11 @@ export const AddTagObj = z.object({
   type: z.enum(['tag', 'issue']).default('tag').optional(),
 });
 
-export const UpdateTagObj = z.object({
-  name: nameSchema('Tag name', 50).optional(),
+/**
+ * Changes the details of a tag or issue. The name is refused here: `tags.rename` changes it, because
+ * forms, newsletters and list rules hold names and must change with it. The type never changes.
+ */
+export const UpdateTagObj = z.strictObject({
   description: descriptionSchema(500).optional(),
   color: z
     .string()
@@ -22,5 +25,4 @@ export const UpdateTagObj = z.object({
     .regex(/^#([0-9a-fA-F]{6})$/, 'Colour must be a hex value like #ff0000')
     .nullable()
     .optional(),
-  type: z.enum(['tag', 'issue']).optional(),
 });

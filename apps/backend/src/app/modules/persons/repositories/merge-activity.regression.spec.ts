@@ -153,6 +153,8 @@ describe('merging re-points user_activity onto the surviving record', () => {
     const source = await addPerson(hh, 'Duplicate');
     const sourceCall = await addActivity(mine, 'persons', source, 'call');
     const sourceNote = await addActivity(mine, 'persons', source, 'note');
+    // S6:FIELD-3 — older entries carry the singular name, and the record's page shows both.
+    const olderEntry = await addActivity(mine, 'person', source, 'note');
     const targetOwn = await addActivity(mine, 'persons', target, 'call');
     // Same entity + same id text, but another workspace's history: must not be touched.
     const otherTenant = await addActivity(other, 'persons', source, 'call');
@@ -168,6 +170,7 @@ describe('merging re-points user_activity onto the surviving record', () => {
 
     expect(await entityIdOf(mine, sourceCall)).toBe(target);
     expect(await entityIdOf(mine, sourceNote)).toBe(target);
+    expect(await entityIdOf(mine, olderEntry)).toBe(target);
     expect(await entityIdOf(mine, targetOwn)).toBe(target);
     expect(await entityIdOf(other, otherTenant)).toBe(source);
     expect(await entityIdOf(mine, otherEntity)).toBe(source);
@@ -178,6 +181,8 @@ describe('merging re-points user_activity onto the surviving record', () => {
     const source = await addHousehold();
     const sourceVisit = await addActivity(mine, 'households', source, 'knock');
     const sourceNote = await addActivity(mine, 'households', source, 'note');
+    // S6:FIELD-3 — older entries carry the singular name, and the record's page shows both.
+    const olderEntry = await addActivity(mine, 'household', source, 'note');
     const targetOwn = await addActivity(mine, 'households', target, 'knock');
     const otherTenant = await addActivity(other, 'households', source, 'knock');
     const otherEntity = await addActivity(mine, 'persons', source, 'note');
@@ -191,6 +196,7 @@ describe('merging re-points user_activity onto the surviving record', () => {
 
     expect(await entityIdOf(mine, sourceVisit)).toBe(target);
     expect(await entityIdOf(mine, sourceNote)).toBe(target);
+    expect(await entityIdOf(mine, olderEntry)).toBe(target);
     expect(await entityIdOf(mine, targetOwn)).toBe(target);
     expect(await entityIdOf(other, otherTenant)).toBe(source);
     expect(await entityIdOf(mine, otherEntity)).toBe(source);

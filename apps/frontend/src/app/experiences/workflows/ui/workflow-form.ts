@@ -1,5 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
@@ -8,8 +8,12 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   AddWorkflowObj,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
+  LAPSED_DEFAULT_DAYS,
+  LAPSED_MAX_DAYS,
+  LAPSED_MIN_DAYS,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
+  lapsedSupporterDays,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
 } from '@common';
@@ -26,6 +30,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
 import { PcTabOption, TabPanel, Tabs } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
@@ -36,6 +41,7 @@ import { QueryBuilderComponent, QueryBuilderField } from '@frontend/shared/compo
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
+import { IMAGE_UPLOADING_MESSAGE, confirmLeaveDuringUpload } from '../../newsletters/ui/image-upload-leave';
 import { VisualNewsletterEditorComponent } from '../../newsletters/ui/visual-newsletter-editor';
 import { WorkflowsService } from '../services/workflows-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
@@ -53,7 +59,7 @@ import {
   triggerCardMeta,
 } from '../models/automations.model';
 import { AUTOMATION_RECIPES, type AutomationRecipe } from '../models/automation-recipes';
-import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+import { injectUnsavedChanges, warnBeforeTabCloses } from '@frontend/services/unsaved-changes-guard';
 
 interface OptionRow {
   id: string;
@@ -99,6 +105,9 @@ interface EnrollmentRow {
   person_email: string | null;
 }
 
+/** Contacts per page of the Enrolled contacts tab. */
+const ENROLLMENTS_PER_PAGE = 50;
+
 // Spec §16 Automations editor — trigger picker → vertical sequence flow + WORKFLOW SETTINGS /
 // ONLY ENROLL IF / SEQUENCE OVERVIEW / RECENT RUNS rail, plus the Enrolled contacts tab.
 /** The parts of an automation that are not form fields, named as the leave prompt shows them. */
@@ -142,6 +151,8 @@ export class WorkflowFormComponent implements OnInit {
   private readonly campaignsSvc = inject(CampaignsService);
   private readonly eventsSvc = inject(EventsFrontendService);
   private readonly dialogs = inject(ConfirmDialogService);
+  /** True once the user has left: a save or a deletion that ends after that must not open another page. */
+  private destroyed = false;
 
   private readonly _loading = createLoadingGate();
   protected readonly isLoading = this._loading.visible;
@@ -162,6 +173,8 @@ export class WorkflowFormComponent implements OnInit {
   // Which insertion point's ADD A STEP menu is open (index into insertion points), or null.
   protected readonly addMenuIndex = signal<number | null>(null);
   protected readonly editingEmailStepIndex = signal<number | null>(null);
+  /** The email designer's editor while it is open. */
+  private readonly emailEditor = viewChild(VisualNewsletterEditorComponent);
 
   protected readonly steps = signal<SequenceStep[]>([]);
   /**
@@ -176,13 +189,25 @@ export class WorkflowFormComponent implements OnInit {
    * turn a live automation into a manual draft. The form is shown and saved only once `loaded`.
    */
   protected readonly workflowState = signal<WorkflowLoadState>('loaded');
+  /** One page of the enrolled contacts. The counts on this page come from `enrollmentCounts`. */
   protected readonly enrollments = signal<EnrollmentRow[]>([]);
+  protected readonly enrollmentCounts = signal<{ total: number; active: number }>({ total: 0, active: 0 });
+  /** The page of enrolled contacts on screen, from 0. */
+  protected readonly enrollmentPage = signal(0);
+  protected readonly enrollmentsLoading = signal(false);
+  protected readonly enrollmentPageCount = computed(() =>
+    Math.ceil(this.enrollmentCounts().total / ENROLLMENTS_PER_PAGE),
+  );
+  protected readonly enrollmentRangeLabel = computed(() => {
+    const first = this.enrollmentPage() * ENROLLMENTS_PER_PAGE;
+    return `${first + 1}–${first + this.enrollments().length} of ${this.enrollmentCounts().total}`;
+  });
+  private readonly enrollmentsGuard = createRequestGuard(inject(DestroyRef));
   protected readonly runs = signal<RunRow[]>([]);
 
   // Picker option lists.
   protected readonly tags = signal<OptionRow[]>([]);
   protected readonly webForms = signal<OptionRow[]>([]);
-  protected readonly lists = signal<OptionRow[]>([]);
   protected readonly volunteerEvents = signal<OptionRow[]>([]);
   /** Active workspace users, for the Notify team step. */
   protected readonly teamMembers = signal<OptionRow[]>([]);
@@ -194,7 +219,10 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly events = signal<OptionRow[]>([]);
   // Rich list rows so the add-to-list step and the date trigger can filter by type.
   private readonly listRows = signal<ListOptionRow[]>([]);
-  /** add_to_list step targets: static people lists only (smart lists compute their own members). */
+  /**
+   * Static lists of people: the ones the add_to_list step can write to, and the only ones whose
+   * members start a `list_joined` automation (smart lists compute their own members).
+   */
   protected readonly staticPeopleLists = computed<OptionRow[]>(() =>
     this.listRows()
       .filter((l) => !l.is_dynamic && l.object === 'people')
@@ -214,6 +242,9 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly dateArrivesCampaignId = signal<string>('');
   protected readonly dateArrivesListId = signal<string>('');
   protected readonly dateArrivesMaxDays = DATE_ARRIVES_MAX_DAYS_BEFORE;
+
+  protected readonly lapsedMinDays = LAPSED_MIN_DAYS;
+  protected readonly lapsedMaxDays = LAPSED_MAX_DAYS;
 
   // "End the sequence early when..." — sequence-level goals the drip worker checks per tick.
   protected readonly exitConditionOptions = EXIT_CONDITION_OPTIONS;
@@ -283,18 +314,15 @@ export class WorkflowFormComponent implements OnInit {
     {
       id: 'enrolled',
       label: 'Enrolled contacts',
-      badge: this.isNew() ? undefined : this.enrollments().length,
+      badge: this.isNew() ? undefined : this.enrollmentCounts().total,
       disabled: this.isNew(),
       tooltip: this.isNew() ? 'Save the automation to enroll contacts' : undefined,
     },
   ]);
 
   /** How many contacts are part-way through the sequence right now. Saving re-numbers steps and
-   *  the server remaps these enrollments onto the new order, so the editor says so up front.
-   *  Reuses the rows the Enrolled contacts tab already loads — no extra request. */
-  protected readonly activeEnrollmentCount = computed(
-    () => this.enrollments().filter((e) => e.status === 'active').length,
-  );
+   *  the server remaps these enrollments onto the new order, so the editor says so up front. */
+  protected readonly activeEnrollmentCount = computed(() => this.enrollmentCounts().active);
 
   protected readonly triggerMeta = computed(() => triggerCardMeta(this.payload().trigger_type));
 
@@ -324,7 +352,7 @@ export class WorkflowFormComponent implements OnInit {
       case 'web_form_submitted':
         return this.webForms();
       case 'list_joined':
-        return this.lists();
+        return this.staticPeopleLists();
       case 'volunteer_shift_status':
         return SHIFT_STATUS_OPTIONS;
       case 'event_registered':
@@ -333,6 +361,11 @@ export class WorkflowFormComponent implements OnInit {
         return [];
     }
   });
+
+  constructor() {
+    warnBeforeTabCloses(() => this.emailEditor()?.imageUploading() ?? false);
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
 
   public ngOnInit(): void {
     void this.loadPickers();
@@ -389,7 +422,7 @@ export class WorkflowFormComponent implements OnInit {
       ...p,
       trigger_type: type,
       // supporter_lapsed stores its inactivity threshold (days) in trigger_event_id.
-      trigger_event_id: type === 'supporter_lapsed' ? '90' : '',
+      trigger_event_id: type === 'supporter_lapsed' ? String(LAPSED_DEFAULT_DAYS) : '',
       // The trigger decides the email type: locked triggers force it, ambiguous ones reset to
       // the safe default ('marketing') for the author to change. Server-side normalization in
       // the workflows controller re-applies the same rule on save.
@@ -422,6 +455,21 @@ export class WorkflowFormComponent implements OnInit {
 
   protected setTriggerTarget(id: string): void {
     this.payload.update((p) => ({ ...p, trigger_event_id: id }));
+  }
+
+  /**
+   * Puts the typed number of quiet days into the range the daily check accepts, on the page as well,
+   * so the number shown is the number that runs.
+   */
+  protected setLapsedDays(event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    const typed = parseInt(input.value, 10);
+    const days = Number.isNaN(typed)
+      ? LAPSED_DEFAULT_DAYS
+      : Math.min(LAPSED_MAX_DAYS, Math.max(LAPSED_MIN_DAYS, typed));
+    input.value = String(days);
+    this.setTriggerTarget(input.value);
   }
 
   // ── date_arrives config ────────────────────────────────────────────────────
@@ -577,6 +625,11 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   protected closeEmailDesigner(): void {
+    // The finished image is written into the open editor, so closing it now would lose the image.
+    if (this.emailEditor()?.imageUploading()) {
+      this.alertSvc.showInfo(IMAGE_UPLOADING_MESSAGE);
+      return;
+    }
     this.editingEmailStepIndex.set(null);
   }
 
@@ -677,7 +730,7 @@ export class WorkflowFormComponent implements OnInit {
               this.alertSvc.showSuccess('Automation created');
               saved = true;
               if (typeof done === 'function') done();
-              else void this.router.navigate(['/automations', newId]);
+              else if (!this.destroyed) void this.router.navigate(['/automations', newId]);
             } else {
               const id = this.workflowId();
               if (id) {
@@ -726,7 +779,8 @@ export class WorkflowFormComponent implements OnInit {
    * A multi-step editor with no guard: a stray click discarded the whole automation. The steps,
    * trigger and conditions are not form fields, so `changedParts` reports them to the prompt.
    */
-  public canDeactivate(): Promise<boolean> {
+  public async canDeactivate(): Promise<boolean> {
+    if (this.emailEditor()?.imageUploading() && !(await confirmLeaveDuringUpload(this.dialogs))) return false;
     return this.unsavedChanges.confirmDiscardIfDirty(this.payload().name || 'this automation', () =>
       // Pass a no-op `done` so the guard-time save reports back instead of navigating.
       this.save(() => undefined),
@@ -751,7 +805,7 @@ export class WorkflowFormComponent implements OnInit {
       this.form().reset();
       this.workflowsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Automation deleted');
-      await this.router.navigate(['/automations']);
+      if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Could not delete the automation.');
     } finally {
@@ -812,7 +866,6 @@ export class WorkflowFormComponent implements OnInit {
     ]);
     this.tags.set(tags);
     this.webForms.set(forms);
-    this.lists.set(listRaw.map((r) => ({ id: String(r['id']), name: String(r['name'] ?? r['id']) })));
     this.listRows.set(
       listRaw.map((r) => ({
         id: String(r['id']),
@@ -889,7 +942,10 @@ export class WorkflowFormComponent implements OnInit {
         name: record.name || '',
         description: record.description || '',
         trigger_type: trigger,
-        trigger_event_id: record.trigger_event_id || '',
+        trigger_event_id:
+          trigger === 'supporter_lapsed'
+            ? String(lapsedSupporterDays(record.trigger_event_id))
+            : record.trigger_event_id || '',
         message_class:
           storedClass === 'relationship' || storedClass === 'marketing'
             ? storedClass
@@ -955,13 +1011,32 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   private async loadEnrollments(): Promise<void> {
+    await this.showEnrollmentPage(this.enrollmentPage());
+  }
+
+  /** Reads one page of the enrolled contacts and the totals. The newest call decides what is shown. */
+  protected async showEnrollmentPage(page: number): Promise<void> {
     const id = this.workflowId();
     if (!id) return;
+    const isCurrent = this.enrollmentsGuard.begin();
+    const startRow = page * ENROLLMENTS_PER_PAGE;
+    this.enrollmentsLoading.set(true);
     try {
-      const records = await this.workflowsSvc.getEnrollments(id);
+      const [records, counts] = await Promise.all([
+        this.workflowsSvc.getEnrollments(id, { startRow, endRow: startRow + ENROLLMENTS_PER_PAGE }),
+        this.workflowsSvc.getEnrollmentCounts(id),
+      ]);
+      if (!isCurrent()) return;
+      const lastPage = Math.max(0, Math.ceil(counts.total / ENROLLMENTS_PER_PAGE) - 1);
+      // Contacts were removed since, and this page no longer exists.
+      if (page > lastPage) return await this.showEnrollmentPage(lastPage);
       this.enrollments.set((records ?? []) as unknown as EnrollmentRow[]);
+      this.enrollmentCounts.set(counts);
+      this.enrollmentPage.set(page);
     } catch {
-      /* non-fatal */
+      if (isCurrent()) this.alertSvc.showError('Could not load the enrolled contacts.');
+    } finally {
+      if (isCurrent()) this.enrollmentsLoading.set(false);
     }
   }
 
@@ -995,15 +1070,19 @@ export class WorkflowFormComponent implements OnInit {
     this.steps.update((steps) => steps.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }
 
+  /**
+   * An email with no email before it is saved without its condition: the page does not show one there,
+   * and "only if they opened the previous email" would skip everyone.
+   */
   private toStepPayload(): SequenceStepPayload[] {
-    return this.steps().map((s) => ({
+    return this.steps().map((s, index) => ({
       kind: s.kind,
       // wait carries no config; send_email keeps only its engagement condition.
       config:
         s.kind === 'wait'
           ? null
           : s.kind === 'send_email'
-            ? s.config.send_condition
+            ? s.config.send_condition && this.hasEarlierEmailStep(index)
               ? { send_condition: s.config.send_condition }
               : null
             : s.config,

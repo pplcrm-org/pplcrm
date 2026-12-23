@@ -139,7 +139,7 @@
         pc-card-actions
         class="btn btn-xs btn-primary gap-1"
         [routerLink]="['/tasks/add']"
-        [queryParams]="{ team_id: id }"
+        [queryParams]="{ team_id: id() }"
       >
         <pc-icon name="plus" [size]="3"></pc-icon> Add task
       </a>
@@ -147,7 +147,7 @@
       <div class="overflow-x-auto rounded border border-base-200">
         @if (teamTasks().length === 0) {
         <pc-empty-state icon="task" [bordered]="false" title="No tasks assigned to this team yet">
-          <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id }">
+          <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id() }">
             <pc-icon name="plus" [size]="3"></pc-icon> Add task
           </a>
         </pc-empty-state>

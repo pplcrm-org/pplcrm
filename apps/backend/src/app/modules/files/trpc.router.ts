@@ -2,6 +2,7 @@ import { idSchema, getAllOptions, MAX_BULK_IDS } from '../../../../../../libs/co
 import { z } from 'zod';
 import { authProcedure, router } from '../../../trpc';
 import { FilesController } from './controller';
+import { queueUnusedUploadCleanup } from '../../lib/jobs/unused-upload-queue';
 import { signUploadHandle } from '../../lib/signed-download';
 import {
   MAX_ENTITY_REF_LENGTH,
@@ -42,6 +43,8 @@ export const FilesRouter = router({
       // sanitizeFilename strips path separators — the raw filename is interpolated
       // into the blob key, and `../` in it would escape the tenant prefix.
       const storageKey = `uploads/${ctx.auth.tenant_id}/${fileUUID}_${sanitizeFilename(input.filename)}`;
+      // Until registerFile stores the key, nothing else knows the file.
+      await queueUnusedUploadCleanup(ctx.auth.tenant_id, storageKey);
       const uploadUrl = await files.generateUploadSasUrl(storageKey);
       // The key itself is deliberately NOT returned — the client hands back the
       // signed handle instead, so it can never choose which blob it registers.

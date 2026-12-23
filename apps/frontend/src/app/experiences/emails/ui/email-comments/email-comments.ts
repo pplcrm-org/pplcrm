@@ -70,8 +70,7 @@ export class EmailComments {
     // next. It follows the id, because the email object is also replaced when it is marked read.
     effect(() => {
       this.emailId();
-      this.newComment.set('');
-      this.mc.updateFromInput('', 0);
+      this.clearComposer();
     });
 
     // Ensure header/comments are fetched once. Only fetch when value is truly undefined.
@@ -98,15 +97,24 @@ export class EmailComments {
     if (!em?.id || !text || !author || this.saving()) return;
 
     this.saving.set(true);
+    // Emptied now and not after the save, so that text typed meanwhile is the next comment.
+    this.clearComposer();
     try {
       await this.store.addComment(em.id, author, text);
-      // The user may have opened another email meanwhile; the text there is not this comment.
-      if (this.emailId() === em.id) this.newComment.set('');
     } catch (e) {
       console.error('Could not add comment:', e);
+      // The user may have opened another email meanwhile; this comment does not belong there.
+      if (this.emailId() === em.id) {
+        this.newComment.update((typed) => (typed.trim() ? `${text}\n${typed}` : text));
+      }
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private clearComposer(): void {
+    this.newComment.set('');
+    this.mc.updateFromInput('', 0);
   }
 
   public canDelete(comment: Partial<EmailCommentType>): boolean {

@@ -63,7 +63,8 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
       already_voted: 0,
       no_answer: 7,
     },
-    perDay: [{ day: '2026-08-01', conversations: 5, no_answer: 7 }],
+    deliveries: 0,
+    perDay: [{ day: '2026-08-01', conversations: 5, no_answer: 7, deliveries: 0 }],
     byHour: [{ hour: 13, conversations: 5, attempts: 12 }],
     byTeam: [],
     topCanvassers: [{ name: 'Dana', doors: 12 }],
@@ -161,6 +162,35 @@ describe('CanvassingPage', () => {
     // Three bytes more than the text: the UTF-8 mark.
     expect(createObjectURL.mock.calls[0]?.[0]?.size).toBe('Team\nNord'.length + 3);
     expect(alerts.showSuccess).toHaveBeenCalled();
+  });
+
+  // C1:FIELD-9: sign and flyer deliveries were counted as doors where nobody answered.
+  describe('deliveries on the field report', () => {
+    const text = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+
+    it('names them beside the answers and in the bars of the day', async () => {
+      svc.getFieldReport.mockResolvedValue(
+        report({
+          doors: 20,
+          deliveries: 8,
+          perDay: [{ day: '2026-08-01', conversations: 5, no_answer: 7, deliveries: 8 }],
+        }),
+      );
+      await openReport();
+      fixture.detectChanges();
+      expect(text()).toContain('No answer 7');
+      expect(text()).toContain('Deliveries 8');
+      expect(component['maxPerDay']()).toBe(20);
+      const segment = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-mix="no_answer"]');
+      expect(segment?.style.width).toBe('58%');
+    });
+
+    it('says nothing about deliveries when there were none', async () => {
+      await openReport();
+      fixture.detectChanges();
+      expect(text()).toContain('No answer 7');
+      expect(text()).not.toContain('Deliveries');
+    });
   });
 
   describe('the GOTV card on the field report', () => {

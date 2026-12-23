@@ -18,10 +18,21 @@ import { CampaignViewComponent } from './campaign-view';
 describe('CampaignViewComponent', () => {
   let component: CampaignViewComponent;
   let fixture: ComponentFixture<CampaignViewComponent>;
-  let mockCampaignsSvc: { getById: ReturnType<typeof vi.fn> };
+  let mockCampaignsSvc: Record<'getById' | 'getArchivePreview' | 'archive' | 'unarchive', ReturnType<typeof vi.fn>>;
+  let confirm: ReturnType<typeof vi.fn>;
+  let mockAlerts: Record<'showError' | 'showSuccess', ReturnType<typeof vi.fn>>;
+  let refresh: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    mockCampaignsSvc = { getById: vi.fn().mockResolvedValue({ id: 'c-1', name: 'A campaign' }) };
+    mockCampaignsSvc = {
+      getById: vi.fn().mockResolvedValue({ id: 'c-1', name: 'A campaign' }),
+      getArchivePreview: vi.fn().mockResolvedValue({ scheduled_newsletters: [] }),
+      archive: vi.fn().mockResolvedValue({ newsletters_returned_to_draft: 0 }),
+      unarchive: vi.fn().mockResolvedValue(undefined),
+    };
+    mockAlerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    refresh = vi.fn();
+    confirm = vi.fn().mockResolvedValue(true);
   });
 
   async function createComponent(campaign: Record<string, unknown>): Promise<void> {
@@ -31,13 +42,13 @@ describe('CampaignViewComponent', () => {
       imports: [CampaignViewComponent],
       providers: [
         { provide: CampaignsService, useValue: mockCampaignsSvc },
-        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        { provide: AlertService, useValue: mockAlerts },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: {} },
-        { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
+        { provide: ConfirmDialogService, useValue: { confirm } },
         {
           provide: CampaignContextService,
-          useValue: { activeCampaignId: () => null, campaigns: () => [], refresh: vi.fn(), setActive: vi.fn() },
+          useValue: { activeCampaignId: () => null, campaigns: () => [], refresh, setActive: vi.fn() },
         },
       ],
     }).compileComponents();
@@ -117,5 +128,106 @@ describe('CampaignViewComponent', () => {
     await createComponent({ jurisdiction: 'ca_provincial', office_region: 'MB', seat_name: 'Fort Rouge' });
 
     expect(component['receiptHint']()).toBeNull();
+  });
+
+  // The campaign list is read again after the change. A failure there was reported as a refused
+  // archive, although the campaign was already archived. (Same cause as F1:ADM-8)
+  it.each([
+    ['archive', 'Campaign archived'],
+    ['unarchive', 'Campaign unarchived'],
+  ] as const)('reports a finished %s when only the campaign list cannot be read again', async (action, message) => {
+    refresh.mockRejectedValue(new Error('Could not reach the server'));
+    await createComponent({});
+
+    await component[action]();
+
+    expect(mockAlerts.showSuccess).toHaveBeenCalledWith(message);
+    expect(mockAlerts.showError).not.toHaveBeenCalled();
+  });
+
+  it('control: says why an archive was refused', async () => {
+    mockCampaignsSvc.archive.mockRejectedValue(new Error('The office cannot be archived.'));
+    await createComponent({});
+
+    await component['archive']();
+
+    expect(mockAlerts.showError).toHaveBeenCalledWith('The office cannot be archived.');
+    expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+  });
+
+  // D2:4, S8:OPS-10, X1:FE-04: archiving stops newsletters and public pages, so the user reads it first.
+  describe('the archive confirmation', () => {
+    const message = (): string => String(confirm.mock.calls[0]?.[0]?.message);
+
+    it('names the scheduled newsletters that will not be sent, and says that public pages close', async () => {
+      mockCampaignsSvc.getArchivePreview.mockResolvedValue({ scheduled_newsletters: ['Vote tomorrow', 'Thank you'] });
+      mockCampaignsSvc.archive.mockResolvedValue({ newsletters_returned_to_draft: 2 });
+      await createComponent({});
+
+      await component['archive']();
+
+      expect(message()).toContain('2 scheduled newsletters will not be sent and will return to draft:');
+      expect(message()).toContain('• Vote tomorrow\n• Thank you');
+      expect(message()).toContain('public forms, donation pages and event registration pages close');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith(
+        'Campaign archived. 2 scheduled newsletters returned to draft.',
+      );
+    });
+
+    it('counts the newsletters after the first five', async () => {
+      const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((letter) => `News ${letter}`);
+      mockCampaignsSvc.getArchivePreview.mockResolvedValue({ scheduled_newsletters: names });
+      await createComponent({});
+
+      await component['archive']();
+
+      expect(message()).toContain('7 scheduled newsletters will not be sent');
+      expect(message()).toContain('• News E\n• and 2 more');
+      expect(message()).not.toContain('News F');
+    });
+
+    it('does not speak of newsletters that will not be sent when none is scheduled', async () => {
+      await createComponent({});
+      await component['archive']();
+      expect(message()).not.toContain('will not be sent');
+      expect(message()).toContain('donation pages');
+    });
+
+    it('asks the server each time, and archives nothing when the user cancels', async () => {
+      confirm.mockResolvedValue(false);
+      await createComponent({});
+      expect(mockCampaignsSvc.getArchivePreview).not.toHaveBeenCalled();
+      await component['archive']();
+      await component['archive']();
+      expect(mockCampaignsSvc.getArchivePreview).toHaveBeenCalledTimes(2);
+      expect(mockCampaignsSvc.archive).not.toHaveBeenCalled();
+    });
+
+    it('opens once when the button is clicked twice before the server has answered', async () => {
+      await createComponent({});
+      await Promise.all([component['archive'](), component['archive']()]);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(mockCampaignsSvc.archive).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open when the server cannot say what would stop', async () => {
+      mockCampaignsSvc.getArchivePreview.mockRejectedValue(new Error('Could not reach the server'));
+      await createComponent({});
+      await component['archive']();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mockCampaignsSvc.archive).not.toHaveBeenCalled();
+      expect(mockAlerts.showError).toHaveBeenCalledWith('Could not reach the server');
+    });
+  });
+
+  // Item 313 of the browser test: "Save & add more" stood on this page and opened the edit form.
+  it('offers to edit the campaign and has no save button', async () => {
+    await createComponent({});
+
+    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(buttons).toContain('Edit campaign');
+    expect(buttons.filter((label) => label?.includes('Save'))).toEqual([]);
   });
 });

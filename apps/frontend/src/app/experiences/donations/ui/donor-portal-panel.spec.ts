@@ -183,4 +183,18 @@ describe('DonorPortalPanel', () => {
 
     expect(panel['lastUrl']()).toBeNull();
   });
+
+  // F5:REC-1: the page can move to the next person while the question is open.
+  it('revokes the links of the person the question was asked about', async () => {
+    donationsMock.getPortalLinkStatus.mockResolvedValue(ACTIVE);
+    let answer: (yes: boolean) => void = () => undefined;
+    dialogMock.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await render();
+    buttonByText('Revoke').click();
+    fixture.componentRef.setInput('personId', 'p2');
+    fixture.detectChanges();
+    answer(true);
+    await flushMicrotasks();
+    expect(donationsMock.revokePortalLinks.mock.calls).toEqual([['p1']]);
+  });
 });

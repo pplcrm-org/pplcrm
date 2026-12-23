@@ -107,6 +107,59 @@ describe('ComposeEmailComponent.onSend', () => {
     expect(component.sending()).toBe(false); // and the Send button re-enabled
   });
 
+  // REVIEW12, F3:INB-9
+  describe('left while the email is being sent', () => {
+    let accept: () => void;
+    let refuse: (e: Error) => void;
+    let showInfo: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      actions.saveDraft.mockResolvedValue({ id: 'd1' });
+      actions.sendEmail.mockReturnValueOnce(
+        new Promise<void>((resolve, reject) => {
+          accept = resolve;
+          refuse = reject;
+        }),
+      );
+      showInfo = vi.spyOn(TestBed.inject(AlertService), 'showInfo').mockImplementation((): void => undefined);
+      component.payload.set({ ...payload });
+      component.form.subject().markAsDirty();
+      component.attachments.set([new File(['x'], 'plan.pdf')]);
+    });
+
+    it('may close at once, saves no draft, and does not close the window that follows it', async () => {
+      const sending = component.onSend();
+      await expect(component.confirmLeave()).resolves.toBe(true);
+      accept();
+      await sending;
+
+      expect(actions.saveDraft).not.toHaveBeenCalled();
+      expect(finished).not.toHaveBeenCalled();
+      expect(TestBed.inject(ConfirmDialogService).confirm).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text in a draft when the send then fails', async () => {
+      const sending = component.onSend();
+      await component.confirmLeave();
+      refuse(new Error('smtp down'));
+      await sending;
+
+      expect(actions.saveDraft).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ subject: 'Volunteer shift', html: '<p>See you Saturday.</p>' }),
+      );
+      expect(showInfo).toHaveBeenCalledExactlyOnceWith('Your message is in Drafts, without its attached files.');
+    });
+
+    it('removes a draft that was saved during the send', async () => {
+      const sending = component.onSend();
+      const saving = component.saveDraft();
+      accept();
+      await Promise.all([sending, saving]);
+      expect(actions.deleteDraft).toHaveBeenCalledExactlyOnceWith('d1');
+      expect(finished).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('ignores a second send while one is already in flight', async () => {
     let resolveSend: (value: unknown) => void = () => undefined;
     actions.sendEmail.mockReturnValueOnce(

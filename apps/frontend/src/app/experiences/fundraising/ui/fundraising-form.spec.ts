@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../../auth/auth-service';
@@ -355,5 +356,135 @@ describe('FundraisingFormComponent', () => {
 
     expect(writeText).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page snippet copied to clipboard!');
+  });
+
+  // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
+  it('offers every list of the workspace', async () => {
+    mockListsSvc.getAll.mockImplementation(answerWithManyLists);
+    await createComponent();
+    await component['loadLists']();
+    expect(component['availableLists']()).toHaveLength(MANY_LISTS);
+  });
+
+  describe('an existing page', () => {
+    const STORED = {
+      id: 'page-1',
+      name: 'Annual Gala',
+      description: 'Yearly fundraiser',
+      redirect_url: 'https://example.com/thanks',
+      status: 'archived',
+      send_confirmation: true,
+      send_alert: false,
+      form_type: 'donation',
+      target_tags: ['donor'],
+      target_lists: ['l1'],
+      fields: ['first_name', 'last_name', 'email'],
+    };
+    const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const nameBox = (): HTMLInputElement | null =>
+      page().querySelector<HTMLInputElement>('input[placeholder="E.g., Spring Fundraiser"]');
+
+    function button(label: string): HTMLButtonElement {
+      const found = Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.includes(label));
+      if (!found) throw new Error(`No button "${label}".`);
+      return found;
+    }
+
+    function typeName(value: string): void {
+      const box = nameBox();
+      if (!box) throw new Error('No name field.');
+      box.value = value;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    }
+
+    async function open(): Promise<void> {
+      mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-1');
+      await createComponent();
+      fixture.detectChanges();
+      await flush();
+      await flush();
+    }
+
+    beforeEach(() => {
+      mockFormsSvc.getById.mockResolvedValue(STORED);
+      mockFormsSvc.update.mockResolvedValue({});
+      mockConfirmDialogSvc.choose = vi.fn().mockResolvedValue('discard');
+    });
+
+    // F2:OPS-1
+    it.each([
+      ['the request failed', () => mockFormsSvc.getById.mockRejectedValue(new Error('offline'))],
+      ['nothing came back', () => mockFormsSvc.getById.mockResolvedValue(undefined)],
+      ['its fields cannot be read', () => mockFormsSvc.getById.mockResolvedValue({ ...STORED, fields: '{' })],
+    ])('cannot be overwritten with defaults when %s, and can be read again', async (_reason, fail) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      fail();
+      await open();
+      expect(nameBox()).toBeNull();
+      expect(button('Save Donation Page').disabled).toBe(true);
+      component['payload'].update((p) => ({ ...p, name: 'Annual Gala' }));
+      expect(await component['save']()).toBe(false);
+      expect(mockFormsSvc.update).not.toHaveBeenCalled();
+
+      mockFormsSvc.getById.mockResolvedValue(STORED);
+      button('Try again').click();
+      await flush();
+      await flush();
+      expect(nameBox()?.value).toBe('Annual Gala');
+      typeName('Annual Gala 2027');
+      expect(button('Save Donation Page').disabled).toBe(false);
+    });
+
+    // F2:OPS-1
+    it('keeps its lists and its other values when the lists of the workspace cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockListsSvc.getAll.mockRejectedValue(new Error('offline'));
+      await open();
+      expect(page().textContent).not.toContain('No lists created yet');
+      expect(page().textContent).toContain('Your lists could not be loaded');
+      typeName('Annual Gala 2027');
+      expect(await component['save']()).toBe(true);
+      expect(mockFormsSvc.update).toHaveBeenCalledWith('page-1', {
+        name: 'Annual Gala 2027',
+        description: STORED.description,
+        redirect_url: STORED.redirect_url,
+        target_tags: STORED.target_tags,
+        target_lists: STORED.target_lists,
+        status: 'archived',
+        fields: STORED.fields,
+        send_confirmation: true,
+        send_alert: false,
+      });
+    });
+
+    // F2:OPS-1: a slow list request does not hold the page back.
+    it('is shown before the lists of the workspace have arrived', async () => {
+      mockListsSvc.getAll.mockReturnValue(new Promise(() => undefined));
+      await open();
+      expect(nameBox()?.value).toBe('Annual Gala');
+      expect(page().textContent).not.toContain('No lists created yet');
+    });
+
+    // F2:OPS-4
+    it.each([
+      ['lists', () => component['removeList']('l1')],
+      ['tags', () => component['handleTagsChange'](['donor', 'gala'])],
+      ['form fields', () => component['selectedFields'].set(['email'])],
+    ])('can be saved when only its %s changed', async (what, change) => {
+      await open();
+      expect(button('Save Donation Page').disabled).toBe(true);
+      change();
+      fixture.detectChanges();
+      expect(button('Save Donation Page').disabled).toBe(false);
+
+      await component.canDeactivate();
+      expect(mockConfirmDialogSvc.choose).toHaveBeenCalledWith(
+        expect.objectContaining({ message: `Your changes to Annual Gala (${what}) are not saved yet.` }),
+      );
+      expect(await component['save']()).toBe(true);
+      fixture.detectChanges();
+      expect(button('Save Donation Page').disabled).toBe(true);
+    });
   });
 });

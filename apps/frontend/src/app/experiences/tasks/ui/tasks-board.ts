@@ -4,6 +4,7 @@ import { CdkDrag, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@ang
 import { Router } from '@angular/router';
 import {
   TASK_BOARD_STATUSES,
+  TASK_OPEN_FIRST_SORT,
   TASK_STATUS_LABELS,
   TaskBoardStatus,
   UpdateTaskType,
@@ -95,10 +96,12 @@ export class TasksBoard implements OnInit {
             'team_name',
             'position',
           ],
-          // Deterministic board order: manual drag order first, oldest-first tiebreak.
+          // Which tasks fit in the limit: open ones, the top of the columns, the newest. `grouped`
+          // puts the cards of a column in order.
           sortModel: [
+            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
             { colId: 'position', sort: 'asc' },
-            { colId: 'created_at', sort: 'asc' },
+            { colId: 'created_at', sort: 'desc' },
           ],
         }),
         this.userService.getUsers(),
@@ -313,7 +316,7 @@ export class TasksBoard implements OnInit {
     this.applyReorder(columnsPayload);
 
     try {
-      await this.svc.reorder(columnsPayload);
+      await (sameColumn ? this.svc.reorder(columnsPayload) : this.svc.reorder(columnsPayload, moved.id));
       this.svc.triggerRefresh();
       this.flashCard(moved.id);
     } catch (err) {

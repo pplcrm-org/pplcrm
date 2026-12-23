@@ -16,7 +16,7 @@ import { PersonsService } from '@experiences/persons/services/persons-service';
  * `id` input always receives the **numeric record id**, whatever the URL says.
  * A numeric param (old /people/123 deep link or an in-app id navigation) passes
  * straight through — zero extra requests; the view then swaps the address bar
- * to the slug URL via Location.replaceState. RecordNavigationService is
+ * to the slug URL via replaceAddress(). RecordNavigationService is
  * untouched: grids keep handing off numeric ids and the pager walks them.
  *
  * Persons and households/companies differ in how a non-numeric segment is

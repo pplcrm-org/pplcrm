@@ -3,6 +3,7 @@ import {
   CompanionVolunteerStatus,
   ExportCsvInputType,
   ExportCsvResponseType,
+  MAX_QUERY_IDS,
   PERSONINHOUSEHOLDTYPE,
   PersonMergeImpactType,
   QueueExportInputType,
@@ -11,7 +12,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
@@ -108,6 +109,15 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.getByHouseholdId.query({ id: id, options });
   }
 
+  /** Everyone who lives in any of these households. Throws when a part of the answer cannot be read. */
+  public async getIdsInHouseholds(householdIds: string[]): Promise<{ id: string; household_id: string }[]> {
+    const people: { id: string; household_id: string }[] = [];
+    for (let i = 0; i < householdIds.length; i += MAX_QUERY_IDS) {
+      people.push(...(await this.api.persons.getIdsInHouseholds.query(householdIds.slice(i, i + MAX_QUERY_IDS))));
+    }
+    return people;
+  }
+
   public getByCompanyId(id: string, options?: getAllOptionsType) {
     return this.api.persons.getByCompanyId.query({ id: id, options });
   }
@@ -116,8 +126,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.countByCompanyId.query({ id });
   }
 
-  public getById(id: string) {
-    return this.api.persons.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.persons.getById.query(id, { context }) : this.api.persons.getById.query(id);
   }
 
   public async getPeopleInHousehold(id: string | null | undefined, options?: getAllOptionsType) {
@@ -156,7 +166,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
    * to blob storage via `imports.getUploadUrl` and hands over the signed handle plus the column
    * mapping — no rows travel in the mutation body; the server parses, validates and skips.
    */
-  public import(
+  public async import(
     input: {
       upload_handle: string;
       /** Stringified 0-based CSV column index → import field key (PersonsImportMappingObj). */
@@ -168,6 +178,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     },
     options?: { skipErrorHandler?: boolean },
   ): Promise<RouterOutputs['persons']['import']> {
+    // The import, and the list it creates, belong to the campaign the user is working in (§15).
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: options?.skipErrorHandler });
     // Wizard shows its own error state — opt out of the global error toast when asked.
     return this.api.persons.import.mutate(
       {
@@ -177,6 +189,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
         file_name: input.file_name ?? undefined,
         duplicate_decision: input.duplicate_decision ?? 'skip',
         list_name: input.list_name,
+        campaign_id: campaignId,
       },
       options?.skipErrorHandler ? { context: { skipErrorHandler: true } } : undefined,
     );

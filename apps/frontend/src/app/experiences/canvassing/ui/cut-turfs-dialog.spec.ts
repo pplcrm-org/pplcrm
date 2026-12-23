@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
+import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 
 import { CanvassingService } from '../services/canvassing-service';
 import { CutTurfsDialog } from './cut-turfs-dialog';
@@ -321,6 +322,135 @@ describe('CutTurfsDialog', () => {
 
       expect(text).not.toContain('never crosses a boundary line');
       expect(text).not.toContain('does not apply to this campaign');
+    });
+  });
+
+  // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.
+  it('offers every list of the workspace', async () => {
+    const lists = mockLists as { getAllWithCounts: ReturnType<typeof vi.fn<typeof answerWithManyLists>> };
+    lists.getAllWithCounts.mockImplementation(answerWithManyLists);
+    await component['loadUniverses']();
+    expect(component['universes']()).toHaveLength(MANY_LISTS);
+  });
+
+  describe('answers that arrive out of order, and a cut that is still running', () => {
+    const preview = (turfCount: number) => ({
+      doors: 1200,
+      unplaced: 0,
+      turfCount,
+      avgDoorsPerTurf: 0,
+      bounded: true,
+      already_in_turf: 0,
+    });
+
+    function button(label: string): HTMLButtonElement | undefined {
+      const all = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button');
+      return [...all].find((b) => b.textContent?.trim().startsWith(label));
+    }
+
+    async function openSizeStep(): Promise<void> {
+      mockCanvassing.previewCut.mockResolvedValue(preview(30));
+      component['chooseMode']('canvass');
+      component['choosePreset']('everyone');
+      await component['continueToSize']();
+      fixture.detectChanges();
+    }
+
+    // F2:OPS-12: the slower answer for the size chosen first replaced the one on screen.
+    it('previews the size chosen last, and offers no cut until its preview is there', async () => {
+      await openSizeStep();
+      expect(button('Cut 30 turfs')?.disabled).toBe(false);
+      let answerFirst: (value: unknown) => void = () => undefined;
+      let answerLast: (value: unknown) => void = () => undefined;
+      mockCanvassing.previewCut
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)));
+      const [first, , last] = component['presets'];
+      component['setDoors'](first);
+      component['setDoors'](last);
+      fixture.detectChanges();
+      expect(button('Cut')?.disabled).toBe(true);
+
+      answerLast(preview(20));
+      await fixture.whenStable();
+      answerFirst(preview(40));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(component['doorsPerTurf']()).toBe(last);
+      expect(component['preview']()?.turfCount).toBe(20);
+      expect(button('Cut 20 turfs')?.disabled).toBe(false);
+    });
+
+    // F2:OPS-12: a failed preview of an earlier size removed the good one and showed an error.
+    it('ignores the failure of a preview that a later size replaced', async () => {
+      await openSizeStep();
+      let fail: (reason: Error) => void = () => undefined;
+      mockCanvassing.previewCut.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+      mockCanvassing.previewCut.mockResolvedValueOnce(preview(20));
+      component['setDoors'](component['presets'][0]);
+      await component['refreshPreview']();
+      fail(new Error('offline'));
+      await fixture.whenStable();
+      expect(component['preview']()?.turfCount).toBe(20);
+      expect(TestBed.inject(AlertService).showError).not.toHaveBeenCalled();
+    });
+
+    // F2:OPS-12: the answer also moved the reader forward again after Back.
+    it('stays on the step the reader went back to while the doors were being worked out', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      mockCanvassing.ensureUniverseList.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      component['chooseMode']('canvass');
+      component['choosePreset']('supporters');
+      const running = component['continueToSize']();
+      component['back']();
+      answer({ list_id: '9', name: 'All supporters', reused: false });
+      await running;
+      expect(component['step']()).toBe(1);
+      expect(mockCanvassing.previewCut).not.toHaveBeenCalled();
+      expect(component['resolving']()).toBe(false);
+    });
+
+    // F2:OPS-11
+    it('cannot go back or change the size while the turfs are being cut', async () => {
+      await openSizeStep();
+      mockCanvassing.cutTurfs.mockReturnValue(new Promise(() => undefined));
+      void component['cut']();
+      fixture.detectChanges();
+      expect(button('Back')?.disabled).toBe(true);
+      expect(button(String(component['presets'][0]))?.disabled).toBe(true);
+      component['back']();
+      expect(component['step']()).toBe(3);
+    });
+
+    // F2:OPS-11: closed during the request, the page was told nothing was cut.
+    it('tells the page what was cut although the dialog was closed during the request', async () => {
+      await openSizeStep();
+      let finish: (value: unknown) => void = () => undefined;
+      mockCanvassing.cutTurfs.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const told: unknown[] = [];
+      component.done.subscribe((result) => told.push(result));
+      const running = component['cut']();
+      component['cancel']();
+      expect(told).toEqual([]);
+      const result = { created: 12, unplaced: 0, already_in_turf: 0 };
+      finish(result);
+      await running;
+      expect(told).toEqual([result]);
+    });
+
+    it('is removed from the page when a cut fails after the dialog was closed', async () => {
+      await openSizeStep();
+      let fail: (reason: Error) => void = () => undefined;
+      mockCanvassing.cutTurfs.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+      const told: unknown[] = [];
+      component.done.subscribe((result) => told.push(result));
+      const running = component['cut']();
+      component['cancel']();
+      fail(new Error('offline'));
+      await running;
+      expect(told).toEqual([null]);
+      expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith('offline');
     });
   });
 });

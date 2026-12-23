@@ -1,7 +1,13 @@
-import type { InsertObject, Selectable, Transaction, UpdateObject, UpdateResult } from 'kysely';
+import type { InsertObject, Selectable, Transaction, UpdateObject } from 'kysely';
 import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/**
+ * How long the emails of a donation form wait for the payment. Longer than Stripe keeps a payment page
+ * open (a day) and than it keeps reporting a payment again after a failure (three days).
+ */
+const HELD_FORM_MAIL_DAYS = 7;
 
 /**
  * What a public form submission reads and writes outside `web_forms`: the workspace's defaults, the
@@ -88,27 +94,14 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
     trx: Transaction<Models>,
     input: { tenant_id: string; lowercase_email: string },
   ): Promise<
-    Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile' | 'household_id'> | undefined
+    | Pick<Selectable<Models['persons']>, 'id' | 'first_name' | 'last_name' | 'mobile' | 'household_id' | 'public_id'>
+    | undefined
   > {
     return trx
       .selectFrom('persons')
-      .select(['id', 'first_name', 'last_name', 'mobile', 'household_id'])
+      .select(['id', 'first_name', 'last_name', 'mobile', 'household_id', 'public_id'])
       .where('tenant_id', '=', input.tenant_id)
       .where('email', '=', input.lowercase_email)
-      .executeTakeFirst();
-  }
-
-  /** The campaign's household at this full-address fingerprint, compared with `=` as given (null included). */
-  public async findHouseholdIdByAddress(
-    trx: Transaction<Models>,
-    input: { tenant_id: string; campaign_id: string; address_fp_full: string | null },
-  ): Promise<Pick<Selectable<Models['households']>, 'id'> | undefined> {
-    return trx
-      .selectFrom('households')
-      .select('id')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('campaign_id', '=', input.campaign_id)
-      .where('address_fp_full', '=', input.address_fp_full)
       .executeTakeFirst();
   }
 
@@ -124,11 +117,26 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .execute();
   }
 
+  /**
+   * Add a person. Returns undefined when the workspace already has someone with this email address,
+   * also when another submission added them a moment ago: this waits for that one to finish.
+   */
   public async insertPerson(
     trx: Transaction<Models>,
     row: InsertObject<Models, 'persons'>,
-  ): Promise<Pick<Selectable<Models['persons']>, 'id'>> {
-    return trx.insertInto('persons').values(row).returning('id').executeTakeFirstOrThrow();
+  ): Promise<Pick<Selectable<Models['persons']>, 'id'> | undefined> {
+    return trx
+      .insertInto('persons')
+      .values(row)
+      .onConflict((oc) =>
+        oc
+          .columns(['tenant_id', 'email'])
+          // The condition of the index idx_persons_tenant_email_unique.
+          .where(sql<boolean>`email IS NOT NULL AND TRIM(BOTH FROM email) <> ''`)
+          .doNothing(),
+      )
+      .returning('id')
+      .executeTakeFirst();
   }
 
   /**
@@ -180,15 +188,29 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
     return row?.status;
   }
 
-  /** Turn every pending subscription of a person into a subscribed one. */
-  public async confirmPendingSubscriptions(input: { tenant_id: string; person_id: string }): Promise<UpdateResult> {
-    return this.db
+  /** Turn every pending subscription of a person into a subscribed one. Returns how many there were. */
+  public async confirmPendingSubscriptions(input: { tenant_id: string; person_id: string }): Promise<number> {
+    const result = await this.db
       .updateTable('campaign_subscriptions')
       .set({ status: 'subscribed', consent_at: sql`now()`, updated_at: sql`now()` })
       .where('tenant_id', '=', input.tenant_id)
       .where('person_id', '=', input.person_id)
       .where('status', '=', 'pending')
       .executeTakeFirst();
+    return Number(result.numUpdatedRows);
+  }
+
+  /** Whether a person is subscribed in any campaign of the workspace. */
+  public async isSubscribed(input: { tenant_id: string; person_id: string }): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('campaign_subscriptions')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('person_id', '=', input.person_id)
+      .where('status', '=', 'subscribed')
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** The tag with this exact name. `name` must already be trimmed and lower case. */
@@ -205,10 +227,11 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .executeTakeFirst();
   }
 
+  /** Add a tag. Returns undefined when it is there already, also when another transaction has just added it. */
   public async insertTag(
     trx: Transaction<Models>,
     input: { tenant_id: string; name: string; user_id: string },
-  ): Promise<Pick<Selectable<Models['tags']>, 'id'>> {
+  ): Promise<Pick<Selectable<Models['tags']>, 'id'> | undefined> {
     return trx
       .insertInto('tags')
       .values({
@@ -219,29 +242,17 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })
+      .onConflict((oc) => oc.columns(['tenant_id', 'name', 'type']).doNothing())
       .returning('id')
-      .executeTakeFirstOrThrow();
-  }
-
-  /** The link between a person and a tag, if there is one. */
-  public async findPersonTag(
-    trx: Transaction<Models>,
-    input: { tenant_id: string; person_id: string; tag_id: string },
-  ): Promise<Pick<Selectable<Models['map_peoples_tags']>, 'person_id'> | undefined> {
-    return trx
-      .selectFrom('map_peoples_tags')
-      .select('person_id')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('person_id', '=', input.person_id)
-      .where('tag_id', '=', input.tag_id)
       .executeTakeFirst();
   }
 
+  /** Give a person a tag. Returns whether it was added: false when they already had it. */
   public async insertPersonTag(
     trx: Transaction<Models>,
     input: { tenant_id: string; person_id: string; tag_id: string; user_id: string },
-  ): Promise<void> {
-    await trx
+  ): Promise<boolean> {
+    const added = await trx
       .insertInto('map_peoples_tags')
       .values({
         tenant_id: input.tenant_id,
@@ -250,28 +261,18 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })
-      .execute();
-  }
-
-  /** The membership of a person in a list, if there is one. */
-  public async findListMembership(
-    trx: Transaction<Models>,
-    input: { tenant_id: string; person_id: string; list_id: string },
-  ): Promise<Pick<Selectable<Models['map_lists_persons']>, 'person_id'> | undefined> {
-    return trx
-      .selectFrom('map_lists_persons')
-      .select('person_id')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('person_id', '=', input.person_id)
-      .where('list_id', '=', input.list_id)
+      .onConflict((oc) => oc.columns(['tenant_id', 'person_id', 'tag_id']).doNothing())
+      .returning('tag_id')
       .executeTakeFirst();
+    return added !== undefined;
   }
 
+  /** Put a person on a list. Returns whether they were added: false when they were on it already. */
   public async insertListMembership(
     trx: Transaction<Models>,
     input: { tenant_id: string; person_id: string; list_id: string; user_id: string },
-  ): Promise<void> {
-    await trx
+  ): Promise<boolean> {
+    const added = await trx
       .insertInto('map_lists_persons')
       .values({
         tenant_id: input.tenant_id,
@@ -280,7 +281,10 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })
-      .execute();
+      .onConflict((oc) => oc.columns(['tenant_id', 'list_id', 'person_id']).doNothing())
+      .returning('list_id')
+      .executeTakeFirst();
+    return added !== undefined;
   }
 
   /** Record the public submission in the activity log of the form. */
@@ -326,21 +330,26 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       .execute();
   }
 
-  /** Queue the emails that follow a submission. Runs now. */
+  /**
+   * Queue the emails that follow a submission, and return the id of the job. It runs now, or, with
+   * `awaits_payment`, only when the gift is recorded (see `releaseHeldFormMail`). A gift that is never
+   * paid leaves the job waiting until `HELD_FORM_MAIL_DAYS` have passed; it then ends without an email.
+   */
   public async queueFormNotification(
     trx: Transaction<Models>,
     input: {
       tenant_id: string;
       form_id: string;
       thank_submitter: boolean;
+      awaits_payment: boolean;
       email: string;
       first_name: string | null;
       last_name: string | null;
       mobile: string | null;
       notes: string | null;
     },
-  ): Promise<void> {
-    await trx
+  ): Promise<string> {
+    const job = await trx
       .insertInto('background_jobs')
       .values({
         tenant_id: input.tenant_id,
@@ -350,6 +359,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
           type: 'send-webform-notifications',
           formId: input.form_id,
           thankSubmitter: input.thank_submitter,
+          ...(input.awaits_payment ? { awaitsPayment: true } : {}),
           tenantId: input.tenant_id,
           email: input.email,
           firstName: input.first_name,
@@ -357,9 +367,11 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
           mobile: input.mobile,
           notes: input.notes,
         }),
-        run_at: new Date(),
+        run_at: input.awaits_payment ? sql<Date>`now() + make_interval(days => ${HELD_FORM_MAIL_DAYS})` : new Date(),
       })
-      .execute();
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(job.id);
   }
 
   /** Queue the email that asks a new subscriber to confirm. Runs now. */

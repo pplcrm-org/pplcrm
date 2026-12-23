@@ -1,12 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as Sentry from '@sentry/node';
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import type * as StatementTimeout from '../../lib/statement-timeout';
+import { executeJob } from '../job-handlers';
 import { performScheduledDeletions, TENANT_SCOPED_TABLES } from './deletions.handlers';
+
+useExclusiveDbLock(DB_TEST_LOCKS.SCHEDULED_DELETIONS);
 
 // The Stripe client is replaced so the tests control and observe the cancellation. `vi.hoisted`
 // because vi.mock factories run before module-level consts.
@@ -41,10 +45,24 @@ vi.mock('../../lib/statement-timeout', async (importOriginal) => {
   };
 });
 
-vi.mock('@sentry/node', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sentry/node')>()),
-  captureException: vi.fn(),
-}));
+/**
+ * Run and remove the clean-up jobs that the wipe of `tenantId` stored (J1:BG-2). Returns the message of
+ * each job that failed; the worker would try those again (deletions.queued-cleanup.spec.ts).
+ */
+async function runCleanupJobs(tenantId: string): Promise<string[]> {
+  const db = BaseRepository.dbInstance;
+  const jobs = await db
+    .deleteFrom('background_jobs')
+    .where('tenant_id', 'is', null)
+    .where(sql<boolean>`payload->>'wiped_tenant_id' = ${tenantId}`)
+    .returning(['id', 'payload'])
+    .execute();
+  const errors: string[] = [];
+  for (const job of jobs) {
+    await executeJob(job.payload, db, String(job.id)).catch((err: Error) => errors.push(err.message));
+  }
+  return errors;
+}
 
 /**
  * Guard against the 2026-07-24 regression: a tenant-scoped table left out of the wipe list holds a
@@ -273,7 +291,6 @@ describe('scheduled tenant deletion — Stripe cancellation ordering', () => {
       })
       .execute();
     subscriptionsCancel.mockReset().mockResolvedValue({});
-    vi.mocked(Sentry.captureException).mockClear();
   });
 
   afterEach(async () => {
@@ -291,6 +308,7 @@ describe('scheduled tenant deletion — Stripe cancellation ordering', () => {
     });
 
     await performScheduledDeletions(db);
+    expect(await runCleanupJobs(tenantId)).toEqual([]);
 
     expect(subscriptionsCancel).toHaveBeenCalledWith(subscriptionId);
     expect(tenantExistedAtCancelTime).toBe(false);
@@ -311,10 +329,11 @@ describe('scheduled tenant deletion — Stripe cancellation ordering', () => {
 
     const row = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
     expect(row).toBeDefined();
+    await runCleanupJobs(tenantId);
     expect(subscriptionsCancel).not.toHaveBeenCalledWith(subscriptionId);
   });
 
-  it('reports a failed cancellation to Sentry with both ids, after the wipe went ahead', async () => {
+  it('reports a failed cancellation with both ids, after the wipe went ahead', async () => {
     subscriptionsCancel.mockImplementation(async (id: string) => {
       if (id === subscriptionId) throw new Error('Stripe outage');
       return {};
@@ -324,10 +343,9 @@ describe('scheduled tenant deletion — Stripe cancellation ordering', () => {
 
     const after = await db.selectFrom('tenants').select('id').where('id', '=', tenantId).executeTakeFirst();
     expect(after).toBeUndefined();
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({ extra: expect.objectContaining({ tenantId, subscriptionId }) }),
-    );
+    const errors = await runCleanupJobs(tenantId);
+    expect(errors).toHaveLength(1);
+    for (const id of [tenantId, subscriptionId]) expect(errors[0]).toContain(id);
   });
 });
 
@@ -398,7 +416,6 @@ describe("scheduled tenant deletion — donors' monthly gifts", () => {
     subscriptionsList.mockReset().mockImplementation(() => pages());
     sessionsList.mockReset().mockImplementation(() => pages());
     sessionsExpire.mockReset().mockResolvedValue({});
-    vi.mocked(Sentry.captureException).mockClear();
   });
 
   afterEach(async () => {
@@ -419,6 +436,7 @@ describe("scheduled tenant deletion — donors' monthly gifts", () => {
     });
 
     await performScheduledDeletions(db);
+    expect(await runCleanupJobs(tenantId)).toEqual([]);
 
     expect(subscriptionsCancel).toHaveBeenCalledWith(ids.active, {}, onAccount);
     expect(subscriptionsCancel).toHaveBeenCalledWith(ids.pastDue, {}, onAccount);
@@ -440,9 +458,10 @@ describe("scheduled tenant deletion — donors' monthly gifts", () => {
     );
 
     await performScheduledDeletions(db);
+    expect(await runCleanupJobs(tenantId)).toEqual([]);
 
     expect(sessionsExpire.mock.calls).toEqual([['cs_monthly', {}, onAccount]]);
-    expect(cancelledIds().sort()).toEqual([ids.active, ids.pastDue, 'sub_just_started'].sort());
+    expect([...new Set(cancelledIds())].sort()).toEqual([ids.active, ids.pastDue, 'sub_just_started'].sort());
   });
 
   it('reports a failed cancellation and still cancels the others; an already cancelled gift is no failure', async () => {
@@ -454,15 +473,11 @@ describe("scheduled tenant deletion — donors' monthly gifts", () => {
     });
 
     await performScheduledDeletions(db);
+    const errors = await runCleanupJobs(tenantId);
 
     expect(cancelledIds()).toEqual(expect.arrayContaining([ids.active, ids.pastDue, 'sub_gone']));
-    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        extra: expect.objectContaining({ tenantId, accountId: 'acct_wiped', subscriptionId: ids.active }),
-      }),
-    );
+    expect(errors).toHaveLength(1);
+    for (const id of [tenantId, 'acct_wiped', ids.active]) expect(errors[0]).toContain(id);
   });
 
   it('still cancels the stored gifts when Stripe cannot list, and reports the failed check', async () => {
@@ -471,18 +486,18 @@ describe("scheduled tenant deletion — donors' monthly gifts", () => {
     });
 
     await performScheduledDeletions(db);
+    const errors = await runCleanupJobs(tenantId);
 
     expect(cancelledIds().sort()).toEqual([ids.active, ids.pastDue].sort());
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({ extra: expect.objectContaining({ tenantId, accountId: 'acct_wiped' }) }),
-    );
+    expect(errors).toHaveLength(1);
+    for (const id of [tenantId, 'acct_wiped']) expect(errors[0]).toContain(id);
   });
 
   it('cancels nothing when the wipe rolls back', async () => {
     wipeHook.afterWipe = () => Promise.reject(new Error('forced wipe rollback'));
 
     await expect(performScheduledDeletions(db)).rejects.toThrow(`tenant ${tenantId}`);
+    await runCleanupJobs(tenantId);
 
     expect(subscriptionsCancel).not.toHaveBeenCalled();
     expect(sessionsExpire).not.toHaveBeenCalled();
@@ -607,6 +622,7 @@ describe('scheduled tenant deletion — every blob the workspace owns', () => {
 
     try {
       await performScheduledDeletions(db);
+      expect(await runCleanupJobs(tenantId)).toEqual([]);
 
       const deleted = deleteBlob.mock.calls.map(([key]) => key);
       for (const key of Object.values(owned)) expect(deleted).toContain(key);
@@ -669,6 +685,7 @@ describe('scheduled tenant deletion — newsletter image blobs', () => {
 
     try {
       await performScheduledDeletions(db);
+      expect(await runCleanupJobs(tenantId)).toEqual([]);
 
       expect(deleteBlob).toHaveBeenCalledWith(storageKey);
       const rows = await db.selectFrom('newsletter_images').select('id').where('tenant_id', '=', tenantId).execute();

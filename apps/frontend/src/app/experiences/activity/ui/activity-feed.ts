@@ -2,12 +2,15 @@ import { Component, inject, signal, OnInit, linkedSignal, resource, computed, ef
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ActivityService } from '../services/activity.service';
+import { connectionText } from '../connection-text';
+import { isEventTimeField } from '../event-time-fields';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { PcIconNameType } from '@icons/icons.index';
 import { UserService } from '../../../services/user.service';
 import { saveCsvText } from '../../../shared/csv-download';
+import { DateFormatService } from '../../../shared/services/date-format.service';
 import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
@@ -38,6 +41,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', 
 })
 export class ActivityFeed implements OnInit {
   private readonly activitySvc = inject(ActivityService);
+  private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
   private readonly userService = inject(UserService);
 
@@ -339,8 +343,9 @@ export class ActivityFeed implements OnInit {
     }
   }
 
-  private formatValue(val: any): string {
+  private formatValue(field: string, val: any): string {
     if (val === null || val === undefined || val === '') return 'none';
+    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
@@ -370,9 +375,9 @@ export class ActivityFeed implements OnInit {
       case 'export':
         return ' exported ';
       case 'assign':
-        return ' assigned ';
+        return connectionText(meta) ? ' connected ' : ' assigned ';
       case 'unassign':
-        return ' unassigned ';
+        return connectionText(meta) ? ' removed the connection of ' : ' unassigned ';
       case 'close':
         return ' closed ';
       case 'reopen':
@@ -522,6 +527,8 @@ export class ActivityFeed implements OnInit {
 
   protected getActivitySuffix(act: any): string {
     const meta = act.metadata ?? {};
+    const connection = connectionText(meta);
+    if (connection) return ` to ${connection}`;
     if (act.activity === 'assign') {
       const assignee = meta['assigned_to_name'] ?? meta['person_name'] ?? 'someone';
       return ` to ${assignee}`;
@@ -533,8 +540,8 @@ export class ActivityFeed implements OnInit {
         for (const key of keys) {
           const change = meta.changes[key];
           const fieldName = key.replace(/_/g, ' ');
-          const fromVal = this.formatValue(change.from);
-          const toVal = this.formatValue(change.to);
+          const fromVal = this.formatValue(key, change.from);
+          const toVal = this.formatValue(key, change.to);
           parts.push(`${fieldName} from ${fromVal} to ${toVal}`);
         }
         return ` (changed ${parts.join(', ')})`;

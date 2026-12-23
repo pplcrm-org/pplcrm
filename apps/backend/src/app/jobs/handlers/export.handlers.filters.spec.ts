@@ -40,7 +40,12 @@ describe('a filtered background export', () => {
   let uploaded: string;
   let audit: { tenant_id: string; createdby_id: string; updatedby_id: string };
 
-  async function run(table: string, options: Record<string, unknown>, column = 'name'): Promise<string[]> {
+  async function run(
+    table: string,
+    options: Record<string, unknown>,
+    column = 'name',
+    selectedIds?: string[],
+  ): Promise<string[]> {
     const row = await db
       .insertInto('data_exports')
       .values({ tenant_id: tenantId, user_id: userId, entity: table, file_name: 'x.csv', status: 'pending' })
@@ -58,6 +63,7 @@ describe('a filtered background export', () => {
         options,
         columns: [column],
         file_name: 'x.csv',
+        selected_ids: selectedIds,
       },
       db,
     );
@@ -269,6 +275,67 @@ describe('a filtered background export', () => {
 
     it('holds only past events when the archive is exported', async () => {
       expect(await run('volunteer_events', { includeArchived: true })).toEqual(['Phone bank (over)']);
+    });
+  });
+
+  // F4:GRID-2. Rows ticked on several pages of a grid arrive as ids.
+  describe('an export of selected rows', () => {
+    const idsOf = async (table: string, names: string[]): Promise<string[]> => {
+      const rows = await db
+        .selectFrom(table)
+        .select(['id', 'name'])
+        .where('tenant_id', '=', tenantId)
+        .where('name', 'in', names)
+        .execute();
+      const idOf = new Map(rows.map((row: { id: string; name: string }) => [row.name, String(row.id)]));
+      return names.map((name) => String(idOf.get(name)));
+    };
+
+    it('holds exactly the rows asked for, across several batches', async () => {
+      await addTasks([1, 2, 3, 4, 5, 6, 7].map((n) => ({ name: `Task ${n}` })));
+      const wanted = ['Task 7', 'Task 1', 'Task 3', 'Task 4', 'Task 6'];
+      const ids = await idsOf('tasks', wanted);
+      expect(await run('tasks', {}, 'name', [...ids, ids[0] ?? ''])).toEqual([...wanted].sort());
+      expect(await lastExport()).toMatchObject({ status: 'completed', row_count: 5 });
+    });
+
+    it('never holds a row of another workspace', async () => {
+      const otherTenant = rand();
+      await db.insertInto('tenants').values({ id: otherTenant, name: 'Other workspace' }).execute();
+      const foreign = await db
+        .insertInto('tasks')
+        .values({ name: 'Foreign', status: 'todo', ...audit, tenant_id: otherTenant })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await addTasks([{ name: 'Mine' }]);
+      try {
+        const [mine] = await idsOf('tasks', ['Mine']);
+        expect(await run('tasks', {}, 'name', [String(foreign.id), String(mine)])).toEqual(['Mine']);
+      } finally {
+        await db.deleteFrom('tasks').where('tenant_id', '=', otherTenant).execute();
+        await db.deleteFrom('tenants').where('id', '=', otherTenant).execute();
+      }
+    });
+
+    it('holds only the assigned campaign of a member who works in one', async () => {
+      await addNewsletters([
+        { name: 'Office letter', campaign_id: officeId },
+        { name: 'Election letter', campaign_id: electionId },
+      ]);
+      const ids = await idsOf('newsletters', ['Office letter', 'Election letter']);
+      expect(await run('newsletters', {}, 'name', ids)).toEqual(['Election letter', 'Office letter']);
+      await db
+        .updateTable('authusers')
+        .set({ role: 'user', campaign_id: electionId })
+        .where('id', '=', userId)
+        .execute();
+      expect(await run('newsletters', {}, 'name', ids)).toEqual(['Election letter']);
+    });
+
+    it('leaves out a task archived since it was ticked', async () => {
+      await addTasks([{ name: 'Open' }, { name: 'Gone', status: 'archived' }]);
+      const ids = await idsOf('tasks', ['Open', 'Gone']);
+      expect(await run('tasks', {}, 'name', ids)).toEqual(['Open']);
     });
   });
 

@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
+import { loadTenantTimeZone } from './local-time';
 import { bindRequestTenant, runAcrossTenants } from './tenant-context';
 import { env } from '../../env';
 
@@ -88,6 +89,11 @@ export async function publicWorkspaceCurrency(tenantId: string): Promise<Workspa
     .where('key', '=', 'organization.currency')
     .executeTakeFirst();
   return toWorkspaceCurrency(row?.value);
+}
+
+/** The zone a workspace's event times are in, for public pages. The emails about an event print the same one. */
+export function publicWorkspaceTimeZone(tenantId: string): Promise<string> {
+  return loadTenantTimeZone(BaseRepository.dbInstance, tenantId);
 }
 
 /**

@@ -4,6 +4,7 @@ import { env } from '../../../../env';
 import { getStripe, isMockMode, stripe } from '../../../lib/stripe-platform-client';
 import { logger } from '../../../logger';
 import { TenantsRepo } from '../../auth/repositories/tenants.repo';
+import { NOTHING_PAID_BEYOND, type StoredSubscription } from '../paid-quantity';
 import { BillingRepo } from '../repositories/billing.repo';
 
 /*
@@ -51,6 +52,13 @@ export function isModifiableSubscriptionStatus(status: string | null | undefined
   return (MODIFIABLE_SUBSCRIPTION_STATUSES as readonly string[]).includes(status ?? '');
 }
 
+/** Statuses of a subscription Stripe will never charge again. It cannot be revived. */
+const ENDED_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired'] as const;
+
+export function isEndedSubscriptionStatus(status: string): boolean {
+  return (ENDED_SUBSCRIPTION_STATUSES as readonly string[]).includes(status);
+}
+
 /** Stripe has stopped retrying the payment. The subscription still exists and can be paid to revive it. */
 export const UNPAID_STATUS = 'unpaid';
 
@@ -65,6 +73,7 @@ export const UNPAID_PLAN_COLUMNS = {
   subscription_ends_at: null,
   subscription_quantity: 1,
   subscription_interval: 'month',
+  ...NOTHING_PAID_BEYOND,
 } as const;
 
 /**
@@ -136,15 +145,11 @@ export const billingRepo = new BillingRepo();
 /** The subset of `tenants` columns the webhook/reconciliation paths read — `getOneBy` selects
  * every column (no subset requested), so narrowing to just these is honest, not a type lie; see
  * pplcrm-any-exceptions §2. */
-export interface TenantBillingRow {
+export interface TenantBillingRow extends StoredSubscription {
   id: string;
-  admin_id: string | null;
-  subscription_plan: string | null;
   subscription_status: string | null;
-  subscription_quantity: number | null;
   subscription_interval: BillingInterval;
   stripe_customer_id: string | null;
-  stripe_subscription_id: string | null;
 }
 
 export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
@@ -153,10 +158,12 @@ export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
   if (typeof r['id'] !== 'string') return undefined;
   return {
     id: r['id'],
-    admin_id: typeof r['admin_id'] === 'string' ? r['admin_id'] : null,
     subscription_plan: typeof r['subscription_plan'] === 'string' ? r['subscription_plan'] : null,
     subscription_status: typeof r['subscription_status'] === 'string' ? r['subscription_status'] : null,
     subscription_quantity: typeof r['subscription_quantity'] === 'number' ? r['subscription_quantity'] : null,
+    subscription_paid_quantity:
+      typeof r['subscription_paid_quantity'] === 'number' ? r['subscription_paid_quantity'] : null,
+    subscription_paid_until: r['subscription_paid_until'] instanceof Date ? r['subscription_paid_until'] : null,
     subscription_interval: asBillingInterval(r['subscription_interval']),
     stripe_customer_id: typeof r['stripe_customer_id'] === 'string' ? r['stripe_customer_id'] : null,
     stripe_subscription_id: typeof r['stripe_subscription_id'] === 'string' ? r['stripe_subscription_id'] : null,

@@ -126,6 +126,101 @@ describe('openCsvStream', () => {
   });
 });
 
+// P4:DATA-2
+describe('openCsvStream when the reader stops before the end of the file', () => {
+  const HEADER = 'first,last\n';
+  const PIECE_BYTES = 64 * 1024;
+  const GIVE_UP_AFTER_MS = 5_000;
+  const NEXT_PIECE_AFTER_MS = 1_000;
+
+  const rows = (from: number, count: number): string =>
+    Array.from({ length: count }, (_, i) => `First${from + i},Last${from + i}\n`).join('');
+
+  /** The file in pieces, each a moment after it is asked for, as a download delivers it. */
+  function download(rowCount: number): Readable {
+    const file = Buffer.from(HEADER + rows(0, rowCount));
+    let at = 0;
+    return new Readable({
+      read() {
+        setImmediate(() => {
+          this.push(at >= file.length ? null : file.subarray(at, at + PIECE_BYTES));
+          at += PIECE_BYTES;
+        });
+      },
+    });
+  }
+
+  async function read(source: Readable, stopAfter: number): Promise<'finished' | 'still waiting'> {
+    const { records } = await openCsvStream(source);
+    let count = 0;
+    let timer: NodeJS.Timeout | undefined;
+    const reading = (async () => {
+      for await (const _record of records) if (++count >= stopAfter) break;
+      return 'finished' as const;
+    })();
+    const givingUp = new Promise<'still waiting'>((resolve) => {
+      timer = setTimeout(() => resolve('still waiting'), GIVE_UP_AFTER_MS);
+    });
+    return Promise.race([reading, givingUp]).finally(() => clearTimeout(timer));
+  }
+
+  it('control: reading to the end ends the download', async () => {
+    const source = download(20_000);
+    expect(await read(source, Number.POSITIVE_INFINITY)).toBe('finished');
+    expect(source.readableEnded).toBe(true);
+  });
+
+  it('closes the download', async () => {
+    const source = download(100_000);
+    expect(await read(source, 20_000)).toBe('finished');
+    expect(source.destroyed).toBe(true);
+  });
+
+  it('finishes when the next piece of the file arrives only after the reader stopped', async () => {
+    let asked = 0;
+    const source = new Readable({
+      read() {
+        asked += 1;
+        if (asked === 1) this.push(Buffer.from(HEADER + rows(0, 6_000)));
+        else if (asked === 2) setTimeout(() => this.push(Buffer.from(rows(6_000, 50_000))), NEXT_PIECE_AFTER_MS);
+        else this.push(null);
+      },
+    });
+    expect(await read(source, 5_999)).toBe('finished');
+    expect(source.destroyed).toBe(true);
+  });
+
+  it('finishes and closes the download when the next piece never arrives', async () => {
+    let asked = 0;
+    const source = new Readable({
+      read() {
+        asked += 1;
+        if (asked === 1) this.push(Buffer.from(HEADER + rows(0, 6_000)));
+      },
+    });
+    expect(await read(source, 5_999)).toBe('finished');
+    expect(source.destroyed).toBe(true);
+  });
+
+  it('passes on a download that fails half-way, and does not wait', async () => {
+    let asked = 0;
+    const source = new Readable({
+      read() {
+        asked += 1;
+        if (asked === 1) this.push(Buffer.from(HEADER + rows(0, 6_000)));
+        else setImmediate(() => this.destroy(new Error('read ECONNRESET')));
+      },
+    });
+    await expect(read(source, Number.POSITIVE_INFINITY)).rejects.toThrow('read ECONNRESET');
+  });
+
+  it('closes the download when the file cannot be parsed', async () => {
+    const broken = Readable.from([Buffer.from(HEADER), Buffer.from('"never closed'), Buffer.alloc(PIECE_BYTES, 'x')]);
+    await expect(read(broken, Number.POSITIVE_INFINITY)).rejects.toThrow(/Quote/);
+    expect(broken.destroyed).toBe(true);
+  });
+});
+
 describe('applyColumnMapping', () => {
   it('keeps only mapped columns, keyed by field', () => {
     const mapped = applyColumnMapping(['Jane', 'Doe', 'jane@example.com', 'ignored'], {
@@ -148,6 +243,16 @@ describe('applyColumnMapping', () => {
     expect(applyColumnMapping(['555-1', '555-2'], { '0': 'mobile', '1': 'home_phone' })).toEqual({
       mobile: '555-1',
       home_phone: '555-2',
+    });
+  });
+
+  // C2:ADMIN-3
+  it('takes off the apostrophe that an export puts before text that starts like a formula', () => {
+    const record = ["'+1 416 555 0100", "'t Hooft", "'-"];
+    expect(applyColumnMapping(record, { '0': 'phone', '1': 'last_name', '2': 'notes' })).toEqual({
+      phone: '+1 416 555 0100',
+      last_name: "'t Hooft",
+      notes: '-',
     });
   });
 

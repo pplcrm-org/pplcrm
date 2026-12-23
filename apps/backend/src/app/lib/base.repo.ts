@@ -34,6 +34,7 @@ import type { GridColumnFilter } from '../../../../../libs/common/src';
 import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
+import { escapeLike, typedPattern } from './like-escape';
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Client, Pool } from 'pg';
 import { env } from '../../env';
@@ -309,7 +310,7 @@ export class BaseRepository<T extends keyof Models> {
       return Promise.resolve([]);
     }
 
-    let query = this.getSelectWithColumns(options, trx).where(input.column, 'ilike', input.key + '%');
+    let query = this.getSelectWithColumns(options, trx).where(input.column, 'ilike', escapeLike(input.key) + '%');
     if (this.table !== 'tenants') {
       query = query.where('tenant_id' as ReferenceExpression<Models, T>, '=', input.tenant_id);
     }
@@ -640,11 +641,11 @@ export class BaseRepository<T extends keyof Models> {
       }
     }
 
-    // Allow users to type * as a wildcard character; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping (startsWith → trailing %, contains → both, etc.)
     // is always applied on top — Postgres collapses consecutive %% automatically,
     // so 'dana*' with contains becomes '%dana%%' → effectively '%dana%'.
-    const normalized = String(val).replace(/\*/g, '%');
+    const normalized = typedPattern(String(val));
     if (op === 'in') return this.whereAnyOf(query, sql.ref(column), val);
     const whereNot = (pattern: string) =>
       keepBlanks
@@ -706,9 +707,9 @@ export class BaseRepository<T extends keyof Models> {
       }
     }
 
-    // Allow users to type * as a wildcard; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
-    const normalized = String(val).replace(/\*/g, '%');
+    const normalized = typedPattern(String(val));
     if (op === 'in') return this.whereAnyOf(query, sqlExpression, val);
     const whereNot = (pattern: string) =>
       query.where(
@@ -742,8 +743,7 @@ export class BaseRepository<T extends keyof Models> {
 
   protected normalizeSearch(raw: string | null | undefined): string | undefined {
     if (!raw || !raw.trim()) return undefined;
-    const lower = raw.trim().toLowerCase().replace(/\*/g, '%');
-    return `%${lower}%`;
+    return `%${typedPattern(raw.trim().toLowerCase())}%`;
   }
 
   protected getDelete(trx?: Transaction<Models>): DeleteQueryBuilder<Models, T, DeleteResult> {
@@ -813,9 +813,9 @@ export class BaseRepository<T extends keyof Models> {
           return null;
       }
     }
-    // Allow users to type * as a wildcard; normalize to SQL %.
+    // Users may type * as a wildcard; typedPattern turns it into SQL %.
     // The operator's own wrapping is always applied — Postgres collapses %% naturally.
-    const normalized = String(val ?? '').replace(/\*/g, '%');
+    const normalized = typedPattern(String(val ?? ''));
     // "Is set, but not" and "is set, without" leave out records with no value, whether that is NULL
     // (NOT ILIKE never matches it) or the empty string a form saves for a box left blank.
     const setButNot = (unwanted: string) =>

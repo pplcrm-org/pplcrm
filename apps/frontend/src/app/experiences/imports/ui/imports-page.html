@@ -4,7 +4,7 @@
     title="Import / export"
     description="Bring people in from a spreadsheet, and take your data back out the same way."
     helpArticle="import"
-    [totalSentence]="tab() === 'imports' ? historySentence() : exportsSentence()"
+    [totalSentence]="totalSentence()"
   >
     @if (tab() === 'imports') {
     <button type="button" class="btn btn-primary btn-sm gap-1.5 shrink-0" (click)="startNewImport()">
@@ -159,7 +159,7 @@
           </div>
         </td>
       </tr>
-      } @empty {
+      } @empty { @if (importsLoaded()) {
       <tr>
         <td colspan="7" class="text-center py-12 text-base-content/50">
           <pc-icon name="document-text" class="mb-2 flex justify-center text-base-content/30" [size]="10"></pc-icon>
@@ -173,7 +173,7 @@
           </button>
         </td>
       </tr>
-      }
+      } }
     </pc-table>
 
     @if (showGeocodePacingNote()) {
@@ -286,7 +286,7 @@
           }
         </td>
       </tr>
-      } @empty {
+      } @empty { @if (exportsLoaded()) {
       <tr>
         <td colspan="5" class="text-center py-12 text-base-content/50">
           <pc-icon
@@ -300,7 +300,7 @@
           </p>
         </td>
       </tr>
-      }
+      } }
     </pc-table>
   </div>
   }

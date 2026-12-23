@@ -260,6 +260,7 @@ export class GoogleSyncService {
             folder.pplcrmId,
             // A listed message is in the folder by definition; one fetched by id may have left it.
             listedIds.has(msgId) ? null : folder.label,
+            run,
           );
           if (wasSaved) inserted++;
           retryList.resolve(msgId);
@@ -344,6 +345,7 @@ export class GoogleSyncService {
     requestedBy: string,
     folderId: string,
     requiredLabel: string | null,
+    run: MailboxSyncRun,
   ): Promise<boolean> {
     const res = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${msgId}?format=full`, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -462,7 +464,7 @@ export class GoogleSyncService {
       inReplyTo: () => Promise.resolve(getHeader('in-reply-to')),
     };
 
-    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, targetFolderId);
+    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, targetFolderId, run);
   }
 
   /**

@@ -58,7 +58,8 @@ export class FieldReportService extends CanvassingService {
       }
     }
     for (const d of report.perDay) {
-      lines.push(['By day', d.day, d.conversations + d.no_answer, d.conversations, ''].map(escapeCsvCell).join(','));
+      const doors = d.conversations + d.no_answer + d.deliveries;
+      lines.push(['By day', d.day, doors, d.conversations, ''].map(escapeCsvCell).join(','));
     }
     return { filename: `canvass-field-report-${input.range}.csv`, content: lines.join('\n') };
   }

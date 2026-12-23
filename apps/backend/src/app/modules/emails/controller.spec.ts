@@ -698,7 +698,9 @@ describe('EmailsController Integration', () => {
     const trashed = await seedEmail('5');
     vi.spyOn(controller.getRepo(), 'deleteMany').mockRejectedValueOnce(new Error('boom'));
 
-    await expect(controller.deleteMany(tenantId as any, [emailId, trashed], userId, 'owner')).rejects.toThrow('boom');
+    await expect(
+      controller.deleteMany(tenantId as any, [emailId, trashed], userId, 'owner', { permanent: true }),
+    ).rejects.toThrow('boom');
 
     // The Inbox email was not left in Trash by the half that ran first.
     expect(await folderOf(emailId)).toBe('11');
@@ -712,7 +714,7 @@ describe('EmailsController Integration', () => {
     await controller.deleteMany(tenantId as any, [emailId], userId, 'owner');
     await controller.restoreFromTrash(tenantId, [emailId], userId, 'owner');
     const trashed = await seedEmail('5');
-    await controller.deleteMany(tenantId as any, [trashed], userId, 'owner');
+    await controller.deleteMany(tenantId as any, [trashed], userId, 'owner', { permanent: true });
 
     await vi.waitFor(async () => {
       const logged = await activitiesFor(emailId);

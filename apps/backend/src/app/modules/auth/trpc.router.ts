@@ -15,7 +15,7 @@ import {
 import z from 'zod';
 
 import { authProcedure, adminOrOwnerProcedure, ownerProcedure, publicProcedure, router } from '../../../trpc';
-import { TourStateObj } from '../../../../../../libs/common/src';
+import { TourStatePatchObj } from '../../../../../../libs/common/src';
 import { AuthController } from './controller';
 import { PasskeyController } from './passkey.controller';
 import { getReauthPasskeyOptions } from './reauth';
@@ -468,7 +468,7 @@ export const AuthRouter = router({
    * lives on the profile rather than in localStorage. */
   getTourState: authProcedure.query(({ ctx }) => controller.getTourState(ctx.auth)),
   setTourState: authProcedure
-    .input(TourStateObj.partial())
+    .input(TourStatePatchObj)
     .mutation(({ ctx, input }) => controller.setTourState(ctx.auth, input)),
   scheduleTenantDeletion: scheduleTenantDeletion(),
   cancelTenantDeletion: cancelTenantDeletion(),

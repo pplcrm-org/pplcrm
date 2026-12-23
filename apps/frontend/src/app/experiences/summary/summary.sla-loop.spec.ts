@@ -318,4 +318,77 @@ describe('Summary SLA drill-down request count', () => {
       expect(pageText()).toContain('Sign request');
     });
   });
+
+  // F1:ADM-18
+  describe('fresh numbers while a list or a refresh is pending', () => {
+    type Rows = { items: { id: string }[]; totalCount: number; hasMore: boolean };
+
+    it.each([
+      { list: 'emails', open: EMAILS_TAB, request: 'getBreachedEmails' },
+      { list: 'tasks', open: null, request: 'getBreachedTasks' },
+    ])('keeps the first page of overdue $list when "Load more" answers late', async ({ open, request }) => {
+      const pageOf = (n: number): Rows => ({ items: [{ id: `p${n}` }], totalCount: 30, hasMore: true });
+      dashboardSvc[request].mockImplementation((n: number) => Promise.resolve(pageOf(n)));
+      await click(TASKS_CONTROL);
+      if (open) await click(open);
+      const rows = (): unknown[] =>
+        request === 'getBreachedEmails' ? component['breachedEmails']() : component['breachedTasks']();
+      expect(rows()).toEqual([{ id: 'p1' }]);
+
+      let answer: (rows: Rows) => void = () => undefined;
+      dashboardSvc[request].mockImplementationOnce(() => new Promise<Rows>((resolve) => (answer = resolve)));
+      await click('Load more');
+      const reload = component['loadStats']();
+      await settle();
+      answer(pageOf(2));
+      await settle();
+      await vi.advanceTimersByTimeAsync(MIN_SPIN_MS);
+      await reload;
+      expect(rows()).toEqual([{ id: 'p1' }]);
+
+      // The next page is the second one again.
+      await click('Load more');
+      expect(rows()).toEqual([{ id: 'p1' }, { id: 'p2' }]);
+    });
+
+    const FIRST = '2026-12-22T10:00:00.000Z';
+    const SECOND = '2026-12-22T10:05:00.000Z';
+
+    function statsAt(computedAt: string, refreshPending: boolean) {
+      const stats = statsFixture();
+      return { ...stats, snapshot: { ...stats.snapshot, computedAt, refreshPending } };
+    }
+
+    it('keeps asking when new statistics arrive with another refresh still queued', async () => {
+      dashboardSvc.getStats.mockResolvedValue(statsAt(FIRST, true));
+      dashboardSvc.getSnapshotStatus = vi.fn().mockResolvedValue({ computedAt: FIRST, refreshPending: true });
+      await component['refreshStats']();
+      await settle();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await settle();
+      expect(component['snapshotRefreshPending']()).toBe(true);
+      expect(component['snapshotComputedAt']()).toBe(FIRST);
+
+      dashboardSvc.getStats.mockResolvedValue(statsAt(SECOND, false));
+      dashboardSvc.getSnapshotStatus.mockResolvedValue({ computedAt: SECOND, refreshPending: false });
+      await vi.advanceTimersByTimeAsync(8_000);
+      await settle();
+      expect(component['snapshotComputedAt']()).toBe(SECOND);
+      expect(component['snapshotRefreshPending']()).toBe(false);
+
+      const asked = dashboardSvc.getSnapshotStatus.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(dashboardSvc.getSnapshotStatus).toHaveBeenCalledTimes(asked);
+    });
+
+    it('stops marking the statistics as refreshing when the queued refresh never ends', async () => {
+      dashboardSvc.getStats.mockResolvedValue(statsAt(FIRST, true));
+      dashboardSvc.getSnapshotStatus = vi.fn().mockResolvedValue({ computedAt: FIRST, refreshPending: true });
+      await component['refreshStats']();
+      await settle();
+      await vi.advanceTimersByTimeAsync(180_000);
+      await settle();
+      expect(component['snapshotRefreshPending']()).toBe(false);
+    });
+  });
 });

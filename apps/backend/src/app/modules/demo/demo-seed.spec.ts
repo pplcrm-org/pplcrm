@@ -1090,19 +1090,11 @@ describe('demo seeding and exit-demo', () => {
     const heldFileId = await makeFile(heldKey);
     const freeFileId = await makeFile(freeKey);
 
-    // A person the user created themselves, using a photo that deduped onto the demo file.
+    // The user's own profile photo, whose upload deduped onto the demo file. (The file_id of a person
+    // cannot stand in for it: that column holds the number of an import, not of a file.)
     await trx
-      .insertInto('persons')
-      .values({
-        tenant_id: f.tenant_id,
-        campaign_id: f.campaign_id,
-        household_id: f.placeholder_household_id,
-        first_name: 'Really',
-        last_name: 'Mine',
-        file_id: heldFileId,
-        createdby_id: f.user_id,
-        updatedby_id: f.user_id,
-      })
+      .insertInto('profiles')
+      .values({ id: rand(), tenant_id: f.tenant_id, auth_id: f.user_id, avatar_file_id: heldFileId })
       .execute();
 
     const purgedBlobKeys = await deleteDemoData(
@@ -1123,8 +1115,8 @@ describe('demo seeding and exit-demo', () => {
 
   it('exit-demo still removes a demo attachment file that only demo data points at', async () => {
     // The other half of the rule, and the reason the file cleanup runs LAST inside
-    // deleteDemoData. A demo person holding a demo file is not a reason to keep that file — that
-    // person is being deleted too. Run the check before the demo rows are gone and every such
+    // deleteDemoData. A demo email holding a demo file is not a reason to keep that file — that
+    // email is being deleted too. Run the check before the demo rows are gone and every such
     // file leaks instead.
     const f = await seedFixture();
     const trx = ctx.trx;
@@ -1148,14 +1140,15 @@ describe('demo seeding and exit-demo', () => {
       ).id,
     );
 
-    // A demo person — one the manifest lists, so exit-demo deletes it — points at the demo file.
-    const demoPersonId = f.manifest.persons[0] as string;
-    await trx
-      .updateTable('persons')
+    // An attachment of a demo email — one the manifest lists, so exit-demo deletes it — points at the
+    // demo file.
+    const attached = await trx
+      .updateTable('email_attachments')
       .set({ file_id: demoFileId })
       .where('tenant_id', '=', f.tenant_id)
-      .where('id', '=', demoPersonId)
-      .execute();
+      .where('email_id', 'in', f.manifest.emails)
+      .executeTakeFirst();
+    expect(Number(attached.numUpdatedRows)).toBeGreaterThan(0);
 
     const purgedBlobKeys = await deleteDemoData(
       {

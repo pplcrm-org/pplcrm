@@ -72,8 +72,11 @@ export class LogInteraction {
   protected readonly open = signal(false);
   protected readonly selected = signal<InteractionOption | null>(null);
   protected readonly note = signal('');
+  /** The record the window was opened for. The page can move to the next record under an open window. */
+  private target: { entity: string; entityId: string } | null = null;
 
   protected choose(option: InteractionOption): void {
+    this.target = { entity: this.entity(), entityId: this.entityId() };
     this.selected.set(option);
     this.note.set('');
     this.open.set(true);
@@ -94,13 +97,13 @@ export class LogInteraction {
 
   protected async save(): Promise<void> {
     const option = this.selected();
+    const target = this.target;
     // `saving` turns on only after a short delay, so a double click gets past the disabled button.
-    if (!option || this._loading.active()) return;
+    if (!option || !target || this._loading.active()) return;
     const end = this._loading.begin();
     try {
       await this.activitySvc.logInteraction({
-        entity: this.entity(),
-        entityId: this.entityId(),
+        ...target,
         type: option.value,
         note: this.note().trim() || undefined,
       });

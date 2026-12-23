@@ -31,9 +31,7 @@
       } }
       <div class="flex items-center justify-between gap-4 py-2.5">
         <dt class="text-base-content/60">Timing</dt>
-        <dd class="text-right font-medium">
-          @if (regularPayload().timingMode === 'schedule') { {{ scheduledDateDisplay() }} } @else { Send now }
-        </dd>
+        <dd class="text-right font-medium">{{ timingSummary() }}</dd>
       </div>
     </dl>
     @if (subscriberCapBlock(); as capBlock) {

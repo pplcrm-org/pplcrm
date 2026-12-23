@@ -230,6 +230,7 @@ describe('EmailList selection', () => {
             emailsFetching: signal(false),
             sortOrder: signal('newest'),
             selectEmail: (e: { id: string } | null) => selectedId.set(e?.id ?? null),
+            staysOpenUnlisted: () => false, // removed, so no longer loaded
           },
         },
       ],

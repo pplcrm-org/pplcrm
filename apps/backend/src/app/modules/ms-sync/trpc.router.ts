@@ -156,11 +156,19 @@ function disconnect() {
     .mutation(async ({ ctx, input }) => {
       const { oauthSvc, syncSvc } = getServices();
 
+      // Most of the mail is removed while the mailbox is still connected: if that fails, the user can
+      // press Disconnect again.
       if (input.removeLocalEmails) {
         await syncSvc.removeAllLocalEmails(ctx.auth.tenant_id, input.campaignId);
       }
 
       await oauthSvc.disconnect(ctx.auth.tenant_id, input.campaignId);
+
+      // A sync that was running may have stored more emails until the connection was deleted. It
+      // stores none after that (MailboxSyncRun.holdConnection), so this second removal is complete.
+      if (input.removeLocalEmails) {
+        await syncSvc.removeAllLocalEmails(ctx.auth.tenant_id, input.campaignId);
+      }
       return { success: true };
     });
 }

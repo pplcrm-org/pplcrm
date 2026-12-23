@@ -1,6 +1,7 @@
 import { Service, inject } from '@angular/core';
 import type { DonationAddressType, StripeConnectCountry } from '@common';
 import type { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../libs/common/src';
+import { CampaignContextService, selectedCampaignId } from '../campaign-context.service';
 import { AbstractAPIService } from './abstract-api.service';
 import { DonationsChangedService } from './donations-changed.service';
 import type { RouterOutputs } from './trpc-types';
@@ -10,6 +11,9 @@ export type DonationsListScope = 'all' | 'one-time';
 
 export type DonationLedgerRow = RouterOutputs['donations']['getAll']['rows'][number];
 export type DonationLedgerSummary = RouterOutputs['donations']['getLedgerSummary'];
+
+/** For the donation periods: the settings card, their only user, shows a failure itself. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
 
 @Service()
 export class DonationsService extends AbstractAPIService<'donations', Record<string, unknown>> {
@@ -21,6 +25,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
    * enough on its own.
    */
   private readonly changed = inject(DonationsChangedService);
+  private readonly campaignContext = inject(CampaignContextService);
 
   /**
    * Fixed scope this instance's getAll requests carry, sent as the `donation_scope` filter-model
@@ -98,8 +103,10 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     return this.api.donations.getDonation.query(donationId);
   }
 
-  public getStats(personId: string, context?: { skipErrorHandler: boolean }) {
-    return this.api.donations.getDonationStats.query(personId, context ? { context } : undefined);
+  /** Given so far and still allowed, for the selected campaign: the one that a gift from this page is for. */
+  public async getStats(personId: string, context?: { skipErrorHandler: boolean }) {
+    const campaign_id = await selectedCampaignId(this.campaignContext, { silent: context?.skipErrorHandler });
+    return this.api.donations.getDonationStats.query({ personId, campaign_id }, context ? { context } : undefined);
   }
 
   public checkEligibility(payload: {
@@ -216,7 +223,7 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     /** The campaign the limit is for. Omitted means the office. */
     campaign_id?: string;
   }) {
-    return this.api.donations.createDonationPeriod.mutate(payload);
+    return this.api.donations.createDonationPeriod.mutate(payload, CALLER_SHOWS_FAILURE);
   }
 
   public updateDonationPeriod(payload: {
@@ -227,11 +234,11 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     limit_amount?: number;
     is_active?: boolean;
   }) {
-    return this.api.donations.updateDonationPeriod.mutate(payload);
+    return this.api.donations.updateDonationPeriod.mutate(payload, CALLER_SHOWS_FAILURE);
   }
 
   public deleteDonationPeriod(id: string) {
-    return this.api.donations.deleteDonationPeriod.mutate({ id });
+    return this.api.donations.deleteDonationPeriod.mutate({ id }, CALLER_SHOWS_FAILURE);
   }
 
   /** Country / residency-acknowledged / Connect-readiness context that drives the donation settings disclaimers. */

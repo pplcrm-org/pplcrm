@@ -82,18 +82,29 @@ describe('TagsRouter', () => {
   });
 
   it('should call update on the controller', async () => {
-    const mockUpdated = { id: '2', name: 'renamed' };
+    const mockUpdated = { id: '2', color: '#ff0000' };
     const spy = vi.spyOn(TagsController.prototype, 'update').mockResolvedValue(mockUpdated as any);
 
     const caller = TagsRouter.createCaller({ auth } as any);
-    const result = await caller.update({ id: '2', data: { name: 'Renamed' } });
+    const result = await caller.update({ id: '2', data: { color: '#ff0000' } });
 
     expect(spy).toHaveBeenCalledWith({
       tenant_id: '1',
       id: '2',
-      row: { name: 'Renamed', updatedby_id: '1' },
+      row: { color: '#ff0000', updatedby_id: '1' },
     });
     expect(result).toEqual(mockUpdated);
+  });
+
+  // D5:10: this procedure changed the name of the tag alone, so newsletters, forms and list rules kept
+  // the old one, and an exclusion then matched nobody. `rename` changes them all.
+  it.each([{ name: 'Renamed' }, { type: 'issue' }])('update refuses %o', async (data) => {
+    const spy = vi.spyOn(TagsController.prototype, 'update').mockResolvedValue({ id: '2' } as any);
+
+    const caller = TagsRouter.createCaller({ auth } as any);
+
+    await expect(caller.update({ id: '2', data: data as never })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('should call delete on the controller', async () => {

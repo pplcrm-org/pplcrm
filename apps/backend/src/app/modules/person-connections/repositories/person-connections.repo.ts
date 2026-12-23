@@ -102,28 +102,19 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
       .executeTakeFirst();
   }
 
-  /** Write the activity-log row for a connection added to (`assign`) or removed from (`unassign`) a person. */
-  public async logConnectionActivity(input: {
-    tenant_id: string;
-    user_id: string;
-    activity: 'assign' | 'unassign';
-    person_id: string;
-    relation_type: string;
-    to_person_id: string;
-  }): Promise<void> {
-    await this.db
-      .insertInto('user_activity' as any)
-      .values({
-        tenant_id: input.tenant_id,
-        user_id: input.user_id,
-        activity: input.activity,
-        entity: 'persons',
-        entity_id: input.person_id,
-        quantity: 1,
-        metadata: JSON.stringify({ relation_type: input.relation_type, to_person_id: input.to_person_id }),
-        created_at: new Date(),
-        updated_at: new Date(),
-      })
+  /** The full name of each of these people in the tenant, by id. A person without a name is left out. */
+  public async findPersonNames(input: { tenant_id: string; ids: string[] }): Promise<Map<string, string>> {
+    const people = await this.db
+      .selectFrom('persons')
+      .select(['id', 'first_name', 'last_name'])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
       .execute();
+    const names = new Map<string, string>();
+    for (const person of people) {
+      const name = [person.first_name, person.last_name].filter(Boolean).join(' ');
+      if (name) names.set(String(person.id), name);
+    }
+    return names;
   }
 }

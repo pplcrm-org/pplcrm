@@ -11,6 +11,7 @@ import { ThemeService } from 'apps/frontend/src/app/layout/theme/theme-service';
 import { NotificationsService } from '../../services/api/notifications-service';
 import { EmailActionsStore } from '../../experiences/emails/services/store/email-actions.store';
 import { SettingsService } from '@experiences/settings/services/settings-service';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { provideRouter } from '@angular/router';
 
@@ -46,6 +47,7 @@ describe('Navbar Component', () => {
     };
 
     mockSearchSvc = {
+      typedText: signal(''),
       clearSearch: vi.fn(),
       doSearchImmediate: vi.fn(),
       doSearch: vi.fn(),
@@ -285,6 +287,79 @@ describe('Navbar Component', () => {
       { id: '2', title: 'Notif 2' },
     ]);
     expect(component.hasMore()).toBe(false);
+  });
+
+  // F4:SHR-10
+  describe('when the first page is loaded again during "load more"', () => {
+    const PAGE = 5;
+    const ALL = Array.from({ length: 20 }, (_, i) => ({ id: String(i + 1), read: true }));
+    let answers: Array<{ offset: number; answer: () => void; fail: () => void }>;
+
+    const ids = () => component.notifications().map((n) => n.id);
+    const firstIds = (count: number) => ALL.slice(0, count).map((n) => n.id);
+
+    beforeEach(async () => {
+      mockNotificationsSvc.getLatest.mockImplementation(({ offset }: { offset: number }) =>
+        Promise.resolve(ALL.slice(offset, offset + PAGE)),
+      );
+      await component['fetchInitial']();
+      await component['loadMore']();
+      expect(ids()).toEqual(firstIds(2 * PAGE));
+      answers = [];
+      mockNotificationsSvc.getLatest.mockImplementation(
+        ({ offset }: { offset: number }) =>
+          new Promise((resolve, reject) =>
+            answers.push({
+              offset,
+              answer: () => resolve(ALL.slice(offset, offset + PAGE)),
+              fail: () => reject(new Error('offline')),
+            }),
+          ),
+      );
+    });
+
+    it.each(['before', 'after'])('leaves no gap when the older rows arrive %s the first page', async (order) => {
+      const more = component['loadMore']();
+      const reload = component['fetchInitial']();
+      const [older, first] = answers;
+      if (order === 'before') older?.answer();
+      else first?.answer();
+      await (order === 'before' ? more : reload);
+      if (order === 'before') first?.answer();
+      else older?.answer();
+      await Promise.all([more, reload]);
+
+      expect(ids()).toEqual(firstIds(PAGE));
+
+      const next = component['loadMore']();
+      expect(answers[2]?.offset).toBe(PAGE);
+      answers[2]?.answer();
+      await next;
+      expect(ids()).toEqual(firstIds(2 * PAGE));
+    });
+
+    it('starts no "load more" until the first page has arrived, though the older one has ended', async () => {
+      const more = component['loadMore']();
+      const reload = component['fetchInitial']();
+      answers[0]?.answer();
+      await more;
+      await component['loadMore']();
+      expect(answers).toHaveLength(2);
+      answers[1]?.answer();
+      await reload;
+    });
+
+    it('shows no error for a "load more" whose answer is no longer wanted', async () => {
+      vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+      const showError = vi.spyOn(TestBed.inject(AlertService), 'showError');
+      const more = component['loadMore']();
+      const reload = component['fetchInitial']();
+      answers[1]?.answer();
+      await reload;
+      answers[0]?.fail();
+      await more;
+      expect(showError).not.toHaveBeenCalled();
+    });
   });
 
   it('should update local state when clickNotification is called and mark notification read', async () => {

@@ -87,6 +87,15 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     expect(text).toContain('The new receipt states CA$40.00.');
   });
 
+  // M1:FIN-08: a partial refund cancelled the receipt, and the bank then rejected that refund.
+  it('does not blame another gift for the cancelled receipt when the refund of this one failed', async () => {
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, refunded_amount: 0, kept_amount: 5000 });
+    const text = await render();
+    expect(text).toContain('was cancelled because an amount on it changed');
+    expect(text).toContain('The new receipt states CA$50.00.');
+    expect(text).not.toMatch(/another gift|refunded/i);
+  });
+
   it('reissues the cancelled acknowledgement', async () => {
     await render();
     const button = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
@@ -114,6 +123,14 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     const text = await render();
     expect(text).toContain('CA$50.00');
     expect(text).not.toMatch(/refunded|reissue/i);
+  });
+
+  // E1:EV-02
+  it('names the donor without a link when the gift has no person', async () => {
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, person_id: null });
+    expect(await render()).toContain('Dana Donor');
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'));
+    expect(links.filter((link) => link.textContent?.includes('Dana Donor'))).toHaveLength(0);
   });
 
   // money2-6

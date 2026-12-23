@@ -9,6 +9,9 @@ import type { ReceiptSettingsService } from './receipt-settings.service';
 import type { ReceiptLookupsService } from './receipt-lookups.service';
 import type { ReceiptIssuanceService } from './receipt-issuance.service';
 
+/** Tries to write one summary when a refund changes the donor's gifts meanwhile. */
+const SUMMARY_ATTEMPTS = 3;
+
 export class YearEndStatementsService extends ReceiptsService {
   constructor(
     deps: ReceiptsDeps,
@@ -60,8 +63,26 @@ export class YearEndStatementsService extends ReceiptsService {
    *
    * A workspace with no receipting regime reaches here for every donor, and the statement row then
    * carries a null regime — the summary asserts no tax treatment, so there is nothing to stamp.
+   *
+   * When a refund changes one of the gifts while the summary is being written, the gifts are read again.
    */
   public async generateStatementForDonor(
+    tenantId: string,
+    personId: string,
+    year: number,
+    userId: string,
+  ): Promise<ReceiptRow | null> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.writeStatement(tenantId, personId, year, userId);
+      } catch (err) {
+        if (!(err instanceof ConflictError) || attempt === SUMMARY_ATTEMPTS) throw err;
+      }
+    }
+  }
+
+  /** One try at {@link generateStatementForDonor}. Throws ConflictError when a gift changed meanwhile. */
+  private async writeStatement(
     tenantId: string,
     personId: string,
     year: number,
@@ -73,7 +94,7 @@ export class YearEndStatementsService extends ReceiptsService {
     if (gifts.length === 0) return null;
     const currency = sharedCurrency(gifts);
 
-    const { donor } = await this.lookups.resolveDonor(tenantId, personId, gifts[0]);
+    const { donor } = await this.lookups.resolveDonorForGifts(tenantId, personId, () => Promise.resolve(gifts));
     if (!donor) return null;
 
     const orgName = await this.lookups.resolveOrgName(tenantId, settings);
@@ -81,8 +102,9 @@ export class YearEndStatementsService extends ReceiptsService {
     try {
       return await this.getRepo()
         .transaction()
-        .execute(async (trx) =>
-          this.getRepo().insertReceiptWithItems(
+        .execute(async (trx) => {
+          await this.lookups.assertGiftsUnchanged(trx, tenantId, gifts);
+          return this.getRepo().insertReceiptWithItems(
             trx,
             {
               tenant_id: tenantId,
@@ -100,7 +122,8 @@ export class YearEndStatementsService extends ReceiptsService {
               person_id: personId,
               campaign_id: null,
               donor_name: donor.name,
-              donor_email: donor.email,
+              // A record without an email: the address the donor gave with a gift.
+              donor_email: donor.email ?? gifts[0]?.email ?? null,
               donor_address_line1: donor.line1,
               donor_address_line2: donor.line2,
               donor_city: donor.city,
@@ -126,8 +149,8 @@ export class YearEndStatementsService extends ReceiptsService {
               amount_cents: d.kept_amount,
               gift_date: torontoDateString(new Date(d.created_at)),
             })),
-          ),
-        );
+          );
+        });
     } catch (err) {
       // The one-live-statement-per-donor-year unique index makes racing/replayed generation a
       // no-op instead of a duplicate statement.

@@ -16,12 +16,19 @@ import { NewsletterAddAudienceStepComponent } from './parts/newsletter-add-audie
 import { NewsletterAddContentStepComponent } from './parts/newsletter-add-content-step';
 import { NewsletterAddSaveTemplateDialogComponent } from './parts/newsletter-add-save-template-dialog';
 import { NewsletterAddTemplateStepComponent } from './parts/newsletter-add-template-step';
+import { NewsletterImageUploadService } from '../services/newsletter-image-upload.service';
 import { NewslettersService } from '../services/newsletters-service';
+import { VisualNewsletterEditorComponent } from './visual-newsletter-editor';
 
 describe('NewsletterAddComponent', () => {
   let component: NewsletterAddComponent;
   let fixture: ComponentFixture<NewsletterAddComponent>;
-  let mockAlertSvc: { showSuccess: ReturnType<typeof vi.fn>; showError: ReturnType<typeof vi.fn> };
+  let mockAlertSvc: {
+    showSuccess: ReturnType<typeof vi.fn>;
+    showError: ReturnType<typeof vi.fn>;
+    showInfo: ReturnType<typeof vi.fn>;
+    showWarn: ReturnType<typeof vi.fn>;
+  };
   let mockListsSvc: { getAll: ReturnType<typeof vi.fn> };
   let mockTagsSvc: { getAll: ReturnType<typeof vi.fn> };
   let mockNewslettersSvc: {
@@ -103,7 +110,7 @@ describe('NewsletterAddComponent', () => {
   }
 
   beforeEach(async () => {
-    mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn() };
+    mockAlertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn(), showWarn: vi.fn() };
     mockListsSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [{ id: 'l1', name: 'VIP Donors', list_size: 50 }], count: 1 }),
     };
@@ -162,11 +169,46 @@ describe('NewsletterAddComponent', () => {
   it('loads available lists and tags on init', () => {
     // The pickers show every option at once, so they request 1,000 — at 100 a workspace with more
     // lists or tags than that could not target the rest, and was never told.
-    expect(mockListsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 });
-    expect(mockTagsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 });
+    expect(mockListsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 }, { skipErrorHandler: true });
+    expect(mockTagsSvc.getAll).toHaveBeenCalledWith({ limit: 1000, startRow: 0 }, { skipErrorHandler: true });
     expect(component['compose'].availableLists()).toEqual([{ id: 'l1', name: 'VIP Donors', size: 50 }]);
     // A tag's usage counts its people only (10), not its households (5) — a newsletter reaches people.
     expect(component['compose'].availableTags()).toEqual([{ id: 't1', name: 'volunteer', usage: 10 }]);
+  });
+
+  // C4:MAIL-2: the server reads lists of people only, so excluding one of households excluded nobody.
+  it('does not offer lists of households, but still names one that was chosen earlier', async () => {
+    mockListsSvc.getAll.mockResolvedValue({
+      rows: [
+        { id: 'l1', name: 'VIP Donors', object: 'people', list_size: 50 },
+        { id: 'l2', name: 'Elm Street', object: 'households', list_size: 9 },
+      ],
+      count: 2,
+    });
+
+    await component['compose'].loadLists();
+
+    expect(component['compose'].availableLists().map((list) => list.name)).toEqual(['VIP Donors']);
+    expect(component['compose'].listName('l2')).toBe('Elm Street');
+  });
+
+  // C4:MAIL-4: a newsletter stores names without a type, and an included name means the tag.
+  it('offers a name once when a tag and an issue share it, with the people of the tag', async () => {
+    mockTagsSvc.getAll.mockResolvedValue({
+      rows: [
+        { id: 't1', name: 'housing', type: 'issue', use_count_people: 40 },
+        { id: 't2', name: 'housing', type: 'tag', use_count_people: 10 },
+        { id: 't3', name: 'transit', type: 'issue', use_count_people: 5 },
+      ],
+      count: 3,
+    });
+
+    await component['compose'].loadTags();
+
+    expect(component['compose'].availableTags()).toEqual([
+      { id: 't2', name: 'housing', usage: 10 },
+      { id: 't3', name: 'transit', usage: 5 },
+    ]);
   });
 
   it('lands on the template step with the empty canvas preselected', () => {
@@ -491,6 +533,68 @@ describe('NewsletterAddComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalled();
   });
 
+  // Item 314 of the browser test: the message said "Untitled draft", the list "Unnamed Newsletter".
+  it('names a draft without a subject as the list of newsletters does', async () => {
+    patchPayload({ ...validDetails, subject: '' });
+
+    await component['saveDraft']();
+
+    const { name } = mockNewslettersSvc.add.mock.calls[0][0];
+    expect(name).toBe('Untitled newsletter');
+    expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(`Saved draft "${name}". Find it in Newsletters`);
+  });
+
+  // Item 315 of the browser test: a tab opened before the newsletter was scheduled turned it back into a
+  // draft, and the only message was "Saved draft".
+  it.each(['Save draft', 'leaving the page and choosing Save changes'])(
+    'says that the schedule was cancelled by %s',
+    async (action) => {
+      patchPayload(validDetails);
+      component['editId'] = 'nl-1';
+      mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
+
+      if (action === 'Save draft') {
+        await component['saveDraft']();
+      } else {
+        mockConfirmDlg.choose.mockResolvedValue('save');
+        component['dirty'].set(true);
+        expect(await component.canDeactivate()).toBe(true);
+      }
+
+      expect(mockAlertSvc.showWarn).toHaveBeenCalledExactlyOnceWith(
+        'Its schedule was cancelled, so this newsletter will not be sent. ' +
+          'It is saved as the draft "Big News". Schedule or send it when it is ready.',
+      );
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+    },
+  );
+
+  it('also says so when Send now saved the draft but then could not send it', async () => {
+    patchPayload(validDetails);
+    component['editId'] = 'nl-1';
+    mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
+    mockNewslettersSvc.send.mockRejectedValue(new Error('refused'));
+
+    await component['sendRegular']();
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledExactlyOnceWith('refused');
+    expect(mockAlertSvc.showWarn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Its schedule was cancelled, so this newsletter will not be sent.'),
+    );
+  });
+
+  it('does not say that the newsletter will not be sent when Send now got no answer', async () => {
+    patchPayload(validDetails);
+    component['editId'] = 'nl-1';
+    mockNewslettersSvc.update.mockResolvedValue({ id: 'nl-1', schedule_cancelled: true });
+    mockNewslettersSvc.send.mockRejectedValue(new TRPCClientError('Failed to fetch'));
+
+    await component['sendRegular']();
+
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+    expect(mockAlertSvc.showWarn).not.toHaveBeenCalled();
+  });
+
   it('keeps the planned send date when a draft is saved, without scheduling it', async () => {
     patchPayload({ ...validDetails, timingMode: 'schedule', scheduledDate: '2027-03-01', scheduledTime: '09:00' });
 
@@ -782,6 +886,286 @@ describe('NewsletterAddComponent', () => {
 
       answer('discard');
       await expect(leaving).resolves.toBe(true);
+    });
+  });
+
+  /** A server call that ends when the test says so. */
+  function pending<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+    let resolve: (value: T) => void = () => undefined;
+    let reject: (reason: unknown) => void = () => undefined;
+    const promise = new Promise<T>((done, fail) => {
+      resolve = done;
+      reject = fail;
+    });
+    return { promise, resolve, reject };
+  }
+
+  // F6:OUT-3. An empty From address reached the server as '', which is not an email address.
+  describe('a test email', () => {
+    it('control: is sent from the chosen address', async () => {
+      patchPayload(validDetails);
+      await contentStep()['sendTestEmail']();
+      expect(mockNewslettersSvc.sendTest.mock.calls[0]?.[0]).toMatchObject({
+        fromName: 'Jane',
+        fromEmail: 'jane@example.com',
+      });
+    });
+
+    it('is sent without a sender before one is chosen, so the server uses the workspace default', async () => {
+      patchPayload({ ...validDetails, fromName: '', fromAddress: '' });
+      await contentStep()['sendTestEmail']();
+
+      const request = mockNewslettersSvc.sendTest.mock.calls[0]?.[0] as Record<string, unknown>;
+      expect(request['fromEmail']).toBeUndefined();
+      expect(request['fromName']).toBeUndefined();
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalled();
+    });
+  });
+
+  // F6:OUT-9. Save draft stopped the automatic save although newer text was not in it.
+  describe('text typed while Save draft is writing', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    async function typeDuringSave(press: 'Save draft' | 'nothing'): Promise<string[]> {
+      patchPayload(validDetails);
+      component['compose'].markDirty();
+      TestBed.tick();
+      const write = pending<{ id: string }>();
+      mockNewslettersSvc.add.mockReturnValueOnce(write.promise);
+      const manual = press === 'Save draft' ? component['saveDraft']() : undefined;
+      await vi.advanceTimersByTimeAsync(manual ? 0 : 3_000);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+
+      patchPayload({ subject: 'Typed during the save' });
+      component['compose'].markDirty();
+      TestBed.tick();
+      write.resolve({ id: 'nl-1' });
+      await manual;
+      // The router asks before it closes the wizard, and the user picks Keep editing.
+      expect(await component.canDeactivate()).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      return mockNewslettersSvc.update.mock.calls.map((call) => (call[1] as { subject: string }).subject);
+    }
+
+    it('control: is saved after an automatic save', async () => {
+      expect(await typeDuringSave('nothing')).toEqual(['Typed during the save']);
+    });
+
+    it('is saved after Save draft', async () => {
+      expect(await typeDuringSave('Save draft')).toEqual(['Typed during the save']);
+    });
+  });
+
+  describe('while a send is running', () => {
+    /** Presses Send and stops at the server call that queues the newsletter. */
+    async function startSend(): Promise<{ sent: () => Promise<void>; refused: () => Promise<void> }> {
+      patchPayload(validDetails);
+      component['compose'].markDirty();
+      component['currentStep'].set(4);
+      const queued = pending<{ success: boolean }>();
+      mockNewslettersSvc.send.mockReturnValueOnce(queued.promise);
+      const sending = component['sendRegular']();
+      await vi.waitFor(() => expect(mockNewslettersSvc.send).toHaveBeenCalledWith('nl-1'));
+      fixture.detectChanges();
+      return {
+        sent: () => {
+          queued.resolve({ success: true });
+          return sending;
+        },
+        refused: () => {
+          queued.reject(new Error('Refused.'));
+          return sending;
+        },
+      };
+    }
+
+    const formIsLocked = (): boolean => fixture.nativeElement.querySelector('form').hasAttribute('inert');
+
+    // F6:OUT-11.
+    it('locks the fields, and unlocks them when the send is refused', async () => {
+      expect(formIsLocked()).toBe(false);
+      const send = await startSend();
+      expect(formIsLocked()).toBe(true);
+
+      await send.refused();
+      fixture.detectChanges();
+      expect(formIsLocked()).toBe(false);
+      expect(component['dirty']()).toBe(true);
+    });
+
+    it('keeps a change that still arrives, as a new draft, and never writes it to the sent newsletter', async () => {
+      const send = await startSend();
+      patchPayload({ subject: 'Late correction' });
+      component['compose'].markDirty();
+      mockRouter.navigate.mockClear();
+      await send.sent();
+
+      expect(component['dirty']()).toBe(true);
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining('new draft'));
+
+      mockNewslettersSvc.add.mockClear();
+      expect(await component['persistDraft']()).toBe(true);
+      expect(mockNewslettersSvc.update).not.toHaveBeenCalled();
+      expect(mockNewslettersSvc.add).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: 'Late correction', status: 'draft' }),
+        { silent: false },
+      );
+    });
+
+    it('control: closes when nothing changed', async () => {
+      const send = await startSend();
+      await send.sent();
+      expect(component['dirty']()).toBe(false);
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+      expect(mockAlertSvc.showInfo).not.toHaveBeenCalled();
+    });
+
+    // The prompt was opened while the schedule was being written, and answered after it had been stored.
+    it('does not turn a scheduled newsletter back into a draft when the leave prompt is answered late', async () => {
+      patchPayload({ ...validDetails, timingMode: 'schedule', scheduledDate: '2099-03-15', scheduledTime: '09:30' });
+      component['compose'].markDirty();
+      const write = pending<{ id: string }>();
+      mockNewslettersSvc.add.mockReturnValueOnce(write.promise);
+      const scheduling = component['sendRegular']();
+      await vi.waitFor(() => expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1));
+
+      let answer: (value: string) => void = () => undefined;
+      mockConfirmDlg.choose.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const leaving = component.canDeactivate();
+      write.resolve({ id: 'nl-1' });
+      await scheduling;
+      answer('save');
+
+      expect(await leaving).toBe(true);
+      expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1);
+      expect(mockNewslettersSvc.add.mock.calls[0]?.[0]).toMatchObject({ status: 'scheduled' });
+      expect(mockNewslettersSvc.update).not.toHaveBeenCalled();
+    });
+
+    // F6:OUT-10.
+    it('does not open another page when the user has already left', async () => {
+      const send = await startSend();
+      fixture.destroy();
+      await send.sent();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Queued'));
+    });
+  });
+
+  // F6:OUT-10, the same fault for the other calls that end by opening a page.
+  it('does not open another page when Save draft ends after the user has left', async () => {
+    patchPayload(validDetails);
+    component['compose'].markDirty();
+    const write = pending<{ id: string }>();
+    mockNewslettersSvc.add.mockReturnValueOnce(write.promise);
+    const save = component['saveDraft']();
+    fixture.destroy();
+    write.resolve({ id: 'nl-1' });
+    await save;
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not open another page when a draft that cannot be edited arrives after the user has left', async () => {
+    const read = pending<unknown>();
+    mockNewslettersSvc.getById.mockReturnValueOnce(read.promise);
+    const load = component['loadDraft']('nl-7');
+    fixture.destroy();
+    read.resolve({ id: 'nl-7', status: 'sent', name: 'Sent already' });
+    await load;
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  // F6:OUT-5. The finished upload was written to an editor that no longer existed.
+  describe('while an image uploads', () => {
+    const image = { id: 'img-1', type: 'image', content: '', imageUrl: 'https://example.com/old.png' };
+    const uploaded = 'https://example.com/new.png';
+
+    async function startUpload(): Promise<{ finish: () => Promise<void>; editor: VisualNewsletterEditorComponent }> {
+      const blocks = encodeURIComponent(JSON.stringify([image]));
+      patchPayload({
+        ...validDetails,
+        htmlContent: `<html><body><!-- PPLCRM_VISUAL_BLOCKS_DATA: ${blocks} --></body></html>`,
+      });
+      component['furthestStep'].set(4);
+      contentStep();
+      const editor: VisualNewsletterEditorComponent = fixture.debugElement.query(
+        By.directive(VisualNewsletterEditorComponent),
+      ).componentInstance;
+      const upload = pending<{ ok: true; url: string }>();
+      vi.spyOn(TestBed.inject(NewsletterImageUploadService), 'upload').mockReturnValue(upload.promise);
+      const input = document.createElement('input');
+      input.type = 'file';
+      Object.defineProperty(input, 'files', { value: [new File(['x'], 'photo.png')] });
+      const block = editor['blocks']()[0];
+      if (!block) throw new Error('The editor has no image block.');
+      const running = editor['onImageFileSelected'](block, { target: input } as unknown as Event);
+      fixture.detectChanges();
+      return {
+        editor,
+        finish: async () => {
+          upload.resolve({ ok: true, url: uploaded });
+          await running;
+          fixture.detectChanges();
+        },
+      };
+    }
+
+    const footerButton = (name: string): HTMLButtonElement => {
+      const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('footer button'));
+      const match = buttons.find((b) => b.textContent?.trim() === name);
+      if (!match) throw new Error(`No ${name} button`);
+      return match;
+    };
+
+    it.each(['Next', 'Back', 'Save draft'])('%s waits, says why, and works after the upload', async (name) => {
+      const { finish } = await startUpload();
+      footerButton(name).click();
+      await Promise.resolve();
+      expect(component['currentStep']()).toBe(2);
+      expect(mockNewslettersSvc.add).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showInfo).toHaveBeenCalledWith(expect.stringContaining('still uploading'));
+
+      await finish();
+      expect(component['regularPayload']().htmlContent).toContain(uploaded);
+      footerButton(name).click();
+      if (name === 'Save draft') await vi.waitFor(() => expect(mockNewslettersSvc.add).toHaveBeenCalledTimes(1));
+      else expect(component['currentStep']()).toBe(name === 'Next' ? 3 : 1);
+    });
+
+    it('the step pills wait too', async () => {
+      await startUpload();
+      component['goToStep'](4);
+      expect(component['currentStep']()).toBe(2);
+    });
+
+    it('does not hold the user once the image block is deleted', async () => {
+      const { editor } = await startUpload();
+      editor['deleteBlock']('img-1');
+      component['handleNext']();
+      expect(component['currentStep']()).toBe(3);
+    });
+
+    it('leaving the page asks first, and stays when the user chooses to wait', async () => {
+      await startUpload();
+      mockConfirmDlg.confirm.mockResolvedValueOnce(false);
+      expect(await component.canDeactivate()).toBe(false);
+      expect(mockConfirmDlg.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('will not be in') }),
+      );
+
+      mockConfirmDlg.confirm.mockResolvedValueOnce(true);
+      component['dirty'].set(false);
+      expect(await component.canDeactivate()).toBe(true);
+    });
+
+    it('asks the browser to warn before the tab closes', async () => {
+      await startUpload();
+      component['dirty'].set(false);
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
     });
   });
 });

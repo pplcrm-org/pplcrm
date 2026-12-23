@@ -78,6 +78,19 @@ describe('EmailsRouter', () => {
   const caller = () =>
     EmailsRouter.createCaller({ auth: { tenant_id: '1', user_id: '1', session_id: 's1' } as any } as any);
 
+  // REVIEW12, F3:INB-2
+  it('deletes for good only when a single delete says so', async () => {
+    const spy = vi.spyOn(EmailsController.prototype, 'deleteMany').mockResolvedValue(true);
+
+    await caller().delete('7');
+    await caller().delete({ id: '7' });
+    await caller().delete({ id: '7', permanent: true });
+    await caller().deleteMany(['7']);
+
+    expect(spy.mock.calls.map((call) => call[4]?.permanent ?? false)).toEqual([false, false, true, false]);
+    expect(spy.mock.calls.every((call) => call[1].join() === '7')).toBe(true);
+  });
+
   it('moves mail only into Inbox, Spam or Trash', async () => {
     const spy = vi.spyOn(EmailsController.prototype, 'moveToFolder').mockResolvedValue({} as any);
     for (const folderId of ['7', '10', '3', '1']) {

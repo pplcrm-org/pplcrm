@@ -136,7 +136,7 @@ export class TurfLookupsService extends CanvassingService {
     for (const ids of chunk(household_ids)) {
       const rows = await this.knocks.db
         .selectFrom('persons')
-        .select(['id', 'household_id', 'first_name', 'last_name', 'do_not_contact', 'deceased_at', 'senior'])
+        .select(['id', 'household_id', 'first_name', 'last_name', 'do_not_contact', 'deceased_at', 'senior', 'email'])
         .where('tenant_id', '=', tenant_id)
         .where('household_id', 'in', ids)
         .orderBy('id')
@@ -156,6 +156,7 @@ export class TurfLookupsService extends CanvassingService {
       do_not_contact: boolean | null;
       deceased_at: Date | null;
       senior: boolean | null;
+      email: string | null;
     }[],
   ): void {
     for (const r of rows) {
@@ -168,6 +169,7 @@ export class TurfLookupsService extends CanvassingService {
         dnc: Boolean(r.do_not_contact),
         deceased: r.deceased_at != null,
         senior: r.senior ?? null,
+        has_email: Boolean(r.email),
       });
       map.set(hid, list);
     }

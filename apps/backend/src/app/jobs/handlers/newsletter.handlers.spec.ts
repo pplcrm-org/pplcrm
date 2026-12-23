@@ -401,11 +401,41 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
           updatedby_id: userId,
         })
         .execute();
+      // A resend only goes to the people the original was sent to.
+      await db
+        .insertInto('newsletter_recipients')
+        .values([EMAIL_A, EMAIL_B].map((email) => ({ tenant_id: tenantId, newsletter_id: originalId, email })))
+        .execute();
       await attach(originalId, 'programme.pdf');
     });
 
     const makeResend = (): Promise<unknown> =>
       db.updateTable('newsletters').set({ resend_of_id: originalId }).where('id', '=', newsletterId).execute();
+
+    // D2:8: "Resend to non-openers" may only write to the people the original was sent to.
+    it('the addresses of the recipients are saved, but not those of a resend', async () => {
+      const saved = async (): Promise<string[]> => {
+        const rows: { email: string }[] = await db
+          .selectFrom('newsletter_recipients')
+          .select('email')
+          .where('newsletter_id', '=', newsletterId)
+          .orderBy('email')
+          .execute();
+        return rows.map((row) => row.email);
+      };
+      await makeResend();
+      expect(await sentFilenames()).toHaveLength(1);
+      expect(await saved()).toEqual([]);
+
+      vi.restoreAllMocks();
+      await db
+        .updateTable('newsletters')
+        .set({ resend_of_id: null, status: 'sending', send_offset: null, send_cursor: null })
+        .where('id', '=', newsletterId)
+        .execute();
+      expect(await sentFilenames()).toHaveLength(1);
+      expect(await saved()).toEqual([EMAIL_A, EMAIL_B]);
+    });
 
     it('include the files of the original', async () => {
       await makeResend();

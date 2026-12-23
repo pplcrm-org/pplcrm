@@ -90,8 +90,17 @@ const CLOCK_TICK_MS = 30_000;
             <div class="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
               <pc-icon name="yard-sign" [size]="5" class="text-success"></pc-icon>
               <p class="flex-1 text-sm font-medium text-success">Sign delivered</p>
-              <button type="button" class="btn btn-ghost btn-xs" [disabled]="h.dnc" (click)="undoSign(h)">Undo</button>
+              @if (sign.delivered_by_you !== false) {
+                <button type="button" class="btn btn-ghost btn-xs" [disabled]="h.dnc" (click)="undoSign(h)">
+                  Undo
+                </button>
+              }
             </div>
+            @if (sign.delivered_by_you === false) {
+              <p class="text-xs text-base-content/70">
+                Somebody else recorded this delivery. If it is wrong, tell your organizer.
+              </p>
+            }
           } @else {
             <div class="flex flex-col gap-2 rounded-lg border border-info/30 bg-info/10 p-3">
               <div class="flex items-center gap-2">
@@ -241,19 +250,20 @@ export class GotvHousehold implements OnDestroy {
   }
 
   protected reminded(h: CompanionHousehold, p: CompanionPerson): void {
-    this.store.quickSurvey(h.id, p.id, 'supporter');
-    this.alerts.showSuccess(`Reminded ${p.name} to vote`);
+    if (this.store.quickSurvey(h.id, p.id, 'supporter')) this.alerts.showSuccess(`Reminded ${p.name} to vote`);
   }
 
   protected voted(h: CompanionHousehold, p: CompanionPerson): void {
-    this.store.quickSurvey(h.id, p.id, 'already_voted');
-    this.alerts.showSuccess(`Marked ${p.name} "Already voted"`);
+    if (this.store.quickSurvey(h.id, p.id, 'already_voted')) {
+      this.alerts.showSuccess(`Marked ${p.name} "Already voted"`);
+    }
   }
 
   protected mark(outcome: CompanionDoorOutcome): void {
     const h = this.household();
     if (!h) return;
     const result = this.store.doorOutcome(h.id, outcome);
+    if (result == null) return;
     if (result === 'set') {
       const option = this.outcomeOptions.find((o) => o.outcome === outcome);
       this.alerts.showSuccess(option?.toast ?? 'Marked');

@@ -49,6 +49,8 @@ export class AnimateIfDirective {
   }
 
   private animatedEntry() {
+    // Shown again before the exit animation ended: its removal must not reach the new element.
+    clearTimeout(this.timeoutId);
     this.vcr.clear();
     this.view = this.vcr.createEmbeddedView(this.template);
     const enterClass = this.pcAnimateIfEnter();

@@ -65,4 +65,13 @@ describe('DateFormatService', () => {
     // formatDate throws on garbage patterns; the service must not propagate that.
     expect(() => service.format(JAN_15)).not.toThrow();
   });
+
+  // S7:UI-6: lists and pages show the start of an event with this.
+  it("shows a moment on the workspace's clock, with the zone named", () => {
+    snapshot.set({ 'appearance.date_format': 'yyyy-MM-dd', 'organization.timezone': 'America/St_Johns' });
+    expect(service.formatDateTime('2027-01-06T02:00:00Z')).toBe('2027-01-05, 10:30 PM NST');
+    expect(service.formatDateTime('2027-07-06T02:00:00Z')).toBe('2027-07-05, 11:30 PM NDT');
+    expect(service.formatDateTime(null)).toBe('');
+    expect(service.formatDateTime('soon')).toBe('soon');
+  });
 });

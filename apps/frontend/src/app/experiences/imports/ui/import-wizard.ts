@@ -5,6 +5,7 @@ import {
   CompaniesImportMappingObj,
   HouseholdsImportMappingObj,
   MAX_IMPORT_FILE_BYTES,
+  MAX_PAGE_SIZE,
   PLANS_BY_KEY,
   PersonsImportMappingObj,
   TasksImportMappingObj,
@@ -12,12 +13,15 @@ import {
   emailSchema,
   importRowLimitFor,
   planAllowsGeocoding,
+  withoutFormulaGuard,
 } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
+import { isServerUnreachable } from '../../../services/api/user-message';
 import { CompaniesService } from '../../companies/services/companies-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { ListsService } from '../../lists/services/lists-service';
@@ -29,6 +33,7 @@ import {
   isImportEntityType,
   type ImportEntityType,
 } from '../import-entity-config';
+import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
@@ -47,6 +52,10 @@ interface DuplicateMatch {
 type RunState =
   | { status: 'idle' }
   | { status: 'running' }
+  /** Started, and without a result after POLL_TIMEOUT_MS. Not a failure: the server is still working on it. */
+  | { status: 'still_running' }
+  /** The server was asked to start it, and no answer came back. Nobody here knows whether it runs. */
+  | { status: 'no_answer' }
   | {
       status: 'done';
       inserted: number;
@@ -58,10 +67,15 @@ type RunState =
     }
   | { status: 'error'; message: string };
 
+/** What is known about duplicates in the file: nothing before the check has answered. */
+type DuplicateCheck = 'not_run' | 'running' | 'complete' | 'failed';
+
 /** How long to wait between status polls once an import has been queued. */
 const POLL_INTERVAL_MS = 1500;
-/** Give up narrating progress (the import itself keeps running server-side) after this long. */
+/** After this long the page says that the import takes long. The import itself keeps running server-side. */
 const POLL_TIMEOUT_MS = 120_000;
+/** From then on the page asks less often, until the import ends or the page is left. */
+const SLOW_POLL_INTERVAL_MS = 5000;
 /** The backend's `checkDuplicateEmails` input cap (persons/trpc.router.ts) — chunk requests to stay under it. */
 const DUPLICATE_CHECK_BATCH_SIZE = 2000;
 /**
@@ -92,6 +106,7 @@ export class ImportWizard {
   private readonly householdsService = inject(HouseholdsService);
   private readonly tasksService = inject(TasksService);
   private readonly importsService = inject(ImportsService);
+  private readonly importWatch = inject(ImportWatchService);
   private readonly listsService = inject(ListsService);
   private readonly auth = inject(AuthService);
 
@@ -130,8 +145,12 @@ export class ImportWizard {
   /** THIS workspace's per-file row limit — per plan (5,000 Free / 100,000 paid), never a hardcoded number. */
   protected readonly maxRows = computed(() => importRowLimitFor(this.user()?.tenant_plan));
 
-  /** A step is reachable once its prerequisite data exists — never skip ahead of validation. */
+  /**
+   * A step is reachable once its prerequisite data exists — never skip ahead of validation. While an
+   * import runs no other step is, because the earlier ones lead to importing the same file again.
+   */
   protected canReachStep(target: WizardStep): boolean {
+    if (this.importActive()) return target === this.step();
     const targetIdx = this.stepOrder.indexOf(target);
     if (targetIdx <= this.currentStepIndex()) return true;
     if (target === 'map') return this.rowCount() > 0;
@@ -189,7 +208,7 @@ export class ImportWizard {
       headers.forEach((header, idx) => {
         const field = mapping[idx];
         if (!field) return;
-        const value = (row[header] ?? '').toString().trim();
+        const value = withoutFormulaGuard((row[header] ?? '').toString().trim()).trim();
         if (value && !(field in out)) out[field] = value;
       });
       return out;
@@ -214,8 +233,10 @@ export class ImportWizard {
   protected readonly listName = signal('');
   protected readonly existingListNames = signal<string[]>([]);
   protected readonly duplicateMatches = signal<DuplicateMatch[]>([]);
-  /** Set when a batch of the duplicate check failed — distinct from a genuine "no duplicates" result. */
-  protected readonly duplicateCheckFailed = signal(false);
+  protected readonly duplicateCheck = signal<DuplicateCheck>('not_run');
+  private readonly duplicateCheckGuard = createRequestGuard(this.destroyRef);
+  /** A batch of the duplicate check failed — distinct from a genuine "no duplicates" result. */
+  protected readonly duplicateCheckFailed = computed(() => this.duplicateCheck() === 'failed');
 
   protected readonly emailRows = computed(() =>
     this.mappedRows()
@@ -234,7 +255,8 @@ export class ImportWizard {
     return this.validEmailRows().filter((r) => matched.has(r.email.toLowerCase())).length;
   });
   protected readonly reviewIsClean = computed(
-    () => !this.duplicateCheckFailed() && this.duplicateMatches().length === 0 && this.badEmailRows().length === 0,
+    () =>
+      this.duplicateCheck() === 'complete' && this.duplicateMatches().length === 0 && this.badEmailRows().length === 0,
   );
 
   protected readonly parsedTags = computed(() =>
@@ -246,6 +268,8 @@ export class ImportWizard {
 
   // --- Confirm & run ---
   protected readonly run = signal<RunState>({ status: 'idle' });
+  /** An import was sent and, as far as we know, has not ended. Until then the file must not be sent again. */
+  private readonly importActive = computed(() => ['running', 'still_running', 'no_answer'].includes(this.run().status));
   private pollHandle: ReturnType<typeof setTimeout> | undefined;
   /** Set when the page is left, so an upload or progress request that ends later starts nothing new. */
   private destroyed = false;
@@ -316,14 +340,13 @@ export class ImportWizard {
 
   /** Switch record type — remaps the already-parsed headers with the new type's heuristic. */
   protected setEntity(type: ImportEntityType): void {
-    if (this.entity() === type || this.run().status === 'running') return;
+    if (this.entity() === type || this.importActive()) return;
     this.entity.set(type);
     this.mapping.set(this.headers().map((h) => IMPORT_ENTITY_CONFIGS[type].autoMapHeader(h)));
     this.duplicateDecision.set('merge');
     this.tagsText.set('');
     this.listName.set('');
-    this.duplicateMatches.set([]);
-    this.duplicateCheckFailed.set(false);
+    this.forgetResults();
     // Keep the URL shareable/bookmarkable — grids deep-link here with ?type=.
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -334,7 +357,7 @@ export class ImportWizard {
 
   private async loadExistingListNames(): Promise<void> {
     try {
-      const result = await this.listsService.getAll({ startRow: 0, endRow: 200 });
+      const result = await this.listsService.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = (result?.rows ?? []) as Array<{ name?: string; is_dynamic?: boolean; object?: string }>;
       this.existingListNames.set(
         rows
@@ -503,6 +526,15 @@ export class ImportWizard {
     this.headers.set([]);
     this.rawRows.set([]);
     this.mapping.set([]);
+    this.forgetResults();
+  }
+
+  /** The duplicates found and the result shown belong to one file and one record type. */
+  private forgetResults(): void {
+    this.duplicateCheckGuard.begin(); // a check that is still running is about the previous file
+    this.duplicateMatches.set([]);
+    this.duplicateCheck.set('not_run');
+    this.run.set({ status: 'idle' });
   }
 
   protected sampleValues(headerIdx: number): string {
@@ -518,18 +550,22 @@ export class ImportWizard {
   // --- Step navigation ---
 
   protected goToStep(target: WizardStep): void {
-    this.step.set(target);
+    if (target === this.step()) return;
+    if (target === 'review') void this.goToReview();
+    else this.step.set(target);
   }
 
   protected async goToReview(): Promise<void> {
+    const isCurrent = this.duplicateCheckGuard.begin();
     this.step.set('review');
-    this.duplicateCheckFailed.set(false);
+    this.duplicateMatches.set([]);
+    this.duplicateCheck.set('not_run');
     if (!this.config().supportsEmailReview || this.previewMode()) {
       // Preview mode: the file is too big to scan in the browser, so the pre-check is skipped.
       // The Review step says so; the import itself still applies the duplicate decision.
-      this.duplicateMatches.set([]);
       return;
     }
+    this.duplicateCheck.set('running');
     const end = this._duplicateCheck.begin();
     try {
       const emails = [...new Set(this.validEmailRows().map((r) => r.email.toLowerCase()))];
@@ -547,9 +583,11 @@ export class ImportWizard {
           failed = true;
           break;
         }
+        if (!isCurrent()) return;
       }
+      if (!isCurrent()) return;
       this.duplicateMatches.set(failed ? [] : matches);
-      this.duplicateCheckFailed.set(failed);
+      this.duplicateCheck.set(failed ? 'failed' : 'complete');
     } finally {
       end();
     }
@@ -564,28 +602,30 @@ export class ImportWizard {
   // --- Confirm & run ---
 
   protected async runImport(): Promise<void> {
-    if (this.run().status === 'running') return;
+    if (this.importActive()) return;
     const file = this.sourceFile;
     if (!file) {
       this.run.set({ status: 'error', message: 'The file is no longer available. Start over and pick it again.' });
       return;
     }
     this.run.set({ status: 'running' });
+    let askedToStart = false;
     try {
       // Both parse modes send the ORIGINAL file: PUT it to blob storage, then hand the
       // server the signed handle plus the column mapping. The server parses, validates,
       // counts and skips — no rows travel in the mutation body.
       const uploadHandle = await this.uploadSourceFile(file);
+      askedToStart = true;
       const result =
         this.entity() === 'people' ? await this.importPeople(uploadHandle) : await this.importSimple(uploadHandle);
 
       if (result.import_id) {
+        this.importWatch.started(result.import_id);
         if (this.previewMode()) {
           // Big files can take minutes — don't hold the user hostage in the wizard.
           // The imports history page narrates live progress from here on.
           this.alerts.showSuccess('Your import is running. Progress appears on the imports page.');
-          if (!this.destroyed) await this.router.navigate(['/imports']);
-          return;
+          if (this.destroyed || (await this.openHistory())) return;
         }
         await this.pollUntilDone(result.import_id, Date.now());
       } else {
@@ -601,6 +641,10 @@ export class ImportWizard {
         });
       }
     } catch (err) {
+      if (askedToStart && isServerUnreachable(err)) {
+        this.run.set({ status: 'no_answer' });
+        return;
+      }
       const message = err instanceof Error ? err.message : 'The import could not be started.';
       this.run.set({ status: 'error', message });
     }
@@ -739,7 +783,8 @@ export class ImportWizard {
     this.clearPoll();
     if (this.destroyed) return;
     try {
-      const list = await this.importsService.list();
+      const list = await this.importsService.list({ silent: true });
+      this.importWatch.observe(list ?? []);
       const record = (list ?? []).find((item) => String(item.id) === String(importId));
 
       if (record?.status === 'completed') {
@@ -758,18 +803,16 @@ export class ImportWizard {
         this.run.set({ status: 'error', message: record.errorMessage || 'The import failed.' });
         return;
       }
-      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
-        this.run.set({
-          status: 'error',
-          message: 'This is taking longer than expected. Check the import history page for its final status.',
-        });
-        return;
-      }
     } catch {
-      // Transient — keep polling until the timeout above gives up.
+      // Transient — ask again below.
     }
     if (this.destroyed) return;
-    this.pollHandle = setTimeout(() => void this.pollUntilDone(importId, startedAt), POLL_INTERVAL_MS);
+    const takesLong = Date.now() - startedAt > POLL_TIMEOUT_MS;
+    if (takesLong) this.run.set({ status: 'still_running' });
+    this.pollHandle = setTimeout(
+      () => void this.pollUntilDone(importId, startedAt),
+      takesLong ? SLOW_POLL_INTERVAL_MS : POLL_INTERVAL_MS,
+    );
   }
 
   private clearPoll(): void {
@@ -782,18 +825,23 @@ export class ImportWizard {
   protected startOver(): void {
     this.clearPoll();
     this.chooseAnotherFile();
-    this.mapping.set([]);
     this.duplicateDecision.set('merge');
     this.tagsText.set('');
     this.listName.set('');
-    this.duplicateMatches.set([]);
-    this.duplicateCheckFailed.set(false);
-    this.run.set({ status: 'idle' });
     this.step.set('upload');
   }
 
   protected viewImported(): void {
     void this.router.navigate([this.config().viewRoute]);
+  }
+
+  /** False when the page did not open. The import runs all the same, so that is not a failed import. */
+  private async openHistory(): Promise<boolean> {
+    try {
+      return await this.router.navigate(['/imports']);
+    } catch {
+      return false;
+    }
   }
 
   protected backToHistory(): void {

@@ -1,5 +1,6 @@
 import { vi, describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest';
 import Fastify from 'fastify';
+import { PHONE_MAX_LENGTH } from '@common';
 
 import { TooManyRequestsError } from '../../errors/app-errors';
 
@@ -124,6 +125,24 @@ describe('zapier REST hooks endpoints', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ workspace: 'Zapier hooks spec' });
     expect(rateLimitMock).toHaveBeenCalledWith(`zapier:tenant:${tenantId}`, 120, 60000);
+  });
+
+  // C5:FORMS-5. The limit is the one of a person record, so whatever staff can save, Zapier can send.
+  it('accepts a phone number of the length a person record allows, and no longer one', async () => {
+    const app = await buildApp();
+    const answer = async (mobile: string): Promise<string> => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/zapier/persons/upsert',
+        headers: { authorization: 'Bearer good-key' },
+        payload: { email: 'a@b.com', mobile, home_phone: mobile },
+      });
+      return res.json().error;
+    };
+    // This workspace has no staff, so a request that passes the checks stops there.
+    expect(await answer('4'.repeat(PHONE_MAX_LENGTH))).toBe('Tenant has no admin user configured');
+    expect(await answer('4'.repeat(PHONE_MAX_LENGTH + 1))).not.toBe('Tenant has no admin user configured');
+    await app.close();
   });
 
   it('subscribe returns an id per hook URL; identical re-subscribe returns the same id', async () => {

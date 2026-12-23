@@ -1,4 +1,10 @@
-import { parseDateArrivesConfig, resolveWorkflowMessageClass } from '@common';
+import {
+  LAPSED_MAX_DAYS,
+  LAPSED_MIN_DAYS,
+  isAllowedLapsedDays,
+  parseDateArrivesConfig,
+  resolveWorkflowMessageClass,
+} from '@common';
 import { BaseController } from '../../lib/base.controller';
 import { WorkflowsRepo } from './repositories/workflows.repo';
 import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.repo';
@@ -8,7 +14,7 @@ import { Transaction } from 'kysely';
 import type { Kysely, Selectable } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
-import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
+import { AppError, BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { automationEmailProblemQuick, type AutomationEmailContent } from '../../lib/mail/automation-email-check';
 
@@ -55,8 +61,15 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     }
   }
 
+  /** A number outside the range ran as a different one (3 ran as 7), so it is refused. None means the default. */
+  private static assertLapsedDays(triggerType: string | undefined, triggerEventId: string | null | undefined): void {
+    if (triggerType !== 'supporter_lapsed' || !triggerEventId || isAllowedLapsedDays(triggerEventId)) return;
+    throw new BadRequestError(`Enter a whole number of days from ${LAPSED_MIN_DAYS} to ${LAPSED_MAX_DAYS}.`);
+  }
+
   public override async add(row: OperationDataType<'workflows', 'insert'>, trx?: Transaction<Models>) {
     WorkflowsController.stringifyExitConditions(row as Record<string, unknown>);
+    WorkflowsController.assertLapsedDays(row.trigger_type, row.trigger_event_id);
     WorkflowsController.assertDateArrivesConfig(row.trigger_type, row.status ?? 'draft', row.trigger_event_id);
     // Server-side message-class enforcement (REVIEW3 two-class plan): a trigger that determines
     // the class always wins over whatever the client sent — the win-back trigger cannot be made
@@ -86,11 +99,13 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     // any subset of the three fields, so the missing ones are read from the stored row.
     if (row.trigger_type !== undefined || row.status !== undefined || row.trigger_event_id !== undefined) {
       const stored = await this.getRepo().findTriggerAndStatus({ tenant_id: input.tenant_id, id: input.id });
-      WorkflowsController.assertDateArrivesConfig(
-        row.trigger_type ?? stored?.trigger_type,
-        row.status ?? stored?.status,
-        row.trigger_event_id === undefined ? stored?.trigger_event_id : row.trigger_event_id,
-      );
+      const triggerType = row.trigger_type ?? stored?.trigger_type;
+      const triggerEventId = row.trigger_event_id === undefined ? stored?.trigger_event_id : row.trigger_event_id;
+      WorkflowsController.assertDateArrivesConfig(triggerType, row.status ?? stored?.status, triggerEventId);
+      // Not for a bare status change, which must stay possible with an older number.
+      if (row.trigger_type !== undefined || row.trigger_event_id !== undefined) {
+        WorkflowsController.assertLapsedDays(triggerType, triggerEventId);
+      }
     }
     // Same enforcement as add(). A partial update may carry only one of the pair, so the
     // missing half is read from the stored row before normalizing.
@@ -237,8 +252,8 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     options: { confirmRemoveAll?: boolean },
     trx: Transaction<Models>,
   ): Promise<void> {
-    // 1. Verify workflow exists and belongs to tenant
-    const workflow = await this.getRepo().findWorkflowId({ tenant_id: tenantId, id: workflowId }, trx);
+    // 1. Verify workflow exists and belongs to tenant. The lock makes a second save wait for this one.
+    const workflow = await this.getRepo().lockWorkflow({ tenant_id: tenantId, id: workflowId }, trx);
 
     if (!workflow) {
       throw new TRPCError({
@@ -246,6 +261,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         message: 'Workflow not found.',
       });
     }
+
+    // Before the steps are read, so that no enrollment moves between this read and the remap below.
+    const activeEnrollments = await this.enrollmentsRepo.lockActiveEnrollmentSteps(
+      { tenant_id: tenantId, workflow_id: workflowId },
+      trx,
+    );
 
     // 2. Snapshot the outgoing steps, then delete them. The snapshot feeds the
     // enrollment remap below (REVIEW4 T1-3): active enrollments store only a
@@ -321,11 +342,6 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       stepNumberMap.set(oldStep.step_number, newStep.step_number);
     }
 
-    const activeEnrollments = await this.enrollmentsRepo.findActiveEnrollmentSteps(
-      { tenant_id: tenantId, workflow_id: workflowId },
-      trx,
-    );
-
     let remapped = 0;
     let advanced = 0;
     let completedCount = 0;
@@ -395,12 +411,21 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     });
   }
 
+  public getEnrollmentCounts(tenantId: string, workflowId: string): Promise<{ total: number; active: number }> {
+    return this.enrollmentsRepo.countEnrollments({ tenant_id: tenantId, workflow_id: workflowId });
+  }
+
+  /**
+   * @param triggerKey names one event and this person, when a repeated background job may ask for the
+   * same enrollment again. A person this event already enrolled is refused, also after their run ended.
+   */
   public async enrollPerson(
     tenantId: string,
     personId: string,
     workflowId: string,
     userId: string,
     trx?: Transaction<Models> | Kysely<Models>,
+    triggerKey?: string,
   ) {
     const executeLogic = async (t: Transaction<Models> | Kysely<Models>) => {
       // 1. Verify person exists
@@ -461,10 +486,11 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         status: 'active',
         current_step_number: firstStep.step_number,
         next_run_at: nextRunAt,
+        trigger_key: triggerKey ?? null,
       } as OperationDataType<'workflow_enrollments', 'insert'>;
 
       // Two triggers can both pass the check above. The unique index lets one insert; the other
-      // gets no row back.
+      // gets no row back. The same happens when this event already enrolled the person.
       const result = await this.enrollmentsRepo.insertActiveEnrollment(insertRow, t);
       if (!result) throw alreadyEnrolledError();
 
@@ -574,15 +600,27 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       });
   }
 
+  /**
+   * @param triggerKey see enrollPerson. With it, an enrollment that failed for a reason a later attempt
+   * may not meet (a database error, not a refusal) is thrown after every workflow has been tried.
+   * @param exceptWorkflowId the automation whose own step caused the event. It is not started again.
+   */
   public async triggerWorkflow(
     tenantId: string,
     personId: string,
     triggerType: string,
     triggerEventId: string | null | undefined,
     trx?: Transaction<Models> | Kysely<Models>,
+    triggerKey?: string,
+    exceptWorkflowId?: string,
   ) {
     const activeWorkflows = await this.getRepo().findActiveWorkflowsForTrigger(
-      { tenant_id: tenantId, trigger_type: triggerType, trigger_event_id: triggerEventId },
+      {
+        tenant_id: tenantId,
+        trigger_type: triggerType,
+        trigger_event_id: triggerEventId,
+        except_workflow_id: exceptWorkflowId,
+      },
       trx,
     );
     if (activeWorkflows.length === 0) return;
@@ -604,16 +642,25 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     }
     const creatorId = String(tenantRow.admin_id);
 
+    const failures: unknown[] = [];
     for (const wf of activeWorkflows) {
-      await this.enrollIfConditionsMet(tenantId, person, wf, creatorId, trx);
+      try {
+        await this.enrollIfConditionsMet(tenantId, person, wf, creatorId, trx, triggerKey);
+      } catch (err) {
+        failures.push(err);
+      }
     }
+    if (failures.length > 0) throw failures[0];
   }
 
   /**
    * Enrolls the person in this one workflow if they meet its "ONLY ENROLL IF" conditions. Returns
-   * whether they were enrolled. A failure is logged, not thrown, so a caller can go on to the next.
+   * whether they were enrolled. A failure is logged, not thrown, so a caller can go on to the next;
+   * a caller that gives a `triggerKey` can repeat the call, so a failure that is not a refusal is also
+   * thrown to it.
    *
    * @param person the full `persons` row: a condition on a column missing from it counts as met.
+   * @param triggerKey see enrollPerson
    */
   public async enrollIfConditionsMet(
     tenantId: string,
@@ -621,6 +668,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     workflow: { id: unknown; conditions: unknown },
     actorId: string,
     trx?: Transaction<Models> | Kysely<Models>,
+    triggerKey?: string,
   ): Promise<boolean> {
     const personId = String(person.id);
     const workflowId = String(workflow.id);
@@ -630,7 +678,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       return false;
     }
     try {
-      await this.enrollPerson(tenantId, personId, workflowId, actorId, trx);
+      await this.enrollPerson(tenantId, personId, workflowId, actorId, trx, triggerKey);
       return true;
     } catch (err) {
       // Safe check in case they're already enrolled
@@ -638,6 +686,8 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         logger.info(`Person ${personId} is already enrolled in workflow ${workflowId}. Skipping.`);
       } else {
         logger.error({ err }, `Failed to enroll person ${personId} in workflow ${workflowId}`);
+        const refused = err instanceof TRPCError || err instanceof AppError;
+        if (triggerKey && !refused) throw err;
       }
       return false;
     }
@@ -657,32 +707,36 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     personId: string,
     tagId: string,
     _tagName: string,
-    trx?: Transaction<Models> | Kysely<Models>,
+    ...source: readonly [trx?: Transaction<Models> | Kysely<Models>, triggerKey?: string, exceptWorkflowId?: string]
   ) {
     // General tag_added trigger (filtered by tagId, or any tag if no filter).
     // The legacy subscriber/unsubscribed tag special-cases moved to
     // triggerSubscriptionChanged — consent is a campaign_subscriptions write
     // now (§15), not a tag attach.
-    await this.triggerWorkflow(tenantId, personId, 'tag_added', tagId, trx);
+    await this.triggerWorkflow(tenantId, personId, 'tag_added', tagId, ...source);
   }
 
   /**
    * The tag_added trigger for one tag added to many people. The enrolments are left to background
    * jobs (the ones a CSV import uses), because each takes several queries. Nothing is queued when
-   * no active automation listens to this tag.
+   * no active automation listens to this tag. `byWorkflowId` is the automation whose step added the
+   * tag, if one did: it does not start itself, or an "any tag" automation would run twice for the person.
    */
   public async queueTagAddedTriggers(
-    input: { tenantId: string; tagId: string; tagName: string; personIds: string[] },
+    input: { tenantId: string; tagId: string; tagName: string; personIds: string[]; byWorkflowId?: string },
     db: Transaction<Models> | Kysely<Models>,
   ): Promise<void> {
-    const { tenantId, tagId, tagName, personIds } = input;
+    const { tenantId, tagId, tagName, personIds, byWorkflowId } = input;
     if (personIds.length === 0) return;
     const listening = await this.getRepo().findActiveWorkflowsForTrigger(
-      { tenant_id: tenantId, trigger_type: 'tag_added', trigger_event_id: tagId },
+      { tenant_id: tenantId, trigger_type: 'tag_added', trigger_event_id: tagId, except_workflow_id: byWorkflowId },
       db,
     );
     if (listening.length === 0) return;
-    await this.getRepo().queueTagAddedJobs({ tenant_id: tenantId, tag_id: tagId, tag_name: tagName, personIds }, db);
+    await this.getRepo().queueTagAddedJobs(
+      { tenant_id: tenantId, tag_id: tagId, tag_name: tagName, personIds, by_workflow_id: byWorkflowId },
+      db,
+    );
   }
 
   /** New consent state → the same automations the legacy subscriber tags fired. */

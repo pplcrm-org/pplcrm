@@ -30,10 +30,13 @@ const GOODBYE_TRIGGER: WorkflowTriggerType = 'new_unsubscriber';
  * sendability triad (NewslettersController.buildRecipientQuery). Both classes share the first
  * two checks; the third branches on the automation's message class:
  *  1. Address suppressed (hard bounce / spam complaint) → never.
- *  2. Person is do-not-contact for email → never.
+ *  2. Person is do-not-contact for email → never. The same when the address is the SECOND address of
+ *     somebody who is: a volunteer link or a public form matches people on their first address only,
+ *     so such a person is on file twice once they sign up with the second one.
  *  3. 'relationship' (operational mail triggered by the recipient's own action): a person with
  *     subscription rows and NONE subscribed has unsubscribed → skip; a person with NO rows at
- *     all is allowed — they never joined the newsletter and this is not newsletter mail.
+ *     all is allowed — they never joined the newsletter and this is not newsletter mail — unless
+ *     the address is the second address of somebody who has unsubscribed.
  *     'marketing' (commercial mail): requires at least one positively subscribed row — zero
  *     rows, or rows with none subscribed, → skip. This is what stops automations being used
  *     as a consent-free newsletter channel.
@@ -47,11 +50,12 @@ export async function resolveAutomationSendConsent(
   messageClass: WorkflowMessageClass,
   context?: AutomationSendContext,
 ): Promise<AutomationSendConsent> {
+  const email = person.email.toLowerCase();
   const suppressed = await db
     .selectFrom('email_suppressions')
     .select('id')
     .where('tenant_id', '=', tenantId)
-    .where('email', '=', person.email.toLowerCase())
+    .where('email', '=', email)
     .executeTakeFirst();
   if (suppressed) return { ok: false, reason: 'Address previously bounced or complained — suppressed' };
 
@@ -59,7 +63,7 @@ export async function resolveAutomationSendConsent(
     .selectFrom('persons')
     .select('id')
     .where('tenant_id', '=', tenantId)
-    .where('id', '=', person.id)
+    .where((eb) => eb.or([eb('id', '=', person.id), eb('email2', '=', email)]))
     .where(sql<boolean>`do_not_contact AND (do_not_contact_channels IS NULL OR 'email' = ANY(do_not_contact_channels))`)
     .executeTakeFirst();
   if (dnc) return { ok: false, reason: 'Contact is marked do-not-contact for email' };
@@ -80,6 +84,9 @@ export async function resolveAutomationSendConsent(
         }
         return { ok: false, reason: 'Contact has unsubscribed from your emails' };
       }
+      if (subscriptions.length === 0 && (await isSecondAddressOfUnsubscribed(db, tenantId, person.id, email))) {
+        return { ok: false, reason: 'This address belongs to a contact who has unsubscribed from your emails' };
+      }
       return { ok: true };
     case 'marketing':
       if (!hasSubscribedRow) {
@@ -97,6 +104,30 @@ export async function resolveAutomationSendConsent(
       return _exhaustive;
     }
   }
+}
+
+/** Whether another person has this as their second address and has subscription rows, none subscribed. */
+async function isSecondAddressOfUnsubscribed(
+  db: Db,
+  tenantId: string,
+  personId: string,
+  email: string,
+): Promise<boolean> {
+  const holder = await db
+    .selectFrom('persons')
+    .select('persons.id')
+    .where('persons.tenant_id', '=', tenantId)
+    .where('persons.email2', '=', email)
+    .where('persons.id', '!=', personId)
+    .where(({ and, exists, not, selectFrom }) => {
+      const rows = selectFrom('campaign_subscriptions as cs')
+        .select('cs.id')
+        .where('cs.tenant_id', '=', tenantId)
+        .whereRef('cs.person_id', '=', 'persons.id');
+      return and([exists(rows), not(exists(rows.where('cs.status', '=', 'subscribed')))]);
+    })
+    .executeTakeFirst();
+  return holder != null;
 }
 
 /**

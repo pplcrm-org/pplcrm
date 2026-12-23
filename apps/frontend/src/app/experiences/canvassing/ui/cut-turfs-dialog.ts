@@ -1,7 +1,8 @@
-import { Component, type OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, type OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
@@ -18,6 +19,7 @@ import {
   CANVASS_UNIVERSE_LABELS,
   DEFAULT_NOT_RECENT_DAYS,
   DOORS_PER_TURF_PRESETS,
+  MAX_PAGE_SIZE,
   TURF_DELIVERY_PURPOSES,
   TURF_DELIVERY_PURPOSE_LABELS,
   TURF_TRAVEL_LABELS,
@@ -93,6 +95,16 @@ export class CutTurfsDialog implements OnInit {
   protected readonly loading = this._loading.visible;
   protected readonly saving = signal(false);
   protected readonly resolving = signal(false);
+  /** The preview on screen is not the one for the size chosen last, so there is nothing to agree to yet. */
+  protected readonly previewing = signal(false);
+  /** Closed while the turfs were being cut: the page still has to hear how that ended. */
+  private closedWhileSaving = false;
+
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly previewGuard = createRequestGuard(this.destroyRef);
+  private readonly universeGuard = createRequestGuard(this.destroyRef);
+  /** A dialog that is gone cannot tell the page anything: emitting then throws. */
+  private readonly cutGuard = createRequestGuard(this.destroyRef);
 
   protected readonly step = signal<1 | 2 | 3>(1);
   protected readonly modeCards = MODE_CARDS;
@@ -186,7 +198,7 @@ export class CutTurfsDialog implements OnInit {
   protected async loadUniverses(): Promise<void> {
     const end = this._loading.begin();
     try {
-      const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: 200 });
+      const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = Array.isArray(res) ? res : (res.rows ?? []);
       this.universes.set(
         rows.map((r: Record<string, unknown>) => {
@@ -227,19 +239,23 @@ export class CutTurfsDialog implements OnInit {
   }
 
   protected choosePreset(preset: CanvassUniversePreset): void {
+    this.dropRunningUniverse();
     this.universeChoice.set(preset);
   }
 
   protected chooseList(): void {
+    this.dropRunningUniverse();
     this.universeChoice.set('list');
   }
 
   protected onListChange(id: string): void {
+    this.dropRunningUniverse();
     this.selectedListId.set(id);
     this.universeChoice.set('list');
   }
 
   protected setDays(raw: string): void {
+    this.dropRunningUniverse();
     const n = Math.floor(Number(raw));
     if (Number.isFinite(n) && n >= 1 && n <= 365) this.notRecentDays.set(n);
   }
@@ -258,6 +274,7 @@ export class CutTurfsDialog implements OnInit {
     if (choice == null) return;
     if (choice === 'list' && !this.selectedListId()) return;
 
+    const isCurrent = this.universeGuard.begin();
     this.resolving.set(true);
     try {
       if (choice === 'everyone') {
@@ -271,21 +288,33 @@ export class CutTurfsDialog implements OnInit {
           preset: choice,
           days: choice === 'not_recent' ? this.notRecentDays() : undefined,
         });
+        if (!isCurrent()) return;
         this.resolvedListId.set(res.list_id);
         this.resolvedListName.set(res.name);
       }
       this.step.set(3);
       await this.refreshPreview();
     } catch (err) {
+      if (!isCurrent()) return;
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to prepare that universe.');
     } finally {
-      this.resolving.set(false);
+      if (isCurrent()) this.resolving.set(false);
     }
   }
 
+  /** The reader went back or chose other doors: the doors being worked out are not wanted any more. */
+  private dropRunningUniverse(): void {
+    this.universeGuard.begin();
+    this.resolving.set(false);
+  }
+
   protected back(): void {
+    if (this.saving()) return;
+    this.dropRunningUniverse();
     const s = this.step();
     if (s === 3) {
+      this.previewGuard.begin();
+      this.previewing.set(false);
       this.preview.set(null);
       this.step.set(2);
     } else if (s === 2) {
@@ -303,25 +332,29 @@ export class CutTurfsDialog implements OnInit {
   }
 
   protected async refreshPreview(): Promise<void> {
+    const isCurrent = this.previewGuard.begin();
     const end = this._loading.begin();
+    this.previewing.set(true);
     try {
-      this.preview.set(
-        await this.svc.previewCut({
-          list_id: this.resolvedListId(),
-          doors_per_turf: this.doorsPerTurf(),
-          mode: this.mode(),
-          ...(this.mode() === 'delivery' ? { delivery_purpose: this.deliveryPurpose() } : {}),
-        }),
-      );
+      const preview = await this.svc.previewCut({
+        list_id: this.resolvedListId(),
+        doors_per_turf: this.doorsPerTurf(),
+        mode: this.mode(),
+        ...(this.mode() === 'delivery' ? { delivery_purpose: this.deliveryPurpose() } : {}),
+      });
+      if (isCurrent()) this.preview.set(preview);
     } catch (err) {
+      if (!isCurrent()) return;
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to preview cut.');
       this.preview.set(null);
     } finally {
+      if (isCurrent()) this.previewing.set(false);
       end();
     }
   }
 
   protected async cut(): Promise<void> {
+    const isOnPage = this.cutGuard.begin();
     this.saving.set(true);
     try {
       const res = await this.svc.cutTurfs({
@@ -331,15 +364,21 @@ export class CutTurfsDialog implements OnInit {
         travel: this.travel(),
         ...(this.mode() === 'delivery' ? { delivery_purpose: this.deliveryPurpose() } : {}),
       });
-      this.done.emit(res);
+      if (isOnPage()) this.done.emit(res);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to cut turfs.');
+      if (this.closedWhileSaving && isOnPage()) this.done.emit(null);
     } finally {
       this.saving.set(false);
     }
   }
 
   protected cancel(): void {
+    // The server goes on cutting. `cut` tells the page the result, so the new turfs show up there.
+    if (this.saving()) {
+      this.closedWhileSaving = true;
+      return;
+    }
     this.done.emit(null);
   }
 }

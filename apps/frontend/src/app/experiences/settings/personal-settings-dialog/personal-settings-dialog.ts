@@ -1,7 +1,8 @@
-import { Component, computed, effect, inject, model, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, model, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { IAuthUserDetail, UpdateAuthUserType } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
@@ -136,15 +137,22 @@ export class PersonalSettingsDialog {
   protected readonly rows = NOTIF_ROWS;
 
   private readonly user = signal<IAuthUserDetail | null>(null);
-  /** A plain field on purpose: as a signal, resetting it after a failure would start a new load at once. */
-  private loadStarted = false;
+  private readonly loading = signal<boolean>(false);
+  private readonly loadGuard = createRequestGuard(inject(DestroyRef));
+  /** What the server has, as far as we know. `prefs` can differ from it while a change is being saved. */
+  private storedPrefs: Record<string, boolean> = {};
+  /** The saves, one after another. Never rejects. */
+  private saves: Promise<void> = Promise.resolve();
+  /** Per switch, the number of its last change, so that only the answer to that one moves the switch back. */
+  private readonly lastChange = new Map<string, number>();
+  private changes = 0;
   protected readonly prefs = signal<Record<string, boolean>>({});
   protected readonly savedJustNow = signal<boolean>(false);
   /** True when the profile load failed — the notification matrix would otherwise look live
    *  while `persistNotifications` silently no-ops for lack of a loaded user (§personal-settings). */
   protected readonly loadFailed = signal<boolean>(false);
-  /** False until the profile has loaded, because a change made before then could not be saved. */
-  protected readonly canEditNotifications = computed<boolean>(() => this.user() !== null);
+  /** False until the profile has loaded: a change made before then could not be saved, or would be undone. */
+  protected readonly canEditNotifications = computed<boolean>(() => this.user() !== null && !this.loading());
 
   /**
    * The text preference is on but we have no number to send to, so it silently governs nothing.
@@ -152,7 +160,8 @@ export class PersonalSettingsDialog {
    */
   protected readonly needsMobileForSms = computed<boolean>(() => {
     const smsOn = this.prefs()['companion_approval_sms'] ?? true;
-    return smsOn && !this.user()?.mobile;
+    const user = this.user();
+    return smsOn && user !== null && !user.mobile;
   });
 
   protected readonly initial = computed<string>(() => {
@@ -162,15 +171,12 @@ export class PersonalSettingsDialog {
   });
 
   constructor() {
-    // Load lazily on first open (the dialog is always mounted in the navbar) and
-    // reset the footer contract to its resting state each time it opens.
+    // Read the profile each time the dialog opens (it is always mounted in the navbar): the mobile
+    // number is changed on another page. The footer contract goes back to its resting state too.
     effect(() => {
       if (!this.open()) return;
       this.savedJustNow.set(false);
-      if (!this.loadStarted) {
-        this.loadStarted = true;
-        void untracked(() => this.load());
-      }
+      void untracked(() => this.load());
     });
   }
 
@@ -182,7 +188,10 @@ export class PersonalSettingsDialog {
   protected toggle(key: string, defaultOn = true): void {
     const next = !this.isOn(key, defaultOn);
     this.prefs.update((p) => ({ ...p, [key]: next }));
-    void this.persistNotifications(key, next);
+    const change = ++this.changes;
+    this.lastChange.set(key, change);
+    // One at a time: every save sends all switches, so it must know which earlier changes were stored.
+    this.saves = this.saves.then(() => this.persistNotifications(key, next, change));
   }
 
   protected setThemePreference(next: ThemePreference): void {
@@ -197,12 +206,17 @@ export class PersonalSettingsDialog {
   }
 
   private async load(): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     this.loadFailed.set(false);
+    this.loading.set(true);
     try {
+      // A change made just before the dialog was closed has to be part of what is read.
+      await this.saves;
       // Silent, because the message below already reports a failure.
       const current = await this.auth.getCurrentUser({ silent: true });
       if (!current) throw new Error('The signed-in user could not be loaded');
-      const detail = await this.userService.getProfileById(current.id);
+      const detail = await this.userService.getProfileById(current.id, { skipErrorHandler: true });
+      if (!isCurrent()) return;
       this.user.set(detail);
       const p = detail.notification_preferences ?? {};
       const next: Record<string, boolean> = {};
@@ -212,20 +226,25 @@ export class PersonalSettingsDialog {
           if (key) next[key] = stored[key] ?? row.defaultOn;
         }
       }
+      this.storedPrefs = next;
       this.prefs.set(next);
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Failed to load personal settings', err);
+      // Without a user the switches are disabled. The next opening of the dialog tries again.
+      this.user.set(null);
       this.loadFailed.set(true);
-      // The next opening of the dialog tries again.
-      this.loadStarted = false;
       this.alerts.showError('Could not load your settings. Notification preferences are unavailable right now.');
+    } finally {
+      if (isCurrent()) this.loading.set(false);
     }
   }
 
-  private async persistNotifications(key: string, value: boolean): Promise<void> {
+  /** Sends this one change on top of what is stored, so that a refused change of another switch stays out. */
+  private async persistNotifications(key: string, value: boolean, change: number): Promise<void> {
     const user = this.user();
     if (!user) return;
-    const p = this.prefs();
+    const p: Record<string, boolean> = { ...this.storedPrefs, [key]: value };
     const payload: UpdateAuthUserType = {
       notification_preferences: {
         mention_in_comment: p['mention_in_comment'] ?? true,
@@ -250,10 +269,13 @@ export class PersonalSettingsDialog {
     };
     try {
       await this.userService.updateUserProfile(user.id, payload);
+      this.storedPrefs = p;
       this.flashSaved();
     } catch (err) {
-      // Put the switch back, unless it was changed again while this save was running.
-      if (this.prefs()[key] === value) this.prefs.update((p) => ({ ...p, [key]: !value }));
+      // Put the switch back, unless it was changed again while this save was waiting or running.
+      if (this.lastChange.get(key) === change) {
+        this.prefs.update((shown) => ({ ...shown, [key]: this.storedPrefs[key] ?? !value }));
+      }
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Could not save your preference.');
     }
   }

@@ -259,6 +259,115 @@ describe('Places at a volunteer event', () => {
     });
   });
 
+  // S8:OPS-7: the reminder of someone who is wrongly marked as attended had already been sent.
+  describe('undoing a wrong "attended"', () => {
+    const markAttendedAndUndo = async (starts_in_hours: number, sent = starts_in_hours < 24): Promise<void> => {
+      const event = await addEvent(null);
+      const start_time = new Date(Date.now() + starts_in_hours * 60 * 60 * 1000);
+      const end_time = new Date(start_time.getTime() + 60 * 60 * 1000);
+      await controller.updateEvent(event.id, { start_time, end_time }, auth);
+      const shift = await add(event.id, await addPerson());
+      expect(await reminders()).toHaveLength(1);
+      // Inside the last day the worker has normally sent it by now.
+      if (sent) {
+        await db
+          .updateTable('background_jobs')
+          .set({ status: 'completed' })
+          .where('tenant_id', '=', tenant_id)
+          .execute();
+      }
+      await controller.updateShift(String(shift.id), { status: 'attended' }, auth);
+      await controller.updateShift(String(shift.id), { status: 'signed_up' }, auth);
+    };
+
+    it('does not send the reminder a second time in the last day', async () => {
+      await markAttendedAndUndo(2);
+      expect(await reminders()).toEqual([]);
+    });
+
+    // J1:BG-1: a reminder over the hourly limit waits, so the last day does not mean that it was sent.
+    it('queues the reminder again in the last day when it was still waiting', async () => {
+      await markAttendedAndUndo(2, false);
+      expect(await reminders()).toHaveLength(1);
+    });
+
+    it('queues the reminder again while it is not due yet', async () => {
+      await markAttendedAndUndo(48);
+      expect(await reminders()).toHaveLength(1);
+    });
+  });
+
+  // S8:OPS-4
+  it('refuses a public sign-up after the event has ended', async () => {
+    const event = await addEvent(null);
+    const ended = {
+      start_time: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      end_time: new Date(Date.now() - 60 * 1000),
+    };
+    await controller.updateEvent(event.id, ended, auth);
+    await expect(signup(event.slug, `late-${rand()}@example.com`)).rejects.toThrow(
+      'This event has ended and sign-up is closed.',
+    );
+    expect(await rows(event.id)).toEqual([]);
+
+    // One that has begun but not ended still takes volunteers.
+    await controller.updateEvent(event.id, { end_time: new Date(Date.now() + 60 * 60 * 1000) }, auth);
+    await signup(event.slug, `during-${rand()}@example.com`);
+    expect(await rows(event.id)).toHaveLength(1);
+  });
+
+  // X1:H2: the second insert of the tag failed, and nothing can be read in a failed transaction.
+  it('signs up everyone who comes at one moment for different events when the volunteer tag is new', async () => {
+    const events = await Promise.all(Array.from({ length: 6 }, () => addEvent(null)));
+    const results = await outcomes(events.map((e) => signup(e.slug, `new-${rand()}@example.com`)));
+    expect(results).toEqual(events.map(() => 'in'));
+    const tags = await db
+      .selectFrom('map_peoples_tags')
+      .innerJoin('tags', 'tags.id', 'map_peoples_tags.tag_id')
+      .select('map_peoples_tags.tag_id')
+      .where('map_peoples_tags.tenant_id', '=', tenant_id)
+      .where('tags.name', '=', 'volunteer')
+      .execute();
+    expect(tags).toHaveLength(events.length);
+    expect(new Set(tags.map((t) => String(t.tag_id))).size).toBe(1);
+  });
+
+  // C5:FORMS-2: "All Volunteers" and the volunteer pickers go by this status, not by the tag.
+  describe('volunteer status after a public sign-up', () => {
+    const statusOf = async (email: string): Promise<string | null | undefined> =>
+      (
+        await db
+          .selectFrom('persons')
+          .select('volunteer_status')
+          .where('tenant_id', '=', tenant_id)
+          .where('email', '=', email)
+          .executeTakeFirst()
+      )?.volunteer_status;
+
+    it('is set for a new person and for a contact who had none', async () => {
+      const event = await addEvent(null);
+      const [stranger, contact] = [`s-${rand()}@example.com`, `c-${rand()}@example.com`];
+      await addPerson(contact);
+      await signup(event.slug, stranger);
+      await signup(event.slug, contact);
+      expect([await statusOf(stranger), await statusOf(contact)]).toEqual(['prospective', 'prospective']);
+    });
+
+    it.each(['active', 'inactive', 'former'] as const)('leaves a status of %s as it is', async (volunteer_status) => {
+      const event = await addEvent(null);
+      const email = `k-${rand()}@example.com`;
+      const person = await addPerson(email);
+      await db
+        .updateTable('persons')
+        .set({ volunteer_status })
+        .where('tenant_id', '=', tenant_id)
+        .where('id', '=', person)
+        .execute();
+      await signup(event.slug, email);
+      expect(await statusOf(email)).toBe(volunteer_status);
+    });
+  });
+
   it('does not remind a volunteer again when their shift is saved without a change of status', async () => {
     const event = await addEvent(null);
     const shift = await add(event.id, await addPerson());

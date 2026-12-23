@@ -10,6 +10,7 @@ import type {
 import { TRPCError } from '@trpc/server';
 
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import { isSendableFromAddress, loadFromAddressPolicy } from '../../../lib/mail/from-address-policy';
 import { ListsService } from '../../lists/services/lists.service';
 import { NewsletterService } from './newsletter-service.base';
 
@@ -96,7 +97,7 @@ export class NewsletterReportService extends NewsletterService {
     const allLinks = await this.loadLinks(tenant_id, id, newsletter);
     const { audienceLists, overlapRemoved, suppressedSkipped } = await this.loadAudience(tenant_id, id);
     const previousSends = await this.loadPreviousSends(tenant_id, id, newsletter, sendDate);
-    const { fromName, fromEmail } = await this.loadSenderIdentity(tenant_id);
+    const { fromName, fromEmail } = await this.loadSenderIdentity(tenant_id, newsletter);
     const { hard, soft, dropped, unsubTotal, spamRows, spamTotal, clickers } = summariseTotals(
       byEmail,
       bounceEntries,
@@ -454,11 +455,21 @@ export class NewsletterReportService extends NewsletterService {
   }
 
   /**
-   * The workspace's default sender name and address from its Communications settings; null for one
-   * that is not set.
+   * The name and address the newsletter is sent from, by the rule of the send job (newsletter.handlers.ts):
+   * the ones chosen for this newsletter, and the workspace's default for a part that was not chosen or for
+   * an address that may not send. Null for a part that is not set either way.
    */
-  private async loadSenderIdentity(tenant_id: string): Promise<{ fromName: string | null; fromEmail: string | null }> {
-    // --- sender identity (workspace Communications settings) ------------------
+  private async loadSenderIdentity(
+    tenant_id: string,
+    newsletter: Record<string, unknown>,
+  ): Promise<{ fromName: string | null; fromEmail: string | null }> {
+    const chosen = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+    const chosenName = chosen(newsletter['from_name']);
+    const chosenEmail = chosen(newsletter['from_email']).toLowerCase();
+    const useChosenEmail =
+      chosenEmail !== '' &&
+      isSendableFromAddress(chosenEmail, await loadFromAddressPolicy(this.getRepo().db, tenant_id));
+
     const fromRows = await this.getRepo().findSettings({
       tenant_id,
       keys: ['communications.default_from_name', 'communications.default_from_email'],
@@ -467,8 +478,8 @@ export class NewsletterReportService extends NewsletterService {
     for (const row of fromRows) {
       if (typeof row.value === 'string') fromMap[row.key] = row.value;
     }
-    const fromName = fromMap['communications.default_from_name'] ?? null;
-    const fromEmail = fromMap['communications.default_from_email'] ?? null;
+    const fromName = chosenName || (fromMap['communications.default_from_name'] ?? null);
+    const fromEmail = useChosenEmail ? chosenEmail : (fromMap['communications.default_from_email'] ?? null);
 
     return { fromName, fromEmail };
   }

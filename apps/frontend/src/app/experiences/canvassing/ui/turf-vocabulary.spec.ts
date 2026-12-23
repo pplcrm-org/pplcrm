@@ -8,9 +8,23 @@ import {
   cutResultMessage,
   poolRefreshResultMessage,
   refreshResultMessage,
+  turfUniverseLine,
   turfWalkedBucket,
   turfWalkedPct,
 } from './turf-vocabulary';
+
+describe('turfUniverseLine', () => {
+  // Item 312 of the browser test: an outing has a doors-per-outing number and no list, like a turf cut from everyone.
+  it('says that the doors of a delivery outing come from the approved requests', () => {
+    expect(turfUniverseLine(null, 25, 'delivery')).toBe('Cut from the approved requests');
+  });
+
+  it('still tells a list, everyone and a turf built by hand apart', () => {
+    expect(turfUniverseLine('Ward 12', 25, 'canvass')).toBe('Cut from Ward 12');
+    expect(turfUniverseLine(null, 25, 'gotv')).toBe('Cut from Everyone — the whole workspace');
+    expect(turfUniverseLine(null, null, 'canvass')).toBe('Built by hand, not from a list');
+  });
+});
 
 /**
  * How far a turf has been walked decides how the coverage map shades it, and once a campaign is

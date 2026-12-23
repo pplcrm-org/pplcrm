@@ -48,6 +48,7 @@ import { CompaniesService } from '../services/companies-service';
   providers: [
     { provide: AbstractAPIService, useExisting: CompaniesService },
     provideDataGridConfig({
+      recordKind: 'companies',
       messages: {
         entityNoun: 'company',
         entityNounPlural: 'companies',

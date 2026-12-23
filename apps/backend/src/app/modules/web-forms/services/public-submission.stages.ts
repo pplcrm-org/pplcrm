@@ -6,7 +6,13 @@ import {
 } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Selectable } from 'kysely';
-import { parsePublicSubmission } from '../../../lib/public-submission';
+import {
+  ANSWER_KEY_ALIASES,
+  fitPersonName,
+  fitPhone,
+  parsePublicSubmission,
+  readAnswer,
+} from '../../../lib/public-submission';
 import { BadRequestError } from '../../../errors/app-errors';
 import { splitTurnstileToken } from '../turnstile';
 
@@ -27,39 +33,8 @@ export interface SubmissionContact {
   notes: string | null;
 }
 
-/** The address a submission carries. Every part is trimmed, and '' when it was not sent. */
-export interface SubmissionAddress {
-  street1: string;
-  city: string;
-  state: string;
-  zip: string;
-  country: string;
-  /** True when at least one part is not empty. */
-  hasAddress: boolean;
-}
-
 /** Bot trap. Never a real answer, never stored, never counted as a configured field. */
 export const HONEYPOT_FIELD = '_hp';
-
-/**
- * Alternative payload spellings accepted for one configured field key. This mirrors the alias
- * handling in `getPayloadValue` — a form that configures `first_name` also accepts `firstName`
- * from an older embed. A key that no configured field claims is dropped before anything reads it.
- */
-const PAYLOAD_KEY_ALIASES: Record<string, readonly string[]> = {
-  amount: ['amount', 'donation_amount'],
-  country: ['country', 'residency_country'],
-  first_name: ['first_name', 'firstName'],
-  full_name: ['full_name', 'name'],
-  last_name: ['last_name', 'lastName'],
-  mobile: ['mobile', 'phone'],
-  monthly_amount: ['monthly_amount', 'amount', 'donation_amount'],
-  name: ['full_name', 'name'],
-  notes: ['notes', 'message'],
-  state: ['state', 'province', 'residency_province'],
-  street1: ['street1', 'street_address'],
-  zip: ['zip', 'postal_code'],
-};
 
 /**
  * Fields the server-rendered donation page always renders regardless of the form's stored
@@ -117,8 +92,9 @@ export function parseConfiguredFields(fields: Selectable<Models['web_forms']>['f
 
 /**
  * Every payload key this form will read. Built from the form's own configured field list plus
- * the alias spellings of each, so a submission cannot reach a field the form does not render —
- * which is what previously let a signup form with no address inputs carry a full address.
+ * the other accepted spellings of each (an older embed sends `firstName`), so a submission cannot
+ * reach a field the form does not render — which is what previously let a signup form with no
+ * address inputs carry a full address.
  */
 export function allowedPayloadKeys(formType: unknown, fieldArray: readonly unknown[]): Set<string> {
   // Email is the identity key on every form and the honeypot is always accepted (and always
@@ -129,7 +105,7 @@ export function allowedPayloadKeys(formType: unknown, fieldArray: readonly unkno
     const trimmed = key.trim();
     if (!trimmed) return;
     allowed.add(trimmed);
-    for (const alias of PAYLOAD_KEY_ALIASES[trimmed] ?? []) allowed.add(alias);
+    for (const alias of ANSWER_KEY_ALIASES[trimmed] ?? []) allowed.add(alias);
   };
 
   for (const raw of fieldArray) {
@@ -162,20 +138,6 @@ export function keepConfiguredAnswers(
     if (allowedKeys.has(key)) payload[key] = value;
   }
   return payload;
-}
-
-/** One answer by its configured key, trimmed, accepting the alias spellings of that key. '' when absent. */
-export function getPayloadValue(payload: Readonly<SubmissionPayload>, key: string): string {
-  let value: string;
-  if (key === 'first_name') value = payload['first_name'] || payload['firstName'] || '';
-  else if (key === 'last_name') value = payload['last_name'] || payload['lastName'] || '';
-  else if (key === 'full_name' || key === 'name') value = payload['full_name'] || payload['name'] || '';
-  else if (key === 'street1') value = payload['street1'] || payload['street_address'] || '';
-  else if (key === 'zip') value = payload['zip'] || payload['postal_code'] || '';
-  else if (key === 'country') value = payload['country'] || payload['residency_country'] || '';
-  else if (key === 'state') value = payload['state'] || payload['province'] || payload['residency_province'] || '';
-  else value = payload[key] || '';
-  return String(value).trim();
 }
 
 /**
@@ -220,7 +182,7 @@ export function assertRequiredFieldsPresent(
     }
 
     for (const field of requiredFields) {
-      if (!getPayloadValue(payload, field.name)) {
+      if (!readAnswer(payload, field.name)) {
         throw new BadRequestError(`${field.label} is required.`);
       }
     }
@@ -233,17 +195,17 @@ export function assertRequiredFieldsPresent(
  * and then when any part of the address is missing.
  */
 export function parseDonationDonorFields(payload: Readonly<SubmissionPayload>): { country: string; state: string } {
-  const firstName = (payload['first_name'] || payload['firstName'] || '').trim();
-  const lastName = (payload['last_name'] || payload['lastName'] || '').trim();
+  const firstName = readAnswer(payload, 'first_name');
+  const lastName = readAnswer(payload, 'last_name');
   if (!firstName || !lastName) {
     throw new BadRequestError('First name and last name are required for donations.');
   }
 
-  const street1 = (payload['street1'] || payload['street_address'] || '').trim();
-  const city = (payload['city'] || '').trim();
-  const zip = (payload['zip'] || payload['postal_code'] || '').trim();
-  const country = (payload['country'] || payload['residency_country'] || '').trim();
-  const state = (payload['state'] || payload['province'] || payload['residency_province'] || '').trim();
+  const street1 = readAnswer(payload, 'street1');
+  const city = readAnswer(payload, 'city');
+  const zip = readAnswer(payload, 'zip');
+  const country = readAnswer(payload, 'country');
+  const state = readAnswer(payload, 'state');
 
   if (!street1 || !city || !zip || !country || !state) {
     throw new BadRequestError(
@@ -263,8 +225,7 @@ export function parseDonationAmount(
   isRecurring: boolean,
   currency: WorkspaceCurrency,
 ): number {
-  const amountText =
-    (isRecurring && payload['monthly_amount']) || payload['amount'] || payload['donation_amount'] || '';
+  const amountText = readAnswer(payload, isRecurring ? 'monthly_amount' : 'amount');
   const parsedCents = parseDonationAmountCents(amountText, currency);
   if (parsedCents === null || !isWithinOnlineDonationLimits(parsedCents)) {
     throw new BadRequestError(onlineDonationAmountMessage(currency));
@@ -274,38 +235,28 @@ export function parseDonationAmount(
 
 /**
  * Gather submission fields. New-model forms collect a single `full_name`; split it on the
- * last space so the person record still gets a first/last name.
+ * last space so the person record still gets a first/last name. Names and the phone number are cut
+ * to what a person record allows; the stored answers keep what the visitor typed.
  */
 export function gatherContactFields(payload: Readonly<SubmissionPayload>): SubmissionContact {
-  let firstName = payload['first_name'] || payload['firstName'] || null;
-  let lastName = payload['last_name'] || payload['lastName'] || null;
+  let firstName = readAnswer(payload, 'first_name');
+  let lastName = readAnswer(payload, 'last_name');
   if (!firstName && !lastName) {
-    const fullName = (payload['full_name'] || payload['name'] || '').trim();
-    if (fullName) {
-      const lastSpace = fullName.lastIndexOf(' ');
-      if (lastSpace === -1) {
-        firstName = fullName;
-      } else {
-        firstName = fullName.slice(0, lastSpace).trim();
-        lastName = fullName.slice(lastSpace + 1).trim();
-      }
+    const fullName = readAnswer(payload, 'full_name');
+    const lastSpace = fullName.lastIndexOf(' ');
+    if (lastSpace === -1) {
+      firstName = fullName;
+    } else {
+      firstName = fullName.slice(0, lastSpace);
+      lastName = fullName.slice(lastSpace + 1);
     }
   }
-  const mobile = payload['mobile'] || payload['phone'] || null;
-  const notes = payload['notes'] || payload['message'] || null;
-  return { firstName, lastName, mobile, notes };
-}
-
-/** The address parts of a submission, each accepting its alias spellings. */
-export function readSubmittedAddress(payload: Readonly<SubmissionPayload>): SubmissionAddress {
-  const street1 = (payload['street1'] || payload['street_address'] || '').trim();
-  const city = (payload['city'] || '').trim();
-  const zip = (payload['zip'] || payload['postal_code'] || '').trim();
-  const country = (payload['country'] || payload['residency_country'] || '').trim();
-  const state = (payload['state'] || payload['province'] || payload['residency_province'] || '').trim();
-
-  const hasAddress = !!(street1 || city || zip || country || state);
-  return { street1, city, state, zip, country, hasAddress };
+  return {
+    firstName: fitPersonName(firstName),
+    lastName: fitPersonName(lastName),
+    mobile: fitPhone(readAnswer(payload, 'mobile')),
+    notes: readAnswer(payload, 'notes') || null,
+  };
 }
 
 /**

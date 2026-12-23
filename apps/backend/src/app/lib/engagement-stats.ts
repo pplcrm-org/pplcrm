@@ -1,6 +1,8 @@
 import { sql } from 'kysely';
 
+import { torontoYear, torontoYearRange } from '../modules/donations/donation-time';
 import { knockNotUndone } from './undone-knock';
+import { workspaceCurrencySql } from './workspace-currency';
 
 /**
  * The activity-history rule fields (2026-08-20): computed numbers a smart-list rule can
@@ -92,6 +94,8 @@ export function householdStatsMapping(): Record<string, { col: string; isCast?: 
  * identical (exactly one lateral row either way).
  */
 export function personStatsLateral(eb: any, campaignId: string): any {
+  // The year in Toronto, as on receipts and in the contribution limit. The database runs in UTC.
+  const thisYear = torontoYearRange(torontoYear(new Date()));
   return eb
     .selectFrom(sql`(select 1)`.as('_lat'))
     .select([
@@ -112,7 +116,10 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .where('d.campaign_id', '=', campaignId)
         .where('d.status', '=', 'succeeded')
         .where('d.refunded_at', 'is', null)
-        .where('d.created_at', '>=', sql`date_trunc('year', now())`)
+        // The rule compares with an amount in the workspace currency.
+        .where('d.currency', '=', workspaceCurrencySql(sql.ref('persons.tenant_id')))
+        .where('d.created_at', '>=', thisYear.start)
+        .where('d.created_at', '<', thisYear.endExclusive)
         .as('donation_total_year'),
       eb
         .selectFrom('donation_pledges as dp')

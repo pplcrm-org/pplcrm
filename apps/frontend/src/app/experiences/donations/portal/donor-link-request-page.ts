@@ -1,7 +1,7 @@
 import { Icon } from '@icons/icon';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
-import { DonorPortalApiError, DonorPortalApiService } from './donor-portal-api';
+import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from './donor-portal-api';
 
 /**
  * The public /g page: a donor asks for their giving link by email. The confirmation copy is
@@ -99,7 +99,7 @@ export class DonorLinkRequestPage {
           'This page could not tell which organization you give to. Use the link from one of their emails.',
         );
       } else {
-        this.error.set('Could not reach the server. Check your connection and try again.');
+        this.error.set(donorErrorMessage(err, 'Could not reach the server. Check your connection and try again.'));
       }
     } finally {
       this.submitting.set(false);

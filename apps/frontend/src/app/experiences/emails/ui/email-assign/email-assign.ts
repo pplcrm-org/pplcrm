@@ -131,9 +131,9 @@ export class EmailAssign {
   }
 
   public getUserName(id: string | null = null) {
-    if (!id) return 'Noone';
+    if (!id) return 'Unassigned';
     if (this.isMe(id)) return 'Me';
-    return this.users().find((u) => String(u.id) === String(id))?.first_name || 'Noone';
+    return this.users().find((u) => String(u.id) === String(id))?.first_name || 'Unknown';
   }
 
   /** The current user sees themselves as "Me" — the activity log still records the real name. */

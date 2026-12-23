@@ -128,7 +128,7 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
       });
 }
 
-function isAbortError(err: unknown): boolean {
+export function isAbortError(err: unknown): boolean {
   if (err instanceof DOMException && err.name === 'AbortError') return true;
   if (err instanceof TRPCClientError) {
     const cause: unknown = err.cause;

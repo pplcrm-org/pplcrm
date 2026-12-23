@@ -68,8 +68,9 @@ export const DonationsRouter = router({
     .query(({ ctx, input }) => controller.getDonationDetail(ctx.auth.tenant_id, input)),
 
   getDonationStats: authProcedure
-    .input(z.string())
-    .query(async ({ ctx, input }) => controller.getDonationStats(ctx.auth.tenant_id, input)),
+    // Each campaign has its own limit (§15); omitted means the caller's campaign or the office.
+    .input(z.object({ personId: idSchema, campaign_id: idSchema.optional() }))
+    .query(({ ctx, input }) => controller.getDonationStats(ctx.auth.tenant_id, input.personId, input.campaign_id)),
 
   checkEligibility: authProcedure
     .input(

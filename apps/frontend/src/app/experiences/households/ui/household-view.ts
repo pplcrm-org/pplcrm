@@ -1,12 +1,13 @@
 import { DatePipe, Location } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Router, RouterModule } from '@angular/router';
 import type { IAuthUser } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
 import type { PcMapMarker } from '@uxcommon/components/map/map-types';
 import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
+import { HouseholdDoNotContact } from './household-do-not-contact';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
@@ -21,6 +22,8 @@ import {
   isWaitingForDailyLimit,
 } from '../services/household-areas';
 import { Households } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { replaceAddress } from '../../../routing/replace-address';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
@@ -33,9 +36,15 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { deleteTitle } from '@frontend/shared/delete-title';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
+
+const NO_ADDRESS = 'No Address Assigned';
+
+/** The page shows its own message, and only while the record is still wanted. */
+const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-household-view',
@@ -53,6 +62,7 @@ type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: s
     PcMap,
     GeocodeChip,
     GeocodeRetry,
+    HouseholdDoNotContact,
     DatePipe,
     YardSignStanding,
   ],
@@ -68,14 +78,21 @@ export class HouseholdView {
   private readonly userService = inject(UserService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly personsSvc = inject(PersonsService);
-  private readonly route = inject(ActivatedRoute);
+  private readonly recordLists = inject(RecordListsService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly dialogSvc = inject(ConfirmDialogService);
   protected readonly campaignContext = inject(CampaignContextService);
   protected readonly _loading = createLoadingGate();
-  private readonly _requestGuard = createRequestGuard();
+  private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   protected readonly household = signal<Selectable<Households> | null>(null);
+
+  /** The household on screen. While the next one loads, `id()` already names that next one. */
+  protected readonly recordId = computed<string | null>(() => {
+    const record = this.household();
+    return record?.id == null ? null : String(record.id);
+  });
+
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
@@ -83,10 +100,20 @@ export class HouseholdView {
     this.household.update((h) => (h ? { ...h, ...result } : h));
   }
 
+  /** The mark is gone. The page may show another household by now, which keeps its own. */
+  protected onDoNotContactCleared(id: string): void {
+    if (this.recordId() !== id) return;
+    this.household.update((h) =>
+      h ? { ...h, do_not_contact: false, do_not_contact_at: null, do_not_contact_by: null } : h,
+    );
+    this.activityFeed()?.loadActivities();
+  }
+
   protected readonly users = signal<IAuthUser[]>([]);
   private usersById = new Map<string, IAuthUser>();
 
-  protected readonly peopleCount = signal(0);
+  /** Null until the count of the household on screen is known. */
+  protected readonly peopleCount = signal<number | null>(null);
   protected readonly lastCanvass = signal<LastCanvass>(null);
 
   /** Real record id for child lookups — the route param may be a slug. */
@@ -110,7 +137,7 @@ export class HouseholdView {
   // Address
   protected readonly addressString = computed(() => {
     const raw = this.household();
-    if (!raw) return 'No Address Assigned';
+    if (!raw) return '';
     if (raw.is_placeholder) return 'People with no addresses';
     if (raw.formatted_address) return raw.formatted_address;
 
@@ -122,17 +149,19 @@ export class HouseholdView {
     if (streetParts.length) parts.push(streetParts.join(' ').trim());
     if (locationParts.length) parts.push(locationParts.join(', ').trim());
 
-    return parts.join(', ').trim() || 'No Address Assigned';
+    return parts.join(', ').trim() || NO_ADDRESS;
   });
 
   /**
    * The street part of the address ("160 Cooper Street", "Apt 4 12 Main Street"). It is the page
    * title and the breadcrumb, matching how the Households grid names the record. Falls back to the
-   * full address when the record has no structured street fields.
+   * full address when the record has no structured street fields, and to "Household" while no record
+   * is on screen, because nothing is known about the address then.
    */
   protected readonly streetLine = computed(() => {
     const raw = this.household();
-    if (!raw || raw.is_placeholder) return this.addressString();
+    if (!raw) return 'Household';
+    if (raw.is_placeholder) return this.addressString();
     const street = [raw.apt ? `Apt ${raw.apt}` : null, raw.street_num, raw.street1, raw.street2]
       .filter(Boolean)
       .join(' ')
@@ -196,11 +225,13 @@ export class HouseholdView {
   protected readonly inSeatTerritory = computed<boolean>(() => this.seatStatus() === 'in');
 
   /** Quiet on failure: a missing badge is better than an error over a page that otherwise works. */
-  private async loadSeatStatus(householdId: string): Promise<void> {
+  private async loadSeatStatus(householdId: string, isCurrent: () => boolean): Promise<void> {
+    this.seatStatus.set(null); // never the previous household's answer
     try {
-      this.seatStatus.set(await this.householdsSvc.getSeatStatus(householdId, this.campaignContext.activeCampaignId()));
+      const status = await this.householdsSvc.getSeatStatus(householdId, this.campaignContext.activeCampaignId());
+      if (isCurrent()) this.seatStatus.set(status);
     } catch {
-      this.seatStatus.set(null);
+      // Already null.
     }
   }
 
@@ -218,7 +249,7 @@ export class HouseholdView {
     const area = this.electoralAreaLabel();
     if (area) parts.push(area);
     const n = this.peopleCount();
-    parts.push(`${n} ${n === 1 ? 'person' : 'people'}`);
+    if (n !== null) parts.push(`${n} ${n === 1 ? 'person' : 'people'}`);
     const canvass = this.lastCanvass();
     if (canvass) {
       // The endpoint already returns outcome and canvasser; showing only the date threw them away.
@@ -258,14 +289,15 @@ export class HouseholdView {
     const end = this._loading.begin();
     try {
       // 1. Load household details
-      const householdData = (await this.householdsSvc.getById(id)) as Selectable<Households>;
+      const householdData = (await this.householdsSvc.getById(id, QUIET)) as Selectable<Households>;
       if (!isCurrent()) return; // superseded — do not land stale data
+      if (this.recordId() !== id) this.clearHeaderFacts();
       this.household.set(householdData);
-      void this.loadSeatStatus(id);
+      void this.loadSeatStatus(id, isCurrent);
       // Spec §1: the address bar shows the record slug, never the internal id.
       // Cosmetic swap only — route param, record-nav pager and breadcrumbs keep the numeric id.
       if (typeof householdData?.slug === 'string' && householdData.slug.length > 0) {
-        this.location.replaceState(`/households/${householdData.slug}`);
+        replaceAddress(this.location, `/households/${householdData.slug}`);
       }
 
       // 2. Load people count and last-canvass in parallel (both feed the header subtitle).
@@ -277,10 +309,22 @@ export class HouseholdView {
       this.peopleCount.set(count);
       this.lastCanvass.set((canvass as LastCanvass) ?? null);
     } catch (err) {
+      if (!isCurrent()) return;
+      // The address already names this record, so the previous one must not stay on screen.
+      if (this.recordId() !== id) {
+        this.household.set(null);
+        this.clearHeaderFacts();
+      }
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the household. Please try again.'));
     } finally {
       end();
     }
+  }
+
+  /** What the header says about one household must not stay for the next. */
+  private clearHeaderFacts(): void {
+    this.peopleCount.set(null);
+    this.lastCanvass.set(null);
   }
 
   /** Refresh the "Activity at this door" feed after a logged interaction. */
@@ -289,23 +333,30 @@ export class HouseholdView {
   }
 
   protected editHousehold() {
-    void this.router.navigate(['edit'], { relativeTo: this.route });
+    this.recordNav.openEdit(this.recordId());
   }
 
   protected async deleteHousehold() {
-    if (!this.id()) return;
+    // Read before the question: the page can move to another household while it is open.
+    const id = this.recordId();
+    if (!id) return;
+    const street = this.streetLine();
+    const title = deleteTitle('household', street === NO_ADDRESS ? null : street, 'an address');
     const end = this._loading.begin();
     try {
       // Fetch people belonging to this household
-      const people = (await this.personsSvc.getByHouseholdId(this.id(), { columns: ['id'] })) as Array<{ id: string }>;
+      const people = (await this.personsSvc.getByHouseholdId(id, { columns: ['id'] })) as Array<{ id: string }>;
       const personIds = people.map((p) => p.id);
       const peopleCount = personIds.length;
 
       if (peopleCount > 0) {
         // Show the 3-option warning dialog
         const choice = await this.dialogSvc.choose<'delete-people' | 'keep-people'>({
-          title: 'Households have people',
-          message: `1 household(s) being deleted contain ${peopleCount} person(s).\nWhat would you like to do with those people?`,
+          title,
+          message:
+            peopleCount === 1
+              ? '1 person lives in this household.\nWhat would you like to do with this person?'
+              : `${peopleCount} people live in this household.\nWhat would you like to do with these people?`,
           variant: 'warning',
           choices: [
             { label: 'Delete people too', value: 'delete-people', variant: 'danger' },
@@ -325,7 +376,7 @@ export class HouseholdView {
         }
       } else {
         const confirmed = await this.dialogSvc.confirm({
-          title: 'Delete household',
+          title,
           message: 'Are you sure you want to delete this household? This action cannot be undone.',
           variant: 'danger',
           confirmText: 'Delete',
@@ -333,8 +384,8 @@ export class HouseholdView {
         if (!confirmed) return;
       }
 
-      await this.householdsSvc.delete(this.id());
-      this.householdsSvc.triggerRefresh();
+      await this.householdsSvc.delete(id);
+      this.recordLists.reload('households');
       this.alertSvc.showSuccess('Household deleted');
       await this.router.navigate(['/households']);
     } catch (err) {

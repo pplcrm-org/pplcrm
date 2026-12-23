@@ -6,8 +6,8 @@ import { env } from '../../../env';
 import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { WebhookEventsRepo } from '../../modules/billing/repositories/webhook-events.repo';
 import { mapStripeBillingAddress } from '../../modules/donations/controller';
-import { DonationsService } from '../../modules/donations/services/donations.service';
-import { updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
+import { DonationsService, type DisputeReport } from '../../modules/donations/services/donations.service';
+import { refreshAccountStatusAfterChange, updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
 import { sql } from 'kysely';
 import { isMockMode } from '../stripe-platform-client';
 import { enqueueApplicationFeeRefund } from './application-fee-queue';
@@ -25,6 +25,7 @@ import {
   invoiceSubscriptionId,
   readInvoicePaymentIntent,
 } from './stripe-invoice-shape';
+import { fetchRefundedCents } from './stripe-refunds';
 import { webhookRetryDelayMs } from './webhook-retry-policy';
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
@@ -96,6 +97,16 @@ function stripeEventDate(createdUnix: unknown): Date | undefined {
 /** The campaign whose donation form started this checkout, or null for one started any other way. */
 function metadataCampaignId(session: { metadata?: { campaignId?: unknown } | null }): string | null {
   return session.metadata?.campaignId ? String(session.metadata.campaignId) : null;
+}
+
+/** The chargeback an event is about, and how much of the payment it covers. */
+function disputeReport(dispute: { id?: unknown; amount?: unknown; currency?: unknown }): DisputeReport {
+  const cents = Number(dispute.amount);
+  return {
+    id: String(dispute.id),
+    amountCents: Number.isInteger(cents) && cents > 0 ? cents : null,
+    currency: typeof dispute.currency === 'string' ? dispute.currency : null,
+  };
 }
 
 /** Stripe's dispute statuses for a bank's inquiry: warning_needs_response, _under_review, _closed. */
@@ -430,25 +441,6 @@ export class WebhookEventWorker {
             return trusted;
           };
 
-          /**
-           * `metadata.personId` is attacker-controllable for the same reason. Even with the tenant
-           * pinned above, a foreign person id would attach the gift to someone outside the tenant.
-           */
-          const assertPersonInTenant = async (tenantId: string, personId: string): Promise<string> => {
-            const person = await this.db
-              .selectFrom('persons')
-              .select('id')
-              .where('tenant_id', '=', tenantId)
-              .where('id', '=', personId)
-              .executeTakeFirst();
-            if (!person) {
-              throw new Error(
-                `Stripe event ${eventRecord.id} references person ${personId} outside tenant ${tenantId}.`,
-              );
-            }
-            return personId;
-          };
-
           // Stripe Connect events (donations) carry the connected account id; platform-account events
           // (billing) never do. This is the billing/donations discriminator — a Connect event must
           // never fall through to the BillingController.
@@ -479,6 +471,9 @@ export class WebhookEventWorker {
           const isInvoiceFailed =
             isConnectEvent && eventType === 'invoice.payment_failed' && invoiceSubscription !== null;
           const isChargeRefunded = eventType === 'charge.refunded';
+          // The bank rejected a refund, so the money is back with the workspace. Stripe is asked what is
+          // still refunded; mock mode has no Stripe to ask.
+          const isRefundFailed = isConnectEvent && !isMockMode && eventType === 'refund.failed';
           // A bank's question about a payment (status `warning_*`) also arrives as a dispute. No money
           // is taken, so the gift and its receipt stand. If the bank turns it into a chargeback, the
           // money is taken and `charge.dispute.funds_withdrawn` follows for the same dispute.
@@ -512,15 +507,21 @@ export class WebhookEventWorker {
             // flips the tenant's "charges enabled" gate on after they finish Stripe-hosted onboarding.
             const tenantId = String(eventRecord.tenant_id);
             const userId = await resolveUserId(tenantId, null);
-            await updateCachedAccountStatus(tenantId, userId, {
-              detailsSubmitted: stripeObj?.details_submitted === true,
-              chargesEnabled: stripeObj?.charges_enabled === true,
-            });
+            if (isConnectEvent && !isMockMode) {
+              await refreshAccountStatusAfterChange(tenantId, userId, String(payload.account));
+            } else {
+              // Mock mode has no Stripe to ask, so the event is the only source.
+              await updateCachedAccountStatus(tenantId, userId, {
+                detailsSubmitted: stripeObj?.details_submitted === true,
+                chargesEnabled: stripeObj?.charges_enabled === true,
+              });
+            }
           } else if (isOneTimeDonation) {
             // Standard one-time donation via checkout.session.completed
             const donations = new DonationsService();
             const tenantId = donationTenantId();
-            const personId = await assertPersonInTenant(tenantId, String(stripeObj.metadata.personId));
+            // `metadata.personId` is chosen by whoever created the session, like the tenant above.
+            const personId = await donations.resolvePaidDonor(tenantId, String(stripeObj.metadata.personId));
             const amountCents = Number(stripeObj.metadata.amount);
             const province = String(stripeObj.metadata.residencyProvince || '');
             const country = String(stripeObj.metadata.residencyCountry || '');
@@ -544,13 +545,16 @@ export class WebhookEventWorker {
               stripeEventDate(payload.created),
               stripeObj.currency,
               metadataCampaignId(stripeObj),
+              stripeObj.customer_details ?? undefined,
+              stripeObj.metadata.formMailJobId,
             );
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
             // The first invoice payment is handled separately by invoice.payment_succeeded.
             const donations = new DonationsService();
             const tenantId = donationTenantId();
-            const personId = await assertPersonInTenant(tenantId, String(stripeObj.metadata.personId));
+            // `metadata.personId` is chosen by whoever created the session, like the tenant above.
+            const personId = await donations.resolvePaidDonor(tenantId, String(stripeObj.metadata.personId));
             const monthlyAmountCents = Number(stripeObj.metadata.monthlyAmount);
             const province = String(stripeObj.metadata.residencyProvince || '');
             const country = String(stripeObj.metadata.residencyCountry || '');
@@ -571,6 +575,8 @@ export class WebhookEventWorker {
                 undefined,
                 stripeObj.currency,
                 metadataCampaignId(stripeObj),
+                stripeObj.customer_details ?? undefined,
+                stripeObj.metadata.formMailJobId,
               );
             }
           } else if (isInvoicePaid) {
@@ -685,49 +691,55 @@ export class WebhookEventWorker {
             const nextBillingDate = periodEndUnix ? torontoDateString(new Date(periodEndUnix * 1000)) : null;
 
             if (mappedStatus) {
-              // NOTE: unscoped by design — status sync keyed on the globally-unique
-              // stripe_subscription_id (donation_pledges_stripe_subscription_id_key UNIQUE);
-              // eventRecord.tenant_id is null when the connected-account row is missing, so a
-              // tenant filter would silently drop legitimate updates.
-              //
               // The cancelled mapping only touches rows not ALREADY cancelled and returns what it
               // changed, so the admin notification fires exactly once per real transition — a
               // portal-initiated cancel marks the row first, and the later Stripe event then
-              // matches zero rows here.
-              // eslint-disable-next-line local/no-unscoped-db-query
-              const transitioned = await this.db
-                .updateTable('donation_pledges')
-                .set({
-                  status: mappedStatus,
-                  next_billing_date: nextBillingDate,
-                  cancelled_at: mappedStatus === 'cancelled' ? new Date() : null,
-                  updated_at: new Date(),
-                })
-                .where('stripe_subscription_id', '=', subscriptionId)
-                .$if(mappedStatus === 'cancelled', (qb) => qb.where('status', '!=', 'cancelled'))
-                .returning(['id', 'tenant_id'])
-                .execute();
-              if (mappedStatus === 'cancelled') {
-                await this.enqueuePledgeCancelledNotifications(transitioned);
-              }
+              // matches zero rows here. Both are written together: if the notification cannot be
+              // queued, the pledge is not cancelled either and the event is tried again.
+              const transitioned = await this.db.transaction().execute(async (trx) => {
+                // NOTE: unscoped by design — status sync keyed on the globally-unique
+                // stripe_subscription_id (donation_pledges_stripe_subscription_id_key UNIQUE);
+                // eventRecord.tenant_id is null when the connected-account row is missing, so a
+                // tenant filter would silently drop legitimate updates.
+                // eslint-disable-next-line local/no-unscoped-db-query
+                const rows = await trx
+                  .updateTable('donation_pledges')
+                  .set({
+                    status: mappedStatus,
+                    next_billing_date: nextBillingDate,
+                    cancelled_at: mappedStatus === 'cancelled' ? new Date() : null,
+                    updated_at: new Date(),
+                  })
+                  .where('stripe_subscription_id', '=', subscriptionId)
+                  .$if(mappedStatus === 'cancelled', (qb) => qb.where('status', '!=', 'cancelled'))
+                  .returning(['id', 'tenant_id'])
+                  .execute();
+                if (mappedStatus === 'cancelled') await this.enqueuePledgeCancelledNotifications(trx, rows);
+                return rows;
+              });
               if (transitioned.length === 0) {
                 unmatched = await this.unmatchedSubscription(stripeObj, eventRecord.tenant_id);
               }
             }
           } else if (isSubscriptionDeleted) {
             const subscriptionId = String(stripeObj.id);
-            // NOTE: unscoped by design — same globally-unique stripe_subscription_id key as the
-            // status-sync branch above. Same not-already-cancelled guard as the status mapping:
-            // one notification per real transition, none for the echo of a portal cancel.
-            // eslint-disable-next-line local/no-unscoped-db-query
-            const transitioned = await this.db
-              .updateTable('donation_pledges')
-              .set({ status: 'cancelled', cancelled_at: new Date(), updated_at: new Date() })
-              .where('stripe_subscription_id', '=', subscriptionId)
-              .where('status', '!=', 'cancelled')
-              .returning(['id', 'tenant_id'])
-              .execute();
-            await this.enqueuePledgeCancelledNotifications(transitioned);
+            // Same not-already-cancelled guard, in the same transaction as its notification, as the
+            // status mapping above: one notification per real transition, none for the echo of a
+            // portal cancel.
+            const transitioned = await this.db.transaction().execute(async (trx) => {
+              // NOTE: unscoped by design — same globally-unique stripe_subscription_id key as the
+              // status-sync branch above.
+              // eslint-disable-next-line local/no-unscoped-db-query
+              const rows = await trx
+                .updateTable('donation_pledges')
+                .set({ status: 'cancelled', cancelled_at: new Date(), updated_at: new Date() })
+                .where('stripe_subscription_id', '=', subscriptionId)
+                .where('status', '!=', 'cancelled')
+                .returning(['id', 'tenant_id'])
+                .execute();
+              await this.enqueuePledgeCancelledNotifications(trx, rows);
+              return rows;
+            });
             if (transitioned.length === 0) {
               unmatched = await this.unmatchedSubscription(stripeObj, eventRecord.tenant_id);
             }
@@ -787,6 +799,24 @@ export class WebhookEventWorker {
                 applicationFeeId: String(stripeObj.application_fee),
               });
             }
+          } else if (isRefundFailed && eventRecord.tenant_id) {
+            const tenantId = String(eventRecord.tenant_id);
+            const paymentIntentId = stripeObj.payment_intent ? String(stripeObj.payment_intent) : null;
+            const matched = await new DonationsService().undoFailedRefund(
+              tenantId,
+              await resolveUserId(tenantId, null),
+              {
+                paymentIntentId,
+                refundedCents: await fetchRefundedCents(String(stripeObj.charge), String(payload.account)),
+              },
+            );
+            if (!matched) {
+              unmatched = await this.unmatchedPayment(
+                tenantId,
+                `failed refund ${String(stripeObj.id)}`,
+                paymentIntentId,
+              );
+            }
           } else if (isDisputeOpened && eventRecord.tenant_id) {
             // Chargeback opened — funds are withheld, so stop counting the gift toward totals.
             const tenantId = String(eventRecord.tenant_id);
@@ -797,10 +827,13 @@ export class WebhookEventWorker {
               paymentIntentId,
               invoiceId: null,
               status: 'disputed',
+              dispute: disputeReport(stripeObj),
             });
-            if (!matched) unmatched = await this.unmatchedDispute(tenantId, String(stripeObj.id), paymentIntentId);
+            if (!matched) {
+              unmatched = await this.unmatchedPayment(tenantId, `dispute ${String(stripeObj.id)}`, paymentIntentId);
+            }
           } else if (isDisputeClosed && eventRecord.tenant_id) {
-            // Chargeback resolved: 'won' restores the gift; 'lost' makes the reversal permanent.
+            // Chargeback resolved: 'won' restores the gift; 'lost' takes the disputed amount off it for good.
             const tenantId = String(eventRecord.tenant_id);
             const donations = new DonationsService();
             const userId = await resolveUserId(tenantId, null);
@@ -812,13 +845,14 @@ export class WebhookEventWorker {
                 invoiceId: null,
               });
             } else if (stripeObj.status === 'lost') {
-              matched = await donations.reverseDonation(tenantId, userId, {
+              matched = await donations.recordLostDispute(tenantId, userId, {
                 paymentIntentId,
-                invoiceId: null,
-                status: 'refunded',
+                dispute: disputeReport(stripeObj),
               });
             }
-            if (!matched) unmatched = await this.unmatchedDispute(tenantId, String(stripeObj.id), paymentIntentId);
+            if (!matched) {
+              unmatched = await this.unmatchedPayment(tenantId, `dispute ${String(stripeObj.id)}`, paymentIntentId);
+            }
           } else if (isConnectEvent) {
             // A connected-account event we don't have a handler for. Never hand it to the billing
             // controller — its customer-id lookups only make sense for platform-account events.
@@ -942,14 +976,14 @@ export class WebhookEventWorker {
     return pledge ? null : { reason: `No pledge for subscription ${subscriptionId}`, isProblem: true };
   }
 
-  /** A dispute payload cannot say who created the charge, so our own queue is the evidence. */
-  private async unmatchedDispute(
+  /** A dispute or refund payload cannot say who created the charge, so our own queue is the evidence. */
+  private async unmatchedPayment(
     tenantId: string,
-    disputeId: string,
+    subject: string,
     paymentIntentId: string | null,
   ): Promise<UnmatchedEvent> {
     return {
-      reason: `No gift for dispute ${disputeId}`,
+      reason: `No gift for ${subject}`,
       isProblem: paymentIntentId !== null && (await hasUnfinishedGiftEvent(this.db, tenantId, paymentIntentId)),
     };
   }
@@ -958,30 +992,30 @@ export class WebhookEventWorker {
    * Queue the "a donor cancelled their pledge" staff notification for each pledge row that just
    * transitioned to cancelled. Callers pass only genuinely transitioned rows (their UPDATEs carry
    * a status != 'cancelled' guard), so a portal cancel followed by its Stripe echo notifies once.
+   * An error is thrown, so the caller's transaction undoes the cancellation and the event is retried.
    */
-  private async enqueuePledgeCancelledNotifications(rows: Array<{ id: unknown; tenant_id: unknown }>): Promise<void> {
+  private async enqueuePledgeCancelledNotifications(
+    trx: Transaction<Models>,
+    rows: Array<{ id: string; tenant_id: string }>,
+  ): Promise<void> {
     for (const row of rows) {
-      if (!row?.tenant_id || !row?.id) continue;
-      try {
-        await this.db
-          .insertInto('background_jobs')
-          .values({
-            tenant_id: String(row.tenant_id),
-            queue: 'default',
-            status: 'pending',
-            payload: JSON.stringify({
-              type: 'notify-donor-pledge-cancelled',
-              tenant_id: String(row.tenant_id),
-              pledge_id: String(row.id),
-              source: 'stripe',
-            }),
-            run_at: new Date(),
-            max_attempts: 3,
-          })
-          .execute();
-      } catch (err) {
-        logger.error({ err, pledgeId: row.id }, 'Failed to enqueue pledge-cancelled notification');
-      }
+      const tenantId = String(row.tenant_id);
+      await trx
+        .insertInto('background_jobs')
+        .values({
+          tenant_id: tenantId,
+          queue: 'default',
+          status: 'pending',
+          payload: JSON.stringify({
+            type: 'notify-donor-pledge-cancelled',
+            tenant_id: tenantId,
+            pledge_id: String(row.id),
+            source: 'stripe',
+          }),
+          run_at: new Date(),
+          max_attempts: 3,
+        })
+        .execute();
     }
   }
 

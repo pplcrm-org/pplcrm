@@ -32,6 +32,8 @@ import {
   UNKNOWN_SEGMENT_KEY,
 } from './canvass-derive';
 
+type SurveyPayload = Extract<CompanionOpType, { type: 'survey' }>['payload'];
+
 function prefill(overrides: Partial<CompanionSurveyPrefill> = {}): CompanionSurveyPrefill {
   return {
     support: 'supporter',
@@ -441,6 +443,54 @@ describe('applyLocalOps', () => {
     expect(statusAfter(survey, outcome('op-3', 'refused'))).toBe('outcome:refused');
   });
 
+  describe('answers of a survey that also change the door', () => {
+    const survey = (person_id: string | null, answers: Partial<SurveyPayload>): CompanionOpType => ({
+      op_id: 'op-1',
+      recorded_at: null,
+      type: 'survey',
+      payload: {
+        household_id: '10',
+        person_id,
+        issues: [],
+        wants_volunteer: false,
+        wants_yard_sign: false,
+        yard_sign_delivered: false,
+        set_dnc: false,
+        subscribe: false,
+        ...answers,
+      },
+    });
+    const after = (op: CompanionOpType, doors = base()) => {
+      const [h] = applyLocalOps(doors, [{ op }]);
+      if (!h) throw new Error('expected the door');
+      return h;
+    };
+
+    // C1:FIELD-1
+    it('"do not contact" on the household survey covers the door and everyone at it', () => {
+      const h = after(survey(null, { set_dnc: true }));
+      expect(h.dnc).toBe(true);
+      expect(h.people.map((p) => p.dnc)).toEqual(h.people.map(() => true));
+      expect(after(survey('1', { set_dnc: true })).dnc).toBe(false);
+    });
+
+    // C1:FIELD-3
+    it('keeps the age on file when the survey does not mention it', () => {
+      const doors = base();
+      const alice = doors[0]?.people[0];
+      if (!alice) throw new Error('expected the seeded resident');
+      alice.senior = true;
+      expect(after(survey('1', {}), doors).people[0]?.senior).toBe(true);
+      expect(after(survey('1', { senior: false }), doors).people[0]?.senior).toBe(false);
+    });
+
+    // C1:FIELD-4
+    it('knows an email is on file once one was given', () => {
+      expect(after(survey('1', { contact_phone: '613-555-0142' })).people[0]?.has_email).toBeFalsy();
+      expect(after(survey('1', { contact_email: 'pat@example.com' })).people[0]?.has_email).toBe(true);
+    });
+  });
+
   it('adds a person under their temp id, once', () => {
     const op: CompanionOpType = {
       op_id: 'op-1',
@@ -454,6 +504,17 @@ describe('applyLocalOps', () => {
     expect(h.people[1].name).toBe('New Neighbor');
     // Replaying is idempotent.
     expect(applyLocalOps([h], ops)[0].people).toHaveLength(2);
+  });
+
+  it('marks a person added at a do-not-contact door as do not contact, as the server does', () => {
+    const op: CompanionOpType = {
+      op_id: 'op-1',
+      recorded_at: null,
+      type: 'person_create',
+      payload: { household_id: '10', name: 'New Neighbor' },
+    };
+    const added = (dnc: boolean) => applyLocalOps([{ ...base()[0], dnc }], [{ op, temp_person_id: 't' }])[0].people[1];
+    expect([added(true).dnc, added(false).dnc]).toEqual([true, false]);
   });
 
   it('ignores ops for households outside the payload and never mutates its input', () => {

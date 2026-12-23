@@ -67,7 +67,7 @@ describe('AuthService', () => {
     isSignOutPending: ReturnType<typeof vi.fn>;
   };
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
-  let mockDialog: { choose: ReturnType<typeof vi.fn> };
+  let mockDialog: { choose: ReturnType<typeof vi.fn>; isOpenSignal: () => boolean };
   let mockAreaColumns: { invalidate: ReturnType<typeof vi.fn> };
   /** Backing store for the mocked TokenService pending-sign-out flag. */
   let signOutPending: boolean;
@@ -114,7 +114,7 @@ describe('AuthService', () => {
       isSignOutPending: vi.fn(() => signOutPending),
     };
     mockRouter = { navigate: vi.fn() };
-    mockDialog = { choose: vi.fn() };
+    mockDialog = { choose: vi.fn(), isOpenSignal: () => false };
     mockAreaColumns = { invalidate: vi.fn() };
 
     // Create a bare instance without invoking Angular inject()s
@@ -281,14 +281,68 @@ describe('AuthService', () => {
       expect(opts.choices.map((c: { value: string }) => c.value)).toEqual(['retry', 'this-device']);
     });
 
-    it('leaves the pending marker set when the request never reached the server', async () => {
+    it('keeps the marker until the user has answered, so a tab closed at the question still signs out', async () => {
+      mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
+      mockDialog.choose.mockReturnValue(new Promise(() => undefined));
+
+      void service.signOut();
+      await vi.waitFor(() => expect(mockDialog.choose).toHaveBeenCalledTimes(1));
+
+      expect(mockTokenService.isSignOutPending()).toBe(true);
+      expect(mockTokenService.clearSignOutPending).not.toHaveBeenCalled();
+    });
+
+    // F4:SHR-4. The marker stayed set, so the next page load signed the user out after all.
+    it.each([
+      ['at once', [null]],
+      ['after another failed try', ['retry', null]],
+    ])('"Stay signed in" %s cancels the sign-out, so the next page load keeps the session', async (_when, answers) => {
+      mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
+      for (const answer of answers) mockDialog.choose.mockResolvedValueOnce(answer);
+      vi.mocked(silentRefresh).mockResolvedValue('fresh-access-token');
+      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
+
+      expect(await service.signOut()).toEqual({ status: 'still-signed-in' });
+      expect(mockTokenService.isSignOutPending()).toBe(false);
+
+      expect(await service.init()).toEqual(mockUser);
+      expect(mockApi.auth.signOut.mutate).toHaveBeenCalledTimes(answers.length);
+    });
+
+    it('"Stay signed in" does not cancel a sign-out that another tab had already left unfinished', async () => {
+      mockTokenService.markSignOutPending();
       mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
       mockDialog.choose.mockResolvedValue(null);
 
       await service.signOut();
 
       expect(mockTokenService.isSignOutPending()).toBe(true);
-      expect(mockTokenService.clearSignOutPending).not.toHaveBeenCalled();
+    });
+
+    it('keeps the marker when another dialog replaces the question before the user answers', async () => {
+      const dialog = new ConfirmDialogService();
+      (service as any).dialog = dialog;
+      mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
+
+      const result = service.signOut();
+      await vi.waitFor(() => expect(dialog.stateSignal()?.title).toBe('You are still signed in'));
+      void dialog.confirm({ title: 'Discard changes?' });
+
+      expect(await result).toEqual({ status: 'still-signed-in' });
+      expect(mockTokenService.isSignOutPending()).toBe(true);
+    });
+
+    it('cancels the sign-out when the user presses "Stay signed in" in the real dialog', async () => {
+      const dialog = new ConfirmDialogService();
+      (service as any).dialog = dialog;
+      mockApi.auth.signOut.mutate.mockRejectedValue(transportError());
+
+      const result = service.signOut();
+      await vi.waitFor(() => expect(dialog.stateSignal()?.cancelText).toBe('Stay signed in'));
+      dialog.cancel();
+
+      expect(await result).toEqual({ status: 'still-signed-in' });
+      expect(mockTokenService.isSignOutPending()).toBe(false);
     });
 
     it('retries the request when the user picks "Try again", and completes on success', async () => {

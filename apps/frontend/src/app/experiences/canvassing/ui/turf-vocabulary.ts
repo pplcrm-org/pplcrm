@@ -54,9 +54,11 @@ export const TURF_MODE_TONE: Record<TurfMode, PcStatusType> = {
 /**
  * The one sentence under a turf name saying where its doors came from.
  * `targetDoors` set with no list = cut from the "Everyone" universe (the whole
- * workspace, no list); neither = the turf was added by hand.
+ * workspace, no list); neither = the turf was added by hand. A delivery outing
+ * also has `targetDoors` and no list, but holds only doors with an approved request.
  */
-export function turfUniverseLine(listName: string | null, targetDoors: number | null): string {
+export function turfUniverseLine(listName: string | null, targetDoors: number | null, mode: TurfMode): string {
+  if (mode === 'delivery') return 'Cut from the approved requests';
   if (listName) return `Cut from ${listName}`;
   if (targetDoors != null) return 'Cut from Everyone — the whole workspace';
   return 'Built by hand, not from a list';

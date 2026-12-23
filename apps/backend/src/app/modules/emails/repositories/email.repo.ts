@@ -16,6 +16,9 @@ import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 
 type AuthUserRow = Selectable<Models['authusers']>;
 
+/** The id of a message in a connected mailbox, as the CHECK on `deleted_provider_messages` requires it. */
+const PROVIDER_MESSAGE_ID = '^(google|ms):.';
+
 /** Inbox list order by date sent: newest first (the default) or oldest first. */
 export type InboxSortOrder = 'newest' | 'oldest';
 type PersonRow = Selectable<Models['persons']>;
@@ -68,16 +71,56 @@ export class EmailRepo extends BaseRepository<'emails'> {
 
   public async emptyTrash(tenantId: string) {
     return this.transaction().execute(async (trx) => {
-      const trashId = ALL_FOLDERS.TRASH;
+      // Locked, so that exactly the emails that are remembered are the ones deleted.
+      const inTrash = await this.getSelect(trx)
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('folder_id', '=', ALL_FOLDERS.TRASH)
+        .forUpdate()
+        .execute();
+      const ids = inTrash.map((row) => String(row.id));
+      await this.rememberDeletedMessages(tenantId, ids, trx);
 
       const res = await this.getDelete(trx)
         .where('tenant_id', '=', tenantId)
-        .where('folder_id', '=', trashId)
+        .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
         .executeTakeFirst();
 
       // email_trash rows should be cleaned via FK ON DELETE CASCADE
       return Number(res.numDeletedRows ?? 0);
     });
+  }
+
+  /**
+   * Record which mailbox messages these emails are, before staff delete them for good. The message is
+   * still in Gmail or Outlook, and `EmailIngesterService.ingestEmail` leaves out a recorded one instead
+   * of storing it as a new email. Call it in the transaction that deletes the emails. An email that no
+   * mailbox holds has no provider id and is passed over.
+   */
+  public async rememberDeletedMessages(tenant_id: string, emailIds: string[], trx: Transaction<Models>): Promise<void> {
+    if (emailIds.length === 0) return;
+    await trx
+      .insertInto('deleted_provider_messages')
+      .columns(['tenant_id', 'campaign_id', 'provider_message_id', 'internet_message_id', 'date_sent'])
+      .expression((eb) =>
+        eb
+          .selectFrom('emails as e')
+          .leftJoin('email_headers as h', (join) =>
+            join.onRef('h.email_id', '=', 'e.id').on('h.tenant_id', '=', tenant_id),
+          )
+          .select([
+            'e.tenant_id',
+            'e.campaign_id',
+            sql<string>`e.provider_message_id`.as('provider_message_id'),
+            'h.internet_message_id',
+            'e.date_sent',
+          ])
+          .where('e.tenant_id', '=', tenant_id)
+          .where(sql<boolean>`e.id = ANY(${emailIds}::bigint[])`)
+          .where('e.provider_message_id', '~', PROVIDER_MESSAGE_ID),
+      )
+      .onConflict((oc) => oc.doNothing())
+      .execute();
   }
 
   public async getAttachmentsByEmailId(tenant_id: string, email_id: string) {

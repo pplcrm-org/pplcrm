@@ -1,5 +1,5 @@
 import { localDateStartUtc } from '../../lib/local-time';
-import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
 
 /**
  * The time zone every donation date is read in: the gift date and year printed on a receipt, the
@@ -69,6 +69,32 @@ export function monthlyPaymentsThrough(lastDay: string, now: Date): number {
   const monthsApart = (last.year - today.year) * MONTHS_PER_YEAR + (last.month - today.month);
   const paymentDayInLastMonth = Math.min(today.day, daysInLastMonth);
   return Math.max(0, last.day >= paymentDayInLastMonth ? monthsApart + 1 : monthsApart);
+}
+
+/** What a monthly gift stores about its payments. */
+export interface MonthlyPaymentDays {
+  /** The calendar day Stripe takes the next payment, a `date` column. Null when it was never reported. */
+  nextBillingDate: Date | null;
+  /** When the last recorded payment was taken. */
+  lastPaidAt: Date | null;
+}
+
+/**
+ * When the next payment of a monthly gift is taken; `now` when that is unknown or already past.
+ *
+ * A payment is recorded before the day of the next one is stored, and that day can be missing. So a
+ * stored day that is not after the last payment is that payment's own, and the next is a month later.
+ */
+export function nextMonthlyPayment(gift: MonthlyPaymentDays, now: Date): Date {
+  const paidDay = gift.lastPaidAt && torontoDateString(gift.lastPaidAt);
+  const storedDay = gift.nextBillingDate && dateColumnString(gift.nextBillingDate);
+  let next = storedDay ? torontoDayStart(storedDay, 0) : now;
+  if (paidDay && (!storedDay || storedDay <= paidDay)) {
+    const paid = calendarParts(paidDay);
+    const daysInNextMonth = new Date(Date.UTC(paid.year, paid.month + 1, 0)).getUTCDate();
+    next = localDateStartUtc(paid.year, paid.month + 1, Math.min(paid.day, daysInNextMonth), DONATION_TIME_ZONE);
+  }
+  return next > now ? next : now;
 }
 
 function calendarParts(calendarDate: string): { year: number; month: number; day: number } {

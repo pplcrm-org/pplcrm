@@ -108,8 +108,10 @@
           }
         </div>
         <div>
-          <p class="pc-eyebrow">Cut from list</p>
-          @if (d.list_id) {
+          <p class="pc-eyebrow">{{ isDelivery() ? 'Cut from' : 'Cut from list' }}</p>
+          @if (isDelivery()) {
+          <p class="text-base-content/80">The approved requests</p>
+          } @else if (d.list_id) {
           <a class="text-primary" [routerLink]="['/lists', d.list_id]">{{ d.list_name || 'List' }}</a>
           } @else {
           <p class="text-base-content/50">Built by hand</p>
@@ -130,8 +132,8 @@
             <span class="text-base-content/60"> of {{ d.door_count }} doors attempted</span>
           </p>
           <p class="text-sm text-base-content/60">
-            <span class="font-semibold tabular-nums text-base-content">{{ d.conversations }}</span> conversations · {{
-            contactRatePct() }}% contact rate
+            <span class="font-semibold tabular-nums text-base-content">{{ d.conversations }}</span> conversations @if
+            (!isDelivery()) { · {{ contactRatePct() }}% contact rate }
           </p>
         </div>
         <progress class="progress progress-primary w-full" [value]="progressPct()" max="100"></progress>
@@ -183,11 +185,12 @@
         [polygons]="polygons()"
         [polylines]="allPolylines()"
         [ariaLabel]="d.name + ' door map'"
+        [fitKey]="d.id"
       ></pc-map>
       <div class="flex flex-wrap gap-3 text-xs text-base-content/70">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span> To walk</span>
         <span class="flex items-center gap-1"
-          ><span class="h-2 w-2 rounded-full bg-info"></span> Knocked, no answer</span
+          ><span class="h-2 w-2 rounded-full bg-info"></span> {{ doorLabel().attempted }}</span
         >
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success"></span> Talked</span>
         <!-- The line is one street's doors in the order they should be walked, and no more
@@ -340,7 +343,7 @@
               }
             </td>
             <td>
-              <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel[door.status] }}</pc-status-badge>
+              <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel()[door.status] }}</pc-status-badge>
             </td>
             <td class="text-sm text-base-content/70">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
@@ -352,7 +355,22 @@
               {{ door.last_knocked_at ? (door.last_knocked_at | pcDate: 'MMM d, h:mm a') : '—' }}
             </td>
           </tr>
-          } @empty {
+          @for (survey of door.survey_notes; track $index) {
+          <tr>
+            <td></td>
+            <td colspan="6" class="text-sm">
+              <p class="text-xs text-base-content/60">
+                Survey of {{ survey.person_name || 'this household' }}@if (survey.canvasser_name) { by {{
+                survey.canvasser_name }}}, {{ survey.recorded_at | pcDate: 'MMM d, h:mm a' }}
+              </p>
+              @if (survey.note) {
+              <p class="whitespace-pre-line break-words">{{ survey.note }}</p>
+              } @if (survey.issues.length > 0) {
+              <p class="text-base-content/70">Issues: {{ survey.issues.join(', ') }}</p>
+              }
+            </td>
+          </tr>
+          } } @empty {
           <tr>
             <td colspan="7" class="py-10 text-center text-sm text-base-content/60">
               @if (doorFilter() === 'all') { @if (d.list_id) { This turf has no doors yet. "Refresh doors from list"
@@ -366,7 +384,7 @@
     </div>
   </section>
 
-  <pc-record-activities [entity]="'turf'" [entityId]="id()" />
+  <pc-record-activities [entity]="'turf'" [entityId]="d.id" />
 
   @if (rosterOpen()) {
   <pc-assign-turf-dialog [turfId]="d.id" [turfName]="d.name" (closed)="onRosterClosed()" />

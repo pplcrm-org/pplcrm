@@ -25,7 +25,8 @@ import { html, joinHtml, type TrustedHtml } from '../../lib/html-escape';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
 import { countEmailableSubscribers } from './subscriber-count';
-import { syncSubscriptionQuantity } from './subscription-sync';
+import { allowanceQuantity } from './paid-quantity';
+import { lowerQuantityBeforeRenewal, syncSubscriptionQuantity } from './subscription-sync';
 
 export { countEmailableSubscribers } from './subscriber-count';
 
@@ -99,9 +100,10 @@ function bytesToGB(bytes: number): number {
 
 /** Dedup key prefix for the "your list has grown" family of bracket alerts, stored in the same
  * `billing.limit_alerts_sent` settings blob as the existing 90/100% resource alerts. */
-const BRACKET_MAX_FLAG = 'bracket_max';
+const BRACKET_FLAG_PREFIX = 'bracket_';
+const BRACKET_MAX_FLAG = `${BRACKET_FLAG_PREFIX}max`;
 function bracketUpFlag(targetQty: number): string {
-  return `bracket_up_${targetQty}`;
+  return `${BRACKET_FLAG_PREFIX}up_${targetQty}`;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
@@ -116,7 +118,16 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
   const planName = (tenant['subscription_plan'] as string) || 'free';
   const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
   const billedQuantity = Number(tenant['subscription_quantity'] ?? 1) || 1;
-  const planLimits = getPlanLimits(planName, billedQuantity);
+  // The limits of what was paid for, which can be more than the size the next renewal will charge.
+  const paidForQuantity = allowanceQuantity(
+    {
+      subscription_quantity: billedQuantity,
+      subscription_paid_quantity: tenant['subscription_paid_quantity'],
+      subscription_paid_until: tenant['subscription_paid_until'],
+    },
+    new Date(),
+  );
+  const planLimits = getPlanLimits(planName, paidForQuantity);
 
   // 1. Count emailable Subscribers.
   // We meter the sendable audience, NOT total contacts — a tenant can store its whole
@@ -190,6 +201,15 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
   }
 
   let settingsChanged = false;
+  /** So that growing past the same bracket again sends a new notice. */
+  const clearBracketFlags = (): void => {
+    for (const key of Object.keys(alertSettings)) {
+      if (key.startsWith(BRACKET_FLAG_PREFIX) && alertSettings[key]) {
+        alertSettings[key] = false;
+        settingsChanged = true;
+      }
+    }
+  };
   const saveAlertSettings = async (): Promise<void> => {
     if (!settingsChanged) return;
     const adminUserId = tenant['admin_id'] ? String(tenant['admin_id']) : '1';
@@ -321,7 +341,9 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
       // send-time email allowance, which is keyed to the billed quantity (newsletters/send-guards.ts).
       const billingInterval: BillingInterval = tenant['subscription_interval'] === 'year' ? 'year' : 'month';
       const flag = bracketUpFlag(targetQuantity);
-      const charged = await syncSubscriptionQuantity(tenantId, targetQuantity);
+      const synced = await syncSubscriptionQuantity(tenantId, targetQuantity);
+      // Growing back to a size this period already paid for is not charged, so there is no notice.
+      const charged = synced && targetQuantity > paidForQuantity;
       if (charged && !alertSettings[flag]) {
         alertSettings[flag] = true;
         settingsChanged = true;
@@ -336,16 +358,12 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
         );
       }
     } else if (targetQuantity < billedQuantity) {
-      // Mid-cycle shrink — do nothing; `invoice.paid` reconciles downgrades at the cycle boundary.
+      // The list shrank. Nothing changes until shortly before the renewal, which must charge the
+      // lower price. The limits stay at the paid size until then.
+      if (await lowerQuantityBeforeRenewal(tenantId, targetQuantity)) clearBracketFlags();
     } else {
-      // Back in step with the billed bracket — clear any stale bracket_* flags so a future
-      // regrowth past the same bracket re-sends the notice.
-      for (const key of Object.keys(alertSettings)) {
-        if (key.startsWith('bracket_') && alertSettings[key]) {
-          alertSettings[key] = false;
-          settingsChanged = true;
-        }
-      }
+      // Back in step with the billed bracket — clear any stale flags.
+      clearBracketFlags();
     }
   }
 

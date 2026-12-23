@@ -12,15 +12,18 @@ export class UserService extends TRPCService<any> {
     return this.api.users.getUsers.query() as unknown as Promise<IAuthUser[]>;
   }
 
-  public getProfileById(id: string) {
-    return this.api.users.getProfileById.query(id);
+  public getProfileById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.users.getProfileById.query(id, { context }) : this.api.users.getProfileById.query(id);
   }
 
-  /** `reauth` is needed to change your own email; see ReauthService, which also shows a refusal. */
+  /**
+   * `reauth` is needed to change your own email; see ReauthService, which also shows a refusal. Every
+   * caller shows a failure itself.
+   */
   public async updateUserProfile(id: string, data: UpdateAuthUserType, reauth?: ReauthProofType) {
     const updated = await this.api.users.updateUserProfile.mutate(
       { id, data, reauth },
-      { context: { skipErrorHandler: !!reauth } },
+      { context: { skipErrorHandler: true } },
     );
     // If the updated user is the current user, update our local signal
     const current = this.authService.getUser();

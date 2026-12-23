@@ -43,8 +43,12 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /**
-   * Open inbox emails created at or before `cutoff`, oldest first, each with the time of its first
-   * comment and of the first sent email to its sender. `pin` limits the result to one campaign.
+   * Open inbox emails created at or before `cutoff` that are not marked as replied, oldest first, each
+   * with the time of its first comment and of the first sent email to its sender. `pin` limits the
+   * result to one campaign.
+   *
+   * The replied marker is needed besides the sent mail: a reply goes to the Reply-To address, which can
+   * differ from the sender's. It holds the time of the latest reply, so it is not a first-response time.
    *
    * The first reply is found as in readResponseStats (dashboard-stats.service.ts), which says why: by
    * sorting the emails and the sent mail together instead of looking replies up per email.
@@ -63,6 +67,7 @@ export class DashboardRepo extends BaseRepository<'emails'> {
           AND e.folder_id = ${INBOX_FOLDER_ID}
           AND e.status = 'open'
           AND e.detached_at IS NULL
+          AND e.replied_at IS NULL
           AND (${pin}::bigint IS NULL OR e.campaign_id = ${pin}::bigint)
           AND e.created_at <= ${cutoff}
         ORDER BY e.created_at ASC, e.id ASC

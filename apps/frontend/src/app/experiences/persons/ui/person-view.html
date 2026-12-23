@@ -40,7 +40,7 @@
   <pc-log-interaction
     pc-actions-prefix
     [entity]="'persons'"
-    [entityId]="id()"
+    [entityId]="person().id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (person()) {
@@ -221,7 +221,7 @@
             View full giving history ({{ donationHistory().length }})
           </button>
           <div class="mt-4 border-t border-base-200 pt-4">
-            <pc-donor-portal-panel [personId]="id()"></pc-donor-portal-panel>
+            <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
           </div>
         </pc-card>
         }
@@ -230,7 +230,7 @@
       <!-- Campaign standing: support level + voting status + yard sign per context, DNC override (§15) -->
       <pc-person-campaign-facts
         class="lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-start"
-        [personId]="id()"
+        [personId]="person().id"
         [dncFlag]="!!person().do_not_contact"
         [volunteerStatus]="person().volunteer_status ?? null"
         [staffStatus]="person().staff_status ?? null"
@@ -243,11 +243,11 @@
          thirds beside Campaign standing. Canvassing today renders only for admin/owner, and only
          while there is an open shift or walked work today. -->
       <div class="flex min-w-0 flex-col gap-6 lg:col-span-2">
-        <pc-person-canvass-live class="empty:hidden" [personId]="id()!" />
+        <pc-person-canvass-live class="empty:hidden" [personId]="person().id" />
         <pc-tabs [tabs]="personTabs()" [(activeTab)]="activeTab">
           <pc-tab-panel id="activity" [activeTab]="activeTab()">
             <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-              <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="id()!"></pc-record-activities>
+              <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="person().id"></pc-record-activities>
             </div>
           </pc-tab-panel>
 
@@ -409,7 +409,7 @@
                           >{{ shift.event_name }}</a
                         >
                       </td>
-                      <td>{{ shift.start_time | date:'medium' }}</td>
+                      <td>{{ shift.start_time | pcDateTime }}</td>
                       <td>
                         <pc-status-badge [type]="getShiftStatusType(shift.status)">
                           {{ shift.status | sentenceLabel }}
@@ -444,6 +444,12 @@
                     [value]="donationStats()!.cumulativeAmount"
                     [max]="donationStats()!.limitAmount"
                   ></progress>
+                  @if (donationStats()!.scheduledAmount > 0) {
+                  <p class="text-[10px] text-base-content/50">
+                    Still to come on monthly gifts:
+                    <strong>{{ money.formatUnits(donationStats()!.scheduledAmount) }}</strong>
+                  </p>
+                  }
                   <p class="text-[10px] text-base-content/50">
                     Remaining allowable donation this calendar year:
                     <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
@@ -536,7 +542,7 @@
                  panel lives in the Giving band on the overview; keeping it here ONLY for
                  people with no giving yet means it appears exactly once either way. -->
               @if (!isDonor()) {
-              <pc-donor-portal-panel [personId]="id()"></pc-donor-portal-panel>
+              <pc-donor-portal-panel [personId]="person().id"></pc-donor-portal-panel>
               }
             </div>
           </pc-tab-panel>
@@ -574,14 +580,14 @@
                           {{ reg.event_name }}
                         </a>
                       </td>
-                      <td>{{ reg.start_time | date:'mediumDate' }}</td>
+                      <td>{{ reg.start_time | pcDate }}</td>
                       <td class="">{{ reg.ticket_type_name || '—' }}</td>
                       <td>
                         <pc-status-badge [type]="getEventStatusType(reg.status)"
                           >{{ reg.status | sentenceLabel }}</pc-status-badge
                         >
                       </td>
-                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | date:'shortTime') : '—' }}</td>
+                      <td class="font-mono">{{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'h:mm a') : '—' }}</td>
                     </tr>
                     }
                   </tbody>
@@ -633,7 +639,7 @@
 
           <pc-tab-panel id="connections" [activeTab]="activeTab()">
             <pc-person-connections
-              [personId]="id()"
+              [personId]="person().id"
               (countChange)="connectionCount.set($event)"
             ></pc-person-connections>
           </pc-tab-panel>

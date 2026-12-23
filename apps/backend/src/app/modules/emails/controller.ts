@@ -384,11 +384,18 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
   }
 
+  /**
+   * Moves emails to Trash. With `permanent`, the emails that are in Trash are deleted for good
+   * instead; one that is no longer there, for example because a colleague restored it, only moves
+   * back to Trash. Without it an email that is in Trash is left as it is, so a delete that is sent
+   * twice can never remove an email the user was not asked about.
+   */
   public override async deleteMany(
     tenant_id: TypeTenantId<'emails'>,
     idsToDelete: string[],
     user_id?: string,
     role?: string | null,
+    opts?: { permanent?: boolean },
   ) {
     if (user_id) {
       await this.assertInboxCampaignScopeMany(tenant_id as string, user_id, role, idsToDelete);
@@ -396,8 +403,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     const tenant = tenant_id as string;
     const repo = this.getRepo();
 
-    // One transaction for the whole request: emails already in Trash are deleted for good, the rest
-    // are moved to Trash. A failure part-way leaves every email where it was.
+    // One transaction for the whole request. A failure part-way leaves every email where it was.
     const result = await repo.transaction().execute(async (trx) => {
       const emailsInTrash = await repo.getByIdsInFolder(tenant, idsToDelete, ALL_FOLDERS.TRASH, trx);
       const idsInTrash = emailsInTrash.map((e) => String(e.id));
@@ -408,11 +414,13 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       let deleted = false;
       let fileIds: string[] = [];
       let bodyKeys: string[] = [];
-      if (idsInTrash.length > 0) {
+      if (opts?.permanent && idsInTrash.length > 0) {
         // Capture the attachment file and body blob references BEFORE the cascade removes the
         // email_attachments / email_bodies rows, so we can clean up storage afterwards.
         fileIds = await this.getAttachmentFileIds(tenant, idsInTrash, trx);
         bodyKeys = await this.getBodyStorageKeys(tenant, idsInTrash, trx);
+        // The next sync of the mailbox must not bring them back.
+        await repo.rememberDeletedMessages(tenant, idsInTrash, trx);
         deleted = await repo.deleteMany({ tenant_id, ids: idsInTrash }, trx);
       }
       return { trashedIds, deletedIds: deleted ? idsInTrash : [], fileIds, bodyKeys };

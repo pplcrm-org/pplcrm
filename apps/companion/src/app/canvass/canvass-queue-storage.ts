@@ -101,7 +101,10 @@ export function isQueuedOp(value: unknown): value is QueuedOp {
   if (candidate.temp_person_id !== undefined && typeof candidate.temp_person_id !== 'string') return false;
   if (candidate.turf_id !== undefined && typeof candidate.turf_id !== 'string') return false;
   if (candidate.by !== undefined && typeof candidate.by !== 'string') return false;
+  if (candidate.volunteer_id !== undefined && typeof candidate.volunteer_id !== 'string') return false;
   if (candidate.session !== undefined && typeof candidate.session !== 'string') return false;
+  if (candidate.editing_at !== undefined && typeof candidate.editing_at !== 'number') return false;
+  if (candidate.unanswered !== undefined && typeof candidate.unanswered !== 'number') return false;
   return isStorableOp(candidate.op);
 }
 

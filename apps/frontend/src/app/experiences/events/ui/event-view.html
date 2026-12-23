@@ -49,8 +49,8 @@
 
           <pc-detail-row icon="calendar" iconClass="text-info">
             <div class="text-xs flex flex-col">
-              <span><strong>Start:</strong> {{ event().start_time | date: 'medium' }}</span>
-              <span><strong>End:</strong> {{ event().end_time | date: 'medium' }}</span>
+              <span> <strong>Start:</strong> {{ event().start_time | pcDateTime }} </span>
+              <span> <strong>End:</strong> {{ event().end_time | pcDateTime }} </span>
             </div>
           </pc-detail-row>
 
@@ -272,7 +272,7 @@
                       </select>
                     </td>
                     <td class="font-mono text-[10px]">
-                      {{ reg.checked_in_at ? (reg.checked_in_at | date: 'shortTime') : '—' }}
+                      {{ reg.checked_in_at ? (reg.checked_in_at | pcDate: 'h:mm a') : '—' }}
                     </td>
                     <td>
                       <div class="flex items-center justify-center gap-1">
@@ -307,7 +307,7 @@
 
         <pc-tab-panel id="activity" [activeTab]="activeTab()">
           <div class="flex flex-col gap-4 max-h-[450px] overflow-y-auto pr-1">
-            <pc-record-activities [entity]="'events'" [entityId]="id()"></pc-record-activities>
+            <pc-record-activities [entity]="'events'" [entityId]="event().id"></pc-record-activities>
           </div>
         </pc-tab-panel>
       </pc-tabs>

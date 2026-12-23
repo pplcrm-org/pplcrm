@@ -1,4 +1,4 @@
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 
 import type {
   AddDeliveryRequestType,
@@ -12,6 +12,7 @@ import type {
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { RouterOutputs } from '../../../services/api/trpc-types';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 export type DeliveryRequestRow = RouterOutputs['deliveries']['getAllRequests']['rows'][number];
 
@@ -24,27 +25,43 @@ export type DeliveryRequestRow = RouterOutputs['deliveries']['getAllRequests']['
 export class DeliveriesRequestsService extends AbstractAPIService<'delivery_requests', UpdateDeliveryRequestType> {
   protected override readonly endpointName = 'deliveries';
 
-  public getAll(options?: getAllOptionsType): Promise<RouterOutputs['deliveries']['getAllRequests']> {
-    return this.api.deliveries.getAllRequests.query(options, { signal: this.ac.signal });
+  private readonly campaignContext = inject(CampaignContextService);
+
+  // Campaigns §15 — an outing is cut from one campaign's requests, so the list, its counts and the
+  // number that is ready all describe the selected campaign.
+
+  public async getAll(options?: getAllOptionsType): Promise<RouterOutputs['deliveries']['getAllRequests']> {
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext);
+    return this.api.deliveries.getAllRequests.query(campaignId ? { ...(options ?? {}), campaignId } : options, {
+      signal,
+    });
   }
 
-  public getStatusCounts(): Promise<RouterOutputs['deliveries']['getRequestCounts']> {
-    return this.api.deliveries.getRequestCounts.query(undefined, { signal: this.ac.signal });
+  public async getStatusCounts(): Promise<RouterOutputs['deliveries']['getRequestCounts']> {
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext);
+    return this.api.deliveries.getRequestCounts.query(campaignId ? { campaignId } : undefined, { signal });
   }
 
-  public getReadyCount(): Promise<number> {
-    return this.api.deliveries.getReadyCount.query(undefined, { signal: this.ac.signal });
+  public async getReadyCount(): Promise<number> {
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext);
+    return this.api.deliveries.getReadyCount.query(campaignId ? { campaignId } : undefined, { signal });
   }
 
-  public add(row: AddDeliveryRequestType): Promise<{ id: string }> {
-    return this.api.deliveries.addRequest.mutate(row);
+  /** Files the request under the selected campaign unless the caller names one. */
+  public async add(row: AddDeliveryRequestType): Promise<{ id: string }> {
+    const campaignId = row.campaign_id ?? (await selectedCampaignId(this.campaignContext));
+    return this.api.deliveries.addRequest.mutate(campaignId ? { ...row, campaign_id: campaignId } : row);
   }
 
   /** Bulk targeting intake: one approved request per eligible household in a list. */
-  public addFromList(
+  public async addFromList(
     input: AddDeliveryRequestsFromListType,
   ): Promise<RouterOutputs['deliveries']['addRequestsFromList']> {
-    return this.api.deliveries.addRequestsFromList.mutate(input);
+    const campaignId = input.campaign_id ?? (await selectedCampaignId(this.campaignContext));
+    return this.api.deliveries.addRequestsFromList.mutate(campaignId ? { ...input, campaign_id: campaignId } : input);
   }
 
   public update(id: string, data: UpdateDeliveryRequestType): Promise<{ id: string }> {
@@ -67,9 +84,7 @@ export class DeliveriesRequestsService extends AbstractAPIService<'delivery_requ
   }
 
   public count(): Promise<number> {
-    return this.api.deliveries.getAllRequests
-      .query({ startRow: 0, endRow: 1 })
-      .then((res: RouterOutputs['deliveries']['getAllRequests']) => res.count ?? 0);
+    return this.getAll({ startRow: 0, endRow: 1 }).then((res) => res.count ?? 0);
   }
 
   // --- Unused AbstractAPIService surface (grid toolbar disables these) ---

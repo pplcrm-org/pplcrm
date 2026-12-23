@@ -12,12 +12,12 @@ import { formatPledgeAmount, pledgeChangeMail, type PledgeChange } from './pledg
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { PortalLinksRepo, type MintedPortalLink, type ResolvedPortalLink } from './repositories/portal-links.repo';
 import { publicOrgName } from '../../lib/public-tenant';
+import { inSavepoint } from '../../lib/savepoint';
 import { signedFileDownloadUrl } from '../../lib/signed-download';
 import { assertPlanFeature } from '../../lib/plan-gate';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { dateColumnString } from '../../lib/pdf/pdf-common';
-import { torontoDateRange } from '../donations/donation-time';
 import { donorPortalUrl, withParam } from './portal-url';
 import {
   isWithinOnlineDonationLimits,
@@ -28,6 +28,8 @@ import {
 
 /** How long an email about a changed gift keeps waiting when the workspace may not send right now. */
 const CHANGE_EMAIL_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+
+const SUBSCRIPTION_SAVEPOINT = 'portal_subscription';
 
 /** What the /g/:token page renders. Everything in here is the donor's OWN data only. */
 export interface DonorPortalSummary {
@@ -63,13 +65,11 @@ export interface DonorPortalSummary {
   yard_sign: { status: string } | null;
 }
 
-/** When the next payment of a monthly gift is taken; now when that is unknown or already past. */
-function nextPaymentDate(pledge: Pick<Selectable<Models['donation_pledges']>, 'next_billing_date'>): Date {
-  const now = new Date();
-  if (!pledge.next_billing_date) return now;
-  // The column holds a calendar day. Read it as that day in Toronto, where payments are counted.
-  const next = torontoDateRange(dateColumnString(pledge.next_billing_date), null).start;
-  return next > now ? next : now;
+/** Only a gift that is still being charged has an amount to change. */
+function assertAmountCanChange(status: string): void {
+  if (status !== 'active' && status !== 'past_due') {
+    throw new PreconditionFailedError('This monthly gift is no longer active, so its amount cannot change.');
+  }
 }
 
 /**
@@ -348,66 +348,43 @@ export class DonorPortalController {
     if (!isWithinOnlineDonationLimits(monthlyAmountCents)) {
       throw new BadRequestError(onlineDonationAmountMessage(toWorkspaceCurrency(pledge.currency)));
     }
-    if (pledge.status !== 'active' && pledge.status !== 'past_due') {
-      throw new PreconditionFailedError('This monthly gift is no longer active, so its amount cannot change.');
-    }
+    assertAmountCanChange(pledge.status);
 
     // Contribution-limit + residency gate: the new amount for each payment still to come, from the
-    // next one on. What was already paid counts through the donor's recorded gifts.
+    // next one on, with the donor's other monthly gifts. What was already paid counts through the
+    // donor's recorded gifts.
     if (monthlyAmountCents > Number(pledge.monthly_amount)) {
+      const accepted = await this.donations.getWorkspaceCurrency(link.tenant_id);
+      if (pledge.currency !== accepted) {
+        throw new BadRequestError(
+          `This monthly gift is in ${pledge.currency}, and this organization now accepts gifts in ${accepted}. You can cancel it here and start a new monthly gift.`,
+        );
+      }
       const eligibility = await this.donations.checkEligibility(
         link.tenant_id,
         link.person_id,
         monthlyAmountCents,
         { state: pledge.state ?? undefined, country: pledge.country ?? undefined },
-        { isRecurring: true, campaignId: String(pledge.campaign_id), nextPayment: nextPaymentDate(pledge) },
+        { isRecurring: true, campaignId: String(pledge.campaign_id), changedPledgeId: pledgeId },
       );
       if (!eligibility.eligible) throw new BadRequestError(eligibility.publicReason);
     }
 
-    if (pledge.stripe_subscription_id && !pledge.stripe_subscription_id.startsWith('sub_mock_') && !isMockMode) {
-      const accountId = await getConnectedAccountId(link.tenant_id);
-      if (!accountId) {
-        throw new PreconditionFailedError('The payment provider is not connected; the amount cannot change right now.');
-      }
-      const stripe = getStripe();
-      const sub = await stripe.subscriptions.retrieve(pledge.stripe_subscription_id, {}, { stripeAccount: accountId });
-      const item = sub.items?.data?.[0];
-      const currency = item?.price?.currency ?? 'cad';
-      if (!item) throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
-      // Subscription-item price_data requires the existing product id; checkout's inline
-      // price_data created one, so a live pledge always has it.
-      const productId = typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id;
-      if (!productId) {
-        throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
-      }
-      await stripe.subscriptions.update(
-        pledge.stripe_subscription_id,
-        {
-          items: [
-            {
-              id: item.id,
-              price_data: {
-                currency,
-                product: productId,
-                unit_amount: monthlyAmountCents,
-                recurring: { interval: 'month' },
-              },
-              quantity: 1,
-            },
-          ],
-          proration_behavior: 'none',
-          // Subscription-level fee survives an items update, but re-sending it keeps the
-          // platform fee explicit and immune to drift — same value checkout set.
-          ...(env.donationsPlatformFeePercent > 0 ? { application_fee_percent: env.donationsPlatformFeePercent } : {}),
-        },
-        { stripeAccount: accountId },
-      );
-    }
-
+    const changeInStripe = await this.prepareStripeAmountChange(link.tenant_id, pledge, monthlyAmountCents);
     const actor = await this.adminUserId(link.tenant_id);
     const oldAmountCents = await this.repo.transaction().execute(async (trx) => {
-      const current = await this.repo.lockPledgeMonthlyAmount(link.tenant_id, pledgeId, trx);
+      // The row stays locked while Stripe changes the amount. A second change waits here, so the
+      // amount stored last is the one that Stripe received last.
+      const current = await this.repo.lockPledgeStatusAndAmount(link.tenant_id, pledgeId, trx);
+      assertAmountCanChange(current.status);
+      if (monthlyAmountCents > current.monthly_amount && monthlyAmountCents <= pledge.monthly_amount) {
+        // Another request lowered the amount since it was read, so this one is a raise that skipped
+        // the limit check above.
+        throw new PreconditionFailedError(
+          'The amount of this monthly gift was changed a moment ago. Reload the page and try again.',
+        );
+      }
+      await changeInStripe?.();
       if (current.monthly_amount === monthlyAmountCents) return null;
       await this.repo.updatePledgeMonthlyAmount(
         { tenant_id: link.tenant_id, pledge_id: pledgeId, monthly_amount_cents: monthlyAmountCents, actor_id: actor },
@@ -428,6 +405,57 @@ export class DonorPortalController {
       );
     }
     return { status: 'ok', monthly_amount_cents: monthlyAmountCents };
+  }
+
+  /**
+   * Read what the amount change needs from Stripe and return the call that makes it, or null when no
+   * live subscription is behind the gift. Split so that only that one call runs under the row lock.
+   */
+  private async prepareStripeAmountChange(
+    tenantId: string,
+    pledge: Selectable<Models['donation_pledges']>,
+    monthlyAmountCents: number,
+  ): Promise<(() => Promise<unknown>) | null> {
+    const subscriptionId = pledge.stripe_subscription_id;
+    if (!subscriptionId || subscriptionId.startsWith('sub_mock_') || isMockMode) return null;
+    const accountId = await getConnectedAccountId(tenantId);
+    if (!accountId) {
+      throw new PreconditionFailedError('The payment provider is not connected; the amount cannot change right now.');
+    }
+    const stripe = getStripe();
+    const sub = await stripe.subscriptions.retrieve(subscriptionId, {}, { stripeAccount: accountId });
+    const item = sub.items?.data?.[0];
+    const currency = item?.price?.currency ?? 'cad';
+    if (!item) throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
+    // Subscription-item price_data requires the existing product id; checkout's inline
+    // price_data created one, so a live pledge always has it.
+    const productId = typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id;
+    if (!productId) {
+      throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
+    }
+    return () =>
+      stripe.subscriptions.update(
+        subscriptionId,
+        {
+          items: [
+            {
+              id: item.id,
+              price_data: {
+                currency,
+                product: productId,
+                unit_amount: monthlyAmountCents,
+                recurring: { interval: 'month' },
+              },
+              quantity: 1,
+            },
+          ],
+          proration_behavior: 'none',
+          // Subscription-level fee survives an items update, but re-sending it keeps the
+          // platform fee explicit and immune to drift — same value checkout set.
+          ...(env.donationsPlatformFeePercent > 0 ? { application_fee_percent: env.donationsPlatformFeePercent } : {}),
+        },
+        { stripeAccount: accountId },
+      );
   }
 
   /** Stripe-hosted card update: Checkout in setup mode on the connected account. `rawToken` is
@@ -569,6 +597,7 @@ export class DonorPortalController {
         const currentStreet = [current.street_num, current.street1].filter(Boolean).join(' ');
         const same =
           currentStreet === street &&
+          !current.street2 &&
           (current.apt ?? '') === apt &&
           (current.city ?? '') === city &&
           (current.state ?? '') === state &&
@@ -582,8 +611,9 @@ export class DonorPortalController {
     const households = new HouseholdsService();
     const auth: IAuthKeyPayload = { tenant_id: link.tenant_id, user_id: actor, session_id: 'donor-portal' };
     // The whole street line lands in street1 — the same shape the public web-form path writes;
-    // fingerprintFull normalizes both spellings to one key.
-    const payload = { street1: street, apt: apt || null, city, state, zip, country };
+    // fingerprintFull normalizes both spellings to one key. The page has no second street line, so an
+    // old one is not part of the address the donor entered.
+    const payload = { street1: street, street2: null, apt: apt || null, city, state, zip, country };
 
     let soleMember = false;
     if (householdId && householdId !== placeholderId) {
@@ -631,24 +661,13 @@ export class DonorPortalController {
     // (consent to a campaign the donor never opted into is not the portal's to give).
     if (!existing) return null;
 
-    if (status === 'unsubscribed') {
-      const unsubscribedRows = await this.repo.markSubscriptionUnsubscribed(subscription);
-      if (unsubscribedRows > 0) {
-        // Best-effort: the consent write above must never fail because enrollment failed.
-        try {
-          await emitDomainEvent({
-            type: 'person.subscription_changed',
-            tenantId: link.tenant_id,
-            personId: link.person_id,
-            status: 'unsubscribed',
-          });
-        } catch (err) {
-          logger.error({ err }, '[donor-portal] Could not trigger unsubscribe automations');
-        }
-      }
-    } else {
-      await this.repo.markSubscriptionSubscribedFromPortal(subscription);
-    }
+    await this.repo.transaction().execute(async (trx) => {
+      const changedRows =
+        status === 'unsubscribed'
+          ? await this.repo.markSubscriptionUnsubscribed(subscription, trx)
+          : await this.repo.markSubscriptionSubscribedFromPortal(subscription, trx);
+      if (changedRows > 0) await this.announceSubscriptionChange(trx, link, status);
+    });
     await this.logDonorActivity(
       link.tenant_id,
       link.person_id,
@@ -657,6 +676,24 @@ export class DonorPortalController {
         : 'Donor unsubscribed from a newsletter via the donor portal',
     );
     return { status };
+  }
+
+  /** Tell the automations. A fault in one must not lose the donor's choice, so its writes are undone alone. */
+  private async announceSubscriptionChange(
+    trx: Transaction<Models>,
+    link: ResolvedPortalLink,
+    status: 'subscribed' | 'unsubscribed',
+  ): Promise<void> {
+    try {
+      await inSavepoint(trx, SUBSCRIPTION_SAVEPOINT, () =>
+        emitDomainEvent(
+          { type: 'person.subscription_changed', tenantId: link.tenant_id, personId: link.person_id, status },
+          trx,
+        ),
+      );
+    } catch (err) {
+      logger.error({ err, status }, '[donor-portal] Could not trigger subscription_changed automations');
+    }
   }
 
   // ── Cross-sell ──────────────────────────────────────────────────────────────

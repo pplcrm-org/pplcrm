@@ -1,3 +1,4 @@
+import { DONATION_RECEIPT_STATE_LABELS } from '@common';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { PersonView } from './person-view';
@@ -169,7 +170,8 @@ describe('PersonView', () => {
     fixture.detectChanges();
 
     expect(component['id']()).toBe('p1');
-    expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1', { skipErrorHandler: true });
     expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'tag');
     expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'issue');
     expect(mockPersonsSvc.getActivity).toHaveBeenCalledWith('p1');
@@ -301,6 +303,28 @@ describe('PersonView', () => {
     expect(mockDonationsSvc.getPortalLinkStatus).toHaveBeenCalledWith('p1');
   });
 
+  // S2:MONEY-5: the room left is less than the limit minus the gifts, so the page says what else counts.
+  it.each([
+    [150, true],
+    [0, false],
+  ])('states payments of $%d still to come on monthly gifts beside the room left: %s', async (scheduled, shown) => {
+    mockDonationsSvc.getStats.mockResolvedValue({
+      cumulativeAmount: 100,
+      scheduledAmount: scheduled,
+      limitAmount: 500,
+      remainingAmount: 400 - scheduled,
+    });
+    fixture.componentRef.setInput('id', 'p2');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(component['donationStats']()?.scheduledAmount).toBe(scheduled));
+    await personLoaded();
+    component['activeTab'].set('donations');
+    fixture.detectChanges();
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text.includes('Still to come on monthly gifts: CA$150.00')).toBe(shown);
+    expect(text).toContain(`CA$${400 - scheduled}.00`);
+  });
+
   // money2-6
   it('shows gifts and pledges in the currency they were charged in, and the yearly limit in the workspace one', async () => {
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'GBP' });
@@ -335,6 +359,26 @@ describe('PersonView', () => {
     expect(text().replaceAll('CA$', '')).not.toContain('$');
   });
 
+  // S7:UI-6: these were on the browser's clock (here Toronto), without the zone.
+  it("shows the person's shifts and events on the workspace's clock", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
+    await personLoaded();
+    const start_time = '2027-08-01T04:00:00.000Z';
+    component['volunteerHistory'].set([{ id: 's1', event_name: 'Cleanup', status: 'attended', start_time }]);
+    component['eventHistory'].set([
+      { id: 'r1', event_name: 'Rally', status: 'attended', start_time, checked_in_at: '2027-08-01T04:05:00.000Z' },
+    ]);
+    const shown = (tab: string): string => {
+      component['activeTab'].set(tab);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+    expect(shown('volunteer')).toContain('July 31, 2027, 9:00 PM PDT');
+    const events = shown('events');
+    expect(events).toContain('July 31, 2027');
+    expect(events).toContain('9:05 PM');
+  });
+
   it('keeps the portal panel in the Donations tab for a person with no giving', async () => {
     mockDonationsSvc.getHistory.mockResolvedValue([]);
     mockDonationsSvc.getPersonPledges.mockResolvedValue([]);
@@ -361,5 +405,16 @@ describe('PersonView', () => {
     expect(component['preferredContactLabel']()).toBe('Mobile phone');
     component['person'].set({ preferred_contact: null });
     expect(component['preferredContactLabel']()).toBeNull();
+  });
+
+  // C3:MONEY-4: the Donations page showed "Acknowledged" for the same gift.
+  it('names an acknowledged gift the way the Donations page does', () => {
+    const receipt = (row: Record<string, unknown>) =>
+      component['donationReceipt']({ status: 'succeeded', receipt_status: 'acknowledged', ...row });
+    expect(receipt({})).toEqual({ label: DONATION_RECEIPT_STATE_LABELS.acknowledged, type: 'neutral' });
+    expect(receipt({ receipt_number: 'A-0012' }).label).toBe('A-0012');
+    // The money went back, which matters more than the thank-you.
+    expect(receipt({ status: 'refunded' }).label).toBe('Refunded');
+    expect(receipt({ status: 'disputed' }).label).toBe('Disputed');
   });
 });

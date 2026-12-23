@@ -7,7 +7,7 @@ import type {
   getAllOptionsType,
 } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 @Service()
 export class EventsFrontendService extends AbstractAPIService<'events', UpdateEventType> {
@@ -15,9 +15,9 @@ export class EventsFrontendService extends AbstractAPIService<'events', UpdateEv
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  public add(row: AddEventType) {
+  public async add(row: AddEventType) {
     // Created in the context the user is working in (§15); backend defaults to the office.
-    const campaignId = this.campaignContext.activeCampaignId();
+    const campaignId = await selectedCampaignId(this.campaignContext);
     return this.api.events.add.mutate(campaignId ? { ...row, campaign_id: campaignId } : row);
   }
 
@@ -37,22 +37,24 @@ export class EventsFrontendService extends AbstractAPIService<'events', UpdateEv
     return Promise.resolve(false);
   }
 
-  public getAll(options?: getAllOptionsType) {
-    return this.api.events.getAll.query(this.scoped(options), { signal: this.ac.signal });
+  public async getAll(options?: getAllOptionsType) {
+    const signal = this.ac.signal;
+    return this.api.events.getAll.query(await this.scoped(options), { signal });
   }
 
-  public getAllArchived(options?: getAllOptionsType) {
-    return this.api.events.getAll.query({ ...this.scoped(options), includeArchived: true }, { signal: this.ac.signal });
+  public async getAllArchived(options?: getAllOptionsType) {
+    const signal = this.ac.signal;
+    return this.api.events.getAll.query({ ...(await this.scoped(options)), includeArchived: true }, { signal });
   }
 
   /** Campaigns §15 — the events pages show the active context's events. */
-  private scoped(options?: getAllOptionsType): getAllOptionsType {
-    const campaignId = this.campaignContext.activeCampaignId();
+  private async scoped(options?: getAllOptionsType): Promise<getAllOptionsType> {
+    const campaignId = await selectedCampaignId(this.campaignContext);
     return campaignId ? { ...(options ?? {}), campaignId } : options;
   }
 
-  public getById(id: string) {
-    return this.api.events.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.events.getById.query(id, { context }) : this.api.events.getById.query(id);
   }
 
   public getTags(_id: string) {

@@ -1,6 +1,7 @@
 import type { SelectQueryBuilder, Transaction } from 'kysely';
 
 import { BaseRepository } from './base.repo';
+import { escapeLike } from './like-escape';
 import { resolvePageWindow } from './paging';
 import type { Models, OperationDataType } from '../../../../../libs/common/src/lib/kysely.models';
 
@@ -162,7 +163,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
       query = query.where('user_activity.activity', '=', options.activity);
     }
     if (options.searchStr) {
-      const search = `%${options.searchStr.trim().toLowerCase()}%`;
+      const search = `%${escapeLike(options.searchStr.trim().toLowerCase())}%`;
       query = query.where((eb) =>
         eb.or([
           eb('authusers.first_name', 'ilike', search),
@@ -192,7 +193,7 @@ export class UserActivityRepo extends BaseRepository<'user_activity'> {
       countQuery = countQuery.where('user_activity.activity', '=', options.activity);
     }
     if (options.searchStr) {
-      const search = `%${options.searchStr.trim().toLowerCase()}%`;
+      const search = `%${escapeLike(options.searchStr.trim().toLowerCase())}%`;
       countQuery = countQuery
         .innerJoin('authusers', 'authusers.id', 'user_activity.user_id')
         .where((eb) =>

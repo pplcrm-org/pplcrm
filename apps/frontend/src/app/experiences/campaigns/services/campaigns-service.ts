@@ -33,6 +33,11 @@ export class CampaignsService extends AbstractAPIService<'campaigns', UpdateCamp
     return Promise.resolve([]);
   }
 
+  /** The scheduled newsletters that archiving would stop. Always asked of the server, never kept. */
+  public getArchivePreview(id: string): Promise<RouterOutputs['campaigns']['getArchivePreview']> {
+    return this.api.campaigns.getArchivePreview.query(id);
+  }
+
   public archive(id: string) {
     return this.api.campaigns.archive.mutate(id);
   }

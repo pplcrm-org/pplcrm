@@ -3,6 +3,8 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 
 import { TagsService } from '@experiences/tags/services/tags-service';
+import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
 
 export type TagAdminRow = RouterOutputs['tags']['getAdminList'][number];
@@ -15,6 +17,7 @@ export class TagAdminActions {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly alertSvc = inject(AlertService);
   private readonly tagsSvc = inject(TagsService);
+  private readonly tagOptionsSvc = inject(TagOptionsService);
 
   public async rename(row: TagAdminRow, noun: 'tag' | 'issue'): Promise<TagAdminRow | null> {
     const newName = await this.dialogs.prompt({
@@ -28,10 +31,11 @@ export class TagAdminActions {
 
     try {
       const updated = await this.tagsSvc.rename(row.id, newName.trim());
+      void this.tagOptionsSvc.invalidate(noun);
       this.alertSvc.showSuccess(`Renamed "${row.name}" to "${updated.name}".`);
       return { ...row, name: updated.name };
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : `Couldn't rename this ${noun}.`);
+      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't rename this ${noun}.`));
       return null;
     }
   }
@@ -57,10 +61,11 @@ export class TagAdminActions {
 
     try {
       await this.tagsSvc.merge(row.id, target.id);
+      void this.tagOptionsSvc.invalidate(noun);
       this.alertSvc.showSuccess(`Merged "${row.name}" into "${target.name}".`);
       return target;
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : `Couldn't merge this ${noun}.`);
+      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't merge this ${noun}.`));
       return null;
     }
   }
@@ -86,11 +91,12 @@ export class TagAdminActions {
     if (!confirmed) return false;
 
     try {
-      await this.tagsSvc.deleteMany([row.id]);
+      await this.tagsSvc.delete(row.id, { skipErrorHandler: true });
+      void this.tagOptionsSvc.invalidate(noun);
       this.alertSvc.showSuccess(`Deleted "${row.name}".`);
       return true;
     } catch (err) {
-      this.alertSvc.showError(err instanceof Error && err.message ? err.message : `Couldn't delete this ${noun}.`);
+      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't delete this ${noun}.`));
       return false;
     }
   }

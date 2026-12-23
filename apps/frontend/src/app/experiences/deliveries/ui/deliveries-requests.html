@@ -77,7 +77,14 @@
       <th>Requested</th>
     </ng-container>
 
-    @if (loaded() && rows().length === 0) {
+    @if (loadFailed()) {
+    <tr>
+      <td colspan="9" class="px-6 py-10 text-center text-sm text-base-content/60">
+        We couldn’t load these requests.
+        <button type="button" class="link link-primary" (click)="reload()">Try again</button>
+      </td>
+    </tr>
+    } @else if (loaded() && rows().length === 0) {
     <tr>
       <td colspan="9" class="px-6">
         @if (readyCount() > 0) {
@@ -125,7 +132,15 @@
         } @else { {{ row.address || '—' }} }
       </td>
       <td class="whitespace-nowrap text-base-content/70">{{ purposeLabel(row.purpose) }}</td>
-      <td><pc-status-badge [type]="statusTone(row.status)">{{ row.status | sentenceLabel }}</pc-status-badge></td>
+      <td>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <pc-status-badge [type]="statusTone(row.status)">{{ row.status | sentenceLabel }}</pc-status-badge>
+          <!-- Why an approved request is on no outing. The household page is where the mark is removed. -->
+          @if (row.household_do_not_contact && (row.status === 'new' || row.status === 'approved')) {
+          <pc-status-badge type="error">Do not contact</pc-status-badge>
+          }
+        </div>
+      </td>
       <td>
         <div class="flex items-center gap-2">
           <pc-geocode-chip [status]="row.geocoding_status" [overLimit]="row.geocoding_over_limit"></pc-geocode-chip>

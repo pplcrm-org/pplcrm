@@ -73,8 +73,11 @@
       @if (editLoading()) { <span class="loading loading-spinner loading-md text-primary"></span> }
     </div>
     } @else {
+    <!-- Locked while a send is written: a change made then would not be in the email. -->
     <form
       class="mx-auto hidden w-full flex-col gap-6 sm:flex"
+      [attr.inert]="sendWriting() ? '' : null"
+      [class.opacity-60]="sendWriting()"
       [class.max-w-3xl]="currentStepId() !== 'content'"
       [class.max-w-none]="currentStepId() === 'content'"
     >

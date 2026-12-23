@@ -3,13 +3,64 @@ import { sql } from 'kysely';
 import type { Selectable, Transaction } from 'kysely';
 
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
+import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { dateColumnString } from '../../../lib/pdf/pdf-common';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
-import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+const ARCHIVED_MESSAGE = 'This campaign is archived and read-only. Unarchive it to make changes.';
+
+/** The driver reads a Postgres `date` column as a Date object, although the model types say text. */
+function dateText(value: unknown): string | null {
+  if (value == null) return null;
+  return value instanceof Date ? dateColumnString(value) : String(value);
+}
+
+/**
+ * The same campaign with its first and last day as `YYYY-MM-DD` text. The campaign form shows a value
+ * that is not text as an empty box and then saves it as empty. A row read without its dates is unchanged.
+ */
+function withDateText<R extends object>(row: R): R {
+  return {
+    ...row,
+    ...('startdate' in row && { startdate: dateText(row.startdate) }),
+    ...('enddate' in row && { enddate: dateText(row.enddate) }),
+  };
+}
 
 export class CampaignsRepo extends BaseRepository<'campaigns'> {
   constructor() {
     super('campaigns');
+  }
+
+  public override async getOneById(input: { tenant_id: string; id: string }, trx?: Transaction<Models>) {
+    const row = await super.getOneById(input, trx);
+    return row && withDateText(row);
+  }
+
+  public override async getAll(
+    input: { tenant_id: string; options?: QueryParams<'campaigns'> },
+    trx?: Transaction<Models>,
+  ) {
+    const rows = await super.getAll(input, trx);
+    return rows.map((row) => withDateText(row));
+  }
+
+  public override async addMany(
+    input: { rows: OperationDataType<'campaigns', 'insert'>[] },
+    trx?: Transaction<Models>,
+  ) {
+    const rows = await super.addMany(input, trx);
+    return rows.map((row) => withDateText(row));
+  }
+
+  public override async update(
+    input: { tenant_id: string; id: string; row: OperationDataType<'campaigns', 'update'> },
+    trx?: Transaction<Models>,
+  ) {
+    const row = await super.update(input, trx);
+    return row ? withDateText(row) : row;
   }
 
   /**
@@ -21,7 +72,7 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
    * the alternative is a second round trip on every page that shows a district.
    */
   public async getSwitcherList(input: { tenant_id: string }, trx?: Transaction<Models>) {
-    return this.getSelect(trx)
+    const rows = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
       .select([
         'id',
@@ -43,6 +94,7 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
       .orderBy(sql`CASE WHEN kind = 'office' THEN 0 ELSE 1 END`)
       .orderBy('created_at', 'desc')
       .execute();
+    return rows.map((row) => withDateText(row));
   }
 
   /**
@@ -50,21 +102,34 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
    * id is validated (exists, tenant-owned, active). With no id, a caller limited to
    * one campaign writes into that campaign — writing into the office instead would
    * create a record they cannot see. Everyone else falls back to the tenant's office
-   * context, which always exists.
+   * context, which always exists. The app refuses a second office context, but the
+   * database does not, so the order is fixed: the oldest one is chosen, never whichever is read first.
    */
   public async resolveForWrite(
     input: { tenant_id: string; campaign_id?: string | null },
     trx?: Transaction<Models>,
   ): Promise<string> {
     const campaignId = input.campaign_id || pinnedCampaignId();
-    if (campaignId) {
-      await this.assertWritable({ tenant_id: input.tenant_id, campaign_id: String(campaignId) }, trx);
-      return String(campaignId);
-    }
+    if (!campaignId) return this.findOfficeId(input.tenant_id, trx);
+    await this.assertWritable({ tenant_id: input.tenant_id, campaign_id: String(campaignId) }, trx);
+    return String(campaignId);
+  }
+
+  /** The same choice as {@link resolveForWrite} for a request that only reads: archived campaigns are allowed. */
+  public async resolveForRead(input: { tenant_id: string; campaign_id?: string | null }): Promise<string> {
+    const campaignId = input.campaign_id || pinnedCampaignId();
+    if (!campaignId) return this.findOfficeId(input.tenant_id);
+    await this.findStatus({ tenant_id: input.tenant_id, campaign_id: String(campaignId) });
+    return String(campaignId);
+  }
+
+  private async findOfficeId(tenant_id: string, trx?: Transaction<Models>): Promise<string> {
     const office = await this.getSelect(trx)
-      .where('tenant_id', '=', input.tenant_id)
+      .where('tenant_id', '=', tenant_id)
       .where('kind', '=', 'office')
       .select(['id'])
+      .orderBy('created_at')
+      .orderBy('id')
       .executeTakeFirst();
     if (!office) throw new NotFoundError('No campaign context exists for this organization.');
     return String(office.id);
@@ -75,15 +140,51 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
    * belong to the tenant, and be active — archived campaigns are read-only history.
    */
   public async assertWritable(input: { tenant_id: string; campaign_id: string }, trx?: Transaction<Models>) {
+    if ((await this.findStatus(input, trx)) === 'archived') {
+      throw new BadRequestError(ARCHIVED_MESSAGE);
+    }
+  }
+
+  /**
+   * The same check as {@link assertWritable}, and its answer stays true until the transaction ends:
+   * archiving waits for it. Call it before the transaction locks other rows, because archiving locks the
+   * campaign first too.
+   */
+  public async holdWritable(input: { tenant_id: string; campaign_id: string }, trx: Transaction<Models>) {
+    if (await this.isArchived(input, trx)) throw new BadRequestError(ARCHIVED_MESSAGE);
+  }
+
+  /** Whether a campaign is archived. In a transaction the answer stays true until it ends, as with {@link holdWritable}. */
+  public async isArchived(
+    input: { tenant_id: string; campaign_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    return (await this.findStatus(input, trx, trx && 'share')) === 'archived';
+  }
+
+  /** Before archiving: waits for the work that holds the campaign open, and keeps new work waiting. */
+  public async lockForArchiving(
+    input: { tenant_id: string; campaign_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await this.findStatus(input, trx, 'update');
+  }
+
+  /** Throws when the workspace has no such campaign. `lock` holds the row until the transaction ends. */
+  private async findStatus(
+    input: { tenant_id: string; campaign_id: string },
+    trx?: Transaction<Models>,
+    lock?: 'share' | 'update',
+  ) {
     const row = await this.getSelect(trx)
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.campaign_id)
       .select(['id', 'status'])
+      .$if(lock === 'share', (qb) => qb.forShare())
+      .$if(lock === 'update', (qb) => qb.forNoKeyUpdate())
       .executeTakeFirst();
     if (!row) throw new NotFoundError('Campaign not found');
-    if (row.status === 'archived') {
-      throw new BadRequestError('This campaign is archived and read-only. Unarchive it to make changes.');
-    }
+    return row.status;
   }
 
   /** The campaign a user is assigned to (`authusers.campaign_id`); undefined when the user is not found. */

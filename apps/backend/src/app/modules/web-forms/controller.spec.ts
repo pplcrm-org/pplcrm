@@ -191,7 +191,11 @@ describe('WebFormsController Integration', () => {
         first_name: 'Zed',
       });
 
-      const tagged = payloads.find((p: { event_type: string }) => p.event_type === 'person_tag_added');
+      // The form also gives a tag that names its source; the jobs come back in no fixed order.
+      const tagged = payloads.find(
+        (p: { event_type: string; data: { tag_name?: string } }) =>
+          p.event_type === 'person_tag_added' && p.data.tag_name === 'from-form',
+      );
       expect(tagged?.data).toEqual({ person_id: String(person.id), tag_name: 'from-form', tag_type: 'tag' });
     } finally {
       await db.deleteFrom('zapier_subscriptions').where('tenant_id', '=', tenantId).execute();
@@ -422,6 +426,45 @@ describe('WebFormsController Integration', () => {
       .where('form_id', '=', formId)
       .executeTakeFirst();
     expect(submission.answers.notes).toBe('New form signup.');
+  });
+
+  // C6:CORE-2: a visitor's name fills a blank one, which is a rename.
+  it('puts a name that it fills in into the web address of the existing person', async () => {
+    const by = { createdby_id: userId, updatedby_id: userId };
+    const email = 'nameless@example.com';
+    await db
+      .insertInto('persons')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        household_id: householdId,
+        email,
+        public_id: '4T9K2XPM',
+        slug: 'person-4t9k-2xpm',
+        ...by,
+      })
+      .execute();
+    await db
+      .insertInto('web_forms')
+      .values({
+        id: randomUUID(),
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Name form',
+        slug: 'name-fill-form',
+        status: 'published',
+        ...by,
+      })
+      .execute();
+    await controller.submitFormPublic(tenant(), 'name-fill-form', { email, first_name: 'Dee' }, '192.0.2.77');
+
+    const person = await db
+      .selectFrom('persons')
+      .select(['first_name', 'public_id', 'slug'])
+      .where('tenant_id', '=', tenantId)
+      .where('email', '=', email)
+      .executeTakeFirstOrThrow();
+    expect(person).toEqual({ first_name: 'Dee', public_id: '4T9K2XPM', slug: 'dee-4t9k-2xpm' });
   });
 
   // --------------------------------------------------------------------------------------------

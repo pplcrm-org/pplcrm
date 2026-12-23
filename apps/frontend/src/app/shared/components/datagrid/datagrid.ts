@@ -41,6 +41,7 @@ import {
   type GridFilterFields,
   type GridFilterMenu,
   type GridFilterOption,
+  MAX_PAGE_SIZE,
   QueryBuilderGroupNode,
   cloneQueryBuilderNode,
   getAllOptionsType,
@@ -71,7 +72,7 @@ import { GridTagFilterService } from './services/grid-tag-filter.service';
 import { DataGridNavService } from './services/nav.service';
 import { DataGridSelectionService } from './services/selection.service';
 import { DataGridTableService } from './services/table.service';
-import { TagOptionsService } from './services/tag-options.service';
+import { TagNamesChangedService, TagOptionsService } from './services/tag-options.service';
 import { DataGridUtilsService } from './services/utils.service';
 import { DataGridFilterPanelComponent } from './ui/datagrid-filter-panel';
 import { DataGridToolbarComponent } from './ui/datagrid-toolbar';
@@ -747,6 +748,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   });
 
   protected readonly dgTagOptionsSvc = inject(TagOptionsService);
+  private readonly tagNamesChanged = inject(TagNamesChangedService);
 
   // ── Tag / Issue filter — delegated to GridTagFilterService ───────────────
   private readonly tagFilter = new GridTagFilterService();
@@ -892,8 +894,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.advFilterRoot.update((root) => cloneQueryBuilderNode(root) as QueryBuilderGroupNode);
   }
 
-  private _squelch = false;
   private _initialized = false;
+  private _destroyed = false;
   private _lastPageSize: number | null = null;
 
   constructor() {
@@ -913,36 +915,30 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     // BreadcrumbDefaultsService — the grid no longer publishes its own. (Publishing
     // here broke on route-reuse: detached grids never ran their clear-on-destroy.)
 
+    // Records changed elsewhere. The first load covers every change made before the grid existed.
+    let seenRefreshCount = untracked(this.gridSvc.refreshCount);
     effect(() => {
       const count = this.gridSvc.refreshCount();
-      if (count > 0) {
-        untracked(() => {
-          void this.refresh();
-        });
-      }
+      if (count === seenRefreshCount) return;
+      seenRefreshCount = count;
+      untracked(() => {
+        void this.refresh();
+      });
+    });
+
+    // A tag or issue was made, renamed or deleted: the Tags and Issues filters must offer it.
+    let seenTagNames = untracked(this.tagNamesChanged.version);
+    effect(() => {
+      const version = this.tagNamesChanged.version();
+      if (version === seenTagNames) return;
+      seenTagNames = version;
+      void this.tagFilter.loadNames(this.dgTagOptionsSvc);
     });
 
     // Clear the tag search box whenever a different cell enters edit mode
     effect(() => {
       this.editingCell();
       this.tagSearch.set('');
-    });
-
-    // Prevents being stuck on an out-of-range page after filters change.
-    effect(() => {
-      if (this._squelch) return;
-      const total = this.totalPages();
-      const page = this.pageIndex();
-      if (total > 0 && page >= total) {
-        this._squelch = true;
-        queueMicrotask(() => {
-          // 2. Wrap the async call in an IIFE
-          void (async () => {
-            void (await this.loadPage(Math.max(0, total - 1)));
-            this._squelch = false;
-          })();
-        });
-      }
     });
 
     // React to global search (SSRM: trigger server-side filter)
@@ -971,29 +967,22 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.tableSvc.setTableData(this.tsTable, this.rows(), this.buildRowSelectionForCurrentData());
     });
 
-    // The four effects below react to inputs that change WHICH rows match. Each loads the first
+    // The three effects below react to inputs that change WHICH rows match. Each loads the first
     // page directly: doRefresh() is for the Refresh button only — it keeps the current page and
-    // ignores a call made while it is still running, which dropped these changes.
-    // React to limitToTags input signal changes
+    // ignores a call made while it is still running, which dropped these changes. A change made
+    // before the first load has ended is picked up by ngOnInit.
+    // One effect for both inputs, so a host that changes them together causes one load.
+    let seenTags: string[] | null = null;
+    let seenIssues: string[] | null = null;
     effect(() => {
-      // Fallback to an empty array if the input is undefined or null
-      const tags = this.limitToTags() || [];
+      const tags = this.limitToTags();
+      const issues = this.limitToIssues();
 
       untracked(() => {
-        this.tagFilter.selectedTags.set([...tags]);
-        if (this._initialized) {
-          void this.loadPage(0);
-        }
-      });
-    });
-
-    // React to limitToIssues input signal changes
-    effect(() => {
-      // Fallback to an empty array if the input is undefined or null
-      const issues = this.limitToIssues() || [];
-
-      untracked(() => {
-        this.tagFilter.selectedIssues.set([...issues]);
+        if (tags !== seenTags) this.tagFilter.selectedTags.set([...(tags ?? [])]);
+        if (issues !== seenIssues) this.tagFilter.selectedIssues.set([...(issues ?? [])]);
+        seenTags = tags;
+        seenIssues = issues;
         if (this._initialized) {
           void this.loadPage(0);
         }
@@ -1064,8 +1053,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     }
     // The navbar's ⌘K falls back to the command palette once no grid is listening.
     this.searchSvc.unregisterGridConsumer(this.hostRef.nativeElement);
-    // Abort any inflight requests and release refs
-    this.gridSvc.abort();
+    this._destroyed = true;
+    this.fetchCtrl.dispose();
     this.tsTable = undefined;
     window.removeEventListener('resize', this.updateHeaderWidths);
   }
@@ -1188,6 +1177,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       this.oldFilterText = this.searchTerm();
       await this.loadPage(0);
       this._initialized = true;
+      this._lastPageSize = this.pageSize();
+      // Until here, the effects on the page size and on the filter inputs only took note.
+      if (!this._destroyed && !this.fetchCtrl.isUpToDate()) await this.loadPage(0);
     })();
   }
 
@@ -1195,7 +1187,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   private async loadListNames(): Promise<void> {
     if (!this.showListFilter() || !this.dgListsSvc) return;
     try {
-      const listsResult: unknown = await this.dgListsSvc.getAll();
+      const listsResult: unknown = await this.dgListsSvc.getAll({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const entity = this.config.messages.exportEntity;
       const expectedObject = entity === 'persons' ? 'people' : 'households';
       const listRows: unknown[] = Array.isArray(listsResult)
@@ -1221,17 +1213,35 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     this.add();
   }
 
-  protected cloneSelected() {
+  protected async cloneSelected(): Promise<void> {
     if (!this.hasSingleSelection()) return;
-    const selectedId = Array.from(this.selectedIdSet())[0];
-    const selectedRow = this.rows().find((r) => this.toId(r) === selectedId);
-    if (!selectedRow) return;
-
-    void this.router.navigate([this.addRoute()], { relativeTo: this.route, state: { cloneData: selectedRow } });
+    const id = this.getSelectedRows()[0]?.id;
+    if (!id) return;
+    // A row ticked on another page is held as an id only, so its record is read again.
+    const cloneData = this.rows().find((r) => this.toId(r) === id) ?? (await this.readRecord(id));
+    if (cloneData === null) return;
+    await this.router.navigate([this.addRoute()], { relativeTo: this.route, state: { cloneData } });
   }
 
   public doClone() {
-    this.cloneSelected();
+    void this.cloneSelected();
+  }
+
+  /** One record from the server, or null when there is none to use: not readable, or the person left the page. */
+  private async readRecord(id: string): Promise<unknown> {
+    const { url } = this.router;
+    const end = this._loading.begin();
+    try {
+      const record = await this.gridSvc.getById(id);
+      if (this._destroyed || this.router.url !== url) return null;
+      if (isRecord(record)) return record;
+    } catch {
+      if (this._destroyed) return null;
+    } finally {
+      end();
+    }
+    this.alertSvc.showError('We couldn’t read the selected row. Try again.');
+    return null;
   }
 
   protected applyPanelFilters() {
@@ -1416,6 +1426,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
   public doConfirmExport() {
     return this.bulkCtrl.doConfirmExport();
+  }
+  public doExportSelected() {
+    void this.bulkCtrl.exportSelected();
   }
 
   protected cyclePin(h: Header<GridRow, unknown>) {
@@ -2063,7 +2076,21 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   }
 
   public async refresh(): Promise<void> {
-    await this.loadPage(this.pageIndex());
+    await this.loadPage(this.fetchCtrl.pageToReload());
+  }
+
+  /**
+   * Load the rows again after a bulk action. The action goes on when its page is removed; the list
+   * that is open by then is another grid of the same service, so that one is told instead.
+   */
+  public async reloadAfterChange(): Promise<void> {
+    if (this._destroyed) this.gridSvc.triggerRefresh();
+    else await this.refresh();
+  }
+
+  /** True once the page this grid was on is gone for good, not merely kept off screen. */
+  public isDestroyed(): boolean {
+    return this._destroyed;
   }
   /**
    * The toolbar Refresh button: reload the page on screen and keep the icon spinning for at
@@ -2122,12 +2149,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   protected selectAllMatching() {
     return this.bulkCtrl.selectAllMatching();
-  }
-
-  // reapplySelectionToVisible removed (selection handled via signals)
-
-  protected sendAbort() {
-    this.gridSvc.abort();
   }
 
   private computeHeaderMinWidths(table: HTMLTableElement): Record<string, number> {

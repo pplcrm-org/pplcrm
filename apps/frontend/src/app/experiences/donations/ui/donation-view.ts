@@ -251,7 +251,7 @@ export class DonationViewComponent {
         : `Receipt-${receipt.receipt_number ?? receipt.id}.pdf`;
     void downloadWithAuthHeader(
       `${environment.apiUrl}/api/files/download/${receipt.file_id}`,
-      this.tokenSvc.getAuthToken(),
+      this.tokenSvc,
       filename,
     ).catch((err: unknown) => {
       console.error('Download failed', err);

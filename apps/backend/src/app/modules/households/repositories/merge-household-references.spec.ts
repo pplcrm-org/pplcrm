@@ -367,6 +367,43 @@ describe('mergeHouseholds moves everything that names the source household', () 
     }
   });
 
+  // C1:FIELD-1
+  it('keeps the survivor do-not-contact when either address was, with the earliest mark', async () => {
+    const early = { do_not_contact: true, do_not_contact_at: new Date('2026-10-01'), do_not_contact_by: 'Sam' };
+    const late = { do_not_contact: true, do_not_contact_at: new Date('2026-11-01'), do_not_contact_by: 'Mai' };
+    const none = { do_not_contact: false, do_not_contact_at: null, do_not_contact_by: null };
+    const cases = [
+      [none, early, early],
+      [early, none, early],
+      [late, early, early],
+      [early, late, early],
+      [none, none, none],
+    ] as const;
+    for (const [ofTarget, ofSource, expected] of cases) {
+      const target = await addHousehold('10 Target St');
+      const source = await addHousehold('10 Target Street');
+      for (const [id, mark] of [
+        [target, ofTarget],
+        [source, ofSource],
+      ] as const) {
+        await db
+          .updateTable('households')
+          .set(mark)
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', id)
+          .execute();
+      }
+      await merge(target, source);
+      const kept = await db
+        .selectFrom('households')
+        .select(['do_not_contact', 'do_not_contact_at', 'do_not_contact_by'])
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', target)
+        .executeTakeFirstOrThrow();
+      expect(kept).toEqual(expected);
+    }
+  });
+
   it('moves canvass knocks recorded at the source address, which the delete cascade would erase', async () => {
     const target = await addHousehold('12 Knock Rd');
     const source = await addHousehold('12 Knock Road');

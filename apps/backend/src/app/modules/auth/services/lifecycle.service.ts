@@ -30,7 +30,11 @@ export class AuthLifecycleService extends AuthServiceBase {
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
-        await trx.updateTable('authusers').set({ deletion_scheduled_at: null }).where('id', '=', authUser.id).execute();
+        const restored = await this.getRepo().cancelScheduledDeletion(
+          { user_id: auth.user_id, tenant_id: auth.tenant_id },
+          trx,
+        );
+        if (!restored) throw new NotFoundError('This account has already been deleted.');
 
         await this.mailService.enqueueMail(
           {
@@ -268,7 +272,7 @@ export class AuthLifecycleService extends AuthServiceBase {
         .where('id', '=', authUser.id)
         .execute();
 
-      await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, false, String(authUser.id));
+      await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, String(authUser.id));
 
       await this.mailService.enqueueMail(
         {
@@ -304,13 +308,16 @@ export class AuthLifecycleService extends AuthServiceBase {
    * Refuses when nobody else could open the workspace once this user is gone. The tenant row is
    * locked, so two users who schedule their deletion at the same moment cannot both pass. In demo
    * mode every other user is a sample with a password nobody knows, and invitations are blocked.
+   *
+   * NO KEY UPDATE, like AuthUserAdminService.lockForStaffChange: a renewal holds the user's row while it
+   * inserts a session, which refers to the workspace. With FOR UPDATE the two would wait for each other.
    */
   private async assertAnotherUserCanSignIn(tenantId: string, userId: string, trx: Transaction<Models>): Promise<void> {
     const tenant = await trx
       .selectFrom('tenants')
       .select('demo_mode_at')
       .where('id', '=', tenantId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirst();
     const other = await trx
       .selectFrom('authusers')

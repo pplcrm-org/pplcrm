@@ -1,10 +1,10 @@
 import type { UserActivityRepo } from '../../../lib/user-activity.repo';
 import type { StorageService } from '../../../lib/storage.service';
+import type { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import type { CompaniesRepo } from '../../companies/repositories/companies.repo';
 import type { HouseholdRepo } from '../../households/repositories/households.repo';
 import type { ImportsRepo } from '../../imports/repositories/imports.repo';
 import type { ListsRepo } from '../../lists/repositories/lists.repo';
-import type { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import type { TagsRepo } from '../../tags/repositories/tags.repo';
 import type { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
 import type { TeamsRepo } from '../../teams/repositories/teams.repo';
@@ -15,7 +15,7 @@ import type { PersonsRepo } from '../repositories/persons.repo';
 /** The repositories every people service works with; `PersonsService` builds one set. */
 export interface PersonsServiceBaseDeps {
   mapPersonsTagRepo: MapPersonsTagRepo;
-  currentCampaign: CurrentCampaignService;
+  campaignsRepo: CampaignsRepo;
   tagsRepo: TagsRepo;
   mapTeamsPersonsRepo: MapTeamsPersonsRepo;
   teamsRepo: TeamsRepo;
@@ -31,7 +31,7 @@ export interface PersonsServiceBaseDeps {
 /** Base of the people services: holds the shared dependencies under the names the code uses. */
 export abstract class PersonsServiceBase {
   protected readonly mapPersonsTagRepo: MapPersonsTagRepo;
-  protected readonly currentCampaign: CurrentCampaignService;
+  protected readonly campaignsRepo: CampaignsRepo;
   protected readonly tagsRepo: TagsRepo;
   protected readonly mapTeamsPersonsRepo: MapTeamsPersonsRepo;
   protected readonly teamsRepo: TeamsRepo;
@@ -45,7 +45,7 @@ export abstract class PersonsServiceBase {
 
   constructor(deps: PersonsServiceBaseDeps) {
     this.mapPersonsTagRepo = deps.mapPersonsTagRepo;
-    this.currentCampaign = deps.currentCampaign;
+    this.campaignsRepo = deps.campaignsRepo;
     this.tagsRepo = deps.tagsRepo;
     this.mapTeamsPersonsRepo = deps.mapTeamsPersonsRepo;
     this.teamsRepo = deps.teamsRepo;

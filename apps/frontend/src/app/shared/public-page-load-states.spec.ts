@@ -80,10 +80,36 @@ describe('public page load states', () => {
     expect(text).not.toContain('$');
   });
 
+  // X1:FE-05: the times were those of the visitor's own zone (here Toronto, see vite.config.ts).
+  it.each([
+    ['America/Los_Angeles', 'Tuesday, January 5, 2027 · 6:00 PM – 8:00 PM PST'],
+    ['Europe/Berlin', 'Wednesday, January 6, 2027 · 3:00 AM – 5:00 AM GMT+1'],
+    // An answer without a zone: the one the server uses when a workspace has set none.
+    [undefined, 'Tuesday, January 5, 2027 · 9:00 PM – 11:00 PM EST'],
+  ])('shows event times on the clock of a workspace in %s, with the zone named', async (timeZone, times) => {
+    const ev = { name: 'Rally', slug: 'rally', start_time: '2027-01-06T02:00:00Z', end_time: '2027-01-06T04:00:00Z' };
+    const answer = { event: { ...ev, fields: [] }, events: [ev], timeZone };
+    const reply = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+    expect(await textFor(PublicEventComponent, reply)).toContain(times);
+    TestBed.resetTestingModule();
+    expect(await textFor(PublicVolunteerListComponent, reply)).toContain(times);
+  });
+
   it('says a form is closed only when the server says so', async () => {
     const text = await textFor(PublicFormComponent, () =>
       Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: 'closed', orgName: 'Org' }) }),
     );
     expect(text).toContain('This form is closed');
+  });
+
+  // X1:FE-04: an event of an archived campaign.
+  it('says that registration is closed when the server says so', async () => {
+    const answer = { status: 'closed', orgName: 'Riverton', name: 'Rally' };
+    const text = await textFor(PublicEventComponent, () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) }),
+    );
+    expect(text).toContain('Registration is closed');
+    expect(text).toContain('Riverton isn’t taking registrations for Rally.');
+    expect(text).not.toContain('Confirm RSVP');
   });
 });

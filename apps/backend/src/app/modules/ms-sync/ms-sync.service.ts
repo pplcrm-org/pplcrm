@@ -50,6 +50,20 @@ const ATTACHMENT_SELECT = 'id,name,contentType,size,isInline';
  */
 const ATTACHMENT_SELECT_WITH_CID = `${ATTACHMENT_SELECT},contentId`;
 
+/** The Outlook folders that are synced, and the pplCRM folder each one fills. */
+const SYNC_FOLDERS = [
+  { wellKnownName: 'inbox', pplcrmId: ALL_FOLDERS.INBOX },
+  { wellKnownName: 'sentitems', pplcrmId: ALL_FOLDERS.SENT },
+  { wellKnownName: 'deleteditems', pplcrmId: ALL_FOLDERS.TRASH },
+  { wellKnownName: 'junkemail', pplcrmId: ALL_FOLDERS.SPAM },
+] as const;
+
+/**
+ * How Graph answers a request for a message that is not in the folder: 404, or 400 or 403 for an id
+ * that belongs to another mailbox (the one that was connected before).
+ */
+const NO_SUCH_MESSAGE_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
+
 /**
  * A stored position that continues an initial (windowed) walk cut off by the page cap:
  * `resume-initial:<window start, epoch ms>:<next page URL>`. The window start travels with it so
@@ -248,13 +262,6 @@ export class MsSyncService {
     const call = <T>(fn: () => Promise<T>): Promise<T> => this.withTokenRenewal(auth, tenantId, campaignId, fn);
     const actorId = await this.ingester.resolveActorId(tenantId, campaignId, requestedBy);
 
-    const syncFolders = [
-      { wellKnownName: 'inbox', pplcrmId: ALL_FOLDERS.INBOX },
-      { wellKnownName: 'sentitems', pplcrmId: ALL_FOLDERS.SENT },
-      { wellKnownName: 'deleteditems', pplcrmId: ALL_FOLDERS.TRASH },
-      { wellKnownName: 'junkemail', pplcrmId: ALL_FOLDERS.SPAM },
-    ];
-
     // Read stored delta map.
     // A sentinel value { _needs_full_sync: true } signals that all folders must be fully resynced
     // (set on reconnect or after removeAllLocalEmails). The run overwrites it with real
@@ -264,9 +271,11 @@ export class MsSyncService {
     const state = parseSyncState(run.storedState, isDeltaLink);
 
     let inserted = 0;
+    /** Every message Graph listed in this run, whatever folder it is in. */
+    const listedIds = new Set<string>();
     const windowStart = new Date(Date.now() - INITIAL_SYNC_WINDOW_HOURS * 60 * 60 * 1000);
 
-    for (const folder of syncFolders) {
+    for (const folder of SYNC_FOLDERS) {
       if (!(await run.isCurrent())) return { inserted };
       const folderDeltaLink = state.positions[folder.wellKnownName] || null;
       const retryList = new FolderRetryList(state.retries[folder.wellKnownName]);
@@ -375,7 +384,7 @@ export class MsSyncService {
           }
 
           try {
-            const wasSaved = await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder);
+            const wasSaved = await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder, run);
             if (wasSaved) inserted++;
             retryList.resolve(String(msg.id));
           } catch (err) {
@@ -391,9 +400,16 @@ export class MsSyncService {
         }
       }
 
+      for (const id of serverMsIds) listedIds.add(id);
+
       // Reconcile disappearances on an initial/restarted sync: anything local with an `ms:` key that
-      // the server did not return has left this folder — deleted, archived or moved. We cannot tell
+      // is in none of the synced folders has been deleted, archived or moved away. We cannot tell
       // which, so it is detached (hidden from the folder, row and CRM data kept), never destroyed.
+      //
+      // Missing from THIS folder is not enough. Staff file mail in pplCRM only ("Not spam", "Mark as
+      // spam", Restore), so a row filed here can still be in another Outlook folder. Detaching it
+      // hid it, and the listing of its real folder then moved it back there. Whatever this run has
+      // not listed yet is therefore looked up in the other folders.
       //
       // The candidate set MUST be scoped to the window we fetched. `serverMsIds` only covers mail
       // since `windowStart`, so comparing against every local row would read the whole older archive
@@ -421,9 +437,9 @@ export class MsSyncService {
         for (const localEmail of localEmails) {
           const providerKey = localEmail.provider_message_id ?? '';
           const msId = providerKey.replace(/^ms:/, '');
-          if (!serverMsIds.has(msId)) {
-            await this.ingester.detachMessage(tenantId, campaignId, msId);
-          }
+          if (listedIds.has(msId)) continue;
+          if (await this.isInAnotherFolder(client, call, folder.wellKnownName, msId)) continue;
+          await this.ingester.detachMessage(tenantId, campaignId, msId);
         }
       }
 
@@ -433,7 +449,8 @@ export class MsSyncService {
       for (const msgId of retryList.untriedIds()) {
         try {
           const msg = await this.fetchFromFolder(client, call, folder.wellKnownName, msgId);
-          if (msg && (await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder))) inserted++;
+          if (msg && (await this.saveMessage(client, call, msg, tenantId, campaignId, actorId, folder, run)))
+            inserted++;
           retryList.resolve(msgId);
         } catch (err) {
           const status = getStatusCode(err);
@@ -461,6 +478,33 @@ export class MsSyncService {
 
   public async removeAllLocalEmails(tenantId: string, campaignId: string): Promise<void> {
     await this.ingester.removeAllLocalEmails(tenantId, campaignId);
+  }
+
+  /**
+   * Whether the message is in a synced folder other than `wellKnownName`. Asked with a request per
+   * folder, only for a stored message that a complete listing of `wellKnownName` did not contain. Any
+   * failure but Graph saying that it has no such message there is thrown: the folder's position is then
+   * not saved, and the next run lists the folder and asks again.
+   */
+  private async isInAnotherFolder(
+    client: Client,
+    call: <T>(fn: () => Promise<T>) => Promise<T>,
+    wellKnownName: string,
+    msgId: string,
+  ): Promise<boolean> {
+    for (const other of SYNC_FOLDERS) {
+      if (other.wellKnownName === wellKnownName) continue;
+      const path = `/me/mailFolders/${other.wellKnownName}/messages/${encodeURIComponent(msgId)}?$select=id`;
+      try {
+        const found: unknown = await call(() =>
+          graphCallWithRetry(() => client.api(path).options(graphTimeout()).get()),
+        );
+        if (isRecord(found) && typeof found['id'] === 'string') return true;
+      } catch (err) {
+        if (!NO_SUCH_MESSAGE_STATUSES.has(getStatusCode(err) ?? 0)) throw err;
+      }
+    }
+    return false;
   }
 
   /** One message by id, or null when it is no longer in this folder. */
@@ -632,6 +676,7 @@ export class MsSyncService {
     campaignId: string,
     requestedBy: string,
     folder: { wellKnownName: string; pplcrmId: string },
+    run: MailboxSyncRun,
   ): Promise<boolean> {
     const msId: string = msg.id ?? '';
     if (!msId) return false;
@@ -720,7 +765,7 @@ export class MsSyncService {
       inReplyTo: () => this.fetchInReplyTo(client, call, msId),
     };
 
-    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, folderId);
+    return this.ingester.ingestEmail(ingestable, tenantId, campaignId, requestedBy, folderId, run);
   }
 
   /** The client reads the token on every request, so a renewal mid-run takes effect at once. */

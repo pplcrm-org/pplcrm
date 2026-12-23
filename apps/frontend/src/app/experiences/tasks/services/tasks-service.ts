@@ -11,6 +11,9 @@ import {
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
+/** For the changes to a task: every page that makes one shows the failure itself. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 @Service()
 export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
   protected override readonly endpointName = 'tasks';
@@ -46,6 +49,10 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     return this.api.tasks.getSummaryCounts.query();
   }
 
+  public override async delete(id: string): Promise<boolean> {
+    return (await this.api.tasks.delete.mutate(id, CALLER_SHOWS_FAILURE)) !== null;
+  }
+
   public detachTag(_id: string, _tag_name: string) {
     return Promise.resolve(false);
   }
@@ -64,8 +71,9 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
     }>;
   }
 
+  /** The task page, the only caller, reports a failure itself, and only while the task is wanted. */
   public getById(id: string) {
-    return this.api.tasks.getById.query(id);
+    return this.api.tasks.getById.query(id, { context: { skipErrorHandler: true } });
   }
 
   public async getTags(_id: string) {
@@ -73,17 +81,20 @@ export class TasksService extends AbstractAPIService<'tasks', UpdateTaskType> {
   }
 
   public update(id: string, data: UpdateTaskType) {
-    return this.api.tasks.update.mutate({ id, data });
+    return this.api.tasks.update.mutate({ id, data }, CALLER_SHOWS_FAILURE);
   }
 
-  /** Persist a board drag: the new per-column order (1 column same-column, 2 columns cross-column). */
-  public reorder(columns: Array<{ status: TaskBoardStatus; ids: string[] }>) {
-    return this.api.tasks.reorder.mutate({ columns });
+  /**
+   * Persist a board drag: the new per-column order (1 column same-column, 2 columns cross-column).
+   * `movedId` is the card that changed column, the only one whose status is written.
+   */
+  public reorder(columns: Array<{ status: TaskBoardStatus; ids: string[] }>, movedId?: string) {
+    return this.api.tasks.reorder.mutate({ columns, moved_id: movedId }, CALLER_SHOWS_FAILURE);
   }
 
   /** Persist a subtask drag: the full new top-to-bottom order of one task's subtasks. */
   public reorderSubtasks(task_id: string, ids: string[]) {
-    return this.api.tasks.reorderSubtasks.mutate({ task_id, ids });
+    return this.api.tasks.reorderSubtasks.mutate({ task_id, ids }, CALLER_SHOWS_FAILURE);
   }
 
   public import(input: RouterInputs['tasks']['import']): Promise<RouterOutputs['tasks']['import']> {

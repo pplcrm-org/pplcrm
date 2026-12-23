@@ -133,7 +133,9 @@ export class EmailList {
     // before its folder has loaded, and may be older than the first page; neither means "removed".
     let listedSelection: string | null = null;
 
-    // Auto-select the first email when the folder changes or the current selection is removed.
+    // Auto-select the first email when the folder changes or the current selection is removed. An
+    // email that a refresh dropped from the list while the user was reading it stays open: another
+    // email in its place would also empty the comment being typed.
     effect(() => {
       const folderId = this.store.currentSelectedFolderId();
       const emails = this.sortedEmails();
@@ -149,7 +151,7 @@ export class EmailList {
 
       // If the list is empty, clear any existing selection and bail out.
       if (emails.length === 0) {
-        if (selectedId && selectedId === listedSelection) {
+        if (selectedId && selectedId === listedSelection && !this.store.staysOpenUnlisted(selectedId)) {
           // The selected email was removed; clear selection so parent can react.
           this.store.selectEmail(null);
         }
@@ -159,12 +161,14 @@ export class EmailList {
       if (folderId) {
         // Auto-select the first email only if:
         // 1. The folder has changed and no email was chosen in it, OR
-        // 2. The previously selected email is no longer in the list (e.g., deleted or moved).
+        // 2. The previously selected email is no longer in the list and is done with (e.g., deleted or closed).
         const currentSelectionStillExists = selectedId ? emails.some((e) => e.id === selectedId) : false;
 
         if (currentSelectionStillExists) {
           listedSelection = selectedId;
-        } else if (selectedId ? selectedId === listedSelection : folderChanged) {
+        } else if (
+          selectedId ? selectedId === listedSelection && !this.store.staysOpenUnlisted(selectedId) : folderChanged
+        ) {
           // Update the store directly — do NOT emit through emailSelected output, which would
           // trigger the parent's onEmail() and reset mobileView to 'detail' on every init.
           this.store.selectEmail(emails[0]!);

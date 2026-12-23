@@ -139,13 +139,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return this.profileService.dismissPasskeyPrompt(auth);
   }
 
-  public ensureAtLeastOneOwner(
-    tenantId: string,
-    trx: Transaction<Models>,
-    isRoleChange = false,
-    excludeUserId?: string,
-  ) {
-    return this.userAdminService.ensureAtLeastOneOwner(tenantId, trx, isRoleChange, excludeUserId);
+  public ensureAtLeastOneOwner(tenantId: string, trx: Transaction<Models>, excludeUserId?: string) {
+    return this.userAdminService.ensureAtLeastOneOwner(tenantId, trx, excludeUserId);
   }
 
   public getAllUsers(auth: IAuthKeyPayload, options?: getAllOptionsType) {

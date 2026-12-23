@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
 import {
@@ -57,6 +57,9 @@ const SPAM_RATE_DANGER_PCT = 0.1;
 /** Bounce rows shown inline; the full set goes through the CSV export. */
 const BOUNCE_ROWS_SHOWN = 6;
 
+/** For the file calls: this page shows their failures itself. */
+const QUIET = { skipErrorHandler: true };
+
 interface NewsletterAttachment {
   id: string;
   filename: string;
@@ -106,6 +109,8 @@ export class NewsletterDetailComponent {
   private readonly alertSvc = inject(AlertService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly router = inject(Router);
+  /** True once the user has left the page: an answer that arrives later must not open another one. */
+  private destroyed = false;
 
   protected readonly loading = createLoadingGate();
   protected readonly email = signal<MarketingEmailType | null>(null);
@@ -153,6 +158,25 @@ export class NewsletterDetailComponent {
     return status === 'draft' || status === 'scheduled';
   });
 
+  /**
+   * How many people this newsletter has been sent to so far. `total_recipients` is an estimate until the
+   * send is complete, so the status decides: before that, only the position the send has reached counts.
+   */
+  private readonly sentCount = computed(() => {
+    const email = this.email();
+    if (!email || this.isUnsent()) return 0;
+    const answered = email.delivered_count + (email.bounce_count ?? 0);
+    const complete = email.status === 'sent' || (email.status === 'archived' && answered > 0);
+    if (complete) return email.total_recipients;
+    return Math.max(email.total_recipients - peopleLeftToMail(email), email.delivered_count);
+  });
+  protected readonly nothingSent = computed(() => this.sentCount() === 0);
+  /** Only a finished send can say that every address accepted it. */
+  protected readonly noBouncesText = computed(() => {
+    if (this.nothingSent()) return 'Nothing has been sent yet.';
+    return this.email()?.status === 'sent' ? 'No bounces. Every address accepted this send.' : 'No bounces so far.';
+  });
+
   /** What "Paused" means for this newsletter, in plain words; null for every other status. */
   protected readonly pausedExplanation = computed(() => {
     const email = this.email();
@@ -197,7 +221,7 @@ export class NewsletterDetailComponent {
     const email = this.email();
     if (!email) return [];
     const report = this.report();
-    const sent = email.total_recipients;
+    const sent = this.sentCount();
     const delivered = email.delivered_count;
 
     // Averages across the earlier sends in this campaign (excludes this one).
@@ -213,12 +237,15 @@ export class NewsletterDetailComponent {
       if (report.bounces.dropped > 0) bounceSubParts.push(`${report.bounces.dropped} dropped`);
     }
 
+    const noBounces =
+      email.status === 'sent' ? 'Every address accepted mail' : sent > 0 ? 'None so far' : 'Nothing sent yet';
+
     return [
       {
         label: 'Delivered',
         value: this.formatNumber(delivered),
         valueClass: 'text-base-content',
-        sub: sent > 0 ? `${this.pct(delivered, sent)} of ${this.formatNumber(sent)} sent` : 'No recipients yet',
+        sub: sent > 0 ? `${this.pct(delivered, sent)} of ${this.formatNumber(sent)} sent` : 'Nothing sent yet',
       },
       {
         label: 'Open rate',
@@ -237,16 +264,10 @@ export class NewsletterDetailComponent {
           (avgClick != null ? ` · avg ${this.formatPercent(avgClick)}` : ''),
       },
       {
-        label: 'Replies',
-        value: this.formatNumber(email.reply_count),
-        valueClass: 'text-base-content',
-        sub: email.reply_count > 0 ? 'Landed in the Inbox' : 'None yet',
-      },
-      {
         label: 'Bounces',
         value: this.formatNumber(bounceTotal),
         valueClass: bounceTotal > 0 ? 'text-warning' : 'text-base-content',
-        sub: bounceSubParts.length > 0 ? bounceSubParts.join(' · ') : 'Every address accepted mail',
+        sub: bounceSubParts.length > 0 ? bounceSubParts.join(' · ') : noBounces,
       },
     ];
   });
@@ -254,30 +275,37 @@ export class NewsletterDetailComponent {
   protected readonly funnel = computed<FunnelRow[]>(() => {
     const email = this.email();
     if (!email) return [];
-    const sent = email.total_recipients;
+    const sent = this.sentCount();
+    // An unfinished send is shown as a part of the whole audience.
+    const all = Math.max(email.total_recipients, sent);
     const delivered = email.delivered_count;
     const opened = email.unique_opens;
     const clicked = this.report()?.unique_clickers ?? email.unique_clicks;
     if (sent === 0) return [];
     return [
-      { label: 'Sent', count: this.formatNumber(sent), share: '100%', width: 100 },
+      {
+        label: 'Sent',
+        count: this.formatNumber(sent),
+        share: sent === all ? '100%' : `${this.pct(sent, all)} of ${this.formatNumber(all)}`,
+        width: (sent / all) * 100,
+      },
       {
         label: 'Delivered',
         count: this.formatNumber(delivered),
         share: `${this.pct(delivered, sent)} of sent`,
-        width: (delivered / sent) * 100,
+        width: (delivered / all) * 100,
       },
       {
         label: 'Opened',
         count: this.formatNumber(opened),
         share: delivered > 0 ? `${this.pct(opened, delivered)} of delivered` : '—',
-        width: (opened / sent) * 100,
+        width: (opened / all) * 100,
       },
       {
         label: 'Clicked',
         count: this.formatNumber(clicked),
         share: opened > 0 ? `${this.pct(clicked, opened)} of opens` : '—',
-        width: (clicked / sent) * 100,
+        width: (clicked / all) * 100,
       },
     ];
   });
@@ -458,6 +486,7 @@ export class NewsletterDetailComponent {
       const currentId = this.id();
       void untracked(() => this.load(currentId));
     });
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
 
   protected statusLabel(status: string | undefined): string {
@@ -485,10 +514,11 @@ export class NewsletterDetailComponent {
     const report = this.report();
     if (!report || report.unique_clickers === 0 || this.isCreatingList()) return;
     this.isCreatingList.set(true);
+    const id = this.id();
     try {
-      const result = await this.service.createClickersList(this.id());
+      const result = await this.service.createClickersList(id);
       this.alertSvc.showSuccess(`List "${result.name}" created with ${this.formatNumber(result.members)} people`);
-      await this.router.navigate(['/lists', result.id]);
+      await this.openFrom(id, ['/lists', result.id]);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Failed to create the list'));
     } finally {
@@ -584,11 +614,12 @@ export class NewsletterDetailComponent {
       return;
     }
     this.isResending.set(true);
+    const id = this.id();
     try {
-      const result = await this.service.resendToNonOpeners(this.id(), subject);
+      const result = await this.service.resendToNonOpeners(id, subject);
       this.resendOpen.set(false);
       this.alertSvc.showSuccess('Resend queued for recipients with no recorded opens or clicks.');
-      await this.router.navigate(['/newsletters', result.id]);
+      await this.openFrom(id, ['/newsletters', result.id]);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not start the resend'));
     } finally {
@@ -600,26 +631,21 @@ export class NewsletterDetailComponent {
     const email = this.email();
     if (!email || this.isDuplicating()) return;
     this.isDuplicating.set(true);
+    const id = this.id();
     try {
-      await this.service.add({
-        name: `${email.name} (copy)`,
-        status: 'draft',
-        subject: email.subject ?? null,
-        preview_text: email.preview_text ?? null,
-        summary: email.summary ?? null,
-        audience_description: email.audience_description ?? null,
-        target_lists: email.target_lists ?? null,
-        segments: email.segments ?? null,
-        html_content: email.html_content ?? null,
-        plain_text_content: email.plain_text_content ?? null,
-      });
-      this.alertSvc.showSuccess(`Draft "${email.name} (copy)" created`);
-      await this.router.navigate(['/newsletters']);
+      const copy = await this.service.duplicate(id);
+      this.alertSvc.showSuccess(`Draft "${copy.name}" created`);
+      await this.openFrom(id, ['/newsletters']);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'Failed to duplicate the newsletter'));
     } finally {
       this.isDuplicating.set(false);
     }
+  }
+
+  /** Opens a page that follows from an action on newsletter `id`, unless the user has moved on since. */
+  private async openFrom(id: string, commands: string[]): Promise<void> {
+    if (!this.destroyed && this.id() === id) await this.router.navigate(commands);
   }
 
   protected exportReportCsv(): void {
@@ -637,7 +663,6 @@ export class NewsletterDetailComponent {
       ['Unique opens', String(email.unique_opens)],
       ['Click rate', this.formatPercent(email.click_rate)],
       ['Unique clickers', String(report?.unique_clickers ?? email.unique_clicks)],
-      ['Replies', String(email.reply_count)],
       ['Bounces', String(report?.bounces.total ?? email.bounce_count)],
       ['Unsubscribes', String(report?.unsubscribes.total ?? email.unsubscribe_count)],
       ['Spam reports', String(report?.spam_reports.total ?? email.spam_complaint_count)],
@@ -675,11 +700,14 @@ export class NewsletterDetailComponent {
 
     this.isUploadingAttachment.set(true);
     try {
-      await this.filesSvc.uploadFileDirectly(file, { entityType: 'newsletter', entityId: newsletterId });
+      await this.filesSvc.uploadFileDirectly(file, { entityType: 'newsletter', entityId: newsletterId }, QUIET);
       this.alertSvc.showSuccess(`"${file.name}" attached`);
       await this.loadAttachments(newsletterId);
-    } catch {
-      this.alertSvc.showError('Failed to attach file');
+    } catch (err: unknown) {
+      const fallback = 'Failed to attach file';
+      // A plain Error comes from the file storage and has only a status number in it.
+      const fromStorage = err instanceof Error && err.constructor === Error;
+      this.alertSvc.showError(fromStorage ? fallback : getUserErrorMessage(err, fallback));
     } finally {
       this.isUploadingAttachment.set(false);
       inputEl.value = '';
@@ -697,12 +725,12 @@ export class NewsletterDetailComponent {
     if (!confirmed) return;
 
     try {
-      await this.filesSvc.delete(attachment.id);
+      await this.filesSvc.delete(attachment.id, QUIET);
       this.alertSvc.showSuccess(`"${attachment.filename}" removed`);
       const newsletterId = this.id();
       if (newsletterId) await this.loadAttachments(newsletterId);
-    } catch {
-      this.alertSvc.showError('Failed to remove attachment');
+    } catch (err: unknown) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to remove attachment'));
     }
   }
 

@@ -71,6 +71,9 @@ type GateView =
               It may have expired or been replaced. Ask your organizer to send a new one.
             </p>
           }
+          @if (hasSession()) {
+            <a routerLink="/canvass" class="btn btn-primary">Continue where you left off</a>
+          }
         </div>
       }
       @case ('signed_out') {
@@ -324,12 +327,21 @@ export class CompanionGate implements OnInit {
     return this.kind() === 'session' ? 'signed_out' : 'dead';
   });
 
+  /** This phone is still signed in, although the link that was opened is not active. */
+  protected readonly hasSession = computed(() => this.session.sessionToken() != null);
+
   protected readonly waitingText = computed<string | null>(() => {
     const waiting = this.waiting();
     const view = this.view();
     if (waiting === 0 || view === 'ready' || view === 'loading') return null;
     if (view === 'unreachable') return noSignalText(waiting);
-    if (view === 'signed_out') {
+    if (view === 'dead' && this.hasSession()) {
+      return waiting === 1
+        ? '1 result is waiting on this phone. To send it, tap Continue where you left off.'
+        : `${waiting} results are waiting on this phone. To send them, tap Continue where you left off.`;
+    }
+    // Neither page has a sign-in field.
+    if (view === 'signed_out' || view === 'dead') {
       return waiting === 1
         ? '1 result is waiting on this phone. To send it, sign in again on this phone and open your turf.'
         : `${waiting} results are waiting on this phone. To send them, sign in again on this phone and open your turf.`;

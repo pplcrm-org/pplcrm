@@ -1,5 +1,10 @@
 import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
-import { debounce } from '../../../../common/src';
+import { createRequestGuard } from '@uxcommon/request-guard';
+
+/** How long typing must pause before suggestions are asked for. */
+const FILTER_PAUSE_MS = 250;
+/** How long the list stays after focus has left, so that a click on a suggestion still lands. */
+const HIDE_DELAY_MS = 200;
 
 @Component({
   selector: 'pc-autocomplete',
@@ -54,19 +59,32 @@ export class AutoComplete {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  private readonly debouncedFilter = debounce(async (key: string) => {
+  /** Every change of the text starts a new search, so an answer for an earlier text is dropped. */
+  private readonly searches = createRequestGuard();
+  private filterTimer?: ReturnType<typeof setTimeout>;
+  private hideTimer?: ReturnType<typeof setTimeout>;
+
+  protected onInput(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const key = target.value;
+    const isCurrent = this.startSearch();
+    this.filterTimer = setTimeout(() => void this.loadMatches(key, isCurrent), FILTER_PAUSE_MS);
+  }
+
+  /** Cancels the search that is due and gives up on the one that is running. */
+  private startSearch(): () => boolean {
+    clearTimeout(this.filterTimer);
+    return this.searches.begin();
+  }
+
+  private async loadMatches(key: string, isCurrent: () => boolean): Promise<void> {
     const filterSvc = this.filterSvc();
-    if (!filterSvc || !key?.length) {
+    if (!filterSvc || !key.length) {
       this.matches.set([]);
       return;
     }
     const matches = await filterSvc.filter(key);
-    this.matches.set(matches);
-  }, 250);
-
-  protected onInput(event: Event) {
-    const target = event.target as HTMLInputElement;
-    this.debouncedFilter(target.value || '');
+    if (isCurrent()) this.matches.set(matches);
   }
 
   /** Close the list only when focus leaves the component: Tab goes from the field into the matches. */
@@ -83,7 +101,8 @@ export class AutoComplete {
   }
 
   protected hideAutoCompleteList() {
-    setTimeout(() => this.hideAutoComplete.set(true), 200);
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => this.hideAutoComplete.set(true), HIDE_DELAY_MS);
   }
 
   protected onKey(event: KeyboardEvent) {
@@ -105,6 +124,7 @@ export class AutoComplete {
   }
 
   protected reset(key: string) {
+    this.startSearch();
     this.valueChange.emit(key);
     this.matches.set([]);
     if (this.inputRef()?.nativeElement) {
@@ -113,6 +133,7 @@ export class AutoComplete {
   }
 
   protected showAutoCompleteList() {
+    clearTimeout(this.hideTimer);
     this.hideAutoComplete.set(false);
   }
 }

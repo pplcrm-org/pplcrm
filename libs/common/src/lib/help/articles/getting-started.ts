@@ -210,7 +210,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Start fresh',
             detail:
-              'Anything you did not finish stays on the [Dashboard](/dashboard) as a setup checklist, shown to Owners and Admins, until it is done. Add your first real contact on [People](/people) or bring everything in at once with [Import data from CSV](/help/import).',
+              'Anything you did not finish stays on the [Dashboard](/dashboard) as a setup checklist, shown to Owners and Admins, until it is done. If you answered **Not yet** to sending email, that step isn’t on the checklist. Add your first real contact on [People](/people) or bring everything in at once with [Import data from CSV](/help/import).',
           },
         ],
       },
@@ -254,7 +254,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When you open a record from a grid, the header also shows your position in the filtered set (“4 of 43 filtered”) with previous/next arrows. Press `K` and `J` to move between records without going back to the grid.',
+        text: 'When you open a record from a grid, the header also shows your position in the filtered set (“4 of 43 filtered”) with previous/next arrows. Press `K` and `J` to move between records without going back to the grid. If a record cannot be opened, the arrows stay on the page, so you can go on to the next one.',
       },
       {
         kind: 'callout',
@@ -486,7 +486,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'When J and K are quiet',
-        text: 'They only work when you opened the record from a grid (the “N of M filtered” pager is visible) and are ignored while you are typing in a field.',
+        text: 'They only work when you opened the record from a grid (the “N of M filtered” pager is visible) and are ignored while you are typing in a field or while a question or window is open on the page.',
       },
       { kind: 'h2', id: 'grid-editing', text: 'In a grid' },
       {

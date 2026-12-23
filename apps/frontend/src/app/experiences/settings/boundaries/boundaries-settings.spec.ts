@@ -139,14 +139,14 @@ describe('BoundariesSettingsComponent', () => {
     createDrawnSet: ReturnType<typeof vi.fn>;
     deleteFeature: ReturnType<typeof vi.fn>;
     deleteSet: ReturnType<typeof vi.fn>;
-    listFeatures: ReturnType<typeof vi.fn>;
+    listFeatures: ReturnType<typeof vi.fn<(id: string) => Promise<unknown>>>;
     listHouseholdPins: ReturnType<typeof vi.fn>;
     listSets: ReturnType<typeof vi.fn>;
     rematch: ReturnType<typeof vi.fn>;
     updateFeature: ReturnType<typeof vi.fn>;
     uploadOriginalFile: ReturnType<typeof vi.fn>;
     uploadSet: ReturnType<typeof vi.fn>;
-    validate: ReturnType<typeof vi.fn>;
+    validate: ReturnType<typeof vi.fn<(id: string) => Promise<unknown>>>;
   };
   let alerts: { showError: ReturnType<typeof vi.fn>; showSuccess: ReturnType<typeof vi.fn> };
   let dialogs: { confirm: ReturnType<typeof vi.fn> };
@@ -852,6 +852,110 @@ describe('BoundariesSettingsComponent', () => {
       await build([]);
       expect(component['state'].canEdit()).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Only an admin or the workspace owner');
+    });
+  });
+
+  // F1:ADM-10, P1:FE-6
+  describe('answers that arrive after another map was opened', () => {
+    const big = makeSet({ id: '1', label: 'Big' });
+    const small = makeSet({ id: '2', label: 'Small' });
+    const smallArea = makeFeature({ id: '20', set_id: '2', name: 'Small area' });
+
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => undefined;
+      let reject: (reason: Error) => void = () => undefined;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    const areaNames = (): string[] => component['state'].features().map((feature) => feature.name);
+
+    it.each(['resolves', 'rejects'])('ignores the areas of the first map when its request %s late', async (outcome) => {
+      await build([big, small]);
+      const slow = deferred<ReturnType<typeof featureList>>();
+      boundaries.listFeatures.mockImplementation((id: string) =>
+        id === '1' ? slow.promise : Promise.resolve(featureList([smallArea])),
+      );
+      const state = component['state'];
+      const first = state.openMap(big);
+      await state.showList();
+      await state.openMap(small);
+      expect(areaNames()).toEqual(['Small area']);
+      const frame = state.wantedFrame;
+
+      if (outcome === 'resolves')
+        slow.resolve(featureList([makeFeature({ name: 'Big area' })], { total: 900, truncated: true }));
+      else slow.reject(new Error('offline'));
+      await first;
+      expect(state.activeSet()?.label).toBe('Small');
+      expect(areaNames()).toEqual(['Small area']);
+      expect(state.featuresTotal()).toBe(1);
+      expect(state.featuresTruncated()).toBe(false);
+      expect(state.wantedFrame).toBe(frame);
+      expect(alerts.showError).not.toHaveBeenCalled();
+      // The closed map is not checked against every household either.
+      expect(boundaries.validate.mock.calls).toEqual([['2']]);
+    });
+
+    it('does not call the areas of the open map loaded because another request ended', async () => {
+      await build([big, small]);
+      const slowBig = deferred<ReturnType<typeof featureList>>();
+      const slowSmall = deferred<ReturnType<typeof featureList>>();
+      boundaries.listFeatures.mockImplementation((id: string) => (id === '1' ? slowBig : slowSmall).promise);
+      const state = component['state'];
+      const first = state.openMap(big);
+      await state.showList();
+      const second = state.openMap(small);
+      slowBig.resolve(featureList([makeFeature()]));
+      await first;
+      expect(state.featuresLoaded()).toBe(false);
+      slowSmall.resolve(featureList([smallArea]));
+      await second;
+      expect(state.featuresLoaded()).toBe(true);
+    });
+
+    it('does not show the fit numbers of the first map under the second', async () => {
+      await build([big, small]);
+      const slow = deferred<typeof VALIDATION>();
+      boundaries.validate.mockImplementation((id: string) =>
+        id === '1' ? slow.promise : Promise.resolve({ ...VALIDATION, set_id: '2', unmatched: 0 }),
+      );
+      const state = component['state'];
+      const first = state.openMap(big);
+      await vi.waitFor(() => expect(boundaries.validate).toHaveBeenCalledWith('1'));
+      await state.showList();
+      expect(state.validating()).toBe(false);
+      await state.openMap(small);
+      slow.resolve(VALIDATION);
+      await first;
+      expect(state.validation()?.set_id).toBe('2');
+      expect(state.validating()).toBe(false);
+    });
+
+    it('does not add an area to the map that was opened while it was being saved', async () => {
+      await build([big, small]);
+      boundaries.listFeatures.mockImplementation((id: string) =>
+        Promise.resolve(featureList(id === '1' ? [makeFeature()] : [smallArea])),
+      );
+      const state = component['state'];
+      await state.openMap(big);
+      fixture.detectChanges();
+      const saved = deferred<BoundaryFeatureRowType>();
+      boundaries.addFeature.mockReturnValue(saved.promise);
+      const view = mapView();
+      view['onPolygonDrawn'](TRIANGLE);
+      view['areaPayload'].set({ name: 'Ward 13', code: '' });
+      const saving = view['savePendingShape']();
+      await state.showList();
+      await state.openMap(small);
+      saved.resolve(makeFeature({ id: '11', name: 'Ward 13' }));
+      await saving;
+      expect(areaNames()).toEqual(['Small area']);
+      expect(state.validationStale()).toBe(false);
+      expect(state.sets().map((set) => set.feature_count)).toEqual([3, 2]);
     });
   });
 });

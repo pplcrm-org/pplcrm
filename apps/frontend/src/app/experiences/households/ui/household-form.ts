@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal, computed } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -8,6 +8,7 @@ import { Icon } from '@icons/icon';
 import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/address-autocomplete';
 import { Tags } from '@experiences/tags/ui/tags';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
@@ -22,10 +23,28 @@ import { readHouseholdAreas, isWaitingForDailyLimit } from '../services/househol
 import { Households, AddressType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { attachToNewRecord } from '../../tags/services/attach-to-new-record';
+import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+
+const EMPTY_FORM = {
+  formatted_address: '',
+  type: '',
+  lat: 0,
+  lng: 0,
+  street_num: '',
+  street1: '',
+  street2: '',
+  apt: '',
+  city: '',
+  state: '',
+  country: '',
+  zip: '',
+  home_phone: '',
+  notes: '',
+};
 
 /** The address fields that decide the place on the map. A unit number does not move the building. */
 const LOCATION_FIELDS = ['street_num', 'street1', 'street2', 'city', 'state', 'zip', 'country'] as const;
@@ -51,21 +70,32 @@ function locationKey(address: Record<(typeof LOCATION_FIELDS)[number], string>):
   ],
   templateUrl: './household-form.html',
 })
-export class HouseholdForm implements OnInit {
+export class HouseholdForm {
   private readonly alertSvc = inject(AlertService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly tagOptionsSvc = inject(TagOptionsService);
   private readonly router = inject(Router);
   private readonly dialogSvc = inject(ConfirmDialogService);
   private readonly personsSvc = inject(PersonsService);
+  private readonly recordLists = inject(RecordListsService);
 
   private _loading = createLoadingGate();
+  private readonly requestGuard = createRequestGuard(inject(DestroyRef));
 
   /** Disables Save immediately on click — the loading gate stays false for its first
    *  300ms by design, which would leave a double-click window. */
   protected readonly saving = signal(false);
 
   protected readonly household = signal<Selectable<Households> | null>(null);
+  /**
+   * The stored household this form shows, and the only one it may change. The router keeps the form when
+   * the address changes to another household, so the address can already name one that has not loaded.
+   */
+  private readonly recordId = computed(() => {
+    const id = this.household()?.id;
+    return id == null ? null : String(id);
+  });
+  protected readonly loadFailed = signal(false);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
@@ -90,32 +120,20 @@ export class HouseholdForm implements OnInit {
     if (id) {
       return [households, { label: 'Household', route: ['/households', String(id)] }, { label: 'Edit' }];
     }
-    return [households, { label: 'New household' }];
+    return [households, { label: this.isNewMode() ? 'New household' : 'Edit household' }];
   });
 
   protected addressVerified = false;
+
+  /** The text in the Google address search box. */
+  protected readonly addressSearch = signal('');
 
   /** Signals so pc-tags' two-way binding propagates new array references back here. */
   protected readonly tags = signal<string[]>([]);
 
   protected readonly issues = signal<string[]>([]);
 
-  protected readonly payload = signal({
-    formatted_address: '',
-    type: '',
-    lat: 0,
-    lng: 0,
-    street_num: '',
-    street1: '',
-    street2: '',
-    apt: '',
-    city: '',
-    state: '',
-    country: '',
-    zip: '',
-    home_phone: '',
-    notes: '',
-  });
+  protected readonly payload = signal({ ...EMPTY_FORM });
 
   /** The address that the payload's coordinates and formatted address belong to. */
   private readonly locatedAddress = signal(locationKey(this.payload()));
@@ -158,6 +176,15 @@ export class HouseholdForm implements OnInit {
 
   public mode = input<'new' | 'edit'>('edit');
   protected readonly isNewMode = computed(() => this.mode() === 'new' || !this.id());
+  /** The address names a household that is not in the form yet. */
+  protected readonly waitingForRecord = computed(() => !!this.id() && !this.household());
+
+  constructor() {
+    effect(() => {
+      this.id();
+      void untracked(() => this.loadOnInit());
+    });
+  }
 
   public handleAddressChange(address: AddressType) {
     const end = this._loading.begin();
@@ -189,12 +216,16 @@ export class HouseholdForm implements OnInit {
     }
   }
 
-  public ngOnInit(): void {
-    void this.loadOnInit();
-  }
+  /** Runs for the first household and again for every other household the address changes to. */
+  protected async loadOnInit(): Promise<void> {
+    const isCurrent = this.requestGuard.begin();
+    this.household.set(null);
+    this.loadFailed.set(false);
+    this.peopleCount.set(0);
+    this.emptyForm();
 
-  private async loadOnInit(): Promise<void> {
-    await this.loadHousehold();
+    const id = this.id();
+    if (id) await this.loadHousehold(id, isCurrent);
     if (this.isNewMode()) {
       const state = window.history.state;
       if (state && state.cloneData) {
@@ -220,6 +251,17 @@ export class HouseholdForm implements OnInit {
     }
   }
 
+  /** An empty form with nothing left to save, for a household that still has to load or for the next new one. */
+  private emptyForm(): void {
+    this.payload.set({ ...EMPTY_FORM });
+    this.locatedAddress.set(locationKey(this.payload()));
+    this.addressVerified = false;
+    this.addressSearch.set('');
+    this.tags.set([]);
+    this.issues.set([]);
+    this.form().reset();
+  }
+
   protected async applyEdit(input: { key: string; value: string; changed: boolean }) {
     if (input.changed) {
       const row = { [input.key]: input.value };
@@ -228,7 +270,7 @@ export class HouseholdForm implements OnInit {
   }
 
   protected async deleteHousehold() {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     const end = this._loading.begin();
     try {
@@ -270,9 +312,9 @@ export class HouseholdForm implements OnInit {
       }
 
       await this.householdsSvc.delete(id);
-      this.householdsSvc.triggerRefresh();
+      this.recordLists.reload('households');
       this.alertSvc.showSuccess('Household deleted');
-      await this.router.navigate(['/households']);
+      if (this.recordId() === id) await this.router.navigate(['/households']);
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -296,10 +338,10 @@ export class HouseholdForm implements OnInit {
     );
   }
 
-  protected async save(done?: () => void, stayPut = false): Promise<boolean> {
+  protected async save(done?: () => unknown, stayPut = false): Promise<boolean> {
     if (this.saving()) return false;
     // Every field is sent, so saving a form that was never filled in would erase the record.
-    if (this.id() && !this.household()) {
+    if (this.waitingForRecord()) {
       this.alertSvc.showError('This household has not loaded, so nothing was saved. Reload the page and try again.');
       return false;
     }
@@ -326,20 +368,24 @@ export class HouseholdForm implements OnInit {
       const end = this._loading.begin();
       try {
         const result = await this.householdsSvc.add(data);
-        this.alertSvc.showSuccess('Household added.');
+        this.announceAdded(result);
         this.householdsSvc.triggerRefresh();
         const names = { tags: this.tags(), issues: this.issues() };
         if (names.tags.length > 0 || names.issues.length > 0) {
           const failed = await attachToNewRecord(this.householdsSvc, this.tagOptionsSvc, String(result.id), names);
-          if (failed) this.alertSvc.showError(`The household was added, but these could not be saved: ${failed}.`);
+          if (failed) {
+            const what = result.already_existed ? 'was there already' : 'was added';
+            this.alertSvc.showError(`The household ${what}, but these could not be saved: ${failed}.`);
+          }
           this.householdsSvc.triggerRefresh();
         }
         // Mark the form pristine so the deactivate guard doesn't prompt
         // "Leave without saving?" on the post-save navigation.
         this.form().reset();
-        done?.();
+        const addAnother = done?.() === true;
         // stayPut: the leave guard saved on the way out — the router is already navigating.
-        if (!stayPut) await this.router.navigate(['/households', result.id]);
+        if (addAnother) this.emptyForm();
+        else if (!stayPut) await this.router.navigate(['/households', result.id]);
         return true;
       } catch (err: unknown) {
         this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the household. Please try again.'));
@@ -352,90 +398,108 @@ export class HouseholdForm implements OnInit {
     return this.update(data, done);
   }
 
+  /** The address may have had a household already: then no second one is made, and its own phone and notes are kept. */
+  private announceAdded(result: { already_existed?: boolean; not_saved?: string[] }): void {
+    if (!result.already_existed) {
+      this.alertSvc.showSuccess('Household added.');
+      return;
+    }
+    this.alertSvc.showInfo('This address already had a household. No second one was added.');
+    const labels: Record<string, string> = { home_phone: 'phone number', notes: 'notes' };
+    const notSaved = (result.not_saved ?? []).map((field) => labels[field] ?? field);
+    if (notSaved.length === 0) return;
+    this.alertSvc.showWarn(
+      `What you typed for the ${notSaved.join(' and the ')} was not saved: this household already has something there.`,
+    );
+  }
+
   protected async tagAdded(tag: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.householdsSvc.attachTag(id, tag, 'tag');
+      this.householdsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('tag');
     } catch (err) {
       console.error('Failed to attach tag:', err);
       // The chip is rendered optimistically, so a failed save left a tag on screen that was
       // never stored. Take it back off and say why.
-      this.tags.update((curr) => curr.filter((t) => t !== tag));
+      if (this.recordId() === id) this.tags.update((curr) => curr.filter((t) => t !== tag));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not add the tag "${tag}". Please try again.`));
     }
   }
 
   protected async tagRemoved(tag: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.householdsSvc.detachTag(id, tag, 'tag');
+      this.householdsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('tag');
     } catch (err) {
       console.error('Failed to detach tag:', err);
-      this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
+      if (this.recordId() === id) this.tags.update((curr) => (curr.includes(tag) ? curr : [...curr, tag]));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the tag "${tag}". Please try again.`));
     }
   }
 
   protected async issueAdded(issue: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.householdsSvc.attachTag(id, issue, 'issue');
+      this.householdsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('issue');
     } catch (err) {
       console.error('Failed to attach issue:', err);
-      this.issues.update((curr) => curr.filter((i) => i !== issue));
+      if (this.recordId() === id) this.issues.update((curr) => curr.filter((i) => i !== issue));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not add the issue "${issue}". Please try again.`));
     }
   }
 
   protected async issueRemoved(issue: string) {
-    const id = this.id();
+    const id = this.recordId();
     if (!id) return;
     try {
       await this.householdsSvc.detachTag(id, issue, 'issue');
+      this.householdsSvc.triggerRefresh();
       await this.tagOptionsSvc.invalidate('issue');
     } catch (err) {
       console.error('Failed to detach issue:', err);
-      this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
+      if (this.recordId() === id) this.issues.update((curr) => (curr.includes(issue) ? curr : [...curr, issue]));
       this.alertSvc.showError(getUserErrorMessage(err, `Could not remove the issue "${issue}". Please try again.`));
     }
   }
 
-  private async getTags() {
-    const id = this.id();
-    if (!this.household() || !id) {
-      return;
-    }
-    this.tags.set(await this.householdsSvc.getTags(id, 'tag'));
-    this.issues.set(await this.householdsSvc.getTags(id, 'issue'));
+  private async getTags(id: string, isCurrent: () => boolean): Promise<void> {
+    const tags = await this.householdsSvc.getTags(id, 'tag');
+    if (!isCurrent()) return;
+    this.tags.set(tags);
+    const issues = await this.householdsSvc.getTags(id, 'issue');
+    if (isCurrent()) this.issues.set(issues);
   }
 
-  private async loadHousehold() {
-    const id = this.id();
-    if (!id) return;
-
+  private async loadHousehold(id: string, isCurrent: () => boolean): Promise<void> {
     const end = this._loading.begin();
 
     try {
-      this.household.set((await this.householdsSvc.getById(id)) as Selectable<Households>);
+      const household = (await this.householdsSvc.getById(id)) as Selectable<Households> | null | undefined;
+      if (!isCurrent()) return;
+      if (!household) throw new Error('The server sent no household');
+      this.household.set(household);
       // Before the tags: a failed tag request must not leave the form blank.
       this.refreshForm();
       try {
-        await this.getTags();
+        await this.getTags(id, isCurrent);
       } catch (err) {
+        if (!isCurrent()) return;
         this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
       }
-      try {
-        this.peopleCount.set(await this.householdsSvc.getPeopleCount(id));
-      } catch {
-        this.peopleCount.set(0);
-      }
+      const people = await this.householdsSvc.getPeopleCount(id).catch(() => 0);
+      if (isCurrent()) this.peopleCount.set(people);
     } catch (err) {
+      if (!isCurrent()) return;
+      this.loadFailed.set(true);
       this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the household. Please try again.'));
     } finally {
       end();
@@ -466,8 +530,8 @@ export class HouseholdForm implements OnInit {
     this.form().reset();
   }
 
-  private async update(data: Partial<UpdateHouseholdsType>, done?: () => void): Promise<boolean> {
-    const id = this.id();
+  private async update(data: Partial<UpdateHouseholdsType>, done?: () => unknown): Promise<boolean> {
+    const id = this.recordId();
     if (!id) {
       return false;
     }
@@ -477,8 +541,10 @@ export class HouseholdForm implements OnInit {
     try {
       await this.householdsSvc.update(id, data);
       this.alertSvc.showSuccess('Household updated.');
+      this.recordLists.reload('households');
+      // The form can show another household by now: it stays open, with what was typed for that one.
+      if (this.recordId() !== id) return true;
       this.form().reset();
-      this.householdsSvc.triggerRefresh();
       done?.();
       return true;
     } catch (err: unknown) {

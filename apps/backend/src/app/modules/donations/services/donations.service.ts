@@ -9,24 +9,26 @@ import {
   type DonationAddressType,
   type WorkspaceCurrency,
 } from '@common';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
+import { z } from 'zod';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError } from '../../../errors/app-errors';
-import { emitDomainEvent } from '../../../lib/domain-events';
 import { dateColumnString } from '../../../lib/pdf/pdf-common';
 import { getStripe, isMockMode } from '../../../lib/stripe-platform-client';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { assertTenantMayAcceptDonations, type SettingsLookup } from '../donation-guards';
-import { MONTHS_PER_YEAR, monthlyPaymentsThrough, torontoYear } from '../donation-time';
+import { MONTHS_PER_YEAR, monthlyPaymentsThrough, nextMonthlyPayment, torontoYear } from '../donation-time';
 import { StripeDonationProcessor } from '../processors/stripe-processor';
 import { DonationReceiptsController } from '../receipts/controller';
+import type { KeptAmountChange } from '../receipts/services/receipt-cancellation.service';
 import { DonationRelatedRepo } from '../repositories/donation-related.repo';
 import { DonationsRepo } from '../repositories/donations.repo';
 import { DonationPeriodsRepo } from '../repositories/periods.repo';
-import { DonationPledgesRepo } from '../repositories/pledges.repo';
+import { DonationPledgesRepo, type ChargedMonthlyGift } from '../repositories/pledges.repo';
 import { assertStripeConnectReady } from '../stripe-connect';
 
 // Donation lifecycle statuses. Only 'succeeded' counts toward cumulative/contribution totals,
@@ -37,6 +39,66 @@ const DONATION_STATUS = {
   disputed: 'disputed',
 } as const;
 export type ReversedStatus = typeof DONATION_STATUS.refunded | typeof DONATION_STATUS.disputed;
+
+/** A chargeback as Stripe reports it. `amountCents` is null when the event does not give a usable amount. */
+export interface DisputeReport {
+  id: string;
+  amountCents: number | null;
+  currency: string | null;
+}
+
+/** The name and email the donor typed on Stripe's payment page. */
+export interface PaymentPageDonor {
+  name?: string | null;
+  email?: string | null;
+}
+
+/**
+ * Attempts of the job that starts the automations of a first gift. More than the usual three, which end
+ * after 90 seconds: during a release the previous version, which does not know this job, can take it.
+ */
+const FIRST_GIFT_TRIGGER_ATTEMPTS = 8;
+
+const lostDisputesSchema = z.record(z.string(), z.number());
+
+/** The chargebacks the workspace lost on this gift: Stripe dispute id to cents. */
+function lostDisputesOf(donation: Pick<Selectable<Models['donations']>, 'lost_disputes'>): Record<string, number> {
+  return lostDisputesSchema.parse(donation.lost_disputes);
+}
+
+function lostCentsOf(donation: Pick<Selectable<Models['donations']>, 'lost_disputes'>): number {
+  return Object.values(lostDisputesOf(donation)).reduce((sum, cents) => sum + cents, 0);
+}
+
+/**
+ * How much of a gift a chargeback covers. The whole gift when the event gives no amount, or gives it in
+ * another currency, because the two cannot be compared then.
+ */
+function disputedCents(
+  donation: Pick<Selectable<Models['donations']>, 'amount' | 'currency'>,
+  dispute: DisputeReport,
+): number {
+  const sameCurrency = !dispute.currency || dispute.currency.toUpperCase() === donation.currency.toUpperCase();
+  if (!sameCurrency || dispute.amountCents === null) return donation.amount;
+  return Math.min(dispute.amountCents, donation.amount);
+}
+
+type DonorColumns = Pick<Selectable<Models['donations']>, 'first_name' | 'last_name' | 'email'>;
+
+/**
+ * The columns that name the donor, from what they typed on the payment page. Stripe asks for one name,
+ * so the last word is stored as the last name.
+ */
+function donorFromPaymentPage(donor: PaymentPageDonor | undefined): DonorColumns {
+  const words = (donor?.name ?? '').trim().split(/\s+/).filter(Boolean);
+  const last = words.length > 1 ? words.pop() : undefined;
+  return {
+    first_name: words.join(' ') || null,
+    last_name: last ?? null,
+    // Stored emails are always lowercase.
+    email: donor?.email?.trim().toLowerCase() || null,
+  };
+}
 
 /**
  * Which country an entry of `donations.allowed_regions` belongs to, or null when it belongs to no
@@ -81,6 +143,8 @@ function regionCodeMatchesState(code: string, state: string): boolean {
   return state === code || (dash > 0 && state === code.slice(dash + 1));
 }
 
+const CENTS_PER_DOLLAR = 100;
+
 /** A campaign id as stored in Stripe metadata; anything else must not reach a bigint column. */
 const CAMPAIGN_ID = /^\d{1,18}$/;
 
@@ -88,8 +152,26 @@ const CAMPAIGN_ID = /^\d{1,18}$/;
 const OPEN_PERIOD_PAYMENTS = MONTHS_PER_YEAR;
 
 /** Monthly payments that fall inside the limit window when the next one is taken at `firstPayment`. */
-function paymentsInWindow(window: DonationLimitWindow, firstPayment: Date): number {
-  return window.lastDay === null ? OPEN_PERIOD_PAYMENTS : monthlyPaymentsThrough(window.lastDay, firstPayment);
+function paymentsInWindow(lastDay: string | null, firstPayment: Date): number {
+  return lastDay === null ? OPEN_PERIOD_PAYMENTS : monthlyPaymentsThrough(lastDay, firstPayment);
+}
+
+/** When the next payment of an existing monthly gift is taken. */
+function nextPaymentOf(gift: ChargedMonthlyGift, now: Date): Date {
+  return nextMonthlyPayment({ nextBillingDate: gift.next_billing_date, lastPaidAt: gift.last_paid_at }, now);
+}
+
+/**
+ * Cents of a failed payment that Stripe is still trying to take, besides the payments from the next one
+ * on: the day of the next payment moves on while Stripe tries again.
+ */
+function failedPaymentCents(gift: ChargedMonthlyGift, now: Date): number {
+  return gift.status === 'past_due' && nextPaymentOf(gift, now) > now ? gift.monthly_amount : 0;
+}
+
+/** Cents that Stripe can still take for an existing monthly gift inside the limit window. */
+function scheduledCents(gift: ChargedMonthlyGift, lastDay: string | null, now: Date): number {
+  return failedPaymentCents(gift, now) + gift.monthly_amount * paymentsInWindow(lastDay, nextPaymentOf(gift, now));
 }
 
 /** How `checkEligibility` measures a gift. */
@@ -100,8 +182,11 @@ export interface EligibilityOptions {
   remainingMonths?: number;
   /** The campaign the gift is for. Omitted: the caller's own campaign, or the office. */
   campaignId?: string;
-  /** For a monthly gift that already exists: when its next payment is taken. */
-  nextPayment?: Date;
+  /**
+   * For a change of the amount of a monthly gift that already exists: its id. The new amount is counted
+   * from its next payment on, in place of the old one.
+   */
+  changedPledgeId?: string;
 }
 
 /** What `checkEligibility` answers: whether the gift may be taken, and why not when it may not. */
@@ -119,15 +204,27 @@ export type DonationEligibility =
 export interface PublicFormCheckout {
   /** The campaign the form belongs to. The gift is recorded under it once Stripe reports payment. */
   campaignId: string | null;
+  /** The job with the form's thank-you and staff alert. It waits until the payment is recorded. */
+  formMailJobId?: string | null;
 }
 
 /** What `createRecurringCheckoutSession` answers: where to send the donor (`mock` only in Mock Mode). */
 export type RecurringCheckoutResult = { url: string; mock: boolean } | { url: string | null; mock?: undefined };
 
-/** The contribution-limit window a donor is measured against, with what they have given inside it. */
+/** The contribution-limit window a donor is measured against, with what counts toward it already. */
 export interface DonationLimitWindow {
   limitCents: number;
+  /** Given inside the window. Like every amount here, in the workspace currency only. */
   cumulative: number;
+  /**
+   * Still to be taken inside the window for the donor's monthly gifts. Of the one being changed only a
+   * failed payment counts: Stripe keeps trying to take that at the old amount.
+   */
+  scheduled: number;
+  /** What the monthly gifts come to each month, without the one being changed. */
+  monthlyTotal: number;
+  /** When the first payment of the gift being checked is taken: today, or the next one of a changed gift. */
+  firstPayment: Date;
   periodName: string | null;
   /** Last day of the window as YYYY-MM-DD. Null for a period with no end date. */
   lastDay: string | null;
@@ -213,15 +310,29 @@ export class DonationsService {
 
   /**
    * The limit one person is held to for gifts to one campaign, and what they have given to that
-   * campaign inside it. Each campaign has its own limit, so gifts to other campaigns do not count.
+   * campaign inside it, with the payments still to come on their monthly gifts. Each campaign has its
+   * own limit, so gifts to other campaigns do not count.
    * Uses the campaign's active donation_period, or else the workspace's calendar-year limit.
    */
   public async resolveLimitWindow(
     tenantId: string,
     personId: string,
     campaignId: string,
+    changedPledgeId?: string,
   ): Promise<DonationLimitWindow> {
     const now = new Date();
+    const charged = await this.pledgesRepo.listChargedForLimit(tenantId, personId, campaignId);
+    const changed = charged.find((gift) => gift.id === changedPledgeId);
+    const others = charged.filter((gift) => gift !== changed);
+    const monthlyGifts = (lastDay: string | null) => ({
+      lastDay,
+      scheduled: others.reduce(
+        (sum, gift) => sum + scheduledCents(gift, lastDay, now),
+        changed ? failedPaymentCents(changed, now) : 0,
+      ),
+      monthlyTotal: others.reduce((sum, gift) => sum + gift.monthly_amount, 0),
+      firstPayment: changed ? nextPaymentOf(changed, now) : now,
+    });
     const activePeriod = await this.periodsRepo.getActivePeriodForToday(tenantId, campaignId, now);
 
     if (activePeriod) {
@@ -238,7 +349,7 @@ export class DonationsService {
         limitCents: Number(activePeriod.limit_amount),
         cumulative,
         periodName: activePeriod.name,
-        lastDay: activePeriod.end_date ? dateColumnString(activePeriod.end_date) : null,
+        ...monthlyGifts(activePeriod.end_date ? dateColumnString(activePeriod.end_date) : null),
       };
     }
 
@@ -250,16 +361,21 @@ export class DonationsService {
     // starts five hours early, and for those hours this year's gifts would stop counting.
     const currentYear = torontoYear(now);
     const cumulative = await this.getRepo().getPersonCumulativeDonations(tenantId, personId, currentYear, campaignId);
-    return { limitCents: limitSetting * 100, cumulative, periodName: null, lastDay: `${currentYear}-12-31` };
+    // Rounded, because a limit with cents is not exact in floating point: 1025.1 * 100 is just under 102510.
+    const limitCents = Math.round(limitSetting * CENTS_PER_DOLLAR);
+    return { limitCents, cumulative, periodName: null, ...monthlyGifts(`${currentYear}-12-31`) };
   }
 
   /**
    * Perform eligibility checks based on limit and residency restrictions.
    *
+   * The gift must fit the limit together with what the donor gave and with the payments still to come on
+   * their other monthly gifts.
+   *
    * A monthly gift (`isRecurring`) is measured as the payments that fall inside the limit window: from
    * today to the end of the period or of the calendar year. The yearly limit starts again in January,
    * so there a full year of payments must fit the limit too. `remainingMonths` replaces that count.
-   * For a changed monthly gift pass its new amount and `nextPayment`.
+   * For a changed monthly gift pass its new amount and `changedPledgeId`.
    */
   public async checkEligibility(
     tenantId: string,
@@ -269,23 +385,25 @@ export class DonationsService {
     options?: EligibilityOptions,
   ): Promise<DonationEligibility> {
     const campaignId = options?.campaignId ?? (await this.campaignsRepo.resolveForWrite({ tenant_id: tenantId }));
-    const window = await this.resolveLimitWindow(tenantId, personId, campaignId);
-    const { limitCents, cumulative, periodName } = window;
+    const window = await this.resolveLimitWindow(tenantId, personId, campaignId, options?.changedPledgeId);
+    const { limitCents, cumulative, scheduled, monthlyTotal, periodName } = window;
+    const counted = cumulative + scheduled;
     // A changed monthly gift can have no payment left in the window; a new gift always has one.
-    const fewestPayments = options?.nextPayment ? 0 : 1;
+    const fewestPayments = options?.changedPledgeId ? 0 : 1;
     const payments = options?.isRecurring
-      ? (options.remainingMonths ?? paymentsInWindow(window, options.nextPayment ?? new Date()))
+      ? (options.remainingMonths ?? paymentsInWindow(window.lastDay, window.firstPayment))
       : 1;
     const effectiveAmount = amountCents * Math.max(fewestPayments, payments);
 
-    if (effectiveAmount > 0 && cumulative + effectiveAmount > limitCents) {
+    if (effectiveAmount > 0 && counted + effectiveAmount > limitCents) {
       const money = await this.workspaceMoney(tenantId);
-      const allowedAmount = money(Math.max(0, limitCents - cumulative));
+      const allowedAmount = money(Math.max(0, limitCents - counted));
+      const scheduledNote = scheduled > 0 ? ` Still to come on monthly gifts: ${money(scheduled)}.` : '';
       const periodLabel = periodName ? `during the "${periodName}" period` : 'this year';
       const limitLabel = money(limitCents);
       return {
         eligible: false,
-        reason: `Donation exceeds the maximum limit of ${limitLabel} ${periodLabel}. Already donated: ${money(cumulative)}. Maximum additional allowed: ${allowedAmount}.`,
+        reason: `Donation exceeds the maximum limit of ${limitLabel} ${periodLabel}. Already donated: ${money(cumulative)}.${scheduledNote} Maximum additional allowed: ${allowedAmount}.`,
         publicReason: options?.isRecurring
           ? `This monthly gift would go over this organization's contribution limit of ${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`
           : `This gift would go over this organization's contribution limit of ${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`,
@@ -297,6 +415,15 @@ export class DonationsService {
       const money = await this.workspaceMoney(tenantId);
       const reason = `A monthly gift of ${money(amountCents)} adds up to ${money(amountCents * MONTHS_PER_YEAR)} over a full year, which exceeds the maximum limit of ${money(limitCents)} per year.`;
       return { eligible: false, reason, publicReason: reason };
+    }
+    // The donor's other monthly gifts go on into the next year as well.
+    if (options?.isRecurring && isYearlyLimit && (amountCents + monthlyTotal) * MONTHS_PER_YEAR > limitCents) {
+      const money = await this.workspaceMoney(tenantId);
+      return {
+        eligible: false,
+        reason: `A monthly gift of ${money(amountCents)} and this person's other monthly gifts of ${money(monthlyTotal)} add up to ${money((amountCents + monthlyTotal) * MONTHS_PER_YEAR)} over a full year, which exceeds the maximum limit of ${money(limitCents)} per year.`,
+        publicReason: `This monthly gift would go over this organization's contribution limit of ${money(limitCents)} per person over a full year. Please choose a smaller amount, or contact the organization.`,
+      };
     }
 
     // Residency check
@@ -398,6 +525,7 @@ export class DonationsService {
       address,
       customUrls,
       campaignId,
+      formMailJobId: publicForm?.formMailJobId,
     });
   }
 
@@ -491,6 +619,7 @@ export class DonationsService {
           createdBy: auth.user_id,
           isRecurring: 'true',
           ...campaignMetadata,
+          ...(publicForm?.formMailJobId ? { formMailJobId: publicForm.formMailJobId } : {}),
         },
       },
       { stripeAccount: accountId },
@@ -522,9 +651,25 @@ export class DonationsService {
     return this.campaignsRepo.resolveForWrite({ tenant_id: tenantId, campaign_id: campaignId });
   }
 
+  /**
+   * The donor a paid checkout names, or null when that person's record is gone: they were merged into
+   * another person or deleted while the payment page was open. The card was charged, so the gift is then
+   * recorded without a person. A person of another workspace is refused, because whoever created the
+   * Stripe session chose the id.
+   */
+  public async resolvePaidDonor(tenantId: string, personId: string): Promise<string | null> {
+    if (await this.relatedRepo.findPersonId(tenantId, personId)) return personId;
+    if (await runAcrossTenants(() => this.relatedRepo.isPersonOfAnotherWorkspace(tenantId, personId))) {
+      throw new BadRequestError(`This payment names a person (${personId}) who belongs to another workspace.`);
+    }
+    logger.warn({ tenantId, personId }, 'Payment names a person who no longer exists; recording it without a person');
+    return null;
+  }
+
   public async recordNewPledge(
     tenantId: string,
-    personId: string,
+    /** Null when the donor's record is gone; see resolvePaidDonor. */
+    personId: string | null,
     monthlyAmountCents: number,
     stripeSubscriptionId: string,
     stripeCustomerId: string | null,
@@ -536,6 +681,10 @@ export class DonationsService {
     chargedCurrency?: string | null,
     /** The campaign whose donation form took the payment; see resolveGiftCampaign. */
     paidCampaignId?: string | null,
+    /** Names the donor when `personId` is null. */
+    paymentPageDonor?: PaymentPageDonor,
+    /** The emails of the donation form that took the payment, which waited for it. */
+    formMailJobId?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
     const existing = await this.pledgesRepo.findByStripeSubscriptionId(tenantId, stripeSubscriptionId);
 
@@ -545,7 +694,9 @@ export class DonationsService {
     // explicit campaign land in the office context.
     const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
 
-    const person = await this.relatedRepo.findPersonNameAndEmail(tenantId, personId);
+    const person = personId
+      ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId)
+      : donorFromPaymentPage(paymentPageDonor);
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     const pledge = await this.pledgesRepo.db.transaction().execute(async (trx) => {
@@ -571,18 +722,21 @@ export class DonationsService {
       if (!inserted) {
         return this.pledgesRepo.getByStripeSubscriptionIdOrThrow(trx, tenantId, stripeSubscriptionId);
       }
+      if (formMailJobId) await this.relatedRepo.releaseHeldFormMail(trx, tenantId, formMailJobId);
 
       // "Donor" is derived from donations/pledges data (§15) — no tag to maintain.
 
-      await this.relatedRepo.insertPersonActivity(
-        {
-          tenant_id: tenantId,
-          user_id: userId,
-          person_id: personId,
-          activity: `Started a monthly pledge of ${formatMoney(monthlyAmountCents, toWorkspaceCurrency(currency))}/month`,
-        },
-        trx,
-      );
+      if (personId) {
+        await this.relatedRepo.insertPersonActivity(
+          {
+            tenant_id: tenantId,
+            user_id: userId,
+            person_id: personId,
+            activity: `Started a monthly pledge of ${formatMoney(monthlyAmountCents, toWorkspaceCurrency(currency))}/month`,
+          },
+          trx,
+        );
+      }
 
       return inserted;
     });
@@ -599,7 +753,7 @@ export class DonationsService {
    */
   public async recordSuccessfulDonation(
     tenantId: string,
-    /** Null only for a payment on a pledge whose donor's record is gone. */
+    /** Null only for a payment whose donor's record is gone; see resolvePaidDonor. */
     personId: string | null,
     amountCents: number,
     sessionId: string | null,
@@ -627,24 +781,31 @@ export class DonationsService {
     chargedCurrency?: string | null,
     /** The campaign whose donation form took the payment; see resolveGiftCampaign. */
     paidCampaignId?: string | null,
+    /** Names the donor when `personId` is null and there is no pledge that does. */
+    paymentPageDonor?: PaymentPageDonor,
+    /** The emails of the donation form that took the payment, which waited for it. */
+    formMailJobId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     // Which fund the gift belongs to (§15); Stripe-path gifts without an
     // explicit campaign land in the office context.
     const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
 
-    // The donor's name and email now, or the copy kept on the pledge when the donor's record is gone.
+    // The donor's name and email now. When the donor's record is gone: the copy kept on the pledge, or
+    // what the donor typed on the payment page.
     const pledgeDonor = !personId && pledgeId ? await this.pledgesRepo.findPledgeById(tenantId, pledgeId) : undefined;
-    const person = personId ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId) : pledgeDonor;
+    const person = personId
+      ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId)
+      : (pledgeDonor ?? donorFromPaymentPage(paymentPageDonor));
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
-    const { isFirstGift, record } = await this.getRepo()
+    return this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
         // The 'donation_recorded' automation trigger promises "a one-time gift or the first of a
         // recurring plan", so a pledge fires it once and later installments do not. Checked
         // inside the transaction, before the insert, so it sees only earlier gifts.
         const earlierPledgeGift = pledgeId
-          ? await this.getRepo().findSucceededGiftOfPledge(trx, tenantId, pledgeId)
+          ? await this.getRepo().findEarlierGiftOfPledge(trx, tenantId, pledgeId)
           : undefined;
 
         // Waits for a concurrent insert of the same id to commit or roll back before deciding.
@@ -675,9 +836,9 @@ export class DonationsService {
         if (!inserted) {
           // Tenant-scoped, so an id already held by ANOTHER workspace throws here and is never
           // mistaken for success (the constraint is across all workspaces).
-          const alreadyRecorded = await this.getRepo().getByStripeSessionIdOrThrow(trx, tenantId, sessionId);
-          return { isFirstGift: false, record: alreadyRecorded };
+          return this.getRepo().getByStripeSessionIdOrThrow(trx, tenantId, sessionId);
         }
+        if (formMailJobId) await this.relatedRepo.releaseHeldFormMail(trx, tenantId, formMailJobId);
 
         // Every gift is acknowledged, unconditionally — no workspace setting, no receipting regime,
         // no mailing address required. A donor who gives and hears nothing back assumes the payment
@@ -707,34 +868,42 @@ export class DonationsService {
           );
         }
 
-        // No pledge at all, or the pledge's first successful gift.
-        return { isFirstGift: !earlierPledgeGift, record: inserted };
+        // No pledge at all, or the pledge's first gift. A job starts the 'donation_recorded'
+        // automations: it is retried when starting them fails, and a fault in an automation cannot
+        // stop the gift from being recorded.
+        if (personId && !earlierPledgeGift) {
+          await this.relatedRepo.insertPendingJob(
+            trx,
+            tenantId,
+            { type: 'trigger_donation_recorded', tenant_id: tenantId, donation_id: inserted.id },
+            FIRST_GIFT_TRIGGER_ATTEMPTS,
+          );
+        }
+
+        return inserted;
       });
-
-    if (isFirstGift && personId) {
-      try {
-        // Starts the 'donation_recorded' automations (the trigger name in the Zod enum + UI card).
-        await emitDomainEvent({ type: 'donation.first_gift_recorded', tenantId, personId });
-      } catch (workflowErr) {
-        logger.error({ err: workflowErr }, 'Failed to trigger workflow on donation_recorded');
-      }
-    }
-
-    return record;
   }
 
   /**
-   * Reverse a donation because Stripe reported a full refund or a lost chargeback. Flips the status
-   * to a terminal reversed state (so it drops out of contribution totals, which count only
+   * Reverse a donation because Stripe reported a full refund, or mark it disputed because a chargeback
+   * was opened. Flips the status (so it drops out of contribution totals, which count only
    * 'succeeded'), stamps refunded_at, and records an activity entry. Idempotent — a duplicate or
    * retried webhook for the same reversal is a no-op. A full refund is final: a later dispute on the
    * same gift changes nothing, because winning it would count money that was given back. Returns true
    * when a donation matched.
+   *
+   * `dispute` is the chargeback behind a 'disputed' status. Over part of the gift, its receipts are
+   * flagged for reissue, because the rest of the gift is kept whatever the bank decides.
    */
   public async reverseDonation(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null; status: ReversedStatus },
+    opts: {
+      paymentIntentId: string | null;
+      invoiceId: string | null;
+      status: ReversedStatus;
+      dispute?: DisputeReport;
+    },
   ): Promise<boolean> {
     const donation = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, opts.invoiceId);
     if (!donation) {
@@ -754,46 +923,114 @@ export class DonationsService {
         // Checked again on the locked row: a refund handled at the same moment must not be overwritten.
         const locked = await this.getRepo().lockDonationById(trx, tenantId, donation.id);
         if (isSettled(locked.status)) return;
-
-        await this.getRepo().setStatusAndRefundedAt(trx, {
-          tenant_id: tenantId,
-          id: donation.id,
-          status: opts.status,
-          refunded_at: new Date(),
-        });
-
-        // A reversed gift may not keep an uncancelled receipt (per-gift receipts cancel; a
-        // cumulative receipt covering it cancels + flags reissue; statements regenerate on rerun).
-        const receiptsController = new DonationReceiptsController();
-        await receiptsController.cancelReceiptsForReversedDonation(
-          trx,
-          tenantId,
-          userId,
-          donation.id,
-          opts.status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)',
-        );
-
-        if (donation.person_id) {
-          const verb = opts.status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
-          await this.relatedRepo.insertPersonActivityBestEffort(
-            {
-              tenant_id: tenantId,
-              user_id: userId,
-              person_id: donation.person_id,
-              activity: `Donation of ${formatMoney(donation.amount, toWorkspaceCurrency(donation.currency))} ${verb}`,
-            },
-            trx,
-          );
-        }
+        const { dispute } = opts;
+        // The loss of this chargeback was already subtracted, so its opening is old news.
+        if (dispute && dispute.id in lostDisputesOf(locked)) return;
+        const part = dispute ? disputedCents(locked, dispute) : locked.amount;
+        const isPartOfGift = part < locked.amount - locked.refunded_amount;
+        await this.reverseLockedGift(trx, tenantId, userId, locked, opts.status, isPartOfGift ? part : undefined);
       });
     return true;
   }
 
   /**
+   * Take a gift whose row is locked out of the totals. `disputedPart` is set when a chargeback covers
+   * only that much of it.
+   */
+  private async reverseLockedGift(
+    trx: Transaction<Models>,
+    tenantId: string,
+    userId: string,
+    donation: Selectable<Models['donations']>,
+    status: ReversedStatus,
+    disputedPart?: number,
+  ): Promise<void> {
+    await this.getRepo().setStatusAndRefundedAt(trx, {
+      tenant_id: tenantId,
+      id: donation.id,
+      status,
+      refunded_at: new Date(),
+    });
+
+    const verb = status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
+    const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
+    const receiptsController = new DonationReceiptsController();
+    if (disputedPart === undefined) {
+      // A reversed gift may not keep an uncancelled receipt (per-gift receipts cancel; a
+      // cumulative receipt covering it cancels + flags reissue; statements regenerate on rerun).
+      await receiptsController.cancelReceiptsForReversedDonation(trx, tenantId, userId, donation.id, verb);
+    } else {
+      await receiptsController.cancelReceiptsForPartialRefund(
+        trx,
+        tenantId,
+        userId,
+        donation.id,
+        'partly charged back',
+      );
+    }
+
+    await this.logGiftActivity(
+      trx,
+      donation,
+      userId,
+      disputedPart === undefined
+        ? `Donation of ${money(donation.amount)} ${verb}`
+        : `${money(disputedPart)} of a ${money(donation.amount)} donation ${verb}`,
+    );
+  }
+
+  /**
+   * Store what the donor has back of a gift whose row is locked. The rest still counts, and the gift is
+   * reversed when nothing is left. Receipts state the old amount, so they are cancelled and flagged
+   * for reissue. `cause` completes the activity entry.
+   */
+  private async setReturnedCents(
+    trx: Transaction<Models>,
+    tenantId: string,
+    userId: string,
+    donation: Selectable<Models['donations']>,
+    change: { returnedCents: number; status: 'succeeded' | 'disputed'; cause: KeptAmountChange; activity: string },
+  ): Promise<void> {
+    if (change.returnedCents >= donation.amount) {
+      await this.reverseLockedGift(trx, tenantId, userId, donation, DONATION_STATUS.refunded);
+      return;
+    }
+    await this.getRepo().setReturnedAmount(trx, {
+      tenant_id: tenantId,
+      id: donation.id,
+      status: change.status,
+      refunded_amount: change.returnedCents,
+    });
+    await new DonationReceiptsController().cancelReceiptsForPartialRefund(
+      trx,
+      tenantId,
+      userId,
+      donation.id,
+      change.cause,
+    );
+    const kept = formatMoney(donation.amount - change.returnedCents, toWorkspaceCurrency(donation.currency));
+    await this.logGiftActivity(trx, donation, userId, `${change.activity}, ${kept} kept`);
+  }
+
+  /** One entry in the donor's activity log. It must not undo the change it describes. */
+  private async logGiftActivity(
+    trx: Transaction<Models>,
+    donation: Selectable<Models['donations']>,
+    userId: string,
+    activity: string,
+  ): Promise<void> {
+    if (!donation.person_id) return;
+    await this.relatedRepo.insertPersonActivityBestEffort(
+      { tenant_id: donation.tenant_id, user_id: userId, person_id: donation.person_id, activity },
+      trx,
+    );
+  }
+
+  /**
    * Record that part of a gift was refunded. `refundedCents` is Stripe's running total for the charge,
-   * so a repeated or older event is not larger than what is stored and changes nothing. The gift stays
-   * 'succeeded' and counts for the amount kept; its receipts are cancelled and flagged for reissue.
-   * Returns true when a donation matched.
+   * so a repeated or older event is not larger than what is stored and changes nothing. That total
+   * leaves out chargebacks, so the lost ones are added. The gift stays 'succeeded' and counts for the
+   * amount kept; its receipts are cancelled and flagged for reissue. Returns true when a donation matched.
    */
   public async recordPartialRefund(
     tenantId: string,
@@ -803,32 +1040,100 @@ export class DonationsService {
     const { paymentIntentId, invoiceId, refundedCents } = opts;
     const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, paymentIntentId, invoiceId);
     if (!found) return false;
-    if (refundedCents >= found.amount) {
-      return this.reverseDonation(tenantId, userId, { paymentIntentId, invoiceId, status: DONATION_STATUS.refunded });
-    }
 
     await this.getRepo()
       .db.transaction()
       .execute(async (trx) => {
         // Locked before comparing, so two refund events handled at once cannot store the smaller total.
         const donation = await this.getRepo().lockDonationById(trx, tenantId, found.id);
-        if (donation.status === DONATION_STATUS.refunded || refundedCents <= donation.refunded_amount) return;
+        const returnedCents = refundedCents + lostCentsOf(donation);
+        if (donation.status === DONATION_STATUS.refunded || returnedCents <= donation.refunded_amount) return;
 
-        await this.getRepo().setRefundedAmount(trx, tenantId, donation.id, refundedCents);
-        await new DonationReceiptsController().cancelReceiptsForPartialRefund(trx, tenantId, userId, donation.id);
+        const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
+        await this.setReturnedCents(trx, tenantId, userId, donation, {
+          returnedCents,
+          status: donation.status === DONATION_STATUS.disputed ? DONATION_STATUS.disputed : DONATION_STATUS.succeeded,
+          cause: 'partly refunded',
+          activity: `${money(refundedCents)} of a ${money(donation.amount)} donation refunded`,
+        });
+      });
+    return true;
+  }
 
-        if (donation.person_id) {
-          const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
-          await this.relatedRepo.insertPersonActivity(
-            {
-              tenant_id: tenantId,
-              user_id: userId,
-              person_id: donation.person_id,
-              activity: `${money(refundedCents)} of a ${money(donation.amount)} donation refunded, ${money(donation.amount - refundedCents)} kept`,
-            },
-            trx,
-          );
-        }
+  /**
+   * Record that the workspace lost a chargeback: the bank keeps the disputed amount. Only that amount
+   * is subtracted, and the gift is reversed when nothing is left. The dispute id is stored with it, so
+   * the same loss is subtracted once. Returns true when a donation matched.
+   */
+  public async recordLostDispute(
+    tenantId: string,
+    userId: string,
+    opts: { paymentIntentId: string | null; dispute: DisputeReport },
+  ): Promise<boolean> {
+    const { paymentIntentId, dispute } = opts;
+    const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, paymentIntentId, null);
+    if (!found) return false;
+
+    await this.getRepo()
+      .db.transaction()
+      .execute(async (trx) => {
+        const donation = await this.getRepo().lockDonationById(trx, tenantId, found.id);
+        const alreadyLost = lostDisputesOf(donation);
+        if (dispute.id in alreadyLost) return;
+        const cents = disputedCents(donation, dispute);
+        await this.getRepo().setLostDisputes(trx, tenantId, donation.id, { ...alreadyLost, [dispute.id]: cents });
+        // A gift already given back in full stays that way.
+        if (donation.status === DONATION_STATUS.refunded) return;
+
+        const money = (value: number): string => formatMoney(value, toWorkspaceCurrency(donation.currency));
+        await this.setReturnedCents(trx, tenantId, userId, donation, {
+          returnedCents: donation.refunded_amount + cents,
+          status: DONATION_STATUS.succeeded,
+          cause: 'partly charged back',
+          activity: `${money(cents)} of a ${money(donation.amount)} donation charged back`,
+        });
+      });
+    return true;
+  }
+
+  /**
+   * Record that a refund did not reach the donor: Stripe returned the money to the workspace.
+   * `refundedCents` is what Stripe says is refunded now, without the failed refund, so handling the
+   * same failure twice changes nothing. Returns true when a donation matched.
+   *
+   * That total can also be larger than what is stored: another refund's own event is still waiting. It
+   * is stored here, because that event is older than this one and will be skipped (stripe-event-order.ts).
+   *
+   * As after a won chargeback, a cancelled receipt is not reissued automatically.
+   */
+  public async undoFailedRefund(
+    tenantId: string,
+    userId: string,
+    opts: { paymentIntentId: string | null; refundedCents: number },
+  ): Promise<boolean> {
+    const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, null);
+    if (!found) return false;
+
+    await this.getRepo()
+      .db.transaction()
+      .execute(async (trx) => {
+        const donation = await this.getRepo().lockDonationById(trx, tenantId, found.id);
+        const isReversed = donation.status === DONATION_STATUS.refunded;
+        const storedCents = isReversed ? donation.amount : donation.refunded_amount;
+        const returnedCents = opts.refundedCents + lostCentsOf(donation);
+        if (returnedCents === storedCents || (isReversed && returnedCents > storedCents)) return;
+
+        const money = (cents: number): string => formatMoney(cents, toWorkspaceCurrency(donation.currency));
+        const gift = `a ${money(donation.amount)} donation`;
+        const isLess = returnedCents < storedCents;
+        await this.setReturnedCents(trx, tenantId, userId, donation, {
+          returnedCents,
+          status: donation.status === DONATION_STATUS.disputed ? DONATION_STATUS.disputed : DONATION_STATUS.succeeded,
+          cause: isLess ? 'kept after a refund failed' : 'partly refunded',
+          activity: isLess
+            ? `A refund of ${money(storedCents - returnedCents)} on ${gift} failed`
+            : `${money(opts.refundedCents)} of ${gift} refunded`,
+        });
       });
     return true;
   }

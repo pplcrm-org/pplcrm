@@ -14,6 +14,7 @@ import {
   nameSchema,
   notesSchema,
   nullableEmailSchema,
+  PHONE_MAX_LENGTH,
   phoneSchema,
   queryBuilderNodeSchema,
   refinePageSpan,
@@ -21,6 +22,8 @@ import {
   uuidSchema,
   type QueryBuilderGroupNode,
 } from './core.schema';
+import { HouseholdsImportRowObj, PersonsImportRowObj } from './import-rows.schema';
+import { UpdateHouseholdsObj } from './persons.schema';
 
 describe('nameSchema', () => {
   const schema = nameSchema('Name');
@@ -59,9 +62,49 @@ describe('descriptionSchema / notesSchema / phoneSchema', () => {
   it('phoneSchema is optional and carries the field name in its error', () => {
     const schema = phoneSchema('Mobile');
     expect(schema.parse(null)).toBeNull();
-    const result = schema.safeParse('9'.repeat(31));
+    expect(schema.safeParse('9'.repeat(PHONE_MAX_LENGTH)).success).toBe(true);
+    const result = schema.safeParse('9'.repeat(PHONE_MAX_LENGTH + 1));
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.issues[0]?.message).toBe('Mobile is too long');
+  });
+
+  // C1:FIELD-8: a longer number would block every later edit of that record by staff.
+  it('any home phone the household import accepts can be saved again by staff', () => {
+    const accepted = '9'.repeat(50);
+    expect(HouseholdsImportRowObj.safeParse({ home_phone: accepted }).success).toBe(true);
+    expect(HouseholdsImportRowObj.safeParse({ home_phone: `${accepted}9` }).success).toBe(false);
+    expect(UpdateHouseholdsObj.safeParse({ home_phone: accepted }).success).toBe(true);
+  });
+});
+
+// C2:ADMIN-5: the imports took longer address parts than the edit form, which then refused every save.
+describe('address parts of an imported row', () => {
+  const longest = Object.fromEntries(
+    Object.entries({
+      apt: 50,
+      street_num: 50,
+      street1: 200,
+      street2: 200,
+      city: 100,
+      state: 100,
+      zip: 20,
+      country: 100,
+    }),
+  );
+  const parts = Object.keys(longest);
+
+  it.each(parts)('the longest %s that the households import accepts can be saved again by staff', (part) => {
+    const row = { [part]: 'x'.repeat(longest[part] ?? 0) };
+    expect(HouseholdsImportRowObj.safeParse(row).success).toBe(true);
+    expect(UpdateHouseholdsObj.safeParse(row).success).toBe(true);
+  });
+
+  it.each(parts)('the imports and the edit form refuse the same %s', (part) => {
+    const row = { [part]: 'x'.repeat((longest[part] ?? 0) + 1) };
+    for (const schema of [HouseholdsImportRowObj, PersonsImportRowObj, UpdateHouseholdsObj])
+      expect(schema.safeParse(row).success).toBe(false);
+    const fits = { [part]: 'x'.repeat(longest[part] ?? 0) };
+    expect(PersonsImportRowObj.safeParse(fits).success).toBe(true);
   });
 });
 

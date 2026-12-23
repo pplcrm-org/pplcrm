@@ -95,6 +95,50 @@ describe('ConfirmDialogHost — every close path settles the promise', () => {
     fixture.detectChanges();
     await expect(stillPending(next)).resolves.toBe(PENDING);
   });
+
+  // The router can ask "Leave without saving?" again right after the first answer. The browser reports
+  // the first dialog's close later, when the second one is already open.
+  describe('when the browser reports a close late', () => {
+    beforeEach(() => {
+      Object.assign(dlg, {
+        showModal: () => dlg.setAttribute('open', ''),
+        close: () => {
+          dlg.removeAttribute('open');
+          setTimeout(() => dlg.dispatchEvent(new Event('close')));
+        },
+      });
+    });
+
+    const reported = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+    it('keeps the next dialog open', async () => {
+      const first = svc.confirm({ title: 'Leave without saving?' });
+      fixture.detectChanges();
+      fixture.componentInstance.onConfirm();
+      fixture.detectChanges();
+      const second = svc.confirm({ title: 'Leave without saving?' });
+      fixture.detectChanges();
+      await reported();
+
+      await expect(first).resolves.toBe(true);
+      await expect(stillPending(second)).resolves.toBe(PENDING);
+      expect(svc.isOpenSignal()).toBe(true);
+    });
+
+    it('control: Escape still cancels the next dialog', async () => {
+      void svc.confirm({ title: 'First' });
+      fixture.detectChanges();
+      fixture.componentInstance.onConfirm();
+      fixture.detectChanges();
+      const second = svc.confirm({ title: 'Second' });
+      fixture.detectChanges();
+      await reported();
+
+      dlg.removeAttribute('open');
+      dlg.dispatchEvent(new Event('close'));
+      await expect(second).resolves.toBe(false);
+    });
+  });
 });
 
 describe('ConfirmDialogService — a second dialog cannot orphan the first', () => {

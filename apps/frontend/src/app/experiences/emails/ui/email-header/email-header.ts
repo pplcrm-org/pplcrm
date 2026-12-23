@@ -88,6 +88,7 @@ export class EmailHeader {
     this.savingName = true;
     try {
       await this.personsSvc.update(personId, { first_name: first_name.trim(), last_name: last_name.trim() });
+      this.personsSvc.triggerRefresh();
       this.store.refreshEmailHeader(emailId);
       if (this.emailId() === emailId) this.editingName.set(false);
     } catch (e) {
@@ -104,6 +105,7 @@ export class EmailHeader {
     const emailId = this.email().id;
     try {
       await this.personsSvc.attachTag(person.id, tagName, 'tag');
+      this.personsSvc.triggerRefresh();
       this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Tag "${tagName}" added`);
     } catch (e) {
@@ -118,6 +120,7 @@ export class EmailHeader {
     const emailId = this.email().id;
     try {
       await this.personsSvc.detachTag(person.id, tagName, 'tag');
+      this.personsSvc.triggerRefresh();
       this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Tag "${tagName}" removed`);
     } catch (e) {
@@ -132,6 +135,7 @@ export class EmailHeader {
     const emailId = this.email().id;
     try {
       await this.personsSvc.attachTag(person.id, issueName, 'issue');
+      this.personsSvc.triggerRefresh();
       this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Issue "${issueName}" added`);
     } catch (e) {
@@ -146,6 +150,7 @@ export class EmailHeader {
     const emailId = this.email().id;
     try {
       await this.personsSvc.detachTag(person.id, issueName, 'issue');
+      this.personsSvc.triggerRefresh();
       this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Issue "${issueName}" removed`);
     } catch (e) {

@@ -1,5 +1,6 @@
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { sql } from 'kysely';
 import type { Selectable, Transaction } from 'kysely';
 
 export class MapListsPersonsRepo extends BaseRepository<'map_lists_persons'> {
@@ -38,6 +39,24 @@ export class MapListsPersonsRepo extends BaseRepository<'map_lists_persons'> {
       .where('tenant_id', '=', tenantId)
       .where('list_id', '=', listId)
       .execute();
+  }
+
+  /**
+   * Out of these ids, the people that still exist. They cannot be deleted before the transaction ends,
+   * so a membership row for each of them can be inserted.
+   */
+  public async lockExistingPersonIds(trx: Transaction<Models>, tenantId: string, ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await trx
+      .selectFrom('persons')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      // One bound value however long the list is: one per id would pass Postgres's limit of 65535.
+      .where(sql<boolean>`id = any(${ids}::bigint[])`)
+      .orderBy('id')
+      .forKeyShare()
+      .execute();
+    return rows.map((row) => String(row.id));
   }
 
   /** Remove every saved member of one list. */

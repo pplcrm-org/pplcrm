@@ -192,9 +192,9 @@
             </p>
             } @else if (volunteerSearch().trim() && volunteerSearchResults().length === 0) {
             <p class="text-xs text-base-content/60">
-              Nobody here matches that. This search covers the first 1,000 people tagged
-              <strong>volunteer</strong> who aren't already on this roster — tag someone on their profile to make them
-              findable.
+              No matching volunteer. This search covers people with a volunteer status of Prospective, Active or
+              Inactive who aren’t already on this roster. To add someone else, first set their volunteer status on their
+              profile.
             </p>
             }
           </div>
@@ -344,6 +344,7 @@
         </pc-card>
         }
         <pc-card title="Scheduling">
+          @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
             label="Start Date & Time *"
@@ -362,7 +363,13 @@
             @if (endBeforeStartError()) {
             <p class="text-xs text-error mt-0.5 pl-1">✗ End date & time must be after the start date & time.</p>
             }
+            <p class="mt-1 pl-1 text-xs text-base-content/60">
+              Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
+            </p>
           </div>
+          } @else {
+          <div class="skeleton h-36 w-full"></div>
+          }
 
           <pc-input
             id="capacity"
@@ -445,11 +452,11 @@
           <div pc-overview-prefix class="space-y-2 mb-2">
             <div class="flex justify-between">
               <span>Start:</span>
-              <span class="font-semibold">{{ detail()?.start_time | date:'medium' }}</span>
+              <span class="font-semibold">{{ detail()?.start_time | pcDateTime }}</span>
             </div>
             <div class="flex justify-between">
               <span>End:</span>
-              <span class="font-semibold">{{ detail()?.end_time | date:'medium' }}</span>
+              <span class="font-semibold">{{ detail()?.end_time | pcDateTime }}</span>
             </div>
           </div>
         </pc-entity-overview>

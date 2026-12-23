@@ -16,7 +16,8 @@ import { BaseController } from '../../lib/base.controller';
 import { uniqueSlug } from '../../lib/slug';
 import { WebFormsRepo } from './repositories/web-forms.repo';
 import { PublicSubmissionRepo } from './repositories/public-submission.repo';
-import type { OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
+import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
+import type { Transaction } from 'kysely';
 import { TRPCError } from '@trpc/server';
 import type { PublicTenant } from '../../lib/public-tenant';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
@@ -44,6 +45,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
   public async getDonationFormPublic(tenantId: string, slug: string) {
     return this.publicSubmission.getDonationFormPublic(tenantId, slug);
+  }
+
+  public isCampaignArchived(form: { tenant_id: string; campaign_id: string }): Promise<boolean> {
+    return this.publicSubmission.isCampaignArchived(form);
   }
 
   public async submitFormPublic(
@@ -86,7 +91,10 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   public async addForm(payload: AddWebFormType, auth: IAuthKeyPayload) {
     const row = {
       tenant_id: auth.tenant_id,
-      campaign_id: await this.campaignsRepo.resolveForWrite({ tenant_id: auth.tenant_id }),
+      campaign_id: await this.campaignsRepo.resolveForWrite({
+        tenant_id: auth.tenant_id,
+        campaign_id: payload.campaign_id,
+      }),
       slug: await this.uniqueSlug(auth.tenant_id, payload.name),
       name: payload.name,
       description: payload.description ?? null,
@@ -101,12 +109,15 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       createdby_id: auth.user_id,
       updatedby_id: auth.user_id,
     };
-    const created = await this.add(row as any);
-    const createdId = (created as Record<string, unknown> | undefined)?.['id'];
-    if (createdId != null && payload.target_lists?.length) {
-      await this.syncTargetLists(auth, String(createdId), payload.target_lists);
-    }
-    return created;
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const created = await this.add(row as any, trx);
+        if (payload.target_lists?.length) {
+          await this.syncTargetLists(trx, auth, String(created.id), payload.target_lists);
+        }
+        return created;
+      });
   }
 
   public async updateForm(id: string, payload: UpdateWebFormType, auth: IAuthKeyPayload) {
@@ -142,15 +153,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       });
     }
 
-    const updated = await this.update({
-      tenant_id: auth.tenant_id,
-      id,
-      row,
-    });
-    if (payload.target_lists !== undefined) {
-      await this.syncTargetLists(auth, id, payload.target_lists ?? []);
-    }
-    return updated;
+    return this.updateWithTargetLists(id, row, payload.target_lists, auth);
   }
 
   public async getSubmissionsCount(formId: string, tenantId: string): Promise<number> {
@@ -163,8 +166,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   // ---------------------------------------------------------------------------
 
   /** All non-donation forms as cards for the browse page, fields normalized for the preview. */
-  public async listForms(tenantId: string) {
-    const rows = await this.getRepo().listForms(tenantId);
+  public async listForms(tenantId: string, options?: { campaignId?: string }) {
+    const rows = await this.getRepo().listForms(tenantId, options);
     return rows.map((row) => normalizeForm(row));
   }
 
@@ -257,11 +260,27 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       row['fields'] = JSON.stringify(normForm(patch.fields));
     }
 
-    const updated = await this.update({ tenant_id: auth.tenant_id, id, row });
-    if (patch.target_lists !== undefined) {
-      await this.syncTargetLists(auth, id, patch.target_lists ?? []);
-    }
-    return normalizeForm(updated);
+    return normalizeForm(await this.updateWithTargetLists(id, row, patch.target_lists, auth));
+  }
+
+  /**
+   * Save a form and, when `listIds` is given, the lists it adds people to, as one step: a submission
+   * that arrives during the save sees the lists before it or after it, never none.
+   */
+  private updateWithTargetLists(
+    id: string,
+    row: OperationDataType<'web_forms', 'update'>,
+    listIds: string[] | null | undefined,
+    auth: IAuthKeyPayload,
+  ) {
+    return this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await this.getRepo().lockForm(trx, { tenant_id: auth.tenant_id, id });
+        const updated = await this.update({ tenant_id: auth.tenant_id, id, row }, {}, trx);
+        if (listIds !== undefined) await this.syncTargetLists(trx, auth, id, listIds ?? []);
+        return updated;
+      });
   }
 
   /**
@@ -270,18 +289,23 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
    * the transition, but nothing reads it for behavior anymore). Ids that
    * don't resolve to a live list in the tenant are dropped.
    */
-  private async syncTargetLists(auth: IAuthKeyPayload, formId: string, listIds: string[]): Promise<void> {
+  private async syncTargetLists(
+    trx: Transaction<Models>,
+    auth: IAuthKeyPayload,
+    formId: string,
+    listIds: string[],
+  ): Promise<void> {
     const candidates = [...new Set(listIds.map((id) => String(id)))].filter((id) => /^\d+$/.test(id));
     let liveIds: string[] = [];
     if (candidates.length > 0) {
-      const rows = await this.getRepo().findLiveListIds({ tenant_id: auth.tenant_id, ids: candidates });
+      const rows = await this.getRepo().findLiveListIds(trx, { tenant_id: auth.tenant_id, ids: candidates });
       liveIds = rows.map((r) => String(r.id));
     }
 
-    await this.getRepo().deleteTargetLists({ tenant_id: auth.tenant_id, web_form_id: formId });
+    await this.getRepo().deleteTargetLists(trx, { tenant_id: auth.tenant_id, web_form_id: formId });
 
     if (liveIds.length > 0) {
-      await this.getRepo().insertTargetLists({
+      await this.getRepo().insertTargetLists(trx, {
         tenant_id: auth.tenant_id,
         web_form_id: formId,
         list_ids: liveIds,

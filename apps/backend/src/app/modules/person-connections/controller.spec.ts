@@ -171,6 +171,41 @@ describe('PersonConnectionsController', () => {
     expect(forB).toHaveLength(0);
   });
 
+  // D5:8, C6:CORE-8: the row was refused for a missing column, and the error was only written to the log.
+  it('writes adding and removing a connection to the activity log of the person', async () => {
+    const created = (await controller.addConnection(
+      personA,
+      { to_person_id: personB, relation_type: 'spouse' },
+      auth,
+    )) as { id: string };
+    await controller.removeConnection(String(created.id), auth);
+
+    const rows = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'user_id', 'createdby_id', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .where('entity_id', '=', personA)
+      .orderBy('id')
+      .execute();
+    const names = await db
+      .selectFrom('persons')
+      .select(['id', 'first_name'])
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    const nameOf = (id: string) => `${names.find((p: { id: string }) => String(p.id) === id).first_name} Test`;
+    const metadata = {
+      entity_label: nameOf(personA),
+      relation_type: 'spouse',
+      to_person_id: personB,
+      to_person_name: nameOf(personB),
+    };
+    expect(rows).toEqual([
+      { activity: 'assign', user_id: userId, createdby_id: userId, metadata },
+      { activity: 'unassign', user_id: userId, createdby_id: userId, metadata },
+    ]);
+  });
+
   it('should count connections for a person', async () => {
     await controller.addConnection(personA, { to_person_id: personB, relation_type: 'colleague' }, auth);
     const count = await controller.countForPerson(personA, auth);

@@ -15,6 +15,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-selector';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 import { AuthService } from '../../../auth/auth-service';
+import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 
@@ -22,6 +23,7 @@ import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../..
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { injectTypedTimes } from './typed-times';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
@@ -34,6 +36,7 @@ function isZeroCapacity(capacity: number | null): boolean {
 @Component({
   selector: 'pc-event-form',
   imports: [
+    TimeZoneLabelPipe,
     FormField,
     PcInput,
     PcTextarea,
@@ -98,11 +101,9 @@ export class EventFormComponent implements OnInit {
     send_reminder: true,
     send_registration_confirmation: true,
   });
-  protected readonly endBeforeStartError = computed(() => {
-    const { start_time, end_time } = this.payload();
-    if (!start_time || !end_time) return false;
-    return new Date(end_time) <= new Date(start_time);
-  });
+  /** The start and end, typed and shown on the workspace's clock. */
+  protected readonly times = injectTypedTimes(this.payload);
+  protected readonly endBeforeStartError = this.times.endsBeforeItStarts;
   protected readonly error = signal<string | null>(null);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddEventObj);
@@ -214,6 +215,9 @@ export class EventFormComponent implements OnInit {
       await this.eventsFrontendSvc.delete(this.id()!);
       this.eventsFrontendSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
+      // The edits belonged to a record that is gone, so leaving must not ask to save them.
+      this.savedFields.set(this.selectedFields());
+      this.form().reset();
       await this.router.navigate(['/events']);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
@@ -268,19 +272,34 @@ export class EventFormComponent implements OnInit {
     return cents ? this.money.format(cents) : 'Free';
   }
 
+  /** Reads the workspace's time zone, which the start and end are typed in. False when that failed. */
+  private async prepareTimes(): Promise<boolean> {
+    try {
+      await this.times.waitForZone();
+      return true;
+    } catch (err) {
+      this.error.set(err instanceof Error && err.message ? err.message : 'Failed to load the time zone');
+      this.alerts.showError(this.error()!);
+      return false;
+    }
+  }
+
   protected async loadEvent() {
-    if (this.isNew()) return;
+    if (this.isNew()) {
+      await this.prepareTimes();
+      return;
+    }
 
     try {
       const event = (await this.eventsFrontendSvc.getById(this.id()!)) as any;
+      const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
         name: event.name ?? '',
         slug: event.slug ?? '',
         description: event.description ?? '',
         location_address: event.location_address ?? '',
-        start_time: this.toDatetimeLocalString(event.start_time),
-        end_time: this.toDatetimeLocalString(event.end_time),
+        ...times,
         capacity: event.capacity ?? null,
         contact_email: event.contact_email ?? '',
         contact_phone: event.contact_phone ?? '',
@@ -333,6 +352,13 @@ export class EventFormComponent implements OnInit {
       return false;
     }
 
+    const start_time = this.times.start();
+    const end_time = this.times.end();
+    if (!start_time || !end_time) {
+      this.alerts.showError('Enter the date and time of the start and the end.');
+      return false;
+    }
+
     // A typed 0 used to be saved as null and displayed as "Unlimited" — the opposite of
     // what the organizer asked for. Say so, and name the control that does close signups.
     if (isZeroCapacity(this.payload().capacity)) {
@@ -356,8 +382,8 @@ export class EventFormComponent implements OnInit {
       slug: raw.slug.trim(),
       description: raw.description?.trim() || null,
       location_address: raw.location_address?.trim() || null,
-      start_time: new Date(raw.start_time),
-      end_time: new Date(raw.end_time),
+      start_time,
+      end_time,
       capacity: raw.capacity ? Number(raw.capacity) : null,
       contact_email: raw.contact_email?.trim() || null,
       contact_phone: raw.contact_phone?.trim() || null,
@@ -405,6 +431,12 @@ export class EventFormComponent implements OnInit {
       this.alerts.showError('Ticket type name is required');
       return;
     }
+    if (t.capacity !== null && (!Number.isInteger(t.capacity) || t.capacity < 1)) {
+      this.alerts.showError(
+        'Enter a whole number of 1 or more as the ticket capacity, or leave it blank for unlimited.',
+      );
+      return;
+    }
     this.savingTicket.set(true);
     try {
       await this.eventsSvc.addTicketType({
@@ -412,7 +444,7 @@ export class EventFormComponent implements OnInit {
         name: t.name.trim(),
         description: t.description?.trim() || null,
         price_cents: Number(t.price_cents) || 0,
-        capacity: t.capacity ? Number(t.capacity) : null,
+        capacity: t.capacity,
       });
       this.addingTicket.set(false);
       this.alerts.showSuccess('Ticket type added');
@@ -436,13 +468,5 @@ export class EventFormComponent implements OnInit {
   protected startAddTicket() {
     this.newTicket.set({ name: '', description: '', price_cents: 0, capacity: null });
     this.addingTicket.set(true);
-  }
-
-  protected toDatetimeLocalString(val: any): string {
-    if (!val) return '';
-    const date = new Date(val);
-    if (Number.isNaN(date.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 }

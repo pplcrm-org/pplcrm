@@ -11,6 +11,7 @@ export interface ResidentRow {
   dnc: boolean;
   deceased: boolean;
   senior: boolean | null;
+  has_email: boolean;
 }
 
 /** Derived display status — computed from stored lifecycle + knock activity. */
@@ -282,6 +283,17 @@ export interface TurfDoor {
   last_canvasser: string | null;
   last_knocked_at: string | null;
   residents: { id: string; name: string; dnc: boolean }[];
+  /** What volunteers wrote in their surveys here, newest first. Staff only: phones never get notes. */
+  survey_notes: DoorSurveyNote[];
+}
+
+/** One survey's note and issues. `person_name` is null when the answers were the whole household's. */
+export interface DoorSurveyNote {
+  person_name: string | null;
+  canvasser_name: string | null;
+  recorded_at: string;
+  note: string | null;
+  issues: string[];
 }
 
 /**

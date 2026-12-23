@@ -140,4 +140,55 @@ describe('ListsGridComponent', () => {
     // No trigger — refreshCount stays 0
     expect(refreshSpy).not.toHaveBeenCalled();
   });
+
+  // F6:OUT-12. The list page and the list form announce a change through different services.
+  describe('the sentence with the number of lists', () => {
+    const answer = (total: number) => ({
+      rows: Array.from({ length: total }, () => ({ is_dynamic: true })),
+      count: total,
+    });
+    let lists: { getAll: ReturnType<typeof vi.fn>; refreshCount: ReturnType<typeof signal<number>> };
+
+    const settle = async () => {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    beforeEach(async () => {
+      lists = TestBed.inject(ListsService) as unknown as typeof lists;
+      lists.getAll.mockResolvedValue(answer(3));
+      await settle();
+    });
+
+    it('is counted once when the page opens', () => {
+      expect(lists.getAll).toHaveBeenCalledTimes(1);
+      expect(component['summarySentence']()).toMatch(/^3 lists/);
+    });
+
+    it('is counted again after a list was deleted on its own page, or saved in the form', async () => {
+      lists.getAll.mockResolvedValue(answer(2));
+      lists.refreshCount.update((n) => n + 1); // ListView.deleteList
+      await settle();
+      expect(component['summarySentence']()).toMatch(/^2 lists/);
+
+      lists.getAll.mockResolvedValue(answer(4));
+      refreshCount.update((n) => n + 1); // ListForm.save
+      await settle();
+      expect(component['summarySentence']()).toMatch(/^4 lists/);
+      expect(lists.getAll).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the newest answer when an older one arrives later', async () => {
+      let answerOlder: (value: unknown) => void = () => undefined;
+      const older = new Promise((resolve) => (answerOlder = resolve));
+      lists.getAll.mockReturnValueOnce(older).mockResolvedValueOnce(answer(2));
+      lists.refreshCount.update((n) => n + 1);
+      fixture.detectChanges();
+      lists.refreshCount.update((n) => n + 1);
+      await settle();
+      answerOlder(answer(3));
+      await settle();
+      expect(component['summarySentence']()).toMatch(/^2 lists/);
+    });
+  });
 });

@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Router, provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HouseholdsService } from '../../experiences/households/services/households-service';
 import { PersonsService } from '../../experiences/persons/services/persons-service';
@@ -37,5 +37,127 @@ describe('CommandPalette help results', () => {
     fixture.detectChanges();
 
     await vi.waitFor(() => expect(component['results']().some((r) => r.kind === 'Help')).toBe(true));
+  });
+});
+
+// F4:SHR-6
+describe('CommandPalette results that arrive late', () => {
+  const SMITH = [{ id: '9', first_name: 'Ann', last_name: 'Smith', email: null }];
+  const SEARCH_PAUSE_MS = 180;
+  let fixture: ComponentFixture<CommandPalette>;
+  let input: HTMLInputElement;
+  let answers: Array<(rows: unknown[]) => Promise<void>>;
+  let opened: string[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answers = [];
+    opened = [];
+    const getAll = () =>
+      new Promise((resolve) =>
+        answers.push(async (rows) => {
+          resolve({ rows, count: rows.length });
+          await vi.advanceTimersByTimeAsync(0);
+          fixture.detectChanges();
+        }),
+      );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: PersonsService, useValue: { getAll } },
+        { provide: HouseholdsService, useValue: { getAll: () => Promise.resolve({ rows: [], count: 0 }) } },
+        { provide: SearchService, useValue: { doSearchImmediate: vi.fn() } },
+      ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation((url) => {
+      opened.push(String(url));
+      return Promise.resolve(true);
+    });
+    fixture = TestBed.createComponent(CommandPalette);
+    TestBed.inject(CommandPaletteService).open();
+    fixture.detectChanges();
+    input = fixture.nativeElement.querySelector('input');
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  async function type(text: string): Promise<void> {
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    fixture.detectChanges();
+  }
+
+  function press(key: string): void {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    fixture.detectChanges();
+  }
+
+  const rows = (): HTMLElement[] => [...fixture.nativeElement.querySelectorAll('li button')];
+  const rowWith = (text: string) => rows().find((row) => row.textContent?.includes(text));
+  const highlighted = () =>
+    rows()
+      .filter((row) => row.classList.contains('bg-base-200'))
+      .map((row) => row.querySelector('span span')?.textContent?.trim());
+
+  it('lists the people of the current query (control)', async () => {
+    await type('smith');
+    await answers[0]?.(SMITH);
+    expect(rowWith('Ann Smith')).toBeDefined();
+  });
+
+  it.each(['q', ''])('lists no people for "%s" when the answer for a longer query arrives late', async (query) => {
+    await type('smith');
+    await type(query);
+    await answers[0]?.(SMITH);
+    expect(rowWith('Ann Smith')).toBeUndefined();
+  });
+
+  it('keeps the row chosen with the arrow keys when people appear above it, and Enter opens that row', async () => {
+    await type('zzzz');
+    press('ArrowDown');
+    expect(highlighted()).toEqual(['Filter People by "zzzz"']);
+    await answers[0]?.(SMITH);
+    expect(rowWith('Ann Smith')).toBeDefined();
+    expect(highlighted()).toEqual(['Filter People by "zzzz"']);
+
+    press('Enter');
+    expect(opened).toEqual(['/people']);
+  });
+
+  it('keeps the row under the mouse when people appear above it', async () => {
+    await type('zzzz');
+    rowWith('Filter People')?.dispatchEvent(new MouseEvent('mouseenter'));
+    await answers[0]?.(SMITH);
+    expect(highlighted()).toEqual(['Filter People by "zzzz"']);
+  });
+
+  it('highlights and opens the first result when no row was chosen', async () => {
+    await type('zzzz');
+    await answers[0]?.(SMITH);
+    expect(highlighted()).toEqual(['Ann Smith']);
+    press('Enter');
+    expect(opened).toEqual(['/people/9']);
+  });
+
+  it('starts at the first result again after the query changes', async () => {
+    await type('zzzz');
+    press('ArrowDown');
+    await type('zzzzz');
+    await answers[1]?.(SMITH);
+    expect(highlighted()).toEqual(['Ann Smith']);
+  });
+
+  it('moves one row at a time through every row, and from the last to the first', () => {
+    const seen = rows().map(() => {
+      const [row] = highlighted();
+      press('ArrowDown');
+      return row;
+    });
+    expect(seen).toEqual(rows().map((row) => row.querySelector('span span')?.textContent?.trim()));
+    expect(highlighted()).toEqual([seen[0]]);
+    press('ArrowUp');
+    expect(highlighted()).toEqual([seen.at(-1)]);
   });
 });

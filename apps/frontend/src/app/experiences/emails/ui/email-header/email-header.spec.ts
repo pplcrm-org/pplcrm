@@ -32,7 +32,7 @@ const PEOPLE: Record<string, { id: string; first_name: string; last_name: string
 // shared2-2: the header is reused for the next email, and kept the name being edited for the last one.
 describe('EmailHeader name edit when the open email changes', () => {
   let fixture: ComponentFixture<EmailHeader>;
-  const persons = { update: vi.fn(), attachTag: vi.fn(), detachTag: vi.fn() };
+  const persons = { update: vi.fn(), attachTag: vi.fn(), detachTag: vi.fn(), triggerRefresh: vi.fn() };
   const store = {
     getEmailHeaderById: (id: string) => signal({ person: PEOPLE[id] }),
     refreshEmailHeader: vi.fn(),
@@ -124,6 +124,8 @@ describe('EmailHeader name edit when the open email changes', () => {
     await component().saveName('p-jane');
     await fixture.whenStable();
     expect(nameInputs()).toEqual([]);
+    // F5:REC-6: the People page in memory shows the name.
+    expect(persons.triggerRefresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -140,6 +142,7 @@ describe('EmailHeader name edit when the open email changes', () => {
     await saving;
 
     expect(store.refreshEmailHeader).toHaveBeenCalledExactlyOnceWith('A');
+    expect(persons.triggerRefresh).toHaveBeenCalledTimes(1); // People shows the tags and issues
   });
 
   it.each(['markAsSpam', 'moveToInbox'])('%s: a slow move closes only the email that was moved', async (method) => {

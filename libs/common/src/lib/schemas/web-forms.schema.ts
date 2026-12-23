@@ -67,6 +67,8 @@ export const redirectUrlSchema = z
 
 export const AddWebFormObj = z.object({
   name: nameSchema('Web Form name', 100),
+  /** The campaign the page raises money for; the office context when absent (Campaigns §15). */
+  campaign_id: idSchema.optional(),
   description: descriptionSchema(500),
   redirect_url: redirectUrlSchema,
   target_tags: z.array(z.string()).nullable().optional(),
@@ -363,14 +365,26 @@ export const FORM_SUBMISSION_MAX_KEY_LENGTH = 64;
 /** Longest accepted answer value. Roomy for a long-form textarea, far short of unbounded. */
 export const FORM_SUBMISSION_MAX_VALUE_LENGTH = 2000;
 
+const FormSubmissionScalarObj = z
+  .union([z.string(), z.number(), z.boolean(), z.null()])
+  .transform((value) => (value == null ? '' : String(value)));
+
+/** Between the options a visitor ticked for one question, as the hosted form page writes them. */
+const ANSWER_SEPARATOR = ', ';
+
 /**
  * One answer. Scalars are coerced to a string so a JSON integration sending
- * `{"seats": 2}` still works, while objects and arrays are rejected outright —
- * every consumer downstream treats an answer as text.
+ * `{"seats": 2}` still works. A form pasted into a website sends one value for
+ * every box that is ticked, so several scalars under one key become one text.
+ * Anything else is rejected — every consumer downstream treats an answer as text.
  */
 const FormSubmissionValueObj = z
-  .union([z.string(), z.number(), z.boolean(), z.null()])
-  .transform((value) => (value == null ? '' : String(value)))
+  .union([
+    FormSubmissionScalarObj,
+    z
+      .array(FormSubmissionScalarObj)
+      .transform((values) => values.filter((value) => value.trim() !== '').join(ANSWER_SEPARATOR)),
+  ])
   .refine((value) => value.length <= FORM_SUBMISSION_MAX_VALUE_LENGTH, {
     message: `Each answer must be ${FORM_SUBMISSION_MAX_VALUE_LENGTH} characters or fewer.`,
   });

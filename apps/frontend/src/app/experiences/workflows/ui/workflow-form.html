@@ -132,7 +132,7 @@
     </div>
   </div>
   } @else {
-  <pc-tabs [tabs]="tabs()" [(activeTab)]="activeTab">
+  <pc-tabs [tabs]="tabs()" [activeTab]="activeTab()" (activeTabChange)="selectTab($event)">
     <!-- SEQUENCE DESIGNER ------------------------------------------------------>
     <pc-tab-panel id="sequence" [activeTab]="activeTab()">
       <div class="flex w-full flex-col items-start gap-6 lg:flex-row">
@@ -185,11 +185,12 @@
               <span class="text-base-content/70">Quiet for</span>
               <input
                 type="number"
-                min="7"
-                max="730"
+                [min]="lapsedMinDays"
+                [max]="lapsedMaxDays"
                 class="input input-bordered input-sm w-20 text-center"
-                [value]="payload().trigger_event_id || '90'"
-                (change)="setTriggerTarget($any($event.target).value)"
+                data-testid="lapsed-days"
+                [value]="payload().trigger_event_id"
+                (change)="setLapsedDays($event)"
               />
               <span class="text-base-content/70">days (no opens or clicks)</span>
             </div>
@@ -588,7 +589,7 @@
                 ><span class="font-mono">{{ stepsState().status === 'loaded' ? steps().length : '—' }}</span>
               </div>
               <div class="flex justify-between">
-                <span>Enrolled contacts</span><span class="font-mono">{{ enrollments().length }}</span>
+                <span>Enrolled contacts</span><span class="font-mono">{{ enrollmentCounts().total }}</span>
               </div>
             </div>
           </section>
@@ -697,7 +698,31 @@
             </tbody>
           </table>
         </div>
-        }
+        @if (enrollmentPageCount() > 1) {
+        <div class="flex items-center justify-between gap-3 text-xs text-base-content/60">
+          <span aria-live="polite">{{ enrollmentRangeLabel() }}</span>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              [disabled]="enrollmentPage() === 0 || enrollmentsLoading()"
+              (click)="showEnrollmentPage(enrollmentPage() - 1)"
+            >
+              <pc-icon name="chevron-left" [size]="3"></pc-icon>
+              Previous
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              [disabled]="enrollmentPage() >= enrollmentPageCount() - 1 || enrollmentsLoading()"
+              (click)="showEnrollmentPage(enrollmentPage() + 1)"
+            >
+              Next
+              <pc-icon name="chevron-right" [size]="3"></pc-icon>
+            </button>
+          </div>
+        </div>
+        } }
       </div>
     </pc-tab-panel>
   </pc-tabs>

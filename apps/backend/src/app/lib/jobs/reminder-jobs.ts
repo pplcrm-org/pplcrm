@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -22,6 +22,67 @@ export const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
 
 /** Rows per INSERT, so that a very large event stays below Postgres's limit on bound parameters. */
 const INSERT_CHUNK_SIZE = 1000;
+
+/**
+ * Why a reminder must not be sent now, or null when it must.
+ *
+ * A job can run hours after its time, because mail over the hourly limit waits and a failing mail
+ * provider is tried again. By then the event may have started. Or the start was moved while the job
+ * ran: that save queued a reminder for the new time and could not remove this one.
+ */
+export async function reminderSkipReason(
+  db: Kysely<Models>,
+  input: {
+    tenant_id: string;
+    type: ReminderJobType;
+    target_id: string;
+    /** When the event starts now. */
+    start_time: Date;
+    /** The start this job was queued for. Old jobs do not say. */
+    queued_for: string | undefined;
+  },
+): Promise<string | null> {
+  if (input.start_time.getTime() <= Date.now()) return 'it has already started';
+  const startIso = input.start_time.toISOString();
+  if (input.queued_for === undefined || input.queued_for === startIso) return null;
+
+  const replacement = await db
+    .selectFrom('background_jobs')
+    .select('id')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('status', 'in', ['pending', 'processing', 'completed'])
+    .where(sql`payload->>'type'`, '=', input.type)
+    .where(sql`payload->>${sql.lit(REMINDER_TARGET_KEYS[input.type])}`, '=', input.target_id)
+    .where(sql`payload->>'startTime'`, '=', startIso)
+    .limit(1)
+    .executeTakeFirst();
+  return replacement ? 'another reminder was queued for the new start time' : null;
+}
+
+/**
+ * Whether the reminder of one registration or shift for this start was sent, or is being sent. Being
+ * inside the last day does not show it: a reminder can wait for the hourly limit or for a failing mail
+ * provider. Read from the finished jobs, see {@link rescheduleReminders}.
+ */
+export async function wasReminded(
+  trx: Transaction<Models>,
+  input: { tenant_id: string; type: ReminderJobType; target_id: string; start_time: Date },
+): Promise<boolean> {
+  const sent = await trx
+    .selectFrom('background_jobs')
+    .select('id')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('status', 'in', ['completed', 'processing'])
+    .where(sql`payload->>'type'`, '=', input.type)
+    .where(sql`payload->>${sql.lit(REMINDER_TARGET_KEYS[input.type])}`, '=', input.target_id)
+    // Jobs queued by an old version do not say which start they were for.
+    .where(
+      sql<boolean>`coalesce(payload->>'startTime', ${input.start_time.toISOString()}) = ${input.start_time.toISOString()}`,
+    )
+    .limit(1)
+    .executeTakeFirst();
+  return sent !== undefined;
+}
 
 /**
  * Replace the waiting reminders of one event after its start time changed or its reminders were

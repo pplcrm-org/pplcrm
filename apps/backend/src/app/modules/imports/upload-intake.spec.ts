@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_IMPORT_FILE_BYTES } from '../../../../../../libs/common/src';
+import { BadRequestError } from '../../errors/app-errors';
 import { jobPayloadSchema } from '../../lib/jobs/job-payloads';
 import { signUploadHandle } from '../../lib/signed-download';
 import type { StorageService } from '../../lib/storage.service';
@@ -48,6 +49,31 @@ function baseArgs() {
 }
 
 describe('createUploadImport handle verification', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // S1:SCOPE-4: this was UNAUTHORIZED, and the app signs a person out on every UNAUTHORIZED.
+  it('asks for the file again when the upload has expired, and never signs the person out', async () => {
+    const { args } = baseArgs();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 14 * 60_000 });
+    await expect(createUploadImport(args)).resolves.toMatchObject({ import_id: '42' });
+
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    const refusal = createUploadImport(args);
+    await expect(refusal).rejects.toBeInstanceOf(BadRequestError);
+    await expect(refusal).rejects.toThrow(/expired.*upload the file again/i);
+  });
+
+  it.each([
+    ['is garbage', 'not-a-real-handle'],
+    ['belongs to another workspace', signUploadHandle('imports/source/999/abc.csv', '999')],
+  ])('answers BAD_REQUEST when the handle %s', async (_, upload_handle) => {
+    const { args } = baseArgs();
+    args.input = { ...args.input, upload_handle };
+    await expect(createUploadImport(args)).rejects.toBeInstanceOf(BadRequestError);
+  });
+
   it('refuses a garbage handle', async () => {
     const { args } = baseArgs();
     args.input = { ...args.input, upload_handle: 'not-a-real-handle' };

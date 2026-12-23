@@ -21,4 +21,19 @@ describe('TimeAgoPipe', () => {
     expect(markForCheck).toHaveBeenCalledTimes(1);
     expect(pipe.transform(date)).toBe('6 minutes ago');
   });
+
+  // F4:SHR-11
+  it.each([
+    [359, '11 months ago'],
+    [360, '12 months ago'],
+    [364, '12 months ago'],
+    [365, 'a year ago'],
+    [729, 'a year ago'],
+    [730, '2 years ago'],
+  ])('says how old a date of %i days is', (days, text) => {
+    TestBed.configureTestingModule({
+      providers: [TimeAgoPipe, { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }],
+    });
+    expect(TestBed.inject(TimeAgoPipe).transform(new Date(Date.now() - days * 86_400_000))).toBe(text);
+  });
 });

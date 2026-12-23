@@ -65,6 +65,8 @@ const setupTestBed = async (mode: 'new' | 'edit') => {
   mockAlertSvc = {
     showSuccess: vi.fn(),
     showError: vi.fn(),
+    showInfo: vi.fn(),
+    showWarn: vi.fn(),
   };
 
   mockActivatedRoute = {
@@ -173,6 +175,29 @@ describe('HouseholdForm', () => {
       expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalled();
     });
 
+    // C6:CORE-4: the form said "Household added." and what was typed was lost.
+    it.each([
+      [[], undefined],
+      [
+        ['home_phone', 'notes'],
+        'What you typed for the phone number and the notes was not saved: this household already has something there.',
+      ],
+      [['notes'], 'What you typed for the notes was not saved: this household already has something there.'],
+    ])('says that the address had a household already, and what was not saved (%j)', async (not_saved, warning) => {
+      mockHouseholdsSvc.add.mockResolvedValue({ id: '456', already_existed: true, not_saved });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await runInit();
+      component['payload'].update((prev) => ({ ...prev, street1: 'Georgia St' }));
+      expect(await component['save']()).toBe(true);
+
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showInfo).toHaveBeenCalledWith(
+        'This address already had a household. No second one was added.',
+      );
+      expect(mockAlertSvc.showWarn.mock.calls).toEqual(warning ? [[warning]] : []);
+      expect(navigate).toHaveBeenCalledWith(['/households', '456']);
+    });
+
     // Sweep frontend-b-2: both editors are on the new-household form, but nothing saved them.
     it('saves the tags and issues typed before the household existed, then opens the household', async () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -205,6 +230,19 @@ describe('HouseholdForm', () => {
       expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('tag "donor"'));
       expect(mockHouseholdsSvc.attachTag).toHaveBeenCalledWith('456', 'housing', 'issue');
       expect(navigate).toHaveBeenCalledWith(['/households', '456']);
+    });
+
+    it('does not say "was added" about a household that was there already when a tag could not be saved', async () => {
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      mockHouseholdsSvc.add.mockResolvedValue({ id: '456', already_existed: true, not_saved: [] });
+      mockHouseholdsSvc.attachTag.mockRejectedValueOnce(new Error('no connection'));
+      await runInit();
+      component['tags'].set(['donor']);
+
+      expect(await component['save']()).toBe(true);
+      expect(mockAlertSvc.showError.mock.calls).toEqual([
+        ['The household was there already, but these could not be saved: the tag "donor".'],
+      ]);
     });
   });
 
@@ -394,6 +432,101 @@ describe('HouseholdForm', () => {
 
       void component['tagRemoved']('old-tag');
       expect(mockHouseholdsSvc.detachTag).toHaveBeenCalledWith('123', 'old-tag', 'tag');
+    });
+
+    // F5:REC-6: the Households page shows the tags and issues, and these are stored without "Save".
+    it.each(['tagAdded', 'tagRemoved', 'issueAdded', 'issueRemoved'] as const)(
+      'reloads the Households page after %s',
+      async (change) => {
+        await runInit();
+        await component[change]('Donor');
+        expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  // F5:REC-9
+  it('"Save & add more" gives an empty form instead of opening the saved household', async () => {
+    await setupTestBed('new');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await runInit();
+    fixture.detectChanges();
+    const search = fixture.nativeElement.querySelector('pc-address-autocomplete input') as HTMLInputElement;
+    search.value = '12 Main St';
+    search.dispatchEvent(new Event('input'));
+    component['payload'].update((p) => ({ ...p, street1: 'Main St', city: 'X', notes: 'dog' }));
+    component['form'].street1().markAsDirty();
+    component['tags'].set(['donor']);
+    fixture.detectChanges();
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Save & add more'),
+    );
+    button?.click();
+    await vi.waitFor(() => expect(component['saving']()).toBe(false));
+    fixture.detectChanges();
+
+    expect(mockHouseholdsSvc.add).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls).toEqual([]);
+    expect(component['payload']()).toMatchObject({ street1: '', city: '', notes: '', lat: 0 });
+    expect(component['tags']()).toEqual([]);
+    expect(component['unsavedChanges'].dirtyCount()).toBe(0);
+    expect(search.value).toBe('');
+  });
+
+  it('control: "Create household" still opens the saved household', async () => {
+    await setupTestBed('new');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await runInit();
+    component['payload'].update((p) => ({ ...p, street1: 'Main St' }));
+    component['form'].street1().markAsDirty();
+    fixture.detectChanges();
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Create household'),
+    );
+    button?.click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenLastCalledWith(['/households', '456']));
+  });
+
+  // F5:REC-3: the router keeps this form when only the id in the address changes.
+  describe('when the address changes to another household', () => {
+    const other = { ...mockHouseholdData, id: '999', street1: 'Second St', notes: 'the other one' };
+
+    beforeEach(async () => {
+      await setupTestBed('edit');
+      await runInit();
+      mockHouseholdsSvc.getById.mockImplementation(async (id: string) => (id === '999' ? other : mockHouseholdData));
+    });
+
+    it('loads that household, and saves it and no other', async () => {
+      fixture.componentRef.setInput('id', '999');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await component['save']();
+
+      expect(mockHouseholdsSvc.update.mock.calls).toEqual([
+        ['999', expect.objectContaining({ street1: 'Second St', notes: 'the other one' })],
+      ]);
+    });
+
+    it('saves nothing until that household has loaded', async () => {
+      mockHouseholdsSvc.getById.mockReturnValue(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', '999');
+      fixture.detectChanges();
+
+      expect(await component['save']()).toBe(false);
+      expect(mockHouseholdsSvc.update).not.toHaveBeenCalled();
+    });
+
+    it('shows an error instead of the form when it cannot be loaded', async () => {
+      mockHouseholdsSvc.getById.mockRejectedValueOnce(new Error('no connection'));
+      fixture.componentRef.setInput('id', '999');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('form')).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Try again');
+      expect(component['payload']().street1).toBe('');
     });
   });
 });

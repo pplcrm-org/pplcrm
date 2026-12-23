@@ -29,12 +29,17 @@ export const RELATION_TYPE_LABELS: Record<(typeof RELATION_TYPES)[number], strin
 
 export const relationTypeSchema = z.enum(RELATION_TYPES);
 
-export const AddConnectionObj = z.object({
-  to_person_id: idSchema,
-  relation_type: relationTypeSchema,
-  custom_label: z.string().trim().min(1).max(100).nullable().optional(),
-  is_mutual: z.boolean().default(false).optional(),
-  notes: notesSchema,
-});
+export const AddConnectionObj = z
+  .object({
+    to_person_id: idSchema,
+    relation_type: relationTypeSchema,
+    custom_label: z.string().trim().min(1).max(100).nullable().optional(),
+    is_mutual: z.boolean().default(false).optional(),
+    notes: notesSchema,
+  })
+  .refine(({ relation_type, custom_label }) => relation_type !== 'custom' || !!custom_label, {
+    message: 'Enter a label for a custom connection',
+    path: ['custom_label'],
+  });
 
 export type AddConnectionType = z.infer<typeof AddConnectionObj>;

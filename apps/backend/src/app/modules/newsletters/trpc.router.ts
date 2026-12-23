@@ -64,6 +64,11 @@ export const NewslettersRouter = router({
       newsletters.resendToNonOpeners(ctx.auth.tenant_id, input.id, input.subject, ctx.auth.user_id),
     ),
 
+  /** A new draft with the same content, audience and sender. */
+  duplicate: authProcedure
+    .input(idSchema)
+    .mutation(({ input, ctx }) => newsletters.duplicate(ctx.auth.tenant_id, input, ctx.auth.user_id)),
+
   /**
    * Make an uploaded file (already registered through files.registerFile) a newsletter image with a
    * permanent public address, for the editor's image block. `newsletterId` is informational and

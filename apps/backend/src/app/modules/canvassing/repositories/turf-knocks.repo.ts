@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
+import { HAS_SURVEY_ANSWERS, toSurveyAnswers, type SurveyAnswers } from '../../../lib/door-survey';
 import { localDayAndHourReader } from '../../../lib/local-time';
 import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
 import { turfInCallersCampaign } from '../lib/turf-pin';
@@ -29,7 +30,9 @@ export interface FieldReport {
   contactRatePct: number;
   supportIds: number;
   responseMix: ResponseMix;
-  perDay: { day: string; conversations: number; no_answer: number }[];
+  /** Visits to hand something over, made or not. In `doors`, and in neither 'no answer' nor the contact rate. */
+  deliveries: number;
+  perDay: { day: string; conversations: number; no_answer: number; deliveries: number }[];
   byHour: { hour: number; conversations: number; attempts: number }[];
   byTeam: { team_id: string | null; team_name: string; doors: number; conversations: number; supportIds: number }[];
   topCanvassers: { name: string; doors: number }[];
@@ -82,7 +85,20 @@ export interface LastDoorKnock {
   knocked_at: Date;
 }
 
+/** One survey with something written in it, and who said it. `person_name` is null for a whole household. */
+export interface DoorSurvey extends SurveyAnswers {
+  household_id: string;
+  person_id: string | null;
+  person_name: string | null;
+  canvasser_name: string | null;
+  recorded_at: Date;
+}
+
 const CONVERSATION = 'conversation';
+
+/** Visits to hand something over. Nobody was asked anything, so they are neither answered nor unanswered. */
+const DELIVERY_OUTCOMES = ['delivered', 'undeliverable'] as const;
+const isDelivery = (column: string) => sql<boolean>`${sql.ref(column)} IN (${sql.join(DELIVERY_OUTCOMES)})`;
 
 /** Payload bound for the live board's day-of-knocks read, far above any real day. */
 const LIVE_KNOCK_EVENTS_CAP = 20_000;
@@ -105,17 +121,15 @@ const DOOR = sql<string>`COALESCE(turf_knocks.household_id, turf_knocks.deleted_
 
 interface KnockCounts {
   conversations: number;
+  deliveries: number;
   attempts: number;
 }
 
 /** Adds one row's counts, which Postgres returns as strings, to the total kept under `key`. */
-function addCounts<K>(
-  totals: Map<K, KnockCounts>,
-  key: K,
-  row: { conversations: number | string; attempts: number | string },
-): void {
-  const total = totals.get(key) ?? { conversations: 0, attempts: 0 };
+function addCounts<K>(totals: Map<K, KnockCounts>, key: K, row: Record<keyof KnockCounts, number | string>): void {
+  const total = totals.get(key) ?? { conversations: 0, deliveries: 0, attempts: 0 };
   total.conversations += Number(row.conversations);
+  total.deliveries += Number(row.deliveries);
   total.attempts += Number(row.attempts);
   totals.set(key, total);
 }
@@ -211,7 +225,9 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         sql<number>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION})`.as('no_answer'),
+        sql<number>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION} AND NOT ${isDelivery('outcome')})`.as(
+          'no_answer',
+        ),
       ])
       .executeTakeFirst();
 
@@ -418,6 +434,53 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
   }
 
   /**
+   * The surveys of one turf in which a volunteer wrote a note or ticked an issue, newest first, undone
+   * ones left out. For staff only: notes never go to a phone.
+   */
+  public async getSurveysWithNotes(
+    input: { tenant_id: string; turf_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<DoorSurvey[]> {
+    const rows = await this.getSelect(trx)
+      .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .leftJoin('persons', (join) =>
+        join.onRef('persons.id', '=', 'turf_knocks.person_id').on('persons.tenant_id', '=', input.tenant_id),
+      )
+      .where('turf_knocks.tenant_id', '=', input.tenant_id)
+      .where('turf_knocks.turf_id', '=', input.turf_id)
+      .where('turf_knocks.household_id', 'is not', null)
+      .where('turf_knocks.outcome', '=', CONVERSATION)
+      .where(knockStands('turf_knocks'))
+      .where(HAS_SURVEY_ANSWERS)
+      .orderBy('turf_knocks.knocked_at', 'desc')
+      .orderBy('turf_knocks.id', 'desc')
+      .select([
+        'turf_knocks.household_id',
+        'turf_knocks.person_id',
+        'turf_knocks.canvasser_name',
+        'turf_knocks.knocked_at',
+        'turf_knocks.notes',
+        'turf_knocks.issues',
+        'persons.first_name',
+        'persons.last_name',
+      ])
+      .execute();
+    return rows.map((r) => ({
+      household_id: String(r.household_id),
+      person_id: r.person_id == null ? null : String(r.person_id),
+      person_name:
+        r.person_id == null ? null : [r.first_name, r.last_name].filter(Boolean).join(' ') || 'Unnamed person',
+      canvasser_name: r.canvasser_name,
+      recorded_at: new Date(r.knocked_at),
+      ...toSurveyAnswers(r),
+    }));
+  }
+
+  /**
    * Every real knock since `since`, flat — the Live tab's raw material. The controller
    * groups these per shift by (turf_id, canvasser_name, time window), which is the only
    * attribution `turf_knocks` supports (knocks carry a name, not a volunteer id).
@@ -522,6 +585,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .select(() => [
         sql<number>`COUNT(*)`.as('attempts'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
+        sql<number>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'supporter')`.as('supporter'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'undecided')`.as('undecided'),
         sql<number>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
@@ -538,6 +602,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       .select(() => [
         sql<Date>`date_bin('15 minutes', turf_knocks.knocked_at, TIMESTAMPTZ '2000-01-01 00:00:00+00')`.as('quarter'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
+        sql<number>`COUNT(*) FILTER (WHERE ${isDelivery('outcome')})`.as('deliveries'),
         sql<number>`COUNT(*)`.as('attempts'),
       ])
       .execute();
@@ -626,12 +691,16 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
 
     const attempts = Number(totals?.attempts ?? 0);
     const conversations = Number(totals?.conversations ?? 0);
+    const deliveries = Number(totals?.deliveries ?? 0);
+    // The visits at which somebody could have answered a question.
+    const canvassed = attempts - deliveries;
     const supporters = Number(totals?.supporter ?? 0);
 
     return {
       doors: attempts,
       conversations,
-      contactRatePct: attempts > 0 ? Math.round((conversations / attempts) * 100) : 0,
+      deliveries,
+      contactRatePct: canvassed > 0 ? Math.round((conversations / canvassed) * 100) : 0,
       supportIds: supporters,
       responseMix: {
         supporter: supporters,
@@ -639,15 +708,20 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         non_supporter: Number(totals?.non_supporter ?? 0),
         not_voting: Number(totals?.not_voting ?? 0),
         already_voted: Number(totals?.already_voted ?? 0),
-        no_answer: attempts - conversations,
+        no_answer: canvassed - conversations,
       },
       // Already in date order, because the quarter hours were read in time order.
       perDay: [...byDay].map(([day, c]) => ({
         day,
         conversations: c.conversations,
-        no_answer: c.attempts - c.conversations,
+        no_answer: c.attempts - c.deliveries - c.conversations,
+        deliveries: c.deliveries,
       })),
-      byHour: [...byHour].sort(([a], [b]) => a - b).map(([hour, c]) => ({ hour, ...c })),
+      // Shown as "When doors answer", so an hour with deliveries only is left out.
+      byHour: [...byHour]
+        .map(([hour, c]) => ({ hour, conversations: c.conversations, attempts: c.attempts - c.deliveries }))
+        .filter((h) => h.attempts > 0)
+        .sort((a, b) => a.hour - b.hour),
       byTeam: byTeamRows.map((r) => ({
         team_id: r.team_id == null ? null : String(r.team_id),
         team_name: r.team_name ? String(r.team_name) : 'Unassigned',

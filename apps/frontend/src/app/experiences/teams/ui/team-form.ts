@@ -348,6 +348,7 @@ export class TeamFormComponent implements OnInit {
     this.saving.set(true);
     try {
       await this.teams.delete(this.id()!);
+      this.form().reset(); // there is no team left to save, so leaving must not ask
       this.teams.triggerRefresh();
       this.alerts.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
@@ -403,6 +404,7 @@ export class TeamFormComponent implements OnInit {
           list_ids: raw.list_ids ?? [],
         };
         result = await this.teams.add(payload);
+        this.form().reset(); // saved, so leaving must not ask
         this.teams.triggerRefresh();
         if (typeof done === 'function') {
           done();

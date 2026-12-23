@@ -284,5 +284,31 @@ describe('DetailLayout', () => {
 
       expect(nextSpy).not.toHaveBeenCalled();
     });
+
+    // F4:SHR-1: the question about this record stayed open while the page moved to the next one.
+    it('ignores the key while a dialog is open', () => {
+      fixture.componentRef.setInput('hasNext', true);
+      fixture.componentRef.setInput('hasPrev', true);
+      fixture.detectChanges();
+
+      const dialog = document.createElement('dialog');
+      const cancel = document.createElement('button');
+      dialog.appendChild(cancel);
+      document.body.appendChild(dialog);
+      appendedElements.push(dialog);
+
+      const moved = vi.fn();
+      component.nextRecord.subscribe(moved);
+      component.prevRecord.subscribe(moved);
+
+      dialog.setAttribute('open', '');
+      dispatchKey('j', {}, cancel);
+      dispatchKey('k');
+      expect(moved).not.toHaveBeenCalled();
+
+      dialog.removeAttribute('open');
+      dispatchKey('j');
+      expect(moved).toHaveBeenCalledTimes(1);
+    });
   });
 });

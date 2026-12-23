@@ -134,6 +134,19 @@ export class HouseholdRelatedRecordsRepo extends BaseRepository<'background_jobs
       .executeTakeFirst();
   }
 
+  /** Whether one campaign is active or archived. */
+  public async findCampaignStatus(
+    tenantId: string,
+    campaignId: string,
+  ): Promise<Pick<Selectable<Models['campaigns']>, 'status'> | undefined> {
+    return this.db
+      .selectFrom('campaigns')
+      .select('status')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', campaignId)
+      .executeTakeFirst();
+  }
+
   /**
    * Move an import's resume offset from `from` to `to`, only while the stored offset is still
    * `from`. Returns how many rows changed: 0 means another run moved it first.

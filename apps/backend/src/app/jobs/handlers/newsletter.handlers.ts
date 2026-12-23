@@ -36,6 +36,7 @@ import {
   pauseNewsletterAfterFailedJob,
   pauseNewsletterSend,
   recordDeliveredPosition,
+  recordNewsletterRecipients,
 } from '../../lib/jobs/newsletter-send-state';
 import { DAY_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 import { findStaffAlertRecipient, findUserToNotify } from '../../lib/tenant-members';
@@ -505,6 +506,11 @@ export async function handleSendNewsletter(
     // unmetered, so the caps can err permissive by at most one batch. Accepted — metering pre-send
     // would spend a tenant's allowance on mail that may never have left.
     await logNewsletterBatch(db, tenantId, newsletterId, batchDelivered);
+    // A resend cannot be resent, so nothing reads who received one.
+    if (!originalId) {
+      const emails = recipients.map((recipient) => recipient.email);
+      await recordNewsletterRecipients(db, { tenantId, newsletterId }, emails);
+    }
 
     // Pool fairness, not rate limiting: stop after a fixed number of batches so other tenants'
     // jobs get a turn on this slot, and let the send continue immediately in a fresh execution.
@@ -792,6 +798,76 @@ export async function buildNewsletterAttachments(
 }
 
 /**
+ * Put a scheduled newsletter that cannot be sent back into drafts and tell someone. All of it is
+ * saved together: a draft is not looked at again, so a notice that failed on its own would be lost.
+ */
+async function returnToDraftWithNotice(
+  db: Kysely<Models>,
+  newsletter: { tenantId: string; newsletterId: string; name: string; updatedById: string; dueAt: Date },
+  reason: string,
+): Promise<void> {
+  const { tenantId, newsletterId, name, updatedById, dueAt } = newsletter;
+  const work = async (trx: Kysely<Models>): Promise<void> => {
+    const reverted = await trx
+      .updateTable('newsletters')
+      .set({ status: 'draft', send_date: null, updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', newsletterId)
+      .where('status', '=', 'scheduled')
+      .where('send_date', '<=', dueAt)
+      .executeTakeFirst();
+    if (Number(reverted.numUpdatedRows) === 0) {
+      // It was sent, archived, deleted, unscheduled or moved after the run read it. Writing 'draft'
+      // would stop a send in progress or bring back an archived newsletter.
+      logger.info({ tenantId, newsletterId, reason }, '[scheduled-newsletter] No longer scheduled; skipping');
+      return;
+    }
+    logger.warn({ tenantId, newsletterId, reason }, '[scheduled-newsletter] Could not fire — back to draft');
+
+    const message = `"${name}" was not sent at its scheduled time: ${reason} It's back in your drafts.`;
+    // Tell the last editor. If they have since been deactivated or deleted they cannot act on it (and
+    // must not be emailed workspace news), so the workspace's owner/admin is told instead; otherwise
+    // nobody active would learn the newsletter did not go out.
+    const editor = await findUserToNotify(trx, tenantId, updatedById);
+    const user = editor
+      ? { id: updatedById, email: editor.email, first_name: editor.first_name }
+      : await findStaffAlertRecipient(trx, tenantId);
+    if (!user) {
+      logger.warn({ tenantId, newsletterId }, '[scheduled-newsletter] No active user to tell it was not sent');
+      return;
+    }
+    await trx
+      .insertInto('notifications')
+      .values({
+        tenant_id: tenantId,
+        user_id: user.id,
+        title: 'Scheduled newsletter not sent',
+        message,
+        type: 'warning',
+        read: false,
+        // The newsletter is a draft again, so the bell opens it in the editor.
+        link: `/newsletters/${newsletterId}/edit`,
+      })
+      .execute();
+    if (!user.email) return;
+    await scheduledSendMailService.enqueueMail(
+      {
+        to: user.email,
+        subject: 'Your scheduled newsletter was not sent',
+        text: `Hi ${user.first_name || 'there'},\n\n${message}\n\nOpen the newsletter to fix the issue and send it when you're ready.`,
+        html: html`<h2>Scheduled newsletter not sent</h2>
+          <p>Hi ${user.first_name || 'there'},</p>
+          <p>${message}</p>
+          <p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
+        tenant_id: tenantId,
+      },
+      trx,
+    );
+  };
+  await (db.isTransaction ? work(db) : db.transaction().execute(work));
+}
+
+/**
  * Fires newsletters saved as `scheduled` whose send time has arrived. The newsletter row is the
  * single source of truth — there is no future-dated job to edit or cancel; rescheduling is a
  * plain `update` of send_date and cancelling flips status back to draft. The cron calls the
@@ -826,8 +902,9 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
     for (const row of due) {
       const tenantId = String(row.tenant_id);
       const newsletterId = String(row.id);
+      const updatedById = String(row.updatedby_id);
       try {
-        await controller.sendNewsletter(tenantId, newsletterId, String(row.updatedby_id), { onlyIfDueAt: now });
+        await controller.sendNewsletter(tenantId, newsletterId, updatedById, { onlyIfDueAt: now });
         logger.info({ tenantId, newsletterId }, '[scheduled-newsletter] Fired at scheduled time');
       } catch (err) {
         // A ConflictError means a concurrent "Send now" already claimed this newsletter (it is now
@@ -848,59 +925,15 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
           if (willRetry) continue;
         }
         const reason = refusal ?? 'Something went wrong on our side and trying again did not help.';
-        const reverted = await db
-          .updateTable('newsletters')
-          .set({ status: 'draft', send_date: null, updated_at: new Date() })
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', newsletterId)
-          .where('status', '=', 'scheduled')
-          .where('send_date', '<=', now)
-          .executeTakeFirst();
-        if (Number(reverted.numUpdatedRows) === 0) {
-          // It was sent, archived, deleted, unscheduled or moved after the query above read it. Writing
-          // 'draft' would stop a send in progress or bring back an archived newsletter.
-          logger.info({ tenantId, newsletterId, reason }, '[scheduled-newsletter] No longer scheduled; skipping');
-          continue;
-        }
-        logger.warn({ tenantId, newsletterId, reason }, '[scheduled-newsletter] Could not fire — back to draft');
-
-        const message = `"${row.name}" was not sent at its scheduled time: ${reason} It's back in your drafts.`;
-        // Tell the last editor. If they have since been deactivated or deleted they cannot act on
-        // it (and must not be emailed workspace news), so the workspace's owner/admin is told
-        // instead; otherwise nobody active would learn the newsletter did not go out.
-        const editorId = String(row.updatedby_id);
-        const editor = await findUserToNotify(db, tenantId, editorId);
-        const user = editor
-          ? { id: editorId, email: editor.email, first_name: editor.first_name }
-          : await findStaffAlertRecipient(db, tenantId);
-        if (!user) {
-          logger.warn({ tenantId, newsletterId }, '[scheduled-newsletter] No active user to tell it was not sent');
-          continue;
-        }
-        await db
-          .insertInto('notifications')
-          .values({
-            tenant_id: tenantId,
-            user_id: user.id,
-            title: 'Scheduled newsletter not sent',
-            message,
-            type: 'warning',
-            read: false,
-            // The newsletter is a draft again, so the bell opens it in the editor.
-            link: `/newsletters/${newsletterId}/edit`,
-          })
-          .execute();
-        if (user.email) {
-          await scheduledSendMailService.enqueueMail({
-            to: user.email,
-            subject: 'Your scheduled newsletter was not sent',
-            text: `Hi ${user.first_name || 'there'},\n\n${message}\n\nOpen the newsletter to fix the issue and send it when you're ready.`,
-            html: html`<h2>Scheduled newsletter not sent</h2>
-              <p>Hi ${user.first_name || 'there'},</p>
-              <p>${message}</p>
-              <p>Open the newsletter to fix the issue and send it when you're ready.</p>`,
-            tenant_id: tenantId,
-          });
+        try {
+          await returnToDraftWithNotice(
+            db,
+            { tenantId, newsletterId, name: row.name, updatedById, dueAt: now },
+            reason,
+          );
+        } catch (noticeErr) {
+          // Nothing was saved, so it is still scheduled and the next run comes here again.
+          logger.error({ err: noticeErr, tenantId, newsletterId }, '[scheduled-newsletter] Could not return to draft');
         }
       }
     }

@@ -48,6 +48,9 @@ describe('SettingsPage', () => {
       pending: vi.fn(() => false),
     };
 
+    // Opening the page reads the settings again; which of the two it calls is not what is tested here.
+    mockSettingsSvc.refresh = mockSettingsSvc.load;
+
     mockAlertSvc = {
       showSuccess: vi.fn(),
       showError: vi.fn(),
@@ -259,6 +262,48 @@ describe('SettingsPage', () => {
     ]);
     expect(component['isSectionDirty'](orgSection!)).toBe(false);
     expect(snapshotSignalValue()['organization.name']).toBe('Acme Corp V2');
+  });
+
+  // F1:ADM-9
+  it('keeps text typed while the section is saving, and saves it next', async () => {
+    const orgSection = component['sectionStates'].find((s) => s.config.id === 'organization');
+    if (!orgSection) throw new Error('No organization section.');
+    const type = (id: string, value: string) => {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector(id);
+      expect(input.disabled).toBe(false);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const store = mockSettingsSvc.upsert.getMockImplementation();
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    mockSettingsSvc.upsert.mockImplementationOnce(async (entries: unknown) => {
+      const stored = await store(entries);
+      await held;
+      return stored;
+    });
+    type('#organization_name', 'New name');
+    const saving = component['saveSection'](orgSection);
+    type('#organization_name', 'Newer name');
+    type('#organization_phone', '(555) 000-1111');
+    await component['saveSection'](orgSection); // Enter in a field while the save is running
+    expect(mockSettingsSvc.upsert).toHaveBeenCalledTimes(1);
+    answer();
+    await saving;
+    fixture.detectChanges();
+
+    expect(snapshotSignalValue()['organization.name']).toBe('New name');
+    expect(orgSection.payload()['organization_name']).toBe('Newer name');
+    expect(orgSection.payload()['organization_phone']).toBe('(555) 000-1111');
+    expect(component['isSectionDirty'](orgSection)).toBe(true);
+
+    await component['saveSection'](orgSection);
+    expect(mockSettingsSvc.upsert).toHaveBeenLastCalledWith([
+      { key: 'organization.name', value: 'Newer name' },
+      { key: 'organization.phone', value: '(555) 000-1111' },
+    ]);
+    expect(component['isSectionDirty'](orgSection)).toBe(false);
   });
 
   describe('turning off the MFA requirement', () => {

@@ -14,6 +14,8 @@ export class ConfirmDialogHost {
 
   private readonly stateSignal = this.svc.stateSignal;
   private readonly openSignal = this.svc.isOpenSignal;
+  /** Closes made below whose `close` event the browser has not sent yet. It sends that event later. */
+  private closesToIgnore = 0;
   public state = this.stateSignal;
   // §7.4: destructive dialogs style the SAFE action as primary. Danger variants
   // default to emphasizing the cancel/keep button unless a caller opts out, and
@@ -101,9 +103,12 @@ export class ConfirmDialogHost {
           } catch {}
         }
       } else if (dlg.open) {
+        this.closesToIgnore++;
         try {
           dlg.close();
-        } catch {}
+        } catch {
+          this.closesToIgnore--;
+        }
       }
     });
   }
@@ -133,11 +138,14 @@ export class ConfirmDialogHost {
    * with the dialog's cancel value.
    *
    * ok()/cancel() clear the dialog state before the effect closes the element,
-   * so the close event they trigger arrives with no state and no pending
-   * resolver: the state guard below, and the service's optional call on its
-   * resolver, both make that a no-op. No promise is settled twice.
+   * so the close event they trigger is not an answer. It arrives late, and the
+   * next dialog can be open by then, so it is counted and ignored.
    */
   public onNativeClose(): void {
+    if (this.closesToIgnore > 0) {
+      this.closesToIgnore--;
+      return;
+    }
     if (this.state()) this.svc.cancel();
   }
 

@@ -20,6 +20,7 @@ import {
   FORM_TEMPLATES,
   FormField,
   FormType,
+  MAX_PAGE_SIZE,
   UpdateFormObj,
   UpdateFormType,
   debounce,
@@ -40,6 +41,7 @@ import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-heade
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
 import { FormRenderComponent } from './form-render';
@@ -144,6 +146,19 @@ function splitFormPatch(patch: UpdateFormType): {
   return { valid, invalid, message: parsed.error.issues[0]?.message ?? 'We couldn’t save that change.' };
 }
 
+/** The saves of one form: the edits the server is storing now, and those made since. */
+interface RunningSave {
+  sending: UpdateFormType;
+  waiting: UpdateFormType;
+  done: Promise<void>;
+}
+
+/** Edits as the form that is shown names them. The confirmation email has another name in an edit. */
+function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDetail> {
+  const shown = rest as Partial<FormDetail>;
+  return confirm_email_on === undefined ? shown : { ...shown, send_confirmation: confirm_email_on };
+}
+
 @Component({
   selector: 'pc-forms-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -169,6 +184,7 @@ function splitFormPatch(patch: UpdateFormType): {
 })
 export class FormsPageComponent implements OnInit, OnDestroy {
   private readonly formsSvc = inject(FormsService);
+  private readonly campaignContext = inject(CampaignContextService);
   private readonly listsSvc = inject(ListsService);
   private readonly breadcrumbs = inject(BreadcrumbsService);
   private readonly router = inject(Router);
@@ -180,6 +196,12 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
+  /** The page shows the forms of the selected campaign only, so an empty page names that campaign. */
+  protected readonly noFormsText = computed(() => {
+    const campaign = this.campaignContext.activeCampaign()?.name;
+    const none = campaign ? `No forms in “${campaign}” yet.` : 'No forms yet.';
+    return `${none} Create one to start collecting signups, RSVPs and more.`;
+  });
 
   /** Whether a checked yard-sign box actually creates a Deliveries request on this plan —
    *  the field's editor hint states which of the two behaviors the workspace gets. */
@@ -199,7 +221,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       if (background) this.afterBackgroundRefresh(rows);
       else void this.reconcileUrlWithLoadedForms(rows);
     },
-    onError: () => this.alerts.showError('Could not load your forms. Please try again.'),
+    onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load your forms. Please try again.')),
   });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
@@ -279,6 +301,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
    *  single-slot queue can't hold them, so they wait here and are merged back in the next
    *  time that form is edited (see `patch()`), instead of being silently dropped. */
   private readonly retryQueue = new Map<string, UpdateFormType>();
+  /** One save at a time per form. The answer to an older one would undo a newer edit. */
+  private readonly saves = new Map<string, RunningSave>();
 
   // ── URL is the source of truth ─────────────────────────────────────────
   //
@@ -365,11 +389,14 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   /** Edits that are not saved yet stay on top of what the server returned. */
   private withUnsavedEdits(row: FormDetail): FormDetail {
+    const save = this.saves.get(row.id);
     const unsaved = {
       ...this.retryQueue.get(row.id),
+      ...save?.sending,
+      ...save?.waiting,
       ...(this.pendingPatchId === row.id ? this.pendingPatch : {}),
     };
-    return { ...row, ...(unsaved as Partial<FormDetail>) };
+    return { ...row, ...asShown(unsaved) };
   }
 
   /** The parts of a background refresh beyond the list of forms itself. */
@@ -421,7 +448,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   private async loadLists(): Promise<void> {
     try {
-      const res = await this.listsSvc.getAllWithCounts();
+      const res = await this.listsSvc.getAllWithCounts({ startRow: 0, endRow: MAX_PAGE_SIZE });
       const rows = (res?.rows ?? []) as Array<Record<string, unknown>>;
       this.lists.set(rows.map((r) => ({ id: String(r['id']), name: String(r['name'] ?? '') })));
     } catch {
@@ -482,6 +509,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     await this.runVerb(
       (id) => this.formsSvc.publish(id),
       (f) => `Published “${f.name}”. The link now accepts responses.`,
+      (f) => `“${f.name}” was not published, because your last change is not saved.`,
     );
   }
 
@@ -510,17 +538,23 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private async runVerb(
     action: (id: string) => Promise<FormDetail>,
     message: (f: FormDetail) => string,
+    refusal?: (f: FormDetail) => string,
   ): Promise<void> {
-    const id = this.selectedId();
-    if (!id || this.mutating()) return;
+    const form = this.selected();
+    if (!form || this.mutating()) return;
     this.mutating.set(true);
     const release = this.loader.hold();
     try {
-      const updated = await action(id);
-      this.replaceForm(updated);
+      const allSaved = await this.saveEdits(form.id);
+      if (!allSaved && refusal) {
+        this.alerts.showError(refusal(form));
+        return;
+      }
+      const updated = await action(form.id);
+      this.replaceForm(this.withUnsavedEdits(updated));
       this.alerts.showSuccess(message(updated));
-    } catch {
-      this.alerts.showError('That action didn’t go through. Please try again.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'That action didn’t go through. Please try again.'));
     } finally {
       this.mutating.set(false);
       release();
@@ -572,8 +606,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.alerts.showSuccess(
         `Draft created from the ${this.chosenTemplate().title} template. Adjust its fields, then publish.`,
       );
-    } catch {
-      this.newFormError.set('Could not create the form. Please try again.');
+    } catch (err) {
+      this.newFormError.set(getUserErrorMessage(err, 'Could not create the form. Please try again.'));
     } finally {
       this.creating.set(false);
       release();
@@ -645,11 +679,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected addTag(raw: string): void {
     const form = this.selected();
     if (!form) return;
-    const tag = raw
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '');
+    // The rule of pc-tags, so that a tag has one name wherever it is added.
+    const tag = raw.replace(',', '').toLowerCase().trim();
     if (!tag) return;
     if (form.target_tags.includes(tag)) {
       this.alerts.showInfo(`“${tag}” is already applied to responses.`);
@@ -689,7 +720,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       void this.flushPatch();
     }
     // Optimistic local update so the preview reflects the change immediately.
-    this.replaceForm({ ...form, ...(p as Partial<FormDetail>) });
+    this.replaceForm({ ...form, ...asShown(p) });
     // Pick up any previously-failed patch for this form before queuing the new edit.
     const retry = this.retryQueue.get(form.id);
     if (retry) {
@@ -717,16 +748,48 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.alerts.showError(message);
     }
     if (Object.keys(valid).length === 0) return;
+    const running = this.saves.get(id);
+    if (running) {
+      Object.assign(running.waiting, valid);
+      return running.done;
+    }
+    const save: RunningSave = { sending: valid, waiting: {}, done: Promise.resolve() };
+    this.saves.set(id, save);
+    save.done = this.sendEdits(id, save);
+    return save.done;
+  }
+
+  /** Sends the edits of one form, and then those made meanwhile, until none is left or a save fails. */
+  private async sendEdits(id: string, save: RunningSave): Promise<void> {
     const release = this.loader.hold();
     try {
-      const updated = await this.formsSvc.updateLive(id, valid);
-      this.replaceForm(this.withUnsavedEdits(updated));
+      while (Object.keys(save.sending).length > 0) {
+        const updated = await this.formsSvc.updateLive(id, save.sending);
+        save.sending = save.waiting;
+        save.waiting = {};
+        this.replaceForm(this.withUnsavedEdits(updated));
+      }
     } catch (err) {
-      this.keepForRetry(id, valid);
+      this.keepForRetry(id, { ...save.sending, ...save.waiting });
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Please try again.'));
     } finally {
+      this.saves.delete(id);
       release();
     }
+  }
+
+  /** Saves every edit of a form now, and waits for it. Returns false when one could not be saved. */
+  private async saveEdits(id: string): Promise<boolean> {
+    if (this.pendingPatchId !== null && this.pendingPatchId !== id) void this.flushPatch();
+    const retry = this.retryQueue.get(id);
+    if (retry) {
+      this.retryQueue.delete(id);
+      this.pendingPatch = { ...retry, ...this.pendingPatch };
+      this.pendingPatchId = id;
+    }
+    await this.flushPatch();
+    await this.saves.get(id)?.done;
+    return this.pendingPatchId !== id && !this.retryQueue.has(id);
   }
 
   /**
@@ -768,8 +831,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       // Replace: the deleted form's URL must not stay in history as a dead link.
       await this.router.navigate(this.formUrl(next), { replaceUrl: true });
       this.alerts.showSuccess(`Deleted “${form.name}”.`);
-    } catch {
-      this.alerts.showError('Could not delete the form. Please try again.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not delete the form. Please try again.'));
     } finally {
       release();
     }
@@ -838,6 +901,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         lines.push(`  <label>${label}${star}<br><textarea name="${field.key}"${req}></textarea></label>`);
       } else if (field.type === 'select') {
         lines.push(`  <label>${label}${star}<br><select name="${field.key}"${req}>`);
+        // Without it the browser chooses the first answer for everyone who does not.
+        lines.push(`    <option value="">Choose one</option>`);
         for (const opt of field.options ?? []) lines.push(`    <option>${this.escapeAttr(opt)}</option>`);
         lines.push(`  </select></label>`);
       } else if (field.type === 'checks') {
@@ -926,8 +991,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.submissions.set(res.items);
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);
-    } catch {
-      this.alerts.showError('Could not load responses. Please try again.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load responses. Please try again.'));
     } finally {
       this.submissionsLoaded.set(true);
       this.submissionsLoading.set(false);
@@ -946,8 +1011,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.submissions.update((items) => [...items, ...res.items]);
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);
-    } catch {
-      this.alerts.showError('Could not load more responses. Please try again.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'Could not load more responses. Please try again.'));
     } finally {
       this.submissionsLoadingMore.set(false);
     }

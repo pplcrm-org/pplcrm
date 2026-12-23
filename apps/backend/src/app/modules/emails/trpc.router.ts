@@ -61,12 +61,21 @@ function deleteDraft() {
     .mutation(({ input, ctx }) => emails.deleteDraft(ctx.auth.tenant_id, ctx.auth.user_id, input.id, ctx.auth.role));
 }
 
+/** An id alone only moves the email to Trash. */
+const deleteEmailSchema = z.union([
+  idSchema.transform((id) => ({ id, permanent: false })),
+  z.object({ id: idSchema, permanent: z.boolean().default(false) }),
+]);
+
 function deleteEmail() {
-  return authProcedure
-    .input(idSchema)
-    .mutation(({ input, ctx }) => emails.deleteMany(ctx.auth.tenant_id, [input], ctx.auth.user_id, ctx.auth.role));
+  return authProcedure.input(deleteEmailSchema).mutation(({ input, ctx }) =>
+    emails.deleteMany(ctx.auth.tenant_id, [input.id], ctx.auth.user_id, ctx.auth.role, {
+      permanent: input.permanent,
+    }),
+  );
 }
 
+/** Moves emails to Trash; it never deletes for good. */
 function deleteEmails() {
   return authProcedure
     .input(

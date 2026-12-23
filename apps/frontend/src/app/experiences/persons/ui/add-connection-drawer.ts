@@ -1,7 +1,8 @@
-import { Component, inject, input, output, signal, computed } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { ConnectionsService } from '../../../services/api/connections-service';
 import { getServerErrorCode, getUserErrorMessage } from '../../../services/api/user-message';
 import { PersonsService } from '../services/persons-service';
@@ -184,6 +185,19 @@ export class AddConnectionDrawer {
   protected readonly relationTypeLabels = RELATION_TYPE_LABELS;
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Current until the text in the search box changes. */
+  private readonly searchGuard = createRequestGuard(inject(DestroyRef));
+  /** Current until the form is emptied, also when that happens while it is being saved. */
+  private readonly saveGuard = createRequestGuard(inject(DestroyRef));
+
+  constructor() {
+    // The person page keeps this drawer when it moves to another person. What was typed is about the
+    // person it was typed for.
+    effect(() => {
+      this.personId();
+      untracked(() => this.resetForm());
+    });
+  }
 
   protected readonly canSave = computed(() => {
     if (!this.selectedPerson() || this.isSaving()) return false;
@@ -218,19 +232,30 @@ export class AddConnectionDrawer {
   }
 
   protected onSearchChange(value: string) {
-    this.searchStr.set(value);
-    if (this.searchTimer) clearTimeout(this.searchTimer);
     if (!value.trim()) {
-      this.searchResults.set([]);
+      this.clearSearch();
       return;
     }
+    this.searchStr.set(value);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    const isCurrent = this.searchGuard.begin();
     this.isSearching.set(true);
-    this.searchTimer = setTimeout(() => void this.executeSearch(value), 250);
+    this.searchTimer = setTimeout(() => void this.executeSearch(value, isCurrent), 250);
   }
 
-  private async executeSearch(value: string): Promise<void> {
+  /** Empties the search box and drops the answer of a search that is still running. */
+  private clearSearch(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchGuard.begin();
+    this.searchStr.set('');
+    this.searchResults.set([]);
+    this.isSearching.set(false);
+  }
+
+  private async executeSearch(value: string, isCurrent: () => boolean): Promise<void> {
     try {
       const result = await this.personsSvc.getAllWithAddress({ searchStr: value, startRow: 0, endRow: 10 });
+      if (!isCurrent()) return;
       const currentPersonId = this.personId();
       this.searchResults.set(
         ((result as any).rows ?? [])
@@ -238,27 +263,27 @@ export class AddConnectionDrawer {
           .map((p: any) => ({ id: String(p.id), first_name: p.first_name, last_name: p.last_name, email: p.email })),
       );
     } catch {
-      this.searchResults.set([]);
+      if (isCurrent()) this.searchResults.set([]);
     } finally {
-      this.isSearching.set(false);
+      if (isCurrent()) this.isSearching.set(false);
     }
   }
 
   protected selectPerson(p: PersonSearchResult) {
     this.selectedPerson.set(p);
-    this.searchStr.set('');
-    this.searchResults.set([]);
+    this.clearSearch();
   }
 
   protected clearSelection() {
     this.selectedPerson.set(null);
-    this.searchStr.set('');
-    this.searchResults.set([]);
+    this.clearSearch();
   }
 
   protected async onSave() {
     const person = this.selectedPerson();
     if (!person) return;
+    const personId = this.personId();
+    const isSameForm = this.saveGuard.begin();
     this.isSaving.set(true);
     try {
       const data: AddConnectionType = {
@@ -268,9 +293,11 @@ export class AddConnectionDrawer {
         is_mutual: this.isMutual(),
         notes: this.notes().trim() || null,
       };
-      const result = await this.connectionsSvc.add(this.personId(), data);
+      const result = await this.connectionsSvc.add(personId, data);
       this.alertSvc.showSuccess('Connection added');
-      this.saved.emit(result);
+      if (this.personId() === personId) this.saved.emit(result);
+      // The drawer can be open for another connection by now: it stays open, with what was typed there.
+      if (!isSameForm()) return;
       this.resetForm();
       this.closeDrawer.emit();
     } catch (err) {
@@ -284,7 +311,7 @@ export class AddConnectionDrawer {
         this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the connection. Please try again.'));
       }
     } finally {
-      this.isSaving.set(false);
+      if (isSameForm()) this.isSaving.set(false);
     }
   }
 
@@ -294,9 +321,9 @@ export class AddConnectionDrawer {
   }
 
   private resetForm() {
-    this.selectedPerson.set(null);
-    this.searchStr.set('');
-    this.searchResults.set([]);
+    this.saveGuard.begin();
+    this.isSaving.set(false);
+    this.clearSelection();
     this.relationType.set('close_friend');
     this.customLabel.set('');
     this.isMutual.set(false);

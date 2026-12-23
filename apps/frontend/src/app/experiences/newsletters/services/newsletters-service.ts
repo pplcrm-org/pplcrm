@@ -14,7 +14,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 
 /** Wizard-facing shape of a user-saved newsletter template. */
 export interface SavedNewsletterTemplate {
@@ -31,18 +31,13 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  /**
-   * `opts.silent` leaves a failure to the caller instead of the app-wide error toast (autosave
-   * reports it in its status line, and must not toast every few seconds).
-   */
-  public add(row: AddMarketingEmailType, opts?: SaveCallOpts) {
+  /** Like every call below that passes CALLER_SHOWS_FAILURE, this leaves a failure to the page that made it. */
+  public async add(row: AddMarketingEmailType, _opts?: SaveCallOpts) {
     // A newsletter is created in the context the user is working in (§15);
     // the backend falls back to the office context when none is known.
-    const campaignId = this.campaignContext.activeCampaignId();
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const input = campaignId ? { ...row, campaign_id: campaignId } : row;
-    return opts?.silent
-      ? this.api.newsletters.create.mutate(input, SILENT_CALL)
-      : this.api.newsletters.create.mutate(input);
+    return this.api.newsletters.create.mutate(input, CALLER_SHOWS_FAILURE);
   }
 
   public addMany(_rows: AddMarketingEmailType[]) {
@@ -63,9 +58,10 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   public async getAll(options?: getAllOptionsType) {
     // Campaigns §15 — the newsletters grid shows the active context's sends.
-    const campaignId = this.campaignContext.activeCampaignId();
+    const signal = this.ac.signal;
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
-    const result = await this.api.newsletters.getAllWithCounts.query(scoped, { signal: this.ac.signal });
+    const result = await this.api.newsletters.getAllWithCounts.query(scoped, { signal, ...CALLER_SHOWS_FAILURE });
     const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));
     const count = result?.count != null ? Number(result.count) : rows.length;
     return { rows, count };
@@ -75,8 +71,11 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     return Promise.resolve({ rows: [], count: 0 });
   }
 
-  public async getById(id: string) {
-    const record = await this.api.newsletters.getById.query(id);
+  /** `context`: `{ skipErrorHandler: true }` for a page that shows a failure itself. */
+  public async getById(id: string, context?: { skipErrorHandler: boolean }) {
+    const record = context
+      ? await this.api.newsletters.getById.query(id, { context })
+      : await this.api.newsletters.getById.query(id);
     return this.normalize(record);
   }
 
@@ -85,33 +84,39 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
   }
 
   public createClickersList(id: string): Promise<CreateClickersListResultType> {
-    return this.api.newsletters.createClickersList.mutate(id);
+    return this.api.newsletters.createClickersList.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   public async getTags(_id: string) {
     return [];
   }
 
-  /** `opts.silent`: see add(). A silent save is an autosave, which the activity log leaves out. */
+  /** `opts.silent`: an autosave, which the activity log leaves out. */
   public update(id: string, data: UpdateMarketingEmailType, opts?: SaveCallOpts) {
-    return opts?.silent
-      ? this.api.newsletters.update.mutate({ id, data, autosave: true }, SILENT_CALL)
-      : this.api.newsletters.update.mutate({ id, data });
+    return this.api.newsletters.update.mutate(
+      opts?.silent ? { id, data, autosave: true } : { id, data },
+      CALLER_SHOWS_FAILURE,
+    );
   }
 
   public send(id: string): Promise<any> {
-    return this.api.newsletters.send.mutate(id);
+    return this.api.newsletters.send.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   /** Take a scheduled newsletter off the calendar; it moves back to drafts. */
   public cancelSchedule(id: string): Promise<void> {
-    return this.api.newsletters.cancelSchedule.mutate(id);
+    return this.api.newsletters.cancelSchedule.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   /** One-shot follow-up to everyone who didn't open or click the sent original (new subject
    * required; the backend enforces one resend per newsletter). */
   public resendToNonOpeners(id: string, subject: string): Promise<{ id: string }> {
-    return this.api.newsletters.resendToNonOpeners.mutate({ id, subject });
+    return this.api.newsletters.resendToNonOpeners.mutate({ id, subject }, CALLER_SHOWS_FAILURE);
+  }
+
+  /** Creates a draft with the content, audience, exclusions and sender of a stored newsletter. */
+  public duplicate(id: string): Promise<{ id: string; name: string }> {
+    return this.api.newsletters.duplicate.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   /** Monthly newsletter-email allowance at the billed bracket (`cap: null` = unlimited). */
@@ -130,7 +135,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
    * are left to the caller, which shows one specific message for every way an upload can fail.
    */
   public addImage(input: { fileId: string; newsletterId?: string | null }): Promise<{ url: string }> {
-    return this.api.newsletters.addImage.mutate(input, { context: { skipErrorHandler: true } });
+    return this.api.newsletters.addImage.mutate(input, CALLER_SHOWS_FAILURE);
   }
 
   public sendTest(input: {
@@ -141,7 +146,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     fromName?: string;
     fromEmail?: string;
   }): Promise<{ to: string; delivered: number }> {
-    return this.api.newsletters.sendTest.mutate(input);
+    return this.api.newsletters.sendTest.mutate(input, CALLER_SHOWS_FAILURE);
   }
 
   public exportCsv(input: ExportCsvInputType): Promise<ExportCsvResponseType> {
@@ -150,7 +155,7 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   /** Full deliverability check (lint + SpamAssassin + AI content review), cached server-side. */
   public runPreflight(input: RunPreflightType): Promise<PreflightResult> {
-    return this.api.newsletters.runPreflight.mutate(input);
+    return this.api.newsletters.runPreflight.mutate(input, CALLER_SHOWS_FAILURE);
   }
 
   // --- User-saved templates (tenant-wide library; no campaign scoping) -------
@@ -163,12 +168,12 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   /** Saves the wizard's current html/plain content verbatim as a reusable template. */
   public async saveTemplate(input: AddNewsletterTemplateType): Promise<SavedNewsletterTemplate> {
-    const created: unknown = await this.api.newsletters.templates.add.mutate(input);
+    const created: unknown = await this.api.newsletters.templates.add.mutate(input, CALLER_SHOWS_FAILURE);
     return this.normalizeTemplate(created);
   }
 
   public deleteTemplate(id: string): Promise<boolean> {
-    return this.api.newsletters.templates.delete.mutate(id);
+    return this.api.newsletters.templates.delete.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   public renameTemplate(id: string, name: string): Promise<unknown> {
@@ -226,7 +231,6 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
       unique_clicks: asNumber(record.unique_clicks) ?? 0,
       unsubscribe_count: asNumber(record.unsubscribe_count) ?? 0,
       spam_complaint_count: asNumber(record.spam_complaint_count) ?? 0,
-      reply_count: asNumber(record.reply_count) ?? 0,
       send_date: asDate(record.send_date),
       last_engagement_at: asDate(record.last_engagement_at),
       created_at: asDate(record.created_at) ?? new Date(),
@@ -249,9 +253,9 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
 /** Options for the create and update calls. */
 export interface SaveCallOpts {
-  /** Do not show the app-wide error toast on failure; the caller reports it. */
+  /** An autosave: the page reports it in its status line only. */
   silent?: boolean;
 }
 
-/** The tRPC call options that skip the app-wide error toast. */
-const SILENT_CALL = { context: { skipErrorHandler: true } };
+/** For the calls whose failure every page shows itself: the shared request code must not show it as well. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };

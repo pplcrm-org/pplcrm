@@ -17,6 +17,7 @@ import { consumeChallenge, storeChallenge } from '../../lib/webauthn-challenges'
 import { hashToken } from '../../lib/token-hash';
 import { createTokens } from './auth-tokens';
 import { assertReauthenticated } from './reauth';
+import { AuthUsersRepo } from './repositories/authusers.repo';
 import { PasskeysRepo } from './repositories/passkeys.repo';
 import { assertTenantApprovedForSignIn } from './tenant-approval';
 import { checkPasskeyResponse, getExpectedOrigins, rpID, rpName } from './webauthn';
@@ -26,6 +27,7 @@ const registrationKey = (auth: IAuthKeyPayload): string => `reg:${auth.user_id}:
 
 export class PasskeyController {
   private readonly passkeysRepo = new PasskeysRepo();
+  private readonly usersRepo = new AuthUsersRepo();
 
   // ── Email Check ──────────────────────────────────────────────────────────
   public async checkEmailPasskeys(email: string): Promise<{ hasPasskeys: boolean }> {
@@ -160,8 +162,10 @@ export class PasskeyController {
     // here too or a refused workspace could walk in with one.
     await assertTenantApprovedForSignIn(tenantId);
 
+    // Signing in cancels a scheduled deletion of the account, as the deletion email promises.
     if (user.deletion_scheduled_at) {
-      await this.passkeysRepo.cancelScheduledDeletion({ user_id: userId, tenant_id: tenantId });
+      const restored = await this.usersRepo.cancelScheduledDeletion({ user_id: userId, tenant_id: tenantId });
+      if (!restored) throw new UnauthorizedError();
     }
 
     return createTokens({

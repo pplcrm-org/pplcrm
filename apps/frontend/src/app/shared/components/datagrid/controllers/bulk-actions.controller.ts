@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ConfirmDialogService } from '@frontend/services/shared-dialog.service';
+import { RecordListsService } from '@frontend/services/record-lists.service';
 import { SearchService } from '@frontend/services/api/search-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { DataGrid, RowOf } from '../datagrid';
@@ -7,6 +8,7 @@ import { isRecord } from '../is-record';
 import { DataGridActionsService, type GridExportTable } from '../services/actions.service';
 import { DataGridDataService } from '../services/data.service';
 import { GridStoreService } from '../services/grid-store.service';
+import type { GridRow } from '../types';
 import { FetchController } from './fetch.controller';
 import { QueueExportInputType } from '../../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.models';
@@ -34,6 +36,7 @@ export class BulkActionsController {
   private readonly dataSvc = inject(DataGridDataService);
   private readonly searchSvc = inject(SearchService);
   private readonly fetchCtrl = inject(FetchController);
+  private readonly recordLists = inject(RecordListsService);
 
   private get grid(): DataGrid<keyof Models, unknown> {
     return this.store.grid as unknown as DataGrid<keyof Models, unknown>;
@@ -131,7 +134,8 @@ export class BulkActionsController {
 
       this.alertSvc.showSuccess(`Merged into "${targetName}"`);
       this.grid.clearAllSelection();
-      await this.grid.refresh();
+      this.reloadOtherLists();
+      await this.grid.reloadAfterChange();
     } catch (err) {
       console.error(err);
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Merge failed');
@@ -154,9 +158,7 @@ export class BulkActionsController {
       const handled = await overrideFn(selected);
       if (handled === 'cancelled') return true;
       if (handled !== false) {
-        this.grid.clearAllSelection();
-        await this.grid.refresh();
-        this.grid.rowsDeleted.emit();
+        await this.reloadAfterDelete();
         return true;
       }
     }
@@ -173,10 +175,22 @@ export class BulkActionsController {
     if (!sent) return true; // Cancelled or refused: the same rows are still selected.
 
     // Also after a failure: some of the rows may be deleted, and their ids must not be sent again.
-    this.grid.clearAllSelection();
-    await this.grid.refresh();
-    this.grid.rowsDeleted.emit();
+    await this.reloadAfterDelete();
     return true;
+  }
+
+  /** The grid reloads itself; pages in memory that show these records in another list do not. */
+  private reloadOtherLists(): void {
+    const kind = this.grid.config.recordKind;
+    if (kind) this.recordLists.reloadOthers(kind);
+  }
+
+  private async reloadAfterDelete(): Promise<void> {
+    this.grid.clearAllSelection();
+    this.reloadOtherLists();
+    await this.grid.reloadAfterChange();
+    // Nothing listens to a removed grid, and its outputs throw.
+    if (!this.grid.isDestroyed()) this.grid.rowsDeleted.emit();
   }
 
   public doConfirmDelete() {
@@ -194,7 +208,7 @@ export class BulkActionsController {
       config: this.grid.config,
       displayedCount: this.grid.displayedCount(),
       totalCount: this.grid.totalCountAll(),
-      getTableForExport: () => this.visibleTableForExport(),
+      getTableForExport: () => this.tableForExport(this.grid.rows()),
       queueFullExport: () => this.queueFullExport(),
       logInstantExport: (rowCount) => this.logInstantExport(rowCount),
     });
@@ -202,6 +216,41 @@ export class BulkActionsController {
 
   public doConfirmExport() {
     void this.confirmExport();
+  }
+
+  /**
+   * The bulk bar's Export: exactly the selected rows. Rows on screen are written at once. A
+   * selection can also hold rows of other pages, of which the grid has only the ids; then the
+   * server writes the whole file.
+   */
+  public async exportSelected(): Promise<void> {
+    const ids = this.grid.getSelectedRows().map((row) => row.id);
+    if (ids.length === 0) {
+      this.alertSvc.showInfo('No rows to export.');
+      return;
+    }
+
+    const selected = new Set(ids);
+    const onScreen = this.grid.rows().filter((row) => selected.has(this.grid.toId(row)));
+    if (onScreen.length === selected.size) {
+      this.actionsSvc.downloadTable({
+        alertSvc: this.alertSvc,
+        config: this.grid.config,
+        getTableForExport: () => this.tableForExport(onScreen),
+        logInstantExport: (rowCount) => this.logInstantExport(rowCount),
+      });
+      return;
+    }
+
+    const end = this.grid._loading.begin();
+    try {
+      await this.queueExport({ includeArchived: this.grid.archiveMode() }, ids);
+      this.alertSvc.showSuccess('Export queued. Download the file from Exports when it’s ready.');
+    } catch {
+      this.alertSvc.showError(this.grid.config.messages.exportFailed);
+    } finally {
+      end();
+    }
   }
 
   public async selectAllMatching() {
@@ -248,6 +297,10 @@ export class BulkActionsController {
       advancedFilterModel: this.grid.externalAdvancedFilterModel() || this.grid.buildAdvancedFilterModel(),
       listId: this.grid.activeListId(),
     });
+    await this.queueExport(options);
+  }
+
+  private async queueExport(options: QueueExportInputType['options'], selectedIds?: string[]): Promise<void> {
     await this.grid.gridSvc.queueExport({
       entity: (this.grid.config.messages.exportEntity ||
         this.grid.config.messages.exportFileName
@@ -256,6 +309,7 @@ export class BulkActionsController {
       options,
       columns: this.visibleColumnFields(),
       fileName: this.grid.config.messages.exportFileName,
+      ...(selectedIds ? { selectedIds } : {}),
     });
   }
 
@@ -284,11 +338,11 @@ export class BulkActionsController {
       .filter((field): field is string => !!field && visibility[field] !== false);
   }
 
-  /** The rows on screen and the columns that are not hidden. Reads through valueGetter, because a
+  /** These rows, with the columns that are not hidden. Reads through valueGetter, because a
    * column such as a person's Name is computed and is not a property of the row. */
-  private visibleTableForExport(): GridExportTable {
+  private tableForExport(gridRows: GridRow[]): GridExportTable {
     const columns = this.visibleColumnFields();
-    const rows = this.grid.rows().map((row) =>
+    const rows = gridRows.map((row) =>
       columns.map((field) => {
         const col = this.grid.getColDefById(field);
         return col ? this.grid.getCellValue(row, col) : row[field];

@@ -121,6 +121,7 @@ export type {
 
 export {
   cloneQueryBuilderNode,
+  hasUnfinishedRule,
   AddTagObj,
   AddListObj,
   AddMarketingEmailObj,
@@ -129,6 +130,7 @@ export {
   TASK_STATUSES,
   TASK_BOARD_STATUSES,
   TASK_OPEN_STATUSES,
+  TASK_OPEN_FIRST_SORT,
   TASK_STATUS_LABELS,
   isTaskStatus,
   isTaskBoardStatus,
@@ -186,6 +188,7 @@ export {
   NotificationPreferencesObj,
   ProfilePreferencesObj,
   TourStateObj,
+  TourStatePatchObj,
   UpdateMarketingEmailObj,
   UpdateTaskObj,
   sortModelItem,
@@ -193,6 +196,7 @@ export {
   MAX_PAGE_SIZE,
   MAX_ROW_OFFSET,
   MAX_BULK_IDS,
+  MAX_QUERY_IDS,
   MAX_SELECT_ALL_IDS,
   MAX_IMPORT_FILE_BYTES,
   rowCountSchema,
@@ -446,7 +450,12 @@ export type {
 export type { DncChannel, VolunteerStatus, StaffStatus } from './lib/schemas/persons.schema';
 export type { PersonMergeImpactType } from './lib/models';
 export type { GridColumnFilter, GridFilterModel, MapViewportType } from './lib/schemas/core.schema';
-export { MapViewportObj } from './lib/schemas/core.schema';
+export {
+  ADDRESS_MAX_LENGTH,
+  MapViewportObj,
+  PERSON_NAME_MAX_LENGTH,
+  PHONE_MAX_LENGTH,
+} from './lib/schemas/core.schema';
 
 export type {
   GridFilterField,
@@ -699,12 +708,17 @@ export {
   WORKFLOW_EXIT_CONDITIONS,
   WORKFLOW_MESSAGE_CLASSES,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
+  LAPSED_DEFAULT_DAYS,
+  LAPSED_MAX_DAYS,
+  LAPSED_MIN_DAYS,
   DateArrivesConfigObj,
   AddWorkflowWithStepsObj,
   SaveWorkflowStepsObj,
   UpdateWorkflowWithStepsObj,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
+  isAllowedLapsedDays,
+  lapsedSupporterDays,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
   resolveWorkflowMessageClass,
@@ -752,7 +766,7 @@ export type {
   TurfDeliveryPurpose,
 } from './lib/schemas/deliveries.schema';
 
-export { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark } from './lib/csv';
+export { csvFromCells, escapeCsvCell, withByteOrderMark, withoutByteOrderMark, withoutFormulaGuard } from './lib/csv';
 export { debounce, escapeHtml, sleep, slugifyHandle, slugifyRecordName, RESERVED_SUBDOMAINS } from './lib/utils';
 export {
   CROCKFORD_ALPHABET,
@@ -761,8 +775,10 @@ export {
   normalizeCrockford,
   extractPublicIdFromSlug,
   buildPersonSlug,
+  slugAfterRename,
 } from './lib/public-id';
 export { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone, timeZoneOffsetString } from './lib/sla';
+export { instantFromZonedInput, timeZoneShortName, workspaceTimeZone, zonedInputText } from './lib/zoned-time';
 export {
   DEFAULT_CURRENCY,
   WORKSPACE_CURRENCIES,

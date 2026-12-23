@@ -29,6 +29,7 @@ describe('GoLiveService', () => {
           useValue: {
             snapshotSignal: snapshot,
             load: vi.fn().mockResolvedValue({}),
+            refresh: vi.fn().mockResolvedValue({}),
             upsert: vi.fn().mockResolvedValue({}),
             getValue: <T>(key: string, fallback: T) => (snapshot()[key] as T) ?? fallback,
             getPhoneVerificationStatus: vi.fn().mockResolvedValue({ verified: false }),
@@ -93,6 +94,8 @@ describe('GoLiveService', () => {
     it('counts as settled when the user said "not yet" out loud', async () => {
       await service.setSendsEmail(false);
       expect(service.sendingDone()).toBe(true);
+      // Settled, but not set up: the wizard shows the two differently (F1:ADM-14).
+      expect(service.sendingSetUp()).toBe(false);
     });
   });
 
@@ -162,6 +165,21 @@ describe('GoLiveService', () => {
     function useBilling(query: ReturnType<typeof vi.fn>): void {
       Object.defineProperty(service, 'api', { value: { billing: { getDetails: { query } } } });
     }
+
+    // F1:ADM-7: the wizard must not offer to save what it could not read.
+    it('says that the settings were not read, until they are', async () => {
+      const settings = TestBed.inject(SettingsService);
+      const refresh = settings.refresh as unknown as ReturnType<typeof vi.fn>;
+      refresh.mockRejectedValueOnce(new Error('offline'));
+      user.set({ role: 'user', tenant_demo_mode_at: null });
+
+      await service.load();
+      expect(service.settingsRead()).toBe(false);
+      expect(service.unknownSteps()).toEqual(['organization', 'sending']);
+
+      await service.load();
+      expect(service.settingsRead()).toBe(true);
+    });
 
     it('reports the steps as unknown, and clears them once the source answers', async () => {
       user.set({ role: 'owner', tenant_demo_mode_at: null });

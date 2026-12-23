@@ -111,7 +111,8 @@ describe('EventViewComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(mockEventsFrontendSvc.getById).toHaveBeenCalledWith('1');
+    // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
+    expect(mockEventsFrontendSvc.getById).toHaveBeenCalledWith('1', { skipErrorHandler: true });
     expect(mockEventsSvc.getTicketTypes).toHaveBeenCalledWith('1');
     expect(mockEventsSvc.getRegistrations).toHaveBeenCalledWith('1');
 
@@ -135,6 +136,19 @@ describe('EventViewComponent', () => {
     component['exportCsv']();
     const [, rows] = vi.mocked(downloadCsv).mock.lastCall ?? [];
     expect(rows?.slice(1).map((row) => row[5])).toEqual(['£20.00', 'Free']);
+  });
+
+  // S7:UI-6: the file had the check-in time on the browser's clock (here Toronto), and the page on the workspace's.
+  it("writes check-in times to the attendee file on the workspace's clock, with the zone named", async () => {
+    await fixture.whenStable();
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
+    component['registrations'].set([
+      { id: 'r1', status: 'attended', checked_in_at: '2027-08-01T04:05:00.000Z' },
+      { id: 'r2', status: 'registered', checked_in_at: null },
+    ]);
+    component['exportCsv']();
+    const [, rows] = vi.mocked(downloadCsv).mock.lastCall ?? [];
+    expect(rows?.slice(1).map((row) => row[7])).toEqual(['July 31, 2027, 9:05 PM PDT', '']);
   });
 
   it('shows the old status again when the server refuses the new one', async () => {
@@ -389,5 +403,150 @@ describe('EventViewComponent', () => {
 
     expect(mockEventsSvc.deleteRegistration).toHaveBeenCalledWith('r1');
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration removed');
+  });
+
+  // F4:SHR-1: J or K moved on under the open question, and the next event was deleted.
+  describe('when the record changes', () => {
+    const loadNext = async (load: Promise<unknown>) => {
+      mockEventsFrontendSvc.getById.mockReturnValueOnce(load);
+      fixture.componentRef.setInput('id', '2');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('deletes the event the question was asked about', async () => {
+      await fixture.whenStable();
+      let answer: (yes: boolean) => void = () => undefined;
+      mockDialogSvc.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      mockEventsFrontendSvc.delete.mockResolvedValue(true);
+      const deleting = component['deleteEvent']();
+      // Item 305: the next event can be on screen behind the question, so the question names its own.
+      expect(mockDialogSvc.confirm.mock.calls.at(-1)?.[0].title).toBe(`Delete “${component['event']()?.name}”?`);
+      await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+      expect(component['event']()?.id).toBe('2');
+      answer(true);
+      await deleting;
+      expect(mockEventsFrontendSvc.delete.mock.calls).toEqual([['1']]);
+    });
+
+    it('takes the previous event off the screen when the next one cannot be loaded', async () => {
+      await fixture.whenStable();
+      await loadNext(Promise.reject(new Error('network')));
+      expect(component['event']()).toBeNull();
+      await component['deleteEvent']();
+      expect(mockDialogSvc.confirm).not.toHaveBeenCalled();
+      expect(mockEventsFrontendSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('registers a person for the event on screen while the next one loads', async () => {
+      await fixture.whenStable();
+      mockEventsFrontendSvc.getById.mockReturnValueOnce(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', '2');
+      fixture.detectChanges();
+      component['selectedPersonId'].set('p9');
+      await component['addRegistration']();
+      expect(mockEventsSvc.addRegistration).toHaveBeenCalledWith(expect.objectContaining({ event_id: '1' }));
+    });
+
+    // The server does not check that the ticket type belongs to the event.
+    it('does not carry the person and ticket type chosen for one event over to the next', async () => {
+      await fixture.whenStable();
+      component['selectPerson']({ id: 'p9', first_name: 'Pat', last_name: 'Nine' });
+      component['selectedTicketTypeId'].set('t1');
+      await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+      expect(component['event']()?.id).toBe('2');
+      await component['addRegistration']();
+      expect(mockEventsSvc.addRegistration).not.toHaveBeenCalled();
+      expect(component['personSearch']()).toBe('');
+      expect(component['selectedTicketTypeId']()).toBeNull();
+    });
+
+    it('leaves the form of the next event alone when a registration for the previous one ends late', async () => {
+      await fixture.whenStable();
+      let finish: () => void = () => undefined;
+      mockEventsSvc.addRegistration.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+      component['selectedPersonId'].set('p9');
+      const adding = component['addRegistration']();
+      await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+      component['selectPerson']({ id: 'p7', first_name: 'Sam', last_name: 'Seven' });
+      finish();
+      await adding;
+      expect(component['selectedPersonId']()).toBe('p7');
+    });
+
+    // F2:OPS-8
+    describe('and the guest list is read again', () => {
+      const guest = (id: string, status = 'registered') => ({
+        id,
+        person_id: id,
+        first_name: id,
+        last_name: '',
+        status,
+      });
+      const lateAnswers = () => {
+        const answers: ((rows: unknown[]) => void)[] = [];
+        mockEventsSvc.getRegistrations.mockImplementation(
+          () => new Promise((resolve) => answers.push((rows) => resolve(rows))),
+        );
+        return answers;
+      };
+      const shown = () => component['registrations']().map((r: { id: string; status: string }) => [r.id, r.status]);
+
+      it('keeps the guests of the next event when the list of the previous one arrives late', async () => {
+        await fixture.whenStable();
+        const answers = lateAnswers();
+        const checkingIn = component['checkIn'](guest('one'));
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        const loading = loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+        answers[1]?.([guest('two')]);
+        await loading;
+        await vi.waitFor(() => expect(component['event']()?.id).toBe('2'));
+        answers[0]?.([guest('one')]);
+        await checkingIn;
+        expect(shown()).toEqual([['two', 'registered']]);
+      });
+
+      it('keeps the newest list when two changes are answered in the other order', async () => {
+        await fixture.whenStable();
+        const answers = lateAnswers();
+        const first = component['checkIn'](guest('one'));
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        const second = component['updateStatus'](guest('two'), 'no_show');
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+        answers[1]?.([guest('one', 'attended'), guest('two', 'no_show')]);
+        await second;
+        answers[0]?.([guest('one', 'attended'), guest('two')]);
+        await first;
+        expect(shown()).toEqual([
+          ['one', 'attended'],
+          ['two', 'no_show'],
+        ]);
+      });
+
+      it('keeps a change made while the same event was loading again', async () => {
+        await fixture.whenStable();
+        const answers = lateAnswers();
+        const reloading = component['loadAllData']('1');
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        const checkingIn = component['checkIn'](guest('one'));
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+        answers[1]?.([guest('one', 'attended')]);
+        await checkingIn;
+        answers[0]?.([guest('one')]);
+        await reloading;
+        expect(shown()).toEqual([['one', 'attended']]);
+      });
+    });
+
+    it('shows the history of the event on screen while the next one loads', async () => {
+      await fixture.whenStable();
+      component['activeTab'].set('activity');
+      fixture.detectChanges();
+      mockActivitySvc.getActivities.mockClear();
+      await loadNext(new Promise(() => undefined));
+      expect(mockActivitySvc.getActivities).not.toHaveBeenCalled();
+    });
   });
 });

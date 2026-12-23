@@ -1,6 +1,7 @@
 import { Service, computed, debounced, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { EmailStatus } from '../../../../../../../../libs/common/src';
@@ -28,14 +29,22 @@ export class EmailsStore {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly actions = inject(EmailActionsStore);
   private readonly cache = inject(EmailCacheStore);
+  private readonly campaignContext = inject(CampaignContextService);
   private readonly emailSvc = inject(EmailsService);
 
   private readonly _isSyncing = signal(false);
   public readonly isSyncing = this._isSyncing.asReadonly();
 
-  /** When the last successful sync completed — powers the "Synced …" evidence line (§2). */
-  private readonly _lastSyncedAt = signal<Date | null>(null);
-  public readonly lastSyncedAt = this._lastSyncedAt.asReadonly();
+  /** When the last successful sync of each campaign's mailboxes completed, by campaign id. */
+  private readonly lastSyncedByCampaign = signal<Readonly<Record<string, Date>>>({});
+  /** That time for the active campaign — powers the "Synced …" evidence line (§2). */
+  public readonly lastSyncedAt = computed<Date | null>(() => {
+    const campaignId = this.campaignContext.activeCampaignId();
+    return campaignId ? (this.lastSyncedByCampaign()[campaignId] ?? null) : null;
+  });
+
+  /** Emails being deleted now, so that a second press of Delete does nothing. */
+  private readonly deleting = new Set<string>();
 
   /*
   private readonly ensureHasAttachmentOnOpen = effect(() => {
@@ -132,13 +141,23 @@ export class EmailsStore {
 
   /**
    * Deletes an email. An email in Trash is deleted for good, so that asks first; the others move
-   * to Trash at once, because they can be restored from there.
+   * to Trash at once, because they can be restored from there. Only a delete that was asked about is
+   * sent as permanent.
    *
-   * @returns false when the user cancelled.
+   * @returns false when the user cancelled, or when this email is already being deleted.
    */
   public async deleteEmail(emailId: EmailId): Promise<boolean> {
     const key = String(emailId);
-    // The server deletes for good when the email's own folder is Trash.
+    if (this.deleting.has(key)) return false;
+    this.deleting.add(key);
+    try {
+      return await this.askAndDelete(key);
+    } finally {
+      this.deleting.delete(key);
+    }
+  }
+
+  private async askAndDelete(key: string): Promise<boolean> {
     const inTrash =
       this.state.readEmail(key)?.folder_id === ALL_FOLDERS.TRASH ||
       this.currentSelectedFolderId() === ALL_FOLDERS.TRASH;
@@ -155,6 +174,8 @@ export class EmailsStore {
         allowBackdropClose: false,
       });
       if (!confirmed) return false;
+      await this.actions.deleteEmail(key, { permanent: true });
+      return true;
     }
     await this.actions.deleteEmail(key);
     return true;
@@ -250,6 +271,14 @@ export class EmailsStore {
   }
 
   /**
+   * True when the selected email stays open although the folder's list no longer has it; see
+   * {@link EmailStateStore.staysOpenUnlisted}.
+   */
+  public staysOpenUnlisted(emailId: EmailId): boolean {
+    return this.state.staysOpenUnlisted(String(emailId));
+  }
+
+  /**
    * Ends the selection after `emailId` has been moved away. An email the user opened while the move
    * was running stays open.
    */
@@ -296,6 +325,7 @@ export class EmailsStore {
    */
   public async syncEmails(): Promise<SyncResult | null> {
     this._isSyncing.set(true);
+    const campaignId = this.campaignContext.activeCampaignId();
     try {
       const result = await this.emailSvc.syncEmails();
 
@@ -335,7 +365,10 @@ export class EmailsStore {
           'The sync is still running. New emails will appear in the inbox as it finishes; refresh the folder in a few minutes.',
         );
       } else {
-        this._lastSyncedAt.set(new Date());
+        // After a switch to another campaign the answers above are about that campaign's mailboxes.
+        if (campaignId && campaignId === this.campaignContext.activeCampaignId()) {
+          this.lastSyncedByCampaign.update((times) => ({ ...times, [campaignId]: new Date() }));
+        }
         this.alerts.showSuccess('Inbox synced');
       }
       return result;

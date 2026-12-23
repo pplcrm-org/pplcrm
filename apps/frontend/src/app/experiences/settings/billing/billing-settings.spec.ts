@@ -528,6 +528,87 @@ describe('BillingSettingsComponent', () => {
       expect(mockApi.billing.switchPlan.mutate).toHaveBeenCalledWith({ plan: 'grassroots', interval: 'month' });
     });
 
+    // F1:ADM-15. The Monthly/Annual toggle started on Monthly for an annual subscriber too, so a plan change
+    // moved them to monthly billing.
+    it.each([
+      ['movement', 'grassroots', '$550/year', 'billed annually as $550'],
+      ['grassroots', 'movement', '$290/year', 'billed annually as $290'],
+    ] as const)('keeps annual billing when an annual subscriber chooses %s', async (target, current, price, note) => {
+      await render({ details: { plan: current, interval: 'year' }, usage: { interval: 'year' } });
+      mockDialogs.confirm.mockResolvedValue(true);
+
+      expect(component['ctaLabel'](paidPlan(current))).toBe('Current plan');
+      expect(component['ctaDisabled'](paidPlan(current))).toBe(true);
+      expect(fixture.nativeElement.textContent).toContain(note);
+
+      await component['choosePlan'](paidPlan(target));
+
+      const { message } = mockDialogs.confirm.mock.calls[0][0];
+      expect(message).toContain(price);
+      expect(message).not.toContain('Your billing also changes');
+      expect(mockApi.billing.switchPlan.mutate).toHaveBeenCalledWith({ plan: target, interval: 'year' });
+    });
+
+    it('keeps an interval the user picked before a first purchase when the page reads the plan again', async () => {
+      await render({ details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null } });
+      component['billingInterval'].set('year');
+
+      await component['loadBilling']();
+
+      expect(component['billingInterval']()).toBe('year');
+    });
+
+    it('starts on monthly again once an annual subscription has ended', async () => {
+      await render({ details: { interval: 'year' }, usage: { interval: 'year' } });
+      mockApi.billing.getDetails.query.mockResolvedValue(
+        detailsFor({ plan: 'free', stripeSubscriptionId: null, interval: 'month' }),
+      );
+
+      await component['loadBilling']();
+
+      expect(component['billingInterval']()).toBe('month');
+    });
+
+    // The dialog must name the change when the user picks the other interval on purpose.
+    it.each([
+      ['movement', 'grassroots', 'Upgrade to Movement?'],
+      ['grassroots', 'movement', 'Switch to Grassroots?'],
+    ] as const)(
+      'says that choosing %s with Monthly selected also changes annual billing to monthly',
+      async (target, current, title) => {
+        await render({ details: { plan: current, interval: 'year' }, usage: { interval: 'year' } });
+        component['billingInterval'].set('month');
+
+        await component['choosePlan'](paidPlan(target));
+
+        const dialog = mockDialogs.confirm.mock.calls[0][0];
+        expect(dialog.title).toBe(title);
+        expect(dialog.message).toContain('Your billing also changes from annual to monthly.');
+        expect(dialog.message).toContain('To stay on annual billing');
+        expect(dialog.message).not.toContain('rest of this billing period');
+      },
+    );
+
+    it('says that a plan change also changes monthly billing to annual', async () => {
+      await render();
+      component['billingInterval'].set('year');
+
+      await component['choosePlan'](paidPlan('movement'));
+
+      const { message } = mockDialogs.confirm.mock.calls[0][0];
+      expect(message).toContain('Your billing also changes from monthly to annual.');
+      expect(message).toContain('Stripe invoices the annual price now');
+    });
+
+    it('does not mention the interval when a plan change keeps it', async () => {
+      await render({ details: { interval: 'year' }, usage: { interval: 'year' } });
+      component['billingInterval'].set('year');
+
+      await component['choosePlan'](paidPlan('movement'));
+
+      expect(mockDialogs.confirm.mock.calls[0][0].message).not.toContain('Your billing also changes');
+    });
+
     it('offers the current plan card as a billing-interval switch', async () => {
       await render();
       mockDialogs.confirm.mockResolvedValue(true);

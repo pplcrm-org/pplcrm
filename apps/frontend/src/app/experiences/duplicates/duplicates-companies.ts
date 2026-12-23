@@ -12,6 +12,7 @@ import { DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summ
   templateUrl: './duplicates-companies.html',
 })
 export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {
+  protected readonly recordKind = 'companies';
   private companiesSvc = inject(CompaniesService);
 
   ngOnInit() {

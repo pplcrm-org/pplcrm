@@ -21,6 +21,8 @@ import { loadBoundarySets } from '../../lib/gis/boundary-store';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
+import { inSavepoint } from '../../lib/savepoint';
+import { findScheduledNewsletterNames, returnScheduledNewslettersToDraft } from '../../lib/scheduled-newsletters';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { DeliveryRequestsService } from '../deliveries/services/delivery-requests.service';
@@ -54,6 +56,9 @@ const OFFICE_FIELDS = [
  * queues a boundary re-match instead of leaving the gap to the nightly sweep.
  */
 const BOUNDARY_MATCH_FIELDS = ['jurisdiction', 'office_region', 'chamber'] as const;
+
+/** The automations started by a subscription change run inside this savepoint of the change's transaction. */
+const SUBSCRIPTION_SAVEPOINT = 'staff_subscription_change';
 
 /**
  * The office columns for an insert. `AddCampaignObj` defaults `jurisdiction` and `seat_type`, so
@@ -135,19 +140,10 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
   public async setActiveCampaign(id: string, auth: IAuthKeyPayload) {
     await this.getCampaignOrThrow(auth.tenant_id, id);
-    const profile = await this.profilesRepo.getOneByAuthId(auth.user_id);
-    if (profile) {
-      const prefs = (parseProfilePreferences(profile.preferences) ?? {}) as Record<string, unknown>;
-      prefs['active_campaign_id'] = String(id);
-      await this.profilesRepo.update({
-        tenant_id: auth.tenant_id,
-        id: String(profile.id),
-        row: {
-          preferences: JSON.stringify(prefs),
-          updatedby_id: auth.user_id,
-        } as OperationDataType<'profiles', 'update'>,
-      });
-    }
+    await this.profilesRepo.changePreferences(
+      { tenant_id: auth.tenant_id, auth_id: auth.user_id, updatedby_id: auth.user_id },
+      (current) => ({ ...current, active_campaign_id: String(id) }),
+    );
     return { active_campaign_id: String(id) };
   }
 
@@ -170,14 +166,19 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       enddate: input.enddate ?? null,
       ...officeColumnsFrom(input),
     } as OperationDataType<'campaigns', 'insert'>;
-    const created = await this.add(row);
-    if (created?.id != null) {
-      await this.replaceCampaignAreas(auth, String(created.id), input.seat_areas);
-    }
+    // One transaction: areas that are refused must not leave a campaign behind, because the form
+    // then reports a failure and the next attempt would create a second campaign.
+    const created = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const campaign = await this.add(row, trx);
+        await this.replaceCampaignAreas(trx, auth, String(campaign.id), input.seat_areas);
+        return campaign;
+      });
     // A new campaign's office can require boundary layers the workspace's households were never
     // matched against, so queue a catch-up pass for the unmatched ones now rather than waiting up
-    // to a day for the nightly sweep. The write above holds no transaction, so this runs right
-    // after it; `enqueueBoundaryMatch` coalesces duplicates. Best-effort — a lost enqueue is
+    // to a day for the nightly sweep. It runs after the write above is committed;
+    // `enqueueBoundaryMatch` coalesces duplicates. Best-effort — a lost enqueue is
     // exactly what the nightly sweep exists to cover.
     try {
       await enqueueBoundaryMatch(this.getRepo().db, auth.tenant_id, null, 'unmatched');
@@ -221,17 +222,26 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     // unknown column to the UPDATE. Pulled out before the write and applied separately below.
     const { seat_areas: seatAreas, ...columns } = input;
 
-    const updated = await this.update({
-      tenant_id: auth.tenant_id,
-      id,
-      row: { ...columns, updatedby_id: auth.user_id } as OperationDataType<'campaigns', 'update'>,
-    });
-
-    await this.replaceCampaignAreas(auth, id, seatAreas);
+    // One transaction: areas that are refused must not leave the other fields changed.
+    const updated = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        const campaign = await this.update(
+          {
+            tenant_id: auth.tenant_id,
+            id,
+            row: { ...columns, updatedby_id: auth.user_id } as OperationDataType<'campaigns', 'update'>,
+          },
+          {},
+          trx,
+        );
+        await this.replaceCampaignAreas(trx, auth, id, seatAreas);
+        return campaign;
+      });
 
     // A change to the layer-deciding columns (see BOUNDARY_MATCH_FIELDS) can leave households
     // unmatched against a newly required boundary set. Same enqueue as addCampaign: right after
-    // the untransacted write, coalesced, best-effort.
+    // the committed write, coalesced, best-effort.
     const officeMoved = BOUNDARY_MATCH_FIELDS.some(
       (field) => input[field] !== undefined && (input[field] ?? null) !== (existing[field] ?? null),
     );
@@ -318,9 +328,10 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
    *
    * Deduped case-insensitively before writing, matching the unique index. Two spellings of one ward
    * are one ward, and letting both through would make a campaign claim two areas that are the same
-   * place. Done in a transaction so a failed insert cannot leave the campaign with no areas at all.
+   * place. Runs in the caller's transaction, so a failure here also undoes the campaign's own change.
    */
   private async replaceCampaignAreas(
+    trx: Transaction<Models>,
     auth: IAuthKeyPayload,
     campaignId: string,
     areas: readonly CampaignAreaInputType[] | undefined,
@@ -339,17 +350,13 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
     const setIds = [...new Set(rows.map((row) => row.set_id).filter((id): id is string => id !== null))];
 
-    await this.getRepo()
-      .transaction()
-      .execute(async (trx) => {
-        await this.assertBoundarySetsBelongToTenant(trx, auth.tenant_id, setIds);
-        await this.areasRepo.deleteAreasForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId }, trx);
-        if (rows.length === 0) return;
-        await this.areasRepo.insertAreasForCampaign(
-          { tenant_id: auth.tenant_id, campaign_id: campaignId, user_id: auth.user_id, areas: rows },
-          trx,
-        );
-      });
+    await this.assertBoundarySetsBelongToTenant(trx, auth.tenant_id, setIds);
+    await this.areasRepo.deleteAreasForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId }, trx);
+    if (rows.length === 0) return;
+    await this.areasRepo.insertAreasForCampaign(
+      { tenant_id: auth.tenant_id, campaign_id: campaignId, user_id: auth.user_id, areas: rows },
+      trx,
+    );
   }
 
   /**
@@ -383,6 +390,22 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     }
   }
 
+  /** What the page tells the user before they archive a campaign: the scheduled newsletters that will not be sent. */
+  public async getArchivePreview(id: string, auth: IAuthKeyPayload): Promise<{ scheduled_newsletters: string[] }> {
+    await this.getCampaignOrThrow(auth.tenant_id, id);
+    return {
+      scheduled_newsletters: await findScheduledNewsletterNames(this.getRepo().db, {
+        tenant_id: auth.tenant_id,
+        campaign_id: id,
+      }),
+    };
+  }
+
+  /**
+   * Archiving also stops what the campaign would still send or receive: its scheduled newsletters return
+   * to draft, and its public forms, donation pages and event registration answer that they are closed
+   * (they read the campaign's status). A newsletter that is already being sent is finished.
+   */
   public async archive(id: string, auth: IAuthKeyPayload) {
     const campaign = await this.getCampaignOrThrow(auth.tenant_id, id);
     if (campaign.kind === 'office') {
@@ -391,6 +414,8 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
+        // First, so that a send, a schedule or a public submission is either finished before this or refused.
+        await this.getRepo().lockForArchiving({ tenant_id: auth.tenant_id, campaign_id: id }, trx);
         // Members assigned to this campaign fall back to the office context —
         // an archived campaign is read-only history nobody can work in (§15).
         await this.getRepo().unassignUsersFromCampaign(
@@ -400,7 +425,8 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         // Open yard-sign requests would otherwise hold the one-open-request-per-household
         // slot forever (archived = read-only, so they can never reach a terminal status).
         await new DeliveryRequestsService().closeCampaignDeliveries(trx, auth, id);
-        return this.getRepo().update(
+        const unscheduled = await this.unscheduleNewsletters(trx, auth, id);
+        const archived = await this.getRepo().update(
           {
             tenant_id: auth.tenant_id,
             id,
@@ -408,7 +434,35 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
           },
           trx,
         );
+        return { ...archived, newsletters_returned_to_draft: unscheduled };
       });
+  }
+
+  /** Returns the campaign's scheduled newsletters to draft, notes why in their activity, and says how many there were. */
+  private async unscheduleNewsletters(
+    trx: Transaction<Models>,
+    auth: IAuthKeyPayload,
+    campaignId: string,
+  ): Promise<number> {
+    const returned = await returnScheduledNewslettersToDraft(trx, {
+      tenant_id: auth.tenant_id,
+      campaign_id: campaignId,
+      user_id: auth.user_id,
+    });
+    for (const newsletter of returned) {
+      await this.userActivity.log(
+        {
+          tenant_id: auth.tenant_id,
+          user_id: auth.user_id,
+          activity: 'update',
+          entity: 'newsletters',
+          entity_id: String(newsletter.id),
+          metadata: { action: 'cancel_schedule', reason: 'campaign_archived', name: newsletter.name },
+        },
+        trx,
+      );
+    }
+    return returned.length;
   }
 
   public async unarchive(id: string, auth: IAuthKeyPayload) {
@@ -503,7 +557,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       throw new BadRequestError('This person has no email address, so there is nothing to subscribe.');
     }
 
-    const result = await this.subsRepo.setStatus({
+    const subscription = {
       tenant_id: auth.tenant_id,
       campaign_id: input.campaign_id,
       person_id: input.person_id,
@@ -511,15 +565,16 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       status: input.status,
       consent_source: 'manual',
       user_id: auth.user_id,
+    } as const;
+    const result = await this.subsRepo.transaction().execute(async (trx) => {
+      const changed = await this.subsRepo.setStatus({ ...subscription, only_if_changed: true }, trx);
+      // The person had this status already: the row records that staff confirmed it, and nothing starts.
+      if (!changed) return this.subsRepo.setStatus(subscription, trx);
+      await this.announceSubscriptionChange(trx, subscription);
+      return changed;
     });
 
     try {
-      await emitDomainEvent({
-        type: 'person.subscription_changed',
-        tenantId: auth.tenant_id,
-        personId: input.person_id,
-        status: input.status,
-      });
       await this.userActivity.log({
         tenant_id: auth.tenant_id,
         user_id: auth.user_id,
@@ -530,9 +585,31 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         metadata: { campaign_id: input.campaign_id, subscription: input.status, ...personActivityLabel(person) },
       });
     } catch (e) {
-      logger.error({ err: e }, 'Failed to run subscription side-effects');
+      logger.error({ err: e }, 'Failed to log subscription activity');
     }
     return result;
+  }
+
+  /** Tell the automations. A fault in one must not lose the change, so only its own writes are undone. */
+  private async announceSubscriptionChange(
+    trx: Transaction<Models>,
+    change: { tenant_id: string; person_id: string; status: 'subscribed' | 'unsubscribed' },
+  ): Promise<void> {
+    try {
+      await inSavepoint(trx, SUBSCRIPTION_SAVEPOINT, () =>
+        emitDomainEvent(
+          {
+            type: 'person.subscription_changed',
+            tenantId: change.tenant_id,
+            personId: change.person_id,
+            status: change.status,
+          },
+          trx,
+        ),
+      );
+    } catch (err: unknown) {
+      logger.error({ err }, 'Failed to trigger subscription_changed workflows');
+    }
   }
 
   /**

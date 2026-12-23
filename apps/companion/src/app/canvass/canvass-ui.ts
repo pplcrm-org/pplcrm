@@ -45,7 +45,7 @@ export function doorChipClass(h: CompanionHousehold, mode: TurfMode): string {
   if (mode === 'delivery') {
     if (h.delivery_status === 'delivered') return 'badge badge-success';
     if (h.delivery_status === 'undeliverable') return 'badge badge-warning';
-    return 'badge badge-ghost';
+    return h.dnc ? statusBadgeClass('dnc') : 'badge badge-ghost';
   }
   return statusBadgeClass(doorStatus(h));
 }
@@ -54,7 +54,7 @@ export function doorChipLabel(h: CompanionHousehold, mode: TurfMode): string {
   if (mode === 'delivery') {
     if (h.delivery_status === 'delivered') return 'Delivered';
     if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
-    return 'Waiting';
+    return h.dnc ? doorStatusLabel('dnc') : 'Waiting';
   }
   return doorStatusLabel(doorStatus(h));
 }

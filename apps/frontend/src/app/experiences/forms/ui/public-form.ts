@@ -28,6 +28,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
 @Component({
   selector: 'pc-public-form',
   imports: [Icon, PublicOrgHeader],
+  host: { '(window:pageshow)': 'onPageShow($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
@@ -221,6 +222,14 @@ export class PublicFormComponent implements OnInit {
     }
   }
 
+  /**
+   * Coming back with the Back button can show this page as it was left: still sending. The `pageshow`
+   * event of a page that was loaded normally is not `persisted`.
+   */
+  protected onPageShow(event: PageTransitionEvent): void {
+    if (event.persisted) this.submitting.set(false);
+  }
+
   protected setValue(key: string, value: string): void {
     this.values.set(key, value);
     if (this.errors()[key]) {
@@ -264,6 +273,7 @@ export class PublicFormComponent implements OnInit {
 
     this.submitting.set(true);
     this.submitError.set(null);
+    let leaving = false;
     try {
       const payload: Record<string, string> = {};
       for (const [key, value] of this.values.entries()) payload[key] = value;
@@ -290,6 +300,9 @@ export class PublicFormComponent implements OnInit {
       // Anything refused falls through to the normal thank-you state rather than navigating.
       const redirect = safeRedirectUrl(data?.redirect_url);
       if (redirect) {
+        // The browser shows this page until the next one answers. The button stays off meanwhile, or a
+        // second click would send the response again.
+        leaving = true;
         window.location.href = redirect;
         return;
       }
@@ -297,7 +310,7 @@ export class PublicFormComponent implements OnInit {
     } catch {
       this.submitError.set('We lost the connection. Check with the organizer before submitting again.');
     } finally {
-      this.submitting.set(false);
+      if (!leaving) this.submitting.set(false);
     }
   }
 }

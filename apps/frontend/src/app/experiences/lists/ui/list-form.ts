@@ -6,7 +6,7 @@ import { AddListType, UpdateListType } from '../../../../../../../libs/common/sr
 import { HouseholdsService } from '@experiences/households/services/households-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { ListsRefreshService } from '@experiences/lists/services/lists-refresh.service';
-import { buildDeleteConfirmMessage } from '@experiences/lists/services/list-consumers';
+import { buildDeleteConfirmMessage, deletionRefusal } from '@experiences/lists/services/list-consumers';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { Icon } from '@icons/icon';
@@ -20,7 +20,12 @@ import type { ColumnDef as ColDef } from '@frontend/shared/components/datagrid/g
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 
 import { QueryBuilderField, QueryBuilderComponent } from '@frontend/shared/components/query-builder/query-builder';
-import { QueryBuilderNode, QueryBuilderGroupNode, cloneQueryBuilderNode } from '../../../../../../../libs/common/src';
+import {
+  QueryBuilderNode,
+  QueryBuilderGroupNode,
+  cloneQueryBuilderNode,
+  hasUnfinishedRule,
+} from '../../../../../../../libs/common/src';
 import {
   ANY_ELECTORAL_AREA_FIELD,
   ELECTORAL_AREA_FIELD,
@@ -30,7 +35,11 @@ import {
   ruleNegativeOpLabel,
 } from '@experiences/lists/services/list-rule-fields';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
+
+/** For the calls whose failure this page shows itself. */
+const QUIET = { skipErrorHandler: true };
 
 interface RuleOperator {
   value: string;
@@ -129,6 +138,8 @@ const ANY_ELECTORAL_AREA_OPERATORS: RuleOperator[] = [
 
 /** How long the rules must stay unchanged before the matching people are counted. */
 const COUNT_TYPING_PAUSE_MS = 400;
+
+const COUNT_FAILED = 'The matches could not be counted.';
 
 @Component({
   selector: 'pc-household-filter-grid',
@@ -275,6 +286,8 @@ export class ListForm implements OnInit {
 
   protected readonly id = signal<string | null>(null);
   protected readonly isNew = signal<boolean>(true);
+  /** Whether the form holds the stored list. A new list has nothing to load. */
+  protected readonly loadState = signal<'loading' | 'loaded' | 'error'>('loaded');
 
   /** Built-in list marker (§8) — set when editing one of the product-owned lists. */
   protected readonly systemKey = signal<string | null>(null);
@@ -295,8 +308,17 @@ export class ListForm implements OnInit {
     required(p.name);
   });
 
+  /** The rules that the last successful save of a new list sent. */
+  private readonly savedRules = signal<QueryBuilderGroupNode | null>(null);
+
+  /** The rules live outside the form. Only a new list saves them; a stored list keeps its own. */
+  private readonly unsavedRules = computed<readonly string[]>(() => {
+    const rules = this.rulesRoot();
+    return this.isNew() && this.hasAnyRule(rules) && rules !== this.savedRules() ? ['rules'] : [];
+  });
+
   /** Narrates "Unsaved changes · N fields" and powers canDeactivate below. */
-  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
+  protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload, this.unsavedRules);
 
   protected readonly listType = computed<'people' | 'households'>(() => this.payload().object);
 
@@ -388,12 +410,13 @@ export class ListForm implements OnInit {
     }
   }
 
-  private async loadList() {
+  protected async loadList() {
     const id = this.id();
     if (!id) return;
+    this.loadState.set('loading');
     const end = this._loading.begin();
     try {
-      const list = (await this.listsSvc.getById(id)) as any;
+      const list = (await this.listsSvc.getById(id, QUIET)) as any;
       if (list) {
         this.systemKey.set(list.system_key ?? null);
         this.payload.set({
@@ -412,8 +435,10 @@ export class ListForm implements OnInit {
           }
         }
       }
-    } catch (_err) {
-      this.alertSvc.showError('Failed to load list details');
+      this.loadState.set(list ? 'loaded' : 'error');
+    } catch (err) {
+      this.loadState.set('error');
+      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load list details'));
     } finally {
       end();
     }
@@ -442,13 +467,15 @@ export class ListForm implements OnInit {
     return this.listType() === 'people' ? people : households;
   });
 
-  private formatCount(value: number | null): string {
-    return new Intl.NumberFormat().format(value ?? 0);
+  private formatCount(value: number): string {
+    return new Intl.NumberFormat().format(value);
   }
 
   /** Live preview headline — the count does its math in public (§8). */
   protected readonly matchSentence = computed<string>(() => {
+    if (this.rulesError()) return 'Complete all rules to see who matches.';
     if (this.counting()) return 'Counting matches…';
+    if (this.countFailed()) return `${COUNT_FAILED} You can still create the list.`;
     const n = this.matchCount();
     if (n == null) return '';
     return `Matches ${this.formatCount(n)} ${this.matchNoun()} right now`;
@@ -461,9 +488,11 @@ export class ListForm implements OnInit {
       : "the rules run once when you create the list. Today's matches are saved as fixed members. New matching people are NOT added later.",
   );
 
-  /** Verbatim §8 create-button label — carries the scale it will act on. */
+  /** Verbatim §8 create-button label — carries the scale it will act on, once that is known. */
   protected readonly createLabel = computed<string>(() => {
-    const n = this.formatCount(this.matchCount());
+    const count = this.matchCount();
+    if (count == null) return this.isDynamic() ? 'Create smart list' : 'Create static list';
+    const n = this.formatCount(count);
     return this.isDynamic() ? `Create smart list (${n} now)` : `Create static list (snapshot ${n})`;
   });
 
@@ -570,9 +599,11 @@ export class ListForm implements OnInit {
   };
   protected isLoading = this._loading.visible;
 
-  protected readonly rulesError = computed(() => {
-    return this.validateRules();
-  });
+  protected readonly rulesError = computed<string | null>(() =>
+    hasUnfinishedRule({ advancedFilterModel: this.rulesRoot() })
+      ? 'Complete all rules (enter a search term or value)'
+      : null,
+  );
 
   protected readonly matchCountResource = resource({
     params: () => ({
@@ -591,22 +622,28 @@ export class ListForm implements OnInit {
       }
 
       const svc = params.object === 'people' ? this.personsSvc : this.householdsSvc;
-      if (!params.hasRules) {
-        return await svc.count();
-      } else {
-        const res = (await svc.getAll({
-          advancedFilterModel: params.rules,
-          limit: 1,
-        })) as { count: number };
-        return res?.count ?? 0;
-      }
+      if (!params.hasRules) return await svc.count();
+      const res = (await svc.getAll({
+        advancedFilterModel: params.rules,
+        limit: 1,
+      })) as { count: number };
+      return res?.count ?? 0;
     },
   });
 
-  protected readonly matchCount = computed(() => {
-    const val = this.matchCountResource.value();
-    return val !== undefined ? val : null;
+  /** Null while it is not known: before the first count, with an unfinished rule, or after a failure. */
+  protected readonly matchCount = computed<number | null>(() => {
+    // hasValue(): reading the value of a failed request throws, and that stops the page from being drawn.
+    if (this.rulesError() || !this.matchCountResource.hasValue()) return null;
+    return this.matchCountResource.value();
   });
+
+  private readonly countFailed = computed(() => this.matchCountResource.status() === 'error');
+
+  /** What the rule builder shows in place of the count. */
+  protected readonly countProblem = computed<string | null>(
+    () => this.rulesError() ?? (this.countFailed() ? COUNT_FAILED : null),
+  );
 
   protected readonly counting = this.matchCountResource.isLoading;
 
@@ -615,16 +652,17 @@ export class ListForm implements OnInit {
 
   protected back() {
     const s = this.step();
-    if (s > 1) this.step.set((s - 1) as unknown as 1 | 2 | 3 | 4);
+    if (s > 1) this.goto((s - 1) as unknown as 1 | 2 | 3 | 4);
   }
 
   protected goto(step: 1 | 2 | 3 | 4) {
     this.step.set(step);
+    if (this.countFailed()) this.matchCountResource.reload();
   }
 
   protected next() {
     const s = this.step();
-    if (s < 4) this.step.set((s + 1) as unknown as 1 | 2 | 3 | 4);
+    if (s < 4) this.goto((s + 1) as unknown as 1 | 2 | 3 | 4);
   }
 
   protected onRulesChanged() {
@@ -648,9 +686,27 @@ export class ListForm implements OnInit {
       doneFn = done;
     }
 
+    // Every field is sent, so saving a form that was never filled in would erase the record.
+    if (this.loadState() !== 'loaded') {
+      this.alertSvc.showError('This list has not loaded, so nothing was saved. Reload the page and try again.');
+      return false;
+    }
+
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      // The name box is on the last step, and the leave guard can save from any step.
+      if (this.isNew()) this.goto(4);
+      return false;
+    }
     if (this.saving()) return false;
+
+    const rules = this.rulesRoot();
+    const rulesError = this.isNew() ? this.rulesError() : null;
+    if (rulesError) {
+      this.alertSvc.showError(rulesError);
+      this.goto(3);
+      return false;
+    }
 
     const formValue = this.payload();
     const listId = this.id();
@@ -671,7 +727,6 @@ export class ListForm implements OnInit {
       // The rules and nothing else. The preview grid also has the text of the top search box, a sort
       // and column filters; saved with the list, they would limit its members without showing it.
       // A static list sends no member ids: the backend saves everyone the rules match.
-      const rules = this.rulesRoot();
       payload.definition = { filterModel: { tags_expression: rules }, advancedFilterModel: rules };
       savePromise = this.listsSvc.add(payload);
     } else {
@@ -679,13 +734,14 @@ export class ListForm implements OnInit {
         name: formValue.name,
         description: formValue.description || null,
       };
-      savePromise = this.listsSvc.update(listId ?? '', payload);
+      savePromise = this.listsSvc.update(listId ?? '', payload, QUIET);
     }
 
     try {
       await savePromise;
       // Nothing is unsaved any more: without this the leave guard asks about the name just saved.
       this.form().reset();
+      this.savedRules.set(rules);
       this.alertSvc.showSuccess(this.isNew() ? 'List added' : 'List updated');
       this.listsRefresh.trigger();
       doneFn();
@@ -694,19 +750,8 @@ export class ListForm implements OnInit {
         await this.router.navigate(this.isNew() ? ['/lists'] : ['/lists', listId ?? '']);
       }
       return true;
-    } catch (err: any) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : this.isNew()
-              ? 'Failed to add list'
-              : 'Failed to update list';
-      this.alertSvc.showError(message);
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, this.isNew() ? 'Failed to add list' : 'Failed to update list'));
       return false;
     } finally {
       end();
@@ -714,11 +759,7 @@ export class ListForm implements OnInit {
     }
   }
 
-  /**
-   * A whole rule-builder definition was discardable by a stray click. The rules live outside the
-   * form payload, so this only narrates the name/description fields; the prompt still fires and
-   * still offers Save, which persists the rules too.
-   */
+  /** Asks before a changed name, a changed description or the rules of a new list are lost. */
   public canDeactivate(): Promise<boolean> {
     return this.unsavedChanges.confirmDiscardIfDirty(this.payload().name || 'this list', () =>
       this.save(() => undefined, true),
@@ -733,6 +774,11 @@ export class ListForm implements OnInit {
       consumers = await this.listsSvc.getConsumers(id);
     } catch {
       // Fall back to the generic body if consumers can't be loaded.
+    }
+    const refusal = deletionRefusal(consumers);
+    if (refusal !== null) {
+      this.alertSvc.showError(refusal);
+      return;
     }
     const listName = this.payload().name;
     const confirmed = await this.dialogs.confirm({
@@ -752,16 +798,7 @@ export class ListForm implements OnInit {
       this.alertSvc.showSuccess('List deleted');
       await this.router.navigate(['/lists']);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : isRecord(err) &&
-              isRecord(err['data']) &&
-              typeof err['data']['message'] === 'string' &&
-              err['data']['message']
-            ? err['data']['message']
-            : 'Unable to delete list';
-      this.alertSvc.showError(message);
+      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete list'));
     } finally {
       end();
     }
@@ -865,26 +902,6 @@ export class ListForm implements OnInit {
     return item.kind === 'rule';
   }
 
-  private validateRules(): string | null {
-    let invalid = false;
-    const walk = (rules: QueryBuilderNode[]) => {
-      for (const it of rules) {
-        if (it.kind === 'rule') {
-          const r = it as { field: string; op: string; value?: string };
-          const valueless = ['isEmpty', 'isNotEmpty', 'empty', 'notempty'].includes(r.op);
-          if (!valueless && (!r.value || !String(r.value).trim())) {
-            invalid = true;
-          }
-        } else if (it.kind === 'group') {
-          walk(it.rules as QueryBuilderNode[]);
-        }
-      }
-    };
-    walk(this.rulesRoot().rules);
-    if (invalid) return 'Complete all rules (enter a search term or value)';
-    return null;
-  }
-
   private hasAnyRule(group: QueryBuilderGroupNode): boolean {
     const stack: QueryBuilderNode[] = [...group.rules];
     while (stack.length) {
@@ -895,8 +912,4 @@ export class ListForm implements OnInit {
     }
     return false;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

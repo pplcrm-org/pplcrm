@@ -138,23 +138,18 @@ describe('canvassing writes on a pool of one connection (N-1)', () => {
       })
       .execute();
 
-    // An active automation, so handing a sign to a resident also runs the enrollment path.
-    const workflowId = rand();
-    await db
-      .insertInto('workflows')
-      .values({
-        id: workflowId,
-        tenant_id: tenantId,
-        name: 'Sign thanks',
-        trigger_type: 'sign_delivered',
-        status: 'active',
-        ...by,
-      })
-      .execute();
-    await db
-      .insertInto('workflow_steps')
-      .values({ id: rand(), tenant_id: tenantId, workflow_id: workflowId, step_number: 1, delay_days: 1, kind: 'wait' })
-      .execute();
+    // Active automations, so handing a sign to a resident and adding a person also run the enrollment path.
+    for (const trigger_type of ['sign_delivered', 'contact_created']) {
+      const workflow_id = rand();
+      await db
+        .insertInto('workflows')
+        .values({ id: workflow_id, tenant_id: tenantId, name: trigger_type, trigger_type, status: 'active', ...by })
+        .execute();
+      await db
+        .insertInto('workflow_steps')
+        .values({ id: rand(), tenant_id: tenantId, workflow_id, step_number: 1, delay_days: 1, kind: 'wait' })
+        .execute();
+    }
     failedCheckouts.length = 0;
   });
 

@@ -339,7 +339,7 @@
             icon="paper-clip"
             [bordered]="false"
             title="No files attached to this task"
-            hint="Attach one below with a name and a URL."
+            hint="Add one below with a name and, if you have one, a link."
           />
           }
 
@@ -352,7 +352,7 @@
             />
             <input
               class="input input-bordered input-sm grow"
-              placeholder="URL (e.g. https://...)"
+              placeholder="Link, optional (e.g. https://...)"
               [value]="attUrl()"
               (input)="attUrl.set($any($event.target).value)"
             />
@@ -420,6 +420,9 @@
                 <calendar-month></calendar-month>
               </calendar-date>
               <div class="flex justify-end gap-1.5 mt-1">
+                @if (t.due_at) {
+                <button type="button" (click)="removeDueDate()" class="btn btn-xs btn-ghost">Remove due date</button>
+                }
                 <button (click)="isEditingDueDate.set(false)" class="btn btn-xs btn-ghost">Close</button>
               </div>
             </div>
@@ -475,7 +478,7 @@
       </div>
 
       <!-- Task Audit Log Component -->
-      @if (id()) {
+      @if (recordId(); as taskId) {
       <div class="card pc-panel overflow-hidden">
         <div class="p-4 border-b border-base-200 bg-base-50/50">
           <h3 class="pc-eyebrow flex items-center gap-1.5">
@@ -484,7 +487,7 @@
           </h3>
         </div>
         <div class="p-4 max-h-[350px] overflow-y-auto">
-          <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="id()"></pc-record-activities>
+          <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="taskId"></pc-record-activities>
         </div>
       </div>
       }

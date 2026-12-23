@@ -12,8 +12,8 @@ import { dashboardRoutes } from './dashboard.routes';
 /**
  * Every link written in the frontend's source must lead to a page. The source is searched for
  * router links, `navigate` calls and breadcrumb/menu routes, and each address is opened against the
- * real route table. An address can match the table and still show nothing: `/donation-pages` has
- * children but no page of its own, so the router accepts it and renders a blank screen.
+ * real route table. An address can match the table and still show nothing: a route that has children
+ * but no page of its own is accepted by the router and renders a blank screen.
  */
 const SOURCE_FILES = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' }).filter(
   (file) => /\.(ts|html)$/.test(file) && !file.endsWith('.spec.ts'),
@@ -82,8 +82,17 @@ describe('links written in the frontend', () => {
   it('recognises an address with no page', async () => {
     expect(await opensPage('/people/5')).toBe(true);
     expect(await opensPage('/events/shifts/5')).toBe(true);
-    expect(await opensPage('/donation-pages')).toBe(false);
     expect(await opensPage('/no-such-page')).toBe(false);
+
+    router.resetConfig([{ path: 'folder', children: [{ path: 'add', component: PageStub }] }]);
+    expect(await opensPage('/folder/add')).toBe(true);
+    expect(await opensPage('/folder')).toBe(false);
+  });
+
+  // F2:OPS-2: Cancel on a new donation page goes here, and no link in the source names the address.
+  it('sends the address above the donation pages to the donations', async () => {
+    expect(await opensPage('/donation-pages')).toBe(true);
+    expect(router.url).toBe('/donations');
   });
 
   it('all lead to a page', async () => {
@@ -94,7 +103,8 @@ describe('links written in the frontend', () => {
     const broken: string[] = [];
     for (const [address, file] of links) if (!(await opensPage(address))) broken.push(`${address} in ${file}`);
     expect(broken).toEqual([]);
-  });
+    // Opens every page of the app, which takes longer than the usual limit when all tests run together.
+  }, 30_000);
 
   it('keeps contact links from older notices working, which used /persons', async () => {
     await router.navigateByUrl('/persons/42');

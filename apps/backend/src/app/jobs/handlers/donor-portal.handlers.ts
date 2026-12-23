@@ -5,21 +5,28 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { logger } from '../../logger';
 import { html } from '../../lib/html-escape';
-import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { MAX_MAIL_WAIT_MS, sendMailOrPostpone } from '../../lib/mail/send-or-drop';
+import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { notificationEnabled } from '../../lib/profile-preferences';
 import { publicOrgName } from '../../lib/public-tenant';
+import { hashToken } from '../../lib/token-hash';
 import { DonorPortalController } from '../../modules/donor-portal/controller';
 import { donorPortalUrl } from '../../modules/donor-portal/portal-url';
+import { findJobCreatedAt } from '../../lib/jobs/job-created-at';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 
 /**
  * The self-request path's second half. The public route already answered an identical 200 —
  * whether this job finds a person decides only what happens NEXT, invisibly to the requester:
  * a match gets a fresh giving-portal link by email; no match ends here, silently.
+ *
+ * Only the hash of a link is stored, so a later try cannot send the same link again. A link whose
+ * email did not go out is therefore deleted, and the next try makes a new one.
  */
 export async function handleSendDonorPortalLink(
   job: JobPayloadOf<'send-donor-portal-link'>,
   db: Kysely<Models>,
+  jobId?: string,
 ): Promise<void> {
   const email = job.email.trim().toLowerCase();
   if (!email) return;
@@ -60,24 +67,54 @@ export async function handleSendDonorPortalLink(
   const controller = new DonorPortalController();
   const minted = await controller.mintLink(job.tenant_id, String(person.id), null);
   const url = donorPortalUrl(String(tenant.slug), minted.token);
-  const orgName = await publicOrgName(job.tenant_id);
 
-  const mail = new TransactionalEmailService();
-  await mail.sendMail({
-    to: email,
+  let sent = false;
+  try {
+    sent = await emailDonorPortalLink(db, job.tenant_id, { to: email, firstName: person.first_name, url }, jobId);
+  } finally {
+    if (!sent) await deleteUnsentLink(db, job.tenant_id, minted.token);
+  }
+}
+
+/** Returns false when the workspace may not send mail, and throws when the job must run again. */
+async function emailDonorPortalLink(
+  db: Kysely<Models>,
+  tenantId: string,
+  { to, firstName, url }: { to: string; firstName: string | null; url: string },
+  jobId: string | undefined,
+): Promise<boolean> {
+  const orgName = await publicOrgName(tenantId);
+  const askedAt = await findJobCreatedAt(db, jobId);
+  const message: SendMailOptions = {
+    to,
     subject: `Your giving page for ${orgName}`,
-    text: `Hi ${person.first_name || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}\n\nIf you didn't ask for this link, you can ignore this email.`,
+    text: `Hi ${firstName || 'there'},\n\nHere is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:\n\n${url}\n\nIf you didn't ask for this link, you can ignore this email.`,
     // The first name and the organization name are typed by people (a donor on a public form, a
     // workspace admin in settings): `html` escapes them. The subject and text body are plain text.
-    html: html`<p>Hi ${person.first_name || 'there'},</p>
+    html: html`<p>Hi ${firstName || 'there'},</p>
       <p>
         Here is your personal giving page for ${orgName} — your giving history, receipts, and monthly gift settings:
       </p>
       <div class="btn-container"><a href="${url}" class="btn">Open your giving page</a></div>
       <p>If you didn't ask for this link, you can ignore this email.</p>`,
-    tenant_id: job.tenant_id,
+    tenant_id: tenantId,
     audience: 'contact',
-  });
+  };
+  const lastRetryAt = new Date(askedAt.getTime() + MAX_MAIL_WAIT_MS);
+  return sendMailOrPostpone(new TransactionalEmailService(), message, 'giving-page link', lastRetryAt);
+}
+
+/** Logs its own failure: the reason the email was not sent must reach the worker. */
+async function deleteUnsentLink(db: Kysely<Models>, tenantId: string, token: string): Promise<void> {
+  try {
+    await db
+      .deleteFrom('donor_portal_links')
+      .where('tenant_id', '=', tenantId)
+      .where('token_hash', '=', hashToken(token))
+      .execute();
+  } catch (err) {
+    logger.error({ err, tenantId }, 'Could not delete a giving-page link that was never emailed');
+  }
 }
 
 /**

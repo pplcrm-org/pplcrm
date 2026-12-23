@@ -17,8 +17,12 @@ export class ImportsService extends TRPCService<unknown> {
     return this.api.imports.getUploadUrl.query({ filename, mimeType: mimeType ?? null });
   }
 
-  public list() {
-    return this.api.imports.getAll.query(undefined, { signal: this.ac.signal }).then((rows: any[] | undefined) =>
+  /** `silent`: for a request nobody waits for, whose failure must not show a message. */
+  public list(options?: { silent?: boolean }) {
+    const request = options?.silent
+      ? { signal: this.ac.signal, context: { skipErrorHandler: true } }
+      : { signal: this.ac.signal };
+    return this.api.imports.getAll.query(undefined, request).then((rows: any[] | undefined) =>
       (rows ?? []).map((row: any) => ({
         ...row,
         createdAt: row?.createdAt ? new Date(row.createdAt) : new Date(0),

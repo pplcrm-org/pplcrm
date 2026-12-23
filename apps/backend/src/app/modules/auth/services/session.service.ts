@@ -3,7 +3,7 @@ import { createSigner } from 'fast-jwt';
 import type { Transaction } from 'kysely';
 import { MFA_REQUIRED_SETTING_KEY } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, signInInputType } from '../../../../../../../libs/common/src';
-import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import {
   AppError,
   BadRequestError,
@@ -116,26 +116,37 @@ export class AuthSessionService extends AuthServiceBase {
       // immediately, but its refresh token remains replayable within ROTATION_REUSE_GRACE_MS (see
       // above) so a sibling tab holding the same cookie can still re-auth. Access tokens that
       // still reference it recover via the client's refresh-and-retry on UNAUTHORIZED.
-      const tokens = await this.createTokens({
-        user_id: String(session.user_id),
-        tenant_id: String(session.tenant_id),
-        name: user.first_name ?? '',
-        existingExpiresAt: session.expires_at ?? null,
-        // The device and address of the sign-in, not of this request: the two-factor check skips its
-        // code for an address with an active session, and only a sign-in may add one.
-        ipAddress: session.ip_address ?? undefined,
-        userAgent: session.user_agent ?? undefined,
+      return await this.sessions.transaction().execute(async (trx) => {
+        const tokens = await this.createTokens(
+          {
+            user_id: String(session.user_id),
+            tenant_id: String(session.tenant_id),
+            name: user.first_name ?? '',
+            existingExpiresAt: session.expires_at ?? null,
+            // The device and address of the sign-in, not of this request: the two-factor check skips its
+            // code for an address with an active session, and only a sign-in may add one.
+            ipAddress: session.ip_address ?? undefined,
+            userAgent: session.user_agent ?? undefined,
+          },
+          trx,
+        );
+        // createTokens has locked the user's row. A password reset or a change of email address that
+        // finished since the session was read above has deleted it, and it must not live on in a new one.
+        if (!(await this.sessions.existsById(String(session.id), String(session.tenant_id), trx))) {
+          throw new UnauthorizedError();
+        }
+        if (session.status === 'active') {
+          await this.sessions.markRotatedBySessionHash(session.session_id, String(session.tenant_id), trx);
+        }
+        // Sweep this user's rotated sessions whose reuse window has passed — they're inert.
+        await this.sessions.deleteRotatedBefore(
+          String(session.user_id),
+          String(session.tenant_id),
+          new Date(now.getTime() - ROTATION_REUSE_GRACE_MS),
+          trx,
+        );
+        return tokens;
       });
-      if (session.status === 'active') {
-        await this.sessions.markRotatedBySessionHash(session.session_id, String(session.tenant_id));
-      }
-      // Sweep this user's rotated sessions whose reuse window has passed — they're inert.
-      await this.sessions.deleteRotatedBefore(
-        String(session.user_id),
-        String(session.tenant_id),
-        new Date(now.getTime() - ROTATION_REUSE_GRACE_MS),
-      );
-      return tokens;
     } catch (err) {
       if (err instanceof AppError) throw err;
       // Not UNAUTHORIZED: the client signs the user out on that, and a failed query says nothing
@@ -222,22 +233,7 @@ export class AuthSessionService extends AuthServiceBase {
       return { requires2FA: true, email: user.email };
     }
 
-    if (user.deletion_scheduled_at) {
-      await this.getRepo()
-        .db.updateTable('authusers')
-        .set({ deletion_scheduled_at: null })
-        .where('id', '=', user.id)
-        .execute();
-
-      await this.mailService.sendMail({
-        to: user.email,
-        tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-        subject: 'Your account has been restored',
-        text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
-        html: `<h2>Account restored</h2>
-<p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
-      });
-    }
+    if (!(await this.restoreScheduledAccount(user))) throw new UnauthorizedError();
 
     // Suspension and closed beta: last check before a session exists, so a refused workspace never
     // holds a token. Runs after the credential checks so it cannot be used to probe which
@@ -278,22 +274,26 @@ export class AuthSessionService extends AuthServiceBase {
    * was the caller's own, so the transport layer can clear the refresh cookie in that case.
    */
   public async revokeSession(auth: IAuthKeyPayload, id: string): Promise<{ success: true; was_current: boolean }> {
-    const row = await this.sessions.getOwnershipById(id, auth.tenant_id, hashToken(auth.session_id));
-    if (!row) {
-      throw new NotFoundError('That session no longer exists.');
-    }
-    if (String(row.user_id) !== String(auth.user_id)) {
-      // FORBIDDEN, never UNAUTHORIZED. The client force-signs-the-user-out on a 401, and this
-      // caller is signed in perfectly well — they simply do not own this row.
-      throw new ForbiddenError('You can only sign out your own sessions.');
-    }
+    return this.sessions.transaction().execute(async (trx) => {
+      await this.getRepo().lockForEndingSessions({ user_id: auth.user_id, tenant_id: auth.tenant_id }, trx);
 
-    const deleted = await this.sessions.deleteByIdForUser(id, auth.user_id, auth.tenant_id);
-    if (deleted === 0) {
-      // Lost a race with another revoke, a sign-out, or the session expiring.
-      throw new NotFoundError('That session no longer exists.');
-    }
-    return { success: true, was_current: row.is_current === true };
+      const row = await this.sessions.getOwnershipById(id, auth.tenant_id, hashToken(auth.session_id), trx);
+      if (!row) {
+        throw new NotFoundError('That session no longer exists.');
+      }
+      if (String(row.user_id) !== String(auth.user_id)) {
+        // FORBIDDEN, never UNAUTHORIZED. The client force-signs-the-user-out on a 401, and this
+        // caller is signed in perfectly well — they simply do not own this row.
+        throw new ForbiddenError('You can only sign out your own sessions.');
+      }
+
+      const deleted = await this.sessions.deleteByIdForUser(id, auth.user_id, auth.tenant_id, trx);
+      if (deleted === 0) {
+        // Lost a race with another revoke, a sign-out, or the session expiring.
+        throw new NotFoundError('That session no longer exists.');
+      }
+      return { success: true as const, was_current: row.is_current === true };
+    });
   }
 
   /**
@@ -301,8 +301,35 @@ export class AuthSessionService extends AuthServiceBase {
    * action. Returns how many were ended so the screen can say so.
    */
   public async revokeOtherSessions(auth: IAuthKeyPayload): Promise<{ revoked: number }> {
-    const revoked = await this.sessions.deleteOthersByUserId(auth.user_id, auth.tenant_id, hashToken(auth.session_id));
-    return { revoked };
+    return this.sessions.transaction().execute(async (trx) => {
+      await this.getRepo().lockForEndingSessions({ user_id: auth.user_id, tenant_id: auth.tenant_id }, trx);
+      const keep = hashToken(auth.session_id);
+      return { revoked: await this.sessions.deleteOthersByUserId(auth.user_id, auth.tenant_id, keep, trx) };
+    });
+  }
+
+  /**
+   * Signing in cancels a scheduled deletion of the account, as the deletion email promises, and an email
+   * confirms it. False means the daily deletion job has erased the account since `user` was read; it
+   * then has no account to sign in to.
+   */
+  private async restoreScheduledAccount(user: AuthUsersType): Promise<boolean> {
+    if (!user.deletion_scheduled_at) return true;
+    const restored = await this.getRepo().cancelScheduledDeletion({
+      user_id: String(user.id),
+      tenant_id: String(user.tenant_id),
+    });
+    if (!restored) return false;
+
+    await this.mailService.sendMail({
+      to: user.email,
+      tenant_id: user.tenant_id ? String(user.tenant_id) : null,
+      subject: 'Your account has been restored',
+      text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
+      html: `<h2>Account restored</h2>
+<p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
+    });
+    return true;
   }
 
   public async verify2FA(email: string, code: string, ipAddress?: string, userAgent?: string, rememberMe?: boolean) {
@@ -326,22 +353,17 @@ export class AuthSessionService extends AuthServiceBase {
       // Per-account brute-force cap: after too many wrong guesses, invalidate the
       // OTP entirely so it can't be ground down within its validity window — the
       // user must sign in again to receive a fresh code.
-      const attempts = Number(user.two_factor_attempts ?? 0) + 1;
-      if (attempts >= MAX_2FA_ATTEMPTS) {
-        await this.getRepo()
-          .db.updateTable('authusers')
-          .set({ two_factor_code: null, two_factor_expires_at: null, two_factor_attempts: 0 })
-          .where('id', '=', user.id)
-          .where('tenant_id', '=', user.tenant_id)
-          .execute();
+      const cancelled =
+        storedCode.length > 0 &&
+        (await this.getRepo().countWrongTwoFactorCode({
+          user_id: String(user.id),
+          tenant_id: String(user.tenant_id),
+          code_hash: storedCode,
+          limit: MAX_2FA_ATTEMPTS,
+        }));
+      if (cancelled) {
         throw new BadRequestError('Too many incorrect codes. Please sign in again to get a new code.');
       }
-      await this.getRepo()
-        .db.updateTable('authusers')
-        .set({ two_factor_attempts: attempts })
-        .where('id', '=', user.id)
-        .where('tenant_id', '=', user.tenant_id)
-        .execute();
       throw new BadRequestError('Invalid verification code.');
     }
 
@@ -359,32 +381,16 @@ export class AuthSessionService extends AuthServiceBase {
       throw new BadRequestError('Verification code has expired. Please log in again.');
     }
 
-    await this.getRepo()
-      .db.updateTable('authusers')
-      .set({
-        two_factor_code: null,
-        two_factor_expires_at: null,
-        two_factor_attempts: 0,
-      })
-      .where('id', '=', user.id)
-      .execute();
+    // Attempts at the same moment were all compared with the code above. Only one may use it, and none
+    // after the wrong ones have reached the limit.
+    const consumed = await this.getRepo().consumeTwoFactorCode({
+      user_id: String(user.id),
+      tenant_id: String(user.tenant_id),
+      code_hash: storedCode,
+    });
+    if (!consumed) throw new BadRequestError('Invalid verification code.');
 
-    if (user.deletion_scheduled_at) {
-      await this.getRepo()
-        .db.updateTable('authusers')
-        .set({ deletion_scheduled_at: null })
-        .where('id', '=', user.id)
-        .execute();
-
-      await this.mailService.sendMail({
-        to: user.email,
-        tenant_id: user.tenant_id ? String(user.tenant_id) : null,
-        subject: 'Your account has been restored',
-        text: `Welcome back! Your request to delete your account has been canceled, and your account is fully restored.`,
-        html: `<h2>Account restored</h2>
-<p>Welcome back! Your request to delete your account has been canceled, and your account is fully restored.</p>`,
-      });
-    }
+    if (!(await this.restoreScheduledAccount(user))) throw new BadRequestError('Invalid verification code.');
 
     // Same suspension and beta gate as signIn — 2FA is the second half of a sign-in, and this is
     // where that path actually mints the session.
@@ -400,6 +406,10 @@ export class AuthSessionService extends AuthServiceBase {
     });
   }
 
+  /**
+   * Writes the session of a sign-in or a renewal. Refuses a user who was deactivated or deleted since
+   * the caller checked the account.
+   */
   public async createTokens(
     input: {
       user_id: string;
@@ -412,7 +422,15 @@ export class AuthSessionService extends AuthServiceBase {
       existingExpiresAt?: Date | null;
     },
     trx?: Transaction<Models>,
-  ) {
+  ): Promise<{ auth_token: string; refresh_token: string; refresh_expires_at: Date | null }> {
+    if (!trx) return this.sessions.transaction().execute((own) => this.createTokens(input, own));
+
+    const mayHaveSession = await this.getRepo().lockForNewSession(
+      { user_id: input.user_id, tenant_id: input.tenant_id },
+      trx,
+    );
+    if (!mayHaveSession) throw new UnauthorizedError();
+
     // Delete the old session
     if (input.oldSession) await this.sessions.deleteBySessionId(input.oldSession, trx);
 

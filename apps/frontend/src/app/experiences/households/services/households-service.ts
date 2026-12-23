@@ -8,7 +8,7 @@ import {
 } from '../../../../../../../libs/common/src';
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
-import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
 import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
@@ -30,6 +30,11 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return this.api.households.retryGeocoding.mutate(id);
   }
 
+  /** Remove the household's own do-not-contact mark. The people who live there keep theirs. The caller shows a failure. */
+  public clearDoNotContact(id: string): Promise<RouterOutputs['households']['clearDoNotContact']> {
+    return this.api.households.clearDoNotContact.mutate(id, { context: { skipErrorHandler: true } });
+  }
+
   public attachTag(id: string, tag_name: string, type?: 'tag' | 'issue') {
     return this.api.households.attachTag.mutate({ id: id, tag_name, type });
   }
@@ -40,8 +45,9 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
   }
 
   /** CSV import wizard (spec §17) — queues a background households import. */
-  public import(input: RouterInputs['households']['import']): Promise<RouterOutputs['households']['import']> {
-    return this.api.households.import.mutate(input);
+  public async import(input: RouterInputs['households']['import']): Promise<RouterOutputs['households']['import']> {
+    const campaign_id = await selectedCampaignId(this.campaignContext);
+    return this.api.households.import.mutate({ ...input, campaign_id });
   }
 
   public count(): Promise<number> {
@@ -97,8 +103,8 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return this.api.households.seatStatus.query({ householdId, campaignId }, { signal: this.ac.signal });
   }
 
-  public getById(id: string) {
-    return this.api.households.getById.query(id);
+  public getById(id: string, context?: { skipErrorHandler: boolean }) {
+    return context ? this.api.households.getById.query(id, { context }) : this.api.households.getById.query(id);
   }
 
   public async getTags(id: string, type?: 'tag' | 'issue') {

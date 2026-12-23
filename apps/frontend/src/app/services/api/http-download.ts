@@ -1,16 +1,32 @@
+import type { TokenService } from './token-service';
+import { tokenAfterRefusal } from './trpc-refreshlink';
+
+const HTTP_UNAUTHORIZED = 401;
+
 /**
  * Download a protected file by fetching it with an Authorization header and
  * saving the resulting blob via a temporary object URL. Keeps the auth token
  * out of the URL, where it would leak into browser history, proxy/server
  * logs, and Referer headers.
+ *
+ * The request does not go through the tRPC client, which renews an expired token on its own, so a
+ * token the server refuses is renewed here and the request is sent once more.
  */
-export async function downloadWithAuthHeader(url: string, token: string | null, filename: string): Promise<void> {
-  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-  const res = await fetch(url, { headers });
+export async function downloadWithAuthHeader(url: string, tokenSvc: TokenService, filename: string): Promise<void> {
+  const token = tokenSvc.getAuthToken();
+  let res = await fetchWithToken(url, token);
+  if (res.status === HTTP_UNAUTHORIZED && token) {
+    const renewed = await tokenAfterRefusal(tokenSvc, token);
+    if (renewed) res = await fetchWithToken(url, renewed);
+  }
   if (!res.ok) {
     throw new Error(`Download failed with status ${res.status}`);
   }
   saveBlob(await res.blob(), filename);
+}
+
+function fetchWithToken(url: string, token: string | null): Promise<Response> {
+  return fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 }
 
 /** Save a blob to the person's device under `filename`. */

@@ -11,7 +11,9 @@ export const AUTOSAVE_MAX_WAIT_MS = 20_000;
 export const AUTOSAVE_RETRY_MS = 30_000;
 
 /** The result of one save attempt. `reason` is a sentence the status line shows as it is. */
-export type AutosaveOutcome = { ok: true } | { ok: false; reason: string };
+export type AutosaveOutcome =
+  | { ok: true; /** A save by hand took a scheduled newsletter off the calendar. */ scheduleCancelled?: boolean }
+  | { ok: false; reason: string };
 
 /** What the status line says. */
 export type AutosaveState =
@@ -68,11 +70,12 @@ export class DraftAutosave {
     this.maxWaitTimer ??= setTimeout(() => void this.run(), AUTOSAVE_MAX_WAIT_MS);
   }
 
-  /** The wizard saved the draft itself: nothing is waiting any more. */
+  /** The wizard saved the draft itself. Only changes made while that save ran are still waiting. */
   public savedElsewhere(at: Date = new Date()): void {
     if (this.disposed) return;
     this.clearTimers();
     this._state.set({ kind: 'saved', at });
+    if (this.host.isDirty()) this.changed();
   }
 
   /** Stops every timer; nothing runs after this. */

@@ -17,10 +17,10 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
  *
  * Two kinds of pointer exist, and they are NOT the same thing:
  *
- * 1. A foreign-key-shaped column on another table (the ten listed in FILE_REFERENCE_COLUMNS).
- *    Only four of those ten have an actual database foreign key; the other six would be left
- *    dangling by a delete, with nothing in Postgres objecting. That is precisely why the check
- *    has to live in application code.
+ * 1. A foreign-key-shaped column on another table (those listed in FILE_REFERENCE_COLUMNS).
+ *    Not all of them have an actual database foreign key; the others would be left dangling by a
+ *    delete, with nothing in Postgres objecting. That is precisely why the check has to live in
+ *    application code.
  * 2. The `files.entity_type` / `files.entity_id` ownership tag, written by
  *    `FilesController.registerFile`. A newsletter image and a team logo are owned this way and
  *    have NO column anywhere pointing back at them, so a column-only check would happily delete
@@ -68,11 +68,13 @@ interface ColumnReference {
 /**
  * Every column in the schema that holds a `files.id`.
  *
- * Verified against the live schema on 2026-08-02: nine columns, of which three carry a real
- * foreign key — `email_attachments.file_id` and `profiles.avatar_file_id` (both
- * `ON DELETE SET NULL`) and `boundary_sets.file_id` (also `ON DELETE SET NULL`). The remaining
- * six are plain bigints. A tenth, `newsletter_images.file_id` (2026-12-20), has a foreign key
- * with `ON DELETE RESTRICT`.
+ * `email_attachments.file_id`, `profiles.avatar_file_id` and `boundary_sets.file_id` have a foreign
+ * key with `ON DELETE SET NULL`, and `newsletter_images.file_id` one with `ON DELETE RESTRICT`. The
+ * others are plain bigints.
+ *
+ * The `file_id` of `persons`, `households`, `companies` and `tasks` is NOT one of them, whatever its
+ * name says: it holds the id of the `data_imports` row that created the record. Listed here, it would
+ * keep an unrelated file from being deleted whenever the two ids are the same number.
  */
 export const FILE_REFERENCE_COLUMNS: readonly ColumnReference[] = [
   {
@@ -131,66 +133,6 @@ export const FILE_REFERENCE_COLUMNS: readonly ColumnReference[] = [
       Boolean(
         await db
           .selectFrom('boundary_sets')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('file_id', '=', fileId)
-          .limit(1)
-          .executeTakeFirst(),
-      ),
-  },
-  {
-    table: 'companies',
-    column: 'file_id',
-    label: 'a company',
-    isReferenced: async (db, tenantId, fileId) =>
-      Boolean(
-        await db
-          .selectFrom('companies')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('file_id', '=', fileId)
-          .limit(1)
-          .executeTakeFirst(),
-      ),
-  },
-  {
-    table: 'households',
-    column: 'file_id',
-    label: 'a household',
-    isReferenced: async (db, tenantId, fileId) =>
-      Boolean(
-        await db
-          .selectFrom('households')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('file_id', '=', fileId)
-          .limit(1)
-          .executeTakeFirst(),
-      ),
-  },
-  {
-    table: 'persons',
-    column: 'file_id',
-    label: 'a person',
-    isReferenced: async (db, tenantId, fileId) =>
-      Boolean(
-        await db
-          .selectFrom('persons')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('file_id', '=', fileId)
-          .limit(1)
-          .executeTakeFirst(),
-      ),
-  },
-  {
-    table: 'tasks',
-    column: 'file_id',
-    label: 'a task',
-    isReferenced: async (db, tenantId, fileId) =>
-      Boolean(
-        await db
-          .selectFrom('tasks')
           .select('id')
           .where('tenant_id', '=', tenantId)
           .where('file_id', '=', fileId)

@@ -11,6 +11,7 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
 import { withCounter } from '../../lib/test-utils/query-counter';
 import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import * as sendGuards from '../../modules/newsletters/send-guards';
@@ -29,6 +30,8 @@ import { handleProcessDripWorkflows } from './workflows.handlers';
  * so the handler gets a stand-in whose `transaction()` opens a savepoint in the test transaction
  * instead — a rollback of that savepoint behaves like the real per-enrollment rollback.
  */
+useExclusiveDbLock(DB_TEST_LOCKS.DUE_ENROLLMENTS);
+
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 /** No authusers or tags row has this id. */
 const MISSING_ID = '987654321987654321';

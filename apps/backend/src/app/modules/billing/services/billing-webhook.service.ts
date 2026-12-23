@@ -1,12 +1,5 @@
 import type Stripe from 'stripe';
-import {
-  bracketIndexForSubscribers,
-  getPlanDef,
-  maxQuantity,
-  PLANS_BY_KEY,
-  type BillingInterval,
-  type PlanKey,
-} from '@common';
+import { getPlanDef, maxQuantity, type BillingInterval, type PlanKey } from '@common';
 import { env } from '../../../../env';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
@@ -17,73 +10,23 @@ import { findStaffAlertRecipient } from '../../../lib/tenant-members';
 import { logger } from '../../../logger';
 import { exceededSubscriberCap } from '../../newsletters/send-guards';
 import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
-import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
+import { NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '../paid-quantity';
 import { syncSubscriptionQuantity } from '../subscription-sync';
 import { countEmailableSubscribers, getPlanLimits } from '../usage-limits';
 import {
   asTenantBillingRow,
   billingRepo,
   cancelSupersededSubscription,
+  isAlreadyCancelledInStripe,
+  isEndedSubscriptionStatus,
   isModifiableSubscriptionStatus,
   planForPriceId,
   subscriptionPeriodEnd,
   tenantsRepo,
   UNPAID_PLAN_COLUMNS,
   UNPAID_STATUS,
-  type TenantBillingRow,
 } from './billing-shared';
-
-const settingsRepo = new SettingsRepo();
-
-/** Dedup flag prefix shared with `usage-limits.ts`'s adjust-then-notify bracket alerts — cleared
- * here once a cycle-boundary downgrade lands, so a future re-growth past the same bracket sends
- * a fresh notice instead of staying suppressed forever. */
-const BRACKET_FLAG_PREFIX = 'bracket_';
-
-async function clearBracketFlags(tenantId: string, adminUserId: string): Promise<void> {
-  const row = await settingsRepo.getByKey({ tenant_id: tenantId, key: 'billing.limit_alerts_sent' });
-  if (!row?.value) return;
-
-  const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
-  if (!parsed || typeof parsed !== 'object') return;
-
-  const alertSettings: Record<string, boolean> = { ...parsed };
-  let changed = false;
-  for (const key of Object.keys(alertSettings)) {
-    if (key.startsWith(BRACKET_FLAG_PREFIX) && alertSettings[key]) {
-      alertSettings[key] = false;
-      changed = true;
-    }
-  }
-  if (!changed) return;
-
-  await settingsRepo.upsertMany({
-    tenant_id: tenantId,
-    user_id: adminUserId,
-    entries: [{ key: 'billing.limit_alerts_sent', value: alertSettings }],
-  });
-}
-
-/**
- * Cycle-boundary downgrade reconciliation (base plan §4): adjust-then-notify only ever moves the
- * billed quantity *up* mid-cycle (see `usage-limits.checkTenantUsage`) — a shrink in emailable
- * subscribers is applied here instead, on `invoice.paid`, which proves we've just crossed a
- * billing-cycle boundary. No-ops for free/enterprise (no Stripe quantity to reconcile).
- */
-async function reconcileDowngradeOnInvoicePaid(dbTenant: TenantBillingRow): Promise<void> {
-  const plan = getPlanDef(dbTenant.subscription_plan) ?? PLANS_BY_KEY.free;
-  if (!plan.purchasable) return;
-
-  const billedQuantity = dbTenant.subscription_quantity ?? 1;
-  const subscribers = await countEmailableSubscribers(dbTenant.id, tenantsRepo.db);
-  const targetQuantity = bracketIndexForSubscribers(plan.key, subscribers);
-
-  if (targetQuantity !== null && targetQuantity < billedQuantity) {
-    await syncSubscriptionQuantity(dbTenant.id, targetQuantity);
-    await clearBracketFlags(dbTenant.id, dbTenant.admin_id ?? dbTenant.id);
-  }
-}
 
 /**
  * Applies a platform Stripe event (a workspace's own pplCRM subscription) to the `tenants` row and
@@ -154,72 +97,120 @@ export class BillingWebhookService {
 
   /**
    * `checkout.session.completed`: stores the subscription the workspace has just bought on its
-   * `tenants` row, after cancelling an older subscription that row still pointed at, then runs the
-   * plan-change side effects. Does nothing when the session has no tenant id or no subscription id.
+   * `tenants` row, then runs the plan-change side effects. Does nothing when the session has no tenant
+   * id or no subscription id.
+   *
+   * The event can be handled long after the purchase, so the state of both subscriptions is read from
+   * Stripe before anything is changed. One that has ended is not stored. When the workspace also has
+   * another live subscription, the later purchase is kept and the other one is cancelled.
    */
   private async handleCheckoutSessionCompleted(event: Stripe.CheckoutSessionCompletedEvent): Promise<void> {
     const session = event.data.object as Stripe.Checkout.Session;
     const tenantId = session.metadata?.['tenantId'];
     const subscriptionId = session.subscription as string;
     const customerId = session.customer as string;
+    if (!tenantId || !subscriptionId) return;
 
-    if (tenantId && subscriptionId) {
-      // Two completed checkout sessions (two tabs, back button) create two live subscriptions
-      // — Stripe cancels neither, and the stored id below is about to become the new one, so
-      // the old subscription would keep billing with nothing left pointing at it. Name both ids
-      // loudly, then cancel the OLD one: a customer who completed a second checkout wants the
-      // subscription they just bought (T2-10b).
-      const existing = asTenantBillingRow(await tenantsRepo.getOneBy('id', { tenant_id: tenantId, value: tenantId }));
-      if (
-        existing?.stripe_subscription_id &&
-        existing.stripe_subscription_id !== subscriptionId &&
-        existing.subscription_status === UNPAID_STATUS
-      ) {
-        // Choosing a plan again is how an owner leaves an unpaid subscription. The old one would
-        // otherwise keep writing invoices.
-        await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
-      } else if (
-        existing?.stripe_subscription_id &&
-        existing.stripe_subscription_id !== subscriptionId &&
-        isModifiableSubscriptionStatus(existing.subscription_status)
-      ) {
-        logger.error(
-          `[processWebhookEvent] checkout.session.completed created subscription ${subscriptionId} for ` +
-            `tenant ${tenantId}, which already has live subscription ${existing.stripe_subscription_id} ` +
-            `stored — the tenant is now paying for TWO subscriptions. Cancelling the older one.`,
-        );
-        // Never throws: if Stripe refuses, the new id below is still stored (it is the id
-        // Stripe sends future events for) and the failure is logged for ops.
-        await cancelSupersededSubscription(tenantId, existing.stripe_subscription_id);
-      }
+    const bought = await getStripe().subscriptions.retrieve(subscriptionId);
+    if (isEndedSubscriptionStatus(bought.status)) {
+      logger.info(
+        `[processWebhookEvent] Ignoring checkout.session.completed for ${subscriptionId}: the subscription of ` +
+          `tenant ${tenantId} has already ended`,
+      );
+      return;
+    }
 
-      const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-      const item = subscription.items.data[0];
-      const priceMatch = planForPriceId(item?.price.id);
-      const planName: PlanKey = priceMatch?.plan ?? 'free';
-      const interval: BillingInterval = priceMatch?.interval ?? 'month';
-      const quantity = item?.quantity ?? 1;
+    const existing = asTenantBillingRow(await tenantsRepo.getOneBy('id', { tenant_id: tenantId, value: tenantId }));
+    const storedId = existing?.stripe_subscription_id;
+    if (storedId && storedId !== subscriptionId) {
+      const keepStored = await this.settleTwoSubscriptions(tenantId, storedId, bought);
+      if (keepStored) return;
+    }
 
+    const previousPlan = existing?.subscription_plan ?? 'free';
+    if (bought.status === UNPAID_STATUS) {
       await tenantsRepo.update({
         tenant_id: tenantId,
         id: tenantId,
-        row: {
-          stripe_customer_id: customerId,
-          stripe_subscription_id: subscriptionId,
-          subscription_plan: planName,
-          subscription_status: subscription.status,
-          subscription_ends_at: subscriptionPeriodEnd(subscription),
-          subscription_quantity: quantity,
-          subscription_interval: interval,
-        },
+        row: { stripe_customer_id: customerId, stripe_subscription_id: subscriptionId, ...UNPAID_PLAN_COLUMNS },
       });
-      logger.info(`Plan activated successfully for Tenant ID: ${tenantId}`);
+      logger.info(`Subscription ${subscriptionId} of Tenant ID ${tenantId} is unpaid — left on the Free plan`);
       try {
-        await this.handleSubscriptionChange(tenantId, planName, quantity, false, interval);
+        await this.handleSubscriptionChange(tenantId, 'free', 1, false, 'month', previousPlan !== 'free');
       } catch (mailErr) {
-        logger.error({ err: mailErr }, 'Failed to send subscription changed email on checkout.session.completed');
+        logger.error({ err: mailErr }, 'Failed to send the unpaid subscription email');
       }
+      return;
     }
+
+    const item = bought.items.data[0];
+    const priceMatch = planForPriceId(item?.price.id);
+    const planName: PlanKey = priceMatch?.plan ?? 'free';
+    const interval: BillingInterval = priceMatch?.interval ?? 'month';
+    const quantity = item?.quantity ?? 1;
+    const periodEnd = subscriptionPeriodEnd(bought);
+    const size = {
+      stripe_subscription_id: subscriptionId,
+      subscription_plan: planName,
+      subscription_quantity: quantity,
+      subscription_interval: interval,
+    };
+
+    await tenantsRepo.update({
+      tenant_id: tenantId,
+      id: tenantId,
+      row: {
+        ...size,
+        ...(existing ? paidColumnsAfterChange(existing, size, periodEnd, new Date()) : NOTHING_PAID_BEYOND),
+        stripe_customer_id: customerId,
+        subscription_status: bought.status,
+        subscription_ends_at: periodEnd,
+      },
+    });
+    logger.info(`Plan activated successfully for Tenant ID: ${tenantId}`);
+    try {
+      await this.handleSubscriptionChange(tenantId, planName, quantity, false, interval);
+    } catch (mailErr) {
+      logger.error({ err: mailErr }, 'Failed to send subscription changed email on checkout.session.completed');
+    }
+  }
+
+  /**
+   * The workspace stores one subscription and a checkout created another, `bought`. Stripe cancels
+   * neither (two tabs, or the back button), so the workspace would pay for both. Cancels the one it does
+   * not need and returns whether the stored one stays: only when it is live and was bought later, or
+   * when `bought` is not live. The order of the events does not tell which was bought later.
+   *
+   * Throws when Stripe cannot say what state the stored one is in, so the event is tried again.
+   */
+  private async settleTwoSubscriptions(
+    tenantId: string,
+    storedId: string,
+    bought: Stripe.Subscription,
+  ): Promise<boolean> {
+    let stored: Stripe.Subscription;
+    try {
+      stored = await getStripe().subscriptions.retrieve(storedId);
+    } catch (err) {
+      if (isAlreadyCancelledInStripe(err)) return false;
+      throw err;
+    }
+    if (isEndedSubscriptionStatus(stored.status)) return false;
+
+    const storedIsLive = isModifiableSubscriptionStatus(stored.status);
+    const boughtIsLive = isModifiableSubscriptionStatus(bought.status);
+    const keepStored = storedIsLive && (!boughtIsLive || stored.created > bought.created);
+    if (storedIsLive && boughtIsLive) {
+      logger.error(
+        `[processWebhookEvent] checkout.session.completed names subscription ${bought.id} for tenant ${tenantId}, ` +
+          `which also has live subscription ${storedId} stored — the tenant is paying for TWO subscriptions. ` +
+          `Cancelling the older one, ${keepStored ? bought.id : storedId}.`,
+      );
+    }
+    // An unpaid stored subscription is cancelled too: choosing a plan again is how an owner leaves it,
+    // and it would keep writing invoices. Never throws; a refusal by Stripe is logged for ops.
+    await cancelSupersededSubscription(tenantId, keepStored ? bought.id : storedId);
+    return keepStored;
   }
 
   /**
@@ -227,9 +218,14 @@ export class BillingWebhookService {
    * the stored subscription onto the `tenants` row, or moves the workspace to Free when the
    * subscription is unpaid. Returns without writing when no workspace has the customer id, or when
    * the event is for a subscription other than the stored one.
+   *
+   * An event that names another plan or interval than the stored one, but does not say that it is the
+   * change of it, is checked against Stripe first. `switchPlan` can change a subscription twice (it
+   * brings the paid size back before the plan changes), and the event of its first step still names the
+   * old plan after the new one is stored.
    */
   private async handleSubscriptionUpdated(event: Stripe.CustomerSubscriptionUpdatedEvent): Promise<void> {
-    const subscription = event.data.object as Stripe.Subscription;
+    let subscription = event.data.object as Stripe.Subscription;
     const subscriptionId = subscription.id;
     const customerId = subscription.customer as string;
 
@@ -252,6 +248,16 @@ export class BillingWebhookService {
             `tenant ${dbTenant.id} is on subscription ${dbTenant.stripe_subscription_id}`,
         );
         return;
+      }
+      const priceId = subscription.items.data[0]?.price.id;
+      const named = planForPriceId(priceId);
+      const differs =
+        named != null &&
+        (named.plan !== dbTenant.subscription_plan || named.interval !== dbTenant.subscription_interval);
+      if (differs && !this.saysPriceChanged(event, priceId)) {
+        subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+        // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
+        if (isEndedSubscriptionStatus(subscription.status)) return;
       }
       const item = subscription.items.data[0];
       const priceMatch = planForPriceId(item?.price.id);
@@ -306,16 +312,21 @@ export class BillingWebhookService {
         );
       }
 
+      const periodEnd = subscriptionPeriodEnd(subscription);
+      const size = {
+        stripe_subscription_id: subscriptionId,
+        subscription_plan: planName,
+        subscription_quantity: quantity,
+        subscription_interval: interval,
+      };
       await tenantsRepo.update({
         tenant_id: dbTenant.id,
         id: dbTenant.id,
         row: {
-          stripe_subscription_id: subscriptionId,
-          subscription_plan: planName,
+          ...size,
+          ...paidColumnsAfterChange(dbTenant, size, periodEnd, new Date()),
           subscription_status: subscription.status,
-          subscription_ends_at: subscriptionPeriodEnd(subscription),
-          subscription_quantity: quantity,
-          subscription_interval: interval,
+          subscription_ends_at: periodEnd,
         },
       });
       logger.info(`Subscription updated for Tenant ID: ${dbTenant.id}`);
@@ -353,6 +364,14 @@ export class BillingWebhookService {
         logger.error({ err: mailErr }, 'Failed to send subscription changed email on customer.subscription.updated');
       }
     }
+  }
+
+  /** Whether the event itself is the change to `priceId`. True as well when it does not list what changed. */
+  private saysPriceChanged(event: Stripe.CustomerSubscriptionUpdatedEvent, priceId: string | undefined): boolean {
+    const before = event.data.previous_attributes;
+    if (before == null) return true;
+    const oldPriceId = before.items?.data[0]?.price?.id;
+    return oldPriceId != null && oldPriceId !== priceId;
   }
 
   /**
@@ -403,6 +422,7 @@ export class BillingWebhookService {
           subscription_ends_at: new Date().toISOString(),
           subscription_quantity: 1,
           subscription_interval: 'month',
+          ...NOTHING_PAID_BEYOND,
         },
       });
       logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
@@ -420,8 +440,9 @@ export class BillingWebhookService {
   }
 
   /**
-   * `invoice.paid`: lowers the billed quantity when the subscriber count has shrunk, emits the
-   * `payment.event` domain event for the owner's person record, and emails the owner a receipt.
+   * `invoice.paid`: emits the `payment.event` domain event for the owner's person record, and emails
+   * the owner a receipt. The size is not lowered here: by then the renewal has been charged at the old
+   * size. `checkTenantUsage` lowers it before the renewal.
    */
   private async handleInvoicePaid(event: Stripe.InvoicePaidEvent): Promise<void> {
     const invoice = event.data.object as Stripe.Invoice;
@@ -434,12 +455,6 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
-      try {
-        await reconcileDowngradeOnInvoicePaid(dbTenant);
-      } catch (err) {
-        logger.error({ err }, 'Failed to reconcile bracket downgrade on invoice.paid');
-      }
-
       const admin = await findStaffAlertRecipient(tenantsRepo.db, dbTenant.id);
 
       if (admin && admin.email) {

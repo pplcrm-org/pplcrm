@@ -36,6 +36,7 @@ class MockNewslettersService {
 
 class MockCampaignContextService {
   activeCampaignId = signal<string | null>(null);
+  activeCampaign = signal<{ name: string } | null>(null);
   ensureLoaded = vi.fn().mockResolvedValue(undefined);
 }
 
@@ -316,5 +317,12 @@ describe('NewslettersPage', () => {
     expect(ready?.has_content).toBe(true);
     expect(empty?.has_audience).toBe(false);
     expect(empty?.has_content).toBe(false);
+  });
+
+  // Item 311 of the browser test: a draft in another campaign made "No newsletters in this workspace yet" false.
+  it('says that the selected campaign has no newsletters', async () => {
+    context.activeCampaign.set({ name: 'Ward 4 2027' });
+    await create();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No newsletters in “Ward 4 2027” yet');
   });
 });

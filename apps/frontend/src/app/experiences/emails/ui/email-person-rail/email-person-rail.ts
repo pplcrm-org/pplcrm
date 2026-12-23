@@ -100,6 +100,7 @@ export class EmailPersonRail {
         first_name: e.sender_first_name ?? this.guessFirstName(e.from_name),
         last_name: e.sender_last_name ?? this.guessLastName(e.from_name),
       });
+      this.personsSvc.triggerRefresh();
       await this.store.refreshEmailHeader(e.id);
       this.alertSvc.showSuccess(`Added ${e.from_email} to your contacts.`);
     } catch (err) {

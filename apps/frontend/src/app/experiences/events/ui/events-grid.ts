@@ -10,7 +10,7 @@ import { EVENT_FILTER_FIELDS } from '@common';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
-import { EVENT_TABS, placesTaken, START_TIME_SUFFIX } from './event-tabs';
+import { EVENT_TABS, placesTaken } from './event-tabs';
 
 /** Every event page: upcoming ones, or past ones from the archive button. */
 @Component({
@@ -69,10 +69,9 @@ export class EventsGridComponent {
       field: 'start_time',
       headerName: 'Starts',
       editable: false,
-      width: 230,
+      width: 260,
       cellClass: `${SECONDARY_CELL_CLASS} tabular-nums`,
-      valueFormatter: (params: CellParams) =>
-        this.dates.format(params.value as Date | string | null, this.dates.pattern() + START_TIME_SUFFIX),
+      valueFormatter: (params: CellParams) => this.dates.formatDateTime(params.value as Date | string | null),
     },
     { field: 'location_address', headerName: 'Location', editable: false, width: 240, cellClass: SECONDARY_CELL_CLASS },
     {

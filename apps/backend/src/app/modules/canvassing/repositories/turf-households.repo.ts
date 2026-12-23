@@ -20,6 +20,8 @@ export interface DoorRow {
   lat: number | null;
   lng: number | null;
   walk_order: number | null;
+  /** The household asked not to be contacted. */
+  do_not_contact: boolean;
 }
 
 /**
@@ -221,6 +223,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
         'households.lat',
         'households.lng',
         'turf_households.walk_order',
+        'households.do_not_contact',
       ])
       .orderBy(sql`turf_households.walk_order NULLS LAST`)
       .orderBy('households.id')
@@ -236,6 +239,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       lat: r.lat ?? null,
       lng: r.lng ?? null,
       walk_order: r.walk_order == null ? null : Number(r.walk_order),
+      do_not_contact: r.do_not_contact,
     }));
   }
 

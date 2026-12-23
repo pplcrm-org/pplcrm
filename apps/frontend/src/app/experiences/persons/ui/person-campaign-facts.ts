@@ -244,6 +244,7 @@ export class PersonCampaignFacts {
     this.saving.set(true);
     try {
       await this.campaignsSvc.setSubscription({ campaign_id: campaignId, person_id: this.personId(), status });
+      this.personsSvc.triggerRefresh();
       await this.load(this.personId());
       this.alerts.showSuccess(status === 'subscribed' ? 'Subscribed' : 'Unsubscribed');
     } catch (err) {
@@ -269,6 +270,7 @@ export class PersonCampaignFacts {
     this.saving.set(true);
     try {
       await this.personsSvc.update(personId, { do_not_contact: next });
+      this.personsSvc.triggerRefresh();
       // The card may show another person by now; leave that one alone.
       if (this.personId() === personId) this.doNotContact.set(next);
       this.alerts.showSuccess(next ? 'Marked as do-not-contact' : 'Do-not-contact removed');
@@ -307,6 +309,7 @@ export class PersonCampaignFacts {
         deceased_at: next ? new Date() : null,
         ...(next ? { do_not_contact: true } : {}),
       });
+      this.personsSvc.triggerRefresh();
       if (this.personId() === personId) {
         this.deceased.set(next);
         if (next) this.doNotContact.set(true);
@@ -361,6 +364,7 @@ export class PersonCampaignFacts {
     this.saving.set(true);
     try {
       await this.personsSvc.update(personId, change);
+      this.personsSvc.triggerRefresh();
       this.alerts.showSuccess('Saved');
     } catch (err) {
       if (this.personId() === personId) {
@@ -386,6 +390,7 @@ export class PersonCampaignFacts {
         person_id: this.personId(),
         ...change,
       });
+      this.personsSvc.triggerRefresh();
       await this.load(this.personId());
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'Could not save. Please try again.'));

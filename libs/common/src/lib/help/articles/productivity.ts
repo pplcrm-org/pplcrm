@@ -38,7 +38,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'A due date is a calendar date with no time of day: everyone sees the same date, whatever time zone they are in. The list uses the date on your own computer or phone to decide what is due today and what is overdue.',
+          'A due date is a calendar date with no time of day: everyone sees the same date, whatever time zone they are in. The list uses the date on your own computer or phone to decide what is due today and what is overdue. To change or remove it, open the task and click the date; the calendar has a **Remove due date** button.',
           'Click **Unassigned** to take a task. The assignee receives a notification and automatic reminders when the task is due or overdue. Change your notification preferences on your [Profile](/profile).',
           'If your workspace has a service-level agreement (SLA), each open task shows how many working hours remain or how long it’s overdue. The Tasks badge shows the current number of SLA breaches. For a summary, open the [Dashboard](/dashboard). See [The dashboard and SLA health](/help/dashboard).',
         ],

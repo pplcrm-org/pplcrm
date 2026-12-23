@@ -11,6 +11,8 @@ import {
 } from '../../lib/mail/from-address-policy';
 import { assertReauthenticated } from '../auth/reauth';
 import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
+import { WORKSPACE_CURRENCY_SETTING } from '../../lib/workspace-currency';
+import { assertGiftCurrencyMayChange } from '../donations/gift-currency';
 import {
   STRIPE_ACCOUNT_ID_KEY,
   STRIPE_ACCOUNT_STATUS_KEY,
@@ -142,7 +144,11 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
       }
     }
 
-    // 3. Turning off two-factor for the whole workspace needs the password or a passkey again. Last,
+    // 3. Gifts and the contribution limit are in the workspace currency, so it stays while there are gifts.
+    const currencyEntry = entries.find((entry) => entry.key === WORKSPACE_CURRENCY_SETTING);
+    if (currencyEntry) await assertGiftCurrencyMayChange(this.getRepo(), auth.tenant_id, currencyEntry.value);
+
+    // 4. Turning off two-factor for the whole workspace needs the password or a passkey again. Last,
     //    so that a save refused for another reason does not use up a passkey answer.
     await this.assertMayChangeMfaRequirement(auth, entries, reauth);
 

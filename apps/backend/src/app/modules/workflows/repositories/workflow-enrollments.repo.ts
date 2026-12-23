@@ -57,8 +57,29 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
     }));
   }
 
-  /** The id and current step number of every active enrollment in one workflow. */
-  public findActiveEnrollmentSteps(
+  /** How many enrollments a workflow has in all, and how many of them are active. */
+  public async countEnrollments(input: {
+    tenant_id: string;
+    workflow_id: string;
+  }): Promise<{ total: number; active: number }> {
+    const row = await this.db
+      .selectFrom('workflow_enrollments')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('total'),
+        eb.fn.countAll<string>().filterWhere('status', '=', 'active').as('active'),
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('workflow_id', '=', input.workflow_id)
+      .executeTakeFirstOrThrow();
+    return { total: Number(row.total), active: Number(row.active) };
+  }
+
+  /**
+   * Locks every active enrollment in one workflow until the transaction ends, in id order, and
+   * returns its id and current step number. When another transaction is working on one of them, this
+   * waits and returns what that transaction left.
+   */
+  public lockActiveEnrollmentSteps(
     input: { tenant_id: string; workflow_id: string },
     trx: Transaction<Models>,
   ): Promise<Pick<EnrollmentRow, 'id' | 'current_step_number'>[]> {
@@ -68,6 +89,8 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
       .where('tenant_id', '=', input.tenant_id)
       .where('workflow_id', '=', input.workflow_id)
       .where('status', '=', 'active')
+      .orderBy('id')
+      .forUpdate()
       .execute();
   }
 
@@ -113,8 +136,9 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
   }
 
   /**
-   * Insert an active enrollment. Returns undefined when the person already has an active
-   * enrollment in the workflow, because the unique index then refuses the row.
+   * Insert an active enrollment. Returns undefined when a unique index refuses the row: the person
+   * already has an active enrollment in the workflow, or the event in `trigger_key` already enrolled
+   * them.
    */
   public insertActiveEnrollment(
     row: OperationDataType<'workflow_enrollments', 'insert'>,
@@ -124,14 +148,8 @@ export class WorkflowEnrollmentsRepo extends BaseRepository<'workflow_enrollment
       db
         .insertInto('workflow_enrollments')
         .values(row)
-        // Two triggers can both pass the check above. The unique index lets one insert; the other
-        // gets no row back. The predicate is a literal because it must match the index's own.
-        .onConflict((oc) =>
-          oc
-            .columns(['tenant_id', 'workflow_id', 'person_id'])
-            .where(sql<boolean>`status = 'active'`)
-            .doNothing(),
-        )
+        // No columns: Postgres accepts only one index by name here, and either may refuse the row.
+        .onConflict((oc) => oc.doNothing())
         .returningAll()
         .executeTakeFirst()
     );

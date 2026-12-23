@@ -300,6 +300,8 @@ export class AuthService extends TRPCService<'authusers'> {
   }
 
   private async runSignOut(): Promise<SignOutResult> {
+    // Another tab may already have left a sign-out unfinished. Read before this attempt sets the marker.
+    const unfinishedBefore = this.tokenService.isSignOutPending();
     try {
       for (;;) {
         const attempt = await this.requestSignOut();
@@ -309,6 +311,10 @@ export class AuthService extends TRPCService<'authusers'> {
         const choice = await this.askAfterFailedSignOut();
         if (choice === 'retry') continue;
         if (choice === 'this-device') return this.signOutOnThisDeviceOnly();
+        // The user took this sign-out back, so the next start must not finish it. If another dialog replaced
+        // the question, the dialog service answered it, not the user, and the marker stays.
+        const replaced = this.dialog.isOpenSignal();
+        if (!unfinishedBefore && !replaced) this.tokenService.clearSignOutPending();
         return { status: 'still-signed-in' };
       }
     } finally {

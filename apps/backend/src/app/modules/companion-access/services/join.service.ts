@@ -12,12 +12,15 @@ import type {
   CompanionVerifyChannel,
 } from '../../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { html } from '../../../lib/html-escape';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
+import { inSavepoint } from '../../../lib/savepoint';
+import { logger } from '../../../logger';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
@@ -42,6 +45,8 @@ const JOIN_START_PER_CODE_PER_DAY = 400;
  * endpoint into an oracle for which codes exist and who is already in the database.
  */
 const JOIN_REFUSAL = 'That code is not accepting new volunteers. Ask your organizer for a new link.';
+
+const PERSON_CREATED_SAVEPOINT = 'join_person_created';
 
 /** The QR join path: scan, sign-up, and attaching an approved volunteer to the join code's turf. */
 export class JoinService extends CompanionAccessService {
@@ -258,7 +263,8 @@ export class JoinService extends CompanionAccessService {
    * A created person goes into the tenant's placeholder household (`persons.household_id`
    * is NOT NULL and this is the established answer for someone with no address) and is
    * marked `volunteer_status = 'prospective'` — they show up in the rolodex immediately,
-   * and Duplicates can reconcile them later against a record we failed to match.
+   * and Duplicates can reconcile them later against a record we failed to match. Only a created
+   * person is announced to the automations and Zapier, in this same transaction.
    */
   private async findOrCreateJoiner(
     input: {
@@ -278,26 +284,43 @@ export class JoinService extends CompanionAccessService {
 
     // The volunteer has no CRM account, so the code's creator is the responsible actor
     // — the same honest-attribution rule synced knocks follow (§22.7).
-    return insertPersonWithPublicId(input.input.first_name, input.input.last_name ?? null, async (publicId, slug) => {
-      const created = await this.relatedRepo.insertPerson(
-        {
-          tenant_id: joinCode.tenant_id,
-          campaign_id: joinCode.campaign_id,
-          household_id: String(tenant.placeholder_household_id),
-          first_name: input.input.first_name,
-          last_name: input.input.last_name ?? null,
-          email,
-          mobile: sms,
-          volunteer_status: 'prospective',
-          public_id: publicId,
-          slug,
-          createdby_id: joinCode.created_by,
-          updatedby_id: joinCode.created_by,
-        },
-        trx,
+    const personId = await insertPersonWithPublicId(
+      input.input.first_name,
+      input.input.last_name ?? null,
+      async (publicId, slug) => {
+        const created = await this.relatedRepo.insertPerson(
+          {
+            tenant_id: joinCode.tenant_id,
+            campaign_id: joinCode.campaign_id,
+            household_id: String(tenant.placeholder_household_id),
+            first_name: input.input.first_name,
+            last_name: input.input.last_name ?? null,
+            email,
+            mobile: sms,
+            volunteer_status: 'prospective',
+            public_id: publicId,
+            slug,
+            createdby_id: joinCode.created_by,
+            updatedby_id: joinCode.created_by,
+          },
+          trx,
+        );
+        return String(created.id);
+      },
+    );
+    await this.announcePersonCreated(trx, joinCode.tenant_id, personId);
+    return personId;
+  }
+
+  /** A fault in an automation or in Zapier must not refuse the volunteer's sign-up. */
+  private async announcePersonCreated(trx: Transaction<Models>, tenantId: string, personId: string): Promise<void> {
+    try {
+      await inSavepoint(trx, PERSON_CREATED_SAVEPOINT, () =>
+        emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'volunteer_link' }, trx),
       );
-      return String(created.id);
-    });
+    } catch (err: unknown) {
+      logger.error({ err, tenantId, personId }, 'Failed to announce a person who joined through a volunteer link');
+    }
   }
 
   /** The person already on file with the contact somebody typed on the join form. */

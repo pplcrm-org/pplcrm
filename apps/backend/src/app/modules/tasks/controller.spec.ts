@@ -412,7 +412,7 @@ describe('TasksController board reorder', () => {
     stubTransaction(trx);
     const logSpy = vi.spyOn(UserActivityRepo.prototype, 'log').mockResolvedValue(undefined as any);
 
-    await controller.reorderTasks(auth, { columns: [{ status: 'done', ids: ['1'] }] });
+    await controller.reorderTasks(auth, { moved_id: '1', columns: [{ status: 'done', ids: ['1'] }] });
 
     // completed_at parity: updateTask has no completed_at side effect and there is no
     // DB trigger, so the reorder write must not invent one.

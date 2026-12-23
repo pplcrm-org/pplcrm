@@ -48,6 +48,7 @@ import {
   nextDoor,
   opPersonId,
   orderEntriesForWalk,
+  recordedAfter,
   segmentKeyOf,
   unitsOf,
   type CanvassSegment,
@@ -79,6 +80,7 @@ import {
 import type {
   BlockedOp,
   CanvassView,
+  InterruptedSurvey,
   LastAction,
   QueuedOp,
   SurveyDraft,
@@ -114,6 +116,7 @@ const MAX_SEND_AGE_MS = 50 * 24 * 60 * 60 * 1000;
 const TOO_OLD_REASON =
   'This result is more than 50 days old, so pplCRM cannot check whether it already has it. Tell your organizer what you recorded.';
 const LOAD_FAILED = 'Could not load your turf. Check your connection and try again.';
+const OPEN_FAILED = 'Could not open that turf. Check your connection and try again.';
 const TURF_LOST = 'You are not on this turf any more. Choose another turf, or ask your organizer.';
 const TURF_TOO_OLD = 'The copy of your turf on this phone is more than 24 hours old. Connect to load it again.';
 /** What a result says when the person it was recorded against can never be identified. */
@@ -127,6 +130,42 @@ const TURF_REFUSED_REASON =
   'pplCRM did not accept results for this turf. Ask your organizer whether you are still on it, then try again.';
 /** What a held result says when the server refused the request that carried only that result. */
 const RESULT_REFUSED_REASON = 'pplCRM could not accept this result as it was recorded.';
+/**
+ * The server leaves a result without an answer when saving it failed on its own side, and most such
+ * failures are over by the next sync. After this many in a row the volunteer is told instead.
+ */
+export const MAX_UNANSWERED_SENDS = 10;
+const UNANSWERED_REASON = 'pplCRM had a problem saving this result.';
+/**
+ * How long after its last change a survey interrupted by a page reload can still be continued. After
+ * that it is sent as it stands.
+ */
+export const RESUME_SURVEY_MS = 10 * 60 * 1000;
+
+/** Why a result is held together with the person it was recorded for. */
+const waitsForPerson = (name: string): string => `Recorded for ${name}, who could not be added.`;
+
+const createsPerson = (entry: QueuedOp, tempId: string): boolean =>
+  entry.op.type === 'person_create' && entry.temp_person_id === tempId;
+
+function withoutEditing(entry: QueuedOp): QueuedOp {
+  const closed = { ...entry };
+  delete closed.editing_at;
+  return closed;
+}
+
+/**
+ * Older versions held a result for a refused person as one that can never be sent. It can be, as long
+ * as that person is still waiting on this phone.
+ */
+function offerWithTheirPerson(blocked: BlockedOp[], queue: readonly QueuedOp[]): BlockedOp[] {
+  const waiting = [...queue, ...blocked.flatMap((b) => (b.retryable ? [b.entry] : []))];
+  return blocked.map((b) => {
+    const personId = opPersonId(b.entry.op);
+    if (b.retryable || personId == null || !waiting.some((entry) => createsPerson(entry, personId))) return b;
+    return { ...b, retryable: true };
+  });
+}
 
 @Injectable()
 export class CanvassStore {
@@ -202,7 +241,11 @@ export class CanvassStore {
    */
   public readonly locationSharing = computed(() => this.payload() != null && this.geo.state() === 'ready');
 
-  /** All ops recorded this session (queued + acked) — the optimistic overlay source. */
+  /**
+   * What is replayed over the payload: every op still queued, plus the accepted ones that the payload
+   * may not include yet. An accepted op goes when a turf requested after its acceptance arrives; from
+   * then on the server decides what the door shows, which may be somebody else's later result.
+   */
   private readonly localOps = signal<QueuedOp[]>([]);
   private readonly lastAction = signal<LastAction | null>(null);
   /** Household ids this device recorded something for this shift; survives syncing. */
@@ -225,7 +268,7 @@ export class CanvassStore {
   /** Server payload with the local overlay replayed on top — the one source the views read. */
   public readonly households = computed<CompanionHousehold[]>(() => {
     const payload = this.payload();
-    return payload ? applyLocalOps(payload.households, this.localOps()) : [];
+    return payload ? applyLocalOps(payload.households, this.localOps(), payload.turf_id) : [];
   });
   /** Every street in this turf, in walk order, with its own progress. */
   public readonly segments = computed<CanvassSegment[]>(() => deriveSegments(this.households()));
@@ -350,10 +393,7 @@ export class CanvassStore {
    */
   public readonly canUndo = computed<boolean>(() => {
     const action = this.lastAction();
-    if (!action) return false;
-    if (action.type === 'door_outcome') return true;
-    if (this.inFlightOpIds().has(action.op_id)) return false;
-    return this.queue().some((entry) => entry.op.op_id === action.op_id);
+    return action != null && (this.isRemovable(action.op_id) || this.isStandingOutcome(action));
   });
 
   private readonly othersQueue = signal<QueuedOp[]>([]);
@@ -369,6 +409,15 @@ export class CanvassStore {
   private reopen: (() => Promise<void>) | null = null;
   /** Whose results these are, as the server names them. Null until a turf has been opened. */
   private volunteerName: string | null = null;
+  /** The same volunteer by id. Null until a turf or the turf list has been read. */
+  private volunteerId: string | null = null;
+  /** The turf opened last. A survey screen saves its last answers just after its turf was closed. */
+  private lastTurfId: string | null = null;
+  /** What to call a survey that is still open while its turf is taken off the screen. */
+  private closingSurveyLabel: string | null = null;
+  /** Held surveys whose screen is gone since a page reload. They can be continued until the timer ends. */
+  private readonly interrupted = new Set<string>();
+  private interruptedTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly notStoredKeys = new Set<string>();
   private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -431,6 +480,7 @@ export class CanvassStore {
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(pingTimer);
+      if (this.interruptedTimer != null) clearTimeout(this.interruptedTimer);
       this.stopRetrying();
       this.epoch++;
     });
@@ -451,9 +501,11 @@ export class CanvassStore {
       return;
     }
     const epoch = this.epoch;
+    const accepted = this.acceptedOpIds();
     const reply = await this.send(`/api/canvass/t/${encodeURIComponent(token)}`);
     if (epoch !== this.epoch) return;
     if (reply?.ok && isTurfPayload(reply.body)) {
+      this.forgetAccepted(accepted);
       this.openTurf(reply.body, new Date());
       this.saveCopy();
       void this.flush();
@@ -486,9 +538,8 @@ export class CanvassStore {
    *
    * With several volunteers on one turf, a payload that never refreshes means two people
    * knock the same door — the app would be actively hiding the fact that someone else
-   * already did it. Only the SERVER payload is replaced; `localOps` replay on top
-   * unchanged, so nothing queued or optimistic is lost, and re-applying an op the server
-   * already has is a no-op.
+   * already did it. Only the SERVER payload is replaced; results it does not include yet
+   * (queued, or accepted after this request started) replay on top, so nothing is lost.
    *
    * Silent on failure by design: this runs on a timer, and a poll that missed on one
    * tick is not something to interrupt a volunteer at a doorstep about. The narrated
@@ -503,11 +554,14 @@ export class CanvassStore {
     if (!force && !this.online()) return;
     const epoch = this.epoch;
     this.refreshing.set(true);
+    const accepted = this.acceptedOpIds();
     const reply = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}`);
     this.refreshing.set(false);
     // The volunteer switched turfs, or the shift ended, while the answer was on its way.
     if (epoch !== this.epoch) return;
     if (reply?.ok && isTurfPayload(reply.body)) {
+      this.forgetAccepted(accepted);
+      this.identify(reply.body);
       this.payload.set(reply.body);
       this.lastRefreshedAt.set(new Date());
       this.saveCopy();
@@ -546,7 +600,8 @@ export class CanvassStore {
       if (await this.switchTurf(preferredTurfId)) return;
       if (!quiet) this.loadError.set(null);
     }
-    const choices = this.online() ? await this.fetchTurfChoices() : null;
+    // Without a named turf nothing has been asked yet, and only asking shows whether the signal is back.
+    const choices = this.online() || preferredTurfId == null ? await this.fetchTurfChoices() : null;
     if (!choices) {
       if (!this.mayWork()) return;
       this.openFailed(
@@ -560,7 +615,9 @@ export class CanvassStore {
     }
     const only = choices.mine.length === 1 ? choices.mine[0] : null;
     if (only) {
-      await this.switchTurf(only.turf_id);
+      if ((await this.openOwnTurf(only.turf_id)) !== 'unreachable') return;
+      this.openFailed(null, OPEN_FAILED, () => this.bootstrapFromSession(preferredTurfId, true), only.turf_id);
+      if (this.payload()) this.view.set({ kind: 'list' });
       return;
     }
     this.loadError.set(null);
@@ -576,7 +633,9 @@ export class CanvassStore {
   public async fetchTurfChoices(): Promise<CompanionTurfChoices | null> {
     const reply = await this.send('/api/canvass/my-turfs');
     if (this.refused(reply) || !reply?.ok) return null;
-    return reply.body as CompanionTurfChoices;
+    const choices = reply.body as CompanionTurfChoices;
+    this.identify(choices);
+    return choices;
   }
 
   /**
@@ -587,19 +646,24 @@ export class CanvassStore {
    * after the switch.
    */
   public async switchTurf(turfId: string): Promise<boolean> {
+    return (await this.openOwnTurf(turfId)) === 'opened';
+  }
+
+  /** 'unreachable' = the same request may work later. 'closed' = it was refused, or something else opened. */
+  private async openOwnTurf(turfId: string): Promise<'opened' | 'closed' | 'unreachable'> {
     // Released against the turf being LEFT: the turf id is read before this returns.
     if (this.segmentKey() != null) void this.postSegmentClaim(null, null);
     const epoch = ++this.epoch;
+    const accepted = this.acceptedOpIds();
     const reply = await this.send(`/api/canvass/turf/${encodeURIComponent(turfId)}`);
-    if (epoch !== this.epoch || this.refused(reply)) return false;
+    if (epoch !== this.epoch || this.refused(reply)) return 'closed';
     if (!reply?.ok || !isTurfPayload(reply.body)) {
       const owner = this.copyOwner();
       if (this.isLost(reply) && owner && readTurfCopy({ ...owner, link: null }, turfId)) deleteTurfCopy();
-      this.loadError.set(
-        this.isLost(reply) ? TURF_LOST : 'Could not open that turf. Check your connection and try again.',
-      );
-      return false;
+      this.loadError.set(this.isLost(reply) ? TURF_LOST : OPEN_FAILED);
+      return reply == null || isRetryableStatus(reply.status) ? 'unreachable' : 'closed';
     }
+    this.forgetAccepted(accepted);
     // A street scope belongs to the turf it was chosen on, never to the next one.
     this.segmentKey.set(null);
     this.sideFilter.set('both');
@@ -608,7 +672,7 @@ export class CanvassStore {
     this.saveCopy();
     this.view.set({ kind: 'list' });
     void this.flush();
-    return true;
+    return 'opened';
   }
 
   /** Start on a turf nobody assigned them. Returns the error message on refusal. */
@@ -688,7 +752,7 @@ export class CanvassStore {
    * holds the answers — and every further edit rewrites that op in place, so one visit
    * becomes one knock row on the server rather than one per tap. Returns the op id the
    * draft lives under; the caller passes it back on the next edit and hands it to
-   * `commitSurveyDraft` when the screen closes.
+   * `commitSurveyDraft` when the screen closes. Null means these answers were not recorded.
    *
    * If `previousOpId` has already left the queue (a rejected op moved to the held list,
    * say), a fresh op is created — knock history is append-only on the server, so an op
@@ -699,10 +763,13 @@ export class CanvassStore {
     personId: string | null,
     draft: SurveyDraft,
     previousOpId: string | null = null,
-  ): string {
-    const label = `${this.personLabel(householdId, personId)} · ${this.addressOf(householdId)}`;
+  ): string | null {
+    const label = this.surveyLabel(householdId, personId);
+    const editing_at = Date.now();
     const existing = previousOpId == null ? undefined : this.queue().find((e) => e.op.op_id === previousOpId);
     if (existing && existing.op.type === 'survey' && !this.inFlightOpIds().has(existing.op.op_id)) {
+      // Another tab owns the stored results now, so a change made here would be lost.
+      if (!this.ownsStorage() && !this.mayRecord()) return null;
       const op: CompanionOpType = {
         ...this.surveyOp(householdId, personId, draft),
         // The op's identity and its doorstep time both belong to the first edit.
@@ -710,22 +777,54 @@ export class CanvassStore {
         recorded_at: existing.op.recorded_at,
       };
       const replace = (entries: QueuedOp[]): QueuedOp[] =>
-        entries.map((e) => (e.op.op_id === op.op_id ? { ...e, op, label } : e));
+        entries.map((e) => (e.op.op_id === op.op_id ? { ...e, op, label: label ?? e.label, editing_at } : e));
       this.queue.update(replace);
       this.localOps.update(replace);
       this.persistQueue();
       return op.op_id;
     }
+    if (!this.mayRecord()) return null;
     const op = this.surveyOp(householdId, personId, draft);
     this.holdOp(op.op_id);
-    this.record(op, label);
+    this.record(op, label ?? this.closingSurveyLabel ?? `Someone · ${this.addressOf(householdId)}`, { editing_at });
     return op.op_id;
   }
 
   /** The survey screen closed — release its draft op and let it sync. */
-  public commitSurveyDraft(opId: string): void {
+  public commitSurveyDraft(opId: string | null): void {
+    if (opId == null) return;
     this.releaseOp(opId);
+    this.persistQueue();
     void this.flush();
+  }
+
+  /**
+   * The survey a page reload interrupted, for the screen that opens for the same person (or the door).
+   * That screen continues it: it shows these answers, saves under this op id, and commits it on closing.
+   */
+  public resumeSurveyDraft(householdId: string, personId: string | null): InterruptedSurvey | null {
+    const payload = this.payload();
+    for (const entry of this.queue()) {
+      const { op } = entry;
+      if (op.type !== 'survey' || !this.interrupted.has(op.op_id) || entry.turf_id !== payload?.turf_id) continue;
+      if (String(op.payload.household_id) !== householdId || opPersonId(op) !== personId) continue;
+      this.interrupted.delete(op.op_id);
+      const others = this.localOps().filter((e) => e.op.op_id !== op.op_id);
+      const door = payload?.households.filter((h) => h.id === householdId) ?? [];
+      const { household_id: _household, person_id: _person, ...answers } = op.payload;
+      return {
+        op_id: op.op_id,
+        draft: {
+          ...answers,
+          support: answers.support ?? null,
+          contact_phone: answers.contact_phone ?? null,
+          contact_email: answers.contact_email ?? null,
+          notes: answers.notes ?? null,
+        },
+        before: applyLocalOps(door, others, payload?.turf_id)[0] ?? null,
+      };
+    }
+    return null;
   }
 
   /**
@@ -749,13 +848,12 @@ export class CanvassStore {
    * Goes through the survey-draft machinery so queueing, replay and undo behave exactly
    * as a full survey does — this IS a survey, just a one-word one.
    *
-   * `senior` is pre-filled from the person's record, never blanket-false: the server
-   * treats a false as "un-tick", and a quick tap must not quietly clear a fact somebody
+   * `senior` is left out: nobody was asked, and a quick tap must not change what somebody
    * recorded at an earlier door (same rule the survey screen follows).
+   *
+   * Returns whether it was recorded, like every method below.
    */
-  public quickSurvey(householdId: string, personId: string | null, support: KnockResponse): void {
-    const person =
-      personId == null ? null : (this.householdById(householdId)?.people.find((p) => p.id === personId) ?? null);
+  public quickSurvey(householdId: string, personId: string | null, support: KnockResponse): boolean {
     const draft: SurveyDraft = {
       support,
       issues: [],
@@ -763,13 +861,14 @@ export class CanvassStore {
       wants_yard_sign: false,
       yard_sign_delivered: false,
       set_dnc: false,
-      senior: person?.senior ?? false,
       contact_phone: null,
       contact_email: null,
       subscribe: false,
       notes: null,
     };
-    this.commitSurveyDraft(this.saveSurveyDraft(householdId, personId, draft));
+    const opId = this.saveSurveyDraft(householdId, personId, draft);
+    this.commitSurveyDraft(opId);
+    return opId != null;
   }
 
   /**
@@ -783,7 +882,7 @@ export class CanvassStore {
     personId: string,
     result: Exclude<CompanionPersonResult, 'canvassed'>,
     note?: string,
-  ): void {
+  ): boolean {
     const op: CompanionOpType = {
       ...this.baseOp(),
       type: 'person_result',
@@ -794,7 +893,7 @@ export class CanvassStore {
         ...(note?.trim() ? { note: note.trim() } : {}),
       },
     };
-    this.record(op, `${this.personLabel(householdId, personId)} · ${this.addressOf(householdId)}`);
+    return this.record(op, `${this.personLabel(householdId, personId)} · ${this.addressOf(householdId)}`);
   }
 
   /**
@@ -802,19 +901,19 @@ export class CanvassStore {
    *
    * Door-level, because the sign goes in the lawn rather than to a person. Returns false
    * when there is nothing to act on, so the caller can stay silent instead of claiming a
-   * delivery it did not record.
+   * delivery it did not record. Only the volunteer who handed it over can take it back.
    */
   public yardSign(householdId: string, delivered: boolean): boolean {
     const sign = this.householdById(householdId)?.yard_sign ?? null;
     if (sign == null) return false;
     if ((sign.status === 'delivered') === delivered) return false;
+    if (!delivered && sign.delivered_by_you === false) return false;
     const op: CompanionOpType = {
       ...this.baseOp(),
       type: 'yard_sign',
       payload: { household_id: householdId, delivered },
     };
-    this.record(op, `${delivered ? 'Sign delivered' : 'Sign delivery undone'} · ${this.addressOf(householdId)}`);
-    return true;
+    return this.record(op, `${delivered ? 'Sign delivered' : 'Sign delivery undone'} · ${this.addressOf(householdId)}`);
   }
 
   /**
@@ -822,19 +921,19 @@ export class CanvassStore {
    * back). Rides the same yard_sign op — on a delivery turf the server flips every request
    * this outing carries at the door and writes the progress record. Keyed off the payload's
    * per-door delivery state, which only delivery turfs carry; returns false when there is
-   * nothing to change, so a double tap stays silent.
+   * nothing to change, so a double tap stays silent. An undo is for this volunteer's own delivery.
    */
   public deliverDoor(householdId: string, delivered: boolean): boolean {
-    const state = this.householdById(householdId)?.delivery_status;
-    if (state == null) return false;
-    if ((state === 'delivered') === delivered) return false;
+    const door = this.householdById(householdId);
+    if (door?.delivery_status == null) return false;
+    if ((door.delivery_status === 'delivered') === delivered) return false;
+    if (!delivered && door.delivered_by_you === false) return false;
     const op: CompanionOpType = {
       ...this.baseOp(),
       type: 'yard_sign',
       payload: { household_id: householdId, delivered },
     };
-    this.record(op, `${delivered ? 'Delivered' : 'Delivery undone'} · ${this.addressOf(householdId)}`);
-    return true;
+    return this.record(op, `${delivered ? 'Delivered' : 'Delivery undone'} · ${this.addressOf(householdId)}`);
   }
 
   /**
@@ -850,21 +949,20 @@ export class CanvassStore {
       type: 'delivery_result',
       payload: { household_id: householdId, reason: trimmed },
     };
-    this.record(op, `Couldn't deliver · ${this.addressOf(householdId)}`);
-    return true;
+    return this.record(op, `Couldn't deliver · ${this.addressOf(householdId)}`);
   }
 
   /**
    * Set a door-level outcome; tapping the active outcome again clears it
-   * (enqueues the append-only clear_outcome inverse). Returns which happened.
+   * (enqueues the append-only clear_outcome inverse). Returns which happened, or null when it
+   * was not recorded.
    */
-  public doorOutcome(householdId: string, outcome: CompanionDoorOutcome): 'set' | 'cleared' {
+  public doorOutcome(householdId: string, outcome: CompanionDoorOutcome): 'set' | 'cleared' | null {
     const current = this.householdById(householdId)?.door_outcome ?? null;
     const address = this.addressOf(householdId);
     if (current === outcome) {
       const op: CompanionOpType = { ...this.baseOp(), type: 'clear_outcome', payload: { household_id: householdId } };
-      this.record(op, `Cleared outcome · ${address}`);
-      return 'cleared';
+      return this.record(op, `Cleared outcome · ${address}`) ? 'cleared' : null;
     }
     const labels: Record<CompanionDoorOutcome, string> = {
       no_answer: 'Nobody home',
@@ -877,24 +975,24 @@ export class CanvassStore {
       type: 'door_outcome',
       payload: { household_id: householdId, outcome },
     };
-    this.record(op, `${labels[outcome]} · ${address}`);
-    return 'set';
+    return this.record(op, `${labels[outcome]} · ${address}`) ? 'set' : null;
   }
 
   /** "+ Add someone at this door" — shows a temp person until the ack swaps in the real id. */
-  public addPerson(householdId: string, name: string): void {
+  public addPerson(householdId: string, name: string): boolean {
     const op: CompanionOpType = {
       ...this.baseOp(),
       type: 'person_create',
       payload: { household_id: householdId, name },
     };
-    this.record(op, `Added ${name} · ${this.addressOf(householdId)}`, `tmp-${op.op_id}`);
+    return this.record(op, `Added ${name} · ${this.addressOf(householdId)}`, { temp_person_id: `tmp-${op.op_id}` });
   }
 
   /**
    * Undo the last action. A queued op is simply removed (the replay overlay
    * reverts with it). A door outcome that already synced (or is mid-flight)
-   * gets the inverse clear_outcome op. A synced survey/person result cannot
+   * gets the inverse clear_outcome op, unless somebody has recorded a later result
+   * for the door: that op would undo theirs. A synced survey/person result cannot
    * be undone — the server keeps knock history append-only.
    */
   public undo(): boolean {
@@ -903,26 +1001,34 @@ export class CanvassStore {
     // An op in the in-flight batch is not removable: the server may already
     // have applied it. Door outcomes fall through to the inverse-op path
     // (safe either way); anything else waits for the ack.
-    const inFlight = this.inFlightOpIds().has(action.op_id);
-    const queued = !inFlight && this.queue().some((entry) => entry.op.op_id === action.op_id);
+    const standing = this.isStandingOutcome(action);
     this.lastAction.set(null);
-    if (queued) {
+    if (this.isRemovable(action.op_id)) {
       this.releaseOp(action.op_id);
       this.queue.update((q) => q.filter((entry) => entry.op.op_id !== action.op_id));
       this.localOps.update((l) => l.filter((entry) => entry.op.op_id !== action.op_id));
       this.persistQueue();
       return true;
     }
-    if (action.type === 'door_outcome') {
-      const op: CompanionOpType = {
-        ...this.baseOp(),
-        type: 'clear_outcome',
-        payload: { household_id: action.household_id },
-      };
-      this.record(op, `Cleared outcome · ${this.addressOf(action.household_id)}`);
-      return true;
-    }
-    return false;
+    if (!standing) return false;
+    const op: CompanionOpType = {
+      ...this.baseOp(),
+      type: 'clear_outcome',
+      payload: { household_id: action.household_id },
+    };
+    return this.record(op, `Cleared outcome · ${this.addressOf(action.household_id)}`);
+  }
+
+  /** Queued and not being sent, so it can be taken back without telling the server. */
+  private isRemovable(opId: string): boolean {
+    return !this.inFlightOpIds().has(opId) && this.queue().some((entry) => entry.op.op_id === opId);
+  }
+
+  /** The action set a door outcome, and that outcome is still the latest result for the door. */
+  private isStandingOutcome({ op, household_id }: LastAction): boolean {
+    if (op.type !== 'door_outcome') return false;
+    const door = this.householdById(household_id);
+    return door != null && door.door_outcome === op.payload.outcome && !recordedAfter(door.door_recorded_at, op);
   }
 
   // ------------------------------------------------------------------ sync --
@@ -940,6 +1046,7 @@ export class CanvassStore {
    * `force` is a planned retry: it tries although the last attempt found no connection.
    */
   public async flush(manual = false, force = false): Promise<void> {
+    if (manual) this.releaseInterrupted();
     if (this.flushing || !this.mayWork()) return;
     // Before any early return, including the offline one: a wedged queue must show up in
     // the "couldn't sync" list the moment the app notices, not only once a POST succeeds.
@@ -1028,7 +1135,15 @@ export class CanvassStore {
 
   /** The volunteer decided a held result is not worth keeping. */
   public discardBlocked(opId: string): void {
+    const discarded = this.blocked().find((b) => b.entry.op.op_id === opId)?.entry;
     this.blocked.update((list) => list.filter((b) => b.entry.op.op_id !== opId));
+    const tempId = discarded?.temp_person_id;
+    if (discarded?.op.type === 'person_create' && tempId != null) {
+      const reason = `Recorded for ${discarded.op.payload.name}, whom you discarded, so it can't be sent.`;
+      this.blocked.update((list) =>
+        list.map((b) => (opPersonId(b.entry.op) === tempId ? { ...b, reason, retryable: false } : b)),
+      );
+    }
     this.persistBlocked();
   }
 
@@ -1076,6 +1191,7 @@ export class CanvassStore {
   }
 
   private applyAcks(batch: QueuedOp[], acks: CompanionOpAck[]): void {
+    let undoRefused = false;
     for (const ack of acks) {
       const entry = batch.find((e) => e.op.op_id === ack.op_id);
       if (!entry) continue;
@@ -1087,12 +1203,12 @@ export class CanvassStore {
         if (this.lastAction()?.op_id === ack.op_id) this.lastAction.set(null);
         const reason = ack.error ?? 'Your organizer’s copy refused it.';
         this.block(entry, reason, true);
-        // Everything queued against a person the server would not create is refused for
-        // the same reason. It is shown alongside, not quietly deleted with them.
-        if (entry.temp_person_id != null) {
-          this.blockOpsReferencing(entry.temp_person_id, `Recorded for ${entry.label}, which could not be saved.`);
+        // Everything queued against a person the server would not create waits for the same
+        // reason. It is shown alongside, and "Try again" sends it together with the person.
+        if (entry.op.type === 'person_create' && entry.temp_person_id != null) {
+          this.blockOpsReferencing(entry.temp_person_id, waitsForPerson(entry.op.payload.name), true);
         }
-        this.alerts.showError(`Couldn't sync "${entry.label}": ${reason} It is kept under Sync in the Me tab.`);
+        this.alerts.showError(`Couldn't sync "${entry.label}": ${reason} ${this.keptNote(1)}`);
       } else if (entry.op.type === 'person_create' && entry.temp_person_id != null) {
         // `applied` and `duplicate` both mean the person exists on the server. With an
         // id we can finish the job; without one (an op applied before the ledger kept
@@ -1105,11 +1221,18 @@ export class CanvassStore {
       // still needs to hear what was NOT recorded.
       if (ack.status !== 'rejected' && ack.warning) {
         this.alerts.showInfo(`"${entry.label}": ${ack.warning}`);
+        // An undo with a warning changed nothing, so the door goes on showing the delivery.
+        if (entry.op.type === 'yard_sign') {
+          this.localOps.update((l) => l.filter((e) => e.op.op_id !== ack.op_id));
+          undoRefused = true;
+        }
       }
     }
     this.persistQueue();
     // The results just left the queue, so the stored turf has to show them from now on.
     this.saveCopy();
+    // Only the server knows whose delivery it is now; until the phone does, the door offers Undo again.
+    if (undoRefused) void this.refresh();
   }
 
   private baseOp(): { op_id: string; recorded_at: string } {
@@ -1132,7 +1255,7 @@ export class CanvassStore {
         // server to deliver a sign nobody has asked for.
         yard_sign_delivered: draft.wants_yard_sign && draft.yard_sign_delivered,
         set_dnc: draft.set_dnc,
-        senior: draft.senior,
+        ...(draft.senior === undefined ? {} : { senior: draft.senior }),
         contact_phone: draft.contact_phone,
         contact_email: draft.contact_email,
         subscribe: draft.subscribe,
@@ -1147,11 +1270,43 @@ export class CanvassStore {
     this.heldOpIds.set(next);
   }
 
+  /** The caller stores the queue. */
   private releaseOp(opId: string): void {
     if (!this.heldOpIds().has(opId)) return;
     const next = new Set(this.heldOpIds());
     next.delete(opId);
     this.heldOpIds.set(next);
+    this.queue.update((q) => q.map((entry) => (entry.op.op_id === opId ? withoutEditing(entry) : entry)));
+  }
+
+  /**
+   * Hold back a survey that was open when the page was reloaded, so that the volunteer can finish it
+   * as one conversation. Only for a short time: a survey that nobody continues must still be sent.
+   */
+  private holdInterrupted(entries: readonly QueuedOp[]): void {
+    let longest = 0;
+    for (const { op, editing_at } of entries) {
+      if (editing_at == null) continue;
+      const left = editing_at + RESUME_SURVEY_MS - Date.now();
+      // More than the whole time means that the phone's clock was set back.
+      if (left <= 0 || left > RESUME_SURVEY_MS) continue;
+      this.interrupted.add(op.op_id);
+      this.holdOp(op.op_id);
+      longest = Math.max(longest, left);
+    }
+    if (longest === 0) return;
+    this.interruptedTimer = setTimeout(() => {
+      this.releaseInterrupted();
+      void this.flush();
+    }, longest);
+  }
+
+  /** Nobody is continuing them: let the interrupted surveys travel as they stand. */
+  private releaseInterrupted(): void {
+    if (this.interrupted.size === 0) return;
+    for (const opId of this.interrupted) this.releaseOp(opId);
+    this.interrupted.clear();
+    this.persistQueue();
   }
 
   /** Move a result out of the queue and into the list the volunteer can act on. */
@@ -1162,14 +1317,19 @@ export class CanvassStore {
     this.persistBlocked();
   }
 
-  /** Everything queued against one temp person, held with a shared explanation. */
-  private blockOpsReferencing(tempId: string, reason: string): QueuedOp[] {
-    const affected = this.queue().filter((entry) => opPersonId(entry.op) === tempId);
+  /**
+   * Everything queued against one temp person, held with a shared explanation. A survey still open on
+   * the screen stays; `quarantineUnresolvable` judges it once the screen closes.
+   */
+  private blockOpsReferencing(tempId: string, reason: string, retryable: boolean): QueuedOp[] {
+    const affected = this.queue().filter(
+      (entry) => opPersonId(entry.op) === tempId && !this.heldOpIds().has(entry.op.op_id),
+    );
     if (affected.length === 0) return [];
     const ids = new Set(affected.map((entry) => entry.op.op_id));
     this.queue.update((q) => q.filter((entry) => !ids.has(entry.op.op_id)));
     this.localOps.update((l) => l.filter((entry) => !ids.has(entry.op.op_id)));
-    for (const entry of affected) this.block(entry, reason, false);
+    for (const entry of affected) this.block(entry, reason, retryable);
     return affected;
   }
 
@@ -1184,9 +1344,15 @@ export class CanvassStore {
     if (!first) return;
     this.alerts.showError(
       entries.length === 1
-        ? `Couldn't sync “${first.label}”. It is kept under Sync in the Me tab.`
-        : `${entries.length} results couldn't be synced. They are kept under Sync in the Me tab.`,
+        ? `Couldn't sync “${first.label}”. ${this.keptNote(1)}`
+        : `${entries.length} results couldn't be synced. ${this.keptNote(entries.length)}`,
     );
+  }
+
+  /** Where the volunteer finds held results. With no turf open there is no Me tab. */
+  private keptNote(count: number): string {
+    const kept = count === 1 ? 'It is kept' : 'They are kept';
+    return `${kept} ${this.payload() == null ? 'on this phone.' : 'under Sync in the Me tab.'}`;
   }
 
   /**
@@ -1203,7 +1369,7 @@ export class CanvassStore {
     const tempId = entry.temp_person_id;
     if (tempId == null) return;
     this.localOps.update((l) => l.filter((e) => e.op.op_id !== entry.op.op_id));
-    this.announceHeld(this.blockOpsReferencing(tempId, UNRESOLVABLE_REASON));
+    this.announceHeld(this.blockOpsReferencing(tempId, UNRESOLVABLE_REASON, false));
     void this.refresh();
   }
 
@@ -1219,14 +1385,18 @@ export class CanvassStore {
    *   release behind still does, and so does a body over the size limit.)
    * - The server refused the TURF. Every op sent to it would get the same answer, so all of
    *   its sendable results are set aside together, in one request rather than one each.
+   *
+   * A result the server took but did not answer stays queued for the next pass. This pass sends the
+   * others and leaves it alone, or the loop would post it again forever.
    */
   private async drainTurf(turfKey: string): Promise<TurfDrain> {
     let limit = COMPANION_OPS_MAX_PER_BATCH;
+    const unanswered = new Set<string>();
     for (;;) {
       // The shift ended, or another tab took over, while the last batch was on its way.
       if (!this.mayWork()) return 'stop';
-      const batch = this.sendableBatch(turfKey, limit);
-      if (batch.length === 0) return 'drained';
+      const batch = this.sendableBatch(turfKey, limit, unanswered);
+      if (batch.length === 0) return unanswered.size > 0 ? 'deferred' : 'drained';
       // Post to the turf the batch was recorded on, not the one currently open.
       const turfId = turfKey === NO_TURF_KEY ? this.payload()?.turf_id : turfKey;
       if (!turfId) return 'deferred';
@@ -1248,12 +1418,7 @@ export class CanvassStore {
           const { acks } = res.body as { acks?: CompanionOpAck[] };
           this.applyAcks(batch, acks ?? []);
           this.inFlightOpIds.set(new Set<string>());
-          // A response that acknowledged nothing we sent leaves this batch at the head of
-          // the turf's queue, and the loop would post it again forever. Measured against the
-          // batch rather than the queue length, because a volunteer can record another door
-          // while the POST is in flight. Leave the turf for the next pass instead of spinning.
-          const sentIds = new Set(batch.map((entry) => entry.op.op_id));
-          if (this.queue().filter((entry) => sentIds.has(entry.op.op_id)).length === batch.length) return 'deferred';
+          for (const id of this.countUnanswered(batch, acks ?? [])) unanswered.add(id);
           break;
         }
         case 'session':
@@ -1281,6 +1446,32 @@ export class CanvassStore {
         }
       }
     }
+  }
+
+  /**
+   * Count the results of a batch that came back without an answer, and set aside the ones that keep
+   * failing. Returns the ids that stay queued.
+   */
+  private countUnanswered(batch: readonly QueuedOp[], acks: readonly CompanionOpAck[]): string[] {
+    const answered = new Set(acks.map((ack) => ack.op_id));
+    const missing = new Set(batch.map((entry) => entry.op.op_id).filter((id) => !answered.has(id)));
+    if (missing.size === 0) return [];
+    this.queue.update((q) =>
+      q.map((entry) => (missing.has(entry.op.op_id) ? { ...entry, unanswered: (entry.unanswered ?? 0) + 1 } : entry)),
+    );
+    const failing = new Set(
+      this.queue()
+        .filter((entry) => missing.has(entry.op.op_id) && (entry.unanswered ?? 0) >= MAX_UNANSWERED_SENDS)
+        .map((entry) => entry.op.op_id),
+    );
+    // "Try again" starts the count over.
+    this.queue.update((q) => q.map((entry) => (failing.has(entry.op.op_id) ? { ...entry, unanswered: 0 } : entry)));
+    this.persistQueue();
+    this.setAside(
+      this.queue().filter((entry) => failing.has(entry.op.op_id)),
+      UNANSWERED_REASON,
+    );
+    return [...missing].filter((id) => !failing.has(id));
   }
 
   /**
@@ -1337,8 +1528,8 @@ export class CanvassStore {
     const first = moving[0];
     this.alerts.showError(
       moving.length === 1 && first
-        ? `Couldn't sync "${first.label}": ${reason} It is kept under Sync in the Me tab.`
-        : `${moving.length} results couldn't be synced: ${reason} They are kept under Sync in the Me tab.`,
+        ? `Couldn't sync "${first.label}": ${reason} ${this.keptNote(1)}`
+        : `${moving.length} results couldn't be synced: ${reason} ${this.keptNote(moving.length)}`,
     );
   }
 
@@ -1443,10 +1634,21 @@ export class CanvassStore {
     const at = this.lastRefreshedAt();
     const owner = this.copyOwner();
     if (!payload || !at || !owner || this.shiftEnded() || !this.ownsStorage()) return;
-    const waiting = new Set(this.queue().map((e) => e.op.op_id));
-    const accepted = this.localOps().filter((e) => !waiting.has(e.op.op_id));
-    const households = applyLocalOps(payload.households, accepted);
+    const acceptedIds = this.acceptedOpIds();
+    const accepted = this.localOps().filter((e) => acceptedIds.has(e.op.op_id));
+    const households = applyLocalOps(payload.households, accepted, payload.turf_id);
     this.turfNotSaved.set(!saveTurfCopy(owner, { ...payload, households }, at));
+  }
+
+  /** The replayed ops that the server has accepted: a turf requested from now on includes them. */
+  private acceptedOpIds(): ReadonlySet<string> {
+    const waiting = new Set(this.queue().map((e) => e.op.op_id));
+    return new Set(this.localOps().flatMap((e) => (waiting.has(e.op.op_id) ? [] : [e.op.op_id])));
+  }
+
+  /** The turf that arrived includes these, or shows what somebody recorded after them. */
+  private forgetAccepted(opIds: ReadonlySet<string>): void {
+    if (opIds.size > 0) this.localOps.update((l) => l.filter((e) => !opIds.has(e.op.op_id)));
   }
 
   private openCopy(turfId: string | null = null): boolean {
@@ -1461,8 +1663,9 @@ export class CanvassStore {
     this.epoch++;
     this.reopen = null;
     this.loadError.set(null);
-    this.volunteerName = payload.canvasser_name;
-    this.separateOthersResults();
+    this.lastTurfId = payload.turf_id;
+    this.closingSurveyLabel = null;
+    this.identify(payload);
     this.payload.set(payload);
     this.lastRefreshedAt.set(at);
     // After the payload, because the tally is keyed by turf id.
@@ -1504,6 +1707,8 @@ export class CanvassStore {
     this.stopRetrying();
     this.epoch++;
     if (this.ownsStorage()) deleteTurfCopy();
+    const view = this.view();
+    this.closingSurveyLabel = view.kind === 'survey' ? this.surveyLabel(view.household_id, view.person_id) : null;
     this.payload.set(null);
     this.segmentKey.set(null);
     this.sideFilter.set('both');
@@ -1551,18 +1756,56 @@ export class CanvassStore {
     if (!this.online() || behind) await this.refresh(true);
   }
 
+  /** The server said who this is: sort the stored results by it, and send the ones that came back. */
+  private identify(who: { volunteer_id?: string; canvasser_name?: string }): void {
+    this.volunteerId = who.volunteer_id ?? this.volunteerId;
+    this.volunteerName = who.canvasser_name ?? this.volunteerName;
+    const others = this.othersQueue().length;
+    this.separateOthersResults();
+    this.addVolunteerId();
+    if (this.othersQueue().length < others) void this.flush();
+  }
+
+  /**
+   * Results stored by a version without volunteer ids are otherwise recognized by name only. While the
+   * session that recorded them is still the one signed in, it proves whose they are.
+   */
+  private addVolunteerId(): void {
+    const volunteer_id = this.volunteerId;
+    const session = this.sessionFingerprint();
+    if (volunteer_id == null || session == null) return;
+    const lacksId = (e: QueuedOp): boolean => e.volunteer_id == null && e.session === session;
+    const add = (e: QueuedOp): QueuedOp => (lacksId(e) ? { ...e, volunteer_id } : e);
+    if (this.queue().some(lacksId)) {
+      this.queue.update((q) => q.map(add));
+      this.persistQueue();
+    }
+    if (this.blocked().some((b) => lacksId(b.entry))) {
+      this.blocked.update((list) => list.map((b) => ({ ...b, entry: add(b.entry) })));
+      this.persistBlocked();
+    }
+  }
+
+  private sessionFingerprint(): string | null {
+    const token = this.session.sessionToken();
+    return token == null ? null : fingerprint(token);
+  }
+
   /**
    * Keep unsent results that a different volunteer recorded on this phone apart from this
    * volunteer's. They stay stored until that volunteer signs in here again.
    *
-   * Recognized by the session, or by name after signing in again. Until a turf has said who this
-   * is, only the session counts; the rest wait and come back as soon as the name is known.
+   * Recognized by the session, or by volunteer id after signing in again; by name only when an older
+   * version stored them without an id. Until the server has said who this is, only the session
+   * counts; the rest wait and come back as soon as that is known.
    */
   private separateOthersResults(): void {
-    const token = this.session.sessionToken();
-    const session = token == null ? null : fingerprint(token);
-    const isMine = (e: QueuedOp): boolean =>
-      e.by == null || (e.session != null && e.session === session) || e.by === this.volunteerName;
+    const session = this.sessionFingerprint();
+    const isMine = (e: QueuedOp): boolean => {
+      if (e.session != null && e.session === session) return true;
+      if (e.volunteer_id != null) return e.volunteer_id === this.volunteerId;
+      return e.by == null || e.by === this.volunteerName;
+    };
 
     const returned = this.othersQueue().filter(isMine);
     const leaving = this.queue().filter((e) => !isMine(e));
@@ -1636,9 +1879,29 @@ export class CanvassStore {
   }
 
   private personLabel(householdId: string, personId: string | null): string {
+    return this.personName(householdId, personId) ?? 'Someone';
+  }
+
+  /** Null when the person is not known here any more. */
+  private personName(householdId: string, personId: string | null): string | null {
     if (personId == null) return 'This household';
     const person = this.householdById(householdId)?.people.find((p) => p.id === personId);
-    return person?.name ?? 'Someone';
+    if (person) return person.name;
+    // Added at the door and refused by the server: off the door, but still in the held list.
+    const op = this.heldPerson(personId)?.op;
+    return op?.type === 'person_create' ? op.payload.name : null;
+  }
+
+  /** "Alice Door · 218 Alder St", or null when the door or the person cannot be named any more. */
+  private surveyLabel(householdId: string, personId: string | null): string | null {
+    const address = this.householdById(householdId)?.address;
+    const name = this.personName(householdId, personId);
+    return address == null || name == null ? null : `${name} · ${address}`;
+  }
+
+  /** The held `person_create` that "Try again" will send for this temp id. */
+  private heldPerson(tempId: string): QueuedOp | undefined {
+    return this.blocked().find((b) => b.retryable && createsPerson(b.entry, tempId))?.entry;
   }
 
   private persistQueue(): void {
@@ -1667,29 +1930,40 @@ export class CanvassStore {
     this.resultsNotSaved.set(this.notStoredKeys.size > 0);
   }
 
-  private record(op: CompanionOpType, label: string, tempPersonId?: string): void {
-    if (!this.mayWork()) {
-      this.alerts.showError('This result was not saved. pplCRM is open in another tab. Record it there.');
-      return;
-    }
-    const turfId = this.payload()?.turf_id;
-    const by = this.payload()?.canvasser_name;
-    const token = this.session.sessionToken();
+  /** Whether a result can be recorded in this tab. Tells the volunteer when it cannot. */
+  private mayRecord(): boolean {
+    if (this.mayWork()) return true;
+    this.alerts.showError('This result was not saved. pplCRM is open in another tab. Record it there.');
+    return false;
+  }
+
+  /** Returns whether it was recorded, so that nobody is told that a refused result was saved. */
+  private record(
+    op: CompanionOpType,
+    label: string,
+    extra: Pick<QueuedOp, 'temp_person_id' | 'editing_at'> = {},
+  ): boolean {
+    if (!this.mayRecord()) return false;
+    const turfId = this.payload()?.turf_id ?? this.lastTurfId;
+    const by = this.payload()?.canvasser_name ?? this.volunteerName;
+    const session = this.sessionFingerprint();
     const entry: QueuedOp = {
       op,
       label,
-      ...(tempPersonId == null ? {} : { temp_person_id: tempPersonId }),
+      ...extra,
       ...(turfId == null ? {} : { turf_id: turfId }),
       ...(by ? { by } : {}),
-      ...(token == null ? {} : { session: fingerprint(token) }),
+      ...(this.volunteerId == null ? {} : { volunteer_id: this.volunteerId }),
+      ...(session == null ? {} : { session }),
     };
     const householdId = String(op.payload.household_id);
-    this.lastAction.set({ op_id: op.op_id, type: op.type, household_id: householdId });
+    this.lastAction.set({ op_id: op.op_id, op, household_id: householdId });
     this.localOps.update((l) => [...l, entry]);
     this.queue.update((q) => [...q, entry]);
     this.markMyDoor(householdId);
     this.persistQueue();
     void this.flush();
+    return true;
   }
 
   private markMyDoor(householdId: string): void {
@@ -1722,11 +1996,14 @@ export class CanvassStore {
   }
 
   private restoreQueue(): void {
-    this.blocked.set(readStoredList(BLOCKED_KEY, isBlockedOp));
     this.adoptLegacyQueue();
     const entries = readStoredList(QUEUE_KEY, isQueuedOp);
     this.localOps.set(entries);
     this.queue.set(entries);
+    this.blocked.set(offerWithTheirPerson(readStoredList(BLOCKED_KEY, isBlockedOp), entries));
+    this.holdInterrupted(entries);
+    // Before a turf is open the held list is on the screen too, and it names residents.
+    this.separateOthersResults();
   }
 
   /** Adopt a queue written under the old per-token key, then retire that key. */
@@ -1787,7 +2064,12 @@ export class CanvassStore {
     const ids = new Set(stuck.map((entry) => entry.op.op_id));
     this.queue.update((q) => q.filter((entry) => !ids.has(entry.op.op_id)));
     this.localOps.update((l) => l.filter((entry) => !ids.has(entry.op.op_id)));
-    for (const entry of stuck) this.block(entry, UNRESOLVABLE_REASON, false);
+    for (const entry of stuck) {
+      // Unless the person is in the held list: "Try again" creates them, and then this can be sent.
+      const person = this.heldPerson(opPersonId(entry.op) ?? '')?.op;
+      if (person?.type === 'person_create') this.block(entry, waitsForPerson(person.payload.name), true);
+      else this.block(entry, UNRESOLVABLE_REASON, false);
+    }
     this.persistQueue();
     this.announceHeld(stuck);
   }
@@ -1841,13 +2123,16 @@ export class CanvassStore {
    * Capped at `limit`, which is at most the server's per-POST limit: a batch over it is
    * rejected whole by the request schema, and since nothing here would shrink it, the phone
    * re-sent the same over-limit body forever. The overflow travels in the next batch.
+   *
+   * `leaveOut` names the results this pass has already sent without getting an answer.
    */
-  private sendableBatch(turfKey: string, limit: number): QueuedOp[] {
+  private sendableBatch(turfKey: string, limit: number, leaveOut: ReadonlySet<string> = new Set()): QueuedOp[] {
     const producible = this.producibleTempPersonIds();
     const out: QueuedOp[] = [];
     for (const entry of this.queue()) {
       if (out.length >= limit) break;
-      if (turfKeyOf(entry) !== turfKey || !this.isSendable(entry, producible)) continue;
+      if (turfKeyOf(entry) !== turfKey || leaveOut.has(entry.op.op_id)) continue;
+      if (!this.isSendable(entry, producible)) continue;
       out.push(entry);
     }
     return out;
@@ -1869,6 +2154,15 @@ export class CanvassStore {
       });
     this.localOps.update(swap);
     this.queue.update(swap);
+    // A held result for this person can be sent from now on.
+    if (this.blocked().some((b) => opPersonId(b.entry.op) === tempId)) {
+      this.blocked.update((list) =>
+        list.map((b) =>
+          opPersonId(b.entry.op) === tempId ? { ...b, entry: swap([b.entry])[0] ?? b.entry, retryable: true } : b,
+        ),
+      );
+      this.persistBlocked();
+    }
     // Keep an open survey view pointed at the person after their id changes.
     const view = this.view();
     if (view.kind === 'survey' && view.person_id === tempId) {

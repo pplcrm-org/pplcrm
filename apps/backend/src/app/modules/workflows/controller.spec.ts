@@ -559,6 +559,25 @@ describe('WorkflowsController Integration', () => {
     expect((enrollments[0] as any).person_first_name).toBe('Wanda');
   });
 
+  // P1:FE-3. The list answers one page of rows, so the editor needs the totals from the server.
+  it('counts every enrollment of the automation, and the active ones, whatever the page size', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    const otherWorkflowId = await seedWorkflow(db, { tenantId, userId });
+    const enroll = (workflow_id: string, person_id: string, status: string) =>
+      db
+        .insertInto('workflow_enrollments')
+        .values({ id: rand(), tenant_id: tenantId, workflow_id, person_id, status, current_step_number: 1 })
+        .execute();
+    for (const status of ['active', 'active', 'completed', 'cancelled', 'exited']) {
+      await enroll(workflowId, await seedPerson(db, { tenantId, campaignId, householdId, userId }), status);
+    }
+    await enroll(otherWorkflowId, await seedPerson(db, { tenantId, campaignId, householdId, userId }), 'active');
+
+    expect(await controller.getEnrollments(tenantId, workflowId, { startRow: 0, endRow: 2 })).toHaveLength(2);
+    expect(await controller.getEnrollmentCounts(tenantId, workflowId)).toEqual({ total: 5, active: 2 });
+    expect(await controller.getEnrollmentCounts('1', workflowId)).toEqual({ total: 0, active: 0 });
+  });
+
   it('should resolve creator/updater names on getOneById', async () => {
     const workflowId = await seedWorkflow(db, { tenantId, userId });
 
@@ -651,5 +670,62 @@ describe('WorkflowsController — date_arrives activation guard', () => {
     });
     expect(updated).toBeDefined();
     expect(updated).toMatchObject({ id: (draft as { id: unknown }).id, tenant_id: tenantId, status: 'active' });
+  });
+});
+
+// C4:MAIL-6. The daily check uses at least 7 days, so a saved 3 ran as 7 and the page kept showing 3.
+describe('WorkflowsController — days of a "Supporter goes quiet" automation', () => {
+  const controller = new WorkflowsController();
+  const db = getDb();
+  const refusal = 'Enter a whole number of days from 7 to 730.';
+  let tenantId: string;
+  let userId: string;
+
+  beforeEach(async () => {
+    ({ tenantId, userId } = await seedTenantAndUser(db));
+  });
+
+  afterEach(async () => {
+    await cleanTenant(db, tenantId);
+  });
+
+  const add = (trigger_event_id: string | null, trigger_type = 'supporter_lapsed') =>
+    controller.add({
+      tenant_id: tenantId,
+      name: `Quiet ${rand()}`,
+      trigger_type,
+      trigger_event_id,
+      createdby_id: userId,
+      updatedby_id: userId,
+    } as Parameters<WorkflowsController['add']>[0]);
+
+  it.each(['3', '6', '0', '-7', '731', '30.5', 'soon', '7 days'])('refuses to save %s', async (days) => {
+    await expect(add(days)).rejects.toThrow(refusal);
+  });
+
+  it.each(['7', '90', '730', null])('control: saves %s', async (days) => {
+    await expect(add(days)).resolves.toMatchObject({ trigger_event_id: days });
+  });
+
+  it('leaves the target of other triggers alone', async () => {
+    await expect(add('3', 'tag_added')).resolves.toMatchObject({ trigger_event_id: '3' });
+  });
+
+  it('refuses an update that sets a number outside the range, whichever field it sends', async () => {
+    const quiet = await seedWorkflow(db, { tenantId, userId, triggerType: 'supporter_lapsed', triggerEventId: '90' });
+    const tagged = await seedWorkflow(db, { tenantId, userId, triggerType: 'tag_added', triggerEventId: '3' });
+    const update = (id: string, row: Parameters<WorkflowsController['update']>[0]['row']) =>
+      controller.update({ tenant_id: tenantId, id, row });
+
+    await expect(update(quiet, { trigger_event_id: '5' })).rejects.toThrow(refusal);
+    await expect(update(tagged, { trigger_type: 'supporter_lapsed' })).rejects.toThrow(refusal);
+    await expect(update(quiet, { trigger_event_id: '30' })).resolves.toMatchObject({ trigger_event_id: '30' });
+  });
+
+  it('still renames and pauses an automation that holds an older number outside the range', async () => {
+    const id = await seedWorkflow(db, { tenantId, userId, triggerType: 'supporter_lapsed', triggerEventId: '3' });
+    await expect(
+      controller.update({ tenant_id: tenantId, id, row: { name: 'Renamed', status: 'paused' } }),
+    ).resolves.toMatchObject({ name: 'Renamed', status: 'paused', trigger_event_id: '3' });
   });
 });

@@ -152,8 +152,9 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.assign.mutate({ id, user_id, assigned_to_name: assigned_to_name ?? undefined });
   }
 
-  public delete(id: string) {
-    return this.api.emails.delete.mutate(id, { context: { skipErrorHandler: true } });
+  /** Moves an email to Trash. With `permanent`, an email that is in Trash is deleted for good. */
+  public delete(id: string, permanent: boolean) {
+    return this.api.emails.delete.mutate(permanent ? { id, permanent } : id, { context: { skipErrorHandler: true } });
   }
 
   public deleteComment(email_id: string, comment_id: string) {
@@ -164,6 +165,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
     return this.api.emails.deleteDraft.mutate({ id });
   }
 
+  /** Moves emails to Trash. */
   public deleteMany(ids: string[]) {
     return this.api.emails.deleteMany.mutate(ids);
   }

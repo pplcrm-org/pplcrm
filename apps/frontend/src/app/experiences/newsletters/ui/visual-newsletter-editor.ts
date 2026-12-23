@@ -265,6 +265,14 @@ export class VisualNewsletterEditorComponent implements OnInit {
 
   /** The image block whose file is uploading, or null. One upload at a time. */
   protected readonly uploadingBlockId = signal<string | null>(null);
+  /**
+   * True while an image that still has a place in the design uploads. The page that shows this editor
+   * must keep it until then: the finished image is written here, and is lost if the editor is gone.
+   */
+  public readonly imageUploading = computed(() => {
+    const id = this.uploadingBlockId();
+    return id !== null && this.blocks().some((block) => block.id === id);
+  });
   /** Delayed flag for the canvas placeholder, so a fast upload does not flash it. */
   private readonly _imageUpload = createLoadingGate();
   protected readonly imageUploadVisible = this._imageUpload.visible;

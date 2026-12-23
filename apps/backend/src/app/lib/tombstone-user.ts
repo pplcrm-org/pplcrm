@@ -37,6 +37,15 @@ export async function tombstoneAuthUser(
   const { tenantId, userId, updatedbyId } = opts;
   const now = new Date();
 
+  // The user's row before the sessions, like AuthUsersRepo.lockForNewSession.
+  await trx
+    .selectFrom('authusers')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', userId)
+    .forUpdate()
+    .execute();
+
   const profile = await trx
     .selectFrom('profiles')
     .select(['avatar_file_id'])

@@ -92,6 +92,19 @@ describe('summary', () => {
     expect(component).toBeTruthy();
   });
 
+  // S7:UI-6: the time was the browser's (here Toronto), without its zone.
+  it("shows when a volunteer event starts on the workspace's clock, with the zone named", async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.timezone': 'America/Los_Angeles' });
+    const shift = { id: '4', name: 'Cleanup', start_time: '2027-08-01T04:00:00.000Z', capacity: 5 };
+    mockDashboardSvc.getStats.mockResolvedValue(statsFixture({ upcomingEvents: [shift] }));
+    fixture = TestBed.createComponent(Summary);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Cleanup');
+    });
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Sat, 9:00 PM PDT · 5 spots');
+  });
+
   it('should manage isRefreshing state with minimum duration delay', async () => {
     vi.useFakeTimers();
     fixture = TestBed.createComponent(Summary);

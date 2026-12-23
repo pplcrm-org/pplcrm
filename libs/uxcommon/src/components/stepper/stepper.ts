@@ -60,7 +60,7 @@ export interface StepperStep {
                   <span class="text-[9.5px] font-bold tabular-nums">{{ i + 1 }}</span>
                 }
               </span>
-              <span class="min-w-0">
+              <span class="min-w-0 break-words">
                 <span class="block text-xs leading-snug" [class]="labelClass(step)">{{ step.label }}</span>
                 @if (step.note) {
                   <span class="mt-px block text-[10.5px] text-base-content/50">{{ step.note }}</span>

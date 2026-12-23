@@ -2,7 +2,9 @@ import type { Insertable, SelectQueryBuilder, Selectable, Transaction } from 'ky
 import { sql } from 'kysely';
 
 import type { QueryParams } from '../../../lib/base.repo';
+import { escapeLike } from '../../../lib/like-escape';
 import { BaseRepository } from '../../../lib/base.repo';
+import { NEWSLETTER_CLOSED_STATUSES } from '../../../lib/newsletter-audience';
 import { clampPageLimit, clampRowOffset, resolvePageWindow } from '../../../lib/paging';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
 import type {
@@ -11,6 +13,9 @@ import type {
   TypeId,
   TypeTenantId,
 } from '../../../../../../../libs/common/src/lib/kysely.models';
+
+/** SendGrid's event for an address it decided not to mail. */
+const EVENT_TYPE_NEVER_SENT = 'dropped';
 
 /**
  * The stored statuses from which the generic update may change a newsletter's status: one that
@@ -51,6 +56,9 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
    * When the stored status is anything else, no row is written and the result is `undefined`;
    * NewslettersController.update turns that into the refusal the user sees.
    *
+   * `onlyFrom` replaces the statuses the row may have now, and then applies to every write, also one
+   * that sets no status. An automatic save passes `['draft']`.
+   *
    * Server-side status transitions (the send claim, the worker's sending/sent/paused writes, the
    * cron's back-to-draft) do not come through here — they are their own statements.
    */
@@ -61,15 +69,16 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       row: OperationDataType<'newsletters', 'update'>;
     },
     trx?: Transaction<Models>,
+    onlyFrom?: readonly string[],
   ) {
-    if (input.row.status === undefined) return super.update(input, trx);
+    if (input.row.status === undefined && onlyFrom === undefined) return super.update(input, trx);
 
     let query = (trx ?? this.db)
       .updateTable('newsletters')
       .set(input.row)
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
-      .where('status', 'in', [...NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM]);
+      .where('status', 'in', [...(onlyFrom ?? NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM)]);
     // Same campaign pin the base update applies to a by-id write (§15).
     const campaignId = this.campaignPin();
     if (campaignId) query = query.where('campaign_id', '=', campaignId);
@@ -78,6 +87,21 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     // "its status moved on", which the controller explains.
     if (!updated && campaignId) await this.assertWithinPin({ tenant_id: input.tenant_id, ids: [input.id] }, trx);
     return updated;
+  }
+
+  /** The stored status of a newsletter. Nobody else can change it until `trx` ends. */
+  public async holdStatus(
+    input: { tenant_id: string; id: string },
+    trx: Transaction<Models>,
+  ): Promise<string | undefined> {
+    const row = await trx
+      .selectFrom('newsletters')
+      .select('status')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .forUpdate()
+      .executeTakeFirst();
+    return row?.status;
   }
 
   public async getAllWithCount(
@@ -105,7 +129,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
         .$if(!!campaignId, (q) => q.where('newsletters.campaign_id', '=', campaignId))
         .$if(!!searchStr, (q) => q.where(sql<boolean>`LOWER(newsletters.name) LIKE ${searchStr}`))
         .$if(!!filterModel['name']?.value, (q) =>
-          q.where('newsletters.name', 'ilike', `%${filterModel['name']?.value}%`),
+          q.where('newsletters.name', 'ilike', `%${escapeLike(String(filterModel['name']?.value))}%`),
         )
         .$if(!!filterModel['status']?.value || typeof filterModel['status'] === 'string', (q) => {
           const raw: unknown = filterModel['status']?.value ?? filterModel['status'];
@@ -120,7 +144,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           const text = String(raw ?? '').trim();
           if (!text) return q;
           if (/^\d+$/.test(text)) return q.where('newsletters.delivered_count', '=', Number(text));
-          return q.where(sql<boolean>`CAST(newsletters.delivered_count AS TEXT) ILIKE ${'%' + text + '%'}`);
+          return q.where(sql<boolean>`CAST(newsletters.delivered_count AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`);
         })
         .$if(!!filterModel['open_rate']?.value || typeof filterModel['open_rate'] === 'string', (q) => {
           const raw: unknown = filterModel['open_rate']?.value ?? filterModel['open_rate'];
@@ -128,7 +152,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           if (!text) return q;
           const numeric = Number(text.replace(/%/g, ''));
           if (!Number.isNaN(numeric)) return q.where('newsletters.open_rate', '=', numeric);
-          return q.where(sql<boolean>`CAST(newsletters.open_rate AS TEXT) ILIKE ${'%' + text + '%'}`);
+          return q.where(sql<boolean>`CAST(newsletters.open_rate AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`);
         })
         .$if(!!filterModel['click_rate']?.value || typeof filterModel['click_rate'] === 'string', (q) => {
           const raw: unknown = filterModel['click_rate']?.value ?? filterModel['click_rate'];
@@ -136,11 +160,11 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           if (!text) return q;
           const numeric = Number(text.replace(/%/g, ''));
           if (!Number.isNaN(numeric)) return q.where('newsletters.click_rate', '=', numeric);
-          return q.where(sql<boolean>`CAST(newsletters.click_rate AS TEXT) ILIKE ${'%' + text + '%'}`);
+          return q.where(sql<boolean>`CAST(newsletters.click_rate AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`);
         })
         .$if(!!filterModel['send_date']?.value, (q) =>
           q.where(
-            sql<boolean>`CAST(newsletters.send_date AS TEXT) ILIKE ${'%' + String(filterModel['send_date']?.value) + '%'}`,
+            sql<boolean>`CAST(newsletters.send_date AS TEXT) ILIKE ${'%' + escapeLike(String(filterModel['send_date']?.value)) + '%'}`,
           ),
         )
         .$if(!!filterModel['total_recipients']?.value || typeof filterModel['total_recipients'] === 'string', (q) => {
@@ -148,18 +172,20 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           const text = String(raw ?? '').trim();
           if (!text) return q;
           if (/^\d+$/.test(text)) return q.where('newsletters.total_recipients', '=', Number(text));
-          return q.where(sql<boolean>`CAST(newsletters.total_recipients AS TEXT) ILIKE ${'%' + text + '%'}`);
+          return q.where(
+            sql<boolean>`CAST(newsletters.total_recipients AS TEXT) ILIKE ${'%' + escapeLike(text) + '%'}`,
+          );
         })
         .$if(!!filterModel['updated_at']?.value, (q) =>
           q.where(
-            sql<boolean>`CAST(newsletters.updated_at AS TEXT) ILIKE ${'%' + String(filterModel['updated_at']?.value) + '%'}`,
+            sql<boolean>`CAST(newsletters.updated_at AS TEXT) ILIKE ${'%' + escapeLike(String(filterModel['updated_at']?.value)) + '%'}`,
           ),
         )
         .$if(!!filterModel['subject']?.value, (q) =>
-          q.where('newsletters.subject', 'ilike', `%${filterModel['subject']?.value}%`),
+          q.where('newsletters.subject', 'ilike', `%${escapeLike(String(filterModel['subject']?.value))}%`),
         )
         .$if(!!filterModel['summary']?.value, (q) =>
-          q.where('newsletters.summary', 'ilike', `%${filterModel['summary']?.value}%`),
+          q.where('newsletters.summary', 'ilike', `%${escapeLike(String(filterModel['summary']?.value))}%`),
         );
 
     const countResult = await applyFilters(this.getSelect(trx))
@@ -212,17 +238,21 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     return { rows, count };
   }
 
-  /** The ids, out of those given, of lists that exist in the tenant. */
-  public findExistingListIds(
+  /**
+   * The lists, out of the ids given, that exist in the tenant. They cannot be deleted until the
+   * caller's transaction ends, so a list chosen here is still there when its row is inserted.
+   */
+  public findExistingLists(
     input: { tenant_id: string; ids: string[] },
-    trx?: Transaction<Models>,
-  ): Promise<Pick<Selectable<Models['lists']>, 'id'>[]> {
-    const db = trx ?? this.db;
-    return db
+    trx: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['lists']>, 'id' | 'name' | 'object'>[]> {
+    return trx
       .selectFrom('lists')
-      .select('id')
+      .select(['id', 'name', 'object'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', 'in', input.ids)
+      .orderBy('id')
+      .forKeyShare()
       .execute();
   }
 
@@ -249,11 +279,11 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
   }
 
   /** The lists one newsletter targets, each with its include/exclude mode. */
-  public findTargetListModes(input: {
-    tenant_id: string;
-    newsletter_id: string;
-  }): Promise<Pick<Selectable<Models['map_newsletters_lists']>, 'list_id' | 'mode'>[]> {
-    return this.db
+  public findTargetListModes(
+    input: { tenant_id: string; newsletter_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Pick<Selectable<Models['map_newsletters_lists']>, 'list_id' | 'mode'>[]> {
+    return (trx ?? this.db)
       .selectFrom('map_newsletters_lists')
       .select(['list_id', 'mode'])
       .where('tenant_id', '=', input.tenant_id)
@@ -261,10 +291,108 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       .execute();
   }
 
+  /** The lists one newsletter includes or excludes that are not lists of people. */
+  public findTargetListsNotOfPeople(input: {
+    tenant_id: string;
+    newsletter_id: string;
+  }): Promise<Pick<Selectable<Models['lists'] & Models['map_newsletters_lists']>, 'id' | 'mode' | 'name'>[]> {
+    return this.db
+      .selectFrom('map_newsletters_lists')
+      .innerJoin('lists', 'lists.id', 'map_newsletters_lists.list_id')
+      .select(['lists.id', 'lists.name', 'map_newsletters_lists.mode'])
+      .where('map_newsletters_lists.tenant_id', '=', input.tenant_id)
+      .where('map_newsletters_lists.newsletter_id', '=', input.newsletter_id)
+      .where('lists.tenant_id', '=', input.tenant_id)
+      .where('lists.object', '!=', 'people')
+      .orderBy('lists.name')
+      .execute();
+  }
+
+  /** The name and rules of each smart list that one newsletter includes. */
+  public findIncludedSmartLists(input: {
+    tenant_id: string;
+    newsletter_id: string;
+  }): Promise<Pick<Selectable<Models['lists']>, 'definition' | 'name'>[]> {
+    return this.db
+      .selectFrom('map_newsletters_lists')
+      .innerJoin('lists', 'lists.id', 'map_newsletters_lists.list_id')
+      .select(['lists.name', 'lists.definition'])
+      .where('map_newsletters_lists.tenant_id', '=', input.tenant_id)
+      .where('map_newsletters_lists.newsletter_id', '=', input.newsletter_id)
+      .where('map_newsletters_lists.mode', '=', 'include')
+      .where('lists.tenant_id', '=', input.tenant_id)
+      .where('lists.is_dynamic', '=', true)
+      .orderBy('lists.name')
+      .execute();
+  }
+
+  /** Out of these names and list ids, those that no tag, issue or list of the tenant has any more. */
+  public async findLostExclusions(
+    input: { tenant_id: string; names: string[]; list_ids: string[] },
+    trx?: Transaction<Models>,
+  ): Promise<{ names: string[]; list_ids: string[] }> {
+    const db = trx ?? this.db;
+    const labels =
+      input.names.length === 0
+        ? []
+        : await db
+            .selectFrom('tags')
+            .select('name')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('name', 'in', input.names)
+            .execute();
+    const lists =
+      input.list_ids.length === 0
+        ? []
+        : await db
+            .selectFrom('lists')
+            .select('id')
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', 'in', input.list_ids)
+            .execute();
+    const knownNames = new Set(labels.map((row) => row.name));
+    const knownLists = new Set(lists.map((row) => String(row.id)));
+    return {
+      names: input.names.filter((name) => !knownNames.has(name)),
+      list_ids: input.list_ids.filter((id) => !knownLists.has(id)),
+    };
+  }
+
+  /**
+   * Unfinished resends of these newsletters, other than the newsletters themselves. The newsletters
+   * are locked, so that no resend of them can be added until the caller's transaction ends.
+   */
+  public async findUnfinishedResendsOf(
+    input: { tenant_id: string; ids: string[] },
+    trx: Transaction<Models>,
+  ): Promise<Pick<NewsletterRow, 'name'>[]> {
+    await trx
+      .selectFrom('newsletters')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', input.ids)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return trx
+      .selectFrom('newsletters')
+      .select('name')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resend_of_id', 'in', input.ids)
+      .where('id', 'not in', input.ids)
+      .where('status', 'not in', [...NEWSLETTER_CLOSED_STATUSES])
+      .orderBy('id')
+      .execute();
+  }
+
   /**
    * The query for the persons a newsletter is mailed to: sendable in the newsletter's campaign,
    * in at least one included list or tag, and in no excluded list or tag. No column is selected
    * and nothing is executed; the caller adds the select and runs it.
+   *
+   * `include_tags` and `exclude_tags` hold names without a type, and a tag and an issue may have the
+   * same name. An included name means the tag, and means the issue only when there is no such tag. An
+   * excluded name means both, because leaving out somebody the sender meant to exclude is worse.
    */
   public buildRecipientQuery(tenant_id: string, targeting: NewsletterRecipientTargeting): NewsletterRecipientQuery {
     const db = this.db;
@@ -331,7 +459,22 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
               .select('map_peoples_tags.person_id')
               .where('map_peoples_tags.tenant_id', '=', tenant_id)
               .where(sql<boolean>`map_peoples_tags.person_id = persons.id`)
-              .where('tags.name', 'in', includeTags),
+              .where('tags.name', 'in', includeTags)
+              .where((inner) =>
+                inner.or([
+                  inner('tags.type', '!=', 'issue'),
+                  inner.not(
+                    inner.exists(
+                      db
+                        .selectFrom('tags as same_name')
+                        .select('same_name.id')
+                        .where('same_name.tenant_id', '=', tenant_id)
+                        .where('same_name.type', '=', 'tag')
+                        .where(sql<boolean>`same_name.name = tags.name`),
+                    ),
+                  ),
+                ]),
+              ),
           ),
         );
       }
@@ -380,6 +523,30 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     // truly didn't read — the safe direction.
     const resendOfId = targeting.resend_of_id;
     if (resendOfId !== null) {
+      // Only the people the original was sent to: somebody who joined a list later never got it. The
+      // events cover a newsletter whose addresses were not saved because the server stopped after the
+      // send. A `dropped` event means that the address was not mailed.
+      query = query.where((eb) =>
+        eb.or([
+          eb.exists(
+            db
+              .selectFrom('newsletter_recipients')
+              .select('newsletter_recipients.email')
+              .where('newsletter_recipients.tenant_id', '=', tenant_id)
+              .where('newsletter_recipients.newsletter_id', '=', resendOfId)
+              .where(sql<boolean>`newsletter_recipients.email = persons.email`),
+          ),
+          eb.exists(
+            db
+              .selectFrom('newsletter_events')
+              .select('newsletter_events.id')
+              .where('newsletter_events.tenant_id', '=', tenant_id)
+              .where('newsletter_events.newsletter_id', '=', resendOfId)
+              .where('newsletter_events.event_type', '!=', EVENT_TYPE_NEVER_SENT)
+              .where(sql<boolean>`newsletter_events.email = persons.email`),
+          ),
+        ]),
+      );
       query = query.where((eb) =>
         eb.not(
           eb.exists(
@@ -418,6 +585,36 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     }
 
     return query;
+  }
+
+  /** How many addresses a newsletter is known to have been sent to (see `buildRecipientQuery`). */
+  public async countKnownRecipients(input: { tenant_id: string; newsletter_id: string }): Promise<number> {
+    const saved = await this.db
+      .selectFrom('newsletter_recipients')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('newsletter_id', '=', input.newsletter_id)
+      .executeTakeFirst();
+    const reportedOnly = await this.db
+      .selectFrom('newsletter_events')
+      .select(sql<string>`count(DISTINCT newsletter_events.email)`.as('count'))
+      .where('newsletter_events.tenant_id', '=', input.tenant_id)
+      .where('newsletter_events.newsletter_id', '=', input.newsletter_id)
+      .where('newsletter_events.event_type', '!=', EVENT_TYPE_NEVER_SENT)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            this.db
+              .selectFrom('newsletter_recipients')
+              .select('newsletter_recipients.email')
+              .where('newsletter_recipients.tenant_id', '=', input.tenant_id)
+              .where('newsletter_recipients.newsletter_id', '=', input.newsletter_id)
+              .where(sql<boolean>`newsletter_recipients.email = newsletter_events.email`),
+          ),
+        ),
+      )
+      .executeTakeFirst();
+    return Number(saved?.count ?? 0) + Number(reportedOnly?.count ?? 0);
   }
 
   /**

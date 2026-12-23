@@ -141,6 +141,13 @@ describe('PersonsGrid', () => {
     expect(component['col']).toBeDefined();
   });
 
+  // C6:CORE-3: this is the person's own number, and a double-click offered to change the household's address.
+  it('edits the home phone in the grid, like the mobile number', () => {
+    const column = component['col'].find((c) => c.field === 'home_phone');
+    expect(column?.editable).toBe(true);
+    expect(column?.onCellDoubleClicked).toBeUndefined();
+  });
+
   it('names every area a person lives in, instead of answering yes or no', async () => {
     await settleColumns(fixture);
     // "District" lists every boundary the person's household falls in, so it is the one electoral

@@ -2,6 +2,7 @@ import { inject, signal, computed, Directive } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { RecordListsService, type RecordKind } from '../../services/record-lists.service';
 import { DuplicatesService } from './services/duplicates-service';
 
 export interface DuplicateGroup<T> {
@@ -35,6 +36,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   protected readonly alertSvc = inject(AlertService);
   protected readonly dialogs = inject(ConfirmDialogService);
   protected readonly duplicatesSvc = inject(DuplicatesService);
+  private readonly recordLists = inject(RecordListsService);
 
   public readonly isLoading = signal(false);
   /** The page asked for could not be read. Without this, a failure looked like "No duplicates waiting". */
@@ -68,6 +70,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   });
 
   // Abstract methods the child components must implement
+  protected abstract readonly recordKind: RecordKind;
   protected abstract getEntityName(): string;
   protected abstract getItemDisplayName(item: T): string;
   protected abstract fetchFromService(options: {
@@ -223,6 +226,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
     try {
       await this.mergeInService(targetId, sourceId);
+      this.recordLists.reload(this.recordKind);
       this.alertSvc.showSuccess(`Merged into "${primaryName}"`);
 
       // The merged-away record leaves every group it appears in, including the one just merged.

@@ -12,6 +12,8 @@ function mockAuthDb() {
   };
   vi.spyOn(BaseRepository, 'dbInstance', 'get').mockReturnValue({
     selectFrom: vi.fn().mockReturnValue(mockQB),
+    // An upload address is given out together with a stored clean-up job.
+    insertInto: vi.fn(() => ({ values: vi.fn(() => ({ execute: vi.fn().mockResolvedValue([]) })) })),
   } as any);
 }
 

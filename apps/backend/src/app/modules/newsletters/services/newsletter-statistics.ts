@@ -24,6 +24,11 @@ interface LinkClicks {
  * hold deliveries, dropped mail or link addresses, so for a newsletter old enough to have lost events
  * a stored total is never lowered. For a newer one it must be: the send job first stores the number of
  * messages SendGrid accepted as `delivered_count`, and the events then correct it.
+ *
+ * The newsletter row is locked before anything is counted. Otherwise, of two deliveries processed at
+ * the same time, the one that counted first can write last and store totals without the other's events.
+ * The lock is the one its UPDATE takes anyway; a stronger one would also block the storing of events,
+ * which refer to the row.
  */
 export async function recomputeNewsletterStatistics(
   trx: Transaction<Models>,
@@ -47,6 +52,7 @@ export async function recomputeNewsletterStatistics(
     ])
     .where('id', '=', newsletterId)
     .where('tenant_id', '=', tenantId)
+    .forNoKeyUpdate()
     .executeTakeFirst();
   if (!newsletter) return;
 

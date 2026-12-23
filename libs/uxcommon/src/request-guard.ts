@@ -1,8 +1,10 @@
+import type { DestroyRef } from '@angular/core';
+
 export type RequestGuard = {
   /**
    * Marks the start of a new request and returns a checker for it. After each
    * `await`, bail out unless the checker still returns true — a newer request
-   * has superseded this one and its (stale) response must not land.
+   * has superseded this one (or its owner is gone) and its (stale) response must not land.
    */
   begin(): () => boolean;
 };
@@ -22,13 +24,19 @@ export type RequestGuard = {
  *   this.detail.set(data);
  * }
  * ```
+ *
+ * Pass the component's `DestroyRef` when a late answer would do something outside the
+ * component: change the address bar, show a message, open a page. Without it a request
+ * stays current after the component is destroyed, and does that to the page that replaced it.
  */
-export function createRequestGuard(): RequestGuard {
+export function createRequestGuard(destroyRef?: Pick<DestroyRef, 'onDestroy'>): RequestGuard {
   let sequence = 0;
+  let destroyed = false;
+  destroyRef?.onDestroy(() => (destroyed = true));
   return {
     begin(): () => boolean {
       const requestId = ++sequence;
-      return () => requestId === sequence;
+      return () => !destroyed && requestId === sequence;
     },
   };
 }

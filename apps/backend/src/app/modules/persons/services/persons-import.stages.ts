@@ -1,7 +1,8 @@
 import type { Selectable } from 'kysely';
 
+import { emailSchema } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { fingerprintFull, fingerprintStreet } from '../../../lib/address-normalize';
+import { fingerprintFull, fingerprintGeocodeRequest, fingerprintStreet } from '../../../lib/address-normalize';
 import { fileRowOf } from '../../../lib/import-rows';
 import { readImportedAreas } from '../../households/electoral-areas';
 import type { HouseholdRepo } from '../../households/repositories/households.repo';
@@ -55,7 +56,13 @@ export type ValidEntry = {
    * column the file carried.
    */
   areas: Record<string, string>;
-  isBlankAddress: boolean;
+  /**
+   * Which household of this file the row belongs to. Rows with one street address share a key, its
+   * fingerprint. A row that names only a town, postal code or country has a key of its own: that says
+   * nothing about who lives together. Null without any address, for the shared blank household; a phone
+   * number is not an address.
+   */
+  householdKey: string | null;
   fp_street: string | null;
   fp_full: string | null;
   /** 1-based data row of the uploaded file. */
@@ -63,7 +70,7 @@ export type ValidEntry = {
 };
 
 /** A row whose email matches a person already on file, to be merged into that person. */
-export type MergeEntry = { entry: ValidEntry; personId: string; householdId: string };
+export type MergeEntry = { entry: ValidEntry; personId: string; householdId: string; companyId: string | null };
 
 /** A tag the chunk's transaction created or found. */
 export type TagRecord = { name: string; id: string };
@@ -162,50 +169,29 @@ export function classifyChunkRows(
     if (!sanitized.first_name && !sanitized.last_name && !sanitized.email && !sanitized.mobile && !sanitized.notes) {
       results.skipped += 1;
       if (skipReasons.length < SKIP_REASONS_CAP) {
-        skipReasons.push({ row: rowNumber, reason: 'Blank row: no importable fields' });
+        const reason = raw['email']?.trim()
+          ? 'The email address is not valid, and the row has no name, mobile number or notes'
+          : 'Blank row: no importable fields';
+        skipReasons.push({ row: rowNumber, reason });
       }
       continue;
     }
-    // A phone number is not an address. Counting home_phone here made a phone-only row
-    // "addressed", so no household was ever created for it and its household_id came out
-    // empty — a NOT NULL violation that rolled back the whole 100-row chunk. Such rows now
-    // join the shared blank household, like any other row with no address.
-    const isBlankAddress =
-      !sanitized.street_num &&
-      !sanitized.street1 &&
-      !sanitized.street2 &&
-      !sanitized.apt &&
-      !sanitized.city &&
-      !sanitized.state &&
-      !sanitized.zip &&
-      !sanitized.country;
+    const fp_full = fingerprintFull(sanitized);
     validEntries.push({
       sanitized,
       areas: readImportedAreas(raw),
-      isBlankAddress,
-      fp_street: isBlankAddress
-        ? null
-        : fingerprintStreet({
-            street_num: sanitized.street_num,
-            street1: sanitized.street1,
-            street2: sanitized.street2,
-          }),
-      fp_full: isBlankAddress
-        ? null
-        : fingerprintFull({
-            apt: sanitized.apt,
-            street_num: sanitized.street_num,
-            street1: sanitized.street1,
-            street2: sanitized.street2,
-            city: sanitized.city,
-            state: sanitized.state,
-            zip: sanitized.zip,
-            country: sanitized.country,
-          }),
+      householdKey: fp_full ?? (hasPlace(sanitized) ? `row:${rowNumber}` : null),
+      fp_street: fingerprintStreet(sanitized),
+      fp_full,
       rowNumber,
     });
   }
   return validEntries;
+}
+
+/** Whether any part of an address is more than punctuation. An apartment number alone does not count. */
+function hasPlace(address: ValidEntry['sanitized']): boolean {
+  return fingerprintGeocodeRequest(address) !== null;
 }
 
 /**
@@ -352,9 +338,8 @@ function sanitizeRow(row: {
   let first_name = trim(row.first_name);
   const middle_names = trim(row.middle_names);
   const last_name = trim(row.last_name);
-  let email = (trim(row.email) || '').toLowerCase();
-  let email2 = (trim(row.email2) || '').toLowerCase();
-  if (email2 && !/.+@.+\..+/.test(email2)) email2 = '';
+  let email = trim(row.email);
+  const email2 = validEmail(row.email2);
   let mobile = sanitizePhone(row.mobile);
   const home_phone = sanitizePhone(row.home_phone);
   const notes = trim(row.notes);
@@ -367,9 +352,9 @@ function sanitizeRow(row: {
     .filter((t) => t.length > 0 && t.length <= 50);
 
   if (!email) {
-    email = (findEmail(first_name || '') || findEmail(last_name || '') || '').toLowerCase();
+    email = findEmail(first_name || '') || findEmail(last_name || '');
   }
-  if (email && !/.+@.+\..+/.test(email)) email = '';
+  email = validEmail(email);
 
   if (!mobile) {
     const possiblePhone = findPhone(first_name) || findPhone(last_name);
@@ -383,8 +368,8 @@ function sanitizeRow(row: {
     first_name,
     middle_names,
     last_name,
-    email: email || undefined,
-    email2: email2 || undefined,
+    email,
+    email2,
     mobile,
     notes,
     home_phone,
@@ -399,6 +384,11 @@ function sanitizeRow(row: {
     company,
     tags,
   };
+}
+
+/** The email as the edit form would store it, or nothing when that form would refuse it. */
+function validEmail(text: string | undefined): string | undefined {
+  return text ? emailSchema.safeParse(text).data : undefined;
 }
 
 function findEmail(text: string): string | undefined {

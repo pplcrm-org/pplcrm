@@ -48,6 +48,21 @@ describe('session-end', () => {
     expect(replace).toHaveBeenCalledWith('/signin');
   });
 
+  // F4:SHR-8. A refused or failed Back makes the router move the browser forward again, and that move
+  // cancels a page load that has begun.
+  it('starts loading again when the browser moves through its history before the page has gone', () => {
+    sessionEnd.leaveForSignIn('expired');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace.mock.calls).toEqual([['/signin'], ['/signin']]);
+    // The session has ended, so Back never keeps the user here.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace).toHaveBeenCalledTimes(3);
+
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace).toHaveBeenCalledTimes(3);
+  });
+
   it('reports nothing for an ordinary page load or an unknown stored value', () => {
     expect(sessionEnd.takeSessionEndReason()).toBeNull();
 

@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { env } from '../../../../env';
 import type { IAuthKeyPayload, PersonMergeImpactType, UpdatePersonsType } from '../../../../../../../libs/common/src';
+import { slugAfterRename } from '../../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
 import { BadRequestError } from '../../../errors/app-errors';
@@ -33,6 +36,29 @@ import type { PersonsServiceBaseDeps } from './persons-service.base';
 
 export type { PersonsUploadImportInput } from './persons-import.service';
 
+/** Columns of an update that say who and when, not what changed about the person. */
+const NOT_A_CHANGE: readonly string[] = ['id', 'tenant_id', 'createdby_id', 'updatedby_id', 'created_at', 'updated_at'];
+
+/** Same stored value. The person page sends '' for a blank field, so '' and null are both blank. */
+function isSameValue(before: unknown, after: unknown): boolean {
+  const blank = (value: unknown): boolean => value == null || value === '';
+  return (blank(before) && blank(after)) || isDeepStrictEqual(before, after);
+}
+
+/** The fields named in `data` whose stored value is different after the save. */
+function changedFields(
+  data: object,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, { from: unknown; to: unknown }> {
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const key of Object.keys(data)) {
+    if (NOT_A_CHANGE.includes(key) || isSameValue(before[key], after[key])) continue;
+    changes[key] = { from: before[key] ?? null, to: after[key] ?? null };
+  }
+  return changes;
+}
+
 export class PersonsService {
   private mapPersonsTagRepo = new MapPersonsTagRepo();
   private currentCampaign = new CurrentCampaignService();
@@ -49,7 +75,7 @@ export class PersonsService {
   private listsRepo = new ListsRepo();
   private readonly baseDeps: PersonsServiceBaseDeps = {
     mapPersonsTagRepo: this.mapPersonsTagRepo,
-    currentCampaign: this.currentCampaign,
+    campaignsRepo: this.campaignsRepo,
     tagsRepo: this.tagsRepo,
     mapTeamsPersonsRepo: this.mapTeamsPersonsRepo,
     teamsRepo: this.teamsRepo,
@@ -280,9 +306,12 @@ export class PersonsService {
       id,
       row: {
         ...data,
+        ...slugAfterRename(data, original),
         updatedby_id: auth.user_id,
       } as OperationDataType<'persons', 'update'>,
     });
+    const resultObj = result && typeof result === 'object' ? (result as Record<string, unknown>) : null;
+    const changes = original && resultObj ? changedFields(data, original, resultObj) : {};
     if (result && typeof result === 'object') {
       const updatedPerson = result as Record<string, unknown>;
       if (data.assigned_to !== undefined && original && String(data.assigned_to) !== String(original['assigned_to'])) {
@@ -338,19 +367,6 @@ export class PersonsService {
       }
     }
     try {
-      const changes: Record<string, unknown> = {};
-      const resultObj = result && typeof result === 'object' ? (result as Record<string, unknown>) : null;
-      if (original && resultObj) {
-        const skipKeys = ['id', 'tenant_id', 'createdby_id', 'updatedby_id', 'created_at', 'updated_at'];
-        for (const key of Object.keys(data)) {
-          if (skipKeys.includes(key)) continue;
-          const oldVal = (original as Record<string, unknown>)[key];
-          const newVal = resultObj[key];
-          if (oldVal !== newVal) {
-            changes[key] = { from: oldVal ?? null, to: newVal ?? null };
-          }
-        }
-      }
       await this.userActivity.log({
         tenant_id: auth.tenant_id,
         user_id: auth.user_id,
@@ -370,15 +386,20 @@ export class PersonsService {
     } catch (e) {
       logger.error({ err: e }, 'Failed to log update person activity');
     }
-    try {
-      await emitDomainEvent({
-        type: 'person.updated',
-        tenantId: auth.tenant_id,
-        personId: id,
-        person: (result ?? {}) as Record<string, unknown>,
-      });
-    } catch (e) {
-      logger.error({ err: e }, 'Failed to announce an updated person to Zapier');
+    // A save that changed nothing is not announced: a Zap that writes the person back would start
+    // itself again without end. When the person could not be read before the save, nothing can be
+    // compared, so the save is announced.
+    if (resultObj && (!original || Object.keys(changes).length > 0)) {
+      try {
+        await emitDomainEvent({
+          type: 'person.updated',
+          tenantId: auth.tenant_id,
+          personId: id,
+          person: resultObj,
+        });
+      } catch (e) {
+        logger.error({ err: e }, 'Failed to announce an updated person to Zapier');
+      }
     }
     return result;
   }

@@ -253,21 +253,43 @@ describe('handleImportCsvJob', () => {
     expect(statuses()).not.toContain('completed');
   });
 
-  it('marks the import failed with a plain message when the blob cannot be read', async () => {
-    vi.spyOn(StorageService.prototype, 'downloadStream').mockImplementation(async () => ({
-      stream: new Readable({
-        read() {
-          this.destroy(new Error('storage exploded'));
-        },
-      }),
-      contentLength: null,
-    }));
+  it('marks the import failed with a plain message when the file is not a readable CSV', async () => {
+    mockCsvBlob('First\n"never closed');
 
     await handleImportCsvJob(csvPayload(), makeScriptedDb());
 
     expect(personsSpy).not.toHaveBeenCalled();
     const failure = updateRows().find((row) => row['status'] === 'failed');
     expect(String(failure?.['error_message'])).toMatch(/could not be read as a CSV/);
+  });
+
+  // J1:BG-4: the storage service failing for a moment was reported as an unreadable file, and the
+  // job ended normally, so the import was never tried again.
+  describe('when the file cannot be downloaded for a moment', () => {
+    it('leaves the import to be tried again when the download does not start', async () => {
+      vi.spyOn(StorageService.prototype, 'downloadStream').mockRejectedValue(new Error('read ECONNRESET'));
+
+      await expect(handleImportCsvJob(csvPayload(), makeScriptedDb())).rejects.toThrow('read ECONNRESET');
+
+      expect(statuses()).toEqual(['processing']);
+    });
+
+    it('leaves the import to be tried again when the download stops halfway', async () => {
+      vi.spyOn(StorageService.prototype, 'downloadStream').mockImplementation(async () => ({
+        stream: Readable.from(
+          (async function* () {
+            yield Buffer.from(`First,Email\n${'Ada,ada@example.com\n'.repeat(5000)}`);
+            throw new Error('storage exploded');
+          })(),
+        ),
+        contentLength: null,
+      }));
+
+      await expect(handleImportCsvJob(csvPayload(), makeScriptedDb())).rejects.toThrow('storage exploded');
+
+      expect(personsSpy).not.toHaveBeenCalled();
+      expect(statuses()).toEqual(['processing']);
+    });
   });
 
   it('does nothing when the import already completed (re-delivered job)', async () => {

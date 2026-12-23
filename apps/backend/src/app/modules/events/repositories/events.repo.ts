@@ -168,6 +168,8 @@ export class EventsRepo extends BaseRepository<'events'> {
       .where('event_id', '=', eventId)
       .where('tenant_id', '=', tenantId)
       .orderBy('sort_order', 'asc')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
       .execute();
   }
 
@@ -242,9 +244,11 @@ export class EventsRepo extends BaseRepository<'events'> {
       .where('event_id', '=', input.event_id)
       .orderBy('sort_order', 'asc')
       .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
       .execute();
   }
 
+  /** Add a ticket type to an event, after the ones it has unless `sort_order` gives another position. */
   public async addTicketType(
     input: {
       tenant_id: string;
@@ -268,7 +272,10 @@ export class EventsRepo extends BaseRepository<'events'> {
         description: input.description ?? null,
         price_cents: input.price_cents,
         capacity: input.capacity ?? null,
-        sort_order: input.sort_order ?? 0,
+        sort_order:
+          input.sort_order ??
+          sql<number>`(SELECT COALESCE(MAX(sort_order) + 1, 0) FROM event_ticket_types
+            WHERE tenant_id = ${input.tenant_id} AND event_id = ${input.event_id})`,
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
       })

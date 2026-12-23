@@ -6,7 +6,13 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
 import { apiBase } from '../../../shared/public-pages';
-import { DonorPortalApiService, DonorPortalDonation, DonorPortalReceipt, isDeadLinkError } from './donor-portal-api';
+import {
+  DonorPortalApiService,
+  DonorPortalDonation,
+  DonorPortalReceipt,
+  donorErrorMessage,
+  isDeadLinkError,
+} from './donor-portal-api';
 
 const METHOD_LABELS: Record<string, string> = {
   card: 'Card',
@@ -134,7 +140,7 @@ export class DonorGivingHistory {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not download this document. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not download this document. Try again.'));
     }
   }
 

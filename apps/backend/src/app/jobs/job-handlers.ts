@@ -20,9 +20,14 @@ import { handleMaterializeDemoAttachments } from './handlers/demo.handlers';
 import { handleExportCsv } from './handlers/export.handlers';
 import { handleImportCsvJob, handleLegacyImportJob } from './handlers/import.handlers';
 import { handleTriggerListJoined } from './handlers/lists.handlers';
-import { handleTriggerContactCreated, handleTriggerTagAdded } from './handlers/triggers.handlers';
+import {
+  handleTriggerContactCreated,
+  handleTriggerDonationRecorded,
+  handleTriggerTagAdded,
+} from './handlers/triggers.handlers';
 import {
   handleCleanupActivities,
+  handleDeleteUnusedUpload,
   handlePruneRetention,
   handleEnrichCompanyGoogle,
   handleGeocodeHousehold,
@@ -64,6 +69,11 @@ import {
   handleProcessDripWorkflows,
 } from './handlers/workflows.handlers';
 import { handleSendAutomationEmail } from './handlers/automation-mail.handlers';
+import {
+  handleCancelWipedTenantSubscription,
+  handleCloseWipedTenantGifts,
+  handleDeleteWipedTenantFiles,
+} from './handlers/wiped-tenant.handlers';
 
 export { checkDueTasks } from './handlers/notifications.handlers';
 
@@ -128,8 +138,17 @@ export async function executeJob(
     case 'refund-application-fee':
       await handleRefundApplicationFee(job);
       break;
+    case 'cancel-wiped-tenant-subscription':
+      await handleCancelWipedTenantSubscription(job);
+      break;
+    case 'close-wiped-tenant-gifts':
+      await handleCloseWipedTenantGifts(job);
+      break;
+    case 'delete-wiped-tenant-files':
+      await handleDeleteWipedTenantFiles(job);
+      break;
     case 'send-donor-portal-link':
-      await handleSendDonorPortalLink(job, db);
+      await handleSendDonorPortalLink(job, db, jobId);
       break;
     case 'notify-donor-pledge-cancelled':
       await handleNotifyDonorPledgeCancelled(job, db);
@@ -138,13 +157,16 @@ export async function executeJob(
       await handleRefreshList(job);
       break;
     case 'trigger_list_joined':
-      await handleTriggerListJoined(job);
+      await handleTriggerListJoined(job, jobId);
       break;
     case 'trigger_contact_created':
-      await handleTriggerContactCreated(job);
+      await handleTriggerContactCreated(job, jobId);
       break;
     case 'trigger_tag_added':
-      await handleTriggerTagAdded(job);
+      await handleTriggerTagAdded(job, jobId);
+      break;
+    case 'trigger_donation_recorded':
+      await handleTriggerDonationRecorded(job, db, jobId);
       break;
     case 'enrich_company_google':
       await handleEnrichCompanyGoogle(job, db);
@@ -157,6 +179,9 @@ export async function executeJob(
       break;
     case 'prune_retention':
       await handlePruneRetention(db);
+      break;
+    case 'delete-unused-upload':
+      await handleDeleteUnusedUpload(job, db);
       break;
     case 'recompute_all_duplicates':
       await handleRecomputeAllDuplicates(db);
@@ -198,7 +223,7 @@ export async function executeJob(
       await handleMsSync(job, db);
       break;
     case 'send-form-notifications':
-      await handleSendFormNotifications(job, db);
+      await handleSendFormNotifications(job, db, jobId);
       break;
     case 'send-shift-reminder':
       await handleSendShiftReminder(job, db);
@@ -207,7 +232,7 @@ export async function executeJob(
       await handleSendWebformNotifications(job, db);
       break;
     case 'send-event-registration-confirmation':
-      await handleSendEventRegistrationConfirmation(job, db);
+      await handleSendEventRegistrationConfirmation(job, db, jobId);
       break;
     case 'send-event-reminder':
       await handleSendEventReminder(job, db);
@@ -219,7 +244,7 @@ export async function executeJob(
       await handleSendSms(job);
       break;
     case 'send-subscription-confirmation':
-      await handleSendSubscriptionConfirmation(job);
+      await handleSendSubscriptionConfirmation(job, db, jobId);
       break;
     case 'check_due_tasks':
       await handleCheckDueTasks(db);

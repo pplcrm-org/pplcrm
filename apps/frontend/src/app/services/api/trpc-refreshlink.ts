@@ -89,6 +89,17 @@ export async function silentRefresh(tokenSvc: TokenService, onError?: (err: unkn
   }
 }
 
+/**
+ * For a request sent outside the tRPC client whose token the server refused: the token to send it
+ * with once more. That is the token another request or tab renewed meanwhile, otherwise one renewed
+ * now. Null when no token could be had. The next tRPC call finds out whether the session is gone.
+ */
+export async function tokenAfterRefusal(tokenSvc: TokenService, refused: string): Promise<string | null> {
+  const held = tokenSvc.getAuthToken();
+  if (held && held !== refused && accountOf(held) === accountOf(refused)) return held;
+  return performRefresh(tokenSvc).catch(() => null);
+}
+
 async function getValidAuthToken(tokenSvc: TokenService): Promise<string | null> {
   const authToken = tokenSvc.getAuthToken();
   // No in-memory token → treat as guest. Startup already ran silentRefresh, so we don't re-probe the

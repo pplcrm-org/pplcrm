@@ -18,6 +18,7 @@ import {
   safeRedirectUrl,
   type WorkspaceCurrency,
 } from '../../../../../../../libs/common/src';
+import { PublicPageClosedError } from '../../../lib/public-submission';
 import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
 import { donationPageHelmetOptions } from '../../../plugins/security-headers';
 import { DonationCheckError, splitTurnstileToken, turnstileSiteKey } from '../turnstile';
@@ -274,13 +275,13 @@ const SUCCESS_HTML = `
 </html>
 `;
 
-const errorHtml = (message: string) => `
+const errorHtml = (message: string, heading = 'Submission Failed') => `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Submission Error</title>
+  <title>${escapeHtml(heading)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">
@@ -466,7 +467,7 @@ const errorHtml = (message: string) => `
         <path d="M12 9v4M12 17h.01M12 3a9 9 0 110 18 9 9 0 010-18z" stroke-linecap="round" stroke-linejoin="round" stroke="var(--error)"/>
       </svg>
     </div>
-    <h1>Submission Failed</h1>
+    <h1>${escapeHtml(heading)}</h1>
     <p>${escapeHtml(message)}</p>
   </div>
 </body>
@@ -495,12 +496,17 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       country?: string;
       tenant_id?: string;
       user_id?: string;
+      form_mail_job_id?: string;
+      /** The donation form that was paid for, and `t` for its workspace. */
+      form?: string;
+      t?: string;
     };
   }>('/success', async (req, reply) => {
     // Unauthenticated and it can WRITE a donation row in mock mode, so it is throttled
     // harder than the read-only pages (finding M3).
     checkRateLimit(`public-donation-success:${req.ip}`, PUBLIC_WRITE_MAX, PUBLIC_PAGE_WINDOW_MS);
     const { checkout_session_id, is_mock, person_id, amount_cents, province, country, tenant_id, user_id } = req.query;
+    const { form: formSlug, form_mail_job_id } = req.query;
     // Mock-donation confirmation is a local/dev convenience only. This endpoint is
     // unauthenticated and every parameter (tenant_id, person_id, amount) is
     // attacker-controlled, so it must NEVER record donations unless mock payments are EXPLICITLY
@@ -519,9 +525,22 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
           checkout_session_id,
           province || '',
           country || '',
+          form_mail_job_id,
         );
       } catch (err) {
         fastify.log.error(err as Error, 'Failed to confirm mock donation on public success page:');
+      }
+    }
+    if (formSlug) {
+      // Always the address saved on the form, never one from this link. A failure must not turn a
+      // finished payment into an error page, so the donor then sees the standard page.
+      try {
+        const tenant = await resolveTenantFromRequest(req);
+        const form = tenant && (await webFormsController.getDonationFormPublic(tenant.id, formSlug));
+        const thankYouUrl = form ? safeRedirectUrl(form.redirect_url) : null;
+        if (thankYouUrl) return reply.redirect(thankYouUrl);
+      } catch (err) {
+        fastify.log.error(err, 'Failed to look up the thank-you address of a donation form');
       }
     }
     reply.type('text/html');
@@ -571,6 +590,11 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       if (!tenant || !form || form.status !== 'published') {
         reply.status(404).type('text/html');
         return reply.send(errorHtml('Web form not found or inactive.'));
+      }
+
+      if (await webFormsController.isCampaignArchived(form)) {
+        reply.status(403).type('text/html');
+        return reply.send(errorHtml('It isn’t taking new gifts.', 'This donation page is closed'));
       }
 
       // Fail-closed residency gate: don't render a live donation form for an org that hasn't
@@ -687,7 +711,9 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         }
 
         reply.status(statusCode).type('text/html');
-        return reply.send(errorHtml(message));
+        return reply.send(
+          err instanceof PublicPageClosedError ? errorHtml(err.detail, err.heading) : errorHtml(message),
+        );
       }
     },
   );

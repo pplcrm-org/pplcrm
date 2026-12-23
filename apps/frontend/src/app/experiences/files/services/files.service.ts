@@ -2,7 +2,7 @@ import { Service } from '@angular/core';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { ExportCsvInputType, ExportCsvResponseType, getAllOptionsType } from '../../../../../../../libs/common/src';
 
-/** Options for the upload calls. */
+/** Options for the upload calls and for delete(). */
 export interface UploadCallOptions {
   /** Do not show the global error toast; the caller reports failures itself. */
   skipErrorHandler?: boolean;
@@ -150,6 +150,11 @@ export class FilesService extends AbstractAPIService<'files', any> {
       },
       options,
     );
+  }
+
+  public override async delete(id: string, options?: UploadCallOptions): Promise<boolean> {
+    if (!options?.skipErrorHandler) return super.delete(id);
+    return (await this.api.files.delete.mutate(id, SKIP_ERROR_HANDLER)) !== null;
   }
 
   public exportCsv(_input: ExportCsvInputType): Promise<ExportCsvResponseType> {

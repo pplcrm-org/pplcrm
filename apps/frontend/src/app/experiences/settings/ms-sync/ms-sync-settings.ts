@@ -48,6 +48,11 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
   protected readonly lastSyncResult = signal<{ inserted: number } | null>(null);
   private pollingTimer: ReturnType<typeof setInterval> | null = null;
 
+  constructor() {
+    super();
+    this.destroyRef.onDestroy(() => this.stopPollingStatus());
+  }
+
   public ngOnInit(): void {
     void this.loadOnInit();
   }
@@ -150,6 +155,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
   private async loadStatus() {
     try {
       const s = await this.api.msSync.getConnectionStatus.query({ campaignId: this.campaignId() });
+      if (this.destroyRef.destroyed) return; // a timer started now would never be stopped
       this.status.set(s);
       if (s?.syncing) {
         this.isSyncing.set(true);
@@ -173,12 +179,12 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
     if (this.pollingTimer) return;
     this.pollFailures = 0;
     this.pollingTimer = setInterval(() => void this.pollStep(), 4000);
-    this.destroyRef.onDestroy(() => this.stopPollingStatus());
   }
 
   private async pollStep(): Promise<void> {
     try {
       const s = await this.api.msSync.getConnectionStatus.query({ campaignId: this.campaignId() });
+      if (this.destroyRef.destroyed) return;
       this.pollFailures = 0;
       this.status.set(s);
       if (!s?.syncing) {
@@ -193,6 +199,7 @@ export class MsSyncSettings extends TRPCService<unknown> implements OnInit {
         }
       }
     } catch (err) {
+      if (this.destroyRef.destroyed) return;
       console.error('Error polling sync status:', err);
       // One failed check can be a network blip, so keep polling a few more times. Stopping at the
       // first failure left isSyncing on, with every button disabled until the page was reloaded.

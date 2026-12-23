@@ -113,4 +113,42 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
 
     expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');
   });
+
+  const button = (text: string) =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+  // C6:CORE-1: the page had no control for this.
+  it('removes the due date from the date picker, and closes the picker', async () => {
+    await openTask('2026-12-31');
+    button('Dec 31, 2026')?.click();
+    fixture.detectChanges();
+    button('Remove due date')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(tasksSvc.update).toHaveBeenCalledWith('t1', { due_at: null });
+    expect(button('No due date')).toBeDefined();
+  });
+
+  it('keeps the date and the picker when the removal was not saved', async () => {
+    await openTask('2026-12-31');
+    tasksSvc.update.mockRejectedValue(new Error('offline'));
+    button('Dec 31, 2026')?.click();
+    fixture.detectChanges();
+    button('Remove due date')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('calendar-date')).not.toBeNull();
+    button('Close')?.click();
+    fixture.detectChanges();
+    expect(button('Dec 31, 2026')).toBeDefined();
+  });
+
+  it('offers no removal when there is no due date', async () => {
+    await openTask(null);
+    button('No due date')?.click();
+    fixture.detectChanges();
+    expect(button('Remove due date')).toBeUndefined();
+  });
 });

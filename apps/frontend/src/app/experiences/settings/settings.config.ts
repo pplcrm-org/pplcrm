@@ -111,7 +111,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         defaultValue: DEFAULT_TIMEZONE,
         options: TIMEZONE_OPTIONS,
         helper:
-          'Decides what “9am” means for service levels, working hours, and dates shown across the app, and which day a door knock counts under in canvassing figures.',
+          'Decides what “9am” means for service levels, working hours, event times, and dates shown across the app, and which day a door knock counts under in canvassing figures.',
       },
       {
         key: 'organization.currency',
@@ -119,7 +119,8 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
         type: 'select',
         defaultValue: DEFAULT_CURRENCY,
         options: CURRENCY_OPTIONS,
-        helper: 'Used for donations, pledges, and event pricing — both what donors are charged and what you see.',
+        helper:
+          'Used for donations, pledges, and event pricing — both what donors are charged and what you see. You can change it only while the workspace has no gifts or monthly gifts in the current currency.',
       },
       {
         key: 'appearance.date_format',

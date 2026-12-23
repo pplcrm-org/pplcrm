@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
-import { DonorPortalApiService, DonorPortalSubscription, isDeadLinkError } from './donor-portal-api';
+import { DonorPortalApiService, DonorPortalSubscription, donorErrorMessage, isDeadLinkError } from './donor-portal-api';
 
 /**
  * Per-campaign email preferences as instant-apply toggles: the switch flips optimistically, the
@@ -81,7 +81,7 @@ export class DonorPreferences implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError('We could not save that preference. Try again.');
+      this.alerts.showError(donorErrorMessage(err, 'We could not save that preference. Try again.'));
     } finally {
       this.busyId.set(null);
     }

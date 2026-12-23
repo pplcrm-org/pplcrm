@@ -70,4 +70,17 @@ describe('EmailAssign when the open email changes during a save', () => {
       expect(fixture.nativeElement.querySelector('button').textContent).toContain('Cal');
     },
   );
+
+  // Item 322 of the browser test: the control said "Noone"; the email list says "Unassigned".
+  it('says that an email without an owner is unassigned, and says so of no other email', async () => {
+    const fixture = TestBed.createComponent(EmailAssign);
+    const label = () => fixture.nativeElement.querySelector('button').textContent.trim();
+    fixture.componentRef.setInput('email', email('A'));
+    await fixture.whenStable();
+    expect(label()).toBe('Unassigned');
+
+    fixture.componentRef.setInput('email', email('B', '99'));
+    await fixture.whenStable();
+    expect(label()).toBe('Unknown');
+  });
 });

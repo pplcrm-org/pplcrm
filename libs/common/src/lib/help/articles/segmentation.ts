@@ -37,7 +37,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         items: [
           '**Rename** updates the label everywhere it is referenced: on people, in saved lists, on forms, in newsletters and in automations. One rename, one pass.',
           '**Merge into another tag/issue** ("Move everyone to…") folds a duplicate label into the one you pick; everyone carrying the old label ends up carrying the new one, and the old label is deleted. Lists, forms, newsletters and automations that used the old label use the new one. The merge itself does not start any automation, but from then on an automation that started from the old label starts whenever the new one is added.',
-          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind.',
+          '**Delete**: the confirmation names how many applications would be affected, so you never delete a label blind. A label cannot be deleted while a newsletter that has not been sent excludes it, because the people with it would then receive that newsletter. The message names the newsletter.',
           'The PEOPLE / PEOPLE INTERESTED count on each row is a door. Click it to open the People grid pre-filtered to that exact tag or issue.',
         ],
       },
@@ -122,7 +122,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
           {
             title: 'Build the rule',
             detail:
-              'Choose whether records must match all or any of the conditions. You can group conditions within other groups. For example, combine a precinct number with a rule for households nobody has visited. Check the preview to see how many records match.',
+              'Choose whether records must match all or any of the conditions. You can group conditions within other groups. For example, combine a precinct number with a rule for households nobody has visited. Every rule needs a value, except rules such as “is set” and “is empty”. You cannot create the list while a value is missing. Check the preview to see how many records match.',
           },
           {
             title: 'Create it',
@@ -136,7 +136,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         items: [
           '**Contact details and status**. Filter people by name, address, tags, issues, volunteer or staff status, email subscription, support level, voting status or do-not-contact preference. Choose a status or use **is set** or **is not set**.',
           '**Electoral area**. Look for your campaign’s local term, such as precinct. Until you add a [boundary map](/help/district-boundaries) or import area names, this field won’t match any records.',
-          '**Campaign activity**. Filter by days since a donation, door knock or event registration, total donations this year or an active recurring pledge. You can also filter households by days since the last knock.',
+          '**Campaign activity**. Filter by days since a donation, door knock or event registration, total donations this year or an active recurring pledge. The year starts and ends at midnight in Toronto, as on receipts. You can also filter households by days since the last knock.',
           '**Workspace activity**. Days since a newsletter open or volunteer shift include activity across campaigns.',
           '**Dates**. For days since the last visit, “is at most 90” means within the last 90 days. “Is not set” means there’s no recorded visit.',
         ],
@@ -175,7 +175,13 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'Before you delete a list',
-        text: 'Check the confirmation for newsletters, forms and turfs that use the list. Deleting it leaves the people and households in your workspace. You can’t delete the two built-in lists.',
+        text: 'Check the confirmation for newsletters, forms and turfs that use the list. Deleting it leaves the people and households in your workspace. You can’t delete a list while a newsletter that has not been sent excludes it, because the people on it would then receive that newsletter. In that case you get no question, but a message that names the newsletter. You also can’t delete the two built-in lists.',
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'Smart lists with an unfinished rule',
+        text: 'An older smart list may have a rule without a value. That rule is skipped, so the list can hold more people than you meant. Its page shows a warning, and you cannot send a newsletter to it, cut turfs from it or use it in an automation. Make a new list with complete rules instead. If a newsletter excludes the older list, everyone on it is still left out.',
       },
       {
         kind: 'callout',

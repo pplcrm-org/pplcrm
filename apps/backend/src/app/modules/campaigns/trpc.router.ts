@@ -54,6 +54,11 @@ export const CampaignsRouter = router({
 
   archive: adminOrOwnerProcedure.input(idSchema).mutation(({ input, ctx }) => campaigns.archive(input, ctx.auth)),
 
+  /** Asked just before the archive confirmation opens. */
+  getArchivePreview: adminOrOwnerProcedure
+    .input(idSchema)
+    .query(({ input, ctx }) => campaigns.getArchivePreview(input, ctx.auth)),
+
   /** The areas a campaign represents — one riding, or the several wards that elect one councillor. */
   getAreas: adminOrOwnerProcedure
     .input(idSchema)

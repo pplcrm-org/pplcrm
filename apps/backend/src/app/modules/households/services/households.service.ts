@@ -66,8 +66,18 @@ function locationChange(
   return { kind: sameBuilding ? 'unchanged' : 'moved' };
 }
 
-/** What `addHousehold` answers: the id of the household already at that address, or the new row. */
-export type AddHouseholdResult = { id: string } | Awaited<ReturnType<HouseholdRepo['add']>>;
+/** The fields of a new household, other than its address, that a person can type. */
+const TYPED_HOUSEHOLD_FIELDS = ['home_phone', 'notes'] as const;
+
+/** The household that was at the address already. `not_saved` names the typed fields it holds another value for. */
+export interface ExistingHousehold {
+  id: string;
+  already_existed: true;
+  not_saved: Array<(typeof TYPED_HOUSEHOLD_FIELDS)[number]>;
+}
+
+/** What `addHousehold` answers: the household already at that address, or the new row. */
+export type AddHouseholdResult = ExistingHousehold | Awaited<ReturnType<HouseholdRepo['add']>>;
 
 export interface HouseholdsServiceDeps {
   /** `HouseholdsController` passes the repositories it already holds, so both share one of each. */
@@ -136,7 +146,7 @@ export class HouseholdsService {
     // Try to dedupe: find an existing household at exactly this address
     if (fp_full) {
       const existing = await this.getRepo().findByFingerprint({ tenant_id: auth.tenant_id, fp_full });
-      if (existing?.id) return { id: String(existing.id) };
+      if (existing?.id) return this.addToExistingHousehold(String(existing.id), payload, auth);
     }
 
     // Record slug for /households/:slug URLs (spec §1) — shared strategy in lib/slug.ts.
@@ -156,6 +166,37 @@ export class HouseholdsService {
       updatedby_id: auth.user_id,
     };
     return this.crud.add(row as OperationDataType<'households', 'insert'>);
+  }
+
+  /**
+   * Adding a household at an address that has one already: the typed phone and notes go into the
+   * fields that household has blank. A value it holds is kept, and the answer names what was not saved.
+   */
+  private async addToExistingHousehold(
+    id: string,
+    payload: UpdateHouseholdsType,
+    auth: IAuthKeyPayload,
+  ): Promise<ExistingHousehold> {
+    const stored: Partial<Selectable<Models['households']>> | undefined = await this.getRepo().getOneById({
+      id,
+      tenant_id: auth.tenant_id,
+    });
+    const filled: Partial<Record<(typeof TYPED_HOUSEHOLD_FIELDS)[number], string>> = {};
+    const not_saved: ExistingHousehold['not_saved'] = [];
+    for (const field of TYPED_HOUSEHOLD_FIELDS) {
+      const typed = payload[field];
+      if (!typed || typed === stored?.[field]) continue;
+      if (stored?.[field]) not_saved.push(field);
+      else filled[field] = typed;
+    }
+    if (Object.keys(filled).length > 0) {
+      await this.crud.update({
+        tenant_id: auth.tenant_id,
+        id,
+        row: { ...filled, updatedby_id: auth.user_id } as OperationDataType<'households', 'update'>,
+      });
+    }
+    return { id, already_existed: true, not_saved };
   }
 
   /** One household for its record page: the row, whether it is the placeholder, its electoral areas and whether its lookup waits on a daily limit. */

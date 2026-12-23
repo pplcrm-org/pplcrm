@@ -1,29 +1,36 @@
 import type { Transaction } from 'kysely';
+import type Stripe from 'stripe';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../lib/base.repo';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { logger } from '../../logger';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
+import { paidColumnsAfterChange, paidQuantity, type StoredSubscription } from './paid-quantity';
 
 const tenantsRepo = new TenantsRepo();
 
-/** The subset of `tenants` columns `syncSubscriptionQuantity` needs — `getOneBy` selects every
- * column (no subset requested), so narrowing to just these is honest, not a type lie; see
- * pplcrm-any-exceptions §2. */
-interface TenantSubscriptionRow {
-  stripe_subscription_id: string | null;
-}
-
-function asTenantSubscriptionRow(row: unknown): TenantSubscriptionRow | undefined {
-  if (!row || typeof row !== 'object') return undefined;
-  const value = (row as Record<string, unknown>)['stripe_subscription_id'];
-  return { stripe_subscription_id: typeof value === 'string' ? value : null };
+/** The columns of a workspace's own row that say what it is subscribed to and has paid for. */
+function readSubscription(
+  tenantId: string,
+): Promise<(StoredSubscription & { subscription_ends_at: Date | null }) | undefined> {
+  return BaseRepository.dbInstance
+    .selectFrom('tenants')
+    .select([
+      'stripe_subscription_id',
+      'subscription_plan',
+      'subscription_interval',
+      'subscription_quantity',
+      'subscription_paid_quantity',
+      'subscription_paid_until',
+      'subscription_ends_at',
+    ])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
 }
 
 /** The tenant's stored live Stripe subscription id, or null when it has never subscribed. */
 async function storedSubscriptionId(tenantId: string): Promise<string | null> {
-  const row = asTenantSubscriptionRow(await tenantsRepo.getOneBy('id', { tenant_id: tenantId, value: tenantId }));
-  return row?.stripe_subscription_id ?? null;
+  return (await readSubscription(tenantId))?.stripe_subscription_id ?? null;
 }
 
 /** Tries of the job that stops or restarts invoices. The wait grows by 30 seconds each time, so these
@@ -95,6 +102,68 @@ export async function syncSubscriptionCollection(tenantId: string): Promise<void
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long before its renewal a subscription may be lowered. The usage check runs once a day, so a
+ * few failed runs still leave one in time. Not earlier: the list may grow back in the meantime.
+ */
+const LOWER_BEFORE_RENEWAL_MS = 7 * DAY_MS;
+
+function isShortlyBefore(renewal: Date, now: Date): boolean {
+  const left = renewal.getTime() - now.getTime();
+  return left > 0 && left <= LOWER_BEFORE_RENEWAL_MS;
+}
+
+function itemPeriodEnd(item: Stripe.SubscriptionItem | undefined): Date | null {
+  const seconds = item?.current_period_end;
+  return typeof seconds === 'number' ? new Date(seconds * 1000) : null;
+}
+
+/**
+ * Lower the billed size to `quantity` when the subscription renews within a week, so that the renewal
+ * charges the lower price. What was already paid for stays available until then (paid-quantity.ts).
+ * Returns whether the subscription is now at `quantity`; false means it is not time yet.
+ *
+ * It has to be done before the renewal: Stripe charges the size it holds at that moment, and the
+ * `invoice.paid` event only arrives after the charge.
+ */
+export async function lowerQuantityBeforeRenewal(tenantId: string, quantity: number): Promise<boolean> {
+  const stored = await readSubscription(tenantId);
+  if (!stored) return false;
+  const now = new Date();
+  const storedEnd = stored.subscription_ends_at;
+  // Most days this is all that is needed. A stored date that has passed is out of date: ask Stripe.
+  const storedEndIsAhead = storedEnd != null && storedEnd > now;
+  if (storedEndIsAhead && !isShortlyBefore(storedEnd, now)) return false;
+
+  if (isMockMode) {
+    if (!storedEndIsAhead) return false;
+  } else {
+    if (!stored.stripe_subscription_id) return false;
+    const subscription = await getStripe().subscriptions.retrieve(stored.stripe_subscription_id);
+    const renewal = itemPeriodEnd(subscription.items.data[0]);
+    if (renewal == null || !isShortlyBefore(renewal, now)) return false;
+  }
+  return syncSubscriptionQuantity(tenantId, quantity);
+}
+
+/**
+ * Put the subscription back at the size that was already paid for, without a charge. Call it before a
+ * change that Stripe prorates: Stripe credits or charges against the size the subscription has at that
+ * moment, which can be lower than the size paid for.
+ */
+export async function restorePaidQuantity(tenantId: string, item: Stripe.SubscriptionItem): Promise<void> {
+  const stored = await readSubscription(tenantId);
+  const live = item.quantity ?? 0;
+  const paid = stored ? (paidQuantity(stored, new Date()) ?? 0) : 0;
+  if (!stored?.stripe_subscription_id || paid <= live) return;
+  await getStripe().subscriptions.update(stored.stripe_subscription_id, {
+    items: [{ id: item.id, quantity: paid }],
+    proration_behavior: 'none',
+  });
+}
+
 /**
  * Sync a tenant's billed Stripe `quantity` (the 1-based bracket index — see
  * `libs/common/src/lib/billing/plans.ts`) to `quantity`.
@@ -109,10 +178,13 @@ export async function syncSubscriptionCollection(tenantId: string): Promise<void
  *     invoices the prorated difference for the remainder of the current period immediately.
  *     Deferring to renewal would let a tenant buy the lowest bracket, grow into a big send,
  *     then cancel before the higher bracket ever billed. It also keeps the invariant the
- *     send-time email allowance relies on: `subscription_quantity` is always a PAID-FOR
- *     bracket (see newsletters/send-guards.ts).
- *   - **Any decrease**: `proration_behavior: 'none'` — downgrades reconcile at the cycle
- *     boundary (`invoice.paid`), never as a mid-cycle credit.
+ *     send-time email allowance relies on: it always comes from a PAID-FOR bracket (see
+ *     newsletters/send-guards.ts).
+ *   - **An increase up to a size this period already paid for** (the size was lowered before the
+ *     renewal and the list grew back): `'none'`. Beyond it, only the difference with the paid size is
+ *     invoiced.
+ *   - **Any decrease**: `proration_behavior: 'none'` — never a mid-cycle credit. The size that was
+ *     paid for is stored with its end date, and stays the allowance until then (paid-quantity.ts).
  *
  * Returns whether the subscription is now at `quantity`. False means nothing was changed or charged,
  * because the workspace has no Stripe subscription or the subscription has no line item.
@@ -122,23 +194,15 @@ export async function syncSubscriptionCollection(tenantId: string): Promise<void
  * itself imports `getPlanLimits` from `usage-limits.ts`).
  */
 export async function syncSubscriptionQuantity(tenantId: string, quantity: number): Promise<boolean> {
+  const stored = await readSubscription(tenantId);
+  if (!stored) return false;
+
   if (isMockMode) {
-    await tenantsRepo.update({
-      tenant_id: tenantId,
-      id: tenantId,
-      row: { subscription_quantity: quantity },
-    });
+    await storeQuantity(tenantId, stored, quantity, stored.subscription_ends_at);
     return true;
   }
 
-  const tenantRow = asTenantSubscriptionRow(
-    await tenantsRepo.getOneBy('id', {
-      tenant_id: tenantId,
-      value: tenantId,
-    }),
-  );
-
-  const subscriptionId = tenantRow?.stripe_subscription_id;
+  const subscriptionId = stored.stripe_subscription_id;
   if (!subscriptionId) {
     logger.warn(`[syncSubscriptionQuantity] Tenant ${tenantId} has no Stripe subscription — skipping sync`);
     return false;
@@ -156,16 +220,37 @@ export async function syncSubscriptionQuantity(tenantId: string, quantity: numbe
   }
 
   const isIncrease = quantity > (item.quantity ?? 0);
+  const paid = paidQuantity(stored, new Date()) ?? 0;
+  const alreadyPaid = isIncrease && quantity <= paid;
+  if (isIncrease && !alreadyPaid) await restorePaidQuantity(tenantId, item);
 
   await getStripe().subscriptions.update(subscriptionId, {
     items: [{ id: item.id, quantity }],
-    proration_behavior: isIncrease ? 'always_invoice' : 'none',
+    proration_behavior: isIncrease && !alreadyPaid ? 'always_invoice' : 'none',
   });
 
+  await storeQuantity(tenantId, stored, quantity, itemPeriodEnd(item));
+  return true;
+}
+
+async function storeQuantity(
+  tenantId: string,
+  stored: StoredSubscription,
+  quantity: number,
+  periodEnd: Date | null,
+): Promise<void> {
+  const size = {
+    stripe_subscription_id: stored.stripe_subscription_id,
+    subscription_plan: stored.subscription_plan,
+    subscription_interval: stored.subscription_interval,
+    subscription_quantity: quantity,
+  };
   await tenantsRepo.update({
     tenant_id: tenantId,
     id: tenantId,
-    row: { subscription_quantity: quantity },
+    row: {
+      subscription_quantity: quantity,
+      ...paidColumnsAfterChange(stored, size, periodEnd?.toISOString() ?? null, new Date()),
+    },
   });
-  return true;
 }

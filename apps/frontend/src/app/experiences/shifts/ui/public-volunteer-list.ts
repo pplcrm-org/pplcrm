@@ -1,11 +1,12 @@
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { workspaceTimeZone } from '@common';
 
+import { formatStartAndEnd } from '../../../shared/format-in-zone';
 import { apiBase, tenantQuery } from '../../../shared/public-pages';
 
-interface PublicVolunteerEvent {
+interface ListedEvent {
   slug: string;
   name: string;
   description: string | null;
@@ -15,6 +16,11 @@ interface PublicVolunteerEvent {
   capacity: number | null;
   isFull: boolean;
   remaining: number | null;
+}
+
+interface PublicVolunteerEvent extends ListedEvent {
+  /** The start and end on the workspace's clock, with its zone. */
+  when: string;
 }
 
 type PageState = 'loading' | 'open' | 'notfound' | 'error';
@@ -27,7 +33,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
 @Component({
   selector: 'pc-public-volunteer-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicOrgHeader, DatePipe],
+  imports: [PublicOrgHeader],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
       @switch (state()) {
@@ -59,8 +65,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
                           <p class="mt-1 line-clamp-2 text-sm text-base-content/60">{{ ev.description }}</p>
                         }
                         <p class="mt-2 text-sm text-base-content/70">
-                          {{ ev.start_time | date: 'EEEE, MMMM d, y' }} · {{ ev.start_time | date: 'shortTime' }} –
-                          {{ ev.end_time | date: 'shortTime' }}
+                          {{ ev.when }}
                           @if (ev.location_address) {
                             · {{ ev.location_address }}
                           }
@@ -131,7 +136,9 @@ export class PublicVolunteerListComponent implements OnInit {
       }
       const data = await res.json();
       if (data?.orgName) this.orgName.set(String(data.orgName));
-      this.events.set(Array.isArray(data.events) ? (data.events as PublicVolunteerEvent[]) : []);
+      const listed = Array.isArray(data.events) ? (data.events as ListedEvent[]) : [];
+      const timeZone = workspaceTimeZone(data.timeZone);
+      this.events.set(listed.map((ev) => ({ ...ev, when: formatStartAndEnd(ev.start_time, ev.end_time, timeZone) })));
       this.state.set('open');
     } catch {
       this.state.set('error');

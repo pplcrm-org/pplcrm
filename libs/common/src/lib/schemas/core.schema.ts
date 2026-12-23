@@ -58,6 +58,37 @@ function withinRuleLimit(filter: unknown): boolean {
   return true;
 }
 
+const OPERATORS_WITHOUT_VALUE: readonly unknown[] = ['isEmpty', 'isNotEmpty', 'empty', 'notempty'];
+const NUMBER_ONLY_OPERATORS: readonly unknown[] = ['gt', 'gte', 'lt', 'lte'];
+
+const readKey = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+
+/**
+ * Whether the rules of a list have one that still needs a value, at any depth. A query skips such a
+ * rule, so with it "city contains (blank)" matches everybody. Accepts anything, because it also reads
+ * definitions that were stored earlier, and looks at the same tree as the queries do.
+ */
+export function hasUnfinishedRule(definition: unknown): boolean {
+  const pending: unknown[] = [
+    readKey(definition, 'advancedFilterModel') || readKey(readKey(definition, 'filterModel'), 'tags_expression'),
+  ];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    const children = readKey(node, 'rules');
+    if (Array.isArray(children)) {
+      pending.push(...children);
+      continue;
+    }
+    if (typeof readKey(node, 'field') !== 'string') continue;
+    const op = readKey(node, 'op');
+    if (OPERATORS_WITHOUT_VALUE.includes(op)) continue;
+    const text = String(readKey(node, 'value') ?? '').trim();
+    if (text === '' || (NUMBER_ONLY_OPERATORS.includes(op) && !Number.isFinite(Number(text)))) return true;
+  }
+  return false;
+}
+
 const anyQueryBuilderNodeSchema: z.ZodType<QueryBuilderNode> = z.lazy(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -119,6 +150,13 @@ export const MAX_BULK_IDS = 2000;
  * MAX_BULK_IDS-sized calls, so nothing downstream depends on this fitting one mutation.
  */
 export const MAX_SELECT_ALL_IDS = 50_000;
+
+/**
+ * Ceiling on an id list that a READ takes as input. A tRPC query travels in the request address,
+ * and Node refuses a request whose address and headers together exceed 16 KB. Encoded, an id of the
+ * longest kind is 28 characters, so 400 of them stay near 11 KB. A caller with more asks in turns.
+ */
+export const MAX_QUERY_IDS = 400;
 
 /**
  * The CSV import row cap is PER PLAN since 2026-08-05 (5,000 on Free, 100,000 on paid) — see
@@ -240,13 +278,6 @@ export const exportEntitySchema = z.enum([
   'workflows',
 ]);
 
-export const queueExportInput = z.object({
-  entity: exportEntitySchema,
-  options: getAllOptions,
-  columns: z.array(z.string()).optional(),
-  fileName: z.string().optional(),
-});
-
 /** Logs an export that already downloaded straight to the browser (small/displayed-rows path)
  * so it still shows up in the Exports history — see pplcrm-datagrid. No file is stored server-side,
  * so the resulting record is not re-downloadable. */
@@ -287,19 +318,60 @@ export const dbIdSchema = z.string().max(MAX_DB_ID_DIGITS, 'Invalid ID format').
 export const uuidSchema = z.string().uuid('Invalid UUID format');
 export const idSchema = dbIdSchema;
 
+/**
+ * An optional reference to another record: the assignee of a task, the captain of a team. The "" that a
+ * picker sends for "nobody" becomes null, which clears the reference; the database refuses "" as an id.
+ */
+export const optionalIdSchema = idSchema
+  .or(z.literal('').transform(() => null))
+  .nullable()
+  .optional();
+
+export const queueExportInput = z.object({
+  entity: exportEntitySchema,
+  options: getAllOptions,
+  columns: z.array(z.string()).optional(),
+  fileName: z.string().optional(),
+  /**
+   * Export exactly these rows, in this order. The selection already comes from the filters on the
+   * page, so `options` then only says whether the page shows the archive and which campaign it is.
+   */
+  selectedIds: z
+    .array(idSchema)
+    .min(1, 'At least one ID is required')
+    .max(MAX_SELECT_ALL_IDS, 'Too many rows selected for one export')
+    .optional(),
+});
+
+/**
+ * The longest text of each address part of a household, for the edit form and for the imports: an
+ * imported address longer than the form accepts could not be saved again. Public pages cut what a
+ * visitor typed to it.
+ */
+export const ADDRESS_MAX_LENGTH = {
+  apt: 50,
+  street_num: 50,
+  street1: 200,
+  street2: 200,
+  city: 100,
+  state: 100,
+  zip: 20,
+  country: 100,
+} as const;
+
 export const addressSchema = z.object({
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),
   formatted_address: z.string().trim().max(500, 'Address is too long').nullable().optional(),
   type: z.string().trim().max(50, 'Type is too long').nullable().optional(),
-  apt: z.string().trim().max(30, 'Apt is too long').nullable().optional(),
-  street_num: z.string().trim().max(30, 'Street number is too long').nullable().optional(),
-  street1: z.string().trim().max(150, 'Street 1 is too long').nullable().optional(),
-  street2: z.string().trim().max(150, 'Street 2 is too long').nullable().optional(),
-  city: z.string().trim().max(100, 'City is too long').nullable().optional(),
-  state: z.string().trim().max(100, 'State is too long').nullable().optional(),
-  zip: z.string().trim().max(20, 'Zip is too long').nullable().optional(),
-  country: z.string().trim().max(100, 'Country is too long').nullable().optional(),
+  apt: z.string().trim().max(ADDRESS_MAX_LENGTH.apt, 'Apt is too long').nullable().optional(),
+  street_num: z.string().trim().max(ADDRESS_MAX_LENGTH.street_num, 'Street number is too long').nullable().optional(),
+  street1: z.string().trim().max(ADDRESS_MAX_LENGTH.street1, 'Street 1 is too long').nullable().optional(),
+  street2: z.string().trim().max(ADDRESS_MAX_LENGTH.street2, 'Street 2 is too long').nullable().optional(),
+  city: z.string().trim().max(ADDRESS_MAX_LENGTH.city, 'City is too long').nullable().optional(),
+  state: z.string().trim().max(ADDRESS_MAX_LENGTH.state, 'State is too long').nullable().optional(),
+  zip: z.string().trim().max(ADDRESS_MAX_LENGTH.zip, 'Zip is too long').nullable().optional(),
+  country: z.string().trim().max(ADDRESS_MAX_LENGTH.country, 'Country is too long').nullable().optional(),
 });
 
 /**
@@ -329,8 +401,18 @@ export const descriptionSchema = (maxLen = 1000) =>
 export const emailSchema = z.string().trim().toLowerCase().max(320, 'Email is too long').email('Invalid email address');
 
 export const nullableEmailSchema = emailSchema.or(z.literal('')).nullable().optional();
+/** The longest first, middle or last name of a person. Public pages cut what a visitor typed to it. */
+export const PERSON_NAME_MAX_LENGTH = 100;
+
+/**
+ * The longest phone number of a person or household, an extension or a short remark included. The door
+ * survey and the CSV imports use the same number: a record is saved whole, so a number that staff could
+ * not save again would block every other edit to that record.
+ */
+export const PHONE_MAX_LENGTH = 50;
+
 export const phoneSchema = (fieldName: string) =>
-  z.string().trim().max(30, `${fieldName} is too long`).nullable().optional();
+  z.string().trim().max(PHONE_MAX_LENGTH, `${fieldName} is too long`).nullable().optional();
 
 export const notesSchema = z.string().trim().max(10000, 'Notes are too long').nullable().optional();
 

@@ -6,6 +6,7 @@ import { DonationsController } from '../controller';
 import { torontoYear } from '../donation-time';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
+import { ReceiptLookupsService } from './services/receipt-lookups.service';
 import { buildAcknowledgementPdf } from '../../../lib/pdf/acknowledgement-pdf';
 
 vi.mock('../../../lib/pdf/acknowledgement-pdf', async (importOriginal) => {
@@ -958,6 +959,116 @@ describe('DonationReceiptsController', () => {
       await expect(controller.issueCumulativeReceipt(auth(), seed.personId, year, {})).rejects.toThrow(
         /no mailing address/,
       );
+    });
+  });
+
+  describe('the giving summary', () => {
+    const year = torontoYear(new Date());
+    const summary = () =>
+      controller.generateYearEndDocumentForDonor(seed.tenantId, seed.personId, year, seed.userId, null);
+    const liveAmounts = async (): Promise<number[]> => {
+      const rows = await db
+        .selectFrom('donation_receipts')
+        .select('amount_cents')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('kind', '=', 'statement')
+        .where('status', '=', 'issued')
+        .execute();
+      return rows.map((row: { amount_cents: number }) => Number(row.amount_cents));
+    };
+    /** Runs `change` after the gifts are read and before the summary is stored, `times` times. */
+    const whileWriting = (change: () => Promise<unknown>, times = 1) => {
+      const original = ReceiptLookupsService.prototype.resolveOrgName;
+      const spy = vi.spyOn(ReceiptLookupsService.prototype, 'resolveOrgName');
+      for (let i = 0; i < times; i++) {
+        spy.mockImplementationOnce(async function (this: ReceiptLookupsService, ...args: Parameters<typeof original>) {
+          await change();
+          return original.apply(this, args);
+        });
+      }
+    };
+    const refund = (paymentIntentId: string) =>
+      new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
+        paymentIntentId,
+        invoiceId: null,
+        status: 'refunded',
+      });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // S2:MONEY-7
+    it('prints the current household address, not the one given with the first gift', async () => {
+      await insertDonation(db, seed, 5000, { street: '1 Old Rd', city: 'Toronto' });
+      expect(await summary()).toMatchObject({
+        kind: 'statement',
+        donor_address_line1: '12 Maple Ave',
+        donor_city: 'Ottawa',
+      });
+    });
+
+    it('prints the address of the newest gift that has one when the household has none', async () => {
+      await db
+        .updateTable('households')
+        .set({ street_num: null, street1: null, city: null })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', seed.householdId)
+        .execute();
+      const [first, second] = [2, 1].map((minutes) => new Date(Date.now() - minutes * 60_000));
+      await insertDonation(db, seed, 5000, { street: '1 Old Rd', created_at: first });
+      await insertDonation(db, seed, 5000, { street: '9 Gift St', created_at: second });
+      expect((await summary())?.donor_address_line1).toBe('9 Gift St');
+    });
+
+    it('is still sent to the address on the gift when the donor’s record has no email', async () => {
+      await db
+        .updateTable('persons')
+        .set({ email: null })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', seed.personId)
+        .execute();
+      await insertDonation(db, seed, 5000, { email: 'given-with-gift@example.com' });
+      expect((await summary())?.donor_email).toBe('given-with-gift@example.com');
+    });
+
+    // S2:MONEY-2, D3:money-3
+    it('leaves out a gift that was refunded while the summary was being written', async () => {
+      const paymentIntentId = `pi_during_${seed.tenantId}`;
+      await insertDonation(db, seed, 10000);
+      await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
+      whileWriting(() => refund(paymentIntentId));
+
+      expect((await summary())?.amount_cents).toBe(10000);
+      expect(await liveAmounts()).toEqual([10000]);
+    });
+
+    it('is not written when the only gift was refunded in the meantime', async () => {
+      const paymentIntentId = `pi_only_${seed.tenantId}`;
+      await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
+      whileWriting(() => refund(paymentIntentId));
+
+      expect(await summary()).toBeNull();
+      expect(await liveAmounts()).toEqual([]);
+    });
+
+    it('gives up, and writes nothing, when the gifts change on every try', async () => {
+      const paymentIntentId = `pi_again_${seed.tenantId}`;
+      await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
+      let refundedCents = 0;
+      whileWriting(() => {
+        refundedCents += 100;
+        return new DonationsController().recordPartialRefund(seed.tenantId, seed.userId, {
+          paymentIntentId,
+          invoiceId: null,
+          refundedCents,
+        });
+      }, 3);
+
+      await expect(summary()).rejects.toThrow('refunded a moment ago');
+      expect(await liveAmounts()).toEqual([]);
+      // The next run reads the gift as it stands then.
+      expect((await summary())?.amount_cents).toBe(4700);
     });
   });
 

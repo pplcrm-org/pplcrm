@@ -4,6 +4,11 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import { BaseRepository } from '../../../lib/base.repo';
 import { logger } from '../../../logger';
 
+const DEFAULT_JOB_ATTEMPTS = 3;
+
+/** A background job id, as text that Postgres can always read as a bigint. */
+const JOB_ID = /^\d{1,18}$/;
+
 /** Some columns of one table's row, as a select of exactly those columns returns them. */
 type Columns<T extends keyof Models, K extends keyof Selectable<Models[T]>> = Pick<Selectable<Models[T]>, K>;
 
@@ -71,11 +76,12 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
     }
   }
 
-  /** Queue a background job on the default queue, to run now, with three attempts. */
+  /** Queue a background job on the default queue, to run now, with three attempts unless told otherwise. */
   public async insertPendingJob(
     trx: Transaction<Models>,
     tenantId: string,
     payload: Record<string, unknown>,
+    maxAttempts = DEFAULT_JOB_ATTEMPTS,
   ): Promise<void> {
     await trx
       .insertInto('background_jobs')
@@ -85,8 +91,25 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
         status: 'pending',
         payload: JSON.stringify(payload),
         run_at: new Date(),
-        max_attempts: 3,
+        max_attempts: maxAttempts,
       })
+      .execute();
+  }
+
+  /**
+   * Send the emails of a public donation form now that its gift is recorded. The submission queued them
+   * to wait for the payment (`PublicSubmissionRepo.queueFormNotification`). The id comes back from
+   * Stripe, so one that is not a waiting job of this workspace changes nothing.
+   */
+  public async releaseHeldFormMail(trx: Transaction<Models>, tenantId: string, jobId: string): Promise<void> {
+    if (!JOB_ID.test(jobId)) return;
+    await trx
+      .updateTable('background_jobs')
+      .set({ run_at: sql`now()`, payload: sql`payload - 'awaitsPayment'` })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', jobId)
+      .where('status', '=', 'pending')
+      .where(sql<boolean>`payload ->> 'type' = 'send-webform-notifications'`)
       .execute();
   }
 
@@ -99,6 +122,20 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
       .where('id', '=', personId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
+  }
+
+  /**
+   * Whether another workspace has a person with this id. Row security hides that person from a
+   * signed-in request, so call it with `runAcrossTenants`. It says yes or no and returns no data.
+   */
+  public async isPersonOfAnotherWorkspace(tenantId: string, personId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('persons')
+      .select('id')
+      .where('id', '=', personId)
+      .where('tenant_id', '!=', tenantId)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** The name and email copied onto a gift or pledge when it is recorded. */

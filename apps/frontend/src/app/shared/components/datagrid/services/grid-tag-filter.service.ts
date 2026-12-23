@@ -48,9 +48,14 @@ export class GridTagFilterService {
     this.selectedTags.set([...params.limitToTags]);
     this.selectedIssues.set([...params.limitToIssues]);
 
+    await this.loadNames(params.tagOptionsSvc);
+  }
+
+  /** Reads the names the pickers offer. Copied, because the service changes its own list in place. */
+  async loadNames(tagOptionsSvc: TagOptionsService): Promise<void> {
     const load = async (type: 'tag' | 'issue', target: WritableSignal<string[]>): Promise<void> => {
       try {
-        target.set(await params.tagOptionsSvc.getTagNames(type));
+        target.set([...(await tagOptionsSvc.getTagNames(type))]);
       } catch {
         target.set([]);
       }

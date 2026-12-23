@@ -1,9 +1,12 @@
 import type { Provider } from '@angular/core';
 import { InjectionToken } from '@angular/core';
+import type { RecordKind } from '@frontend/services/record-lists.service';
 import type { BaseDialogOptions } from '@frontend/services/shared-dialog.service';
 import type { QueueExportInputType } from '../../../../../../../libs/common/src';
 
 export interface DataGridConfig {
+  /** The kind of record in the rows, so that lists of other kinds are reloaded after a delete or a merge. */
+  recordKind?: RecordKind;
   filterToolPanelId: string;
   messages: {
     noDeletePermission: string;

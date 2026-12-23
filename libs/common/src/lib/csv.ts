@@ -1,3 +1,8 @@
+/** The first characters that make a spreadsheet read a cell as a formula, or hide one from a reader. */
+const FORMULA_START = String.raw`[=+\-@\t\r]`;
+const STARTS_AS_FORMULA = new RegExp(`^${FORMULA_START}`);
+const HAS_FORMULA_GUARD = new RegExp(`^'(?=${FORMULA_START})`);
+
 /**
  * Escape a single value for one CSV cell.
  *
@@ -18,9 +23,18 @@ export function escapeCsvCell(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
 
   const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  const guarded = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  const guarded = STARTS_AS_FORMULA.test(str) ? `'${str}` : str;
 
   return /[",\n\r]/.test(guarded) ? '"' + guarded.replace(/"/g, '""') + '"' : guarded;
+}
+
+/**
+ * Take off the apostrophe that `escapeCsvCell` puts before text that starts like a formula, so that a
+ * file made by an export can be imported again. An apostrophe before any other character is the
+ * person's own text ("'t Hooft") and stays.
+ */
+export function withoutFormulaGuard(text: string): string {
+  return text.replace(HAS_FORMULA_GUARD, '');
 }
 
 const UTF8_BYTE_ORDER_MARK = '\uFEFF';

@@ -65,7 +65,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'If sign-out cannot reach the server',
-        text: 'Choose **Try again** once you are back online. If you have to leave the computer straight away, choose **Sign out on this device**: the app locks you out here immediately and finishes signing you out from the server as soon as this device reconnects. With no connection at all, your browser shows its own offline page until then. On a shared or public computer, change your password afterwards so the session is closed right away.',
+        text: 'Choose **Try again** once you are back online. If you have to leave the computer straight away, choose **Sign out on this device**: the app locks you out here immediately and finishes signing you out from the server as soon as this device reconnects. With no connection at all, your browser shows its own offline page until then. On a shared or public computer, change your password afterwards so the session is closed right away. If you choose **Stay signed in**, the sign-out is cancelled and you stay signed in when you reload the page.',
       },
       { kind: 'h2', id: 'impact', text: 'Your activity and impact' },
       {
@@ -198,7 +198,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. If you change the currency later, earlier gifts keep the currency they were charged in and are not converted. Totals then show each currency separately.',
+          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
           '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
@@ -236,11 +236,11 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Paid plans can be billed **monthly or annually**. Annual billing costs exactly 10× the monthly price at every bracket — **2 months free** — paid up front for the year. Pick the interval with the Monthly/Annual toggle on the [Billing](/workspace/billing) page before upgrading. Already subscribed? Set the toggle to the other interval and your current plan’s card offers the switch; a dialog states what Stripe charges or credits before anything changes. Monthly is the default — if your campaign wraps up mid-year, don’t prepay twelve months.',
+        text: 'Paid plans can be billed **monthly or annually**. Annual billing costs exactly 10× the monthly price at every bracket — **2 months free** — paid up front for the year. Pick the interval with the Monthly/Annual toggle on the [Billing](/workspace/billing) page before upgrading. Already subscribed? The toggle starts on the interval you pay on now. Set it to the other interval and your current plan’s card offers the switch; a dialog states what Stripe charges or credits before anything changes. Monthly is the default for a first purchase — if your campaign wraps up mid-year, don’t prepay twelve months.',
       },
       {
         kind: 'p',
-        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Moving to **Free** is different — it is a cancellation; see [Canceling a paid plan](#cancel-downgrade).',
+        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. Moving to **Free** is different — it is a cancellation; see [Canceling a paid plan](#cancel-downgrade).',
       },
       {
         kind: 'p',
@@ -249,7 +249,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. A lower bracket applies at renewal.',
+        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. If your list shrinks, the lower bracket applies at renewal: the renewal charges the lower price, and until then you keep the limits you paid for. The new size is set in the week before the renewal, so remove contacts a day or more before that date.',
       },
       { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
       {
@@ -282,8 +282,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        title: 'Unsaved changes stay visible',
-        text: 'Editing a Workspace section marks it dirty with an amber dot in the left rail, so you can move between sections without losing track of what still needs a **Save**. Navigating away while dirty asks before discarding, and so does closing or reloading the browser tab.',
+        title: 'pplCRM asks before it discards unsaved changes',
+        text: 'An amber dot in the left rail marks a section with changes you haven’t saved. If you open another section or page first, pplCRM asks whether to discard them, and your browser asks when you close or reload the tab. pplCRM also asks about unsaved values on the Donations section, which has no amber dot. **Discard changes** puts the saved values back.',
       },
       {
         kind: 'callout',
@@ -435,6 +435,10 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Administrators assign editors and viewers to a campaign on the [Users](/users) page or when inviting them. Unassigned users default to the permanent context. Editors and viewers see and change only their own campaign’s turfs, deliveries, events, lists, forms and inbox. Where a shared team or file, or one of their own lists, is linked to another campaign, they see that it is, without the name. People and households are shared across campaigns. Check your assignment in [Profile](/profile). Administrators and owners can switch between campaigns under [Workspace → Campaigns](/workspace/campaigns).',
       },
+      {
+        kind: 'p',
+        text: 'What an administrator or owner creates belongs to the campaign that is selected at that moment: newsletters, event pages, forms, donation pages, lists, delivery requests, turfs, and the list that an import creates. The Forms page and the **Requests** tab of Canvassing show the selected campaign too. None of these can be created in an archived campaign, so select an active one first.',
+      },
       { kind: 'h2', id: 'separate', text: 'What is separate per campaign' },
       {
         kind: 'list',
@@ -454,6 +458,16 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Carry over** can copy support levels and, with explicit confirmation, subscriptions between contexts. It excludes voting status. Verify permission for each use. Never transfer constituency data to a campaign.',
           '**Check** the active campaign before importing data or sending messages.',
           '**Archive** a completed campaign to retain its history. Assigned users revert to the permanent context. Volunteers lose access to its canvassing turfs, and results a phone has not sent yet are refused, so ask them to sync first. Review their access before archiving. You can unarchive later, which opens the canvassing turfs to them again. Delivery outings are retired for good.',
+        ],
+      },
+      { kind: 'h2', id: 'archive-stops', text: 'What archiving a campaign stops' },
+      {
+        kind: 'list',
+        items: [
+          '**Scheduled newsletters** are not sent. They return to drafts, and the confirmation names them before you archive. A newsletter that is already being sent is finished. A paused one cannot be resumed while the campaign is archived.',
+          '**Public forms, donation pages and event registration pages** close. A visitor sees that the page is closed, and nothing is saved or charged. Sign-up pages for volunteer shifts stay open, because shifts do not belong to a campaign.',
+          '**Payments that a donor has already started** are still recorded, and monthly gifts continue to be charged. To stop a monthly gift, cancel it under [Monthly pledges](/donations/pledges). Links to confirm an email subscription still work too.',
+          '**If you unarchive the campaign**, its published forms and pages open again. Its newsletters stay drafts, so nothing is sent until you schedule or send it.',
         ],
       },
       {

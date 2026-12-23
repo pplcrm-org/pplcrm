@@ -104,8 +104,14 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
     });
   }
 
-  public async getEnrollments(workflowId: string, options?: any) {
+  /** One page of the contacts in an automation, newest first. The server answers at most one page. */
+  public async getEnrollments(workflowId: string, options?: getAllOptionsType) {
     return this.api.workflows.getEnrollments.query({ workflowId, options });
+  }
+
+  /** How many contacts an automation has in all, and how many of them are active. */
+  public getEnrollmentCounts(workflowId: string): Promise<{ total: number; active: number }> {
+    return this.api.workflows.getEnrollmentCounts.query(workflowId);
   }
 
   public async enrollPerson(workflowId: string, personId: string) {

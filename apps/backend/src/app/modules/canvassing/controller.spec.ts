@@ -2411,7 +2411,8 @@ describe('CanvassingController', () => {
 
       const res = await controller.cutTurfs(auth, cut);
       expect(res.already_in_turf).toBe(40 - doors.length);
-      await expect(controller.updateTurf(auth, turf.id, { status: 'draft' })).rejects.toThrow('retired turf');
+      await controller.updateTurf(auth, turf.id, { name: 'Renamed' });
+      expect((await controller.getTurfDetail(auth, turf.id)).status).toBe('retired');
       await expect(
         controller.assignTurf(auth, { turf_id: turf.id, team_id: null, volunteer_person_id: s.volunteerPersonId }),
       ).rejects.toThrow('retired turf');
@@ -3658,9 +3659,15 @@ describe('CanvassingController', () => {
       it('goes back to the pool when a canvasser undoes the delivery after the outing retired', async () => {
         const house = s.householdIds[0]!;
         await seedApproved([house]);
-        const { turf } = await outingWith(house);
-        const { id } = (await requestsAt(house)).sign();
-        await deliveries.setRequestStatus(auth, { ids: [id], status: 'delivered' });
+        const { turf, session: outingSession } = await outingWith(house);
+        await controller.postCompanionResultsBySession(outingSession, turf.id, [
+          {
+            op_id: `op-${rand()}`,
+            recorded_at: null,
+            type: 'yard_sign',
+            payload: { household_id: house, delivered: true },
+          },
+        ]);
         await controller.retireTurf(auth, turf.id);
 
         await controller.cutTurfs(auth, { list_id: s.listId, doors_per_turf: 40 });

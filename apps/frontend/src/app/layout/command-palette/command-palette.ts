@@ -33,6 +33,8 @@ interface HelpHit {
 type ResultKind = 'Action' | 'Person' | 'Household' | 'Help' | 'Search';
 
 interface PaletteResult {
+  /** Names the row whatever its position: rows that arrive later can move it. */
+  key: string;
   kind: ResultKind;
   label: string;
   sublabel?: string | null;
@@ -83,7 +85,16 @@ export class CommandPalette {
   protected readonly shiftKey = SHIFT_KEY_LABEL;
 
   protected readonly query = signal('');
-  protected readonly activeIndex = signal(0);
+  /** The row chosen with the arrow keys or the mouse; null while the user has chosen none. */
+  private readonly chosenKey = signal<string | null>(null);
+  /** The highlighted row, which Enter opens: the chosen one, otherwise the first. */
+  protected readonly activeIndex = computed(() => {
+    const key = this.chosenKey();
+    return Math.max(
+      0,
+      this.results().findIndex((r) => r.key === key),
+    );
+  });
   private readonly people = signal<PersonHit[]>([]);
   private readonly householdHits = signal<HouseholdHit[]>([]);
 
@@ -95,7 +106,13 @@ export class CommandPalette {
     const q = this.query().trim().toLowerCase();
     const actions = this.palette.actions();
     const matched = q ? actions.filter((a) => `${a.label} ${a.keywords ?? ''}`.toLowerCase().includes(q)) : actions;
-    return matched.map((a) => ({ kind: 'Action', label: a.label, icon: a.icon, run: () => this.runAndClose(a.run) }));
+    return matched.map((a) => ({
+      key: `action:${a.id}`,
+      kind: 'Action',
+      label: a.label,
+      icon: a.icon,
+      run: () => this.runAndClose(a.run),
+    }));
   });
 
   /** Undefined until the first search: the articles are downloaded then, not with the app. */
@@ -116,6 +133,7 @@ export class CommandPalette {
     if (q) {
       for (const p of this.people()) {
         rows.push({
+          key: `person:${p.id}`,
           kind: 'Person',
           label: p.name,
           sublabel: p.email,
@@ -125,6 +143,7 @@ export class CommandPalette {
       }
       for (const h of this.householdHits()) {
         rows.push({
+          key: `household:${h.id}`,
           kind: 'Household',
           label: h.address,
           sublabel: h.city,
@@ -134,6 +153,7 @@ export class CommandPalette {
       }
       for (const a of this.helpHits()) {
         rows.push({
+          key: `help:${a.id}`,
           kind: 'Help',
           label: a.title,
           sublabel: a.summary,
@@ -142,6 +162,7 @@ export class CommandPalette {
         });
       }
       rows.push({
+        key: 'search',
         kind: 'Search',
         label: `Filter People by "${q}"`,
         icon: 'magnifying-glass',
@@ -160,7 +181,7 @@ export class CommandPalette {
         this.query.set('');
         this.people.set([]);
         this.householdHits.set([]);
-        this.activeIndex.set(0);
+        this.chosenKey.set(null);
       }
     });
 
@@ -176,12 +197,13 @@ export class CommandPalette {
       if (this.fetchTimer) {
         clearTimeout(this.fetchTimer);
       }
+      // Before the check below: a short query must also drop the answer for the longer one before it.
+      const token = ++this.fetchToken;
       if (!open || q.length < MIN_QUERY_LENGTH) {
         this.people.set([]);
         this.householdHits.set([]);
         return;
       }
-      const token = ++this.fetchToken;
       this.fetchTimer = setTimeout(() => {
         void this.fetchPeople(q, token);
         void this.fetchHouseholds(q, token);
@@ -203,17 +225,15 @@ export class CommandPalette {
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
-        if (count) this.activeIndex.update((i) => (i + 1) % count);
+        if (count) this.choose((this.activeIndex() + 1) % count);
         break;
       case 'ArrowUp':
         event.preventDefault();
-        if (count) this.activeIndex.update((i) => (i - 1 + count) % count);
+        if (count) this.choose((this.activeIndex() - 1 + count) % count);
         break;
       case 'Enter': {
         event.preventDefault();
-        const results = this.results();
-        const active = results[Math.min(this.activeIndex(), results.length - 1)];
-        active?.run();
+        this.select(this.activeIndex());
         break;
       }
       case 'Escape':
@@ -227,7 +247,11 @@ export class CommandPalette {
 
   protected onInput(value: string): void {
     this.query.set(value);
-    this.activeIndex.set(0);
+    this.chosenKey.set(null);
+  }
+
+  protected choose(index: number): void {
+    this.chosenKey.set(this.results()[index]?.key ?? null);
   }
 
   protected select(index: number): void {

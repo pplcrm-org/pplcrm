@@ -9,6 +9,7 @@ import {
   withComponentInputBinding,
   withNavigationErrorHandler,
   withPreloading,
+  withRouterConfig,
 } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideGoogleMapsLoader } from '@uxcommon/components/map/google-maps-loader';
@@ -21,7 +22,7 @@ import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { jsendInterceptor } from './services/jsend.interceptor';
 import { GlobalErrorHandler } from './services/global-error-handler';
 import { PreloadWhenSignedIn } from './routing/preload-when-signed-in';
-import { claimReloadForStaleBundle, isStaleBundleError } from './routing/stale-bundle';
+import { loadPageOfStaleBundle } from './routing/stale-bundle';
 
 export function initSession(authService: AuthService) {
   return async () => {
@@ -55,15 +56,13 @@ export const appConfig: ApplicationConfig = {
     provideRouter(
       appRoutes,
       withComponentInputBinding(),
+      // When Back or Forward is refused ("Keep editing"), move the browser back to the entry it came
+      // from. The default writes this page's address over the entry it went to, so that page is lost
+      // from the history. The router finds its way by a number in each entry's state: change an address
+      // with replaceAddress(), which keeps it, not with Location.replaceState().
+      withRouterConfig({ canceledNavigationResolution: 'computed' }),
       withPreloading(PreloadWhenSignedIn),
-      // A navigation that died because its chunk would not import can only be rescued by a fresh
-      // document — the failed module URL is stuck in this document's module map, so retrying the
-      // same route in-page fails instantly (see routing/stale-bundle.ts). Hard-load the URL the
-      // user was going to; when the claim is refused, ErrorService says so instead.
-      withNavigationErrorHandler((event) => {
-        if (!isStaleBundleError(event.error) || !claimReloadForStaleBundle()) return;
-        window.location.assign(event.url);
-      }),
+      withNavigationErrorHandler(loadPageOfStaleBundle),
     ),
 
     provideZonelessChangeDetection(),

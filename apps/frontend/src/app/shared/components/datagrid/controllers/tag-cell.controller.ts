@@ -53,7 +53,7 @@ export class TagCellController {
       this.alertSvc.showSuccess(`Added ${tag} to ${ids.length} ${this.grid.nounFor(ids.length)}.`);
       this.cancelBulkTag();
       void this.dgTagOptionsSvc.invalidate('tag');
-      await this.grid.loadPage(this.grid.pageIndex());
+      await this.grid.reloadAfterChange();
     } catch (err) {
       console.error('Bulk tag failed', err);
       this.alertSvc.showError(`Could not add "${tag}" to all selected ${this.grid.entityNounPlural}.`);

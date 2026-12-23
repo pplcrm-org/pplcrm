@@ -86,6 +86,54 @@ describe('EmailComments when the open email changes', () => {
     expect(fixture.componentInstance.newComment()).toBe('for B');
   });
 
+  // REVIEW12, F3:INB-6: the box was emptied when the save ended, whatever had been typed since.
+  it('keeps text typed for the same email while an earlier comment is being saved', async () => {
+    let finish: () => void = () => undefined;
+    store.addComment.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await type('First comment');
+    const saving = fixture.componentInstance.addComment();
+    await fixture.whenStable();
+    expect(textarea().value).toBe('');
+    await type('Second comment');
+
+    finish();
+    await saving;
+    await fixture.whenStable();
+
+    expect(textarea().value).toBe('Second comment');
+  });
+
+  it.each([
+    ['', 'First comment'],
+    ['Second comment', 'First comment\nSecond comment'],
+  ])('puts a comment that was refused back before what was typed since (%j)', async (typed, expected) => {
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    let refuse: (e: Error) => void = () => undefined;
+    store.addComment.mockReturnValue(new Promise<void>((_, reject) => (refuse = reject)));
+    await type('First comment');
+    const saving = fixture.componentInstance.addComment();
+    await fixture.whenStable();
+    await type(typed);
+
+    refuse(new Error('no'));
+    await saving;
+    await fixture.whenStable();
+
+    expect(textarea().value).toBe(expected);
+  });
+
+  it('does not put a refused comment into the box of another email', async () => {
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    let refuse: (e: Error) => void = () => undefined;
+    store.addComment.mockReturnValue(new Promise<void>((_, reject) => (refuse = reject)));
+    await type('for A');
+    const saving = fixture.componentInstance.addComment();
+    await open(email('B'));
+    refuse(new Error('no'));
+    await saving;
+    expect(fixture.componentInstance.newComment()).toBe('');
+  });
+
   it('clears the box after a comment is saved', async () => {
     store.addComment.mockResolvedValue(undefined);
     await type('for A');

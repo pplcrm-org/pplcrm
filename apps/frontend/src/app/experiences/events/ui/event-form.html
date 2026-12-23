@@ -55,7 +55,7 @@
               [hasError]="slugUnique() === false"
               (input)="onSlugInput()"
             >
-              <span pc-prefix class="text-xs text-base-content/50 font-mono">/events/</span>
+              <span pc-prefix class="text-xs text-base-content/50 font-mono">/e/</span>
             </pc-input>
             @if (slugChecking()) {
             <p class="text-xs text-base-content/50 mt-0.5 flex items-center gap-1 pl-1">
@@ -259,6 +259,7 @@
       <!-- Right col: Scheduling, toggles -->
       <div class="space-y-6">
         <pc-card title="Scheduling">
+          @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
             label="Start Date & Time *"
@@ -277,7 +278,13 @@
             @if (endBeforeStartError()) {
             <p class="text-xs text-error mt-0.5 pl-1">✗ End date & time must be after the start date & time.</p>
             }
+            <p class="mt-1 pl-1 text-xs text-base-content/60">
+              Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
+            </p>
           </div>
+          } @else {
+          <div class="skeleton h-36 w-full"></div>
+          }
 
           <pc-input
             id="capacity"
