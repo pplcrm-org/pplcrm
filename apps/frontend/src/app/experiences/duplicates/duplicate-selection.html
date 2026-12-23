@@ -10,6 +10,13 @@
       </p>
     </div>
 
+    @if (status() === 'failed') {
+    <div class="pc-panel mb-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+      <p class="text-sm">We couldn’t check how many duplicates are waiting.</p>
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
+    </div>
+    }
+
     <div class="grid gap-6">
       <a
         routerLink="people"
@@ -28,7 +35,7 @@
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().people > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().people }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>
@@ -61,7 +68,7 @@
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().households > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().households }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>
@@ -92,7 +99,7 @@
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().companies > 0) {
               <span class="badge badge-warning badge-sm font-bold">{{ counts().companies }} found</span>
-              } @else {
+              } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm badge-outline font-bold">Clean</span>
               }
             </div>

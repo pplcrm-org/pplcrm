@@ -165,6 +165,9 @@
               <div class="form-control">
                 <label class="label text-xs font-semibold py-1">Status</label>
                 <select [formField]="form.status" class="select select-bordered w-full">
+                  @if (loadedAsDraft()) {
+                  <option value="draft">Draft</option>
+                  }
                   <option value="active">Active</option>
                   <option value="archived">Archived</option>
                 </select>

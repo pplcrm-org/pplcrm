@@ -7,8 +7,6 @@ import { Icon } from '@icons/icon';
 import type { SideFilter, WalkEntry } from './canvass-derive';
 import {
   conversations,
-  doorStatus,
-  doorStatusLabel,
   entryRemaining,
   hasVoted,
   householdStance,
@@ -19,7 +17,15 @@ import {
 import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassStore } from './canvass-store';
-import { lastVisitLabel, navigateUrl, scopeLabel, statusBadgeClass, stanceStyle, type StanceStyle } from './canvass-ui';
+import {
+  doorChipClass,
+  doorChipLabel,
+  lastVisitLabel,
+  navigateUrl,
+  scopeLabel,
+  stanceStyle,
+  type StanceStyle,
+} from './canvass-ui';
 
 /**
  * How often the turf re-pulls itself while the walk list is open.
@@ -434,21 +440,11 @@ export class CanvassList {
 
   /** Delivery rows wear their delivery state; every other mode wears the knock status. */
   protected chipClass(h: CompanionHousehold): string {
-    if (this.store.mode() === 'delivery') {
-      if (h.delivery_status === 'delivered') return 'badge badge-success';
-      if (h.delivery_status === 'undeliverable') return 'badge badge-warning';
-      return 'badge badge-ghost';
-    }
-    return statusBadgeClass(doorStatus(h));
+    return doorChipClass(h, this.store.mode());
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    if (this.store.mode() === 'delivery') {
-      if (h.delivery_status === 'delivered') return 'Delivered';
-      if (h.delivery_status === 'undeliverable') return "Couldn't deliver";
-      return 'Waiting';
-    }
-    return doorStatusLabel(doorStatus(h));
+    return doorChipLabel(h, this.store.mode());
   }
 
   protected countFor(filter: ListFilter): number {

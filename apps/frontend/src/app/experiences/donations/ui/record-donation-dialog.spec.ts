@@ -62,6 +62,18 @@ describe('RecordDonationDialog', () => {
     dlgEl.close = vi.fn();
   });
 
+  // money2-11: no setting turns on automatic tax receipts.
+  it('says what the donor receives, and where official tax receipts come from', () => {
+    const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'If the donor has an email address on file, they are emailed a donation receipt when you save.',
+    );
+    expect(text).toContain(
+      'Official tax receipts are separate: the year-end run issues them, or you issue one from the gift’s page.',
+    );
+    expect(text).not.toContain('auto-issue');
+  });
+
   it('should not submit without a selected donor or a positive amount', async () => {
     await component['submit']();
     expect(mockDonationsSvc.recordDonation).not.toHaveBeenCalled();

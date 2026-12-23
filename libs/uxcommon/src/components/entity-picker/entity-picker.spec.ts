@@ -98,6 +98,19 @@ describe('EntityPicker', () => {
     expect(rowLabels().length).toBe(3);
   });
 
+  it('reports each search, and shows what the host found in a field the picker does not have', () => {
+    const searches: string[] = [];
+    component.searchChange.subscribe((term) => searches.push(term));
+
+    component['setSearch']('555-0100');
+    fixture.componentRef.setInput('searchResultIds', ['2']);
+    fixture.detectChanges();
+
+    expect(searches).toEqual(['555-0100']);
+    expect(rowLabels()).toHaveLength(1);
+    expect(rowLabels()[0]).toContain('Mai Nguyen');
+  });
+
   it('selects only the options the active search shows', () => {
     component['search'].set('a');
     fixture.detectChanges();

@@ -23,6 +23,7 @@ export class DonationPledgesRepo extends BaseRepository<'donation_pledges'> {
         'donation_pledges.stripe_subscription_id',
         'donation_pledges.stripe_customer_id',
         'donation_pledges.monthly_amount',
+        'donation_pledges.currency',
         'donation_pledges.status',
         'donation_pledges.started_at',
         'donation_pledges.cancelled_at',

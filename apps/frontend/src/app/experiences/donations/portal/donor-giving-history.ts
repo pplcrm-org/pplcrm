@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import { RECEIPT_KIND_LABELS } from '@common';
+import { formatMoney, RECEIPT_KIND_LABELS, toWorkspaceCurrency } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 
@@ -50,7 +50,7 @@ const METHOD_LABELS: Record<string, string> = {
                 <tr>
                   <td class="tabular-nums text-base-content/75">{{ gift.date | date: 'mediumDate' }}</td>
                   <td class="font-semibold tabular-nums text-base-content">
-                    \${{ ((gift.amount_cents - gift.refunded_amount_cents) / 100).toFixed(2) }}
+                    {{ money(gift, gift.amount_cents - gift.refunded_amount_cents) }}
                   </td>
                   <td class="text-base-content/65">{{ methodLabel(gift.method) }}</td>
                   <td>
@@ -60,10 +60,8 @@ const METHOD_LABELS: Record<string, string> = {
                       <pc-status-badge type="neutral">{{ gift.status }}</pc-status-badge>
                     } @else if (gift.refunded_amount_cents > 0) {
                       <pc-status-badge type="neutral"
-                        >\${{ (gift.refunded_amount_cents / 100).toFixed(2) }} of \${{
-                          (gift.amount_cents / 100).toFixed(2)
-                        }}
-                        refunded</pc-status-badge
+                        >{{ money(gift, gift.refunded_amount_cents) }} of
+                        {{ money(gift, gift.amount_cents) }} refunded</pc-status-badge
                       >
                     }
                   </td>
@@ -137,6 +135,11 @@ export class DonorGivingHistory {
       }
       this.alerts.showError('We could not download this document. Try again.');
     }
+  }
+
+  /** In the currency the gift was charged in. */
+  protected money(gift: DonorPortalDonation, cents: number): string {
+    return formatMoney(cents, toWorkspaceCurrency(gift.currency));
   }
 
   protected kindLabel(kind: DonorPortalReceipt['kind']): string {

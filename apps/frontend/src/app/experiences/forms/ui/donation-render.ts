@@ -44,7 +44,7 @@ import { FormDetail } from '../services/forms-service';
               <span class="text-base-content/50"> *</span>
             </label>
             <label class="input input-bordered flex w-full items-center gap-2 bg-base-100 text-sm">
-              <span class="text-base-content/50">$</span>
+              <span class="text-base-content/50">{{ money.currency() }}</span>
               <input class="grow" placeholder="50" disabled />
             </label>
             <span class="text-xs text-base-content/50">Give {{ limitsLabel() }}.</span>
@@ -83,7 +83,7 @@ import { FormDetail } from '../services/forms-service';
   `,
 })
 export class DonationFormRenderComponent {
-  private readonly money = inject(WorkspaceCurrencyService);
+  protected readonly money = inject(WorkspaceCurrencyService);
 
   public readonly form = input.required<FormDetail>();
   public readonly orgName = input<string>('Your organization');

@@ -17,11 +17,13 @@ import { logger } from '../../logger';
 import { WebhookEventsRepo } from './repositories/webhook-events.repo';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
 import { syncSubscriptionQuantity } from './subscription-sync';
+import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from './inbox-purge';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
 import {
   asBillingInterval,
   asTenantBillingRow,
+  cancelSupersededSubscription,
   isAlreadyCancelledInStripe,
   isModifiableSubscriptionStatus,
   planForPriceId,
@@ -476,6 +478,7 @@ export class BillingController {
       await tenantsRepo.update({ tenant_id: tenant.id, id: tenant.id, row: UNPAID_PLAN_COLUMNS });
       logger.info(`[syncSubscriptionFromStripe] Subscription is unpaid — tenant ${tenant.id} set to free`);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+      await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
       return { synced: true, plan: 'free' };
     }
 
@@ -501,6 +504,7 @@ export class BillingController {
       });
       logger.info(`[syncSubscriptionFromStripe] No live subscription — tenant ${tenant.id} set to free`);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+      await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
       return { synced: true, plan: 'free' };
     }
 
@@ -550,6 +554,14 @@ export class BillingController {
       },
     });
     logger.info(`[syncSubscriptionFromStripe] Tenant ${tenant.id} synced to plan '${planName}' (${live.status})`);
+
+    // The checkout webhook cancels the subscription it replaces by comparing ids, and the row above
+    // already holds the new id. When this sync runs first, the older one must be cancelled here, or
+    // it would keep writing invoices. After the row is saved, so its `deleted` event is ignored.
+    const replaced = subscriptions.data.find((s) => s.id === tenant.stripe_subscription_id && s.id !== live.id);
+    if (replaced && (replaced.status === UNPAID_STATUS || isModifiableSubscriptionStatus(replaced.status))) {
+      await cancelSupersededSubscription(tenant.id, replaced.id);
+    }
 
     // Lower the Stripe-side quantity to the clamped value. Runs only on the clamp branch, after the
     // row above stored the live subscription id that `syncSubscriptionQuantity` reads, and that
@@ -679,6 +691,7 @@ export class BillingController {
     });
     logger.info(`[selectFreePlan] Tenant ${auth.tenant_id} chose the Free plan`);
     await syncInboxPurgeSchedule(tenantsRepo.db, auth.tenant_id);
+    await queueFreeTierDomainAssociation(tenantsRepo.db, auth.tenant_id);
 
     return { success: true, plan: 'free' };
   }

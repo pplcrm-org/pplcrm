@@ -1,14 +1,19 @@
+import type { Transaction } from 'kysely';
 import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
+import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { DEFAULT_LINK_SUBDOMAIN, getPlanDef, isValidDnsLabel, normalizeDnsLabel } from '@common';
 import { env } from '../../../../env';
 import { BadRequestError, ConflictError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
-import { SendGridWhitelabelService } from '../../../lib/mail/sendgrid-whitelabel.service';
+import { SendGridWhitelabelService, isValidSendgridKey } from '../../../lib/mail/sendgrid-whitelabel.service';
 import { assertPlanSelected } from '../../demo/demo-guard';
 import {
   DOMAIN_TAKEN_MESSAGE,
   PLATFORM_DOMAIN_MESSAGE,
+  VERIFIED_DOMAINS_KEY,
+  type VerifiedDomainEntry,
   isDomainHeldElsewhere,
   isPlatformDomain,
+  lockDomainList,
   normalizeSendingDomain,
   withSendingDomainLock,
 } from '../sending-domain-claims';
@@ -18,27 +23,6 @@ import {
   sweepVerificationThrottles,
   tenantDomainVerificationTimestamps,
 } from './verification-throttles';
-
-interface VerifiedDomainEntry {
-  domain: string;
-  domainAuthId?: string | number;
-  linkBrandingId?: string | number;
-  /** The label the click-tracking CNAME lives at (`<linkSubdomain>.<domain>`). Stored because
-   * `email` is only the default — a collision forces a different one, and the DNS checklist and
-   * every later re-verify have to point at the label actually in use. */
-  linkSubdomain?: string;
-  spf?: boolean;
-  dkim?: boolean;
-  dmarc?: boolean;
-  linkBranded?: boolean;
-  status?: string;
-  domainAuthDns?: Record<string, { valid?: boolean; host?: string; data?: string } | undefined>;
-  linkBrandingDns?: Record<string, { valid?: boolean; host?: string; data?: string } | undefined>;
-  /** Platform-key mode only: whether the parent-level records were associated with the
-   * subuser the tenant sends through. Retried on verify until true — subuser sends are
-   * unsigned without it. */
-  subuserAssociated?: boolean;
-}
 
 /** Verified sending domains: SendGrid domain authentication and click-tracking link branding. */
 export class VerifiedDomainsService extends SettingsService {
@@ -84,6 +68,28 @@ export class VerifiedDomainsService extends SettingsService {
     return { apiKey: env.sendgridApiKey, subuser: undefined, associateSubuser };
   }
 
+  /**
+   * Apply `change` to the workspace's domain list as it is now, and save it. `change` throws to save
+   * nothing. Returns the list before and after.
+   */
+  private async changeDomainList(
+    auth: IAuthKeyPayload,
+    trx: Transaction<Models>,
+    change: (current: VerifiedDomainEntry[]) => VerifiedDomainEntry[],
+  ): Promise<{ previous: VerifiedDomainEntry[]; updated: VerifiedDomainEntry[] }> {
+    const previous = await lockDomainList(trx, auth.tenant_id);
+    const updated = change(previous);
+    await this.getRepo().upsertMany(
+      {
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        entries: [{ key: VERIFIED_DOMAINS_KEY, value: updated }],
+      },
+      trx,
+    );
+    return { previous, updated };
+  }
+
   public async addVerifiedDomain(auth: IAuthKeyPayload, domain: string, linkSubdomain?: string) {
     await assertPlanSelected(this.getRepo().db, auth.tenant_id);
     const domainVal = normalizeSendingDomain(domain);
@@ -112,7 +118,13 @@ export class VerifiedDomainsService extends SettingsService {
     const creds = await this.resolveWhitelabelCredentials(auth.tenant_id);
     const sendgridSvc = new SendGridWhitelabelService();
     const domainAuth = await sendgridSvc.createDomainAuthentication(domainVal, creds.apiKey, creds.subuser);
-    const linkBranding = await sendgridSvc.createLinkBranding(domainVal, creds.apiKey, creds.subuser, linkLabel);
+    const linkBranding = await sendgridSvc
+      .createLinkBranding(domainVal, creds.apiKey, creds.subuser, linkLabel)
+      .catch(async (err: unknown) => {
+        // SendGrid would refuse the next attempt if the first record stayed behind.
+        await sendgridSvc.deleteDomainAuthentication(Number(domainAuth.id), creds.apiKey, creds.subuser);
+        throw err;
+      });
 
     // Platform-key mode: the records live at the parent level but the tenant's mail is sent
     // on-behalf-of a subuser — associate both with it. Failures are recorded and retried on
@@ -128,7 +140,7 @@ export class VerifiedDomainsService extends SettingsService {
       subuserAssociated = domainOk && linkOk;
     }
 
-    const newEntry = {
+    const newEntry: VerifiedDomainEntry = {
       domain: domainVal,
       status: 'pending',
       spf: false,
@@ -143,28 +155,22 @@ export class VerifiedDomainsService extends SettingsService {
       ...(creds.associateSubuser ? { subuserAssociated } : {}),
     };
 
-    const updatedList = [...currentList, newEntry];
-
-    const saved = await withSendingDomainLock(db, domainVal, async (trx) => {
-      if (await isDomainHeldElsewhere(trx, auth.tenant_id, domainVal)) return false;
-      await this.getRepo().upsertMany(
-        {
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          entries: [{ key: 'communications.verified_domains', value: updatedList }],
-        },
-        trx,
-      );
-      return true;
-    });
-    if (!saved) {
-      // Another workspace added it while SendGrid was answering: do not leave our records behind.
+    try {
+      return await withSendingDomainLock(db, domainVal, async (trx) => {
+        if (await isDomainHeldElsewhere(trx, auth.tenant_id, domainVal)) throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
+        const { updated } = await this.changeDomainList(auth, trx, (current) => {
+          if (current.some((d) => d.domain === domainVal)) throw new BadRequestError('This domain is already added.');
+          return [...current, newEntry];
+        });
+        return updated;
+      });
+    } catch (err) {
+      // Not saved, for example because it was added elsewhere while SendGrid was answering: do not
+      // leave our records behind.
       await sendgridSvc.deleteDomainAuthentication(Number(domainAuth.id), creds.apiKey, creds.subuser);
       await sendgridSvc.deleteLinkBranding(Number(linkBranding.id), creds.apiKey, creds.subuser);
-      throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
+      throw err;
     }
-
-    return updatedList;
   }
 
   /** Validates a caller-supplied click-tracking label, falling back to the default. */
@@ -221,39 +227,43 @@ export class VerifiedDomainsService extends SettingsService {
 
     const linkBranding = await sendgridSvc.createLinkBranding(domainVal, creds.apiKey, creds.subuser, linkLabel);
 
-    // Only once the replacement exists — a failed create would otherwise leave the tenant with
-    // no link branding at all and a domain that can never verify.
-    if (domainEntry.linkBrandingId) {
-      await sendgridSvc
-        .deleteLinkBranding(Number(domainEntry.linkBrandingId), creds.apiKey, creds.subuser)
-        .catch(() => undefined);
-    }
+    const linkOk = creds.associateSubuser
+      ? await sendgridSvc.associateLinkWithSubuser(linkBranding.id, creds.associateSubuser, creds.apiKey)
+      : false;
 
-    let subuserAssociated = domainEntry.subuserAssociated ?? false;
-    if (creds.associateSubuser) {
-      const linkOk = await sendgridSvc.associateLinkWithSubuser(linkBranding.id, creds.associateSubuser, creds.apiKey);
-      subuserAssociated = subuserAssociated && linkOk;
-    }
-
-    const updatedList = currentList.map((d) =>
-      d.domain === domainVal
-        ? {
-            ...d,
-            linkBrandingId: linkBranding.id,
-            linkSubdomain: linkBranding.subdomain || linkLabel,
-            linkBrandingDns: linkBranding.dns,
-            linkBranded: false,
-            status: 'pending',
-            ...(creds.associateSubuser ? { subuserAssociated } : {}),
+    const { previous, updated: updatedList } = await this.getRepo()
+      .db.transaction()
+      .execute((trx) =>
+        this.changeDomainList(auth, trx, (current) => {
+          if (!current.some((d) => d.domain === domainVal)) {
+            throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
           }
-        : d,
-    );
+          return current.map((d) =>
+            d.domain === domainVal
+              ? {
+                  ...d,
+                  linkBrandingId: linkBranding.id,
+                  linkSubdomain: linkBranding.subdomain || linkLabel,
+                  linkBrandingDns: linkBranding.dns,
+                  linkBranded: false,
+                  status: 'pending',
+                  ...(creds.associateSubuser ? { subuserAssociated: d.subuserAssociated === true && linkOk } : {}),
+                }
+              : d,
+          );
+        }),
+      )
+      .catch(async (err: unknown) => {
+        await sendgridSvc.deleteLinkBranding(Number(linkBranding.id), creds.apiKey, creds.subuser);
+        throw err;
+      });
 
-    await this.getRepo().upsertMany({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entries: [{ key: 'communications.verified_domains', value: updatedList }],
-    });
+    // Only once the replacement is saved — a failed create would otherwise leave the tenant with
+    // no link branding at all and a domain that can never verify.
+    const replacedId = previous.find((d) => d.domain === domainVal)?.linkBrandingId;
+    if (replacedId) {
+      await sendgridSvc.deleteLinkBranding(Number(replacedId), creds.apiKey, creds.subuser);
+    }
 
     await this.userActivity.log({
       tenant_id: auth.tenant_id,
@@ -314,7 +324,7 @@ export class VerifiedDomainsService extends SettingsService {
     const creds = await this.resolveWhitelabelCredentials(auth.tenant_id);
     const apiKey = creds.apiKey;
     const subuser = creds.subuser;
-    const hasValidKey = !!apiKey && apiKey.trim().startsWith('SG.') && apiKey.trim().length > 20;
+    const hasValidKey = isValidSendgridKey(apiKey);
 
     const sendgridSvc = new SendGridWhitelabelService();
 
@@ -383,7 +393,7 @@ export class VerifiedDomainsService extends SettingsService {
       dmarcVerified = dmarcVerified || mockPass;
     }
 
-    const updatedList = currentList.map((d) => {
+    const withResults = (d: VerifiedDomainEntry): VerifiedDomainEntry => {
       if (d.domain === domainVal) {
         // DMARC is recommended but not required for verified status: the sending records
         // (SPF + DKIM + link branding) authenticate the mail; DMARC is the tenant's own
@@ -414,24 +424,23 @@ export class VerifiedDomainsService extends SettingsService {
         };
       }
       return d;
-    });
+    };
 
-    await withSendingDomainLock(this.getRepo().db, domainVal, async (trx) => {
+    return withSendingDomainLock(this.getRepo().db, domainVal, async (trx) => {
       // Two workspaces could both hold a domain added before this rule. Only the first to verify keeps it.
       if (await isDomainHeldElsewhere(trx, auth.tenant_id, domainVal, true)) {
         throw new ConflictError(DOMAIN_TAKEN_MESSAGE);
       }
-      await this.getRepo().upsertMany(
-        {
-          tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          entries: [{ key: 'communications.verified_domains', value: updatedList }],
-        },
-        trx,
-      );
+      const { updated } = await this.changeDomainList(auth, trx, (current) => {
+        const entry = current.find((d) => d.domain === domainVal);
+        if (!entry) throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+        // Its SendGrid records were replaced during the check, so these results are about the old ones.
+        const isSameRecords =
+          entry.domainAuthId === domainEntry.domainAuthId && entry.linkBrandingId === domainEntry.linkBrandingId;
+        return isSameRecords ? current.map(withResults) : current;
+      });
+      return updated;
     });
-
-    return updatedList;
   }
 
   public async deleteVerifiedDomain(auth: IAuthKeyPayload, domain: string) {
@@ -468,42 +477,54 @@ export class VerifiedDomainsService extends SettingsService {
       await sendgridSvc.deleteLinkBranding(Number(domainEntry.linkBrandingId), creds.apiKey, creds.subuser);
     }
 
-    const updatedList = currentList.filter((d) => d.domain !== domainVal);
-
     // The From/reply-to pickers only ever offer addresses on a verified domain (DMARC needs
     // the domain, not just the address). Removing the domain out from under a stored choice
     // would otherwise surface as a send-guard failure at the next newsletter instead of here.
-    const entries: { key: string; value: unknown }[] = [{ key: 'communications.verified_domains', value: updatedList }];
-    const [fromRow, replyToRow, verifiedEmailsRow] = await Promise.all([
-      this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: 'communications.default_from_email' }),
-      this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: 'communications.reply_to' }),
-      this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: 'communications.verified_emails' }),
-    ]);
     const addressOnRemovedDomain = (value: unknown): boolean =>
       typeof value === 'string' && value.toLowerCase().trim().split('@')[1] === domainVal;
 
-    if (addressOnRemovedDomain(fromRow?.value)) {
-      entries.push({ key: 'communications.default_from_email', value: '' });
-    }
-    if (addressOnRemovedDomain(replyToRow?.value)) {
-      entries.push({ key: 'communications.reply_to', value: '' });
-    }
-    // Click-verified addresses on the removed domain go too. Leaving them made the pickers and the
-    // send worker's re-check treat the address as still usable after its domain — the thing DMARC
-    // actually aligns on — was deleted, including mid-send (REVIEW6 T2-9).
-    if (Array.isArray(verifiedEmailsRow?.value)) {
-      const remaining = verifiedEmailsRow.value.filter((entry) => !addressOnRemovedDomain(entry));
-      if (remaining.length !== verifiedEmailsRow.value.length) {
-        entries.push({ key: 'communications.verified_emails', value: remaining });
-      }
-    }
+    const { previous, updated: updatedList } = await this.getRepo()
+      .db.transaction()
+      .execute(async (trx) => {
+        const lists = await this.changeDomainList(auth, trx, (current) =>
+          current.filter((d) => d.domain !== domainVal),
+        );
+        const rows = await this.getRepo().findByKeys(
+          auth.tenant_id,
+          ['communications.default_from_email', 'communications.reply_to', 'communications.verified_emails'],
+          trx,
+        );
+        const stored = new Map(rows.map((r) => [r.key, r.value as unknown]));
+        const entries: { key: string; value: unknown }[] = [];
+        if (addressOnRemovedDomain(stored.get('communications.default_from_email'))) {
+          entries.push({ key: 'communications.default_from_email', value: '' });
+        }
+        if (addressOnRemovedDomain(stored.get('communications.reply_to'))) {
+          entries.push({ key: 'communications.reply_to', value: '' });
+        }
+        // Click-verified addresses on the removed domain go too. Leaving them made the pickers and the
+        // send worker's re-check treat the address as still usable after its domain — the thing DMARC
+        // actually aligns on — was deleted, including mid-send (REVIEW6 T2-9).
+        const verifiedEmails = stored.get('communications.verified_emails');
+        if (Array.isArray(verifiedEmails)) {
+          const remaining = verifiedEmails.filter((entry) => !addressOnRemovedDomain(entry));
+          if (remaining.length !== verifiedEmails.length) {
+            entries.push({ key: 'communications.verified_emails', value: remaining });
+          }
+        }
+        await this.getRepo().upsertMany({ tenant_id: auth.tenant_id, user_id: auth.user_id, entries }, trx);
+        return lists;
+      });
 
-    await this.getRepo().upsertMany({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      entries,
-    });
-
+    // Its SendGrid records may have been replaced while the old ones were being deleted. The entry
+    // that was removed names the current ones, and nothing else does any more.
+    const removed = previous.find((d) => d.domain === domainVal);
+    if (removed?.domainAuthId && removed.domainAuthId !== domainEntry.domainAuthId) {
+      await sendgridSvc.deleteDomainAuthentication(Number(removed.domainAuthId), creds.apiKey, creds.subuser);
+    }
+    if (removed?.linkBrandingId && removed.linkBrandingId !== domainEntry.linkBrandingId) {
+      await sendgridSvc.deleteLinkBranding(Number(removed.linkBrandingId), creds.apiKey, creds.subuser);
+    }
     return updatedList;
   }
 }

@@ -370,4 +370,6 @@ export interface TurfRefreshResult {
    * puts them into turfs of their own.
    */
   left_out: number;
+  /** Delivery outings only: waiting requests the outing took for doors it was already going to. */
+  requests_joined?: number;
 }

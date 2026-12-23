@@ -450,7 +450,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
       // One more column per boundary map, so a workspace holding both a riding map and a ward map
       // gets a column for each instead of the two names joined into one string.
       .select(areaSetOuterSelects(areaSetColumns))
-      .select(seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt))
+      .select(seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons))
       .select((eb) => [
         eb
           .selectFrom('persons')

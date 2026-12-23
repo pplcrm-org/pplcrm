@@ -30,9 +30,8 @@ import { SettingsService } from '../experiences/settings/services/settings-servi
  *  2. The session user, otherwise. `provideAppInitializer` awaits `auth.init()` before the
  *     router activates, so this is populated ahead of the first sidebar paint.
  *
- * Reading the snapshot alone would flicker on every cold load (nothing calls
- * `settings.load()` at boot — only individual pages do, ad hoc), and would stay wrong
- * forever on pages that never load it. In steady state both sources hold the same value,
+ * Reading the snapshot alone would flicker on every cold load (the app shell asks for the
+ * settings only once it is on screen), and would stay wrong when that request fails. In steady state both sources hold the same value,
  * so the snapshot arriving later resolves to the same string and nothing moves.
  */
 @Injectable({ providedIn: 'root' })

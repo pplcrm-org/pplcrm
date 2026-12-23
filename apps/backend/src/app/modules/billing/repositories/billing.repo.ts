@@ -10,7 +10,7 @@ interface CountRow {
 
 /**
  * The reads and writes the billing controller makes outside the `webhook_events` table: the
- * workspace's own row in `tenants`, its owner's account, and the counts shown before a downgrade.
+ * workspace's own row in `tenants` and the counts shown before a downgrade.
  */
 export class BillingRepo extends BaseRepository<'tenants'> {
   constructor() {
@@ -44,16 +44,6 @@ export class BillingRepo extends BaseRepository<'tenants'> {
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'active')
       .executeTakeFirst();
-  }
-
-  /**
-   * The email and first name of the account with this id. The id comes from `tenants.admin_id`,
-   * read by the caller for the workspace it is handling.
-   */
-  public findUserEmailById(
-    userId: string | null,
-  ): Promise<Pick<Selectable<Models['authusers']>, 'email' | 'first_name'> | undefined> {
-    return this.db.selectFrom('authusers').select(['email', 'first_name']).where('id', '=', userId).executeTakeFirst();
   }
 
   /** The person of the workspace whose main email equals `lowerCaseEmail`. */

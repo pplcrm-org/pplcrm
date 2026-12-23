@@ -12,6 +12,8 @@ import { isReservedStorageKey } from '../../lib/storage-key';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { html } from '../../lib/html-escape';
+import { isAlreadyCancelledInStripe } from '../../modules/donations/controller';
+import { getConnectedAccountId } from '../../modules/donations/stripe-connect';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
 
@@ -341,6 +343,106 @@ async function cancelSubscriptionOfWipedTenant(tenantId: string, subscriptionId:
   }
 }
 
+/** The workspace's own Stripe account and the donors' monthly gifts charged through it. */
+interface TenantMonthlyGifts {
+  accountId: string;
+  /** Subscriptions of the pledges that are not cancelled, including those whose last payment failed. */
+  subscriptionIds: string[];
+}
+
+const STRIPE_PAGE_SIZE = 100;
+
+/** Subscription states in which Stripe will never charge again. */
+const ENDED_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired'];
+
+/** Read before the wipe, which deletes both the account id and the pledges. Null when there is no real account. */
+async function readTenantMonthlyGifts(db: Kysely<Models>, tenantId: string): Promise<TenantMonthlyGifts | null> {
+  if (isMockMode) return null;
+  const accountId = await getConnectedAccountId(tenantId);
+  if (accountId == null || accountId.startsWith('acct_mock_')) return null;
+  const pledges = await db
+    .selectFrom('donation_pledges')
+    .select('stripe_subscription_id')
+    .where('tenant_id', '=', tenantId)
+    .where('status', '!=', 'cancelled')
+    .where('stripe_subscription_id', 'is not', null)
+    .execute();
+  const subscriptionIds = pledges
+    .map((pledge) => pledge.stripe_subscription_id)
+    .filter((id): id is string => id != null && !id.startsWith('sub_mock_'));
+  return { accountId, subscriptionIds };
+}
+
+/**
+ * Monthly gifts Stripe holds for the workspace, after closing the checkout pages donors still have
+ * open. A gift started a moment ago is in Stripe before its event reaches us, so the pledge rows
+ * alone would miss it (same reasoning as `disconnect` in stripe-connect.ts).
+ */
+async function listMonthlyGiftsInStripe(tenantId: string, accountId: string): Promise<string[]> {
+  const stripe = getStripe();
+  const onAccount = { stripeAccount: accountId };
+
+  const openCheckoutIds: string[] = [];
+  for await (const session of stripe.checkout.sessions.list({ status: 'open', limit: STRIPE_PAGE_SIZE }, onAccount)) {
+    if (session.mode === 'subscription') openCheckoutIds.push(session.id);
+  }
+  for (const sessionId of openCheckoutIds) {
+    try {
+      await stripe.checkout.sessions.expire(sessionId, {}, onAccount);
+    } catch (err) {
+      // The donor just paid: the subscription is in the list below.
+      logger.info({ err, tenantId, sessionId }, 'A checkout of a wiped tenant could not be closed');
+    }
+  }
+
+  const ids: string[] = [];
+  for await (const subscription of stripe.subscriptions.list({ limit: STRIPE_PAGE_SIZE }, onAccount)) {
+    if (subscription.metadata?.['tenantId'] !== tenantId) continue;
+    if (!ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) ids.push(subscription.id);
+  }
+  return ids;
+}
+
+/**
+ * Cancel the donors' monthly gifts of a wiped workspace on its own Stripe account. Without this the
+ * donors stay charged every month, and neither they nor the organization can cancel it in pplCRM.
+ * Runs after the wipe commits, so a wipe that rolls back ends no gift. Each gift is handled on its
+ * own, and a failure is reported like the one of the workspace's own subscription above.
+ */
+async function cancelMonthlyGiftsOfWipedTenant(tenantId: string, gifts: TenantMonthlyGifts): Promise<void> {
+  const { accountId } = gifts;
+  const report = (err: unknown, message: string, ids: { subscriptionId?: string }): void => {
+    logger.error({ err, tenantId, accountId, ...ids }, message);
+    Sentry.captureException(err, {
+      tags: { jobType: 'perform_scheduled_deletions' },
+      extra: { tenantId, accountId, ...ids, consequence: 'donor-may-still-be-charged-after-tenant-wipe' },
+    });
+  };
+
+  const subscriptionIds = new Set(gifts.subscriptionIds);
+  try {
+    for (const id of await listMonthlyGiftsInStripe(tenantId, accountId)) subscriptionIds.add(id);
+  } catch (err) {
+    report(
+      err,
+      'Could not list the monthly gifts of a wiped tenant in Stripe; check its connected account by hand',
+      {},
+    );
+  }
+
+  let cancelled = 0;
+  for (const subscriptionId of subscriptionIds) {
+    try {
+      await getStripe().subscriptions.cancel(subscriptionId, {}, { stripeAccount: accountId });
+      cancelled++;
+    } catch (err) {
+      if (isAlreadyCancelledInStripe(err)) continue;
+      report(err, 'Failed to cancel a monthly gift of a wiped tenant; cancel it by hand in Stripe', { subscriptionId });
+    }
+  }
+  if (cancelled > 0) logger.info({ tenantId, accountId, cancelled }, 'Cancelled the monthly gifts of a wiped tenant');
+}
+
 export async function handlePerformScheduledDeletions(db: Kysely<Models>): Promise<void> {
   // The reschedule lives in the finally: even if the framing queries below throw, the cron chain
   // must never die — the worker's rescheduleCronJobOnFailure is only a backstop, not the plan.
@@ -404,9 +506,11 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
 
     // Everything the wipe destroys that is needed afterwards is read first: the owner addresses
     // (for the confirmation email), the Stripe subscription id (stored only on the `tenants` row),
-    // and every blob key the workspace owns (stored only on rows the wipe deletes).
+    // the donors' monthly gifts (stored only on the pledges), and every blob key the workspace owns
+    // (stored only on rows the wipe deletes).
     let ownerUsers: { email: string | null; first_name: string | null }[];
     let subscriptionId: string | null;
+    let monthlyGifts: TenantMonthlyGifts | null;
     let blobKeys: string[];
     try {
       const tenantRow = await db
@@ -423,6 +527,7 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
         .where('role', '=', 'owner')
         .execute();
 
+      monthlyGifts = await readTenantMonthlyGifts(db, tenantId);
       blobKeys = await collectTenantBlobKeys(db, tenantId);
 
       logger.info(`Hard-deleting tenant ${tenantId} (deletion_scheduled_at <= now)…`);
@@ -439,6 +544,9 @@ export async function performScheduledDeletions(db: Kysely<Models>): Promise<voi
     // because the `tenants` row that stored it is now gone.
     if (subscriptionId != null) {
       await cancelSubscriptionOfWipedTenant(tenantId, subscriptionId);
+    }
+    if (monthlyGifts != null) {
+      await cancelMonthlyGiftsOfWipedTenant(tenantId, monthlyGifts);
     }
 
     // After commit, never before: a blob deleted inside the transaction would be gone even if the

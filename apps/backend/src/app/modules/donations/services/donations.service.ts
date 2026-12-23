@@ -188,6 +188,12 @@ export class DonationsService {
     return toWorkspaceCurrency(await this.getSettingVal(tenantId, 'organization.currency'));
   }
 
+  /** Formats amounts that belong to the workspace, such as its limit, in the workspace currency. */
+  private async workspaceMoney(tenantId: string): Promise<(cents: number) => string> {
+    const currency = await this.getWorkspaceCurrency(tenantId);
+    return (cents) => formatMoney(cents, currency);
+  }
+
   /**
    * The workspace's transaction currency, lowercased for Stripe. Falls back to the default
    * rather than throwing: a workspace that never opened Settings still has to be able to
@@ -273,21 +279,23 @@ export class DonationsService {
     const effectiveAmount = amountCents * Math.max(fewestPayments, payments);
 
     if (effectiveAmount > 0 && cumulative + effectiveAmount > limitCents) {
-      const allowedAmount = Math.max(0, limitCents - cumulative) / 100;
+      const money = await this.workspaceMoney(tenantId);
+      const allowedAmount = money(Math.max(0, limitCents - cumulative));
       const periodLabel = periodName ? `during the "${periodName}" period` : 'this year';
-      const limitLabel = limitCents / 100;
+      const limitLabel = money(limitCents);
       return {
         eligible: false,
-        reason: `Donation exceeds the maximum limit of $${limitLabel} ${periodLabel}. Already donated: $${cumulative / 100}. Maximum additional allowed: $${allowedAmount}.`,
+        reason: `Donation exceeds the maximum limit of ${limitLabel} ${periodLabel}. Already donated: ${money(cumulative)}. Maximum additional allowed: ${allowedAmount}.`,
         publicReason: options?.isRecurring
-          ? `This monthly gift would go over this organization's contribution limit of $${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`
-          : `This gift would go over this organization's contribution limit of $${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`,
+          ? `This monthly gift would go over this organization's contribution limit of ${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`
+          : `This gift would go over this organization's contribution limit of ${limitLabel} per person ${periodLabel}. Please choose a smaller amount, or contact the organization.`,
       };
     }
 
     const isYearlyLimit = periodName === null;
     if (options?.isRecurring && isYearlyLimit && amountCents * MONTHS_PER_YEAR > limitCents) {
-      const reason = `A monthly gift of $${amountCents / 100} adds up to $${(amountCents * MONTHS_PER_YEAR) / 100} over a full year, which exceeds the maximum limit of $${limitCents / 100} per year.`;
+      const money = await this.workspaceMoney(tenantId);
+      const reason = `A monthly gift of ${money(amountCents)} adds up to ${money(amountCents * MONTHS_PER_YEAR)} over a full year, which exceeds the maximum limit of ${money(limitCents)} per year.`;
       return { eligible: false, reason, publicReason: reason };
     }
 
@@ -571,7 +579,7 @@ export class DonationsService {
           tenant_id: tenantId,
           user_id: userId,
           person_id: personId,
-          activity: `Started a monthly pledge of $${monthlyAmountCents / 100}/month`,
+          activity: `Started a monthly pledge of ${formatMoney(monthlyAmountCents, toWorkspaceCurrency(currency))}/month`,
         },
         trx,
       );
@@ -693,7 +701,7 @@ export class DonationsService {
               tenant_id: tenantId,
               user_id: userId,
               person_id: personId,
-              activity: `Collected a donation of $${amountCents / 100}`,
+              activity: `Collected a donation of ${formatMoney(amountCents, toWorkspaceCurrency(currency))}`,
             },
             trx,
           );
@@ -772,7 +780,7 @@ export class DonationsService {
               tenant_id: tenantId,
               user_id: userId,
               person_id: donation.person_id,
-              activity: `Donation of $${donation.amount / 100} ${verb}`,
+              activity: `Donation of ${formatMoney(donation.amount, toWorkspaceCurrency(donation.currency))} ${verb}`,
             },
             trx,
           );
@@ -861,7 +869,7 @@ export class DonationsService {
               tenant_id: tenantId,
               user_id: userId,
               person_id: donation.person_id,
-              activity: `Donation of $${donation.amount / 100} chargeback resolved in your favour`,
+              activity: `Donation of ${formatMoney(donation.amount, toWorkspaceCurrency(donation.currency))} chargeback resolved in your favour`,
             },
             trx,
           );

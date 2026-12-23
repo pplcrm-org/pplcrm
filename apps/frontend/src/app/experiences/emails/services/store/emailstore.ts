@@ -249,6 +249,15 @@ export class EmailsStore {
     this.state.selectEmail(email, opts);
   }
 
+  /**
+   * Ends the selection after `emailId` has been moved away. An email the user opened while the move
+   * was running stays open.
+   */
+  public closeMovedEmail(emailId: EmailId): void {
+    const chosen = this.state.chosenEmailId();
+    if (chosen === null || chosen === String(emailId)) this.selectEmail(null);
+  }
+
   public selectFolder(folder: EmailFolderType | null): void {
     this.folders.selectFolder(folder);
   }

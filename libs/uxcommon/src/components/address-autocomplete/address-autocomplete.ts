@@ -42,7 +42,8 @@ export class AddressAutocomplete implements OnInit {
 
   public readonly disabled = input<boolean>(false);
   public readonly placeholder = input<string>('Start typing an address…');
-  public readonly regionCodes = input<string[]>(['ca']);
+  /** The countries Google may suggest addresses from, and no others. Both the product serves by default. */
+  public readonly regionCodes = input<string[]>(['ca', 'us']);
   /** Seeds the field and reflects programmatic changes (for field-of-record use). */
   public readonly value = input<string>('');
 

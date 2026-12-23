@@ -41,7 +41,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): configure the regime in Workspace settings → Donations, then issue receipts by hand or turn on auto-issue. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+        text: 'Most gifts arrive on their own through a fundraising page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
@@ -116,7 +116,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Addresses feed tax receipts',
-        text: 'The year-end run can only issue an official tax receipt to a donor with a mailing address on file. The portal asks donors to keep their own address current, which quietly turns year-end summaries into real tax receipts without any data entry on your side.',
+        text: 'The year-end run can only issue an official tax receipt to a donor whose mailing address is on file or was given with a gift that year. The portal asks donors to keep their own address current, which quietly turns year-end summaries into real tax receipts without any data entry on your side.',
       },
       { kind: 'h2', id: 'pages', text: 'Fundraising pages: money online' },
       {
@@ -222,7 +222,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'statements', text: 'The year-end run' },
       {
         kind: 'p',
-        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead.',
+        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead.',
       },
       {
         kind: 'p',
@@ -230,7 +230,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'If a donor’s email address is refused, the run continues with everyone else. The document is marked **Email failed**, and the **Failed** column of the run counts it. Turn on **Needs attention only** to list these documents, then download the PDF and send it yourself. If the mail service is briefly unavailable, the run waits and tries again on its own for several hours.',
+        text: 'If a donor’s email address is refused, the run continues with everyone else. The document is marked **Email failed**, and the **Failed** column of the run counts it. Turn on **Needs attention only** to list these documents, then download the PDF and send it yourself. If the mail service is briefly unavailable, the run waits and tries again on its own for several hours. A receipt is also marked **Email failed**, with the reason, when it was not sent because your workspace’s sending is paused or demo data is still loaded.',
       },
       { kind: 'h2', id: 'issuing', text: 'Issuing a tax receipt on request' },
       {
@@ -244,6 +244,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'A tax receipt needs the donor’s **mailing address** — online checkout collects it, and the Record donation dialog requires it. An older gift recorded without one shows “needs donor address”: add an address to the donor’s household, then issue. The immediate donation receipt is unaffected; it needs no address.',
+      },
+      {
+        kind: 'p',
+        text: 'Receipts can print names and addresses in the Latin, Greek and Cyrillic alphabets. If a name uses other characters, such as Arabic or Chinese, the PDF is marked as failed and says which characters it could not print. Enter that name in Latin letters, then press **Replace** on the tax receipt.',
       },
       {
         kind: 'p',
@@ -263,7 +267,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'demo-receipts', text: 'The sample receipts in a new workspace' },
       {
         kind: 'p',
-        text: 'A workspace that starts with sample donations also starts with a donation receipt for each of them, so the ledger reads the way the real thing behaves. A charity or church workspace adds a few sample official tax receipts on top, configured under the sample organization’s name and registration number. All of it is cleared when you remove the demo data — your own details replace them, and nothing real is ever issued under the sample ones. See [Demo mode and sample data](/help/demo-mode).',
+        text: 'A workspace that starts with sample donations also starts with a donation receipt for each of them, so the ledger reads the way the real thing behaves. A charity or church workspace adds a few sample official tax receipts on top, configured under the sample organization’s name and registration number. All of it is cleared when you remove the demo data, together with any receipt or statement you issued for a sample gift. Receipt settings you entered yourself are kept; sample details you left unchanged are removed. Your own receipts are then numbered from 1. If you issued a receipt for a real gift during the demo, it keeps its number and the next one follows it. See [Demo mode and sample data](/help/demo-mode).',
       },
     ],
   },
@@ -566,7 +570,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests near the outing’s stops, removes withdrawn requests and keeps completed stops.',
+          'To update an outing, open its row menu and select **Refresh doors from the request pool**. This adds newly approved requests near the outing’s stops and at stops still to be delivered, removes withdrawn requests and keeps completed stops.',
           'Declining a request removes that stop from the volunteer’s list. Retiring the outing returns outstanding requests to the pool.',
           'On the phone, tap **Navigate**, **Delivered** or **Couldn’t deliver**. Staff can see the reason for a missed delivery. One tap records both items at a combined sign and flyer stop. Drivers can record results offline.',
         ],
@@ -576,7 +580,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Needs canvassers**: cut and ready to walk, but nobody is on it yet.',
-          '**Links sent**: its canvassers have their personal Companion links. No knocks logged yet.',
+          '**Links sent**: its canvassers have their personal Companion links or joined with its code. No knocks logged yet.',
           '**Knocking now**: a knock was logged on this turf in the last few hours.',
           '**Every door knocked**: every door in the turf has been tried at least once.',
           '**Retired**: closed to new knocks. Everything it collected stays in the field report.',
@@ -694,7 +698,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
+        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. It also stops working if your account is deactivated or you are no longer an administrator. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
@@ -771,7 +775,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
+        text: '**End shift on this device**, on the volunteer’s **Me** tab, signs that phone out: the device session is revoked, so the phone has to verify a fresh one-time code before it can see the turf again. Worth doing on a shared or borrowed phone, and worth knowing before doing it on a personal one. It syncs anything still waiting first and deletes the turf from the phone. If something cannot be sent, it says how many results are left. They stay on the phone and are sent after the same volunteer signs in there again and opens the turf. A volunteer who joined with a QR code signs in by scanning it again or entering its code. A volunteer who ends a shift by mistake is not locked out — their turf assignment is untouched, and they verify a code and carry on.',
       },
       {
         kind: 'p',
@@ -817,7 +821,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. A closed shift shows an end time and totals, never a position.',
+          '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. Results recorded without signal are credited to the shift once the phone sends them. A closed shift shows an end time and totals, never a position.',
           '**Coordinates are deleted every night.** Only the day’s totals survive: when the shift ran, doors knocked, distance walked.',
           '**The volunteer always knows.** The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
           '**Canvassers never see each other’s positions.** The Live tab, and the matching blocks on the person record and the turf page, are visible to admins and owners only.',
@@ -831,7 +835,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'report', text: 'The field report' },
       {
         kind: 'p',
-        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
+        text: 'Open **Field report** to review doors visited, conversations, contact rates, support levels and survey answers. Check daily visits, team and individual results, and when people answered most often. Choose a date range or select **Export CSV** for figures by team and day. Days and hours follow the time zone under **Settings → Organization**. The report uses synced visits and leaves out results a volunteer undid. Deleting a household preserves past visit counts but erases the notes, phone number and email address recorded at that door.',
       },
       {
         kind: 'p',
@@ -915,7 +919,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list, unless the outing carries another request for the same house. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
+        text: 'Requests approved after the cut? **Refresh doors from the request pool** (in the outing’s row menu) pulls in the ones near the outing’s doors, adds a second request to a door the outing is still delivering to, and drops doors whose requests were declined; doors already delivered stay put. Retiring an outing returns its undelivered requests to the pool for the next batch. Declining a request mid-outing takes its door off the volunteer’s list, unless the outing carries another request for the same house. See [Canvassing](/help/canvassing) for everything outings share with turfs — assignment, join QR codes, progress, the field report.',
       },
       {
         kind: 'p',

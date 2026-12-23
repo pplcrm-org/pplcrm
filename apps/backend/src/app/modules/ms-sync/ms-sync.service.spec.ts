@@ -538,7 +538,9 @@ describe('MsSyncService initial window (integration)', () => {
   describe('a message that could not be saved', () => {
     const withRetries = (inbox: Record<string, number>) =>
       JSON.stringify({ ...JSON.parse(storedDeltaMap()), _retry: { inbox } });
-    const byIdUrls = () => requestedUrls().filter((u) => u.includes('/messages/') && !u.includes('/messages/delta'));
+    /** Requests for a single message by id; listing a new message's attachments is not one. */
+    const byIdUrls = () =>
+      requestedUrls().filter((u) => /\/messages\//.test(u) && !/\/messages\/delta|\/attachments\?/.test(u));
 
     function graphError(statusCode: number) {
       return Object.assign(new Error('Graph refused'), { statusCode });
@@ -547,6 +549,7 @@ describe('MsSyncService initial window (integration)', () => {
     /** Empty deltas (or `delta` for the Inbox); `byId` answers a request for a single message. */
     function respond(byId: (url: string) => unknown, delta: unknown[] = []) {
       graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) return { value: [] };
         if (!url.includes('/messages/delta')) return byId(url);
         return {
           value: url.includes('/mailFolders/inbox/') ? delta : [],
@@ -840,6 +843,46 @@ describe('MsSyncService initial window (integration)', () => {
 
       expect(await survives('NO_LIST')).toBe(false);
       expect(JSON.parse(String((await storedRow())?.delta_link))._retry).toEqual({ inbox: { NO_LIST: 1 } });
+    });
+
+    // shared2-7: Graph says hasAttachments is false when a message has only inline attachments, so a
+    // file marked inline that the body does not show was never listed.
+    it('stores a file marked inline that the body does not show, though Graph says there are no attachments', async () => {
+      graphGet.mockImplementation(async (url: string) => {
+        if (url.includes('/attachments?')) {
+          return {
+            value: [
+              {
+                id: 'PDF',
+                name: 'form.pdf',
+                contentType: 'application/pdf',
+                size: 9_000_000,
+                isInline: true,
+                contentId: null,
+              },
+            ],
+          };
+        }
+        return {
+          value: url.includes('/mailFolders/inbox/')
+            ? [{ ...graphMessage('INLINE_PDF', '<pdf@example.com>'), hasAttachments: false }]
+            : [],
+          '@odata.deltaLink': 'https://graph/delta-next',
+        };
+      });
+      await new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any).syncTenant(
+        tenantId,
+        campaignId,
+        userId,
+      );
+
+      expect(
+        await db
+          .selectFrom('email_attachments')
+          .select(['filename', 'is_inline'])
+          .where('tenant_id', '=', tenantId)
+          .execute(),
+      ).toEqual([{ filename: 'form.pdf', is_inline: false }]);
     });
 
     it('renews the access token when Graph refuses it while listing attachments', async () => {

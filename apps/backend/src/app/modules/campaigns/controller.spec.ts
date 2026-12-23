@@ -475,6 +475,20 @@ describe('CampaignsController', () => {
     await controller.setSubscription({ campaign_id: officeId, person_id: personId, status: 'subscribed' }, auth);
     await controller.setSubscription({ campaign_id: electionId, person_id: personId, status: 'unsubscribed' }, auth);
 
+    // Sweep frontend2-4: each entry names the person, so the activity feed can.
+    await controller.upsertPersonFact({ campaign_id: officeId, person_id: personId, support_level: 'strong' }, auth);
+    const log = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'persons')
+      .execute();
+    expect(log.map((l: { metadata: Record<string, unknown> }) => l.metadata['entity_label'])).toEqual([
+      'Subscriber Test',
+      'Subscriber Test',
+      'Subscriber Test',
+    ]);
+
     const payload = await controller.getPersonSubscriptions(personId, auth);
     expect(payload.subscriptions).toHaveLength(2);
     const byCampaign = new Map(payload.subscriptions.map((s) => [String(s.campaign_id), s.status]));

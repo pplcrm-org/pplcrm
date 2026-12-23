@@ -516,7 +516,10 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
       query = query.where(({ eb, or, and }) =>
         or([
           eb('reissue_required', '=', true),
-          and([eb('status', '=', 'issued'), eb('email_failed_at', 'is not', null)]),
+          and([
+            eb('status', '=', 'issued'),
+            or([eb('email_failed_at', 'is not', null), eb('pdf_failed_at', 'is not', null)]),
+          ]),
         ]),
       );
     }

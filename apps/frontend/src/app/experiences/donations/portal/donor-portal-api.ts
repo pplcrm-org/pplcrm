@@ -23,6 +23,7 @@ export interface DonorPortalDonation {
   amount_cents: number;
   /** Part of `amount_cents` that was given back; 0 unless the gift was partly refunded. */
   refunded_amount_cents: number;
+  currency: string;
   date: string;
   method: string;
   status: string;

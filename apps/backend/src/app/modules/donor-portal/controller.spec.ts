@@ -265,6 +265,7 @@ describe('DonorPortalController (integration)', () => {
         campaign_id: seed.campaignId,
         person_id: seed.personId,
         amount: 2000,
+        currency: 'GBP',
         status: 'refunded',
         refunded_at: refundedAt,
       })
@@ -279,6 +280,8 @@ describe('DonorPortalController (integration)', () => {
     const intact = summary.donations.find((d) => d.status === 'succeeded');
     expect(refunded?.refunded_at).toBe(refundedAt.toISOString());
     expect(refunded?.amount_cents).toBe(2000);
+    // money2-6: the page formats each gift in the currency it was charged in.
+    expect([refunded?.currency, intact?.currency]).toEqual(['GBP', 'CAD']);
     expect(intact?.refunded_at).toBeNull();
     expect(summary.address).toEqual({
       street: '12 Maple St',

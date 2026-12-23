@@ -109,6 +109,15 @@ describe('POST /api/emails/drafts', () => {
     });
   });
 
+  // shared2-6: an unfinished address blocked the save. Only sending needs valid addresses.
+  it('saves an unfinished address and a 998-character subject, and reads them back', async () => {
+    const subject = 'a'.repeat(998);
+    const res = await save({ to: '["Jane"]', cc: '["Bob at the office"]', subject });
+    expect(res.statusCode).toBe(200);
+    const draft = await new EmailsController().getDraft(caller.tenant_id, caller.user_id, res.json().data.id, 'owner');
+    expect(draft).toMatchObject({ subject, to_list: ['Jane'], cc_list: ['Bob at the office'] });
+  });
+
   it('refuses a message over the limit with a 413 instead of cutting it', async () => {
     const res = await save({ html: 'a'.repeat(10 * 1024 * 1024 + 1) });
     expect(res.statusCode).toBe(413);
@@ -120,9 +129,9 @@ describe('POST /api/emails/drafts', () => {
     const many = JSON.stringify(Array.from({ length: 101 }, (_, i) => `p${i}@example.com`));
     const bad: Record<string, string>[] = [
       { to: many },
-      { cc: '["not-an-address"]' },
+      { cc: JSON.stringify(['x'.repeat(321)]) },
       { bcc: '{not json' },
-      { subject: 'a'.repeat(501) },
+      { subject: 'a'.repeat(999) },
       { answering: '{"emailId":"x","kind":"reply"}' },
       { campaignId: '' },
       { id: 'abc' },

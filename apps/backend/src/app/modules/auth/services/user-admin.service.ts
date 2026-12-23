@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto';
 import { sql } from 'kysely';
 import type { Transaction } from 'kysely';
-import { DEFAULT_AUTH_ROLE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
+import { DEFAULT_AUTH_ROLE, MAX_PAGE_SIZE, isAuthRole, isPrivilegedRole } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, InviteAuthUserType, getAllOptionsType } from '../../../../../../../libs/common/src';
 import type { AuthUsersType, Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { signedFileDownloadUrl } from '../../../lib/signed-download';
@@ -454,9 +454,11 @@ export class AuthUserAdminService extends AuthServiceBase {
     return { ...sanitized, avatar_url, stats };
   }
 
+  /** Every user, for the pickers and filters. They do not page, so the grid's default limit of 50 is not used. */
   public async getUsersList(auth: IAuthKeyPayload) {
     const result = await this.getRepo().getAllWithCounts({
       tenant_id: auth.tenant_id,
+      options: { limit: MAX_PAGE_SIZE },
     });
     return result.rows.map((row) => ({
       ...this.sanitizeUser(row),

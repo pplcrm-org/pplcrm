@@ -167,6 +167,17 @@ describe('runImportEmailVerification', () => {
       expect(updates).toEqual([{ table: 'data_imports', values: { verified_row_offset: 7 } }]);
     });
 
+    // Sweep records2-9: the last run's null left the earlier runs' results out of the summary email.
+    it('returns what earlier runs stored when this run carried no email address', async () => {
+      const stored = { checked: 100, valid: 60, dead_domain: 40, suppressed_new: 40, tripwire: 'pause' };
+      const { db, updates } = makeFakeDb({ data_imports: [{ email_verification: stored }] });
+
+      const summary = await runImportEmailVerification(db, SEGMENT, [{ email: '' }], verifier);
+
+      expect(summary).toMatchObject(stored);
+      expect(updates).toEqual([{ table: 'data_imports', values: { verified_row_offset: 7 } }]);
+    });
+
     it('does not move when the check fails', async () => {
       const { db, updates } = makeFakeDb({ email_suppressions: [] });
       vi.spyOn(verifier, 'verifyDomains').mockRejectedValueOnce(new Error('resolver down'));

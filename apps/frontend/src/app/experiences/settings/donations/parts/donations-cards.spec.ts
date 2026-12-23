@@ -1,4 +1,5 @@
 import type { Type } from '@angular/core';
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -53,6 +54,7 @@ describe('DonationsSettingsComponent card components', () => {
     updateDonationPeriod: ReturnType<typeof vi.fn>;
   };
   let settings: {
+    snapshotSignal: ReturnType<typeof signal<Record<string, unknown>>>;
     getValue: (key: string, fallback: unknown) => unknown;
     load: ReturnType<typeof vi.fn>;
     upsert: ReturnType<typeof vi.fn>;
@@ -132,6 +134,7 @@ describe('DonationsSettingsComponent card components', () => {
       updateDonationPeriod: vi.fn().mockResolvedValue(undefined),
     };
     settings = {
+      snapshotSignal: signal<Record<string, unknown>>({}),
       getValue: (key, fallback) => (key in SAVED ? SAVED[key] : fallback),
       load: vi.fn().mockResolvedValue(undefined),
       upsert: vi.fn().mockResolvedValue(undefined),
@@ -195,6 +198,19 @@ describe('DonationsSettingsComponent card components', () => {
     expect(target.parentElement?.tagName).toBe('PC-DONATIONS-RESIDENCY-CARD');
   });
 
+  // frontend2-9: with <base href="/"> the browser would leave the settings page for /#residency-restrictions-card.
+  it('moves to the residency card, without leaving the page, when the banner link is clicked', () => {
+    document.body.appendChild(root());
+    const target = find<HTMLElement>('#residency-restrictions-card');
+    target.scrollIntoView = vi.fn();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    find<HTMLAnchorElement>('.alert-warning a').dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(target.scrollIntoView).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(target);
+  });
+
   it('shows in the Stripe card the country the first load picked, and writes a newly chosen one to the page', () => {
     // The first load read the workspace's country (Canada) and made it the default.
     expect(page['state'].stripeCountry()).toBe('CA');
@@ -214,6 +230,20 @@ describe('DonationsSettingsComponent card components', () => {
 
     expect(donations.updateDonationPeriod).toHaveBeenCalledWith({ id: '7', is_active: false });
     expect(donations.getDonationPeriods).toHaveBeenCalledTimes(2);
+  });
+
+  // money2-6
+  it('shows limits and tiers in the workspace currency', async () => {
+    settings.snapshotSignal.set({ 'organization.currency': 'GBP' });
+    await settle();
+    expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('£1,200.00 limit');
+    const tiers = find<HTMLElement>('pc-donations-tiers-card').textContent ?? '';
+    expect(tiers).toContain('first £400.00 donated');
+    expect(tiers).toContain('exceeding £400.00.');
+    expect(tiers).toContain('Bracket upper limit (GBP)');
+    await press('Add Period');
+    expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('Limit per Donor (GBP)');
+    expect(root().textContent).not.toContain('$');
   });
 
   it('offers every open campaign for a new period, with the one being worked in chosen', async () => {

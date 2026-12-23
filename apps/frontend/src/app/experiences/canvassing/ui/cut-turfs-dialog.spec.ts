@@ -185,6 +185,50 @@ describe('CutTurfsDialog', () => {
       });
     });
 
+    // frontend2-10: the select was built again and showed the first list, while the dialog kept the third.
+    describe('the list select, when it is shown again', () => {
+      async function selectWithThreeLists(): Promise<() => HTMLSelectElement> {
+        const rows = ['1', '2', '3'].map((id) => ({ id, name: `List ${id}`, object: 'people', list_size: 1 }));
+        mockLists.getAllWithCounts.mockResolvedValue({ rows, count: rows.length });
+        mockCanvassing.previewCut.mockResolvedValue(enginePreview);
+        await component['loadUniverses']();
+        component['chooseMode']('canvass');
+        component['chooseList']();
+        fixture.detectChanges();
+        return () => {
+          fixture.detectChanges();
+          const select = (fixture.nativeElement as HTMLElement).querySelector('select');
+          if (!select) throw new Error('expected the list select');
+          return select;
+        };
+      }
+
+      it('still shows the chosen list after Back, and after a preset was tried', async () => {
+        const select = await selectWithThreeLists();
+        expect(select().value).toBe('');
+        select().value = '3';
+        select().dispatchEvent(new Event('change'));
+
+        await component['continueToSize']();
+        fixture.detectChanges();
+        component['back']();
+        expect(select().value).toBe('3');
+
+        component['choosePreset']('everyone');
+        fixture.detectChanges();
+        component['chooseList']();
+        expect(select().value).toBe('3');
+      });
+
+      it('shows no list while none is chosen', async () => {
+        const select = await selectWithThreeLists();
+        component['choosePreset']('everyone');
+        fixture.detectChanges();
+        component['chooseList']();
+        expect(select().value).toBe('');
+      });
+    });
+
     it('a failed universe resolve stays on step 2 and reports the error', async () => {
       mockCanvassing.ensureUniverseList.mockRejectedValue(new Error('offline'));
       component['chooseMode']('canvass');

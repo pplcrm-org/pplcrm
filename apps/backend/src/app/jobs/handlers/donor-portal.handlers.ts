@@ -1,3 +1,4 @@
+import { formatMoney, toWorkspaceCurrency } from '@common';
 import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -93,6 +94,7 @@ export async function handleNotifyDonorPledgeCancelled(
     .leftJoin('persons', 'persons.id', 'donation_pledges.person_id')
     .select([
       'donation_pledges.monthly_amount',
+      'donation_pledges.currency',
       'donation_pledges.person_id',
       db.fn.coalesce('persons.first_name', 'donation_pledges.first_name').as('first_name'),
       db.fn.coalesce('persons.last_name', 'donation_pledges.last_name').as('last_name'),
@@ -103,7 +105,7 @@ export async function handleNotifyDonorPledgeCancelled(
   if (!pledge) return;
 
   const donorName = [pledge.first_name, pledge.last_name].filter(Boolean).join(' ') || 'A donor';
-  const amount = `$${Number(pledge.monthly_amount) / 100}/month`;
+  const amount = `${formatMoney(Number(pledge.monthly_amount), toWorkspaceCurrency(pledge.currency))}/month`;
   const how = job.source === 'portal' ? 'from their giving portal' : 'through the payment provider';
   const summary = `${donorName} cancelled their ${amount} gift ${how}.`;
 

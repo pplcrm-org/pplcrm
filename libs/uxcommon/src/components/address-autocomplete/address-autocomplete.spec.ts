@@ -164,8 +164,8 @@ describe('AddressAutocomplete — place fields requested from Google (NET-3)', (
     const { options } = await autocomplete();
 
     expect(options.fields).toEqual(EXPECTED_FIELDS);
-    // The options that were already there are unchanged.
-    expect(options.componentRestrictions).toEqual({ country: ['ca'] });
+    // Both countries the product serves, unless the page names one (sweep shared2-4).
+    expect(options.componentRestrictions).toEqual({ country: ['ca', 'us'] });
     expect(options.types).toEqual(['geocode']);
   });
 

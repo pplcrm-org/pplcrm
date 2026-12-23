@@ -47,6 +47,7 @@ export class EmailComments {
   public readonly users = signal<IAuthUser[]>([]);
 
   public email = input<EmailType | null>(null);
+  private readonly emailId = computed(() => this.email()?.id);
   public mc = new MentionController(() => this.users());
 
   // in your component class
@@ -64,6 +65,14 @@ export class EmailComments {
       .getUsers()
       .then((u) => this.users.set(u))
       .catch((e) => console.error('Failed to load users:', e));
+
+    // The panel stays open when another email is opened: text typed for one must not be added to the
+    // next. It follows the id, because the email object is also replaced when it is marked read.
+    effect(() => {
+      this.emailId();
+      this.newComment.set('');
+      this.mc.updateFromInput('', 0);
+    });
 
     // Ensure header/comments are fetched once. Only fetch when value is truly undefined.
     effect(() => {
@@ -91,7 +100,8 @@ export class EmailComments {
     this.saving.set(true);
     try {
       await this.store.addComment(em.id, author, text);
-      this.newComment.set('');
+      // The user may have opened another email meanwhile; the text there is not this comment.
+      if (this.emailId() === em.id) this.newComment.set('');
     } catch (e) {
       console.error('Could not add comment:', e);
     } finally {

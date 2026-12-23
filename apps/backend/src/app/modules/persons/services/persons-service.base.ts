@@ -8,6 +8,7 @@ import type { CurrentCampaignService } from '../../settings/services/current-cam
 import type { TagsRepo } from '../../tags/repositories/tags.repo';
 import type { MapTeamsPersonsRepo } from '../../teams/repositories/map-teams-persons.repo';
 import type { TeamsRepo } from '../../teams/repositories/teams.repo';
+import { personActivityLabel } from '../../../lib/person-activity-label';
 import type { MapPersonsTagRepo } from '../repositories/map-persons-tags.repo';
 import type { PersonsRepo } from '../repositories/persons.repo';
 
@@ -55,5 +56,11 @@ export abstract class PersonsServiceBase {
     this.householdRepo = deps.householdRepo;
     this.companiesRepo = deps.companiesRepo;
     this.listsRepo = deps.listsRepo;
+  }
+
+  /** The person's name as activity-log metadata, so the feed can show it. */
+  protected async labelFor(tenant_id: string, person_id: string): Promise<{ entity_label?: string }> {
+    const [person] = await this.personsRepo.getByIds({ tenant_id, ids: [person_id] });
+    return personActivityLabel(person);
   }
 }

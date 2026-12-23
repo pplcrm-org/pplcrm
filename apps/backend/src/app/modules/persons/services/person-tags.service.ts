@@ -134,7 +134,10 @@ export class PersonTagsService extends PersonsServiceBase {
       updatedby_id: auth.user_id,
     });
 
-    if (result && tag?.id) {
+    // The person already had the tag: nothing changed, so there is nothing to announce or log.
+    if (!result) return result;
+
+    if (tag?.id) {
       try {
         // Starts the tag_added automations and tells Zapier.
         await emitDomainEvent({
@@ -159,7 +162,13 @@ export class PersonTagsService extends PersonsServiceBase {
         entity: 'persons',
         entity_id: person_id,
         quantity: 1,
-        metadata: { id: person_id, action: `attach_${type}`, name, ...(auth.source ? { source: auth.source } : {}) },
+        metadata: {
+          id: person_id,
+          action: `attach_${type}`,
+          name,
+          ...(await this.labelFor(auth.tenant_id, person_id)),
+          ...(auth.source ? { source: auth.source } : {}),
+        },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log attach tag activity');
@@ -205,6 +214,7 @@ export class PersonTagsService extends PersonsServiceBase {
             id: input.person_id,
             action: `detach_${input.type ?? 'tag'}`,
             name: input.name,
+            ...(await this.labelFor(input.tenant_id, input.person_id)),
             ...(input.source ? { source: input.source } : {}),
           },
         });
@@ -273,8 +283,6 @@ export class PersonTagsService extends PersonsServiceBase {
       throw new InternalError('Failed to add the tag');
     }
 
-    return await this.mapPersonsTagRepo.add({
-      row: row as OperationDataType<'map_peoples_tags', 'insert'>,
-    });
+    return await this.mapPersonsTagRepo.addIfMissing(row as OperationDataType<'map_peoples_tags', 'insert'>);
   }
 }

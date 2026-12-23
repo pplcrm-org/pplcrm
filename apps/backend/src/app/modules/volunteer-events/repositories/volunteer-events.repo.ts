@@ -436,14 +436,19 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .executeTakeFirst();
   }
 
-  public async deleteShift(input: { tenant_id: string; id: string }, trx?: Transaction<Models>) {
+  /** Delete one shift. Returns the id of the event it belonged to, or null when there was no such shift. */
+  public async deleteShift(
+    input: { tenant_id: string; id: string },
+    trx?: Transaction<Models>,
+  ): Promise<string | null> {
     const db = trx || this.db;
     const res = await db
       .deleteFrom('volunteer_shifts')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .returning('event_id')
       .executeTakeFirst();
-    return Number(res.numDeletedRows || 0) > 0;
+    return res ? String(res.event_id) : null;
   }
 
   public async getHistoryForPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {

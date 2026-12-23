@@ -65,6 +65,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         items: [
           '**Bold, italic and links work in paragraphs.** While you type in a paragraph, a small toolbar appears above it. Select words and click **B** or **I**, or press Ctrl+B or Ctrl+I (⌘B or ⌘I on a Mac). Headings and button labels are plain text.',
           '**Add a link.** Select the words, click the link button or press Ctrl+K (⌘K on a Mac), type the address and press Enter. You can leave out `https://`; it is added for you, and the line under the field shows the exact address. An email address such as `jo@example.org` becomes a link that writes an email to it. If no words are selected, the address itself is added as the linked text.',
+          '**Links of buttons, images and social icons.** Type the address in the Customize panel. `https://` is added when the email is made, so `example.org/donate` works there too.',
           '**Change or remove a link.** Click inside the linked words and open the link field again. Change the address, or click **Remove link**.',
           '**Paste from Word or a web page.** Bold, italic, links and line breaks are kept. Fonts, colors, sizes and other formatting are removed, so the email keeps its own look.',
           '**Enter starts a new line** in a paragraph. In a heading or button label, Enter finishes editing.',
@@ -163,7 +164,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'resend', text: 'Resend to non-openers' },
       {
         kind: 'p',
-        text: 'A sent newsletter’s page offers **Resend to non-openers**: one follow-up, only to the people who received it but never opened or clicked it, with a new subject line (required; a fresh angle beats a tweak). The text and the attached files stay the same. Wait two to three days after the original so slow readers have had their chance, and know that each newsletter can be resent only once. Anyone who engages with the original before the resend goes out is dropped automatically. One caveat: Apple Mail marks many emails as opened on its own, so some quiet readers look like openers and will not receive the resend.',
+        text: 'A sent newsletter’s page offers **Resend to non-openers**: one follow-up, only to the people who received it but never opened or clicked it, with a new subject line (required; a fresh angle beats a tweak). The text and the attached files stay the same; the resend’s own page lists the original’s files. Wait two to three days after the original so slow readers have had their chance, and know that each newsletter can be resent only once. Anyone who engages with the original before the resend goes out is dropped automatically. One caveat: Apple Mail marks many emails as opened on its own, so some quiet readers look like openers and will not receive the resend.',
       },
       {
         kind: 'p',
@@ -235,7 +236,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Verify your sending domain',
             detail:
-              'Add your sending domain in **Workspace → Domains**. If another workspace uses it, remove it there first. Copy the **4 required DNS records** to your DNS provider. If `email.yourdomain` is taken, select **use a different name** for **branded links** and try `links` or `go`. We recommend adding DMARC, but it’s optional. Select **Check DNS records**. Updates usually take minutes and can take up to 48 hours. Once verified, choose a **default From address** under **Workspace → Communications**.',
+              'Add your sending domain in **Workspace → Domains**. If another workspace uses it, remove it there first. Copy the **4 required DNS records** to your DNS provider. If `email.yourdomain` is taken, select **use a different name** for **branded links** and try `links` or `go`. We recommend adding DMARC, but it’s optional. Select **Check DNS records**. Updates usually take minutes and can take up to 48 hours. Once verified, choose a **default From address** under **Workspace → Communications**. If you move from a paid plan to Free, pplCRM sets your verified domains up again for sending on Free. This normally takes a few minutes, and you can’t send from them until it is done. If it takes longer, select **Check DNS records** again.',
           },
           {
             title: 'Verify a mobile number',
@@ -448,7 +449,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           '**Reply** goes to the address in the sender’s Reply-To header when the email has one, otherwise to the sender. **Reply all** also includes everyone else on the email, minus you and the campaign’s connected mailbox. Both quote the original message beneath an “On <date>, <sender> wrote:” line, and both stay in the original conversation, in your mailbox and in the recipient’s. A reply saved as a draft remembers the email it answers, so it stays in that conversation when you send it later.',
           '**Answered emails are marked.** Once a reply or forward is sent, the original shows a reply or forward icon in the list (hover it for who and when) and a line in its header such as “Sam replied on Dec 21, 3:04 PM”. Replies written in Gmail or Outlook directly count too and read “Replied from the mailbox”; forwards are marked only when they are sent from pplCRM.',
           '**Forward** includes the original message with its sender, date, subject and recipients. Its attachments are not forwarded, and images in a quoted or forwarded message are left out.',
-          'Saved drafts keep the text but not attached files. If you open another email while files are attached, pplCRM asks before it closes the composer.',
+          'Saved drafts keep the text, and any unfinished address in To, Cc or Bcc, but not attached files. If you open another email while files are attached, pplCRM asks before it closes the composer.',
         ],
       },
       {

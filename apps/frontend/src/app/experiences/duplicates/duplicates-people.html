@@ -5,14 +5,16 @@
   entityRoute="people"
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
+  [loadFailed]="loadFailed()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
   [sweepSentence]="sweepSentence()"
   (next)="nextPage()"
   (prev)="prevPage()"
+  (retry)="loadDuplicates()"
 >
-  @for (group of groups(); track group; let gIdx = $index) { @if (group.items.length === 2) {
+  @for (group of groups(); track group.groupKey; let gIdx = $index) { @if (group.items.length === 2) {
   <!-- Spec §9.3 Fig. 12 pair card: confidence chip, why-flagged sentence, side-by-side
            field grid with highlighted match rows, result preview, quiet/primary actions. -->
   @let left = group.items[0]!; @let right = group.items[1]!;

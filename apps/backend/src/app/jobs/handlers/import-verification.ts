@@ -54,6 +54,20 @@ function parseStoredSummary(value: unknown): EmailVerificationSummary | null {
   };
 }
 
+/** What earlier runs of this import stored in `data_imports.email_verification`. */
+async function readStoredSummary(
+  db: Kysely<Models>,
+  payload: { tenant_id: string; import_id: string },
+): Promise<unknown> {
+  const row = await db
+    .selectFrom('data_imports')
+    .select('email_verification')
+    .where('id', '=', payload.import_id)
+    .where('tenant_id', '=', payload.tenant_id)
+    .executeTakeFirst();
+  return row?.email_verification;
+}
+
 /**
  * Fold one segment's verification summary into what earlier segments already stored. A large
  * import runs as a chain of continuation jobs and each run verifies only the emails IT fed, so
@@ -115,7 +129,7 @@ function uniqueEmailsFromRows(rows: ImportRowEmails[]): string[] {
  * stored in the same update as the summary, and left alone when the check fails, so the next run of
  * the import checks those rows again.
  *
- * Returns the summary, or null if verification failed — callers treat null as "import completed,
+ * Returns the whole import's summary so far, or null if there is none or verification failed — callers treat null as "import completed,
  * no verification numbers". Verification must never fail the import (fail-open).
  */
 export async function runImportEmailVerification(
@@ -137,7 +151,9 @@ export async function runImportEmailVerification(
           .where('tenant_id', '=', payload.tenant_id)
           .execute();
       }
-      return null;
+      // Earlier runs of a large import may have checked thousands of addresses. The completion email is
+      // built from this value, so hand back what they stored (null when there is nothing).
+      return parseStoredSummary(await readStoredSummary(db, payload));
     }
 
     // 1. Addresses this tenant already suppresses (any reason — the checks are reason-agnostic).
@@ -181,13 +197,7 @@ export async function runImportEmailVerification(
     // earlier segments of a continued/resumed import already stored, so a multi-segment run
     // (normal at the 100,000-row cap) reports the whole file, not just the last segment.
     // The verified offset moves in the same update, so a crash cannot count a segment twice.
-    const storedRow = await db
-      .selectFrom('data_imports')
-      .select('email_verification')
-      .where('id', '=', payload.import_id)
-      .where('tenant_id', '=', payload.tenant_id)
-      .executeTakeFirst();
-    const merged = mergeEmailVerificationSummaries(parseStoredSummary(storedRow?.email_verification), full);
+    const merged = mergeEmailVerificationSummaries(parseStoredSummary(await readStoredSummary(db, payload)), full);
     await db
       .updateTable('data_imports')
       .set({ email_verification: JSON.stringify(merged), ...verifiedOffset })

@@ -18,6 +18,7 @@
     -->
     <a
       href="#main-content"
+      (click)="skipToContent($event, mainContent)"
       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-base-100 focus:px-4 focus:py-2 focus:shadow-lg focus:outline focus:outline-2 focus:outline-primary"
       i18n="Dashboard|Skip-to-content link@@dashboard.skipToContent"
       >Skip to main content</a
@@ -73,6 +74,7 @@
       <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>
       }
       <div
+        #mainContent
         id="main-content"
         tabindex="-1"
         class="h-full overflow-y-auto transition-opacity duration-300"

@@ -2,6 +2,8 @@ import {
   CONTENT_WIDTH,
   COLOR_MUTED,
   COLOR_TEXT,
+  FONT_BOLD,
+  FONT_REGULAR,
   PDF_MARGIN,
   RULE_HEIGHT,
   ensureSpace,
@@ -41,19 +43,26 @@ const METHOD_LABELS: Record<string, string> = {
 };
 
 export function buildStatementPdf(input: StatementPdfInput): Promise<Buffer> {
-  return renderPdf((doc) => {
-    doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR_TEXT).text(input.orgName, PDF_MARGIN, PDF_MARGIN);
-    if (input.orgAddress) doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text(input.orgAddress);
+  const typedTexts = [
+    input.orgName,
+    input.orgAddress,
+    input.donorName,
+    ...input.donorAddressLines,
+    ...input.gifts.map((gift) => gift.method),
+  ];
+  return renderPdf(typedTexts, (doc) => {
+    doc.font(FONT_BOLD).fontSize(15).fillColor(COLOR_TEXT).text(input.orgName, PDF_MARGIN, PDF_MARGIN);
+    if (input.orgAddress) doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text(input.orgAddress);
     doc.moveDown(0.8);
 
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(COLOR_TEXT).text(`${input.year} giving statement`);
+    doc.font(FONT_BOLD).fontSize(12).fillColor(COLOR_TEXT).text(`${input.year} giving statement`);
     doc.moveDown(0.5);
     horizontalRule(doc);
 
-    doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_MUTED).text('Prepared for');
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
+    doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_MUTED).text('Prepared for');
+    doc.font(FONT_BOLD).fontSize(10.5).fillColor(COLOR_TEXT).text(input.donorName);
     for (const line of input.donorAddressLines) {
-      doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT).text(line);
+      doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT).text(line);
     }
     doc.moveDown(0.8);
 
@@ -61,7 +70,7 @@ export function buildStatementPdf(input: StatementPdfInput): Promise<Buffer> {
     const amountX = PDF_MARGIN + CONTENT_WIDTH - 100;
     const methodX = PDF_MARGIN + 180;
     const drawTableHeader = (): void => {
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR_MUTED);
+      doc.font(FONT_BOLD).fontSize(9).fillColor(COLOR_MUTED);
       const headerY = doc.y;
       doc.text('Date', PDF_MARGIN, headerY);
       doc.text('Method', methodX, headerY);
@@ -70,13 +79,13 @@ export function buildStatementPdf(input: StatementPdfInput): Promise<Buffer> {
       horizontalRule(doc);
     };
     const startRow = (): void => {
-      doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_TEXT);
+      doc.font(FONT_REGULAR).fontSize(9.5).fillColor(COLOR_TEXT);
     };
     drawTableHeader();
 
     // Heights of the two row shapes, measured before the first row so the fit checks below are the
     // true drawn height rather than an estimate that could push a one-page statement onto two.
-    doc.font('Helvetica-Bold').fontSize(10.5);
+    doc.font(FONT_BOLD).fontSize(10.5);
     const totalRowHeight = doc.currentLineHeight(true);
     startRow();
     const giftRowHeight = doc.currentLineHeight(true);
@@ -101,17 +110,13 @@ export function buildStatementPdf(input: StatementPdfInput): Promise<Buffer> {
     horizontalRule(doc);
 
     const totalY = doc.y;
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor(COLOR_TEXT)
-      .text(`Total gifts in ${input.year}`, PDF_MARGIN, totalY);
+    doc.font(FONT_BOLD).fontSize(10.5).fillColor(COLOR_TEXT).text(`Total gifts in ${input.year}`, PDF_MARGIN, totalY);
     doc.text(formatMoney(input.totalCents, input.currency), amountX, totalY, { width: 100, align: 'right' });
     doc.x = PDF_MARGIN;
 
     doc.moveDown(1.5);
     doc
-      .font('Helvetica')
+      .font(FONT_REGULAR)
       .fontSize(8.5)
       .fillColor(COLOR_MUTED)
       .text('This statement is a summary of gifts received and is not an official receipt for income tax purposes.');

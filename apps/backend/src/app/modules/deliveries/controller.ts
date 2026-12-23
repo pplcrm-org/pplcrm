@@ -431,6 +431,9 @@ export class DeliveriesController {
         // door stays on the turf, where the companion shows it as already served.
         const doorsByTurf = new Map<string, string[]>();
         if (input.status === 'declined' || input.status === 'new') {
+          // Before any read: two people declining the sign and the flyer of one door at the same moment
+          // would each still see the other's request on the turf, and both would keep the door.
+          await this.turfHouseholds.lockDoorAssignment(trx, auth.tenant_id);
           const carried = await this.requestsRepo.findCarriedDoors(trx, auth.tenant_id, directIds);
           for (const r of carried) {
             const turfId = String(r.turf_id);

@@ -35,6 +35,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
     const approval = await this.approvalTokensRepo.resolveByToken(token);
     if (!approval || approval.expires_at < new Date()) return { state: 'dead' };
     bindRequestTenant(approval.tenant_id);
+    if (!(await this.relatedRepo.isActiveAdmin(approval.tenant_id, approval.admin_user_id))) return { state: 'dead' };
 
     const volunteer = await this.volunteersRepo.findById({
       tenant_id: approval.tenant_id,
@@ -78,6 +79,8 @@ export class VolunteerApprovalService extends CompanionAccessService {
       return this.getApprovalRequest(token);
     }
     bindRequestTenant(approval.tenant_id);
+    // The link acts as this admin, so it stops working when the account loses the right to approve.
+    if (!(await this.relatedRepo.isActiveAdmin(approval.tenant_id, approval.admin_user_id))) return { state: 'dead' };
 
     const volunteer = await this.volunteersRepo.findById({
       tenant_id: approval.tenant_id,
@@ -298,8 +301,8 @@ export class VolunteerApprovalService extends CompanionAccessService {
   /**
    * An organizer link plus the code it names, or null for every reason it might not work.
    *
-   * Uniform on purpose: expired, revoked, a code that was rotated out from under it, or a
-   * code someone revoked all answer the same 'dead'. This is a URL anyone can hold, so
+   * Uniform on purpose: expired, revoked, a code that was rotated out from under it, a code
+   * someone revoked, or an admin who may no longer approve all answer the same 'dead'. This is a URL anyone can hold, so
    * explaining which of those it was tells a stranger about the workspace.
    */
   private async resolveOrganizerToken(
@@ -308,6 +311,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
     const organizer = await this.organizerTokensRepo.resolveByToken(token);
     if (!organizer || organizer.revoked_at || organizer.expires_at < new Date()) return null;
     bindRequestTenant(organizer.tenant_id);
+    if (!(await this.relatedRepo.isActiveAdmin(organizer.tenant_id, organizer.admin_user_id))) return null;
     const code = await this.joinCodesRepo.findById({
       tenant_id: organizer.tenant_id,
       id: organizer.join_code_id,

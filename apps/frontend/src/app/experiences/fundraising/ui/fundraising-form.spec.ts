@@ -117,7 +117,7 @@ describe('FundraisingFormComponent', () => {
       name: 'Annual Gala',
       description: 'Yearly fundraiser',
       redirect_url: 'https://example.com/thanks',
-      status: 'active',
+      status: 'published',
       send_confirmation: true,
       send_alert: false,
       form_type: 'recurring_donation',
@@ -144,6 +144,31 @@ describe('FundraisingFormComponent', () => {
     expect(component['selectedTags']()).toEqual(['donor']);
     expect(component['selectedLists']()).toEqual(['l1']);
     expect(component['isRecurring']()).toBe(true);
+  });
+
+  // money2-9: the database stores 'published', which is not one of the choices.
+  it.each([
+    ['published', 'active', 'Active'],
+    ['active', 'active', 'Active'],
+    ['archived', 'archived', 'Archived'],
+    ['draft', 'draft', 'Draft'],
+  ])('shows the status of a %s page, and nothing as changed', async (stored, value, label) => {
+    mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+    mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Annual Gala', status: stored });
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+
+    const select = Array.from<HTMLSelectElement>(fixture.nativeElement.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((option) => option.value === 'archived'),
+    );
+    expect(select?.value).toBe(value);
+    expect(select?.selectedOptions[0]?.textContent?.trim()).toBe(label);
+    // A page that was published is not turned back into a draft here.
+    expect(Array.from(select?.options ?? []).some((option) => option.value === 'draft')).toBe(stored === 'draft');
+    expect(component['form']().dirty()).toBe(false);
+    expect(await component.canDeactivate()).toBe(true);
+    expect(mockConfirmDialogSvc.confirm).not.toHaveBeenCalled();
   });
 
   it('should reject saving when the name field is blank', async () => {

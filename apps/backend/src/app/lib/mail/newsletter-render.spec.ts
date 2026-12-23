@@ -1,9 +1,11 @@
+import { MERGE_FIELD_NAMES } from '@common';
 import { describe, expect, it } from 'vitest';
 
 import {
   extractMergeTokens,
   htmlToPlainText,
   markTextTokens,
+  mergeFieldValue,
   injectPreheader,
   renderNewsletterHtml,
   resolveMergeSubstitutions,
@@ -99,6 +101,41 @@ describe('renderNewsletterHtml', () => {
   });
 });
 
+// mail2-6: the default sanitizer drops the head and the body element, and the stylesheet with them.
+describe('renderNewsletterHtml with a complete HTML document', () => {
+  const render = (html: string, previewText?: string): string =>
+    renderNewsletterHtml(html, { baseUrl: 'https://app.example.com', previewText });
+  const DOCUMENT =
+    '<!DOCTYPE html><html><head><title>My title</title><style>.a{color:red}</style></head>' +
+    '<body style="background:#eee"><p class="a">x</p></body></html>';
+
+  it('keeps the stylesheet and the body style, and returns a fragment without the title', () => {
+    expect(render(DOCUMENT)).toBe('<style>.a{color:red}</style><div style="background:#eee"><p class="a">x</p></div>');
+  });
+
+  it('keeps a style element at the start of a fragment', () => {
+    expect(render('<style>.a{color:red}</style><p class="a">x</p>')).toBe(
+      '<style>.a{color:red}</style><p class="a">x</p>',
+    );
+  });
+
+  it('still removes scripts and event handlers', () => {
+    const out = render(
+      '<html><head><script>alert(1)</script><style>.a{color:red}</style></head>' +
+        '<body onload="x()" style="margin:0"><p onclick="x()">x</p><script>alert(2)</script></body></html>',
+    );
+    expect(out).toBe('<style>.a{color:red}</style><div style="margin:0"><p>x</p></div>');
+  });
+
+  it('leaves a plain fragment unchanged', () => {
+    expect(render('<p>Hi <b>you</b></p>')).toBe('<p>Hi <b>you</b></p>');
+  });
+
+  it('adds the preview text once', () => {
+    expect(render(DOCUMENT, 'Preview').match(/data-pc-preheader/g)).toHaveLength(1);
+  });
+});
+
 describe('htmlToPlainText', () => {
   it('converts block closers and <br> into line structure', () => {
     const out = htmlToPlainText('<h1>Title</h1><p>Line one<br>Line two</p><p>Next</p>');
@@ -186,6 +223,22 @@ describe('resolveMergeSubstitutions', () => {
     const tokens = extractMergeTokens('{FirstName}');
     const subs = resolveMergeSubstitutions(tokens, { email: 'x@y.com', firstName: '<b>A</b> & "B"' });
     expect(subs['{FirstName}']).toBe('&lt;b&gt;A&lt;/b&gt; &amp; &quot;B&quot;');
+  });
+
+  // mail2-3: the sanitizer has already escaped the author's fallback in the HTML.
+  it('leaves the fallback as the author’s HTML has it, and still escapes the recipient’s own value', () => {
+    const tokens = extractMergeTokens('<p>{FirstName|Tom &amp; Ann}</p>', '{FirstName|Tom & Ann}');
+    const nameless = resolveMergeSubstitutions(tokens, { email: 'x@y.com', firstName: null });
+    expect(nameless['{FirstName|Tom &amp; Ann}']).toBe('Tom &amp; Ann');
+    expect(nameless['{text:FirstName|Tom & Ann}']).toBe('Tom & Ann');
+
+    const named = resolveMergeSubstitutions(tokens, { email: 'x@y.com', firstName: 'A & B' });
+    expect(named['{FirstName|Tom &amp; Ann}']).toBe('A &amp; B');
+  });
+
+  // mail2-5: the editor offers fields from this list, so the sender must fill every one of them.
+  it.each(MERGE_FIELD_NAMES)('fills in {%s}, which the editor may offer', (name) => {
+    expect(mergeFieldValue(name, recipient)).toBeTruthy();
   });
 
   it('builds Name from only the available part', () => {

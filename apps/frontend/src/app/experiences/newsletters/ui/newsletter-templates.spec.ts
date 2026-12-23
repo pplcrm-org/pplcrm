@@ -128,6 +128,49 @@ describe('newsletter-templates', () => {
       expect(html).toContain('src="https://example.com/img.png"');
     });
 
+    // mail2-4: an email has no page to resolve "example.org/donate" against, so the link was dead.
+    describe('block links typed without https://', () => {
+      const hrefsOf = (link: string): (string | null)[] => {
+        const doc = new DOMParser().parseFromString(
+          compileBlocksToHtml([
+            { id: 'b', type: 'button', content: 'Give', linkUrl: link },
+            { id: 'i', type: 'image', imageUrl: 'assets/x.png', linkUrl: link },
+            { id: 's', type: 'social', socials: [{ platform: 'facebook', url: link }] },
+          ]),
+          'text/html',
+        );
+        expect(doc.querySelector('img')?.getAttribute('src')).toBe('assets/x.png');
+        return Array.from(doc.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      };
+
+      it.each([
+        ['example.org/donate', 'https://example.org/donate'],
+        [' example.org/donate ', 'https://example.org/donate'],
+        ['jo@example.org', 'mailto:jo@example.org'],
+        ['mailto:jo@example.org', 'mailto:jo@example.org'],
+        ['{UnsubscribeUrl}', '{UnsubscribeUrl}'],
+        ['example.org/?to={Email}', 'https://example.org/?to={Email}'],
+        ['#', '#'],
+        ['two words', '#'],
+        ['javascript:alert(1)', '#'],
+      ])('writes %s as %s in buttons, images and social links', (typed, href) => {
+        expect(hrefsOf(typed)).toEqual([href, href, href]);
+      });
+
+      it('leaves an image without a link unlinked, and marks an empty button link', () => {
+        expect(hrefsOf('')).toEqual(['#', '#']);
+      });
+
+      it('writes the full address in the plain text', () => {
+        const text = compileBlocksToPlainText([
+          { id: 'b', type: 'button', content: 'Give', linkUrl: 'example.org/donate' },
+          { id: 's', type: 'social', socials: [{ platform: 'facebook', url: 'facebook.com/jane' }] },
+        ]);
+        expect(text).toContain('Give: https://example.org/donate');
+        expect(text).toContain('FACEBOOK: https://facebook.com/jane');
+      });
+    });
+
     it('should render social links with per-platform colors', () => {
       const blocks: EmailBlock[] = [
         {

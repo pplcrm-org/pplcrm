@@ -28,21 +28,25 @@ export class DuplicateSelectionComponent implements OnInit {
 
   private readonly _loading = createLoadingGate();
   public readonly isLoading = this._loading.visible;
+  /** Until the counts have arrived nothing is known, so no badge may say "Clean". */
+  protected readonly status = signal<'loading' | 'loaded' | 'failed'>('loading');
   public counts = signal<DuplicateCounts>({ people: 0, households: 0, companies: 0 });
 
   ngOnInit(): void {
     void this.loadOnInit();
   }
 
-  private async loadOnInit(): Promise<void> {
+  protected async loadOnInit(): Promise<void> {
     const end = this._loading.begin();
+    this.status.set('loading');
 
     try {
       const countsRes = await this.personsSvc.getDuplicateCounts();
       this.counts.set(countsRes);
+      this.status.set('loaded');
     } catch (error) {
       console.error('Failed to load duplicate counts', error);
-      // In case of error, we default to 0 (already set), but you could also show an error badge state
+      this.status.set('failed');
     } finally {
       end();
     }

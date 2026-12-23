@@ -3,6 +3,7 @@ import {
   BOUNDARY_MAX_VERTICES_PER_FEATURE,
   BOUNDARY_UPLOAD_MAX_BYTES,
   BOUNDARY_UPLOAD_MAX_LABEL,
+  boundaryPropertyText,
   type BoundaryGeometryType,
 } from '@common';
 import type { PcLatLng } from '@uxcommon/components/map/map-types';
@@ -176,7 +177,7 @@ function collectProperties(properties: unknown, into: Map<string, string[]>): vo
   for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
     const existing = into.get(key) ?? [];
     if (existing.length >= PROPERTY_SAMPLE_VALUES) continue;
-    const text = valueAsSample(value);
+    const text = boundaryPropertyText(value);
     if (text === null || existing.includes(text)) {
       into.set(key, existing);
       continue;
@@ -184,12 +185,6 @@ function collectProperties(properties: unknown, into: Map<string, string[]>): vo
     existing.push(text);
     into.set(key, existing);
   }
-}
-
-function valueAsSample(value: unknown): string | null {
-  if (typeof value === 'string') return value.trim() ? value.trim() : null;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return null;
 }
 
 /**

@@ -603,6 +603,21 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .execute();
   }
 
+  /** The households one turf still carries an undelivered (new/approved) request for. */
+  public async findHouseholdsWithOpenCarried(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string },
+  ): Promise<Set<string>> {
+    const rows = await trx
+      .selectFrom('delivery_requests')
+      .select('household_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('turf_id', '=', input.turf_id)
+      .where('status', 'in', ['new', 'approved'])
+      .execute();
+    return new Set(rows.map((r) => String(r.household_id)));
+  }
+
   /** Which of these households one turf still carries a request for, whatever its status. */
   public async findHouseholdsCarriedByTurf(
     trx: Transaction<Models>,

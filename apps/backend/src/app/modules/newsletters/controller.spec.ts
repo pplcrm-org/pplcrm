@@ -1274,6 +1274,18 @@ describe('NewslettersController sendTestEmail sender/recipient hardening', () =>
     expect((sendSpy.mock.calls[0][0] as any).fromEmail).toBe('news@test-tenant.org');
   });
 
+  it('fills in a fallback that holds an ampersand in the HTML and in the derived text', async () => {
+    await controller.sendTestEmail(auth() as any, draft({ html: '<p>Hi {FirstName|Tom &amp; Ann}</p>' }));
+    const options = sendSpy.mock.calls[0][0] as any;
+    const fill = (content: string): string =>
+      Object.entries(options.recipients[0].substitutions as Record<string, string>).reduce(
+        (out, [token, value]) => out.replaceAll(token, value),
+        content,
+      );
+    expect(fill(options.html)).toBe('<p>Hi Tom &amp; Ann</p>');
+    expect(fill(options.text)).toBe('Hi Tom & Ann');
+  });
+
   it('compares the recipient case-insensitively', async () => {
     await controller.sendTestEmail(auth() as any, draft({ to: callerEmail.toUpperCase() }));
     expect(sendSpy).toHaveBeenCalledTimes(1);

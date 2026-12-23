@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import type {
   CompanionAccessKind,
@@ -27,7 +28,8 @@ import { CompanionApiError, CompanionSessionService } from './companion-api';
 const POLL_MS = 20_000;
 const RESEND_COOLDOWN_S = 30;
 
-type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pending' | 'ready' | 'unreachable';
+type GateView =
+  'loading' | 'dead' | 'signed_out' | 'unassigned' | 'identity' | 'verify' | 'pending' | 'ready' | 'unreachable';
 
 /**
  * The verify + approve gate both companions sit behind (COMPANION-APPS-PLAN.md
@@ -41,7 +43,7 @@ type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pen
 @Component({
   selector: 'pc-companion-gate',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
          the turf says they are still here. -->
@@ -69,6 +71,16 @@ type GateView = 'loading' | 'dead' | 'unassigned' | 'identity' | 'verify' | 'pen
               It may have expired or been replaced. Ask your organizer to send a new one.
             </p>
           }
+        </div>
+      }
+      @case ('signed_out') {
+        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
+          <h1 class="text-lg font-semibold">You're signed out</h1>
+          <p class="text-base-content/70">
+            Scan your organizer's QR code again or enter its code. If you were sent a personal link, open that link
+            again.
+          </p>
+          <a routerLink="/" class="btn btn-primary">Enter a code</a>
         </div>
       }
       @case ('unreachable') {
@@ -308,7 +320,8 @@ export class CompanionGate implements OnInit {
     // which is why this checks the claim first rather than the server state.
     if (state === 'need_identity') return this.verifyToken() ? 'verify' : 'identity';
     if (state === 'unassigned') return 'unassigned';
-    return 'dead';
+    // Opened without a link, so there is no link to call inactive: this phone has no valid session.
+    return this.kind() === 'session' ? 'signed_out' : 'dead';
   });
 
   protected readonly waitingText = computed<string | null>(() => {
@@ -316,6 +329,11 @@ export class CompanionGate implements OnInit {
     const view = this.view();
     if (waiting === 0 || view === 'ready' || view === 'loading') return null;
     if (view === 'unreachable') return noSignalText(waiting);
+    if (view === 'signed_out') {
+      return waiting === 1
+        ? '1 result is waiting on this phone. To send it, sign in again on this phone and open your turf.'
+        : `${waiting} results are waiting on this phone. To send them, sign in again on this phone and open your turf.`;
+    }
     return waiting === 1
       ? '1 result is waiting on this phone. To send it, sign in here and open your turf.'
       : `${waiting} results are waiting on this phone. To send them, sign in here and open your turf.`;

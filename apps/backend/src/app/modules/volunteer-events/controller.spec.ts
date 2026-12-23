@@ -205,6 +205,25 @@ describe('VolunteerEventsController', () => {
 
     const deleted = await controller.deleteShift(String(shift.id), auth);
     expect(deleted).toBe(true);
+
+    // Sweep frontend2-5: the activity feed links a shift row to its event.
+    const log = await db
+      .selectFrom('user_activity')
+      .select(['activity', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'volunteer_shifts')
+      .orderBy('id')
+      .execute();
+    expect(
+      log.map((l: { activity: string; metadata: Record<string, unknown> }) => [
+        l.activity,
+        String(l.metadata['event_id']),
+      ]),
+    ).toEqual([
+      ['assign', String(event.id)],
+      ['update', String(event.id)],
+      ['delete', String(event.id)],
+    ]);
   });
 
   it('reports volunteer history and stats for a person', async () => {

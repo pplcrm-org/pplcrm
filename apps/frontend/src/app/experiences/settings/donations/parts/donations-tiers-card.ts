@@ -4,6 +4,7 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Table } from '@uxcommon/components/table/table';
 
+import { WorkspaceCurrencyService } from '../../../../shared/services/currency.service';
 import { DonationsSettingsState } from '../donations-settings.state';
 
 /**
@@ -29,6 +30,7 @@ import { DonationsSettingsState } from '../donations-settings.state';
 export class DonationsTiersCardComponent {
   private readonly alerts = inject(AlertService);
   private readonly state = inject(DonationsSettingsState);
+  protected readonly money = inject(WorkspaceCurrencyService);
 
   protected readonly taxCreditTiers = this.state.taxCreditTiers;
 
@@ -58,15 +60,17 @@ export class DonationsTiersCardComponent {
       const ratePct = this.formatRatePercent(tier.rate);
 
       if (i === 0) {
-        lines.push(`${ratePct}% credit on the first $${tier.limit} donated.`);
+        lines.push(`${ratePct}% credit on the first ${this.money.formatUnits(tier.limit)} donated.`);
       } else {
-        const range = `$${previousLimit + 1} to $${tier.limit}`;
-        lines.push(`${ratePct}% credit on the next $${tier.limit - previousLimit} donated (amounts from ${range}).`);
+        const range = `${this.money.formatUnits(previousLimit + 1)} to ${this.money.formatUnits(tier.limit)}`;
+        lines.push(
+          `${ratePct}% credit on the next ${this.money.formatUnits(tier.limit - previousLimit)} donated (amounts from ${range}).`,
+        );
       }
       previousLimit = tier.limit;
     }
 
-    lines.push(`0% credit on any amounts exceeding $${previousLimit}.`);
+    lines.push(`0% credit on any amounts exceeding ${this.money.formatUnits(previousLimit)}.`);
     return lines;
   });
 

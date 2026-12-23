@@ -232,4 +232,43 @@ describe('a subscription whose payment fails', () => {
       stripe_subscription_id: 'sub_bought_again',
     });
   });
+
+  /** money2-7: the billing page can ask Stripe before the checkout webhook is processed. */
+  describe('when the billing page syncs before the checkout webhook arrives', () => {
+    const checkoutCompleted = (): Promise<void> =>
+      controller.processWebhookEvent({
+        id: `evt_checkout_late_${tenantId}`,
+        type: 'checkout.session.completed',
+        created: 1_700_000_100,
+        data: { object: { metadata: { tenantId }, subscription: 'sub_bought_again', customer: customerId } },
+      } as never);
+
+    it.each(['unpaid', 'active'])('cancels the replaced subscription once when it is %s', async (oldStatus) => {
+      await stripeSays(oldStatus);
+      const bought = { ...subscription('active'), id: 'sub_bought_again' };
+      stripeSubscriptionsList.mockResolvedValue({ data: [bought, subscription(oldStatus)] });
+      stripeSubscriptionsRetrieve.mockResolvedValue(bought);
+
+      await controller.syncSubscriptionFromStripe({ tenant_id: tenantId });
+      await checkoutCompleted();
+
+      expect(stripeSubscriptionsCancel).toHaveBeenCalledExactlyOnceWith(subscriptionId);
+      expect(await tenant()).toMatchObject({
+        subscription_plan: 'movement',
+        subscription_status: 'active',
+        stripe_subscription_id: 'sub_bought_again',
+      });
+    });
+
+    it('cancels nothing when the stored subscription is already the live one', async () => {
+      stripeSubscriptionsList.mockResolvedValue({
+        data: [subscription('active'), { ...subscription('canceled'), id: 'sub_older' }],
+      });
+
+      await controller.syncSubscriptionFromStripe({ tenant_id: tenantId });
+
+      expect(stripeSubscriptionsCancel).not.toHaveBeenCalled();
+      expect(await tenant()).toMatchObject({ stripe_subscription_id: subscriptionId });
+    });
+  });
 });

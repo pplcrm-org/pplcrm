@@ -121,7 +121,7 @@
   }
 
   <!-- Empty State -->
-  @if (!isLoading() && activities().length === 0) {
+  @if (!isLoading() && !loadFailed() && activities().length === 0) {
   <pc-empty-state
     class="mx-auto mt-10 block max-w-md"
     icon="information-circle"
@@ -235,7 +235,7 @@
     }
 
     <!-- Load More Button -->
-    @if (hasMore()) {
+    @if (hasMore() && !loadFailed()) {
     <div class="flex justify-center pt-4">
       <button class="btn btn-outline btn-primary gap-2" [disabled]="isLoading()" (click)="loadMore()">
         @if (isLoading()) {
@@ -250,5 +250,26 @@
     </div>
     }
   </div>
+  }
+
+  <!-- Load failure: on its own for the first page, under the rows already shown for a later one -->
+  @if (loadFailed()) {
+  <pc-empty-state
+    class="mx-auto mt-10 block max-w-md"
+    icon="exclamation-triangle"
+    title="We couldn’t load the activity log"
+    i18n-title="Activity feed|Heading when the activity log could not be loaded@@activityFeed.loadError.heading"
+    hint="Check your connection, then try again."
+    i18n-hint="Activity feed|Hint when the activity log could not be loaded@@activityFeed.loadError.hint"
+  >
+    <button
+      type="button"
+      class="btn btn-outline btn-primary btn-sm mt-1"
+      (click)="retry()"
+      i18n="Activity feed|Button that loads the activity log again after a failure@@activityFeed.loadError.retry"
+    >
+      Try again
+    </button>
+  </pc-empty-state>
   }
 </div>

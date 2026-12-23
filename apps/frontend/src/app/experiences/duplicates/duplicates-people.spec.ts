@@ -105,6 +105,147 @@ describe('PeopleDuplicatesComponent', () => {
     expect(component.groups()).toEqual([]);
   });
 
+  // Sweep frontend2-12: a failed load used to read "No duplicates waiting".
+  it('should not claim there are no duplicates when the load failed, and should offer to try again', async () => {
+    mockPersonsSvc.getPotentialDuplicates.mockRejectedValueOnce(new Error('network error'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('No duplicates waiting');
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) =>
+      b.textContent?.includes('Try again'),
+    ) as HTMLButtonElement;
+    retry.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.groups()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).not.toContain('Try again');
+  });
+
+  // Sweep frontend2-6: resolving a group moves the later ones forward on the server.
+  describe('with more groups than fit on one page', () => {
+    let queue: string[];
+
+    const pageOf = ({ page, pageSize }: { page: number; pageSize: number }) => ({
+      groups: queue.slice((page - 1) * pageSize, page * pageSize).map((key) => ({
+        reason: 'Same email',
+        group_key: key,
+        persons: [
+          { ...person1, id: `${key}-a` },
+          { ...person2, id: `${key}-b` },
+        ],
+      })),
+      total: queue.length,
+    });
+    const shownKeys = () => component.groups().map((group) => group.groupKey);
+
+    const start = async (count: number) => {
+      queue = Array.from({ length: count }, (_, i) => `g${i + 1}`);
+      mockPersonsSvc.getPotentialDuplicates.mockImplementation((opts: { page: number; pageSize: number }) =>
+        Promise.resolve(pageOf(opts)),
+      );
+      mockDuplicatesSvc.dismissGroup.mockImplementation((key: string) => {
+        queue = queue.filter((k) => k !== key);
+        return Promise.resolve();
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    it('shows the remaining groups after some on the page are dismissed', async () => {
+      await start(12);
+      for (let i = 0; i < 5; i++) await component.dismissGroup(0);
+
+      expect(shownKeys()).toEqual(['g6', 'g7', 'g8', 'g9', 'g10', 'g11', 'g12']);
+    });
+
+    it('skips no group when moving to the next page', async () => {
+      await start(30);
+      for (let i = 0; i < 5; i++) await component.dismissGroup(0);
+      const seen = new Set([...shownKeys(), 'g1', 'g2', 'g3', 'g4', 'g5']);
+      component.nextPage();
+      await fixture.whenStable();
+      for (const key of shownKeys()) seen.add(key);
+
+      const first20 = Array.from({ length: 20 }, (_, i) => `g${i + 1}`);
+      for (const key of first20) expect(seen).toContain(key);
+      expect(seen.size).toBe(25);
+    });
+
+    it('steps back when the last group of the last page is resolved', async () => {
+      await start(11);
+      component.nextPage();
+      await fixture.whenStable();
+      expect(shownKeys()).toEqual(['g11']);
+
+      await component.dismissGroup(0);
+
+      expect(component.currentPage()).toBe(1);
+      expect(shownKeys()).toHaveLength(10);
+    });
+
+    it('removes exactly the two dismissed groups when both are in progress at once', async () => {
+      await start(4);
+      const finish: Array<() => void> = [];
+      mockDuplicatesSvc.dismissGroup.mockImplementation(
+        (key: string) =>
+          new Promise<void>((resolve) =>
+            finish.push(() => {
+              queue = queue.filter((k) => k !== key);
+              resolve();
+            }),
+          ),
+      );
+      // The page is not fetched again, so only the cards removed on screen are seen.
+      mockPersonsSvc.getPotentialDuplicates.mockImplementation(() => new Promise(() => undefined));
+
+      void component.dismissGroup(0);
+      void component.dismissGroup(1);
+      for (const done of finish) done();
+
+      await vi.waitFor(() => expect(shownKeys()).toEqual(['g3', 'g4']));
+    });
+
+    it('drops the failure message when the refresh after a dismissal can read the page', async () => {
+      await start(30);
+      let finish: () => void = () => undefined;
+      mockDuplicatesSvc.dismissGroup.mockImplementation(
+        (key: string) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              queue = queue.filter((k) => k !== key);
+              resolve();
+            };
+          }),
+      );
+      const dismissed = component.dismissGroup(0);
+      mockPersonsSvc.getPotentialDuplicates.mockRejectedValueOnce(new Error('offline'));
+      component.nextPage();
+      await vi.waitFor(() => expect(component.loadFailed()).toBe(true));
+
+      finish();
+      await dismissed;
+
+      expect(component.loadFailed()).toBe(false);
+      expect(shownKeys()[0]).toBe('g12');
+    });
+
+    it('keeps the choices made on the other cards, without the full-page spinner', async () => {
+      await start(12);
+      component.selectRole(1, 'g2-b', 'target');
+      component.selectRole(1, 'g2-a', 'source');
+
+      const dismissed = component.dismissGroup(0);
+      expect(component.isLoading()).toBe(false);
+      await dismissed;
+
+      const [group] = component.groups();
+      expect(group).toMatchObject({ groupKey: 'g2', selectedTargetId: 'g2-b', selectedSourceId: 'g2-a' });
+    });
+  });
+
   it('should update selected target/source roles and clear conflicting selection', async () => {
     fixture.detectChanges();
     await fixture.whenStable();

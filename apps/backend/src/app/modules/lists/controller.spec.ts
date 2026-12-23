@@ -304,6 +304,25 @@ describe('ListsController Background Refresh', () => {
     });
   });
 
+  // Sweep records2-7: the unique index raised a raw database error, shown as "Something went wrong".
+  it('names the problem when a list is renamed to a name already in use, and accepts its own name', async () => {
+    const add = (name: string) => controller.addList({ name, object: 'people', is_dynamic: false } as any, auth);
+    await add('Donors');
+    const second = await add('Donors 2025');
+    const id = String((second as { id: unknown }).id);
+
+    await expect(controller.updateList(id, { name: 'Donors' }, auth)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'A list with this name already exists.',
+    });
+    const row = await db.selectFrom('lists').select('name').where('id', '=', id).executeTakeFirst();
+    expect(row.name).toBe('Donors 2025');
+
+    await controller.updateList(id, { name: 'Donors 2025', description: 'This year' }, auth);
+    const saved = await db.selectFrom('lists').select('description').where('id', '=', id).executeTakeFirst();
+    expect(saved.description).toBe('This year');
+  });
+
   it('should lazily trigger a refresh job when getOneById is called on a stale dynamic list', async () => {
     // 1. Pre-insert a dynamic list in idle state, but last_refreshed_at is 25 hours ago
     const listId = String(Math.floor(Math.random() * 100000000) + 10000000);

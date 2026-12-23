@@ -132,8 +132,9 @@ export class DonationViewComponent {
     });
   }
 
+  /** In the currency the gift was charged in. */
   protected formatCurrency(cents: number | null | undefined): string {
-    return this.money.format(cents);
+    return this.money.format(cents, this.donation()?.currency);
   }
 
   protected methodLabel(method: string): string {

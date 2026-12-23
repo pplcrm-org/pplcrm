@@ -409,6 +409,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('check_all_usage_limits') }),
   // Stops or restarts Stripe invoices to match whether the workspace is paused or being deleted.
   z.object({ type: z.literal('sync_subscription_collection'), tenant_id: idSchema }),
+  // After a move to Free: links the workspace's verified domains to the shared free-tier SendGrid subuser.
+  z.object({ type: z.literal('associate_free_tier_domains'), tenant_id: idSchema }),
 
   // ── Imports ──────────────────────────────────────────────────────────────
   /**

@@ -71,6 +71,14 @@ export class DeliveryRequestsService {
     return this.requestsRepo.claimForTurf(trx, input);
   }
 
+  /** The households an outing still has something to deliver to. */
+  public findHouseholdsWithOpenCarried(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; turf_id: string },
+  ): Promise<Set<string>> {
+    return this.requestsRepo.findHouseholdsWithOpenCarried(trx, input);
+  }
+
   /** Retiring a delivery turf: its undelivered requests fall back into the pool. */
   public releaseTurfPointers(
     input: { tenant_id: string; turf_id: string; user_id: string },

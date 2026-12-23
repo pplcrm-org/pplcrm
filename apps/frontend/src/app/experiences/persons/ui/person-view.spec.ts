@@ -14,6 +14,7 @@ import { TagsService } from '@experiences/tags/services/tags-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
 import { AuthService } from '../../../auth/auth-service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { signal } from '@angular/core';
 
 describe('PersonView', () => {
@@ -274,6 +275,40 @@ describe('PersonView', () => {
     const panels = host.querySelectorAll('pc-donor-portal-panel');
     expect(panels.length, 'expected the donor-portal panel exactly once (in the band)').toBe(1);
     expect(mockDonationsSvc.getPortalLinkStatus).toHaveBeenCalledWith('p1');
+  });
+
+  // money2-6
+  it('shows gifts and pledges in the currency they were charged in, and the yearly limit in the workspace one', async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'GBP' });
+    const gift = { status: 'succeeded', refunded_amount: 0, created_at: '2026-05-01T12:00:00Z' };
+    mockDonationsSvc.getHistory.mockResolvedValue([
+      { ...gift, id: 'd1', amount: 5000, kept_amount: 4000, refunded_amount: 1000, currency: 'CAD' },
+      { ...gift, id: 'd2', amount: 700, kept_amount: 700, currency: 'EUR' },
+    ]);
+    mockDonationsSvc.getPersonPledges.mockResolvedValue([
+      { id: 'pl1', status: 'active', monthly_amount: 2500, currency: 'CAD' },
+    ]);
+    // The page has already loaded one person; open another to read the gifts above.
+    fixture.componentRef.setInput('id', 'p2');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(component['donationHistory']()).toHaveLength(2));
+    await personLoaded();
+    fixture.detectChanges();
+    const text = () => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text()).toContain('CA$40.00 + €7.00');
+    expect(text()).toContain('CA$25.00 / month');
+
+    component['activeTab'].set('donations');
+    fixture.detectChanges();
+    expect(text()).toContain('£100.00 / £500.00');
+    expect(text()).toContain('£400.00');
+    expect(text()).toContain('CA$10.00 refunded');
+    // The amount field of the collect-donation dialog names the workspace currency too.
+    component['openCollectDonation']();
+    fixture.detectChanges();
+    const amountLabel = (fixture.nativeElement as HTMLElement).querySelector('label[for="donation_input"]');
+    expect(amountLabel?.textContent).toContain('Donation Amount (GBP)');
+    expect(text().replaceAll('CA$', '')).not.toContain('$');
   });
 
   it('keeps the portal panel in the Donations tab for a person with no giving', async () => {

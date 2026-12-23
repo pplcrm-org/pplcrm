@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CompanionGate } from './companion-gate';
@@ -43,7 +44,10 @@ describe('CompanionGate', () => {
     verifyConfirm.mockReset();
     joinStart.mockReset();
     TestBed.configureTestingModule({
-      providers: [{ provide: CompanionSessionService, useValue: { getAccess, verifyStart, verifyConfirm, joinStart } }],
+      providers: [
+        provideRouter([]),
+        { provide: CompanionSessionService, useValue: { getAccess, verifyStart, verifyConfirm, joinStart } },
+      ],
     });
   });
 
@@ -225,6 +229,23 @@ describe('CompanionGate', () => {
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain("This link isn't active");
     expect(text).toContain('Contact Sam Chen to get a new link');
+  });
+
+  // field2-7: with no personal link there is no link to replace, so say how to get back in.
+  it('a signed-out phone with no personal link is pointed at the join code page', async () => {
+    getAccess.mockResolvedValue({ state: 'dead' });
+
+    const fixture = await createGate('session', null);
+    fixture.componentRef.setInput('waiting', 2);
+    await settle(fixture);
+
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain("You're signed out");
+    expect(text).not.toContain("This link isn't active");
+    expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('/');
+    const banner: string = fixture.nativeElement.querySelector('[role="status"]')?.textContent ?? '';
+    expect(banner).toContain('2 results are waiting on this phone');
+    expect(banner).not.toContain('sign in here');
   });
 
   it('an unassigned link asks the organizer to re-send it', async () => {

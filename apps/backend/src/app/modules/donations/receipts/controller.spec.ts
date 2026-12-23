@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
@@ -6,6 +6,12 @@ import { DonationsController } from '../controller';
 import { torontoYear } from '../donation-time';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
+import { buildAcknowledgementPdf } from '../../../lib/pdf/acknowledgement-pdf';
+
+vi.mock('../../../lib/pdf/acknowledgement-pdf', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/pdf/acknowledgement-pdf')>();
+  return { ...actual, buildAcknowledgementPdf: vi.fn(actual.buildAcknowledgementPdf) };
+});
 
 // Issue flows commit real transactions against the shared Postgres (the counter's row lock IS
 // the thing under test), so this file takes the receipt-counter lock and cleans up per test.
@@ -874,6 +880,129 @@ describe('DonationReceiptsController', () => {
     expect(unaddressed?.kind).toBe('statement');
     expect(unaddressed?.serial).toBeNull();
   });
+
+  /** money2-1: an existing contact's household is never filled in from a gift, so it is often blank. */
+  describe('the address on a year-end receipt', () => {
+    const year = new Date().getFullYear();
+    const yearEndDocument = async () =>
+      controller.generateYearEndDocumentForDonor(
+        seed.tenantId,
+        seed.personId,
+        year,
+        seed.userId,
+        await controller.cumulativeIssuanceSettings(seed.tenantId),
+      );
+    const blankHousehold = () =>
+      db
+        .updateTable('households')
+        .set({ street_num: null, street1: null, city: null, state: null, zip: null, country: null })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', seed.householdId)
+        .execute();
+
+    it('comes from the newest covered gift that has one when the household has none', async () => {
+      await blankHousehold();
+      const [jan, feb, mar] = [0, 1, 2].map((month) => new Date(Date.UTC(year - 1, month, 15, 17)));
+      await insertDonation(db, seed, 10000, { street: '1 Old Rd', created_at: jan });
+      await insertDonation(db, seed, 10000, { street: '9 Gift St', state: 'QC', zip: 'H1A 0A1', created_at: feb });
+      await insertDonation(db, seed, 10000, { street: null, city: null, created_at: mar });
+
+      const doc = await controller.generateYearEndDocumentForDonor(
+        seed.tenantId,
+        seed.personId,
+        year - 1,
+        seed.userId,
+        await controller.cumulativeIssuanceSettings(seed.tenantId),
+      );
+      expect(doc).toMatchObject({
+        kind: 'cumulative',
+        amount_cents: 30000,
+        donor_address_line1: '9 Gift St',
+        donor_city: 'Ottawa',
+        donor_province: 'QC',
+        donor_postal_code: 'H1A 0A1',
+      });
+      expect(doc?.receipt_number).toMatch(/^T-\d{4}-\d{5}$/);
+
+      const successor = await controller.reissueReceipt(auth(), String(doc?.id), 'Name corrected');
+      expect(successor).toMatchObject({ kind: 'cumulative', donor_address_line1: '9 Gift St' });
+    });
+
+    it('comes from the household when both have one, so a corrected address is used', async () => {
+      await insertDonation(db, seed, 10000, { street: '1 Old Rd', city: 'Toronto' });
+      const doc = await yearEndDocument();
+      expect(doc).toMatchObject({ kind: 'cumulative', donor_address_line1: '12 Maple Ave', donor_city: 'Ottawa' });
+
+      await db
+        .updateTable('households')
+        .set({ street1: 'Birch Ave' })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', seed.householdId)
+        .execute();
+      const successor = await controller.reissueReceipt(auth(), String(doc?.id), 'Donor moved');
+      expect(successor.donor_address_line1).toBe('12 Birch Ave');
+    });
+
+    it('is not taken from a gift the receipt does not cover', async () => {
+      await blankHousehold();
+      await db.deleteFrom('settings').where('tenant_id', '=', seed.tenantId).execute();
+      await seedReceiptSettings(db, seed.tenantId, seed.userId, {
+        'receipts.regime': 'political_on',
+        'receipts.agent_name': 'Pat Agent',
+        'receipts.electoral_district': 'Ottawa Centre',
+      });
+      await insertDonation(db, seed, 5000, { street: null, city: null });
+      await insertDonation(db, { ...seed, campaignId: await insertElectionCampaign() }, 5000);
+
+      expect(await controller.cumulativeIssuanceSettings(seed.tenantId)).not.toBeNull();
+      await expect(controller.issueCumulativeReceipt(auth(), seed.personId, year, {})).rejects.toThrow(
+        /no mailing address/,
+      );
+    });
+  });
+
+  async function insertElectionCampaign(): Promise<string> {
+    const id = rand();
+    await db
+      .insertInto('campaigns')
+      .values({
+        id,
+        tenant_id: seed.tenantId,
+        admin_id: seed.userId,
+        name: 'By-election',
+        kind: 'election',
+        createdby_id: seed.userId,
+        updatedby_id: seed.userId,
+      })
+      .execute();
+    return id;
+  }
+
+  /** money2-8: the acknowledgement must not promise a tax receipt this workspace will not issue. */
+  it.each([
+    ['political_on', 'office', true],
+    ['political_on', 'election', false],
+    ['cra_charity', 'election', true],
+    ['political_qc', 'office', false],
+  ] as const)(
+    'under %s, an acknowledgement for a gift to an %s campaign promises a tax receipt: %s',
+    async (regime, kind, expected) => {
+      await db
+        .updateTable('settings')
+        .set({ value: JSON.stringify(regime) })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('key', '=', 'receipts.regime')
+        .execute();
+      const campaignId = kind === 'election' ? await insertElectionCampaign() : seed.campaignId;
+      const donationId = await insertDonation(db, { ...seed, campaignId }, 5000);
+      const { receipt } = await controller.issueAcknowledgement(seed.tenantId, donationId, seed.userId);
+      if (!receipt) throw new Error('The gift was not acknowledged');
+
+      vi.mocked(buildAcknowledgementPdf).mockClear();
+      await controller.buildPdfForAcknowledgement(seed.tenantId, receipt);
+      expect(vi.mocked(buildAcknowledgementPdf).mock.calls[0]?.[0].taxReceiptExpected).toBe(expected);
+    },
+  );
 
   /** No regime configured is a normal state, and those donors must still get their summary. */
   it('sends summaries from a workspace with no receipting regime', async () => {

@@ -566,7 +566,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         ...(needsStats ? PERSON_STATS_REFS : []),
         // Whether this person's household is in the campaign's own territory. Reads the household
         // joined above, so a person with no household answers 'unknown' rather than a wrong 'no'.
-        seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt),
+        seatStatusSelect(seatSetId, seat.seatAreaNames, seat.setStampedAt, seat.setHasPolygons),
         sql<string[]>`coalesce(array_remove(array_agg(CASE WHEN tags.type = 'tag' THEN tags.name END), null), '{}')`.as(
           'tags',
         ),

@@ -303,24 +303,26 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<any>): Promi
       // Outgrown the tier's top bracket — clamp the billed quantity to the max bracket so at least
       // the highest-priced bracket is charged (no unbounded overage), then notify.
       const clamped = maxQuantity(plan.key);
+      // Already at the top bracket needs no sync, and the notice must still go out.
+      let billedAtTop = true;
       if (clamped !== billedQuantity && Number.isFinite(clamped)) {
-        await syncSubscriptionQuantity(tenantId, clamped);
+        billedAtTop = await syncSubscriptionQuantity(tenantId, clamped);
       }
-      if (!alertSettings[BRACKET_MAX_FLAG]) {
+      if (billedAtTop && !alertSettings[BRACKET_MAX_FLAG]) {
         alertSettings[BRACKET_MAX_FLAG] = true;
         settingsChanged = true;
         await sendBracketMaxEmail(tenantId, tenant['name'] as string, plan.key, currentSubscribers, adminsList, db);
       }
     } else if (targetQuantity > billedQuantity) {
       // List grew into a higher bracket — adjust Stripe immediately, then notify: the email says the
-      // difference has been charged, so it must not go out when Stripe refused the change. On either
-      // interval the prorated difference for the rest of the current period is invoiced right
-      // away (see subscription-sync.ts) — this also raises the send-time email allowance,
-      // which is keyed to the billed quantity (newsletters/send-guards.ts).
+      // difference has been charged, so it must not go out when Stripe refused the change or had no
+      // subscription to change. On either interval the prorated difference for the rest of the
+      // current period is invoiced right away (see subscription-sync.ts) — this also raises the
+      // send-time email allowance, which is keyed to the billed quantity (newsletters/send-guards.ts).
       const billingInterval: BillingInterval = tenant['subscription_interval'] === 'year' ? 'year' : 'month';
       const flag = bracketUpFlag(targetQuantity);
-      await syncSubscriptionQuantity(tenantId, targetQuantity);
-      if (!alertSettings[flag]) {
+      const charged = await syncSubscriptionQuantity(tenantId, targetQuantity);
+      if (charged && !alertSettings[flag]) {
         alertSettings[flag] = true;
         settingsChanged = true;
         await sendBracketUpEmail(

@@ -333,6 +333,37 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
     expect(await matchingPersonIds('last_knock_days', 'isEmpty', '')).toEqual([s.personQuiet]);
   });
 
+  // field2-4: an undone result is not a visit for a smart list either.
+  it('last_knock_days ignores a result that was undone', async () => {
+    const knock = await db
+      .updateTable('turf_knocks')
+      .set({ outcome: 'no_answer' })
+      .where('tenant_id', '=', s.tenantId)
+      .returning(['turf_id', 'household_id', 'knocked_at', 'createdby_id'])
+      .executeTakeFirstOrThrow();
+    expect(await matchingPersonIds('last_knock_days', 'lte', '10')).toEqual([s.personActive]);
+
+    await db
+      .insertInto('turf_knocks')
+      .values({
+        tenant_id: s.tenantId,
+        turf_id: knock.turf_id,
+        household_id: knock.household_id,
+        outcome: 'cleared',
+        source: 'companion',
+        knocked_at: knock.knocked_at,
+        createdby_id: knock.createdby_id,
+        updatedby_id: knock.createdby_id,
+      })
+      .execute();
+    expect(await matchingPersonIds('last_knock_days', 'lte', '10')).toEqual([]);
+    const households = await householdsRepo.getAllWithPeopleCount({
+      tenant_id: s.tenantId,
+      options: { campaignId: s.campaignA, advancedFilterModel: ruleModel('last_knock_days', 'lte', '10') },
+    });
+    expect(households.rows).toEqual([]);
+  });
+
   it('last_newsletter_open_days keys on the person email', async () => {
     expect(await matchingPersonIds('last_newsletter_open_days', 'lte', '30')).toEqual([s.personActive]);
     expect(await matchingPersonIds('last_newsletter_open_days', 'gt', '30')).toEqual([]);

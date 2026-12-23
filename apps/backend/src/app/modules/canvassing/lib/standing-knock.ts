@@ -1,8 +1,9 @@
 import type { AliasedRawBuilder, RawBuilder } from 'kysely';
 import { sql } from 'kysely';
 
-/** The knock outcome an undo writes. It takes back the result of the door and is not a visit itself. */
-export const CLEARED = 'cleared';
+import { CLEARED } from '../../../lib/undone-knock';
+
+export { CLEARED };
 
 interface LastUndo {
   turf_id: string;

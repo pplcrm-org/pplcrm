@@ -71,6 +71,12 @@ function personResultOf(outcome: string): CompanionPersonResult | null {
   return COMPANION_PERSON_RESULTS.find((r) => r === outcome) ?? null;
 }
 
+/** Whether `a` was recorded after `b`. Two results can carry the same time; the higher id is later. */
+function recordedAfter(a: { knocked_at: Date; id: string }, b: { knocked_at: Date; id: string }): boolean {
+  const diff = a.knocked_at.getTime() - b.knocked_at.getTime();
+  return diff === 0 ? BigInt(a.id) > BigInt(b.id) : diff > 0;
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
@@ -172,7 +178,14 @@ export class CompanionTurfService extends CanvassingService {
     const households: CompanionHousehold[] = doorRows.map((d, i) => {
       const residents = people.get(d.household_id) ?? [];
       const ds = doorState.get(d.household_id);
-      const doorOutcome = ds != null && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
+      // A resident who talked after the door outcome was recorded replaces it, as in the CRM.
+      const talkedSince =
+        ds != null &&
+        residents.some((p) => {
+          const ps = personState.get(`${d.household_id}:${p.id}`);
+          return ps != null && ps.outcome === 'conversation' && recordedAfter(ps, ds);
+        });
+      const doorOutcome = ds != null && !talkedSince && isCompanionDoorOutcome(ds.outcome) ? ds.outcome : null;
       const hhSurvey = ds && ds.outcome === 'conversation' ? this.toPrefill(ds) : null;
       const lastKnock = lastKnocks.get(d.household_id);
       return {

@@ -5,7 +5,8 @@ import { emailCapForQuantity, getPlanDef, PLANS_BY_KEY, subscriberCapForQuantity
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ForbiddenError, NotFoundError, PreconditionFailedError, TooManyRequestsError } from '../../errors/app-errors';
 import { logger } from '../../logger';
-import { isOwnSharedSendingAddress, isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
+import { freeTierSetupMessage, isSendableFromAddress, loadFromAddressPolicy } from '../../lib/mail/from-address-policy';
+import { isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
 import { countEmailableSubscribers } from '../billing/subscriber-count';
 import { notifySendingPaused } from './pause-notifications';
 
@@ -336,32 +337,25 @@ export async function hasOrganizationAddress(db: Db, tenantId: string): Promise<
  * domain: accepting any address on the shared domain would let one tenant send as another.
  */
 export async function hasVerifiedSendingDomain(db: Db, tenantId: string): Promise<boolean> {
-  const rows = await db
+  const fromEmail = await defaultFromEmail(db, tenantId);
+  // The rule the settings page and the composer apply, so an address that saves is one that sends.
+  return isSendableFromAddress(fromEmail, await loadFromAddressPolicy(db, tenantId));
+}
+
+/** Why the default From address cannot be used, when `hasVerifiedSendingDomain` is false. */
+export async function unverifiedDomainMessage(db: Db, tenantId: string): Promise<string> {
+  const policy = await loadFromAddressPolicy(db, tenantId);
+  return freeTierSetupMessage(await defaultFromEmail(db, tenantId), policy) ?? DOMAIN_UNVERIFIED_MESSAGE;
+}
+
+async function defaultFromEmail(db: Db, tenantId: string): Promise<string> {
+  const row = await db
     .selectFrom('settings')
-    .select(['key', 'value'])
+    .select('value')
     .where('tenant_id', '=', tenantId)
-    .where('key', 'in', ['communications.default_from_email', 'communications.verified_domains'])
-    .execute();
-  let fromEmail = '';
-  let domains: { domain?: string; status?: string }[] = [];
-  for (const row of rows) {
-    if (row.key === 'communications.default_from_email' && typeof row.value === 'string') {
-      fromEmail = row.value.toLowerCase().trim();
-    } else if (row.key === 'communications.verified_domains' && Array.isArray(row.value)) {
-      domains = row.value as { domain?: string; status?: string }[];
-    }
-  }
-  const fromDomain = fromEmail.split('@')[1]?.toLowerCase();
-  if (!fromDomain) return false;
-
-  if (isSharedSendingAddress(fromEmail)) {
-    const tenant = await db.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst();
-    return isOwnSharedSendingAddress(fromEmail, tenant?.slug ?? null);
-  }
-
-  // Same normalization as from-address-policy.ts — a stored domain with different case or stray
-  // whitespace must give the same answer here as there (REVIEW7 B9; divergence blocked sends).
-  return domains.some((d) => d.domain?.toLowerCase().trim() === fromDomain && d.status === 'verified');
+    .where('key', '=', 'communications.default_from_email')
+    .executeTakeFirst();
+  return typeof row?.value === 'string' ? row.value : '';
 }
 
 /**
@@ -407,7 +401,7 @@ export async function assertTenantMaySendNewsletter(
   }
 
   if (!(await hasVerifiedSendingDomain(db, tenantId))) {
-    throw new PreconditionFailedError(DOMAIN_UNVERIFIED_MESSAGE);
+    throw new PreconditionFailedError(await unverifiedDomainMessage(db, tenantId));
   }
   if (await needsReplyToForSharedDomain(db, tenantId)) {
     throw new PreconditionFailedError(REPLY_TO_REQUIRED_MESSAGE);

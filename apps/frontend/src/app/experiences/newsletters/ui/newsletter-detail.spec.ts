@@ -306,6 +306,68 @@ describe('NewsletterDetailComponent', () => {
     });
   });
 
+  // mail2-10: the send adds the original's files to a resend, but its page said there were none.
+  describe('attachments of a resend', () => {
+    const EMPTY_TEXT = 'No files attached to this newsletter.';
+    const file = (id: string, filename: string) => ({ id, filename, size_bytes: 10 });
+    const text = (): string => fixture.nativeElement.textContent;
+    const removeButtons = (): NodeListOf<Element> =>
+      fixture.nativeElement.querySelectorAll('button[title="Remove attachment"]');
+
+    async function open(record: Record<string, unknown>, files: Record<string, unknown[] | Error>): Promise<void> {
+      mockFilesSvc.getAll.mockReset();
+      mockFilesSvc.getAll.mockImplementation(({ entityId }: { entityId: string }) => {
+        const rows = files[entityId] ?? [];
+        return rows instanceof Error ? Promise.reject(rows) : Promise.resolve({ rows, count: rows.length });
+      });
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, ...record });
+      fixture.componentRef.setInput('id', String(record['id']));
+      fixture.detectChanges();
+      // Every request is a resolved promise, so one turn of the timer queue finishes the whole load.
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+
+    it('lists the original’s files without a Remove button', async () => {
+      await open({ id: '20', status: 'draft', resend_of_id: '7' }, { '7': [file('a', 'plan.pdf')] });
+
+      expect(text()).toContain('plan.pdf');
+      expect(text()).toContain('From the original newsletter');
+      expect(text()).not.toContain(EMPTY_TEXT);
+      expect(removeButtons()).toHaveLength(0);
+    });
+
+    it('shows them on a resend that has been sent', async () => {
+      await open({ id: '21', status: 'sent', resend_of_id: '7' }, { '7': [file('a', 'plan.pdf')] });
+      expect(text()).toContain('plan.pdf');
+    });
+
+    it('keeps them listed after another file is attached, and only the new one can be removed', async () => {
+      const files: Record<string, unknown[]> = { '7': [file('a', 'plan.pdf')] };
+      await open({ id: '22', status: 'draft', resend_of_id: '7' }, files);
+      files['22'] = [file('b', 'map.pdf')];
+      await component['onAttachmentSelected']({ target: { files: [new File(['x'], 'map.pdf')], value: '' } } as any);
+      fixture.detectChanges();
+
+      expect(text()).toContain('plan.pdf');
+      expect(text()).toContain('map.pdf');
+      expect(removeButtons()).toHaveLength(1);
+      expect(component['attachments']().map((a) => a.id)).toEqual(['b']);
+    });
+
+    it('says so when the original’s files cannot be loaded', async () => {
+      await open({ id: '23', status: 'draft', resend_of_id: '7' }, { '7': new Error('offline') });
+      expect(text()).toContain('could not be loaded');
+      expect(text()).not.toContain(EMPTY_TEXT);
+    });
+
+    it('makes one request for a newsletter that is not a resend', async () => {
+      await open({ id: '24', status: 'draft', resend_of_id: null }, {});
+      expect(mockFilesSvc.getAll).toHaveBeenCalledTimes(1);
+      expect(text()).toContain(EMPTY_TEXT);
+    });
+  });
+
   it('should narrate audience changes since the send', () => {
     expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 joined the bounce list.');
   });

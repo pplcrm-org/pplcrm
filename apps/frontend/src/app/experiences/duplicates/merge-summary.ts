@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 @Component({
   selector: 'pc-duplicate-page-shell',
-  imports: [RouterLink, Icon],
+  imports: [EmptyState, RouterLink, Icon],
   templateUrl: './merge-summary.html',
 })
 export class DuplicatePageShellComponent {
@@ -18,6 +19,8 @@ export class DuplicatePageShellComponent {
   entityRoute = input.required<string>();
   isLoading = input.required<boolean>();
   isEmpty = input.required<boolean>();
+  /** The groups could not be read, so nothing can be said about how many are waiting. */
+  loadFailed = input<boolean>(false);
   currentPage = input.required<number>();
   totalPages = input.required<number>();
   totalGroups = input.required<number>();
@@ -27,6 +30,7 @@ export class DuplicatePageShellComponent {
 
   next = output<void>();
   prev = output<void>();
+  retry = output<void>();
 
   constructor() {
     // Navbar trail is the way back to the Duplicates hub — no in-body back link.

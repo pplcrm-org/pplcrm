@@ -153,15 +153,15 @@ export class DashboardRepo extends BaseRepository<'emails'> {
       .execute();
   }
 
-  /** The number of people added on each of the last 30 days. */
-  public countNewContactsByDay(tenant_id: string): Promise<{ day: string; count: number }[]> {
+  /** The number of people added per UTC date ("2026-11-28") since `from`. Dates with nobody are absent. */
+  public countNewContactsByDay(tenant_id: string, from: Date): Promise<{ day: string; count: number }[]> {
+    const day = sql<string>`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
     return this.db
       .selectFrom('persons')
-      .select([sql<string>`date_trunc('day', created_at)`.as('day'), sql<number>`count(id)`.as('count')])
+      .select([day.as('day'), sql<number>`count(id)`.as('count')])
       .where('tenant_id', '=', tenant_id)
-      .where('created_at', '>=', sql<Date>`now() - interval '30 days'`)
-      .groupBy(sql`date_trunc('day', created_at)`)
-      .orderBy(sql`date_trunc('day', created_at)`, 'asc')
+      .where('created_at', '>=', from)
+      .groupBy(day)
       .execute();
   }
 
@@ -199,22 +199,31 @@ export class DashboardRepo extends BaseRepository<'emails'> {
   }
 
   /**
-   * Doors knocked and conversations in the last 7 days, and the number of turfs with a knock in the
-   * last `inFieldHours` hours.
+   * Doors knocked and conversations in the last 7 days, undone results left out, and the number of
+   * turfs with a knock in the last `inFieldHours` hours. That one counts undone results too: a turf
+   * where somebody just undid a tap is being worked on, as the turf list says.
    */
   public countRecentKnocks(
     tenant_id: string,
     campaignPin: string | null,
     inFieldHours: number,
   ): Promise<{ doors: number; conversations: number; in_field: number } | undefined> {
+    const stands = knockStands('turf_knocks');
     return this.db
       .selectFrom('turf_knocks')
       .innerJoin('turfs', (join) =>
         join.onRef('turfs.id', '=', 'turf_knocks.turf_id').on('turfs.tenant_id', '=', tenant_id),
       )
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
       .select([
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id))`.as('doors'),
-        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation')`.as(
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE ${stands})`.as(
+          'doors',
+        ),
+        sql<number>`count(DISTINCT COALESCE(turf_knocks.household_id, turf_knocks.deleted_household_id)) FILTER (WHERE turf_knocks.outcome = 'conversation' AND ${stands})`.as(
           'conversations',
         ),
         sql<number>`count(DISTINCT turf_knocks.turf_id) FILTER (WHERE turf_knocks.knocked_at >= now() - interval '1 hour' * ${inFieldHours})`.as(

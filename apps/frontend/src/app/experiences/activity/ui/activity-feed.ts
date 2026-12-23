@@ -11,6 +11,12 @@ import { saveCsvText } from '../../../shared/csv-download';
 import { IAuthUser } from '../../../../../../../libs/common/src';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
+/** On these rows `metadata.name` is the tag, not the person. */
+const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
+
+/** Plurals that are not the singular plus "s". */
+const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', company: 'companies' };
+
 @Component({
   selector: 'pc-activity-feed',
   imports: [EmptyState, DatePipe, RouterLink, Icon, GridHeaderComponent],
@@ -88,13 +94,15 @@ export class ActivityFeed implements OnInit {
   });
 
   protected readonly isLoading = computed(() => this.activitiesResource.isLoading());
+  protected readonly loadFailed = computed(() => !this.isLoading() && this.activitiesResource.error() !== undefined);
 
   /** Placeholder cards for the first-load skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
 
   constructor() {
     effect(() => {
-      const res = this.activitiesResource.value() as any;
+      // Reading the value of a request that failed throws.
+      const res = this.activitiesResource.hasValue() ? (this.activitiesResource.value() as any) : null;
       if (res) {
         const newRows = res.rows || [];
         if (this.currentOffset() === 0) {
@@ -133,6 +141,11 @@ export class ActivityFeed implements OnInit {
 
   protected refreshFeed() {
     this.refreshTrigger.update((n) => n + 1);
+  }
+
+  /** Send the request that failed again. */
+  protected retry() {
+    this.activitiesResource.reload();
   }
 
   protected loadMore() {
@@ -386,7 +399,7 @@ export class ActivityFeed implements OnInit {
           }
           return ' removed the due date on ';
         }
-        if (meta['action'] === 'attach_tag' || meta['action'] === 'attach_issue') {
+        if (/^(bulk_)?attach_(tag|issue)$/.test(meta['action'] ?? '')) {
           return ` attached tag "${meta['name']}" to `;
         }
         if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
@@ -441,30 +454,31 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'volunteer shift ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
 
-    let label: string;
+    const id = act.entity_id || meta.id;
+    let label: string | undefined;
     if (meta.entity_label) {
       label = meta.entity_label;
     } else if (entLower === 'persons' || entLower === 'person' || entLower === 'people') {
-      const name =
-        meta.person_name ||
-        meta.name ||
-        (act.first_name && act.last_name ? `${act.first_name} ${act.last_name}` : null);
-      label = name || 'person #' + (act.entity_id || meta.id);
+      // Never act.first_name / act.last_name: those name the staff member who acted.
+      label = meta.person_name || (TAG_ACTION.test(meta.action ?? '') ? null : meta.name) || (id && 'person #' + id);
     } else if (entLower === 'households' || entLower === 'household') {
-      label = meta.household_name || meta.address || 'household #' + (act.entity_id || meta.id);
+      label = meta.household_name || meta.address || (id && 'household #' + id);
     } else if (entLower === 'companies' || entLower === 'company') {
-      label = meta.company_name || meta.name || 'company #' + (act.entity_id || meta.id);
+      label = meta.company_name || meta.name || (id && 'company #' + id);
     } else if (entLower === 'tasks' || entLower === 'task' || entLower === 'tasks_archived') {
-      label = meta.task_name || meta.name || 'task #' + (act.entity_id || meta.id);
+      label = meta.task_name || meta.name || (id && 'task #' + id);
     } else if (entLower === 'volunteer_events' || entLower === 'volunteer_event') {
-      label = meta.event_name || meta.name || 'event #' + (act.entity_id || meta.id);
+      label = meta.event_name || meta.name || (id && 'event #' + id);
     } else if (entLower === 'teams' || entLower === 'team') {
-      label = meta.team_name || meta.name || 'team #' + (act.entity_id || meta.id);
+      label = meta.team_name || meta.name || (id && 'team #' + id);
     } else if (entLower === 'tags' || entLower === 'tag') {
-      label = meta.tag_name || meta.name || 'tag #' + (act.entity_id || meta.id);
+      label = meta.tag_name || meta.name || (id && 'tag #' + id);
     } else {
-      label = meta.name || meta.subject || meta.title || meta.task_name || '#' + (act.entity_id || meta.id);
+      label = meta.name || meta.subject || meta.title || meta.task_name || (id && '#' + id);
     }
+
+    // A row about many records (bulk delete, bulk tag, import, export) names none of them.
+    if (!label) return this.countOf(typePrefix.trim() || 'record', meta.count ?? act.quantity);
 
     const normLabel = label.trim().toLowerCase();
     const normPrefix = typePrefix.trim().toLowerCase();
@@ -476,6 +490,14 @@ export class ActivityFeed implements OnInit {
       return 'volunteer ' + label;
     }
     return `${typePrefix}${label}`;
+  }
+
+  /** "12 people", or just "people" when the row does not say how many. */
+  private countOf(singular: string, count: unknown): string {
+    const total = count == null ? NaN : Number(count);
+    if (total === 1) return `1 ${singular}`;
+    const plural = IRREGULAR_PLURALS[singular] ?? `${singular}s`;
+    return Number.isFinite(total) ? `${total.toLocaleString()} ${plural}` : plural;
   }
 
   protected getActivitySuffix(act: any): string {
@@ -526,11 +548,11 @@ export class ActivityFeed implements OnInit {
         return { path: `/tasks/${id}`, label: undefined };
       case 'volunteer_events':
       case 'volunteer_event':
+        return { path: `/events/shifts/${id}`, label: undefined };
       case 'volunteer_shifts':
-      case 'volunteer_shift': {
-        const eventId = metadata.event_id || id;
-        return { path: `/events/${eventId}`, label: undefined };
-      }
+      case 'volunteer_shift':
+        // A shift has no page of its own, and `id` here is the shift: link only when the row names its event.
+        return metadata.event_id ? { path: `/events/shifts/${metadata.event_id}`, label: undefined } : null;
       case 'newsletter':
       case 'newsletters':
         return { path: `/newsletters/${id}`, label: undefined };

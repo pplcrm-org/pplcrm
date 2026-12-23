@@ -50,6 +50,9 @@ const CONFIG: Config = {
     'b',
     'i',
     'u',
+    's',
+    'strike',
+    'del',
     // Only YouTube and Vimeo players survive; see allowVideoEmbedsOnly.
     'iframe',
   ],

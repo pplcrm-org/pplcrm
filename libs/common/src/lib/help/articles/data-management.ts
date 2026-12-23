@@ -266,6 +266,10 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'If you already have a published, uploaded or drawn map for the same office, your campaign’s main area column keeps using that map. The imported names get a column of their own.',
+      },
+      {
+        kind: 'p',
         text: 'What you get from imported names, immediately: filter and sort [Households](/households) by area, count doors per area, build a smart [list](/lists) like “everyone in precinct 12”, and export by area. Turf cutting uses these areas as its boundaries too, but it also needs each door’s coordinates — see the geocoding note below.',
       },
       {

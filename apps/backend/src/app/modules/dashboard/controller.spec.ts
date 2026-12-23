@@ -152,7 +152,7 @@ describe('DashboardController Closed Emails Attribution', () => {
       signsDelivered7d: 0,
     });
     // Same for the money tile (same repo query as the Donations page tiles).
-    expect(stats.donations).toEqual({ thisMonthCents: 0, thisMonthCount: 0 });
+    expect(stats.donations).toEqual({ thisMonthCents: 0, thisMonthCount: 0, thisMonthByCurrency: [] });
 
     // No snapshot exists yet — the read reports that honestly and queues the coalesced bootstrap.
     expect(stats.snapshot.windows).toBeNull();
@@ -225,6 +225,7 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
     await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('donations').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
@@ -398,9 +399,76 @@ describe('DashboardController — field-ops coverage, delivered signs and money 
 
     expect(stats.field.turfDoorsTotal).toBe(3);
     expect(stats.field.turfDoorsKnocked).toBe(1);
+    // mail2-9: the undone result at door 3 is no visit in the last 7 days either.
+    expect(stats.field.doorsKnocked7d).toBe(1);
+    expect(stats.field.conversations7d).toBe(1);
+
+    // A turf whose only recent result was undone is still being worked.
+    await db
+      .deleteFrom('turf_knocks')
+      .where('tenant_id', '=', tenantId)
+      .where('household_id', '!=', doorIds[2])
+      .execute();
+    expect((await controller.getStats(auth)).field).toMatchObject({
+      doorsKnocked7d: 0,
+      conversations7d: 0,
+      turfsKnockingNow: 1,
+    });
     // One via the stop's acted_at, one via the direct flip — each request once.
     expect(stats.field.signsDelivered7d).toBe(2);
-    expect(stats.donations).toEqual({ thisMonthCents: 2500, thisMonthCount: 1 });
+    expect(stats.donations).toEqual({
+      thisMonthCents: 2500,
+      thisMonthCount: 1,
+      // money2-6: amounts in different currencies cannot be added up.
+      thisMonthByCurrency: [{ currency: 'CAD', cents: 2500 }],
+    });
+  });
+
+  // frontend2-11
+  describe('new contacts by day', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const growth = async () =>
+      (await controller.getStats({ tenant_id: tenantId, user_id: userId, name: 'Tile' } as any)).contactsGrowth;
+
+    it('lists every day up to today, with 0 for the days nobody was added', async () => {
+      const now = Date.now();
+      const householdId = rand();
+      await db
+        .insertInto('households')
+        .values({
+          id: householdId,
+          tenant_id: tenantId,
+          campaign_id: campaignId,
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+      for (const daysAgo of [15, 5, 5]) {
+        await db
+          .insertInto('persons')
+          .values({
+            id: rand(),
+            tenant_id: tenantId,
+            household_id: householdId,
+            first_name: 'New',
+            created_at: new Date(now - daysAgo * DAY_MS),
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .execute();
+      }
+      const days = await growth();
+      const dateOf = (daysAgo: number) => new Date(now - daysAgo * DAY_MS).toISOString().slice(0, 10);
+      expect(days.map((d) => d.date)).toEqual(Array.from({ length: 31 }, (_, i) => dateOf(30 - i)));
+      expect(days.filter((d) => d.count > 0)).toEqual([
+        { date: dateOf(15), count: 1 },
+        { date: dateOf(5), count: 2 },
+      ]);
+    });
+
+    it('is empty when nobody was added, so the page shows its empty state', async () => {
+      expect(await growth()).toEqual([]);
+    });
   });
 
   describe('draft newsletter (mail-jobs-9)', () => {

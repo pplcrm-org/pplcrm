@@ -10,6 +10,7 @@ import { CampaignContextService } from '../../../../services/campaign-context.se
 import { DonationsService } from '../../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
 import { dollarsToCents } from '../../../../shared/dollars-to-cents';
+import { WorkspaceCurrencyService } from '../../../../shared/services/currency.service';
 import type { DonationPeriod } from '../donations-settings.model';
 import { DonationsSettingsState } from '../donations-settings.state';
 
@@ -44,6 +45,7 @@ export class DonationsPeriodsCardComponent {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly state = inject(DonationsSettingsState);
   private readonly campaignContext = inject(CampaignContextService);
+  protected readonly money = inject(WorkspaceCurrencyService);
 
   /** Each campaign has its own limits, so with more than one the card says whose limit a period is. */
   protected readonly hasSeveralCampaigns = computed(() => this.campaignContext.campaigns().length > 1);

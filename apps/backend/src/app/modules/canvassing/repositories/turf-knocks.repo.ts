@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
 import { localDayAndHourReader } from '../../../lib/local-time';
-import { CLEARED, knockStands, lastUndoPerDoor } from '../lib/standing-knock';
+import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
 import { turfInCallersCampaign } from '../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -187,17 +187,22 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     return map;
   }
 
-  /** Doors knocked + conversations + response mix within a window (default: today). */
+  /** Doors knocked + conversations + response mix within a window (default: today), undone results left out. */
   public async getWindowSummary(
     input: { tenant_id: string; from: Date; to: Date },
     trx?: Transaction<Models>,
   ): Promise<{ doors: number; conversations: number; responseMix: ResponseMix }> {
     const row = await this.getSelect(trx)
-      .where('tenant_id', '=', input.tenant_id)
-      .where(turfInCallersCampaign(input.tenant_id, 'turf_id'))
-      .where('knocked_at', '>=', input.from)
-      .where('knocked_at', '<', input.to)
-      .where('outcome', '<>', CLEARED)
+      .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .where('turf_knocks.tenant_id', '=', input.tenant_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'turf_knocks.turf_id'))
+      .where('turf_knocks.knocked_at', '>=', input.from)
+      .where('turf_knocks.knocked_at', '<', input.to)
+      .where(knockStands('turf_knocks'))
       .select(() => [
         sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
         sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
@@ -236,8 +241,10 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     trx?: Transaction<Models>,
   ): Promise<
     {
+      id: string;
       household_id: string;
       person_id: string | null;
+      knocked_at: Date;
       outcome: string;
       response: string | null;
       issues: string[];
@@ -258,8 +265,10 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       // A result and its undo can carry the same time.
       .orderBy('id', 'desc')
       .select([
+        'id',
         'household_id',
         'person_id',
+        'knocked_at',
         'outcome',
         'response',
         'issues',
@@ -270,8 +279,10 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
       ])
       .execute();
     return rows.map((r) => ({
+      id: String(r.id),
       household_id: String(r.household_id),
       person_id: r.person_id == null ? null : String(r.person_id),
+      knocked_at: new Date(r.knocked_at),
       outcome: String(r.outcome),
       response: r.response == null ? null : String(r.response),
       issues: Array.isArray(r.issues) ? r.issues.map(String) : [],
@@ -290,7 +301,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
    * campaign, because a door canvassed for a different race is a different conversation
    * and saying otherwise would put another campaign's work on this screen.
    *
-   * `cleared` rows are excluded — that marker means an outcome was undone, so counting it
+   * An undone result and the `cleared` marker that undid it are both excluded: showing either
    * as a visit would tell a volunteer someone was here when the record says the opposite.
    */
   public async getLastKnockByHousehold(
@@ -304,15 +315,21 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     for (const ids of chunk(input.household_ids)) {
       const rows = await this.getSelect(trx)
         .innerJoin('turfs', 'turfs.id', 'turf_knocks.turf_id')
+        .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+          join
+            .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+            .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+        )
         .where('turf_knocks.tenant_id', '=', input.tenant_id)
         .where('turfs.tenant_id', '=', input.tenant_id)
         .where('turfs.campaign_id', '=', input.campaign_id)
         .where('turf_knocks.household_id', 'in', ids)
         .where('turf_knocks.knocked_at', '>=', input.since)
-        .where('turf_knocks.outcome', '<>', CLEARED)
+        .where(knockStands('turf_knocks'))
         .distinctOn('turf_knocks.household_id')
         .orderBy('turf_knocks.household_id')
         .orderBy('turf_knocks.knocked_at', 'desc')
+        .orderBy('turf_knocks.id', 'desc')
         .select([
           'turf_knocks.household_id as household_id',
           'turf_knocks.canvasser_name as canvasser_name',
@@ -404,7 +421,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
    * Every real knock since `since`, flat — the Live tab's raw material. The controller
    * groups these per shift by (turf_id, canvasser_name, time window), which is the only
    * attribution `turf_knocks` supports (knocks carry a name, not a volunteer id).
-   * `cleared` markers are excluded: an undone outcome is a reset, not a visit. Capped
+   * Undone results and their `cleared` markers are excluded: neither is a visit. Capped
    * defensively; a workspace's single day of knocking sits far below the cap.
    */
   public async getEventsSince(
@@ -412,11 +429,23 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     trx?: Transaction<Models>,
   ): Promise<LiveKnockEvent[]> {
     const rows = await this.getSelect(trx)
-      .select(['turf_id', 'canvasser_name', DOOR.as('door_id'), 'knocked_at', 'outcome', 'response'])
-      .where('tenant_id', '=', input.tenant_id)
-      .where('knocked_at', '>=', input.since)
-      .where('outcome', '<>', CLEARED)
-      .orderBy('knocked_at', 'asc')
+      .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .select([
+        'turf_knocks.turf_id',
+        'turf_knocks.canvasser_name',
+        DOOR.as('door_id'),
+        'turf_knocks.knocked_at',
+        'turf_knocks.outcome',
+        'turf_knocks.response',
+      ])
+      .where('turf_knocks.tenant_id', '=', input.tenant_id)
+      .where('turf_knocks.knocked_at', '>=', input.since)
+      .where(knockStands('turf_knocks'))
+      .orderBy('turf_knocks.knocked_at', 'asc')
       .limit(LIVE_KNOCK_EVENTS_CAP)
       .execute();
     return rows.map((r) => ({
@@ -433,23 +462,30 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
 
   /**
    * Per-canvasser work on one turf. `doors` counts distinct households so a
-   * volunteer who tried the same door twice isn't credited twice, which is also
-   * how the turf's own progress is derived.
+   * volunteer who tried the same door twice isn't credited twice. An undone result
+   * counts for nothing, as in the turf's own progress, but it still moves `last_knock_at`,
+   * so someone whose every result was undone stays listed with 0 doors.
    */
   public async getCanvasserWork(
     input: { tenant_id: string; turf_id: string },
     trx?: Transaction<Models>,
   ): Promise<CanvasserWork[]> {
+    const stands = knockStands('turf_knocks');
     const rows = await this.getSelect(trx)
-      .where('tenant_id', '=', input.tenant_id)
-      .where('turf_id', '=', input.turf_id)
-      .where('canvasser_name', 'is not', null)
-      .groupBy('canvasser_name')
+      .leftJoin(lastUndoPerDoor(input.tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
+      .where('turf_knocks.tenant_id', '=', input.tenant_id)
+      .where('turf_knocks.turf_id', '=', input.turf_id)
+      .where('turf_knocks.canvasser_name', 'is not', null)
+      .groupBy('turf_knocks.canvasser_name')
       .select([
-        'canvasser_name as name',
-        sql<number>`COUNT(DISTINCT ${DOOR})`.as('doors'),
-        sql<number>`COUNT(*) FILTER (WHERE outcome = ${CONVERSATION})`.as('conversations'),
-        sql<string>`MAX(knocked_at)`.as('last_knock_at'),
+        'turf_knocks.canvasser_name as name',
+        sql<number>`COUNT(DISTINCT ${DOOR}) FILTER (WHERE ${stands})`.as('doors'),
+        sql<number>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION} AND ${stands})`.as('conversations'),
+        sql<string>`MAX(turf_knocks.knocked_at)`.as('last_knock_at'),
       ])
       .execute();
 
@@ -461,7 +497,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     }));
   }
 
-  /** Full field-report aggregation over a window, joined to teams via assignments. */
+  /** Full field-report aggregation over a window, joined to teams via assignments. Undone results are left out. */
   public async getFieldReport(
     input: { tenant_id: string; from: Date; to: Date; time_zone: string },
     trx?: Transaction<Models>,
@@ -471,11 +507,16 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     // below need it: the totals, the split by team and the split by mode.
     const inCampaign = turfInCallersCampaign(tenant_id, 'turf_knocks.turf_id');
     const base = this.getSelect(trx)
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
       .where('turf_knocks.tenant_id', '=', tenant_id)
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
-      .where('turf_knocks.outcome', '<>', CLEARED);
+      .where(knockStands('turf_knocks'));
 
     const totals = await base
       .select(() => [
@@ -529,11 +570,16 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         (join) => join.onRef('ta.turf_id', '=', 'turf_knocks.turf_id'),
       )
       .leftJoin('teams', 'teams.id', 'ta.team_id')
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
       .where('turf_knocks.tenant_id', '=', tenant_id)
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
-      .where('turf_knocks.outcome', '<>', CLEARED)
+      .where(knockStands('turf_knocks'))
       .groupBy(['ta.team_id', 'teams.name'])
       .select([
         'ta.team_id as team_id',
@@ -557,12 +603,17 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
     // would make this table disagree with itself.
     const byModeRows = await this.getSelect(trx)
       .innerJoin('turfs', 'turfs.id', 'turf_knocks.turf_id')
+      .leftJoin(lastUndoPerDoor(tenant_id), (join) =>
+        join
+          .onRef('last_undo.turf_id', '=', 'turf_knocks.turf_id')
+          .onRef('last_undo.household_id', '=', 'turf_knocks.household_id'),
+      )
       .where('turf_knocks.tenant_id', '=', tenant_id)
       .where('turfs.tenant_id', '=', tenant_id)
       .where(inCampaign)
       .where('turf_knocks.knocked_at', '>=', input.from)
       .where('turf_knocks.knocked_at', '<', input.to)
-      .where('turf_knocks.outcome', '<>', CLEARED)
+      .where(knockStands('turf_knocks'))
       .groupBy('turfs.mode')
       .select([
         'turfs.mode as mode',

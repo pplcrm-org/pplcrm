@@ -6,7 +6,7 @@
         Manage Duplicate {{ title() }}
       </h1>
       <p class="text-sm text-base-content/60 mt-1">{{ description() }}</p>
-      @if (!isLoading() && !isEmpty() && sweepSentence()) {
+      @if (!isLoading() && !loadFailed() && !isEmpty() && sweepSentence()) {
       <p class="text-sm text-base-content/50 mt-1 tabular-nums">{{ sweepSentence() }}</p>
       }
     </div>
@@ -17,7 +17,16 @@
     <span class="loading loading-spinner loading-lg text-primary"></span>
     <p class="text-base-content/60 mt-4">Scanning database...</p>
   </div>
-  } @if (!isLoading() && isEmpty()) {
+  } @if (!isLoading() && loadFailed()) {
+  <pc-empty-state
+    class="mx-auto mt-10 block max-w-xl"
+    icon="exclamation-triangle"
+    title="We couldn’t load the duplicates"
+    hint="Check your connection, then try again."
+  >
+    <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="retry.emit()">Try again</button>
+  </pc-empty-state>
+  } @if (!isLoading() && !loadFailed() && isEmpty()) {
   <div class="card bg-base-100 border border-base-300 shadow-xl max-w-xl mx-auto mt-10">
     <div class="card-body items-center text-center py-16">
       <div class="w-20 h-20 rounded-full bg-success/15 flex items-center justify-center mb-4 animate-bounce">
@@ -33,7 +42,7 @@
       </div>
     </div>
   </div>
-  } @if (!isLoading() && !isEmpty()) {
+  } @if (!isLoading() && !loadFailed() && !isEmpty()) {
   <div class="grid gap-6">
     <ng-content></ng-content>
   </div>

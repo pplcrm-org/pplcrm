@@ -22,6 +22,26 @@ describe('SanitizeHtmlPipe', () => {
     expect(clean('<p dir="rtl">مرحبا</p>')).toBe('<p dir="rtl">مرحبا</p>');
   });
 
+  // shared2-8: the Strikethrough button writes <s>, which was removed, so a crossed-out item read as
+  // still to do.
+  it.each([
+    '<p><strong>x</strong></p>',
+    '<p><em>x</em></p>',
+    '<p><u>x</u></p>',
+    '<p><s>x</s></p>',
+    '<p><del>x</del></p>',
+    '<p><strike>x</strike></p>',
+    '<p><sub>x</sub></p>',
+    '<p><sup>x</sup></p>',
+    '<blockquote><p>x</p></blockquote>',
+    '<pre><code>x</code></pre>',
+    '<ul><li><p>x</p></li></ul>',
+    '<ol><li><p>x</p></li></ol>',
+    '<h1>x</h1><h6>x</h6>',
+  ])('keeps the formatting the editor writes: %s', (html) => {
+    expect(clean(html)).toBe(html);
+  });
+
   it.each(['https://www.youtube.com/embed/dQw4w9WgXcQ?showinfo=0', 'https://player.vimeo.com/video/76979871/'])(
     'keeps a video embed the editor wrote (%s)',
     (src) => {

@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { TeamsService } from '../services/teams-service';
@@ -163,6 +163,111 @@ describe('TeamFormComponent', () => {
 
     expect(component['selectedVolunteerIds']()).toEqual(['1']);
     expect(component['captainMissingFromTeam']()).toBeNull();
+  });
+
+  // Sweep frontend2-8: only the 500 oldest volunteers could be found, so nobody newer could be added.
+  describe('when the workspace has more volunteers than the first request returns', () => {
+    const NEW_VOLUNTEER = { id: '900', first_name: 'Noor', last_name: 'Newcomer', email: 'noor@example.com' };
+    const OTHER = { id: '901', first_name: 'Omar', last_name: 'Other', email: 'omar@example.com' };
+    const SEARCH_PAUSE_MS = 250;
+
+    beforeEach(async () => {
+      const firstPage = await mockPersonsSvc.getAll();
+      mockPersonsSvc.getAll.mockReset().mockImplementation((options: any) => {
+        const term = options?.searchStr ?? options?.filterModel?.name?.value;
+        if (!term) return Promise.resolve({ ...firstPage, count: 800 });
+        const rows = [NEW_VOLUNTEER, OTHER].filter((p) => `${p.first_name} ${p.last_name}`.includes(term));
+        return Promise.resolve({ rows, count: rows.length });
+      });
+      mockTeamsSvc.add.mockResolvedValue({ id: 'new-team-id' });
+      await createComponent();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const picker = (): HTMLElement => fixture.nativeElement.querySelector('pc-entity-picker');
+    const type = (term: string) => {
+      const box = picker().querySelector('input[type="search"]') as HTMLInputElement;
+      box.value = term;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const search = async (term: string) => {
+      type(term);
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      fixture.detectChanges();
+    };
+    const tick = (label: string) => {
+      const row = [...picker().querySelectorAll('.pc-picker-row')].find((r) => r.textContent?.includes(label));
+      (row?.querySelector('input') as HTMLInputElement).click();
+      fixture.detectChanges();
+    };
+
+    it('finds and adds someone the first request did not return, and keeps them through another search', async () => {
+      await search('Newcomer');
+      expect(mockPersonsSvc.getAll).toHaveBeenLastCalledWith({
+        limit: 500,
+        volunteerStatus: ['prospective', 'active', 'inactive'],
+        searchStr: 'Newcomer',
+      });
+      tick('Noor Newcomer');
+
+      await search('Other');
+      component['payload'].update((p) => ({ ...p, name: 'Evening crew' }));
+      await component['save'](undefined, true);
+
+      expect(mockTeamsSvc.add).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Evening crew', volunteer_ids: ['900'] }),
+      );
+    });
+
+    it('searches a full name as one name, which no single stored column holds', async () => {
+      await search('Noor  Newcomer');
+      expect(mockPersonsSvc.getAll).toHaveBeenLastCalledWith(
+        expect.objectContaining({ filterModel: { name: { op: 'contains', value: 'Noor Newcomer' } } }),
+      );
+      expect(picker().textContent).toContain('noor@example.com');
+    });
+
+    it('sends one request once typing pauses, and says it is searching until then', async () => {
+      mockPersonsSvc.getAll.mockClear();
+      type('New');
+      type('Newc');
+      type('Newco');
+      expect(picker().textContent).toContain('Searching…');
+      expect(picker().textContent).not.toContain('No volunteers match');
+
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+      expect(mockPersonsSvc.getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('says that the list is not complete, and offers the person as captain once found', async () => {
+      expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('first 500 of 800 volunteers');
+
+      await search('Newcomer');
+      expect(fixture.nativeElement.querySelector('#team-captain, pc-select').textContent).toContain('Noor Newcomer');
+    });
+  });
+
+  it('should not search the server when every volunteer is already listed', async () => {
+    await createComponent();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    mockPersonsSvc.getAll.mockClear();
+
+    vi.useFakeTimers();
+    component['onVolunteerSearch']('Newcomer');
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+
+    expect(mockPersonsSvc.getAll).not.toHaveBeenCalled();
   });
 
   it('should initialize empty form in new mode', async () => {

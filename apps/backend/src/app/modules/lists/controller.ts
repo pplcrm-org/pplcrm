@@ -6,6 +6,7 @@ import type {
 } from '../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
+import { ConflictError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { LONG_STATEMENT_TIMEOUT_MS, extendStatementTimeout } from '../../lib/statement-timeout';
@@ -414,6 +415,12 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       tenant_id: auth.tenant_id,
       id,
       row: rowWithUpdatedBy as OperationDataType<'lists', 'update'>,
+    }).catch((err: unknown) => {
+      // The unique index on the name within the campaign. The same words addList uses.
+      if ((err as { code?: string } | null)?.code === '23505') {
+        throw new ConflictError('A list with this name already exists.');
+      }
+      throw err;
     });
 
     // If the list is dynamic and definition or dynamics was updated, queue a refresh job

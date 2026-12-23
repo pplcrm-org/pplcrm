@@ -27,6 +27,7 @@ import { DeliveryRequestsService } from '../deliveries/services/delivery-request
 import { UserProfiles } from '../userprofiles/repositories/userprofiles.repo';
 import { CampaignAreasRepo } from './repositories/campaign-areas.repo';
 import { CampaignPersonFactsRepo } from './repositories/campaign-person-facts.repo';
+import { personActivityLabel } from '../../lib/person-activity-label';
 import { CampaignSubscriptionsRepo } from './repositories/campaign-subscriptions.repo';
 import { CampaignsRepo } from './repositories/campaigns.repo';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -441,6 +442,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       source: 'manual',
     });
     try {
+      const person = await this.subsRepo.findPersonEmail({ tenant_id: auth.tenant_id, person_id: input.person_id });
       await this.userActivity.log({
         tenant_id: auth.tenant_id,
         user_id: auth.user_id,
@@ -450,6 +452,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         quantity: 1,
         metadata: {
           campaign_id: input.campaign_id,
+          ...personActivityLabel(person),
           ...(input.support_level !== undefined ? { support_level: input.support_level } : {}),
           ...(input.voting_status !== undefined ? { voting_status: input.voting_status } : {}),
         },
@@ -524,7 +527,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         entity: 'persons',
         entity_id: input.person_id,
         quantity: 1,
-        metadata: { campaign_id: input.campaign_id, subscription: input.status },
+        metadata: { campaign_id: input.campaign_id, subscription: input.status, ...personActivityLabel(person) },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to run subscription side-effects');

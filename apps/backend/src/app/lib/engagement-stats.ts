@@ -1,5 +1,7 @@
 import { sql } from 'kysely';
 
+import { knockNotUndone } from './undone-knock';
+
 /**
  * The activity-history rule fields (2026-08-20): computed numbers a smart-list rule can
  * compare — days since the last gift / door knock / newsletter open / event registration /
@@ -129,8 +131,8 @@ export function personStatsLateral(eb: any, campaignId: string): any {
         .whereRef('k.tenant_id', '=', 'persons.tenant_id')
         .whereRef('k.household_id', '=', 'persons.household_id')
         .where('t.campaign_id', '=', campaignId)
-        // 'cleared' rows are the append-only "outcome toggled off" trail, excluded everywhere.
-        .where('k.outcome', '<>', 'cleared')
+        // Neither an undone result nor the 'cleared' row that undid it is a visit.
+        .where(knockNotUndone('k'))
         .as('last_knock_days'),
       eb
         .selectFrom('person_newsletter_engagements as pne')
@@ -181,7 +183,7 @@ export function householdStatsLateral(eb: any, campaignId: string): any {
         .whereRef('k.tenant_id', '=', 'households.tenant_id')
         .whereRef('k.household_id', '=', 'households.id')
         .where('t.campaign_id', '=', campaignId)
-        .where('k.outcome', '<>', 'cleared')
+        .where(knockNotUndone('k'))
         .as('last_knock_days'),
     ])
     .as('hstats');

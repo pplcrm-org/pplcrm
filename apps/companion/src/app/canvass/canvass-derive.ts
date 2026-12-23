@@ -660,6 +660,8 @@ export function applyLocalOps(
     switch (op.type) {
       case 'survey': {
         const prefill = toPrefill(op.payload);
+        // Somebody talked, so an earlier "No answer" no longer describes the door.
+        h.door_outcome = null;
         if (op.payload.person_id == null) {
           h.hh_survey = prefill;
         } else {

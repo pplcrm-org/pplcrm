@@ -278,7 +278,15 @@ export class ReceiptIssuanceService extends ReceiptsService {
       );
     }
     const spec = RECEIPT_REGIMES[regime];
-    const { donor, hasAddress } = await this.lookups.resolveDonor(tenantId, personId);
+    // Candidate-campaign gifts are excluded when the regime hands candidate receipting to the
+    // electoral authority (Ontario): a cumulative receipt covering them would put a second
+    // official receipt on money the authority receipts itself.
+    const excludeElectionGifts = spec.candidateIssuance === 'external';
+    const { donor, hasAddress } = await this.lookups.resolveDonorForGifts(tenantId, personId, () =>
+      this.getRepo().getUnreceiptedSucceededDonations(tenantId, personId, year, undefined, {
+        excludeElectionCampaignGifts: excludeElectionGifts,
+      }),
+    );
     if (!donor) throw new NotFoundError('Person not found');
     if (!hasAddress) {
       throw new PreconditionFailedError(
@@ -291,11 +299,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
       .execute(async (trx) => {
         const serial = await this.getRepo().nextSerial(trx, tenantId, torontoYear(new Date()));
         // After the counter lock: gather what is STILL un-receipted (racing issues serialized).
-        // Candidate-campaign gifts are excluded when the regime hands candidate receipting to the
-        // electoral authority (Ontario): a cumulative receipt covering them would put a second
-        // official receipt on money the authority receipts itself. Any throw below rolls the
-        // transaction back, which returns the serial taken above.
-        const excludeElectionGifts = spec.candidateIssuance === 'external';
+        // Any throw below rolls the transaction back, which returns the serial taken above.
         const donations = await this.getRepo().getUnreceiptedSucceededDonations(tenantId, personId, year, trx, {
           excludeElectionCampaignGifts: excludeElectionGifts,
         });

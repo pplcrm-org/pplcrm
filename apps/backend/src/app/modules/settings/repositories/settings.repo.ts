@@ -19,8 +19,9 @@ export class SettingsRepo extends BaseRepository<'settings'> {
   public findByKeys(
     tenantId: string,
     keys: string[],
+    trx?: Transaction<Models>,
   ): Promise<Pick<Selectable<Models['settings']>, 'key' | 'value'>[]> {
-    return this.db
+    return (trx ?? this.db)
       .selectFrom('settings')
       .select(['key', 'value'])
       .where('tenant_id', '=', tenantId)

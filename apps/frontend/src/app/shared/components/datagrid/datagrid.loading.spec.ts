@@ -286,6 +286,32 @@ describe('DataGrid loading, typing and deleting', () => {
       expect(text()).toContain('Name 1');
     });
 
+    // frontend2-1: the defaults were saved over the stored layout before it reached the table.
+    it('keeps the saved hidden columns, widths and pins, on screen and in storage', async () => {
+      const key = `pcdg:${window.location.pathname}`;
+      const layout = {
+        visibility: { city: false },
+        sizing: { name: 300, gone: 120 },
+        pinning: { left: ['name', 'gone'], right: [] },
+      };
+      localStorage.setItem(key, JSON.stringify(layout));
+      await create({ colDefs: [...COLUMNS, { field: 'notes', headerName: 'Notes', hide: true }] });
+
+      // `gone` is not a column of this grid; `notes` was added since the layout was saved.
+      const visibility = { name: true, city: false, notes: false };
+      const sizing = { name: 300 };
+      const pinning = { left: ['name'], right: [] };
+      expect(host().querySelector('th[data-col-id="city"]')).toBeNull();
+      expect(host().querySelector('th[data-col-id="notes"]')).toBeNull();
+      expect(host().querySelector<HTMLElement>('th[data-col-id="name"]')?.style.width).toBe('300px');
+      expect(grid.tsTable?.getState()).toMatchObject({
+        columnVisibility: visibility,
+        columnSizing: sizing,
+        columnPinning: pinning,
+      });
+      expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ visibility, sizing, pinning });
+    });
+
     it('fills the pickers when the names arrive', async () => {
       getTagNames.mockImplementation((type: string) => Promise.resolve([`one ${type}`]));
       getLists.mockResolvedValue({ rows: [{ id: '9', name: 'Hosts', object: 'people' }], count: 1 });

@@ -132,6 +132,10 @@ apps/
             transactional-send-guard.ts
             volunteer-link-notify.ts
           pdf/
+            fonts/
+              NotoSans-Bold.ttf
+              NotoSans-Regular.ttf
+              OFL.txt
             acknowledgement-pdf.ts
             pdf-common.ts
             receipt-pdf.ts
@@ -172,6 +176,7 @@ apps/
           engagement-stats.ts
           failure-text.ts
           fastify.types.ts
+          file-access.ts
           file-references.ts
           hibp.ts
           html-escape.ts
@@ -185,6 +190,7 @@ apps/
           outbound-url-guard.ts
           paging.ts
           password-hash.ts
+          person-activity-label.ts
           person-public-id.ts
           plan-gate.ts
           profile-preferences.ts
@@ -210,6 +216,7 @@ apps/
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
+          undone-knock.ts
           upload-content-types.ts
           user-activity.repo.ts
           validate-api-key.ts
@@ -597,6 +604,7 @@ apps/
               verification-throttles.ts
               verified-domains.service.ts
             controller.ts
+            free-tier-domains.ts
             sending-domain-claims.ts
             trpc.router.ts
           tags/

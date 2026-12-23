@@ -11,6 +11,7 @@ import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
 import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../donations/stripe-connect';
 import { sql } from 'kysely';
 import { runWithTenant } from '../../lib/tenant-context';
+import { executeJob } from '../../jobs/job-handlers';
 
 async function createTestSeed(db: any) {
   const rand = () => String(Math.floor(Math.random() * 100000000) + 1000000);
@@ -490,6 +491,213 @@ describe('SettingsController Integration', () => {
     it('allows a domain that only ends with the same letters', async () => {
       const list = await controller.addVerifiedDomain(authFor({ tenantId, userId }), 'notpplcrm.com');
       expect(list).toHaveLength(1);
+    });
+  });
+
+  /** A real-looking platform key, with every SendGrid call replaced. */
+  describe('with a SendGrid key', () => {
+    const PLATFORM_KEY = `SG.${'k'.repeat(30)}`;
+    const SUBUSER = 'free-tier';
+    const sendgrid = SendGridWhitelabelService.prototype;
+    const VALID = { valid: true, validationResults: { mail_cname: true, dkim1: true, dkim2: true } };
+    let saved: Pick<typeof env, 'sendgridApiKey' | 'sendgridFreeTierSubuser'>;
+    let nextId: number;
+    const auth = (): any => ({ tenant_id: tenantId, user_id: userId });
+
+    beforeEach(async () => {
+      saved = { sendgridApiKey: env.sendgridApiKey, sendgridFreeTierSubuser: env.sendgridFreeTierSubuser };
+      env.sendgridApiKey = PLATFORM_KEY;
+      env.sendgridFreeTierSubuser = SUBUSER;
+      nextId = 100;
+      await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+      vi.spyOn(sendgrid, 'createDomainAuthentication').mockImplementation(async (domain) => ({
+        id: nextId++,
+        domain,
+        subdomain: 'em',
+        dns: {},
+      }));
+      vi.spyOn(sendgrid, 'createLinkBranding').mockImplementation(async (domain, _key, _subuser, subdomain) => ({
+        id: nextId++,
+        domain,
+        subdomain: subdomain ?? 'email',
+        valid: false,
+        dns: {},
+      }));
+      vi.spyOn(sendgrid, 'validateDomainAuthentication').mockResolvedValue(VALID);
+      vi.spyOn(sendgrid, 'validateLinkBranding').mockResolvedValue(true);
+      vi.spyOn(sendgrid, 'associateDomainWithSubuser').mockResolvedValue(true);
+      vi.spyOn(sendgrid, 'associateLinkWithSubuser').mockResolvedValue(true);
+      vi.spyOn(sendgrid, 'deleteDomainAuthentication').mockResolvedValue(undefined);
+      vi.spyOn(sendgrid, 'deleteLinkBranding').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      Object.assign(env, saved);
+    });
+
+    async function storedDomains(): Promise<any[]> {
+      const row = await db
+        .selectFrom('settings')
+        .select('value')
+        .where('tenant_id', '=', tenantId)
+        .where('key', '=', 'communications.verified_domains')
+        .executeTakeFirst();
+      return row?.value ?? [];
+    }
+
+    // mail2-2
+    it('stores nothing and removes the first record when the second cannot be created', async () => {
+      vi.mocked(sendgrid.createLinkBranding).mockRejectedValue(new Error('refused'));
+
+      await expect(controller.addVerifiedDomain(auth(), 'half-made.org')).rejects.toThrow('refused');
+
+      expect(sendgrid.deleteDomainAuthentication).toHaveBeenCalledWith(100, PLATFORM_KEY, undefined);
+      expect(await storedDomains()).toEqual([]);
+    });
+
+    it('keeps the working link record when its replacement cannot be created', async () => {
+      await controller.addVerifiedDomain(auth(), 'keep-link.org');
+      const before = await storedDomains();
+      vi.mocked(sendgrid.createLinkBranding).mockRejectedValue(new Error('refused'));
+
+      await expect(controller.setLinkSubdomain(auth(), 'keep-link.org', 'links')).rejects.toThrow('refused');
+
+      expect(sendgrid.deleteLinkBranding).not.toHaveBeenCalled();
+      expect(await storedDomains()).toEqual(before);
+    });
+
+    // mail2-11: each action wrote back the whole list as it was when the action started.
+    describe('two changes at the same time', () => {
+      /** Starts verifying `domain` and holds it at SendGrid, runs `during`, then lets it finish. */
+      async function whileVerifying(domain: string, during: () => Promise<unknown>): Promise<any[]> {
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        let arrived: () => void = () => undefined;
+        const atSendGrid = new Promise<void>((resolve) => (arrived = resolve));
+        vi.mocked(sendgrid.validateDomainAuthentication).mockImplementationOnce(async () => {
+          arrived();
+          await held;
+          return VALID;
+        });
+        const verifying = controller.verifyVerifiedDomain(auth(), domain);
+        const settled = verifying.catch(() => undefined);
+        await atSendGrid;
+        try {
+          await during();
+        } finally {
+          release();
+          await settled;
+        }
+        return verifying;
+      }
+
+      beforeEach(async () => {
+        await controller.addVerifiedDomain(auth(), 'first.org');
+      });
+
+      it('keeps a domain added while another is being verified', async () => {
+        await whileVerifying('first.org', () => controller.addVerifiedDomain(auth(), 'second.org'));
+        expect((await storedDomains()).map((d) => [d.domain, d.status])).toEqual([
+          ['first.org', 'verified'],
+          ['second.org', 'pending'],
+        ]);
+      });
+
+      it('does not bring back a domain deleted while another is being verified', async () => {
+        await controller.addVerifiedDomain(auth(), 'second.org');
+        await whileVerifying('first.org', () => controller.deleteVerifiedDomain(auth(), 'second.org'));
+        expect((await storedDomains()).map((d) => [d.domain, d.status])).toEqual([['first.org', 'verified']]);
+      });
+
+      it('does not bring back the domain itself when it is deleted during its own check', async () => {
+        await expect(
+          whileVerifying('first.org', () => controller.deleteVerifiedDomain(auth(), 'first.org')),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(await storedDomains()).toEqual([]);
+      });
+
+      it('keeps a new link record made during the check, and does not count the old one’s result', async () => {
+        await whileVerifying('first.org', () => controller.setLinkSubdomain(auth(), 'first.org', 'links'));
+        const [entry] = await storedDomains();
+        expect(entry).toMatchObject({ linkSubdomain: 'links', linkBrandingId: 102, status: 'pending' });
+      });
+
+      it('keeps both of two domains added together', async () => {
+        await Promise.all([
+          controller.addVerifiedDomain(auth(), 'second.org'),
+          controller.addVerifiedDomain(auth(), 'third.org'),
+        ]);
+        expect((await storedDomains()).map((d) => d.domain).sort()).toEqual(['first.org', 'second.org', 'third.org']);
+      });
+
+      it('removes the new link record when the domain is deleted while it is being made', async () => {
+        vi.mocked(sendgrid.createLinkBranding).mockImplementationOnce(async (domain) => {
+          await controller.deleteVerifiedDomain(auth(), domain);
+          return { id: 555, domain, subdomain: 'links', valid: false, dns: {} };
+        });
+        await expect(controller.setLinkSubdomain(auth(), 'first.org', 'links')).rejects.toMatchObject({ status: 404 });
+        expect(sendgrid.deleteLinkBranding).toHaveBeenCalledWith(555, PLATFORM_KEY, undefined);
+        expect(await storedDomains()).toEqual([]);
+      });
+
+      it('leaves no link record behind when the link is changed while the domain is being deleted', async () => {
+        const atSendGrid = new Set([101]);
+        vi.mocked(sendgrid.createLinkBranding).mockImplementationOnce(async (domain) => {
+          atSendGrid.add(555);
+          return { id: 555, domain, subdomain: 'links', valid: false, dns: {} };
+        });
+        vi.mocked(sendgrid.deleteLinkBranding).mockImplementation(async (id) => {
+          atSendGrid.delete(id);
+        });
+        vi.mocked(sendgrid.deleteDomainAuthentication).mockImplementationOnce(async () => {
+          await controller.setLinkSubdomain(auth(), 'first.org', 'links');
+        });
+
+        await controller.deleteVerifiedDomain(auth(), 'first.org');
+
+        expect(await storedDomains()).toEqual([]);
+        expect([...atSendGrid]).toEqual([]);
+      });
+    });
+
+    // mail2-7: on Free, mail goes out through the shared subuser, which signs only for domains linked to it.
+    describe('after a move from a paid plan to Free', () => {
+      const runJob = (): Promise<void> => executeJob({ type: 'associate_free_tier_domains', tenant_id: tenantId }, db);
+
+      beforeEach(async () => {
+        await controller.addVerifiedDomain(auth(), 'paid.org');
+        await controller.verifyVerifiedDomain(auth(), 'paid.org');
+        expect((await storedDomains())[0]).toMatchObject({ status: 'verified' });
+        await db.updateTable('tenants').set({ subscription_plan: 'free' }).where('id', '=', tenantId).execute();
+      });
+
+      it('links the verified domain to the free-tier subuser once, and only then lets it send', async () => {
+        const chooseFrom = (): Promise<unknown> =>
+          controller.upsert(auth(), [{ key: 'communications.default_from_email', value: 'news@paid.org' }]);
+        await expect(chooseFrom()).rejects.toThrow(/Free plan/);
+
+        await runJob();
+        await runJob();
+
+        expect(vi.mocked(sendgrid.associateDomainWithSubuser).mock.calls).toEqual([[100, SUBUSER, PLATFORM_KEY]]);
+        expect(vi.mocked(sendgrid.associateLinkWithSubuser).mock.calls).toEqual([[101, SUBUSER, PLATFORM_KEY]]);
+        expect((await storedDomains())[0]).toMatchObject({ status: 'verified', subuserAssociated: true });
+        await expect(chooseFrom()).resolves.toBeDefined();
+      });
+
+      it('fails, so that it is tried again, when SendGrid does not accept the link', async () => {
+        vi.mocked(sendgrid.associateLinkWithSubuser).mockResolvedValueOnce(false);
+        await expect(runJob()).rejects.toThrow(/paid\.org/);
+        expect((await storedDomains())[0].subuserAssociated).not.toBe(true);
+        await runJob();
+        expect((await storedDomains())[0].subuserAssociated).toBe(true);
+      });
+
+      it('does nothing when the workspace has moved back to a paid plan', async () => {
+        await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+        await runJob();
+        expect(sendgrid.associateDomainWithSubuser).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -134,8 +134,6 @@ export class HouseholdTagsService extends HouseholdsServiceBase {
       throw new InternalError('Failed to add the tag');
     }
 
-    return await this.mapHouseholdsTagRepo.add({
-      row: row as OperationDataType<'map_households_tags', 'insert'>,
-    });
+    return await this.mapHouseholdsTagRepo.addIfMissing(row as OperationDataType<'map_households_tags', 'insert'>);
   }
 }

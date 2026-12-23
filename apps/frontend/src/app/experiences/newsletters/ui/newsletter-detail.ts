@@ -112,6 +112,10 @@ export class NewsletterDetailComponent {
   protected readonly report = signal<NewsletterReportType | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly attachments = signal<NewsletterAttachment[]>([]);
+  /** A resend is also sent with the original's files. They are shown here but belong to the original. */
+  protected readonly originalAttachments = signal<NewsletterAttachment[]>([]);
+  protected readonly originalAttachmentsFailed = signal(false);
+  protected readonly attachmentCount = computed(() => this.attachments().length + this.originalAttachments().length);
   protected readonly isUploadingAttachment = signal(false);
   protected readonly isCreatingList = signal(false);
   protected readonly isDuplicating = signal(false);
@@ -122,10 +126,14 @@ export class NewsletterDetailComponent {
   protected readonly resendOpen = signal(false);
   protected readonly resendSubject = signal('');
   protected readonly isResending = signal(false);
+  /** The newsletter this one resends, or null. */
+  private readonly resendOfId = computed(
+    () => (this.email() as { resend_of_id?: string | null } | null)?.resend_of_id ?? null,
+  );
   /** Sent originals only; a resend of a resend is refused server-side too. */
   protected readonly canResend = computed(() => {
     const em = this.email();
-    return !!em && em.status === 'sent' && (em as { resend_of_id?: string | null }).resend_of_id == null;
+    return !!em && em.status === 'sent' && this.resendOfId() === null;
   });
   protected readonly nonOpenerEstimate = computed(() => {
     const em = this.email();
@@ -788,17 +796,35 @@ export class NewsletterDetailComponent {
 
   private async loadAttachments(id: string, isCurrent: () => boolean = () => true): Promise<void> {
     try {
-      const { rows } = await this.filesSvc.getAll({ entityType: 'newsletter', entityId: id });
+      const files = await this.filesAttachedTo(id);
       if (!isCurrent()) return;
-      this.attachments.set(
-        (rows as Record<string, unknown>[]).map((r) => ({
-          id: String(r['id']),
-          filename: String(r['filename']),
-          size_bytes: r['size_bytes'] as number | null,
-        })),
-      );
+      this.attachments.set(files);
     } catch {
       // Non-fatal — attachments are supplementary to the newsletter report.
     }
+    if (isCurrent()) await this.loadOriginalAttachments(isCurrent);
+  }
+
+  private async loadOriginalAttachments(isCurrent: () => boolean): Promise<void> {
+    const originalId = this.resendOfId();
+    let files: NewsletterAttachment[] = [];
+    let failed = false;
+    try {
+      if (originalId !== null) files = await this.filesAttachedTo(originalId);
+    } catch {
+      failed = true;
+    }
+    if (!isCurrent()) return;
+    this.originalAttachments.set(files);
+    this.originalAttachmentsFailed.set(failed);
+  }
+
+  private async filesAttachedTo(newsletterId: string): Promise<NewsletterAttachment[]> {
+    const { rows } = await this.filesSvc.getAll({ entityType: 'newsletter', entityId: newsletterId });
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      id: String(r['id']),
+      filename: String(r['filename']),
+      size_bytes: r['size_bytes'] as number | null,
+    }));
   }
 }

@@ -24,7 +24,12 @@
       <span class="font-bold">Donations are paused</span>
       <p class="text-xs mt-0.5">
         Review the
-        <a href="#residency-restrictions-card" class="link link-primary font-semibold">Residency Restrictions</a>
+        <a
+          href="#residency-restrictions-card"
+          class="link link-primary font-semibold"
+          (click)="showResidencyCard($event)"
+          >Residency Restrictions</a
+        >
         card below, then click "Confirm residency settings" there before this organization can accept donations.
       </p>
     </div>

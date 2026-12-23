@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { PledgesGridComponent } from './pledges-grid';
 import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -72,7 +73,28 @@ describe('PledgesGridComponent', () => {
     expect(mockDonationsSvc.listPledges).toHaveBeenCalled();
     expect(component['pledges']()).toEqual(pledges);
     expect(component['activePledgeCount']()).toBe(1);
-    expect(component['totalMonthlyCommitted']()).toBe(20);
+    expect(component['totalMonthlyCommitted']()).toBe('CA$20.00');
+  });
+
+  // money2-6
+  it('shows each pledge in its own currency and adds up each currency by itself', async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'USD' });
+    mockDonationsSvc.listPledges.mockResolvedValue([
+      { ...pledges[0], currency: 'CAD' },
+      { ...pledges[0], id: '3', currency: 'USD', monthly_amount: 700 },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const rows = Array.from(page.querySelectorAll('tbody tr')).map((row) => row.textContent);
+    expect(rows[0]).toContain('CA$20.00/mo');
+    expect(rows[1]).toMatch(/[^A]\$7\.00\/mo/);
+    expect(component['totalMonthlyCommitted']()).toBe('CA$20.00 + $7.00');
+
+    await component['cancelPledge'](component['pledges']()[0]);
+    expect(mockDialogSvc.confirm.mock.calls[0][0].message).toContain('CA$20.00/month');
   });
 
   it('shows a retry panel without a duplicate toast when the first load fails', async () => {

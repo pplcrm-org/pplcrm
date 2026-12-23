@@ -83,11 +83,13 @@ export class EmailHeader {
   protected async saveName(personId: string): Promise<void> {
     if (this.savingName) return;
     const { first_name, last_name } = this.nameDraft();
+    // The user may open another email before the save ends.
+    const emailId = this.email().id;
     this.savingName = true;
     try {
       await this.personsSvc.update(personId, { first_name: first_name.trim(), last_name: last_name.trim() });
-      this.store.refreshEmailHeader(this.email().id);
-      this.editingName.set(false);
+      this.store.refreshEmailHeader(emailId);
+      if (this.emailId() === emailId) this.editingName.set(false);
     } catch (e) {
       console.error('Failed to update name:', e);
       this.alertSvc.showError('Failed to update name');
@@ -99,9 +101,10 @@ export class EmailHeader {
   protected async onTagAdded(tagName: string) {
     const person = this.headerData()?.person;
     if (!person) return;
+    const emailId = this.email().id;
     try {
       await this.personsSvc.attachTag(person.id, tagName, 'tag');
-      this.store.refreshEmailHeader(this.email().id);
+      this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Tag "${tagName}" added`);
     } catch (e) {
       console.error('Failed to attach tag:', e);
@@ -112,9 +115,10 @@ export class EmailHeader {
   protected async onTagRemoved(tagName: string) {
     const person = this.headerData()?.person;
     if (!person) return;
+    const emailId = this.email().id;
     try {
       await this.personsSvc.detachTag(person.id, tagName, 'tag');
-      this.store.refreshEmailHeader(this.email().id);
+      this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Tag "${tagName}" removed`);
     } catch (e) {
       console.error('Failed to detach tag:', e);
@@ -125,9 +129,10 @@ export class EmailHeader {
   protected async onIssueAdded(issueName: string) {
     const person = this.headerData()?.person;
     if (!person) return;
+    const emailId = this.email().id;
     try {
       await this.personsSvc.attachTag(person.id, issueName, 'issue');
-      this.store.refreshEmailHeader(this.email().id);
+      this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Issue "${issueName}" added`);
     } catch (e) {
       console.error('Failed to attach issue:', e);
@@ -138,9 +143,10 @@ export class EmailHeader {
   protected async onIssueRemoved(issueName: string) {
     const person = this.headerData()?.person;
     if (!person) return;
+    const emailId = this.email().id;
     try {
       await this.personsSvc.detachTag(person.id, issueName, 'issue');
-      this.store.refreshEmailHeader(this.email().id);
+      this.store.refreshEmailHeader(emailId);
       this.alertSvc.showSuccess(`Issue "${issueName}" removed`);
     } catch (e) {
       console.error('Failed to detach issue:', e);
@@ -153,6 +159,7 @@ export class EmailHeader {
   public readonly replyAll = output<void>();
 
   public email = input.required<EmailType>();
+  private readonly emailId = computed(() => this.email().id);
 
   public isExpanded = this.store.isBodyExpanded;
 
@@ -163,6 +170,14 @@ export class EmailHeader {
 
       this.isFavourite.set(email.is_favourite);
       this.isClosed.set(email.status === 'closed');
+    });
+
+    // This component is reused for the next email: a name typed for one sender must not be saved onto
+    // another. It follows the id, because the email object is also replaced when it is marked read.
+    effect(() => {
+      this.emailId();
+      this.editingName.set(false);
+      this.nameDraft.set({ first_name: '', last_name: '' });
     });
   }
 
@@ -261,10 +276,11 @@ export class EmailHeader {
   }
 
   protected async markAsSpam() {
+    const emailId = this.email().id;
     try {
-      await this.store.moveToFolder(this.email().id, ALL_FOLDERS.SPAM);
+      await this.store.moveToFolder(emailId, ALL_FOLDERS.SPAM);
       this.alertSvc.showSuccess('Email marked as spam');
-      this.store.selectEmail(null);
+      this.store.closeMovedEmail(emailId);
     } catch (e) {
       console.error('Failed to mark email as spam', e);
       this.alertSvc.showError('Failed to mark email as spam');
@@ -272,10 +288,11 @@ export class EmailHeader {
   }
 
   protected async moveToInbox() {
+    const emailId = this.email().id;
     try {
-      await this.store.moveToFolder(this.email().id, ALL_FOLDERS.INBOX);
+      await this.store.moveToFolder(emailId, ALL_FOLDERS.INBOX);
       this.alertSvc.showSuccess('Email moved to Inbox');
-      this.store.selectEmail(null);
+      this.store.closeMovedEmail(emailId);
     } catch (e) {
       console.error('Failed to move email to Inbox', e);
       this.alertSvc.showError('Failed to move email to Inbox');
@@ -302,7 +319,7 @@ export class EmailHeader {
       await this.store.updateEmailStatus(email.id, newStatus);
     } catch (_error) {
       // Revert UI state on error
-      this.isClosed.set(currentStatus === 'closed');
+      if (this.emailId() === email.id) this.isClosed.set(currentStatus === 'closed');
       this.alertSvc.showError('Failed to update email status');
     }
   }

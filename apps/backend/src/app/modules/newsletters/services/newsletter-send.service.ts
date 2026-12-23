@@ -232,7 +232,7 @@ export class NewsletterSendService extends NewsletterService {
       if (!isSendableFromAddress(storedFromEmail, policy)) {
         throw new ForbiddenError(
           `${storedFromEmail} cannot be the From address for this newsletter. ` +
-            `${unsendableFromAddressMessage(storedFromEmail)} You can also clear the From address on this ` +
+            `${unsendableFromAddressMessage(storedFromEmail, policy)} You can also clear the From address on this ` +
             `newsletter to send from your workspace default instead.`,
         );
       }
@@ -497,7 +497,7 @@ export class NewsletterSendService extends NewsletterService {
       const policy = await loadFromAddressPolicy(db, tenant_id);
       if (!isSendableFromAddress(requestedFrom, policy)) {
         throw new ForbiddenError(
-          `${input.fromEmail} cannot be the From address. ${unsendableFromAddressMessage(requestedFrom)}`,
+          `${input.fromEmail} cannot be the From address. ${unsendableFromAddressMessage(requestedFrom, policy)}`,
         );
       }
     }
@@ -512,7 +512,9 @@ export class NewsletterSendService extends NewsletterService {
     // block-JSON stripped, relative images made absolute, merge tokens resolved (to their fallbacks
     // here, since a test address carries no person record).
     const html = renderNewsletterHtml(input.html, { baseUrl: env.appUrl, previewText: null });
-    const mergeTokens = extractMergeTokens(input.subject, html, input.text);
+    // The same multipart guarantee as the real send: derive the text part when none was written.
+    const text = input.text || htmlToPlainText(html);
+    const mergeTokens = extractMergeTokens(input.subject, html, text);
     const substitutions = mergeTokens.length ? resolveMergeSubstitutions(mergeTokens, { email: input.to }) : undefined;
 
     const mailSvc = new NewsletterEmailService();
@@ -523,8 +525,7 @@ export class NewsletterSendService extends NewsletterService {
       recipients: [{ email: input.to, substitutions }],
       subject: markTextTokens(input.subject),
       html,
-      // Same multipart guarantee as the real send: derive the text part when none was written.
-      text: markTextTokens(input.text || htmlToPlainText(html)),
+      text: markTextTokens(text),
       sendgridApiKey,
       subuserUsername,
     });

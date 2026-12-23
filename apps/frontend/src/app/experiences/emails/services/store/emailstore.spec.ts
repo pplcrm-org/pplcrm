@@ -98,6 +98,26 @@ describe('EmailsStore marks read only an email the user chose', () => {
   });
 });
 
+// Found with shared2-2: a slow "Mark as spam" closed the email the user had opened meanwhile.
+describe('EmailsStore.closeMovedEmail', () => {
+  it('keeps an email the user opened during the move', () => {
+    const { store } = setup(ALL_FOLDERS.INBOX);
+    store.selectEmail({ id: '2' }, { chosen: true });
+    store.closeMovedEmail('1');
+    expect(store.currentSelectedEmailId()).toBe('2');
+  });
+
+  it.each([
+    ['the moved email itself', '1', true],
+    ['the next row, which the list selected on its own', '2', false],
+  ])('ends the selection of %s', (_label, id, chosen) => {
+    const { store } = setup(ALL_FOLDERS.INBOX);
+    store.selectEmail({ id }, { chosen });
+    store.closeMovedEmail('1');
+    expect(store.currentSelectedEmailId()).toBeNull();
+  });
+});
+
 // inbox-edge-4: "Sync now" only queues the sync, so the result is what the mailboxes say afterwards.
 describe('EmailsStore.syncEmails', () => {
   beforeEach(() => vi.useFakeTimers());

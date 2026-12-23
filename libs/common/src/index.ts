@@ -616,6 +616,7 @@ export {
   BoundaryHouseholdPinsInputObj,
 } from './lib/schemas/boundaries.schema';
 
+export { boundaryPropertyText } from './lib/boundaries/property-text';
 export type {
   PublishedBoundaryCountry,
   PublishedBoundaryEntry,
@@ -826,6 +827,7 @@ export {
 } from './lib/preflight-lint';
 export type { PreflightInput } from './lib/preflight-lint';
 export { TEMPLATE_PLACEHOLDER_LINES, TEMPLATE_PROMPT_PHRASES } from './lib/newsletter-template-prompts';
+export { MERGE_FIELD_NAMES, type MergeFieldName } from './lib/merge-fields';
 
 export {
   SPECIAL_FOLDERS,

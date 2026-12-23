@@ -1,6 +1,6 @@
 import type { Transaction } from 'kysely';
 
-import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
+import { boundaryPropertyText, type IAuthKeyPayload } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { findPublishedBoundary } from '../../../../../../libs/common/src/lib/boundaries/catalog';
 import type {
@@ -890,14 +890,11 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const properties = (
         typeof feature.properties === 'object' && feature.properties !== null ? feature.properties : {}
       ) as Record<string, unknown>;
-      const nameValue = properties[nameProperty];
-      const codeValue = codeProperty ? properties[codeProperty] : undefined;
-
       // Truncated to the same caps Zod enforces on drawn areas, rather than refused: the file is
       // otherwise valid, the property was probably never meant as a display name, and rejecting a
       // 5,000-area upload over one long label would make the admin edit the file by hand.
-      const name = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : null;
-      const code = typeof codeValue === 'string' && codeValue.trim() ? codeValue.trim() : null;
+      const name = boundaryPropertyText(properties[nameProperty]);
+      const code = codeProperty ? boundaryPropertyText(properties[codeProperty]) : null;
 
       parsed.push({
         name: name === null ? `Area ${index + 1}` : name.slice(0, BOUNDARY_FEATURE_NAME_MAX).trimEnd(),

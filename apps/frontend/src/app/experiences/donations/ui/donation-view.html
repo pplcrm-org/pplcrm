@@ -91,8 +91,8 @@
             <span class="font-semibold tabular-nums">{{ ack.receipt_number }}</span>
             <span class="text-base-content/70">
               @if (ack.emailed_at) { Emailed {{ formatDate(ack.emailed_at) }} } @else if (ack.email_failed_at) {
-              <span class="text-error" [title]="ack.email_error || ''"
-                >The email could not be delivered. Download the PDF and send it.</span
+              <span class="text-error"
+                >{{ ack.email_error || 'The email could not be delivered.' }} Download the PDF and send it.</span
               >
               } @else if (d.email) { Not emailed yet } @else { No email address on file — download and mail it }
             </span>

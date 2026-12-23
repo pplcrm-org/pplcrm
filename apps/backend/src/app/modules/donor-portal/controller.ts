@@ -38,6 +38,7 @@ export interface DonorPortalSummary {
     amount_cents: number;
     /** Part of `amount_cents` that was given back; 0 unless the gift was partly refunded. */
     refunded_amount_cents: number;
+    currency: string;
     date: string;
     method: string;
     status: string;
@@ -166,6 +167,7 @@ export class DonorPortalController {
         id: String(d.id),
         amount_cents: Number(d.amount),
         refunded_amount_cents: d.refunded_amount,
+        currency: d.currency,
         date: new Date(d.created_at as unknown as string).toISOString(),
         method: String(d.method),
         status: String(d.status),

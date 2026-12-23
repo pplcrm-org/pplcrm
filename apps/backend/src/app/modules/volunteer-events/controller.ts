@@ -409,7 +409,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         entity: 'volunteer_shifts',
         entity_id: id,
         quantity: 1,
-        metadata: { id, status: payload.status },
+        metadata: { id, status: payload.status, ...(result ? { event_id: String(result.event_id) } : {}) },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log shift update activity');
@@ -419,10 +419,11 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   }
 
   public async deleteShift(id: string, auth: IAuthKeyPayload) {
-    const result = await this.getRepo().deleteShift({
+    const eventId = await this.getRepo().deleteShift({
       tenant_id: auth.tenant_id,
       id,
     });
+    const result = eventId !== null;
 
     if (result) {
       try {
@@ -440,7 +441,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         entity: 'volunteer_shifts',
         entity_id: id,
         quantity: 1,
-        metadata: { id },
+        metadata: { id, ...(eventId === null ? {} : { event_id: eventId }) },
       });
     } catch (e) {
       logger.error({ err: e }, 'Failed to log shift delete activity');

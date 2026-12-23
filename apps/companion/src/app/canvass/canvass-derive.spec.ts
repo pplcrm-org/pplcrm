@@ -402,6 +402,45 @@ describe('applyLocalOps', () => {
     expect(applyLocalOps(base(), [{ op: set }, { op: clear }])[0].door_outcome).toBeNull();
   });
 
+  // field2-9: a survey used to leave the earlier "No answer" on the door.
+  it.each([
+    ['the household', null],
+    ['a named resident', '1'],
+  ])('lets a survey of %s and a door outcome replace each other, latest op winning', (_who, person_id) => {
+    const outcome = (op_id: string, value: 'no_answer' | 'refused'): CompanionOpType => ({
+      op_id,
+      recorded_at: null,
+      type: 'door_outcome',
+      payload: { household_id: '10', outcome: value },
+    });
+    const survey: CompanionOpType = {
+      op_id: 'op-2',
+      recorded_at: null,
+      type: 'survey',
+      payload: {
+        household_id: '10',
+        person_id,
+        support: 'supporter',
+        issues: [],
+        wants_volunteer: false,
+        wants_yard_sign: false,
+        yard_sign_delivered: false,
+        set_dnc: false,
+        senior: false,
+        subscribe: false,
+      },
+    };
+    const statusAfter = (...ops: CompanionOpType[]) => {
+      const [h] = applyLocalOps(
+        base(),
+        ops.map((op) => ({ op })),
+      );
+      return h ? doorStatus(h) : null;
+    };
+    expect(statusAfter(outcome('op-1', 'no_answer'), survey)).toBe('canvassed');
+    expect(statusAfter(survey, outcome('op-3', 'refused'))).toBe('outcome:refused');
+  });
+
   it('adds a person under their temp id, once', () => {
     const op: CompanionOpType = {
       op_id: 'op-1',

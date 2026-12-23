@@ -24,6 +24,14 @@ export async function handleCheckAllUsageLimits(db: Kysely<Models>): Promise<voi
   await scheduleNextRun(db, 'check_all_usage_limits', CRON_JOBS.check_all_usage_limits);
 }
 
+export async function handleAssociateFreeTierDomains(
+  payload: JobPayloadOf<'associate_free_tier_domains'>,
+  db: Kysely<Models>,
+): Promise<void> {
+  const { associateFreeTierDomains } = await import('../../modules/settings/free-tier-domains');
+  await associateFreeTierDomains(db, payload.tenant_id);
+}
+
 export async function handleSyncSubscriptionCollection(
   payload: JobPayloadOf<'sync_subscription_collection'>,
 ): Promise<void> {

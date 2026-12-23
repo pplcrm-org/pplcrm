@@ -57,11 +57,13 @@ export class PledgesGridComponent implements OnInit {
 
   protected readonly activePledgeCount = computed(() => this.pledges().filter((p) => p.status === 'active').length);
 
-  protected readonly totalMonthlyCommitted = computed(
-    () =>
+  /** A pledge keeps the currency it is charged in, so each currency is added up by itself. */
+  protected readonly totalMonthlyCommitted = computed(() =>
+    this.money.formatTotals(
       this.pledges()
         .filter((p) => p.status === 'active')
-        .reduce((sum: number, p: any) => sum + Number(p.monthly_amount || 0), 0) / 100,
+        .map((p) => ({ currency: p.currency, cents: Number(p.monthly_amount || 0) })),
+    ),
   );
 
   ngOnInit() {
@@ -75,7 +77,7 @@ export class PledgesGridComponent implements OnInit {
       'this donor';
     const confirmed = await this.dialogs.confirm({
       title: `Cancel pledge for ${name}?`,
-      message: `This will stop the ${this.formatCurrency(pledge.monthly_amount)}/month recurring donation immediately. This cannot be undone.`,
+      message: `This will stop the ${this.formatCurrency(pledge.monthly_amount, pledge.currency)}/month recurring donation immediately. This cannot be undone.`,
       confirmText: 'Cancel pledge',
       cancelText: 'Keep pledge',
       variant: 'danger',
@@ -96,13 +98,8 @@ export class PledgesGridComponent implements OnInit {
     }
   }
 
-  protected formatCurrency(amountCents: number | null | undefined): string {
-    return this.money.format(amountCents);
-  }
-
-  /** The Monthly Committed tile holds an already-divided total, not cents. */
-  protected formatUnits(amount: number | null | undefined): string {
-    return this.money.formatUnits(amount);
+  protected formatCurrency(amountCents: number | null | undefined, currency?: string): string {
+    return this.money.format(amountCents, currency);
   }
 
   protected formatDate(dateStr: string | null | undefined): string {

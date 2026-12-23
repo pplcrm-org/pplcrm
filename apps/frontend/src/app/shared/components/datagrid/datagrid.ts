@@ -2176,6 +2176,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     if (!this.isCellEditable(row, col) || !col.field) return;
     const id = this.toId(row);
     if (!id) return;
+    // Already being edited (a double-click inside the editor): keep the typed text.
+    const open = this.editingCell();
+    if (open?.id === id && open.field === col.field) return;
     this.editingCell.set({ id, field: col.field });
     const value = this.getEditingDisplayValue(row, col);
     this.editingValue.set(Array.isArray(value) ? [...value] : value);

@@ -183,7 +183,7 @@
           {{ r.donor_name }}
         </a>
       </td>
-      <td class="text-right font-bold tabular-nums">{{ formatCurrency(r.amount_cents) }}</td>
+      <td class="text-right font-bold tabular-nums">{{ formatCurrency(r.amount_cents, r.currency) }}</td>
       <td>
         @if (r.status === 'issued') {
         <span class="badge badge-success badge-outline badge-sm font-semibold">Issued</span>
@@ -196,7 +196,7 @@
         } @if (r.status === 'issued' && r.email_failed_at) {
         <span
           class="badge badge-error badge-outline badge-sm font-semibold ml-1"
-          [title]="'The email could not be delivered. Check the address, or download the PDF and send it. ' + (r.email_error || '')"
+          [title]="(r.email_error || 'The email could not be delivered.') + ' Check the address, or download the PDF and send it.'"
           >Email failed</span
         >
         } @if (r.kind === 'statement' && !r.donor_email) {

@@ -433,6 +433,10 @@ export class TurfCuttingService extends CanvassingService {
    * (the office declined the request mid-outing and the pointer was cleared). Doors whose
    * request was DELIVERED stay — the pointer is kept on terminal rows, and the companion
    * shows the door as served rather than resurrecting it as work.
+   *
+   * A door the outing is still going to also takes the other request waiting there (a flyer beside its
+   * sign), because a new cut leaves such a door out. A door whose request was delivered takes nothing:
+   * a later request there goes out with a new cut.
    */
   private async refreshFromPool(auth: IAuthKeyPayload, turf: TurfCore): Promise<TurfRefreshResult> {
     if (turf.campaign_id == null) {
@@ -476,6 +480,7 @@ export class TurfCuttingService extends CanvassingService {
 
     let added: string[] = [];
     let leftOut = 0;
+    let requestsJoined = 0;
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
@@ -486,6 +491,21 @@ export class TurfCuttingService extends CanvassingService {
           { tenant_id: auth.tenant_id, turf_id: turf.id, household_ids: removed },
           trx,
         );
+        // Read here, not taken from `carried`: a request can have been declined or delivered since.
+        const stillGoing = await this.deliveries.findHouseholdsWithOpenCarried(trx, {
+          tenant_id: auth.tenant_id,
+          turf_id: turf.id,
+        });
+        // There are two kinds of request and one open request of each per house, so one joins per door.
+        const joined = await this.deliveries.claimRequestsForTurf(trx, {
+          tenant_id: auth.tenant_id,
+          campaign_id: campaignId,
+          turf_id: turf.id,
+          household_ids: current.filter((h) => !removedSet.has(h) && stillGoing.has(h)),
+          purpose,
+          user_id: auth.user_id,
+        });
+        requestsJoined = joined.size;
         const selection = await this.doorsToAdd(trx, auth, turf, candidates);
         leftOut = selection.leftOut;
         const joinable = selection.household_ids;
@@ -511,6 +531,7 @@ export class TurfCuttingService extends CanvassingService {
       removed: removed.length,
       boundary_map_missing: boundaryMapMissing,
       left_out: leftOut,
+      requests_joined: requestsJoined,
     };
   }
 

@@ -416,8 +416,9 @@ export class AuthProfileService extends AuthServiceBase {
     }
     if (data.first_name !== undefined) row['first_name'] = data.first_name;
     if (data.last_name !== undefined) row['last_name'] = data.last_name ?? '';
-    // Validated as a real role above — never coalesce to null here.
-    if (data.role !== undefined) row['role'] = data.role;
+    // Validated as a real role above — never coalesce to null here. Only a real change is written: an
+    // unchanged role sent with an own email change must not undo the viewer role set above.
+    if (isRoleChange) row['role'] = data.role;
     // Confirming a pending email change restores previous_role, which would undo this decision.
     if (isRoleChange && existingUser.previous_email) row['previous_role'] = data.role;
     // Campaigns §15 — campaign assignment is an admin/owner decision; users never
@@ -432,7 +433,6 @@ export class AuthProfileService extends AuthServiceBase {
         row['campaign_id'] = await this.userAdmin.resolveAssignableCampaignId(auth.tenant_id, nextAssignment);
       }
     }
-    if (data.verified !== undefined) row['verified'] = data.verified;
     // Own account only (refused above for anybody else), and only when it differs from the value the
     // proof was decided on.
     if (isTwoFactorChange) {

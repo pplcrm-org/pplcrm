@@ -214,6 +214,28 @@ describe('DataGrid keyboard use', () => {
     expect(document.activeElement).toBe(cell('1', 'city'));
   });
 
+  // frontend2-2: a click or double-click inside the open editor put the saved value back.
+  it('keeps the typed text when the open editor is clicked and double-clicked', async () => {
+    await openGrid(doorCols);
+    click(cell('1', 'city'));
+    await settle();
+    const input = find('tr[data-row-id="1"] td[data-col-id="city"] input') as HTMLInputElement;
+    input.value = 'Hamilton';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+
+    click(input);
+    await settle();
+    expect(input.value).toBe('Hamilton');
+    input.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(input.value).toBe('Hamilton');
+
+    input.focus();
+    await press('Enter');
+    expect(svc.update).toHaveBeenCalledExactlyOnceWith('1', { city: 'Hamilton' });
+  });
+
   it('cancels an edit with Escape without saving, and keeps focus on the cell', async () => {
     await openGrid(doorCols);
     cell('1', 'city').focus();

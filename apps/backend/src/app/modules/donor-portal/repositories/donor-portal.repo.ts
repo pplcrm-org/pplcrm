@@ -225,11 +225,14 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
     tenantId: string,
     personId: string,
   ): Promise<
-    Columns<'donations', 'id' | 'amount' | 'refunded_amount' | 'method' | 'status' | 'created_at' | 'refunded_at'>[]
+    Columns<
+      'donations',
+      'id' | 'amount' | 'refunded_amount' | 'currency' | 'method' | 'status' | 'created_at' | 'refunded_at'
+    >[]
   > {
     return this.db
       .selectFrom('donations')
-      .select(['id', 'amount', 'refunded_amount', 'method', 'status', 'created_at', 'refunded_at'])
+      .select(['id', 'amount', 'refunded_amount', 'currency', 'method', 'status', 'created_at', 'refunded_at'])
       .where('tenant_id', '=', tenantId)
       .where('person_id', '=', personId)
       .orderBy('created_at', 'desc')

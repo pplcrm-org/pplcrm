@@ -524,10 +524,10 @@
         </section>
 
         <!-- Attachments (manageable until the newsletter goes out) -->
-        @if (attachments().length > 0 || canManageAttachments()) {
+        @if (attachmentCount() > 0 || originalAttachmentsFailed() || canManageAttachments()) {
         <section class="rounded border border-base-300 bg-base-100 p-5 shadow-sm">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="pc-eyebrow">Attachments @if (attachments().length > 0) { · {{ attachments().length }} }</h2>
+            <h2 class="pc-eyebrow">Attachments @if (attachmentCount() > 0) { · {{ attachmentCount() }} }</h2>
             @if (canManageAttachments()) {
             <input #attachmentInput type="file" class="hidden" (change)="onAttachmentSelected($event)" />
             <button
@@ -544,9 +544,9 @@
             </button>
             }
           </div>
-          @if (attachments().length === 0) {
+          @if (attachmentCount() === 0 && !originalAttachmentsFailed()) {
           <p class="mt-3 py-4 text-center text-xs text-base-content/60">No files attached to this newsletter.</p>
-          } @else {
+          } @if (attachments().length > 0) {
           <ul class="mt-2 divide-y divide-base-200">
             @for (attachment of attachments(); track attachment.id) {
             <li class="flex items-center justify-between gap-3 py-2">
@@ -569,6 +569,23 @@
             </li>
             }
           </ul>
+          } @if (originalAttachments().length > 0) {
+          <p class="mt-3 text-xs text-base-content/60">From the original newsletter. These files are sent too.</p>
+          <ul class="mt-1 divide-y divide-base-200">
+            @for (attachment of originalAttachments(); track attachment.id) {
+            <li class="min-w-0 py-2">
+              <p class="truncate text-xs font-medium" [title]="attachment.filename">{{ attachment.filename }}</p>
+              @if (attachment.size_bytes) {
+              <p class="text-[10px] text-base-content/50">{{ formatBytes(attachment.size_bytes) }}</p>
+              }
+            </li>
+            }
+          </ul>
+          } @if (originalAttachmentsFailed()) {
+          <p class="mt-3 text-xs text-base-content/60">
+            The original newsletter’s files could not be loaded. If it has any, they are sent with this one too. Reload
+            the page to see them.
+          </p>
           }
         </section>
         }

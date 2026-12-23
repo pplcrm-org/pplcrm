@@ -5,14 +5,16 @@
   entityRoute="companies"
   [isLoading]="isLoading()"
   [isEmpty]="groups().length === 0"
+  [loadFailed]="loadFailed()"
   [currentPage]="currentPage()"
   [totalPages]="totalPages()"
   [totalGroups]="totalGroups()"
   [sweepSentence]="sweepSentence()"
   (next)="nextPage()"
   (prev)="prevPage()"
+  (retry)="loadDuplicates()"
 >
-  @for (group of groups(); track group; let gIdx = $index) {
+  @for (group of groups(); track group.groupKey; let gIdx = $index) {
   <div
     class="card bg-base-100 border border-base-300 shadow-xl overflow-hidden hover:border-primary/30 transition-all duration-200"
   >

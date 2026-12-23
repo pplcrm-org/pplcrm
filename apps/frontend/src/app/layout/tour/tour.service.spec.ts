@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../auth/auth-service';
@@ -39,6 +39,8 @@ describe('TourService', () => {
     return svc;
   };
 
+  const openDashboard = () => TestBed.inject(Router).navigateByUrl('/dashboard');
+
   beforeEach(() => {
     user = signal<Record<string, unknown> | null>({ tenant_demo_mode_at: new Date(), role: 'admin' });
     getState = vi.fn().mockResolvedValue({ lastStep: 0, startedAt: null, completedAt: null, dismissedAt: null });
@@ -51,9 +53,53 @@ describe('TourService', () => {
   });
 
   describe('auto-start', () => {
+    beforeEach(() => openDashboard());
+
     it('starts once for a demo workspace that has never been offered the tour', async () => {
       await service.maybeAutoStart();
       expect(service.active()).toBe(true);
+
+      await service.skip();
+      await service.maybeAutoStart();
+      expect(service.active()).toBe(false);
+    });
+
+    // tour-1: opening /people directly in a new demo workspace moved the user to the dashboard.
+    it('leaves a user who opened another page there, and starts when they reach the dashboard', async () => {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/people');
+      await service.maybeAutoStart();
+
+      expect(router.url).toBe('/people');
+      expect(service.active()).toBe(false);
+      expect(service.hasBeenOffered()).toBe(false);
+      expect(setState).not.toHaveBeenCalled();
+
+      await openDashboard();
+      await service.maybeAutoStart();
+      expect(service.active()).toBe(true);
+    });
+
+    it('starts once when the shell offers it twice while the state is loading', async () => {
+      await Promise.all([service.maybeAutoStart(), service.maybeAutoStart()]);
+      expect(service.active()).toBe(true);
+      expect(setState).toHaveBeenCalledOnce();
+    });
+
+    it('does not restart a tour started by hand on another page', async () => {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/people');
+      const offers: Promise<void>[] = [];
+      router.events.subscribe((event) => {
+        if (event instanceof NavigationEnd) offers.push(service.maybeAutoStart());
+      });
+      await service.start(true);
+      await Promise.all(offers);
+
+      expect(offers).toHaveLength(1);
+      expect(router.url).toBe('/dashboard');
+      expect(service.active()).toBe(true);
+      expect(setState).toHaveBeenCalledOnce();
     });
 
     /** The dashboard does not await auto-start; a user who already left must not be pulled back. */
@@ -88,6 +134,7 @@ describe('TourService', () => {
         dismissedAt: '2026-01-01',
       });
       service = build();
+      await openDashboard();
 
       await service.maybeAutoStart();
       expect(service.active()).toBe(false);
@@ -101,6 +148,7 @@ describe('TourService', () => {
         dismissedAt: null,
       });
       service = build();
+      await openDashboard();
 
       await service.maybeAutoStart();
       expect(service.active()).toBe(false);
@@ -187,6 +235,7 @@ describe('TourService', () => {
     getState.mockRejectedValue(new Error('offline'));
     setState.mockRejectedValue(new Error('offline'));
     service = build();
+    await openDashboard();
 
     await expect(service.maybeAutoStart()).resolves.toBeUndefined();
     expect(service.active()).toBe(true);

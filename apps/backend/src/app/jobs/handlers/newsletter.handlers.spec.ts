@@ -333,6 +333,31 @@ describe('handleSendNewsletter — skipped-batch visibility on send failure', ()
     expect(message).toContain(`up to ${EMAIL_B} inclusive`);
   });
 
+  // mail2-3: the derived text part has "Tom & Ann" where the HTML has "Tom &amp; Ann", so the two
+  // parts hold different tokens and both need a value.
+  it('fills in a fallback that holds an ampersand in the HTML and in the derived text', async () => {
+    await db
+      .updateTable('newsletters')
+      .set({ html_content: '<p>Hi {FirstName|Tom &amp; Ann}</p>', plain_text_content: null })
+      .where('id', '=', newsletterId)
+      .execute();
+    await db.updateTable('persons').set({ first_name: null }).where('tenant_id', '=', tenantId).execute();
+    const send = vi
+      .spyOn(NewsletterEmailService.prototype, 'sendNewsletter')
+      .mockImplementation((options) => Promise.resolve(options.recipients.length));
+
+    await runAndCatch(null, 1, 0);
+
+    const options = send.mock.calls[0]?.[0];
+    const fill = (content = ''): string =>
+      Object.entries(options?.recipients[0]?.substitutions ?? {}).reduce(
+        (out, [token, value]) => out.replaceAll(token, value),
+        content,
+      );
+    expect(fill(options?.html)).toContain('<p>Hi Tom &amp; Ann</p>');
+    expect(fill(options?.text)).toMatch(/^Hi Tom & Ann/);
+  });
+
   // mail-jobs-11: a resend is a new newsletter row, but the files belong to the original's id.
   describe('attachments of a resend to non-openers', () => {
     let originalId: string;

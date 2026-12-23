@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../../auth/auth-service';
 import { DonationReceiptsService } from '../../../services/api/donation-receipts-service';
@@ -113,5 +114,34 @@ describe('DonationViewComponent: a partly refunded gift', () => {
     const text = await render();
     expect(text).toContain('CA$50.00');
     expect(text).not.toMatch(/refunded|reissue/i);
+  });
+
+  // money2-6
+  it('shows the gift in the currency it was charged in, whatever the workspace uses now', async () => {
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'CAD' });
+    donationsSvc.getDonation.mockResolvedValue({ ...gift, currency: 'GBP' });
+    const text = await render();
+    expect(text).toContain('£40.00');
+    expect(text).toContain('£10.00 of £50.00 was refunded');
+    expect(text).toContain('The new receipt states £40.00.');
+    expect(text).not.toContain('CA$');
+  });
+
+  // money2-5
+  it('says why the receipt was not emailed', async () => {
+    const reason = 'Not emailed, because this workspace is suspended.';
+    receiptsSvc.listReceipts.mockResolvedValue([
+      {
+        ...oldAcknowledgement,
+        status: 'issued',
+        reissue_required: false,
+        email_failed_at: new Date('2025-03-01T12:00:00Z'),
+        email_error: reason,
+      },
+    ]);
+    const text = await render();
+    expect(text).toContain(reason);
+    expect(text).not.toContain('The email could not be delivered');
+    expect(text).toContain('Download the PDF and send it.');
   });
 });

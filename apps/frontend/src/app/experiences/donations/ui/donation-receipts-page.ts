@@ -75,9 +75,11 @@ export class DonationReceiptsPageComponent implements OnInit {
         this.receiptsSvc.listReceipts({
           limit: RECEIPT_ROW_CAP,
           needsAttention: this.needsAttentionOnly() || undefined,
-          kinds: this.showAcknowledgements()
-            ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
-            : ['per_gift', 'cumulative', 'statement'],
+          // An acknowledgement that needs attention is listed, though the others are hidden.
+          kinds:
+            this.showAcknowledgements() || this.needsAttentionOnly()
+              ? ['acknowledgement', 'per_gift', 'cumulative', 'statement']
+              : ['per_gift', 'cumulative', 'statement'],
         }),
         this.receiptsSvc.listStatementRuns(),
         this.receiptsSvc.getSettingsStatus(),
@@ -140,8 +142,9 @@ export class DonationReceiptsPageComponent implements OnInit {
     return kind in RECEIPT_KIND_LABELS ? RECEIPT_KIND_LABELS[kind as ReceiptKind] : kind;
   }
 
-  protected formatCurrency(cents: number | null | undefined): string {
-    return this.money.format(cents);
+  /** In the currency stated on the document. */
+  protected formatCurrency(cents: number | null | undefined, currency: string): string {
+    return this.money.format(cents, currency);
   }
 
   protected formatDate(date: Date | string | null | undefined): string {
@@ -200,8 +203,8 @@ export class DonationReceiptsPageComponent implements OnInit {
         `Record every gift from ${year} before you continue. If you add one later, running ${year} ` +
         `again skips donors who already have their document. ` +
         `Every donor with a successful gift in ${year} gets one document: an official tax receipt ` +
-        `where this workspace can issue one and the donor has a mailing address on file, otherwise ` +
-        `a giving summary. Donors with an email address get theirs by email; the rest are marked ` +
+        `where this workspace can issue one and the donor has a mailing address on file or gave one ` +
+        `with a gift, otherwise a giving summary. Donors with an email address get theirs by email; the rest are marked ` +
         `for you to print. Large batches send in waves and can take a few hours — you'll be ` +
         `notified when it finishes.`,
       confirmText: 'Run year-end',

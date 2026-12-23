@@ -3,7 +3,10 @@ import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormField, form, maxLength, validate } from '@angular/forms/signals';
 import { emailSchema } from '@common';
-import type { EmailAnswerLink } from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
+import {
+  MAX_EMAIL_SUBJECT_LENGTH,
+  type EmailAnswerLink,
+} from '../../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { AttachmentIconComponent } from '@icons/attachment-icon'; // your <pc-attachment-icon>
 import { Icon } from '@icons/icon'; // your <pc-icon>
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -20,9 +23,6 @@ import {
 
 import { draftIdOfSendError } from '../../services/emails-service';
 import { EmailActionsStore } from '../../services/store/email-actions.store';
-
-/** RFC 5322 practical ceiling for a header line. */
-const SUBJECT_MAX_LENGTH = 998;
 
 const EMPTY_COMPOSE = { to: '', cc: '', bcc: '', subject: '', html: '' };
 
@@ -94,7 +94,7 @@ export class ComposeEmailComponent {
   /** Raw compose payload; the signal form wraps this. */
   public readonly payload = signal({ ...EMPTY_COMPOSE });
   public readonly form = form(this.payload, (p) => {
-    maxLength(p.subject, SUBJECT_MAX_LENGTH);
+    maxLength(p.subject, MAX_EMAIL_SUBJECT_LENGTH);
     for (const { key } of ADDRESS_FIELDS) {
       validate(p[key], (ctx) => addressFieldError(ctx.value()));
     }

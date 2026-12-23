@@ -74,14 +74,22 @@
         emptyHint="People become pickable here once they have a volunteer status."
         [options]="volunteerOptions()"
         [selectedIds]="selectedVolunteerIds()"
+        [searchResultIds]="foundVolunteerIds()"
+        [searching]="searchingVolunteers()"
         (selectedIdsChange)="onVolunteersChange($event)"
+        (searchChange)="onVolunteerSearch($event)"
       >
         <a pc-picker-empty-action class="btn btn-outline btn-primary btn-xs" [routerLink]="['/people']">
           Go to people
         </a>
       </pc-entity-picker>
 
-      @if (captainMissingFromTeam(); as captain) {
+      @if (volunteerTotal(); as total) { @if (total > volunteerPageSize) {
+      <p class="text-xs text-base-content/60">
+        This list starts with the first {{ volunteerPageSize }} of {{ total }} volunteers. Search to find the others.
+        Anyone you find can also be chosen as captain.
+      </p>
+      } } @if (captainMissingFromTeam(); as captain) {
       <div class="alert alert-warning alert-soft py-2 text-xs">
         <pc-icon name="information-circle" [size]="4"></pc-icon>
         <span>{{ captain.label }} is this team's captain but is not on the roster.</span>

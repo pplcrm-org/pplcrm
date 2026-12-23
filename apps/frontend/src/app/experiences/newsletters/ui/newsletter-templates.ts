@@ -1,4 +1,5 @@
 import {
+  blockLinkHref,
   escapeHtmlAttribute,
   escapeHtmlText,
   paragraphBlockHtml,
@@ -351,8 +352,8 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
         : `width: 100%; max-width: ${imgWidth};`;
 
       let imgHtml = `<img src="${escapeHtmlAttribute(imgUrl)}" alt="${escapeHtmlAttribute(imgAlt)}" style="display: block; ${maxWStyle} height: auto; border: 0; border-radius: 4px;" />`;
-      if (block.linkUrl) {
-        imgHtml = `<a href="${escapeHtmlAttribute(block.linkUrl)}" target="_blank" style="text-decoration: none;">${imgHtml}</a>`;
+      if (block.linkUrl?.trim()) {
+        imgHtml = `<a href="${escapeHtmlAttribute(blockLinkHref(block.linkUrl))}" target="_blank" style="text-decoration: none;">${imgHtml}</a>`;
       }
 
       blocksHtml += `
@@ -365,7 +366,7 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
           </tr>
         </table>`;
     } else if (block.type === 'button') {
-      const btnLink = block.linkUrl || '#';
+      const btnLink = blockLinkHref(block.linkUrl);
       blocksHtml += `
         <!-- Block: Button -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -424,7 +425,7 @@ export function compileBlocksToHtml(blockList: EmailBlock[]): string {
 
         tdSocials += `
           <td style="padding: 0 8px;" align="center" valign="middle">
-            <a href="${escapeHtmlAttribute(social.url || '#')}" target="_blank" style="text-decoration: none; display: block; width: 32px; height: 32px; background-color: ${bgColor}; border-radius: ${r}; line-height: 32px; text-align: center; color: ${iconColor};">
+            <a href="${escapeHtmlAttribute(blockLinkHref(social.url))}" target="_blank" style="text-decoration: none; display: block; width: 32px; height: 32px; background-color: ${bgColor}; border-radius: ${r}; line-height: 32px; text-align: center; color: ${iconColor};">
               <!--[if !mso]><!-->
               <svg viewBox="0 0 24 24" width="16" height="16" fill="${iconColor}" style="display: inline-block; vertical-align: middle; width: 16px; height: 16px; margin-top: 8px;">
                 <path d="${svgPath}"></path>
@@ -513,7 +514,7 @@ export function compileBlocksToPlainText(blockList: EmailBlock[]): string {
     } else if (block.type === 'image') {
       text += `\n\n[Image: ${block.imageAlt || ''}] (${block.imageUrl || ''})\n`;
     } else if (block.type === 'button') {
-      text += `\n\n${block.content || 'Click Here'}: ${block.linkUrl || ''}\n`;
+      text += `\n\n${block.content || 'Click Here'}: ${block.linkUrl ? blockLinkHref(block.linkUrl) : ''}\n`;
     } else if (block.type === 'divider') {
       text += `\n\n-----------------------------------------\n`;
     } else if (block.type === 'spacer') {
@@ -521,7 +522,7 @@ export function compileBlocksToPlainText(blockList: EmailBlock[]): string {
     } else if (block.type === 'social') {
       text += '\n\n';
       for (const social of block.socials || []) {
-        text += `${social.platform.toUpperCase()}: ${social.url || ''} | `;
+        text += `${social.platform.toUpperCase()}: ${social.url ? blockLinkHref(social.url) : ''} | `;
       }
       text += '\n';
     }

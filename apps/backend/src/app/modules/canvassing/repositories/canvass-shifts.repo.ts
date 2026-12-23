@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { loadTenantTimeZone, localMidnightUtc } from '../../../lib/local-time';
 import { turfInCallersCampaign } from '../lib/turf-pin';
 import {
   POSITION_MAX_ACCURACY_M,
@@ -95,6 +96,13 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
   /**
    * The volunteer's open shift on this turf — creating it, and closing any other open
    * shift they hold, so a volunteer is never "out" in two places.
+   *
+   * `recorded_at` are the times the results being sent were recorded on the phone. Results recorded
+   * without signal arrive later, so the shift starts at the first of them, whether it is opened here
+   * or a location ping opened it a moment ago; otherwise they would fall outside every shift.
+   *
+   * Known limit: when results for two turfs arrive together, the first turf's shift ends now, so the
+   * second turf's shift cannot start earlier and its results are credited to no shift.
    */
   public async ensureOpenShift(
     input: {
@@ -103,10 +111,12 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
       campaign_id: string | null;
       volunteer_person_id: string;
       canvasser_name: string;
+      recorded_at?: readonly Date[];
     },
     trx?: Transaction<Models>,
   ): Promise<ShiftRow> {
     const now = new Date();
+    const recorded = input.recorded_at ?? [];
     const open = await this.getSelect(trx)
       .selectAll()
       .where('tenant_id', '=', input.tenant_id)
@@ -118,7 +128,17 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
     if (open) {
       const row = toShiftRow(open);
       const stale = now.getTime() - row.last_activity_at.getTime() > SHIFT_STALE_CLOSE_MS;
-      if (!stale && row.turf_id === input.turf_id) return row;
+      if (!stale && row.turf_id === input.turf_id) {
+        const started_at = await this.workStart(input, recorded, row.started_at, trx);
+        if (started_at < row.started_at) {
+          await this.getUpdate(trx)
+            .set({ started_at })
+            .where('tenant_id', '=', input.tenant_id)
+            .where('id', '=', row.id)
+            .execute();
+        }
+        return { ...row, started_at };
+      }
       // A stale shift ended at its last activity; an active one on another turf ends now,
       // because switching turfs is itself the volunteer's action.
       await this.getUpdate(trx)
@@ -132,6 +152,7 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
         .execute();
     }
 
+    const started_at = await this.workStart(input, recorded, now, trx);
     const inserted = await this.getInsert(trx)
       .values({
         tenant_id: input.tenant_id,
@@ -139,12 +160,39 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
         campaign_id: input.campaign_id,
         volunteer_person_id: input.volunteer_person_id,
         canvasser_name: input.canvasser_name,
-        started_at: now,
+        started_at,
         last_activity_at: now,
       } as OperationDataType<'canvass_shifts', 'insert'>)
       .returningAll()
       .executeTakeFirstOrThrow();
     return toShiftRow(inserted);
+  }
+
+  /**
+   * When the work behind these results began: the first of them recorded after the volunteer's previous
+   * shift ended and after local midnight, or `latest` when none is earlier than that. A result from
+   * before either belongs to a shift that is over, and a shift must not start on an earlier day.
+   */
+  private async workStart(
+    input: { tenant_id: string; volunteer_person_id: string },
+    recorded: readonly Date[],
+    latest: Date,
+    trx?: Transaction<Models>,
+  ): Promise<Date> {
+    const earlier = recorded.filter((at) => at < latest);
+    if (earlier.length === 0) return latest;
+
+    const previous = await this.getSelect(trx)
+      .select((eb) => eb.fn.max('ended_at').as('ended_at'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('volunteer_person_id', '=', input.volunteer_person_id)
+      .where('ended_at', 'is not', null)
+      .executeTakeFirst();
+    const previousEnd = previous?.ended_at != null ? new Date(previous.ended_at) : null;
+    const midnight = localMidnightUtc(new Date(), await loadTenantTimeZone(trx ?? this.db, input.tenant_id));
+    return earlier
+      .filter((at) => at >= midnight && (previousEnd == null || at > previousEnd))
+      .reduce((first, at) => (at < first ? at : first), latest);
   }
 
   /**

@@ -134,12 +134,13 @@ describe('lintNewsletterContent boundaries and robustness', () => {
     expect(codes(lintNewsletterContent({ subject: 'Big win!!', html: CLEAN_HTML }))).toContain('subject-exclamations');
   });
 
-  it('ignores relative, mailto and malformed hrefs instead of crashing or flagging them', () => {
+  it('ignores mailto, section and malformed absolute hrefs instead of crashing or flagging them', () => {
     const html =
       `<p>${'text '.repeat(60)}</p>` +
-      '<a href="/local/path">Read more</a>' +
+      '<a href="#section">Read more</a>' +
+      '<a href="//vote-jane.ca/a">Our site</a>' +
       '<a href="mailto:team@example.org">Write us</a>' +
-      '<a href="not a url">Broken</a>';
+      '<a href="https://">Broken</a>';
     const findings = lintNewsletterContent({ subject: 'Update', html });
     expect(findings).toEqual([]);
   });
@@ -147,6 +148,20 @@ describe('lintNewsletterContent boundaries and robustness', () => {
   it('does not read "e.g."-style anchor text as a domain claim', () => {
     const html = `<p>${'text '.repeat(60)}</p><a href="https://a.example.com/x">e.g. our volunteer page</a>`;
     expect(codes(lintNewsletterContent({ subject: 'Update', html }))).not.toContain('anchor-domain-mismatch');
+  });
+
+  // shared2-3: a mailto: address has no host, so it can never match the domain in its own text.
+  it.each(['mailto:jane@votejane.ca', 'sms:+15555550100'])(
+    'does not compare the text of a %s link to a site',
+    (href) => {
+      const html = `<p>${'text '.repeat(60)}</p><a href="${href}">jane@votejane.ca</a>`;
+      expect(lintNewsletterContent({ subject: 'Update', html })).toEqual([]);
+    },
+  );
+
+  it('still blocks a web link whose text names another site', () => {
+    const html = `<p>${'text '.repeat(60)}</p><a href="https://evil.example">votejane.ca</a>`;
+    expect(codes(lintNewsletterContent({ subject: 'Update', html }))).toContain('anchor-domain-mismatch');
   });
 
   it('does not flag a text-only email as image-only', () => {
@@ -164,6 +179,9 @@ describe('lintNewsletterContent: unfinished content', () => {
     ['example.com', '<a href="https://example.com">Click Here</a>'],
     ['www.example.org', '<a href="https://www.example.org/page">Read more</a>'],
     ['a bare social home page', '<a href="https://facebook.com"><span>F</span></a>'],
+    // mail2-4: without a scheme an email program has no site to open.
+    ['an address without https://', '<a href="vote-jane.ca/donate">Donate</a>'],
+    ['a path with no site', '<a href="/local/path">Read more</a>'],
   ])('blocks a link to %s', (_label, link) => {
     const findings = lint(link);
     expect(codes(findings)).toEqual(['placeholder-links']);
@@ -182,6 +200,7 @@ describe('lintNewsletterContent: unfinished content', () => {
       '<a href="https://vote-jane.ca/donate">Donate</a>' +
         '<a href="https://facebook.com/votejane">F</a>' +
         '<a href="{UnsubscribeUrl}">Unsubscribe</a>' +
+        '<a href="<%asm_group_unsubscribe_raw_url%>">Stop</a>' +
         '<a href="https://vote-jane.example.org/rsvp">RSVP</a>',
     );
     expect(findings).toEqual([]);

@@ -113,10 +113,11 @@ export class EmailAssign {
 
     try {
       await this.store.assignEmailToUser(email.id, normalizedUserId, assigneeName);
-      this.assignedTo.set(normalizedUserId);
+      // The user may have opened another email meanwhile; this control now shows that one's owner.
+      if (this.email()?.id === email.id) this.assignedTo.set(normalizedUserId);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'The email was not assigned. Please try again.'));
-      this.assignedTo.set(email.assigned_to || null);
+      if (this.email()?.id === email.id) this.assignedTo.set(email.assigned_to || null);
     }
   }
 

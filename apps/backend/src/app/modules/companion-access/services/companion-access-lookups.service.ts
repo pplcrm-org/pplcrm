@@ -98,6 +98,8 @@ export class CompanionAccessLookups extends CompanionAccessService {
    * approval-time placement and by `attachJoinCode`, so the two paths can never
    * disagree about what "being placed" means.
    *
+   * A volunteer who ends up on the turf makes a draft turf active, as assigning one by hand does.
+   *
    * No link is sent either way: the volunteer is already holding the app.
    */
   public async ensureTurfAssignment(
@@ -111,7 +113,11 @@ export class CompanionAccessLookups extends CompanionAccessService {
       { tenant_id: input.tenant_id, turf_id: input.turf_id, volunteer_person_id: input.volunteer_person_id },
       trx,
     );
-    if (existing && !assignmentExpired(existing)) return { created: false };
+    const draftTurf = { tenant_id: input.tenant_id, turf_id: input.turf_id, user_id: input.acting_user_id };
+    if (existing && !assignmentExpired(existing)) {
+      await this.relatedRepo.activateDraftTurf(draftTurf, trx);
+      return { created: false };
+    }
     if ((await endedCampaignIds(trx, input.tenant_id)).has(String(turf.campaign_id ?? ''))) return null;
     if (existing) {
       await this.turfAssignmentsRepo.revokeForVolunteer(
@@ -137,6 +143,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
       },
       trx,
     );
+    await this.relatedRepo.activateDraftTurf(draftTurf, trx);
     return { created: true };
   }
 

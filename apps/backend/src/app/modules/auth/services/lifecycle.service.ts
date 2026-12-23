@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
+import type { Transaction } from 'kysely';
 import { WORKSPACE_DELETION_GRACE_DAYS } from '../../../../../../../libs/common/src';
 import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../../libs/common/src';
-import type { AuthUsersType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import type { AuthUsersType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { html } from '../../../lib/html-escape';
@@ -259,6 +260,8 @@ export class AuthLifecycleService extends AuthServiceBase {
     const deletionDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await repo.transaction().execute(async (trx) => {
+      await this.assertAnotherUserCanSignIn(auth.tenant_id, String(authUser.id), trx);
+
       await trx
         .updateTable('authusers')
         .set({ deletion_scheduled_at: deletionDate })
@@ -295,6 +298,35 @@ export class AuthLifecycleService extends AuthServiceBase {
     });
 
     return { success: true, deletion_scheduled_at: deletionDate };
+  }
+
+  /**
+   * Refuses when nobody else could open the workspace once this user is gone. The tenant row is
+   * locked, so two users who schedule their deletion at the same moment cannot both pass. In demo
+   * mode every other user is a sample with a password nobody knows, and invitations are blocked.
+   */
+  private async assertAnotherUserCanSignIn(tenantId: string, userId: string, trx: Transaction<Models>): Promise<void> {
+    const tenant = await trx
+      .selectFrom('tenants')
+      .select('demo_mode_at')
+      .where('id', '=', tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+    const other = await trx
+      .selectFrom('authusers')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '!=', userId)
+      .where('deletion_scheduled_at', 'is', null)
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .limit(1)
+      .executeTakeFirst();
+    if (tenant?.demo_mode_at != null || !other) {
+      throw new BadRequestError(
+        'You are the only person who can sign in to this workspace. Delete the workspace instead of your account.',
+      );
+    }
   }
 
   public async scheduleTenantDeletion(auth: IAuthKeyPayload, reauth?: ReauthProofType) {

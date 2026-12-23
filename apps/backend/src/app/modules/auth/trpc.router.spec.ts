@@ -1,5 +1,5 @@
 import { sql } from 'kysely';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { generateToken, hashToken } from '../../lib/token-hash';
 import { AuthController } from './controller';
@@ -601,6 +601,20 @@ describe('AuthController Integration', () => {
       session_id: 'dummy-del-session',
       name: user.first_name,
     };
+    // Scheduling is refused for the only person who can sign in, so a second user is needed.
+    await clearDemoMode(db, user.tenant_id);
+    await db
+      .insertInto('authusers')
+      .values({
+        tenant_id: user.tenant_id,
+        email: `del-second-${Date.now()}@example.com`,
+        password: 'x',
+        first_name: 'Second',
+        last_name: 'User',
+        role: 'admin',
+        verified: true,
+      })
+      .execute();
 
     // 1. Schedule Deletion
     const schedResult = await controller.scheduleAccountDeletion(authPayload);
@@ -658,6 +672,108 @@ describe('AuthController Integration', () => {
     expect(signedInUser.deletion_scheduled_at).toBeNull();
 
     await cleanup(db, user.id, user.tenant_id);
+  });
+
+  // Bug sweep mail2-12: the workspace stayed behind with its data and nobody able to open it.
+  describe('scheduling account deletion as the only person who can sign in', () => {
+    const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+    let db: any;
+    let tenantId: string;
+    let ownerId: string;
+    let secondId: string;
+
+    const insertUser = async (id: string, role: string, extra: Record<string, unknown> = {}) => {
+      await db
+        .insertInto('authusers')
+        .values({
+          id,
+          tenant_id: tenantId,
+          email: `sole-${id}@example.com`,
+          password: 'x',
+          first_name: 'Sole',
+          last_name: role,
+          role,
+          verified: true,
+          ...extra,
+        })
+        .execute();
+    };
+    const schedule = () =>
+      new AuthController().scheduleAccountDeletion({ tenant_id: tenantId, user_id: ownerId, session_id: 's' });
+    const expectRefused = async () => {
+      await expect(schedule()).rejects.toThrow(/only person who can sign in/i);
+      const owner = await db
+        .selectFrom('authusers')
+        .select('deletion_scheduled_at')
+        .where('id', '=', ownerId)
+        .executeTakeFirstOrThrow();
+      expect(owner.deletion_scheduled_at).toBeNull();
+      const jobs = await db.selectFrom('background_jobs').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(jobs).toHaveLength(0);
+    };
+
+    beforeEach(async () => {
+      db = (BaseRepository as any)._db;
+      tenantId = rand();
+      ownerId = rand();
+      secondId = rand();
+      await db.insertInto('tenants').values({ id: tenantId, name: 'Sole User' }).execute();
+      await insertUser(ownerId, 'owner');
+    });
+
+    afterEach(async () => {
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    });
+
+    it('is refused when there is no other user', async () => {
+      await expectRefused();
+    });
+
+    it('is refused when the only other user is deactivated', async () => {
+      await insertUser(secondId, 'admin', { deactivated_at: new Date() });
+      await expectRefused();
+    });
+
+    it('is refused in demo mode, where every other user is a sample nobody can sign in as', async () => {
+      await db.updateTable('tenants').set({ demo_mode_at: new Date() }).where('id', '=', tenantId).execute();
+      await insertUser(secondId, 'admin');
+      await expectRefused();
+    });
+
+    it('is refused when the only other user is scheduling their own deletion at the same moment', async () => {
+      await insertUser(secondId, 'admin');
+      // The other request holds the workspace row and has not committed yet.
+      const outcome = await db.transaction().execute(async (trx: any) => {
+        await trx.selectFrom('tenants').select('id').where('id', '=', tenantId).forUpdate().execute();
+        await trx
+          .updateTable('authusers')
+          .set({ deletion_scheduled_at: new Date() })
+          .where('id', '=', secondId)
+          .execute();
+        const pending = schedule().then(
+          () => 'accepted',
+          (err: unknown) => String(err),
+        );
+        // Long enough for a request that does not wait for the workspace row to finish its check.
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return { pending };
+      });
+
+      expect(await outcome.pending).toMatch(/only person who can sign in/i);
+    });
+
+    it('is accepted when another user is active, who then becomes owner', async () => {
+      await insertUser(secondId, 'user');
+      await expect(schedule()).resolves.toMatchObject({ success: true });
+      const second = await db
+        .selectFrom('authusers')
+        .select('role')
+        .where('id', '=', secondId)
+        .executeTakeFirstOrThrow();
+      expect(second.role).toBe('owner');
+    });
   });
 
   it('should trigger 2FA login verification code and verify successfully', async () => {

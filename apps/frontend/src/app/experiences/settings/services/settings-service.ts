@@ -10,17 +10,26 @@ export type TenantSettingsSnapshot = Record<string, unknown>;
 export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
   public readonly snapshotSignal = signal<TenantSettingsSnapshot>({});
   private readonly isPendingSignal = signal<boolean>(false);
+  /** The request that `load` is waiting for, so that several callers share it. */
+  private pendingLoad: Promise<TenantSettingsSnapshot> | undefined;
 
   public async load(force = false, context?: { skipErrorHandler: boolean }) {
     if (!force && Object.keys(this.snapshotSignal()).length) return this.snapshotSignal();
 
-    this.isPendingSignal.set(true);
+    if (!force && this.pendingLoad) {
+      try {
+        return await this.pendingLoad;
+      } catch {
+        // The other caller handles its own failure. This one asks for itself.
+      }
+    }
+
+    const request = this.fetchSnapshot(context);
+    this.pendingLoad = request;
     try {
-      const data = (await this.api.settings.getSnapshot.query(undefined, { context })) ?? {};
-      this.snapshotSignal.set(data);
-      return data;
+      return await request;
     } finally {
-      this.isPendingSignal.set(false);
+      if (this.pendingLoad === request) this.pendingLoad = undefined;
     }
   }
 
@@ -149,6 +158,17 @@ export class SettingsService extends TRPCService<TenantSettingsSnapshot> {
 
   public async revokeApiKey(slot: number) {
     return this.api.settings.revokeApiKey.mutate({ slot });
+  }
+
+  private async fetchSnapshot(context?: { skipErrorHandler: boolean }): Promise<TenantSettingsSnapshot> {
+    this.isPendingSignal.set(true);
+    try {
+      const data = (await this.api.settings.getSnapshot.query(undefined, { context })) ?? {};
+      this.snapshotSignal.set(data);
+      return data;
+    } finally {
+      this.isPendingSignal.set(false);
+    }
   }
 
   public snapshot(): TenantSettingsSnapshot {

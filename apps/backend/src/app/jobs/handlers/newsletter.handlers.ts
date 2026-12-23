@@ -320,11 +320,13 @@ export async function handleSendNewsletter(
   // Uploaded images in this newsletter are going out in an email and must never be swept. Marked
   // before the first batch, and again on a resumed send (a no-op for rows already marked).
   await markNewsletterImagesSent(db, tenantId, newsletter.html_content);
-  const mergeTokens = extractMergeTokens(newsletter.subject, renderedHtml, newsletter.plain_text_content);
-  const finalHtml = renderedHtml + footer.html;
   // Always send a text/plain part — HTML-only email is a spam-filter signal. When the composer
-  // didn't provide one, derive it from the rendered HTML.
-  const finalText = markTextTokens(newsletter.plain_text_content || htmlToPlainText(renderedHtml)) + footer.text;
+  // didn't provide one, derive it from the rendered HTML. The tokens come from the text as sent: the
+  // derived text has "&" where the HTML has "&amp;", which makes a different token.
+  const textContent = newsletter.plain_text_content || htmlToPlainText(renderedHtml);
+  const mergeTokens = extractMergeTokens(newsletter.subject, renderedHtml, textContent);
+  const finalHtml = renderedHtml + footer.html;
+  const finalText = markTextTokens(textContent) + footer.text;
 
   const originalId = newsletter.resend_of_id ? String(newsletter.resend_of_id) : undefined;
   const attachments = await buildNewsletterAttachments(db, tenantId, newsletterId, originalId);

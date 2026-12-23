@@ -1,4 +1,4 @@
-import { Component, computed, input, model, signal } from '@angular/core';
+import { Component, computed, input, model, output, signal } from '@angular/core';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -50,7 +50,7 @@ export interface PcPickerOption {
             [attr.aria-label]="'Search ' + plural()"
             [placeholder]="'Search ' + plural() + '…'"
             [value]="search()"
-            (input)="search.set($any($event.target).value)"
+            (input)="setSearch($any($event.target).value)"
           />
         </div>
 
@@ -96,13 +96,15 @@ export interface PcPickerOption {
               }
             </label>
           } @empty {
-            @if (search()) {
+            @if (searching()) {
+              <p class="px-3 py-6 text-center text-xs text-base-content/60">Searching…</p>
+            } @else if (search()) {
               <pc-empty-state
                 icon="magnifying-glass"
                 [bordered]="false"
                 [title]="'No ' + plural() + ' match “' + search() + '”'"
               >
-                <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="search.set('')">
+                <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="setSearch('')">
                   Clear search
                 </button>
               </pc-empty-state>
@@ -143,6 +145,15 @@ export class EntityPicker {
 
   public readonly selectedIds = model<string[]>([]);
 
+  /**
+   * For a host that holds only part of the set: it listens to `searchChange`, searches the server,
+   * and adds what it finds to `options`. The ids it lists here are shown for the current search even
+   * when the match is in a field the picker does not have, such as a phone number.
+   */
+  public readonly searchChange = output<string>();
+  public readonly searchResultIds = input<readonly string[]>([]);
+  public readonly searching = input<boolean>(false);
+
   protected readonly selectedSet = computed(() => new Set(this.selectedIds()));
 
   /** Selection order follows the option order, so the chips never shuffle. */
@@ -151,8 +162,9 @@ export class EntityPicker {
   protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
     if (!term) return this.options();
+    const found = new Set(this.searchResultIds());
     return this.options().filter(
-      (o) => o.label.toLowerCase().includes(term) || (o.hint ?? '').toLowerCase().includes(term),
+      (o) => found.has(o.id) || o.label.toLowerCase().includes(term) || (o.hint ?? '').toLowerCase().includes(term),
     );
   });
 
@@ -182,6 +194,11 @@ export class EntityPicker {
 
   protected selectAllMatching(): void {
     this.selectedIds.set([...this.selectedIds(), ...this.selectableMatches().map((o) => o.id)]);
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    this.searchChange.emit(value);
   }
 
   protected toggle(id: string): void {

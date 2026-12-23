@@ -122,22 +122,87 @@ describe('ActivityFeed', () => {
     expect(component['hasActiveFilters']()).toBe(false);
   });
 
-  it('should leave the feed empty and not throw when the request fails', async () => {
-    mockActivitySvc.getFeed.mockRejectedValue(new Error('boom'));
+  // Sweep frontend2-12: a failed request used to read "No activity logged yet".
+  it('should say the request failed, and load the feed when asked to try again', async () => {
+    mockActivitySvc.getFeed.mockRejectedValueOnce(new Error('boom'));
 
     fixture.detectChanges();
-    // The component's own `value()`-reading effect rethrows synchronously while the
-    // resource is in an error state (a pre-existing quirk of that effect, not something
-    // this test suite should paper over); it's caught here purely so the test can still
-    // observe the resulting component state.
-    try {
-      await flush();
-    } catch {
-      // expected: see comment above
-    }
+    await flush();
 
     expect(component['activities']()).toEqual([]);
-    expect(mockActivitySvc.getFeed).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).not.toContain('No activity logged yet');
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) =>
+      b.textContent?.includes('Try again'),
+    ) as HTMLButtonElement;
+    expect(retry).toBeDefined();
+
+    retry.click();
+    fixture.detectChanges();
+    await flush();
+    await flush();
+
+    expect(mockActivitySvc.getFeed).toHaveBeenCalledTimes(2);
+    expect(component['activities']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).not.toContain('Try again');
+  });
+
+  it('should keep the rows already shown when loading more of them fails', async () => {
+    fixture.detectChanges();
+    await flush();
+
+    mockActivitySvc.getFeed.mockRejectedValueOnce(new Error('boom'));
+    component['loadMore']();
+    fixture.detectChanges();
+    await flush();
+    await flush();
+
+    expect(component['activities']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('Try again');
+  });
+
+  // Sweep frontend2-4: the row's first_name and last_name are the staff member who acted.
+  describe('naming the person a row is about', () => {
+    const row = (extra: Record<string, unknown>) =>
+      activityRow('a1', 'update', { first_name: 'Jane', last_name: 'Admin', entity_id: '7', ...extra });
+
+    it('never uses the name of the staff member who acted', () => {
+      expect(component['getEntityLabelText'](row({ activity: 'merge' }))).toBe('person #7');
+    });
+
+    it('does not take the tag of a tagging row for the person', () => {
+      for (const action of ['attach_tag', 'detach_tag', 'attach_issue', 'detach_issue']) {
+        expect(component['getEntityLabelText'](row({ metadata: { action, name: 'donor' } }))).toBe('person #7');
+      }
+    });
+
+    it('uses the name stored with the row', () => {
+      const metadata = { action: 'attach_tag', name: 'donor', entity_label: 'Sam Lee' };
+      expect(component['getEntityLabelText'](row({ metadata }))).toBe('person Sam Lee');
+    });
+
+    it('gives a count for a row about many records', () => {
+      const many = (extra: Record<string, unknown>) =>
+        component['getEntityLabelText'](row({ entity_id: null, ...extra }));
+      expect(many({ activity: 'delete', quantity: 12, metadata: { action: 'bulk_delete' } })).toBe('12 people');
+      expect(many({ quantity: 1, metadata: { action: 'bulk_attach_tag', name: 'donor', count: 1 } })).toBe('1 person');
+      expect(many({ activity: 'export', entity: 'households', quantity: 3 })).toBe('3 households');
+      expect(many({ activity: 'export', quantity: null })).toBe('people');
+    });
+  });
+
+  // Sweep frontend2-5: /events/:id is not a page.
+  describe('links of volunteer rows', () => {
+    const link = (entity: string, entity_id: string, metadata: Record<string, unknown>) =>
+      component['getEntityLink'](activityRow('a1', 'update', { entity, entity_id, metadata }));
+
+    it('opens the event page', () => {
+      expect(link('volunteer_events', '7', {})?.path).toBe('/events/shifts/7');
+      expect(link('volunteer_shifts', '3', { event_id: '7' })?.path).toBe('/events/shifts/7');
+    });
+
+    it('gives no link when a shift row does not say which event it belongs to', () => {
+      expect(link('volunteer_shifts', '3', { id: '3' })).toBeNull();
+    });
   });
 
   it('should export the feed as a CSV download when the export completes synchronously', async () => {

@@ -275,6 +275,41 @@ describe('AuthController', () => {
     await cleanup(db, owner.id, owner.tenant_id);
   });
 
+  // Bug sweep records2-3: the pickers use this list, which stopped at the first 50 users.
+  it('getUsersList returns every user of a workspace with more than 50', async () => {
+    const tenantId = rand();
+    const staff = 55;
+    await db.insertInto('tenants').values({ id: tenantId, name: 'Large Staff' }).execute();
+    try {
+      const inserted: { id: string }[] = await db
+        .insertInto('authusers')
+        .values(
+          Array.from({ length: staff }, (_, i) => ({
+            tenant_id: tenantId,
+            email: `staff-${tenantId}-${i}@example.com`,
+            password: 'x',
+            first_name: `Staff ${i}`,
+            last_name: '',
+            role: 'user',
+            verified: true,
+          })),
+        )
+        .returning('id')
+        .execute();
+
+      const list = await controller.getUsersList({
+        tenant_id: tenantId,
+        user_id: inserted[0]?.id ?? '',
+        session_id: 's',
+      });
+
+      expect(list.map((u) => String(u.id)).sort()).toEqual(inserted.map((u) => String(u.id)).sort());
+    } finally {
+      await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    }
+  });
+
   it('should enforce role and self-delete rules, then delete a user', async () => {
     const owner = await signUpOwner(controller, db);
     const admin = await controller.inviteUser(authFor(owner), {

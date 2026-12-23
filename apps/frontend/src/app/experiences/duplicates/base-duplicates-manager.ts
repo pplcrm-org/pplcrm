@@ -1,6 +1,7 @@
 import { inject, signal, computed, Directive } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { DuplicatesService } from './services/duplicates-service';
 
 export interface DuplicateGroup<T> {
@@ -36,6 +37,9 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   protected readonly duplicatesSvc = inject(DuplicatesService);
 
   public readonly isLoading = signal(false);
+  /** The page asked for could not be read. Without this, a failure looked like "No duplicates waiting". */
+  public readonly loadFailed = signal(false);
+  private readonly loadGuard = createRequestGuard();
   public readonly groups = signal<DuplicateGroup<T>[]>([]);
 
   public readonly currentPage = signal(1);
@@ -87,8 +91,25 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     return Promise.resolve(null);
   }
 
-  public async loadDuplicates() {
+  public async loadDuplicates(): Promise<void> {
     this.isLoading.set(true);
+    this.loadFailed.set(false);
+    await this.fetchCurrentPage();
+  }
+
+  /**
+   * Resolving a group moves every later group forward on the server, so read the page again: the
+   * freed places fill up, and the next page starts where this one ends. Without the spinner,
+   * unless the page has nothing left to show, so the list keeps its place on the screen.
+   */
+  private async refreshAfterResolve(): Promise<void> {
+    if (this.totalGroups() === 0) return;
+    if (this.groups().length === 0) await this.loadDuplicates();
+    else await this.fetchCurrentPage();
+  }
+
+  private async fetchCurrentPage(): Promise<void> {
+    const isCurrent = this.loadGuard.begin();
     try {
       const [response, sweepInfo] = await Promise.all([
         this.fetchFromService({
@@ -97,17 +118,32 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
         }),
         this.duplicatesSvc.getSweepInfo().catch(() => null),
       ]);
+      if (!isCurrent()) return;
 
       if (sweepInfo) this.lastSweepAt.set(sweepInfo.lastSweepAt);
       this.totalGroups.set(response.total);
 
+      // The page is past the end now that groups were resolved: step back to the last one.
+      if (response.groups.length === 0 && response.total > 0 && this.currentPage() > 1) {
+        this.currentPage.set(Math.min(this.currentPage() - 1, this.totalPages()));
+        await this.fetchCurrentPage();
+        return;
+      }
+
+      // Choices already made on cards that are still here survive the refresh.
+      const shown = new Map(this.groups().map((group) => [group.groupKey, group]));
       const mappedGroups: DuplicateGroup<T>[] = response.groups.map((g) => {
         let selectedTargetId: string | undefined = undefined;
         let selectedSourceId: string | undefined = undefined;
         const items = this.getItemsFromRawGroup(g);
+        const before = shown.get(g.group_key);
+        const stillHere = (id: string | undefined) => (items.some((item) => item.id === id) ? id : undefined);
 
         const [firstItem, secondItem] = items;
-        if (items.length === 2 && firstItem && secondItem) {
+        if (before) {
+          selectedTargetId = stillHere(before.selectedTargetId);
+          selectedSourceId = stillHere(before.selectedSourceId);
+        } else if (items.length === 2 && firstItem && secondItem) {
           const date0 = new Date(firstItem.created_at).getTime();
           const date1 = new Date(secondItem.created_at).getTime();
           if (date0 <= date1) {
@@ -121,10 +157,15 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
         return { reason: g.reason, groupKey: g.group_key, items, selectedTargetId, selectedSourceId };
       });
       this.groups.set(mappedGroups);
+      this.loadFailed.set(false);
     } catch (_err) {
+      if (!isCurrent()) return;
+      // A refresh behind the cards that fails leaves them in place; only a load the user is
+      // waiting for has nothing to show.
+      this.loadFailed.set(this.isLoading());
       this.alertSvc.showError(`Failed to fetch ${this.getEntityName()} duplicates`);
     } finally {
-      this.isLoading.set(false);
+      if (isCurrent()) this.isLoading.set(false);
     }
   }
 
@@ -206,12 +247,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
       this.groups.set(updatedGroups);
       this.totalGroups.update((t) => Math.max(0, t - groupsRemovedCount));
 
-      if (updatedGroups.length === 0 && this.currentPage() > 1) {
-        this.currentPage.update((p) => p - 1);
-        void this.loadDuplicates();
-      } else if (updatedGroups.length === 0 && this.totalGroups() > 0) {
-        void this.loadDuplicates();
-      }
+      await this.refreshAfterResolve();
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Merge failed');
     }
@@ -227,16 +263,12 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
       await this.duplicatesSvc.dismissGroup(group.groupKey);
       this.alertSvc.showSuccess('Marked as not duplicates.');
 
-      const updatedGroups = this.groups().filter((_, idx) => idx !== groupIndex);
+      // By key, not by index: the cards may have moved while the request was running.
+      const updatedGroups = this.groups().filter((g) => g.groupKey !== group.groupKey);
+      if (updatedGroups.length < this.groups().length) this.totalGroups.update((t) => Math.max(0, t - 1));
       this.groups.set(updatedGroups);
-      this.totalGroups.update((t) => Math.max(0, t - 1));
 
-      if (updatedGroups.length === 0 && this.currentPage() > 1) {
-        this.currentPage.update((p) => p - 1);
-        void this.loadDuplicates();
-      } else if (updatedGroups.length === 0 && this.totalGroups() > 0) {
-        void this.loadDuplicates();
-      }
+      await this.refreshAfterResolve();
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : "Couldn't dismiss this pair.");
     }

@@ -325,6 +325,48 @@ describe('Usage Limits System', () => {
       expect(bracketUpEmailsCount).toBe(1);
     });
 
+    // money2-4: the email says the difference has been charged.
+    it('sends no bracket email and saves no flag when Stripe has no subscription to change', async () => {
+      await db
+        .updateTable('tenants')
+        .set({ subscription_plan: 'grassroots', subscription_status: 'active', subscription_quantity: 1 })
+        .where('id', '=', tenantId)
+        .execute();
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => 2);
+      vi.mocked(syncSubscriptionQuantity).mockResolvedValueOnce(false);
+      await checkTenantUsage(tenantId, db);
+      // The same for a list past the top bracket.
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => null);
+      vi.mocked(syncSubscriptionQuantity).mockResolvedValueOnce(false);
+      await checkTenantUsage(tenantId, db);
+
+      expect(vi.mocked(syncSubscriptionQuantity)).toHaveBeenCalledTimes(2);
+      const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
+      expect(findEmailJob(jobs, (s) => s.includes('price bracket') || s.includes('outgrown'))).toBeUndefined();
+      const flags = await db
+        .selectFrom('settings')
+        .select('value')
+        .where('tenant_id', '=', tenantId)
+        .where('key', '=', 'billing.limit_alerts_sent')
+        .executeTakeFirst();
+      expect(JSON.stringify(flags?.value ?? {})).not.toContain('bracket_');
+    });
+
+    it('still sends the top-bracket notice when the billed quantity is already at the maximum', async () => {
+      await db
+        .updateTable('tenants')
+        .set({ subscription_plan: 'grassroots', subscription_quantity: 10 })
+        .where('id', '=', tenantId)
+        .execute();
+      vi.mocked(bracketIndexForSubscribers).mockImplementationOnce(() => null);
+
+      await checkTenantUsage(tenantId, db);
+
+      expect(vi.mocked(syncSubscriptionQuantity)).not.toHaveBeenCalled();
+      const jobs = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).execute();
+      expect(findEmailJob(jobs, (s) => s.includes('outgrown'))).toBeDefined();
+    });
+
     it('does not raise the bracket while the last payment is failing', async () => {
       await db
         .updateTable('tenants')

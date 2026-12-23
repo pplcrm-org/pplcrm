@@ -35,6 +35,7 @@ import { Tags } from '@experiences/tags/ui/tags';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { dollarsToCents } from '@frontend/shared/dollars-to-cents';
+import { WorkspaceCurrencyService } from '@frontend/shared/services/currency.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 @Component({
@@ -76,6 +77,7 @@ export class PersonView {
   private readonly campaignContext = inject(CampaignContextService);
   private readonly personsSvc = inject(PersonsService);
   protected readonly donationsSvc = inject(DonationsService);
+  protected readonly money = inject(WorkspaceCurrencyService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -132,13 +134,18 @@ export class PersonView {
   protected readonly isDonor = computed(
     () => !this.sectionsLoading() && (this.donationHistory().length > 0 || this.personPledges().length > 0),
   );
-  protected readonly givingTotalCents = computed(() =>
-    this.succeededDonations().reduce((sum, d) => sum + Number(d.kept_amount || 0), 0),
+  /** Each gift keeps the currency it was charged in, so each currency is added up by itself. */
+  protected readonly givingTotal = computed(() =>
+    this.money.formatTotals(
+      this.succeededDonations().map((d) => ({ currency: d.currency, cents: Number(d.kept_amount || 0) })),
+    ),
   );
   protected readonly lastGift = computed(() => this.succeededDonations()[0] ?? null);
-  protected readonly activePledgeMonthlyCents = computed(() => {
+  protected readonly activePledgeMonthly = computed(() => {
     const active = this.personPledges().find((p) => String(p.status).toLowerCase() === 'active');
-    return active ? Number(active.monthly_amount || 0) : null;
+    return active && Number(active.monthly_amount) > 0
+      ? this.money.format(Number(active.monthly_amount), active.currency)
+      : null;
   });
 
   // Donations are truncated to the first 6 rows until the user expands (§3 "Show all N").

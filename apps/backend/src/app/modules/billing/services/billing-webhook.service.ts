@@ -12,9 +12,11 @@ import { emitDomainEvent } from '../../../lib/domain-events';
 import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
 import { html, type TrustedHtml } from '../../../lib/html-escape';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
-import { getStripe, isMockMode, stripe } from '../../../lib/stripe-platform-client';
+import { getStripe } from '../../../lib/stripe-platform-client';
+import { findStaffAlertRecipient } from '../../../lib/tenant-members';
 import { logger } from '../../../logger';
 import { exceededSubscriberCap } from '../../newsletters/send-guards';
+import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
 import { syncSubscriptionQuantity } from '../subscription-sync';
@@ -22,7 +24,7 @@ import { countEmailableSubscribers, getPlanLimits } from '../usage-limits';
 import {
   asTenantBillingRow,
   billingRepo,
-  isAlreadyCancelledInStripe,
+  cancelSupersededSubscription,
   isModifiableSubscriptionStatus,
   planForPriceId,
   subscriptionPeriodEnd,
@@ -31,42 +33,6 @@ import {
   UNPAID_STATUS,
   type TenantBillingRow,
 } from './billing-shared';
-
-/**
- * Cancel the subscription a workspace is about to stop storing, immediately.
- *
- * The id to cancel is the OLD one that the incoming checkout.session.completed is about to
- * overwrite, so it has to be passed in explicitly.
- *
- * Never throws. A failure here is secondary cleanup: the caller must still store the new
- * subscription id (that is the id Stripe will send future events for), and a webhook handler that
- * threw would be retried forever over a cleanup step. Failures are logged at error level so ops can
- * cancel the leftover subscription in the Stripe dashboard. No-ops in mock mode, matching every
- * other Stripe call in this file.
- */
-async function cancelSupersededSubscription(tenantId: string, subscriptionId: string): Promise<void> {
-  if (isMockMode || !stripe) return;
-
-  try {
-    await getStripe().subscriptions.cancel(subscriptionId);
-    logger.info(
-      `[processWebhookEvent] Cancelled superseded Stripe subscription ${subscriptionId} for tenant ${tenantId}`,
-    );
-  } catch (err) {
-    if (isAlreadyCancelledInStripe(err)) {
-      logger.info(
-        `[processWebhookEvent] Superseded Stripe subscription ${subscriptionId} for tenant ${tenantId} was ` +
-          `already cancelled or no longer exists — nothing to do`,
-      );
-      return;
-    }
-    logger.error(
-      { err },
-      `[processWebhookEvent] FAILED to cancel superseded Stripe subscription ${subscriptionId} for tenant ` +
-        `${tenantId}. That subscription may still be billing — cancel it in the Stripe dashboard.`,
-    );
-  }
-}
 
 const settingsRepo = new SettingsRepo();
 
@@ -474,7 +440,7 @@ export class BillingWebhookService {
         logger.error({ err }, 'Failed to reconcile bracket downgrade on invoice.paid');
       }
 
-      const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
+      const admin = await findStaffAlertRecipient(tenantsRepo.db, dbTenant.id);
 
       if (admin && admin.email) {
         // Find person matching admin email
@@ -566,7 +532,7 @@ export class BillingWebhookService {
     })) as any;
 
     if (dbTenant) {
-      const admin = await billingRepo.findUserEmailById(dbTenant.admin_id);
+      const admin = await findStaffAlertRecipient(tenantsRepo.db, dbTenant.id);
 
       if (admin && admin.email) {
         // Find person matching admin email
@@ -651,6 +617,8 @@ export class BillingWebhookService {
     } catch (err) {
       logger.error({ err }, `Failed to sync inbox purge schedule for tenant ${tenantId}`);
     }
+    // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
+    await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
     // Same for addresses saved on a plan without geocoding: an upgrade to Movement looks them up.
     await this.queueSkippedLookups(tenantId);
 
@@ -659,9 +627,9 @@ export class BillingWebhookService {
     // 1. Reset limit alert settings
     await billingRepo.deleteLimitAlertsSent(tenantId);
 
-    // 2. Fetch admin user (Organization Owner)
-    if (!tenant.admin_id) return;
-    const admin = await billingRepo.findUserEmailById(String(tenant.admin_id));
+    // 2. The oldest live owner, not `tenants.admin_id`: that is the sign-up account, which may since
+    // have been deleted or deactivated.
+    const admin = await findStaffAlertRecipient(tenantsRepo.db, tenantId);
 
     if (!admin?.email) return;
 

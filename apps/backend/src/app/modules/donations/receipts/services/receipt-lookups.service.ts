@@ -88,6 +88,24 @@ export class ReceiptLookupsService extends ReceiptsService {
   }
 
   /**
+   * Donor identity + mailing address for a receipt that covers several gifts. The household comes
+   * first here, so correcting it corrects a reissued receipt. When it has no address, the newest of
+   * `gifts` that has one supplies it: a gift never fills in the household of an existing contact.
+   */
+  public async resolveDonorForGifts(
+    tenantId: string,
+    personId: string | null,
+    gifts: () => Promise<Selectable<Models['donations']>[]>,
+  ): Promise<{ donor: DonorSnapshot | null; hasAddress: boolean }> {
+    const fromHousehold = await this.resolveDonor(tenantId, personId);
+    if (fromHousehold.hasAddress) return fromHousehold;
+    const newestAddressed = (await gifts())
+      .filter((gift) => gift.street && gift.city)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+    return newestAddressed ? this.resolveDonor(tenantId, personId, newestAddressed) : fromHousehold;
+  }
+
+  /**
    * The issuer details frozen onto the receipt row (and printed), taken at issue time.
    *
    * Every value comes from the workspace `receipts.*` settings except the electoral district, which

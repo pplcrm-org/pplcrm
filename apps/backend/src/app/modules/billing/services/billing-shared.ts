@@ -1,6 +1,8 @@
 import type Stripe from 'stripe';
 import { BILLING_INTERVALS, PURCHASABLE_PLAN_KEYS, type BillingInterval, type PurchasablePlanKey } from '@common';
 import { env } from '../../../../env';
+import { getStripe, isMockMode, stripe } from '../../../lib/stripe-platform-client';
+import { logger } from '../../../logger';
 import { TenantsRepo } from '../../auth/repositories/tenants.repo';
 import { BillingRepo } from '../repositories/billing.repo';
 
@@ -89,6 +91,43 @@ export function isAlreadyCancelledInStripe(err: unknown): boolean {
   const code = 'code' in err ? err.code : undefined;
   const message = err instanceof Error ? err.message : '';
   return code === 'resource_missing' || /no such subscription|already (been )?canceled/i.test(message);
+}
+
+/**
+ * Cancel immediately a subscription that a workspace has replaced with a newer one.
+ *
+ * The id to cancel is the OLD one, which the caller replaces on the workspace's row, so it has to be
+ * passed in explicitly. Two callers can do this for one purchase: `checkout.session.completed`, and
+ * the billing page's sync when it runs before that webhook. The second finds it already cancelled.
+ *
+ * Never throws. A failure here is secondary cleanup: the caller must still store the new
+ * subscription id (that is the id Stripe will send future events for), and a webhook handler that
+ * threw would be retried forever over a cleanup step. Failures are logged at error level so ops can
+ * cancel the leftover subscription in the Stripe dashboard. No-ops in mock mode, matching every
+ * other Stripe call in this file.
+ */
+export async function cancelSupersededSubscription(tenantId: string, subscriptionId: string): Promise<void> {
+  if (isMockMode || !stripe) return;
+
+  try {
+    await getStripe().subscriptions.cancel(subscriptionId);
+    logger.info(
+      `[cancelSupersededSubscription] Cancelled superseded Stripe subscription ${subscriptionId} for tenant ${tenantId}`,
+    );
+  } catch (err) {
+    if (isAlreadyCancelledInStripe(err)) {
+      logger.info(
+        `[cancelSupersededSubscription] Superseded Stripe subscription ${subscriptionId} for tenant ${tenantId} was ` +
+          `already cancelled or no longer exists — nothing to do`,
+      );
+      return;
+    }
+    logger.error(
+      { err },
+      `[cancelSupersededSubscription] FAILED to cancel superseded Stripe subscription ${subscriptionId} for tenant ` +
+        `${tenantId}. That subscription may still be billing — cancel it in the Stripe dashboard.`,
+    );
+  }
 }
 
 export const tenantsRepo = new TenantsRepo();

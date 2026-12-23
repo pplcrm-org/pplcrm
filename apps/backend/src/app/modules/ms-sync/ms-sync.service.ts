@@ -658,11 +658,9 @@ export class MsSyncService {
         ? replyToOfGraphMessage(msg)
         : await this.fetchReplyTo(client, call, msId);
 
-    let graphAttachments: GraphAttachmentMeta[] = [];
-    const hasCid = content.includes('cid:');
-    if (!alreadyStored && (msg.hasAttachments || hasCid)) {
-      graphAttachments = await this.listAttachments(client, call, msId, folderId);
-    }
+    // Always listed for a new message: Graph's `hasAttachments` is false when every file is marked
+    // inline, and some programs mark an ordinary file inline.
+    const graphAttachments = alreadyStored ? [] : await this.listAttachments(client, call, msId, folderId);
 
     // A $select response may omit `@odata.type`, so only exclude an attachment when we positively
     // know it is not a file (an item or reference attachment has no payload to store).

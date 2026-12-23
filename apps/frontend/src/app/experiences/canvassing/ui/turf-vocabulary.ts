@@ -114,7 +114,7 @@ export function refreshFromPoolExplainer(mapMissing = false): string {
   return (
     'Newly approved requests whose address falls inside this outing’s own area are added as doors, up to one and a ' +
     'half times the size it was cut for. If the outing has no area of its own, only addresses near its doors are ' +
-    'added. Doors whose requests the office declined are taken off. Doors already delivered stay as they are, ' +
+    'added. A newly approved request at a door the outing is still delivering to goes with it. Doors whose requests the office declined are taken off. Doors already delivered stay as they are, ' +
     'and deliveries already recorded are kept.'
   );
 }
@@ -125,6 +125,7 @@ interface RefreshResult {
   removed: number;
   boundary_map_missing?: boolean;
   left_out?: number;
+  requests_joined?: number;
 }
 
 /** The doors a refresh did not take, and what to do about them. Empty when there are none. */
@@ -151,15 +152,20 @@ export function cutResultMessage(res: { created: number; already_in_turf: number
 /** Toast after a delivery turf's pool refresh — the pool sibling of {@link refreshResultMessage}. */
 export function poolRefreshResultMessage(res: RefreshResult): string {
   const doors = (n: number): string => `${n} ${n === 1 ? 'door' : 'doors'}`;
+  const joinedCount = res.requests_joined ?? 0;
+  const joined =
+    joinedCount > 0
+      ? `${joinedCount} waiting ${joinedCount === 1 ? 'request' : 'requests'} joined doors already on this outing`
+      : '';
   if (res.boundary_map_missing) {
     const removed = res.removed > 0 ? `${doors(res.removed)} removed.` : 'No doors were removed.';
     return (
-      `Refreshed from the request pool: ${removed} This outing keeps its doors but cannot take new ones — ` +
+      `Refreshed from the request pool: ${removed}${joined ? ` ${joined}.` : ''} This outing keeps its doors but cannot take new ones — ` +
       'the boundary map it was cut against is no longer available. Deliveries already recorded were kept.'
     );
   }
   const leftOut = leftOutSentence(res.left_out ?? 0);
-  if (res.added === 0 && res.removed === 0) {
+  if (res.added === 0 && res.removed === 0 && !joined) {
     return leftOut
       ? `No doors were added or removed.${leftOut}`
       : 'This outing already matches the request pool. Nothing changed.';
@@ -167,6 +173,7 @@ export function poolRefreshResultMessage(res: RefreshResult): string {
   const parts: string[] = [];
   if (res.added > 0) parts.push(`${doors(res.added)} added`);
   if (res.removed > 0) parts.push(`${doors(res.removed)} removed`);
+  if (joined) parts.push(joined);
   return `Refreshed from the request pool: ${parts.join(', ')}. Deliveries already recorded were kept.${leftOut}`;
 }
 

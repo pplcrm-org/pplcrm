@@ -68,6 +68,18 @@ export function normalizeNewsletterLinkUrl(raw: string): string | null {
   return normalizeLinkUrl(value);
 }
 
+/**
+ * The address written for a button, a linked image or a social icon. The block keeps what the user
+ * typed. An address that cannot be used becomes `#`, which the pre-send check reports.
+ */
+export function blockLinkHref(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (value === '' || value === '#') return '#';
+  // `{UnsubscribeUrl}` is replaced by a whole address when the email is sent.
+  if (value.search(mergeTokenRegex()) === 0) return value;
+  return normalizeNewsletterLinkUrl(value) ?? '#';
+}
+
 /** Turns an old-format paragraph (plain text, `\n` for a new line) into the stored HTML. */
 export function legacyTextToParagraphHtml(text: string): string {
   return escapeHtmlText(text).replace(/\r?\n/g, '<br>');

@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Editor } from '@tiptap/core';
+import { MERGE_FIELD_NAMES } from '@common';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { SettingsService } from '../../settings/services/settings-service';
@@ -456,6 +457,15 @@ describe('VisualNewsletterEditorComponent', () => {
       const resolved = component['resolveVariablesForPreview']('<script>{FirstName}</script>');
       expect(resolved).not.toContain('<script>');
       expect(resolved).toContain('&lt;script&gt;');
+    });
+
+    // mail2-5: Company and Job Title were offered and previewed, and were always blank when sent.
+    it('should offer and preview only the merge fields the server fills in', () => {
+      const names = component['textVariables'].map((v) => v.name);
+      expect(names.filter((name) => !(MERGE_FIELD_NAMES as readonly string[]).includes(name))).toEqual([]);
+      expect(component['getMockVariableValue']('Company')).toBeUndefined();
+      expect(component['getMockVariableValue']('JobTitle')).toBeUndefined();
+      expect(MERGE_FIELD_NAMES.filter((name) => !component['getMockVariableValue'](name))).toEqual([]);
     });
 
     it('should look up mock variable values case-insensitively', () => {

@@ -980,6 +980,16 @@ describe('HouseholdsController', () => {
     expect(tags.map((t) => t.name)).toContain('urgent');
   });
 
+  // Sweep records2-2: the second insert broke the table's primary key and answered with a server error.
+  it('should accept a tag the household already has, and keep one copy', async () => {
+    const created = (await controller.addHousehold({ street1: '23 Birch Ln' }, auth)) as { id: string };
+    await controller.attachTag(created.id, 'urgent', 'tag', auth);
+    await controller.attachTag(created.id, 'urgent', 'tag', auth);
+
+    const tags = await controller.getTags(created.id, auth, 'tag');
+    expect(tags.map((t) => t.name)).toEqual(['urgent']);
+  });
+
   it('should detach a tag from a household', async () => {
     const created = (await controller.addHousehold({ street1: '31 Cedar Ct' }, auth)) as { id: string };
     await controller.attachTag(created.id, 'follow-up', 'tag', auth);

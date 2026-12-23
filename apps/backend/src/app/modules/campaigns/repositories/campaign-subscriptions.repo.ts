@@ -145,16 +145,16 @@ export class CampaignSubscriptionsRepo extends BaseRepository<'campaign_subscrip
       .execute();
   }
 
-  /** A person's id and email address; undefined when the person is not in the tenant. */
+  /** A person's id, email address and name; undefined when the person is not in the tenant. */
   public findPersonEmail(input: {
     tenant_id: string;
     person_id: string;
-  }): Promise<Pick<Selectable<Models['persons']>, 'id' | 'email'> | undefined> {
+  }): Promise<Pick<Selectable<Models['persons']>, 'id' | 'email' | 'first_name' | 'last_name'> | undefined> {
     return this.db
       .selectFrom('persons')
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.person_id)
-      .select(['id', 'email'])
+      .select(['id', 'email', 'first_name', 'last_name'])
       .executeTakeFirst();
   }
 

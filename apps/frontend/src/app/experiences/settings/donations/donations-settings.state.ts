@@ -218,7 +218,7 @@ export class DonationsSettingsState {
     const limit = Number(this.donationLimit());
     if (!Number.isFinite(limit) || limit <= 0) {
       this.alerts.showError(
-        'The fallback donation limit must be at least $1 — it has no "no limit" option, so a cleared or $0 value would refuse every donation.',
+        'The fallback donation limit must be at least 1.00 — it has no "no limit" option, so a cleared or zero value would refuse every donation.',
       );
       return;
     }

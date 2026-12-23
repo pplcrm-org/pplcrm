@@ -189,9 +189,7 @@
           <div class="flex flex-wrap gap-x-10 gap-y-3">
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Total given</div>
-              <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (givingTotalCents() / 100).toLocaleString() }}
-              </div>
+              <div class="text-sm font-bold text-base-content tabular-nums">{{ givingTotal() }}</div>
               <div class="text-[10px] text-base-content/50">
                 {{ succeededDonations().length }} {{ succeededDonations().length === 1 ? 'gift' : 'gifts' }} · all time
               </div>
@@ -200,15 +198,15 @@
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Last gift</div>
               <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (gift.kept_amount / 100).toFixed(2) }}
+                {{ money.format(gift.kept_amount, gift.currency) }}
               </div>
               <div class="text-[10px] text-base-content/50">{{ gift.created_at | date: 'mediumDate' }}</div>
             </div>
-            } @if (activePledgeMonthlyCents(); as monthly) {
+            } @if (activePledgeMonthly(); as monthly) {
             <div>
               <div class="text-[10px] uppercase tracking-wide text-base-content/50">Monthly pledge</div>
               <div class="text-sm font-bold text-base-content tabular-nums">
-                ${{ (monthly / 100).toFixed(2) }}<span class="font-normal text-base-content/60"> / month</span>
+                {{ monthly }}<span class="font-normal text-base-content/60"> / month</span>
               </div>
               <div class="text-[10px] text-base-content/50">Active</div>
             </div>
@@ -440,8 +438,8 @@
                   <div class="flex justify-between text-xs font-bold text-base-content/75">
                     <span>Annual Limit Progress</span>
                     <span
-                      >${{ donationStats()!.cumulativeAmount.toLocaleString() }} / ${{
-                      donationStats()!.limitAmount.toLocaleString() }}</span
+                      >{{ money.formatUnits(donationStats()!.cumulativeAmount) }} / {{
+                      money.formatUnits(donationStats()!.limitAmount) }}</span
                     >
                   </div>
                   <progress
@@ -451,7 +449,7 @@
                   ></progress>
                   <p class="text-[10px] text-base-content/50">
                     Remaining allowable donation this calendar year:
-                    <strong>${{ donationStats()!.remainingAmount.toLocaleString() }}</strong>
+                    <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
                   </p>
                 </div>
                 <button
@@ -503,10 +501,10 @@
                         </a>
                       </td>
                       <td class="font-bold text-base-content tabular-nums">
-                        ${{ ((donation.refunded_amount > 0 ? donation.kept_amount : donation.amount) / 100).toFixed(2)
-                        }} @if (donation.refunded_amount > 0) {
+                        {{ money.format( donation.refunded_amount > 0 ? donation.kept_amount : donation.amount,
+                        donation.currency ) }} @if (donation.refunded_amount > 0) {
                         <span class="block text-xs font-normal text-base-content/60">
-                          ${{ (donation.refunded_amount / 100).toFixed(2) }} refunded
+                          {{ money.format(donation.refunded_amount, donation.currency) }} refunded
                         </span>
                         }
                       </td>
@@ -656,8 +654,8 @@
   >
     <div class="space-y-4">
       <p class="text-xs text-base-content/60">
-        Enter the donation amount in dollars. Residency validation and limit verification will be performed
-        automatically before redirecting to the payment gateway.
+        Enter the donation amount. Residency validation and limit verification will be performed automatically before
+        redirecting to the payment gateway.
       </p>
 
       <!-- Donor Residency Profile -->
@@ -673,15 +671,19 @@
 
       <!-- Donation Amount input -->
       <div class="flex flex-col gap-1.5">
-        <label for="donation_input" class="text-sm font-semibold text-base-content/90">Donation Amount ($)</label>
+        <label for="donation_input" class="text-sm font-semibold text-base-content/90"
+          >Donation Amount ({{ money.currency() }})</label
+        >
         <div class="relative">
-          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold">$</span>
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold"
+            >{{ money.currency() }}</span
+          >
           <input
             id="donation_input"
             type="number"
             min="1"
             placeholder="250"
-            class="input input-bordered focus:input-primary w-full pl-8 font-semibold text-base-content text-sm bg-base-200/20"
+            class="input input-bordered focus:input-primary w-full pl-16 font-semibold text-base-content text-sm bg-base-200/20"
             [value]="donationAmount() ?? ''"
             (input)="onDonationAmountInput($event)"
           />

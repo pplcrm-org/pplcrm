@@ -2,6 +2,7 @@ import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { knockNotUndone } from '../../../lib/undone-knock';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { turfInCallersCampaign } from '../../canvassing/lib/turf-pin';
 
@@ -29,7 +30,7 @@ export class HouseholdRelatedRecordsRepo extends BaseRepository<'background_jobs
       .executeTakeFirst();
   }
 
-  /** The most recent canvass visit to one household, within the caller's campaign. */
+  /** The most recent canvass visit to one household, within the caller's campaign. An undone result is no visit. */
   public async findLastKnock(
     tenantId: string,
     householdId: string,
@@ -42,6 +43,7 @@ export class HouseholdRelatedRecordsRepo extends BaseRepository<'background_jobs
         .where('household_id', '=', householdId)
         // The household is shared by every campaign, but the visit belongs to one (§15).
         .where(turfInCallersCampaign(tenantId, 'turf_id'))
+        .where(knockNotUndone('turf_knocks'))
         .orderBy('knocked_at', 'desc')
         .limit(1)
         .executeTakeFirst()

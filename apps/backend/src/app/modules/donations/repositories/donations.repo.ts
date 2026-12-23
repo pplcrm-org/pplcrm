@@ -85,6 +85,16 @@ export type DonationDetailRow = Selectable<Models['donations']> & {
   campaign_name: string | null;
 };
 
+/** The ledger totals of the gifts in one currency. */
+export interface LedgerCurrencyTotals {
+  currency: string;
+  totalCents: number;
+  totalCount: number;
+  thisMonthCents: number;
+  thisMonthCount: number;
+  lastMonthCents: number;
+}
+
 export class DonationsRepo extends BaseRepository<'donations'> {
   constructor() {
     super('donations');
@@ -319,6 +329,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
         // The amount kept, so the rows add up to the totals above them.
         'donations.kept_amount as amount',
         'donations.refunded_amount',
+        'donations.currency',
         'donations.status',
         'donations.method',
         'donations.state',
@@ -362,6 +373,9 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    * The header tiles of the donations page in one place, computed in SQL so the page no longer
    * needs every donation row client-side. Months are calendar months in Toronto, the zone
    * every donation date is read in (donation-time.ts).
+   *
+   * `byCurrency` holds the money: a gift keeps the currency it was charged in, and amounts in
+   * different currencies cannot be added up. The other amounts are correct only when it has one entry.
    */
   public async getLedgerSummary(
     tenantId: string,
@@ -374,6 +388,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
     lastMonthCents: number;
     acknowledgedThisMonth: number;
     activePledgeCount: number;
+    byCurrency: LedgerCurrencyTotals[];
   }> {
     const now = new Date();
     const monthStart = sql`${torontoMonthStart(now, 0)}::timestamptz`;
@@ -386,6 +401,7 @@ export class DonationsRepo extends BaseRepository<'donations'> {
 
     const totalsQuery = this.getSelect()
       .select([
+        'donations.currency',
         sql<string>`COALESCE(SUM(donations.kept_amount), 0)`.as('total_cents'),
         sql<string>`COUNT(*)`.as('total_count'),
         sql<string>`COALESCE(SUM(donations.kept_amount) FILTER (WHERE donations.created_at >= ${monthStart}), 0)`.as(
@@ -399,7 +415,9 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .where('donations.tenant_id', '=', tenantId)
       .where('donations.status', '=', 'succeeded')
       .$if(campaignId != null, (b) => b.where('donations.campaign_id', '=', String(campaignId)))
-      .$if(scope === 'one-time', (b) => b.where('donations.pledge_id', 'is', null));
+      .$if(scope === 'one-time', (b) => b.where('donations.pledge_id', 'is', null))
+      .groupBy('donations.currency')
+      .orderBy('donations.currency');
 
     // "Thanked" = an issued acknowledgement or an issued tax receipt covers the gift. Year-end
     // statements never count, and a receipt that was cancelled (and not replaced) doesn't either —
@@ -432,17 +450,29 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       .$if(campaignId != null, (b) => b.where('campaign_id', '=', String(campaignId)));
 
     const [totals, acknowledged, pledges] = await Promise.all([
-      totalsQuery.executeTakeFirst(),
+      totalsQuery.execute(),
       acknowledgedQuery.executeTakeFirst(),
       activePledgesQuery.executeTakeFirst(),
     ]);
 
+    const byCurrency = totals.map((row) => ({
+      currency: row.currency,
+      totalCents: Number(row.total_cents),
+      totalCount: Number(row.total_count),
+      thisMonthCents: Number(row.this_month_cents),
+      thisMonthCount: Number(row.this_month_count),
+      lastMonthCents: Number(row.last_month_cents),
+    }));
+    const sum = (key: Exclude<keyof LedgerCurrencyTotals, 'currency'>): number =>
+      byCurrency.reduce((total, row) => total + row[key], 0);
+
     return {
-      totalCents: Number(totals?.total_cents ?? 0),
-      totalCount: Number(totals?.total_count ?? 0),
-      thisMonthCents: Number(totals?.this_month_cents ?? 0),
-      thisMonthCount: Number(totals?.this_month_count ?? 0),
-      lastMonthCents: Number(totals?.last_month_cents ?? 0),
+      byCurrency,
+      totalCents: sum('totalCents'),
+      totalCount: sum('totalCount'),
+      thisMonthCents: sum('thisMonthCents'),
+      thisMonthCount: sum('thisMonthCount'),
+      lastMonthCents: sum('lastMonthCents'),
       acknowledgedThisMonth: Number(acknowledged?.total ?? 0),
       activePledgeCount: Number(pledges?.total ?? 0),
     };

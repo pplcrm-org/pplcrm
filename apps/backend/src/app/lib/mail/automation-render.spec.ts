@@ -19,6 +19,15 @@ describe('renderAutomationHtml', () => {
     );
   });
 
+  it('keeps the stylesheet of a complete HTML document and fills in the tokens', () => {
+    expect(
+      render(
+        '<html><head><style>.a{color:red}</style></head><body><p class="a">Hi {{first_name}}</p></body></html>',
+        'Ann',
+      ),
+    ).toBe('<style>.a{color:red}</style><p class="a">Hi Ann</p>');
+  });
+
   it('does not let a value choose where a link goes', () => {
     expect(render('<a href="{{first_name}}">Go</a>', 'javascript:alert(1)')).not.toContain('javascript:');
     expect(render('<a href="{{first_name}}">Go</a>', 'https://evil.test')).not.toContain('https://');

@@ -23,7 +23,7 @@
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
       <div class="stat-title text-xs">Monthly Committed</div>
-      <div class="stat-value text-2xl text-primary tabular-nums">{{ formatUnits(totalMonthlyCommitted()) }}</div>
+      <div class="stat-value text-2xl text-primary tabular-nums">{{ totalMonthlyCommitted() }}</div>
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
       <div class="stat-title text-xs">Total Pledges</div>
@@ -67,7 +67,7 @@
         }
         <div class="text-base-content/50">{{ pledge.person_email }}</div>
       </td>
-      <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount) }}/mo</td>
+      <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount, pledge.currency) }}/mo</td>
       <td>
         <span class="badge badge-sm font-semibold {{ statusBadgeClass(pledge.status) }}">
           {{ pledge.status | titlecase }}

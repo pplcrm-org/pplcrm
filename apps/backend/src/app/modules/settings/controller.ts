@@ -5,9 +5,8 @@ import type { IAuthKeyPayload, ReauthProofType, SettingsEntryType } from '../../
 import { BaseController } from '../../lib/base.controller';
 import { sharedSendingAddressFor } from '../../lib/mail/shared-sending-domain';
 import {
-  type FromAddressPolicy,
   isSendableFromAddress,
-  toVerifiedDomains,
+  loadFromAddressPolicy,
   unsendableFromAddressMessage,
 } from '../../lib/mail/from-address-policy';
 import { assertReauthenticated } from '../auth/reauth';
@@ -119,8 +118,9 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
         // DOMAIN. Accepting a verified Gmail here produced the worst possible shape: configured,
         // verified, and then refused at the moment of sending. Refuse it at the point of choice
         // instead, and name both real ways forward.
-        if (val && !isSendableFromAddress(val, await this.fromAddressPolicy(auth.tenant_id, snapshot))) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: unsendableFromAddressMessage(val) });
+        const policy = await loadFromAddressPolicy(this.getRepo().db, auth.tenant_id);
+        if (val && !isSendableFromAddress(val, policy)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: unsendableFromAddressMessage(val, policy) });
         }
       }
 
@@ -162,19 +162,6 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     const stored = await this.getRepo().getByKey({ tenant_id: auth.tenant_id, key: MFA_REQUIRED_SETTING_KEY });
     if (stored?.value !== true) return;
     await assertReauthenticated(auth, 'turn-off-workspace-two-factor', reauth);
-  }
-
-  /**
-   * The tenant facts the shared From-address rule needs (`lib/mail/from-address-policy.ts`): its
-   * slug, which fixes its own address on the platform sending domain, and its verified-domain list.
-   * The domain list is taken from the snapshot the caller already loaded rather than re-queried.
-   */
-  private async fromAddressPolicy(tenant_id: string, snapshot: Record<string, unknown>): Promise<FromAddressPolicy> {
-    const tenant = await this.tenantRepo.findSlug(tenant_id);
-    return {
-      slug: tenant?.slug ?? null,
-      verifiedDomains: toVerifiedDomains(snapshot['communications.verified_domains']),
-    };
   }
 
   public getPhoneVerificationStatus(auth: IAuthKeyPayload) {

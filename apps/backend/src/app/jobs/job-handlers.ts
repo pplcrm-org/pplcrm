@@ -4,6 +4,7 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { jobPayloadSchema, legacyImportJobSchema } from '../lib/jobs/job-payloads';
 import { handleRefundApplicationFee } from './handlers/application-fee.handlers';
 import {
+  handleAssociateFreeTierDomains,
   handleCheckAllUsageLimits,
   handleCheckUsageLimits,
   handleSyncSubscriptionCollection,
@@ -270,6 +271,9 @@ export async function executeJob(
       break;
     case 'check_all_usage_limits':
       await handleCheckAllUsageLimits(db);
+      break;
+    case 'associate_free_tier_domains':
+      await handleAssociateFreeTierDomains(job, db);
       break;
     case 'sync_subscription_collection':
       await handleSyncSubscriptionCollection(job);

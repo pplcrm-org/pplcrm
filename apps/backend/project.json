@@ -27,6 +27,11 @@
             "input": "apps/backend/src/app/lib/gis/boundary-data",
             "glob": "**/*.geojson",
             "output": "gis-boundaries"
+          },
+          {
+            "input": "apps/backend/src/app/lib/pdf/fonts",
+            "glob": "**/*",
+            "output": "pdf-fonts"
           }
         ],
         "generatePackageJson": false,

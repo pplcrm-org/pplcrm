@@ -97,6 +97,23 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
       .executeTakeFirst();
   }
 
+  /**
+   * Marks a draft turf as active, because somebody is on it now. Any other status is left alone, so
+   * a turf retired at the same moment is not reopened.
+   */
+  public async activateDraftTurf(
+    input: { tenant_id: string; turf_id: string; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('turfs')
+      .set({ status: 'active', updatedby_id: input.user_id, updated_at: new Date() })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.turf_id)
+      .where('status', '=', 'draft')
+      .execute();
+  }
+
   /** The mobile number on a user's profile. */
   public findProfileMobile(tenant_id: string, user_id: string): Promise<Pick<ProfileRow, 'mobile'> | undefined> {
     return this.db
@@ -140,6 +157,20 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
       .where('deactivated_at', 'is', null)
       .where('deleted_at', 'is', null)
       .execute();
+  }
+
+  /** Whether this user is one of the accounts `findActiveAdmins` lists. */
+  public async isActiveAdmin(tenant_id: string, user_id: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('authusers')
+      .select('id')
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', user_id)
+      .where('role', 'in', ['admin', 'owner'])
+      .where('deactivated_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** The first name, email and mobile number of a person. */

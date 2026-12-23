@@ -28,6 +28,9 @@ export const inboxSortSchema = z.enum(['newest', 'oldest']);
 /** Most addresses on one line (To, Cc or Bcc) of a draft. */
 export const MAX_DRAFT_RECIPIENTS = 100;
 
+/** Longest subject of an email or a draft: the limit of one header line (RFC 5322). */
+export const MAX_EMAIL_SUBJECT_LENGTH = 998;
+
 /**
  * Largest single text field of a send or a draft, in bytes. Pictures pasted into the message travel
  * inside its HTML, so a body is often several megabytes. One limit for both, so that a message which
@@ -59,9 +62,10 @@ export const EmailAnswerLinkObj = z.object({
 });
 export type EmailAnswerLink = z.infer<typeof EmailAnswerLinkObj>;
 
+/** An entry may be unfinished ("Jane"): a draft keeps what was typed, and only sending needs real addresses. */
 const draftAddresses = (label: string) =>
   z
-    .array(z.string().trim().max(320, 'Email is too long').email(`Invalid ${label} email address`))
+    .array(z.string().trim().min(1, `Empty ${label} address`).max(320, 'Email is too long'))
     .max(MAX_DRAFT_RECIPIENTS, `Too many ${label === 'recipient' ? '' : `${label} `}recipients`);
 
 /** What saving a draft takes: the REST route the composer uses, and the older tRPC procedure. */
@@ -71,7 +75,7 @@ export const SaveDraftObj = z.object({
   to: draftAddresses('recipient').optional().default([]),
   cc: draftAddresses('CC').optional(),
   bcc: draftAddresses('BCC').optional(),
-  subject: z.string().trim().max(500, 'Subject is too long').optional(),
+  subject: z.string().trim().max(MAX_EMAIL_SUBJECT_LENGTH, 'Subject is too long').optional(),
   html: z.string().max(MAX_EMAIL_FIELD_BYTES, 'HTML body is too long').optional(),
   /** The email the draft answers; null clears it, omitted keeps it. */
   answering: EmailAnswerLinkObj.nullish(),

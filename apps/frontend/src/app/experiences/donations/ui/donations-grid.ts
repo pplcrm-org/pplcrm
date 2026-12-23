@@ -82,34 +82,45 @@ export class DonationsGridComponent implements OnInit {
    */
   protected readonly summaryFailed = signal(false);
 
-  protected readonly totalRaised = computed(() => (this.summary()?.totalCents ?? 0) / 100);
+  /** A gift keeps the currency it was charged in, so each currency is added up by itself. */
+  private readonly byCurrency = computed(() => this.summary()?.byCurrency ?? []);
+  protected readonly hasSeveralCurrencies = computed(() => this.byCurrency().length > 1);
+
+  protected readonly totalRaised = computed(() =>
+    this.money.formatTotals(this.byCurrency().map((row) => ({ currency: row.currency, cents: row.totalCents }))),
+  );
   protected readonly totalGiftCount = computed(() => this.summary()?.totalCount ?? 0);
-  protected readonly thisMonthTotal = computed(() => (this.summary()?.thisMonthCents ?? 0) / 100);
+  protected readonly thisMonthTotal = computed(() =>
+    this.money.formatTotals(this.byCurrency().map((row) => ({ currency: row.currency, cents: row.thisMonthCents }))),
+  );
   protected readonly thisMonthCount = computed(() => this.summary()?.thisMonthCount ?? 0);
-  private readonly lastMonthTotal = computed(() => (this.summary()?.lastMonthCents ?? 0) / 100);
   protected readonly monthlyDonorCount = computed(() => this.summary()?.activePledgeCount ?? 0);
   protected readonly acknowledgedThisMonth = computed(() => this.summary()?.acknowledgedThisMonth ?? 0);
 
-  /** "+18% vs April"-style delta. Null when there's no prior-month baseline to compare against. */
+  /** "+18% vs April"-style delta. Null when there's no prior-month baseline to compare against, or
+   * when the gifts are in more than one currency and have no single total. */
   protected readonly monthOverMonthDelta = computed(() => {
-    const last = this.lastMonthTotal();
-    if (last <= 0) return null;
-    return Math.round(((this.thisMonthTotal() - last) / last) * 100);
+    const [only] = this.byCurrency();
+    if (!only || this.hasSeveralCurrencies() || only.lastMonthCents <= 0) return null;
+    return Math.round(((only.thisMonthCents - only.lastMonthCents) / only.lastMonthCents) * 100);
   });
 
-  protected readonly averageGift = computed(() => {
-    const count = this.thisMonthCount();
-    return count > 0 ? this.thisMonthTotal() / count : 0;
-  });
+  /** The average gift this month, one for each currency. */
+  protected readonly averageGift = computed(
+    () =>
+      this.byCurrency()
+        .filter((row) => row.thisMonthCount > 0)
+        .map((row) => this.money.format(row.thisMonthCents / row.thisMonthCount, row.currency))
+        .join(' · ') || this.money.format(0, this.byCurrency()[0]?.currency),
+  );
 
   /** The All tab answers "how much have we raised?" for good — the one-time tab stays on the
    * month, which is the number that moves there. */
   protected readonly headerSentence = computed(() => {
     if (this.summaryFailed()) return 'Donation totals could not be loaded';
     const allTime = this.scope === 'all';
-    const total = allTime ? this.totalRaised() : this.thisMonthTotal();
     const count = allTime ? this.totalGiftCount() : this.thisMonthCount();
-    const formattedTotal = this.money.formatUnits(total);
+    const formattedTotal = allTime ? this.totalRaised() : this.thisMonthTotal();
     const gifts = `${count} ${count === 1 ? 'gift' : 'gifts'}`;
     if (count === 0) return allTime ? 'No donations recorded yet' : 'No gifts recorded yet this month';
     return allTime
@@ -153,10 +164,11 @@ export class DonationsGridComponent implements OnInit {
       cellClass: 'text-right font-bold tabular-nums',
       // The amount kept. A partly refunded gift says how much went back.
       cellRenderer: (params: CellParams) => {
-        const kept = escapeHtml(this.money.format(Number(params.value ?? 0)));
+        const currency = String(params?.data?.['currency'] ?? '');
+        const kept = escapeHtml(this.money.format(Number(params.value ?? 0), currency));
         const refunded = Number(params?.data?.['refunded_amount'] ?? 0);
         if (refunded <= 0) return kept;
-        return `${kept}<span class="block text-xs font-normal text-base-content/60">${escapeHtml(this.money.format(refunded))} refunded</span>`;
+        return `${kept}<span class="block text-xs font-normal text-base-content/60">${escapeHtml(this.money.format(refunded, currency))} refunded</span>`;
       },
     },
     {
@@ -232,11 +244,6 @@ export class DonationsGridComponent implements OnInit {
 
   protected openRecordDonation(): void {
     this.recordDialog().open();
-  }
-
-  /** Header stat tiles hold already-divided dollar amounts, not cents. */
-  protected formatUnits(amount: number | null | undefined): string {
-    return this.money.formatUnits(amount);
   }
 
   protected formatDate(date: Date | string): string {

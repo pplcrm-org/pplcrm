@@ -79,6 +79,7 @@ export class PersonDuplicatesService extends PersonsServiceBase {
       metadata: {
         target_id: input.target_id,
         source_id: input.source_id,
+        ...(await this.labelFor(auth.tenant_id, input.target_id)),
       },
     });
     return result;

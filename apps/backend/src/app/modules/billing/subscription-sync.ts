@@ -114,18 +114,21 @@ export async function syncSubscriptionCollection(tenantId: string): Promise<void
  *   - **Any decrease**: `proration_behavior: 'none'` — downgrades reconcile at the cycle
  *     boundary (`invoice.paid`), never as a mid-cycle credit.
  *
+ * Returns whether the subscription is now at `quantity`. False means nothing was changed or charged,
+ * because the workspace has no Stripe subscription or the subscription has no line item.
+ *
  * Split out of `controller.ts` into its own module (rather than exported from there) so
  * `usage-limits.ts` can import it without creating an import cycle with `controller.ts` (which
  * itself imports `getPlanLimits` from `usage-limits.ts`).
  */
-export async function syncSubscriptionQuantity(tenantId: string, quantity: number): Promise<void> {
+export async function syncSubscriptionQuantity(tenantId: string, quantity: number): Promise<boolean> {
   if (isMockMode) {
     await tenantsRepo.update({
       tenant_id: tenantId,
       id: tenantId,
       row: { subscription_quantity: quantity },
     });
-    return;
+    return true;
   }
 
   const tenantRow = asTenantSubscriptionRow(
@@ -138,18 +141,18 @@ export async function syncSubscriptionQuantity(tenantId: string, quantity: numbe
   const subscriptionId = tenantRow?.stripe_subscription_id;
   if (!subscriptionId) {
     logger.warn(`[syncSubscriptionQuantity] Tenant ${tenantId} has no Stripe subscription — skipping sync`);
-    return;
+    return false;
   }
 
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
   const item = subscription.items.data[0];
   if (!item) {
     logger.warn(`[syncSubscriptionQuantity] Tenant ${tenantId}'s subscription has no line items — skipping sync`);
-    return;
+    return false;
   }
 
   if (item.quantity === quantity) {
-    return; // Already in sync — idempotent no-op.
+    return true; // Already in sync — idempotent no-op.
   }
 
   const isIncrease = quantity > (item.quantity ?? 0);
@@ -164,4 +167,5 @@ export async function syncSubscriptionQuantity(tenantId: string, quantity: numbe
     id: tenantId,
     row: { subscription_quantity: quantity },
   });
+  return true;
 }

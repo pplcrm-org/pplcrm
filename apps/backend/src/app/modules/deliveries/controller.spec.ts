@@ -4,6 +4,7 @@ import type { IAuthKeyPayload } from '@common';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { generateToken, hashToken } from '../../lib/token-hash';
+import { TurfHouseholdsRepo } from '../canvassing/repositories/turf-households.repo';
 import { CompanionAccessController } from '../companion-access/controller';
 import { DeliveriesController } from './controller';
 import { WorkflowsController } from '../workflows/controller';
@@ -206,6 +207,8 @@ async function cleanup(db: Db, tenantId: string): Promise<void> {
   await db.deleteFrom('delivery_route_stops').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('delivery_requests').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('delivery_routes').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('turf_households').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -533,6 +536,68 @@ describe('DeliveriesController — request purposes (one open request per househ
       .where('status', 'in', ['new', 'approved'])
       .execute();
     expect(open.map((r) => r.purpose).sort()).toEqual(['flyer', 'yard_sign']);
+  });
+
+  // field2-5: each decline saw the other request still on the outing and kept the door.
+  it('takes the door off the outing when its sign and flyer are declined at the same moment', async () => {
+    const householdId = await freshHousehold();
+    const stamp = { createdby_id: s.organizerId, updatedby_id: s.organizerId };
+    const turfId = rand();
+    await db
+      .insertInto('turfs')
+      .values({ id: turfId, tenant_id: s.tenantId, campaign_id: s.campaignId, name: 'O', mode: 'delivery', ...stamp })
+      .execute();
+    await db
+      .insertInto('turf_households')
+      .values({ tenant_id: s.tenantId, turf_id: turfId, household_id: householdId, ...stamp })
+      .execute();
+    const ids: string[] = [];
+    for (const purpose of ['yard_sign', 'flyer'] as const) {
+      const row = await db
+        .insertInto('delivery_requests')
+        .values({
+          tenant_id: s.tenantId,
+          campaign_id: s.campaignId,
+          household_id: householdId,
+          turf_id: turfId,
+          source: 'manual',
+          status: 'approved',
+          purpose,
+          ...stamp,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      ids.push(String(row.id));
+    }
+    const [signId = '', flyerId = ''] = ids;
+
+    // The first decline, held open just before it commits.
+    let settled = false;
+    const second = await db.transaction().execute(async (trx) => {
+      await new TurfHouseholdsRepo().lockDoorAssignment(trx, s.tenantId);
+      await trx
+        .updateTable('delivery_requests')
+        .set({ status: 'declined', turf_id: null })
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', signId)
+        .execute();
+      const decline = controller.setRequestStatus(staffAuth, { ids: [flyerId], status: 'declined' }).finally(() => {
+        settled = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Wrapped, so that returning it does not wait for it.
+      return { decline, settledEarly: settled };
+    });
+    await second.decline;
+    expect(second.settledEarly).toBe(false);
+
+    const doors = await db
+      .selectFrom('turf_households')
+      .select('household_id')
+      .where('tenant_id', '=', s.tenantId)
+      .where('turf_id', '=', turfId)
+      .execute();
+    expect(doors).toEqual([]);
   });
 
   it('a second open flyer request is refused with a flyer-named conflict', async () => {

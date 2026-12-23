@@ -13,6 +13,7 @@ import { AuthService } from '../../auth/auth-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { OrgModeService } from '../../services/org-mode.service';
+import { WorkspaceCurrencyService } from '../../shared/services/currency.service';
 import { DeliveriesRequestsService } from '../deliveries/services/deliveries-requests-service';
 import { VolunteerAccessService } from '../volunteer-access/services/volunteer-access-service';
 import {
@@ -91,6 +92,7 @@ export class Summary implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly orgMode = inject(OrgModeService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly deliveriesSvc = inject(DeliveriesRequestsService);
   private readonly volunteerAccessSvc = inject(VolunteerAccessService);
 
@@ -143,10 +145,11 @@ export class Summary implements OnInit {
     return Math.round((100 * (f.turfDoorsKnocked ?? 0)) / total);
   });
 
-  protected formatDollars(cents: number | null | undefined): string {
-    if (cents == null) return '—';
-    return '$' + (cents / 100).toLocaleString('en-CA', { maximumFractionDigits: 0 });
-  }
+  /** The same per-currency figures, in the same format, as the tile on the Donations page. */
+  protected readonly donatedThisMonth = computed(() => {
+    const donations = this.donationsMonth();
+    return donations ? this.money.formatTotals(donations.thisMonthByCurrency) : '—';
+  });
 
   private signsReadyRequested = false;
   private volunteersRequested = false;

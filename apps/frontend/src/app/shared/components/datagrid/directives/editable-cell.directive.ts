@@ -65,6 +65,8 @@ export class EditableCellDirective {
   }
 
   protected onClick() {
+    // A click inside the open editor only moves the cursor; the typed text must stay.
+    if (this.isEditing) return;
     const p = this.pcEditable();
     if (typeof p.isEditable === 'function' && !p.isEditable()) return;
     const { row, col, toId, setEditingCell, setEditingValue, getCellValue, getEditingDisplayValue } = p;

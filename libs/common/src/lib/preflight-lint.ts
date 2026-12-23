@@ -158,15 +158,22 @@ function extractAnchors(html: string): AnchorRef[] {
   return anchors;
 }
 
+// What an address may start with and still lead somewhere: a scheme, `//host` or a place in the email.
+const RESOLVABLE_HREF_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+// A merge field ({UnsubscribeUrl}) or a SendGrid tag (<%asm_group_unsubscribe_raw_url%>) as the address.
+const SEND_TIME_TAG_RE = /^(?:\{[^}]+\}|<%|&lt;%)/;
+
 /**
  * Why a link goes nowhere useful, or null when it has a real destination. Merge-tag hrefs such as
- * `{UnsubscribeUrl}` and mailto:/tel: links are real destinations.
+ * `{UnsubscribeUrl}` and mailto:/tel: links are real destinations. An address with no scheme
+ * (`example.org/donate`) is not: an email has no page of its own to resolve it against.
  */
 function placeholderLinkLabel(anchor: AnchorRef): string | null {
   const href = anchor.href;
   const label = anchor.text.replace(/\s+/g, ' ').trim();
   const named = label ? `"${label.slice(0, PROMPT_QUOTE_CHARS)}"` : 'a link with no text';
   if (href === '' || href === '#') return named;
+  if (!RESOLVABLE_HREF_RE.test(href) && !SEND_TIME_TAG_RE.test(href)) return named;
   const url = parseUrl(href);
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
@@ -439,6 +446,8 @@ function lintBody(html: string, out: PreflightFinding[]): void {
   // Anchor text that names one site while the href goes to another is the signature phishing shape.
   const DOMAIN_IN_TEXT_RE = /(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i;
   const mismatched = httpAnchors.filter((a) => {
+    // mailto:, tel: and sms: links have no site to compare with.
+    if (a.url.protocol !== 'http:' && a.url.protocol !== 'https:') return false;
     const m = DOMAIN_IN_TEXT_RE.exec(a.text);
     if (!m?.[1]) return false;
     const claimed = m[1];

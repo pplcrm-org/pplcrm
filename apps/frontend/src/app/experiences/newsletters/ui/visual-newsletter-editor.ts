@@ -13,6 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { MERGE_FIELD_NAMES, type MergeFieldName } from '@common';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -59,7 +60,7 @@ const BLOCK_DATA_COMMENT_RE = /<!--\s*PPLCRM_VISUAL_BLOCKS_DATA:[\s\S]*?-->/g;
 
 /** One merge field in the quick-insert panel; clicking the chip drops `{name}` at the caret. */
 interface MergeVariable {
-  name: string;
+  name: MergeFieldName;
   label: string;
 }
 
@@ -158,15 +159,14 @@ export class VisualNewsletterEditorComponent implements OnInit {
   }
 
   protected getMockVariableValue(name: string): string | undefined {
-    const mocks: Record<string, string> = {
+    const mocks: Record<MergeFieldName, string> = {
       FirstName: 'John',
       LastName: 'Doe',
+      Name: 'John Doe',
       Email: 'john.doe@example.com',
-      Company: 'Acme Corporation',
-      JobTitle: 'Software Engineer',
       Phone: '(555) 123-4567',
     };
-    const key = Object.keys(mocks).find((k) => k.toLowerCase() === name.toLowerCase());
+    const key = MERGE_FIELD_NAMES.find((k) => k.toLowerCase() === name.toLowerCase());
     return key ? mocks[key] : undefined;
   }
 
@@ -200,8 +200,6 @@ export class VisualNewsletterEditorComponent implements OnInit {
     { name: 'FirstName', label: 'First Name' },
     { name: 'LastName', label: 'Last Name' },
     { name: 'Email', label: 'Email' },
-    { name: 'Company', label: 'Company' },
-    { name: 'JobTitle', label: 'Job Title' },
     { name: 'Phone', label: 'Phone' },
   ];
 

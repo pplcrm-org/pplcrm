@@ -7,6 +7,16 @@ export class MapHouseholdsTagsRepo extends BaseRepository<'map_households_tags'>
     super('map_households_tags');
   }
 
+  /** Give a household a tag. Returns the new row, or undefined when the household already has the tag. */
+  public addIfMissing(row: OperationDataType<'map_households_tags', 'insert'>) {
+    return this.db
+      .insertInto('map_households_tags')
+      .values(row)
+      .onConflict((oc) => oc.columns(['tenant_id', 'household_id', 'tag_id']).doNothing())
+      .returningAll()
+      .executeTakeFirst();
+  }
+
   public async deleteMapping(tenant_id: string, household_id: string, tag_id: string, trx?: Transaction<Models>) {
     const res = await this.getDelete(trx)
       .where('tenant_id', '=', tenant_id)

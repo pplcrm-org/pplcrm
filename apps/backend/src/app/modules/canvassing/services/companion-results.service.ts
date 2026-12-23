@@ -134,7 +134,8 @@ export class CompanionResultsService extends CanvassingService {
     // with location off still gets a live-board row). Ensured BEFORE the ops are applied
     // so the batch's knock timestamps land inside the shift's window — created after,
     // the first knock of the day would predate started_at by milliseconds and be credited
-    // to no shift. Best-effort: a shift stamp must never fail the results.
+    // to no shift. Results recorded without signal are older still, so their times go along
+    // and the shift starts at the first of them. Best-effort: a shift stamp must never fail the results.
     let shiftId: string | null = null;
     if (assignment.volunteer_person_id != null) {
       try {
@@ -144,6 +145,7 @@ export class CompanionResultsService extends CanvassingService {
           campaign_id: await this.lookups.resolveKnockCampaignId(tenant_id, turf_id),
           volunteer_person_id: String(assignment.volunteer_person_id),
           canvasser_name: canvasserName,
+          recorded_at: ops.map((op) => this.clampRecordedAt(op.recorded_at)),
         });
         shiftId = shift.id;
       } catch {

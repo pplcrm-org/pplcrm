@@ -24,6 +24,8 @@ import { AuthService } from '../../../auth/auth-service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
+type DonationPageStatus = 'active' | 'archived' | 'draft';
+
 @Component({
   selector: 'pc-fundraising-form',
   imports: [FormField, RouterModule, Tags, TagItem, Icon, FormActions, PcCard],
@@ -58,6 +60,8 @@ export class FundraisingFormComponent implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly isNew = signal(true);
   protected readonly formId = signal<string | null>(null);
+  /** The page was loaded as a draft. Only then is Draft a choice: a live page is archived, not unpublished. */
+  protected readonly loadedAsDraft = signal(false);
   // Public lookups are keyed (tenant, slug) — the UUID is internal only.
   protected readonly formSlug = signal<string | null>(null);
 
@@ -82,7 +86,7 @@ export class FundraisingFormComponent implements OnInit {
     name: '',
     description: '',
     redirect_url: '',
-    status: 'active' as 'active' | 'archived',
+    status: 'active' as DonationPageStatus,
     send_confirmation: true,
     send_alert: true,
     form_type: 'donation' as 'donation' | 'recurring_donation',
@@ -429,11 +433,12 @@ export class FundraisingFormComponent implements OnInit {
       const record = (await this.formsSvc.getById(id)) as any;
       if (record) {
         this.formSlug.set(record.slug ?? null);
+        this.loadedAsDraft.set(record.status === 'draft');
         this.payload.set({
           name: record.name ?? '',
           description: record.description ?? '',
           redirect_url: record.redirect_url ?? '',
-          status: (record.status as 'active' | 'archived') ?? 'active',
+          status: pageStatus(record.status),
           send_confirmation: record.send_confirmation !== false,
           send_alert: record.send_alert !== false,
           form_type: (record.form_type as 'donation' | 'recurring_donation') ?? 'donation',
@@ -455,6 +460,11 @@ export class FundraisingFormComponent implements OnInit {
       end();
     }
   }
+}
+
+/** The database stores 'published' for a page that is live, which this form calls 'active'. */
+function pageStatus(stored: unknown): DonationPageStatus {
+  return stored === 'archived' || stored === 'draft' ? stored : 'active';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

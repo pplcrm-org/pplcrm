@@ -38,6 +38,7 @@ describe('DonationsSettings: disconnecting Stripe', () => {
           useValue: {
             load: vi.fn().mockResolvedValue(undefined),
             getValue: (_key: string, fallback: unknown) => fallback,
+            snapshotSignal: () => ({}),
           },
         },
         { provide: DonationReceiptsService, useValue: {} },

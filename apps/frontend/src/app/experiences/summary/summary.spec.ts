@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Summary } from './summary';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { DashboardService } from './services/dashboard.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AuthService } from '../../auth/auth-service';
@@ -147,6 +148,49 @@ describe('summary', () => {
 
     await Promise.resolve();
     vi.advanceTimersByTime(1000);
+  });
+
+  // frontend2-3
+  it('shows this month’s donations in the workspace currency, also when that loads later', async () => {
+    fixture = TestBed.createComponent(Summary);
+    component = fixture.componentInstance;
+    Object.defineProperty(component, 'showDonationsTile', { value: () => true });
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({ donations: { thisMonthCents: 0, thisMonthCount: 0, thisMonthByCurrency: [] } }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const tile = () => fixture.nativeElement.querySelector('a[href="/donations"].rounded-lg')?.textContent ?? '';
+    expect(tile()).toContain('CA$0');
+
+    TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'GBP' });
+    fixture.detectChanges();
+    expect(tile()).toContain('£0');
+    expect(tile()).not.toContain('$');
+  });
+
+  // money2-6
+  it('shows this month’s donations per currency', async () => {
+    fixture = TestBed.createComponent(Summary);
+    component = fixture.componentInstance;
+    Object.defineProperty(component, 'showDonationsTile', { value: () => true });
+    mockDashboardSvc.getStats.mockResolvedValue(
+      statsFixture({
+        donations: {
+          thisMonthCents: 5700,
+          thisMonthCount: 2,
+          thisMonthByCurrency: [
+            { currency: 'CAD', cents: 5000 },
+            { currency: 'USD', cents: 700 },
+          ],
+        },
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('CA$50.00 + $7.00');
   });
 
   // mail-jobs-9: a draft without an audience has no recipient count yet.

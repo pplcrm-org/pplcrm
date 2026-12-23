@@ -2,6 +2,8 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/address-autocomplete';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
@@ -123,6 +125,15 @@ describe('HouseholdForm', () => {
       expect(component['payload']().city).toBe('');
       expect(component['form']().dirty()).toBe(false);
       expect(component['addressString']()).toBe('');
+    });
+
+    // Sweep shared2-4: the search was limited to Canada, so US addresses were never suggested.
+    it('searches for addresses in both Canada and the United States', async () => {
+      await runInit();
+      fixture.detectChanges();
+
+      const search = fixture.debugElement.query(By.directive(AddressAutocomplete));
+      expect((search.componentInstance as AddressAutocomplete).regionCodes()).toEqual(['ca', 'us']);
     });
 
     it('should call householdsSvc.add when saving new household', async () => {

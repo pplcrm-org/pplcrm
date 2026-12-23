@@ -95,4 +95,17 @@ describe('what a cut and a refresh say afterwards', () => {
       /2 doors added\..*1 more matching door is in no turf/,
     );
   });
+
+  // regress-1
+  it('says that a refresh took waiting requests for doors already on the outing', () => {
+    const nothing = { added: 0, removed: 0, boundary_map_missing: false, left_out: 0 };
+    expect(poolRefreshResultMessage({ ...nothing, requests_joined: 0 })).toContain('Nothing changed');
+    expect(poolRefreshResultMessage({ ...nothing, requests_joined: 1 })).toBe(
+      'Refreshed from the request pool: 1 waiting request joined doors already on this outing. ' +
+        'Deliveries already recorded were kept.',
+    );
+    expect(poolRefreshResultMessage({ ...nothing, boundary_map_missing: true, requests_joined: 2 })).toContain(
+      '2 waiting requests joined doors already on this outing.',
+    );
+  });
 });

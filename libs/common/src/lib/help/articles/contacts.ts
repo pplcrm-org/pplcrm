@@ -257,7 +257,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           {
             title: 'Add volunteers',
             detail:
-              'Search for volunteers and select each team member. You can remove a name from the selection. A badge identifies the captain. If the captain isn’t on the roster, the form asks whether to add them.',
+              'Search for volunteers and select each team member. You can remove a name from the selection. A badge identifies the captain. If the captain isn’t on the roster, the form asks whether to add them. With more than 500 volunteers, the list starts with the first 500; search to find the others.',
           },
           {
             title: 'Assign lists and tasks',

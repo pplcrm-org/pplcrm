@@ -102,7 +102,9 @@ export class ReceiptCancellationService extends ReceiptsService {
     }
 
     const perGiftDonation = predecessor.kind === 'per_gift' ? surviving[0] : null;
-    const { donor, hasAddress } = await this.lookups.resolveDonor(tenantId, predecessor.person_id, perGiftDonation);
+    const { donor, hasAddress } = perGiftDonation
+      ? await this.lookups.resolveDonor(tenantId, predecessor.person_id, perGiftDonation)
+      : await this.lookups.resolveDonorForGifts(tenantId, predecessor.person_id, () => Promise.resolve(surviving));
     if (!donor || !hasAddress) {
       throw new PreconditionFailedError(
         'This donor has no mailing address on file. Add one to their household, then reissue.',

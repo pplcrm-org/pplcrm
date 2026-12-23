@@ -109,13 +109,12 @@
       @if (universeChoice() === 'list') {
       <select
         class="select select-bordered select-sm mt-2 w-full"
-        [value]="selectedListId()"
         (change)="onListChange($any($event.target).value)"
         aria-label="Which list"
       >
-        <option value="" disabled>Select a list…</option>
+        <option value="" disabled [selected]="!selectedListId()">Select a list…</option>
         @for (u of universes(); track u.id) {
-        <option [value]="u.id">
+        <option [value]="u.id" [selected]="u.id === selectedListId()">
           {{ u.name }} — {{ u.count.toLocaleString() }} {{ u.is_dynamic ? '(smart)' : '(static)' }}
         </option>
         }

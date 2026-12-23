@@ -421,6 +421,20 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
     expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
   });
 
+  // money2-4: callers tell the workspace it was charged only when this is true.
+  it('reports whether the subscription is now at the requested quantity', async () => {
+    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
+    expect(await syncSubscriptionQuantity(tenantId, 3)).toBe(true);
+    expect(await syncSubscriptionQuantity(tenantId, 6)).toBe(true);
+
+    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [] } });
+    expect(await syncSubscriptionQuantity(tenantId, 7)).toBe(false);
+
+    await db.updateTable('tenants').set({ stripe_subscription_id: null }).where('id', '=', tenantId).execute();
+    expect(await syncSubscriptionQuantity(tenantId, 7)).toBe(false);
+    expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('calls subscriptions.update when the quantity differs, and writes the column optimistically', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       items: { data: [{ id: 'si_1', quantity: 2 }] },
