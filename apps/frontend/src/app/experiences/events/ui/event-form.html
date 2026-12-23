@@ -17,6 +17,7 @@
       [subtitle]="isNew() ? 'Create a public event page for RSVPs and ticketing.' : 'Manage event settings and ticket types.'"
       [form]="form"
       [isLoading]="saving()"
+      [saveAlwaysEnabled]="isNew() || form().invalid()"
       [disabled]="slugChecking() || slugUnique() === false"
       buttonsToShow="two"
       [btn1Text]="isNew() ? 'Create event' : 'Save event'"

@@ -112,15 +112,17 @@ describe('DetailLayout', () => {
       expect(fixture.debugElement.query(By.css('.skeleton'))).toBeNull();
     });
 
-    it('shows the not-found alert once the load settled with no record and no error', () => {
+    it('explains a missing record once the load settled, without the red error bar or record actions', () => {
       gate.loaded.set(true);
       fixture.componentRef.setInput('hasRecord', false);
       fixture.componentRef.setInput('notFoundText', 'No such person');
       fixture.detectChanges();
 
-      const alert = fixture.debugElement.query(By.css('.alert-error'));
-      expect(alert).not.toBeNull();
-      expect(alert.nativeElement.textContent).toContain('No such person');
+      expect(fixture.debugElement.query(By.css('pc-empty-state')).nativeElement.textContent).toContain(
+        'No such person',
+      );
+      expect(fixture.debugElement.query(By.css('.alert-error'))).toBeNull();
+      expect(fixture.debugElement.query(By.css('pc-detail-header .hidden button.btn-primary'))).not.toBeNull();
     });
 
     it('prioritizes the skeleton over an error', () => {

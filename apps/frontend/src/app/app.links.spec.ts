@@ -12,7 +12,7 @@ import { dashboardRoutes } from './dashboard.routes';
 /**
  * Every link written in the frontend's source must lead to a page. The source is searched for
  * router links, `navigate` calls and breadcrumb/menu routes, and each address is opened against the
- * real route table. An address can match the table and still show nothing: `/events/shifts` has
+ * real route table. An address can match the table and still show nothing: `/donation-pages` has
  * children but no page of its own, so the router accepts it and renders a blank screen.
  */
 const SOURCE_FILES = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' }).filter(
@@ -82,7 +82,7 @@ describe('links written in the frontend', () => {
   it('recognises an address with no page', async () => {
     expect(await opensPage('/people/5')).toBe(true);
     expect(await opensPage('/events/shifts/5')).toBe(true);
-    expect(await opensPage('/events/shifts')).toBe(false);
+    expect(await opensPage('/donation-pages')).toBe(false);
     expect(await opensPage('/no-such-page')).toBe(false);
   });
 

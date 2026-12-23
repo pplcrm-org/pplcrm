@@ -490,6 +490,23 @@ describe('AuthService', () => {
     });
   });
 
+  describe('a start-up the server did not answer', () => {
+    const failure = (code: string, httpStatus: number): TRPCClientError<any> =>
+      new TRPCClientError('failed', { result: { error: { data: { code, httpStatus } } } as any });
+
+    it('leaves the session unknown when the server refuses more requests', async () => {
+      mockApi.auth.currentUser.query.mockRejectedValue(failure('TOO_MANY_REQUESTS', 429));
+      expect(await service.init()).toBeNull();
+      expect(service.isSessionUnknown()).toBe(true);
+    });
+
+    it('treats a refused session as signed out', async () => {
+      mockApi.auth.currentUser.query.mockRejectedValue(failure('UNAUTHORIZED', 401));
+      expect(await service.init()).toBeNull();
+      expect(service.isSessionUnknown()).toBe(false);
+    });
+  });
+
   describe('init with an unfinished sign-out', () => {
     it('does not resume the session from the surviving refresh cookie', async () => {
       mockTokenService.markSignOutPending();

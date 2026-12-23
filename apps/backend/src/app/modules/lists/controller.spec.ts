@@ -248,6 +248,10 @@ describe('ListsController Background Refresh', () => {
     const list = await db.selectFrom('lists').selectAll().where('id', '=', listId).executeTakeFirst();
     expect(list.status).toBe('idle');
     expect(list.last_refreshed_at).not.toBeNull();
+
+    // A refresh is the system's own work. It must not fill the activity log.
+    const logged = await db.selectFrom('user_activity').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(logged).toHaveLength(0);
   });
 
   // The New list page used to store the value of every "is" rule in `tags` as well, so a list of

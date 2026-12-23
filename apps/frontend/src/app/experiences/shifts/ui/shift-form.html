@@ -19,6 +19,7 @@
       [subtitle]="isNew() ? 'Schedule a new volunteer opportunity.' : 'Update the event details and record attendance.'"
       [form]="form"
       [isLoading]="saving()"
+      [saveAlwaysEnabled]="isNew() || form().invalid()"
       [disabled]="slugChecking() || slugUnique() === false"
       buttonsToShow="two"
       [btn1Text]="isNew() ? 'Create event' : 'Save event'"

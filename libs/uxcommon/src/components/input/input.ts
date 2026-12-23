@@ -4,6 +4,7 @@ import { FormField } from '@angular/forms/signals';
 @Component({
   selector: 'pc-input',
   imports: [FormField],
+  host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-1 w-full">
       @if (label()) {

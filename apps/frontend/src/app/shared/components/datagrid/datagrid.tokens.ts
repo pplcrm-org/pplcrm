@@ -37,6 +37,10 @@ export interface DataGridConfig {
     /** Noun used in selection & bulk-bar copy, e.g. "person"/"people". Defaults to row/rows. */
     entityNoun?: string;
     entityNounPlural?: string;
+
+    /** Replace the default empty text, for a list whose archive button splits it in two. */
+    empty?: { title: string; hint: string };
+    archiveEmpty?: { title: string; hint: string };
   };
   pageSize: number;
 }

@@ -605,7 +605,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Manual enrollment, Tag added, List joined, Person created, New subscriber and Campaign date arrives default to marketing. Switch to relationship only when the emails directly answer the person’s own request or action.',
+        text: 'Tag added, List joined, Person created, New subscriber and Campaign date arrives default to marketing. Switch to relationship only when the emails directly answer the person’s own request or action.',
       },
       {
         kind: 'p',

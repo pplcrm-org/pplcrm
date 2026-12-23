@@ -347,4 +347,9 @@ describe('WorkflowFormComponent', () => {
       expect(shown).toEqual(['Any', 'Choose a tag…', 'Automation owner']);
     });
   });
+
+  it('does not offer manual enrollment, which has no screen to enroll anyone from', () => {
+    expect(component['triggerCards'].length).toBeGreaterThan(0);
+    expect(component['triggerCards'].map((card) => card.type)).not.toContain('manual');
+  });
 });

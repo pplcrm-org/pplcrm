@@ -13,6 +13,8 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
 @Component({
   selector: 'pc-detail-header',
   imports: [Icon, FormActions, NgTemplateOutlet],
+  // Block, so the vertical spacing a page puts between its sections also applies to this one.
+  host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-2 pc-panel p-5">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -57,7 +59,10 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
              enough that justify-between shrinks BOTH children. The buttons themselves are
              flex-shrink:0 (DaisyUI .btn), so a squeezed cluster does not get narrower buttons —
              it gets buttons hanging out past the card's padding on both sides. -->
-        <div class="flex shrink-0 items-center gap-3 max-sm:justify-end">
+        <div
+          class="flex shrink-0 items-center gap-3 max-sm:flex-wrap max-sm:justify-end"
+          [class.hidden]="hideActions()"
+        >
           <!-- "N of M filtered" walk-the-list pager — lives in the header card (design source),
                so J/K navigation is visible next to the actions. Self-hides with no grid context. -->
           @if (positionLabel()) {
@@ -215,6 +220,8 @@ export class DetailHeader {
   public avatarText = input<string | null>(null);
   public isLoading = input.required<boolean>();
   public showActions = input<boolean>(true);
+  /** Removes the pager, every button and the overflow menu: there is no record for them to act on. */
+  public hideActions = input<boolean>(false);
   public showDelete = input<boolean>(false);
   /** Forwarded to form-actions. Defaults on for edit forms (used directly);
    * detail-layout overrides it to false for read views. */

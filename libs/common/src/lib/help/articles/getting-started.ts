@@ -437,6 +437,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           { keys: ['g', 'n'], action: '[Newsletters](/newsletters)' },
           { keys: ['g', 'l'], action: '[Lists](/lists)' },
           { keys: ['g', 'f'], action: '[Forms](/forms)' },
+          { keys: ['g', 'e'], action: '[Events & shifts](/events)' },
           { keys: ['g', 'd'], action: '[Donations](/donations)' },
           { keys: ['g', 'a'], action: '[Automations](/automations)' },
           { keys: ['g', 'v'], action: '[Canvassing](/canvassing)' },

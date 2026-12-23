@@ -146,15 +146,18 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     const definition = scopedDefinition(list.definition as getAllOptionsType, list.campaign_id);
     if (!definition) {
       // Set back to idle if no definition
-      await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'idle',
-          updated_at: new Date(),
-          updatedby_id: user_id,
+      await this.update(
+        {
+          tenant_id,
+          id,
+          row: {
+            status: 'idle',
+            updated_at: new Date(),
+            updatedby_id: user_id,
+          },
         },
-      });
+        { skipActivity: true },
+      );
       return list;
     }
 
@@ -213,29 +216,35 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       }
 
       // Update refreshed timestamp and status back to idle
-      const updated = await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'idle',
-          last_refreshed_at: new Date(),
-          updated_at: new Date(),
-          updatedby_id: user_id,
+      const updated = await this.update(
+        {
+          tenant_id,
+          id,
+          row: {
+            status: 'idle',
+            last_refreshed_at: new Date(),
+            updated_at: new Date(),
+            updatedby_id: user_id,
+          },
         },
-      });
+        { skipActivity: true },
+      );
 
       return updated;
     } catch (error) {
       // Set status to failed
-      await this.update({
-        tenant_id,
-        id,
-        row: {
-          status: 'failed',
-          updated_at: new Date(),
-          updatedby_id: user_id,
+      await this.update(
+        {
+          tenant_id,
+          id,
+          row: {
+            status: 'failed',
+            updated_at: new Date(),
+            updatedby_id: user_id,
+          },
         },
-      });
+        { skipActivity: true },
+      );
       throw error;
     }
   }
@@ -427,15 +436,18 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
     if (list && list.is_dynamic && (row.definition !== undefined || row.is_dynamic === true)) {
       // Update status to refreshing
-      await this.update({
-        tenant_id: auth.tenant_id,
-        id,
-        row: {
-          status: 'refreshing',
-          updatedby_id: auth.user_id,
-          updated_at: new Date(),
+      await this.update(
+        {
+          tenant_id: auth.tenant_id,
+          id,
+          row: {
+            status: 'refreshing',
+            updatedby_id: auth.user_id,
+            updated_at: new Date(),
+          },
         },
-      });
+        { skipActivity: true },
+      );
 
       await this.relatedRepo.queueListRefreshJob({ tenant_id: auth.tenant_id, list_id: id, user_id: auth.user_id });
     }

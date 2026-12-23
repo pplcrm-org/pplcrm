@@ -44,6 +44,8 @@ apps/
             bot-check.ts
             signup-page.html
             signup-page.ts
+          unavailable-page/
+            unavailable-page.ts
           verify-email-page/
             verify-email-page.html
             verify-email-page.ts
@@ -211,8 +213,10 @@ apps/
             ui/
               event-form.html
               event-form.ts
+              event-tabs.ts
               event-view.html
               event-view.ts
+              events-grid.ts
               public-event.ts
           exports/
             services/
@@ -436,6 +440,7 @@ apps/
               shift-form.ts
               shift-view.html
               shift-view.ts
+              shifts-grid.ts
           summary/
             services/
               dashboard.service.ts
@@ -586,6 +591,7 @@ apps/
           command-palette.service.ts
           connectivity.service.ts
           error.service.ts
+          focus-first-invalid-field.ts
           fullscreen.service.ts
           global-error-handler.ts
           jsend.interceptor.ts

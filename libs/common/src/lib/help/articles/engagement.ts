@@ -281,7 +281,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers.',
+        text: 'Open [Forms](/forms) and click **New form**. Select **Create an event page** for guest registration or **Create a volunteer shift** to schedule volunteers. [Events & shifts](/events) lists everything you have created: the next one is first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {

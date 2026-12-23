@@ -57,6 +57,7 @@ describe('EmailList assignee chip', () => {
           useValue: {
             emailsInSelectedFolder: signal(rows),
             currentSelectedFolderId: signal(folderId),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('a'),
             sortOrder: signal('newest'),
             isLoadingMore: signal(false),
@@ -114,6 +115,7 @@ describe('EmailList rows', () => {
               }),
             ]),
             currentSelectedFolderId: signal(null),
+            allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
@@ -170,6 +172,7 @@ describe('EmailList answered marker', () => {
               }),
             ]),
             currentSelectedFolderId: signal(null),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('a'),
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
@@ -220,6 +223,7 @@ describe('EmailList selection', () => {
           useValue: {
             emailsInSelectedFolder: emails,
             currentSelectedFolderId: folder,
+            allFolders: signal([]),
             currentSelectedEmailId: selectedId,
             isLoadingMore: signal(false),
             emailsFetching: signal(false),
@@ -278,6 +282,7 @@ describe('EmailList menu in Drafts', () => {
           useValue: {
             emailsInSelectedFolder: signal([email('42', 'Draft')]),
             currentSelectedFolderId: signal(folderId),
+            allFolders: signal([]),
             currentSelectedEmailId: signal('42'),
             isLoadingMore: signal(false),
             emailsFetching: signal(false),

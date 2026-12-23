@@ -187,7 +187,7 @@
                     @if (getCustomMessage(act); as msg) {
                     <!-- Honest attribution: backend-authored sentence surfaced verbatim -->
                     <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ act.first_name }} {{ act.last_name }}</span>
+                      <span class="font-bold">{{ actorName(act) }}</span>
                       @if (getEntityLink(act); as link) { —
                       <a
                         [routerLink]="link.path"
@@ -199,7 +199,7 @@
                     </p>
                     } @else {
                     <p class="text-xs font-medium text-base-content">
-                      <span class="font-bold">{{ act.first_name }} {{ act.last_name }}</span>
+                      <span class="font-bold">{{ actorName(act) }}</span>
                       {{ getActivityPrefix(act) }} @if (getEntityLink(act); as link) {
                       <a
                         [routerLink]="link.path"

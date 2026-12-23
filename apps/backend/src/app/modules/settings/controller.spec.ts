@@ -130,6 +130,15 @@ describe('SettingsController Integration', () => {
     expect(snapshot['organization.name']).toBe('Demo Org');
   });
 
+  it('should show the workspace name until an organization name is saved', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId } as any;
+    const { name } = await db.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirstOrThrow();
+
+    expect((await controller.getSnapshot(auth))['organization.name']).toBe(name);
+    await controller.upsert(auth, [{ key: 'organization.name', value: 'New Name' }]);
+    expect((await controller.getSnapshot(auth))['organization.name']).toBe('New Name');
+  });
+
   it('should block sender verification until a plan is chosen', async () => {
     const auth = { tenant_id: tenantId, user_id: userId } as any;
     await db.updateTable('tenants').set({ subscription_status: null }).where('id', '=', tenantId).execute();

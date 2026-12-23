@@ -53,6 +53,7 @@ export class AuthService extends TRPCService<'authusers'> {
    * the services that loaded data for that user still hold it.
    */
   private documentHeldSession = false;
+  private startupUnanswered = false;
   private sessionEndReason: SessionEndReason | null = null;
 
   constructor() {
@@ -118,6 +119,14 @@ export class AuthService extends TRPCService<'authusers'> {
     return this.user;
   }
 
+  /**
+   * True when the page loaded without an answer about the session: the server was unreachable, broken
+   * or refusing more requests. The visitor may well be signed in, so they must not be sent to sign in.
+   */
+  public isSessionUnknown(): boolean {
+    return this.startupUnanswered && !this.user();
+  }
+
   public async init(): Promise<IAuthUser | null> {
     this.sessionEndReason = takeSessionEndReason();
 
@@ -137,8 +146,17 @@ export class AuthService extends TRPCService<'authusers'> {
 
     // Cold load: the in-memory access token is gone. Re-mint one from the HttpOnly refresh cookie
     // before asking who the user is, so a page reload doesn't look like a sign-out (SECURITY-REVIEW 2.1).
-    await silentRefresh(this.tokenService);
-    return this.getCurrentUser({ silent: true });
+    let unanswered = false;
+    const note = (err: unknown): void => {
+      if (isTemporaryFailure(err)) unanswered = true;
+    };
+    await silentRefresh(this.tokenService, note);
+    const user = await this.requestCurrentUser({ silent: true }).catch((err: unknown) => {
+      note(err);
+      return null;
+    });
+    this.startupUnanswered = !user && unanswered;
+    return user;
   }
 
   /** Why the previous page load ended, for the sign-in page to explain. Answers once. */

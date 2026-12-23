@@ -92,6 +92,11 @@ export class EmailList {
   public readonly emails = this.store.emailsInSelectedFolder;
 
   public readonly currentFolderId = computed(() => this.store.currentSelectedFolderId());
+  /** The folder list can be collapsed to icons, so the open folder is named here as well. */
+  protected readonly folderName = computed(() => {
+    const id = this.currentFolderId();
+    return this.store.allFolders().find((folder) => String(folder.id) === String(id))?.name ?? 'Messages';
+  });
 
   protected readonly isLoadingMore = this.store.isLoadingMore;
   protected readonly isFetching = this.store.emailsFetching;

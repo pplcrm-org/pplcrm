@@ -248,4 +248,26 @@ describe('ActivityFeed', () => {
     const noLink = component['getEntityLink']({ ...activityRow('a1', 'create'), entity: 'unknown', entity_id: '' });
     expect(noLink).toBeNull();
   });
+
+  it('credits a public form submission to a visitor, not to the person who made the form', () => {
+    const row = activityRow('a3', 'submit', { metadata: { actor: 'anonymous_visitor' } });
+    expect(component['actorName'](row)).toBe('A visitor');
+    expect(component['getUserInitials'](row)).toBe('V');
+    expect(component['actorName'](activityRow('a4', 'create'))).toBe('Jane Doe');
+  });
+
+  it('never shows a database id or a raw timestamp', async () => {
+    const formId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    mockActivitySvc.getFeed.mockResolvedValue({
+      rows: [
+        activityRow('a5', 'submit', { entity: 'web_forms', entity_id: formId }),
+        activityRow('a6', 'update', { metadata: { name: 'Ann', changes: { seen_at: '2026-12-23T02:10:02.881Z' } } }),
+      ],
+    });
+    fixture.detectChanges();
+    await flush();
+    expect(component['activities']()).toHaveLength(2);
+    expect(fixture.nativeElement.textContent).not.toContain(formId);
+    expect(fixture.nativeElement.textContent).not.toContain('2026-12-23T02:10');
+  });
 });

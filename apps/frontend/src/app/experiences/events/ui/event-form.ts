@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -22,6 +22,7 @@ import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../..
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
@@ -60,6 +61,7 @@ export class EventFormComponent implements OnInit {
   private readonly eventsSvc = inject(EventsService);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
@@ -74,7 +76,7 @@ export class EventFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const events: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const events: PcBreadcrumb = { label: 'Events & shifts', route: '/events' };
     const id = this.id();
     if (id) {
       return [events, { label: this.detail()?.name || 'Event', route: ['/events/pages', id] }, { label: 'Edit' }];
@@ -212,7 +214,7 @@ export class EventFormComponent implements OnInit {
       await this.eventsFrontendSvc.delete(this.id()!);
       this.eventsFrontendSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      await this.router.navigate(['/events']);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
     } finally {
@@ -321,7 +323,10 @@ export class EventFormComponent implements OnInit {
   protected async save(done?: (() => void) | Event, stayPut = false): Promise<boolean> {
     if (done instanceof Event) done.preventDefault();
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');

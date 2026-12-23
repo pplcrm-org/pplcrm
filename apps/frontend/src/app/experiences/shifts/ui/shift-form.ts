@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
+import { ElementRef, Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -25,6 +25,7 @@ import { VolunteerService } from '../../../services/api/volunteer-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { ShiftsService } from '../services/shifts-service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 /** True only for a real typed zero — a blank field (null or '') means "unlimited". */
@@ -79,7 +80,7 @@ export class ShiftFormComponent implements OnInit {
   protected readonly detail = signal<any>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const shifts: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const shifts: PcBreadcrumb = { label: 'Events & shifts', route: '/events/shifts' };
     const id = this.id();
     if (id) {
       return [
@@ -118,6 +119,7 @@ export class ShiftFormComponent implements OnInit {
     if (!end) return false;
     return new Date(end) < new Date();
   });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddVolunteerEventObj);
   });
@@ -265,7 +267,7 @@ export class ShiftFormComponent implements OnInit {
       await this.volunteerEventsSvc.delete(this.id()!);
       this.volunteerEventsSvc.triggerRefresh();
       this.alerts.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      await this.router.navigate(['/events/shifts']);
     } catch (err) {
       this.alerts.showError(err instanceof Error && err.message ? err.message : 'Failed to delete event');
     } finally {
@@ -462,7 +464,10 @@ export class ShiftFormComponent implements OnInit {
       done.preventDefault();
     }
     this.form().markAsTouched();
-    if (this.form().invalid()) return false;
+    if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
+      return false;
+    }
 
     if (this.endBeforeStartError()) {
       this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');

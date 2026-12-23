@@ -474,7 +474,12 @@
 
     <!-- Coming up -->
     <div class="pc-panel flex flex-col p-6">
-      <h2 class="mb-4 text-[15px] font-semibold text-base-content">Coming up</h2>
+      <div class="mb-4 flex items-baseline justify-between gap-3">
+        <h2 class="text-[15px] font-semibold text-base-content">Coming up</h2>
+        <a routerLink="/events/shifts" class="text-sm font-medium text-primary underline underline-offset-2"
+          >See all shifts</a
+        >
+      </div>
 
       @if (upcomingEvents().length > 0) {
       <ul class="flex flex-col gap-1">

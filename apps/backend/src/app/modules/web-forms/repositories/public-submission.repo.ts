@@ -286,7 +286,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
   /** Record the public submission in the activity log of the form. */
   public async insertSubmissionActivity(
     trx: Transaction<Models>,
-    input: { tenant_id: string; user_id: string; form_id: string; person_id: string; email: string },
+    input: { tenant_id: string; user_id: string; form_id: string; form_name: string; person_id: string; email: string },
   ): Promise<void> {
     await trx
       .insertInto('user_activity')
@@ -301,6 +301,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
           person_id: input.person_id,
           email: input.email,
           source: 'public_form',
+          entity_label: input.form_name,
           actor: 'anonymous_visitor',
         }),
         createdby_id: input.user_id,

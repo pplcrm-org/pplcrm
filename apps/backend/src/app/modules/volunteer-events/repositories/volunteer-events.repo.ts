@@ -136,7 +136,10 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .$if(!!options.sortModel?.length, (qb) =>
         (options.sortModel ?? []).reduce((acc, sort) => acc.orderBy(sort.colId, sort.sort), qb),
       )
-      .$if(!options.sortModel?.length, (qb) => qb.orderBy('volunteer_events.start_time', 'desc'))
+      // Nearest to today first: the next event when listing upcoming ones, the latest when listing past ones.
+      .$if(!options.sortModel?.length, (qb) =>
+        qb.orderBy('volunteer_events.start_time', input.options?.includeArchived === true ? 'desc' : 'asc'),
+      )
       .orderBy('volunteer_events.id')
       // Always paged. This was a `$if` on both paging fields being present, so a call with no
       // paging emitted no LIMIT clause and read every volunteer event in the workspace.

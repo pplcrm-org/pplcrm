@@ -467,13 +467,18 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
    * Falls back to generic wording when a grid config sets no noun.
    */
   public readonly hasEntityNoun = this.entityNoun !== 'row';
-  public readonly emptyStateTitle = computed(() =>
-    this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet',
+  private readonly emptyText = computed(() =>
+    this.archiveMode() ? this.config.messages.archiveEmpty : this.config.messages.empty,
   );
-  public readonly emptyStateHint = computed(() =>
-    this.hasEntityNoun
-      ? `Your ${this.entityNounPlural} will appear here once you add the first one.`
-      : 'Records will appear here once you add the first one.',
+  public readonly emptyStateTitle = computed(
+    () => this.emptyText()?.title ?? (this.hasEntityNoun ? `No ${this.entityNounPlural} yet` : 'Nothing here yet'),
+  );
+  public readonly emptyStateHint = computed(
+    () =>
+      this.emptyText()?.hint ??
+      (this.hasEntityNoun
+        ? `Your ${this.entityNounPlural} will appear here once you add the first one.`
+        : 'Records will appear here once you add the first one.'),
   );
   protected readonly loadErrorTitle = this.hasEntityNoun
     ? `We couldn’t load your ${this.entityNounPlural}`
@@ -2339,6 +2344,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   // visibleCount not used without virtualizer
 
   protected visibleTableRows(): Row<GridRow>[] {
+    // The table object is not a signal, so reading it does not redraw the grid. Reading the rows does.
+    this.rows();
     return this.tsTable?.getRowModel().rows ?? [];
   }
 

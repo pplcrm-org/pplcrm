@@ -214,10 +214,19 @@ export const dashboardRoutes: Routes = [
 
   {
     path: 'events',
+    data: { breadcrumb: 'Events & shifts' },
     children: [
+      {
+        path: '',
+        loadComponent: () => import('./experiences/events/ui/events-grid').then((m) => m.EventsGridComponent),
+      },
       {
         path: 'shifts',
         children: [
+          {
+            path: '',
+            loadComponent: () => import('./experiences/shifts/ui/shifts-grid').then((m) => m.ShiftsGridComponent),
+          },
           {
             path: 'add',
             loadComponent: () => import('./experiences/shifts/ui/shift-form').then((m) => m.ShiftFormComponent),
@@ -237,6 +246,7 @@ export const dashboardRoutes: Routes = [
       {
         path: 'pages',
         children: [
+          { path: '', redirectTo: '/events', pathMatch: 'full' },
           {
             path: 'add',
             loadComponent: () => import('./experiences/events/ui/event-form').then((m) => m.EventFormComponent),

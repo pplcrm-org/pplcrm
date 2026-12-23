@@ -13,7 +13,7 @@ import {
 } from './schemas/donations.schema';
 
 /**
- * The columns the People, Households, Companies and Donations pages may filter on.
+ * The columns the People, Households, Companies, Donations and Events & shifts pages may filter on.
  *
  * The list queries ignore a filter on a column they do not know, and the page then shows every
  * row. So the grid offers only what is listed here, and backend specs run the offered filters against
@@ -176,6 +176,12 @@ export const DONATION_FILTER_FIELDS: GridFilterFields = {
       choices: DONATION_RECEIPT_STATES.map((value) => ({ value, label: DONATION_RECEIPT_STATE_LABELS[value] })),
     },
   },
+  boundaryMaps: false,
+};
+
+/** Event pages and volunteer events filter on the same two columns. */
+export const EVENT_FILTER_FIELDS: GridFilterFields = {
+  fields: { name: COLUMN_TEXT, location_address: COLUMN_TEXT },
   boundaryMaps: false,
 };
 

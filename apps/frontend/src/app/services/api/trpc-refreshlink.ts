@@ -76,12 +76,14 @@ function performRefresh(tokenSvc: TokenService): Promise<string> {
 
 /**
  * Attempt a silent re-auth on a cold page load: the in-memory access token is gone but the refresh
- * cookie may still be valid. Returns the new token, or null for a genuine guest. Never throws.
+ * cookie may still be valid. Returns the new token, or null for a genuine guest. Never throws:
+ * `onError` receives the failure, for a caller that must tell "no session" from "no answer".
  */
-export async function silentRefresh(tokenSvc: TokenService): Promise<string | null> {
+export async function silentRefresh(tokenSvc: TokenService, onError?: (err: unknown) => void): Promise<string | null> {
   try {
     return await performRefresh(tokenSvc);
-  } catch {
+  } catch (err) {
+    onError?.(err);
     tokenSvc.clearAll();
     return null;
   }

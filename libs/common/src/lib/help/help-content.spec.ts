@@ -36,6 +36,7 @@ const KNOWN_APP_ROUTES = new Set([
   '/donations/pledges',
   '/donations/receipts',
   '/forms',
+  '/events',
   '/tasks',
   '/tasks/board',
   '/board',

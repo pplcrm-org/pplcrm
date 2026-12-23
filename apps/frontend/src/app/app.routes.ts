@@ -97,6 +97,10 @@ export const appRoutes = [
 
   // Fallback
   {
+    path: 'unavailable',
+    loadComponent: () => import('./auth/unavailable-page/unavailable-page').then((m) => m.UnavailablePage),
+  },
+  {
     path: '**',
     loadComponent: () => import('@uxcommon/components/not-found/not-found').then((m) => m.NotFound),
   },

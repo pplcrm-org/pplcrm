@@ -22,7 +22,9 @@ export type SignalFormRoot = () => {
   // The host is a flex item wherever a page puts a button bar beside other content.
   // Without shrink-0 the host is squeezed to its min-content width while DaisyUI's
   // .btn keeps flex-shrink:0, so the buttons spill outside their own container.
-  host: { class: 'shrink-0' },
+  // Phones are the exception: three buttons are wider than the card, so the host must shrink for
+  // the bar to wrap onto a second row.
+  host: { class: 'min-w-0 sm:shrink-0' },
 })
 export class FormActions {
   private readonly route = inject(ActivatedRoute);

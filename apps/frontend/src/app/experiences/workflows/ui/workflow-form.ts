@@ -150,7 +150,8 @@ export class WorkflowFormComponent implements OnInit {
    *  300ms by design, which would leave a double-click window. */
   protected readonly saving = signal(false);
 
-  protected readonly triggerCards = TRIGGER_CARDS;
+  /** Nothing in the app can enroll a person by hand yet, so an automation started that way would never run. */
+  protected readonly triggerCards = TRIGGER_CARDS.filter((card) => card.type !== 'manual');
   protected readonly stepKinds = STEP_KINDS;
 
   protected readonly isNew = signal(true);

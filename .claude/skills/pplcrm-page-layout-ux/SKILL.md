@@ -16,7 +16,7 @@ view. It owns the padded `bg-base-200/50` container, the loading/error/not-found
 content slot. **Do not hand-roll a page frame** — pass inputs to this and project your body into it.
 
 Key inputs (`detail-layout.ts`): `title` (required), `gate` (required), `eyebrow`, `crumbs`,
-`icon`, `hasRecord`, `error`, `notFoundText`, `showDelete`, `deleteText`, `btn1Text`, `btn1Icon`,
+`icon`, `hasRecord`, `error`, `notFoundTitle`, `notFoundText`, `showDelete`, `deleteText`, `btn1Text`, `btn1Icon`,
 plus the pager inputs `positionLabel`/`hasPrev`/`hasNext`/`prevLabel`/`nextLabel`. Outputs: `save`
 (the primary/Edit button), `delete`, `prevRecord`, `nextRecord`.
 
@@ -37,14 +37,14 @@ its own — the gate already publishes `loaded`, and the layout reads it.
 
 What the layout renders, in the order it decides:
 
-| Situation                                        | Body                                  |
-| ------------------------------------------------ | ------------------------------------- |
-| first load, past the gate's 300ms delay          | skeleton, held for the gate's minimum |
-| the load failed (`error` set)                    | error alert                           |
-| first load, still inside the 300ms delay         | nothing — page chrome only            |
-| load finished and returned no record             | `notFoundText` alert                  |
-| a record is on screen and a refetch is in flight | that record, dimmed to 60%            |
-| otherwise                                        | your projected body                   |
+| Situation                                        | Body                                                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| first load, past the gate's 300ms delay          | skeleton, held for the gate's minimum                                                                                   |
+| the load failed (`error` set)                    | error alert                                                                                                             |
+| first load, still inside the 300ms delay         | nothing — page chrome only                                                                                              |
+| load finished and returned no record             | `pc-empty-state` with `notFoundTitle` / `notFoundText` and a "Back to {first crumb}" link; the header hides its buttons |
+| a record is on screen and a refetch is in flight | that record, dimmed to 60%                                                                                              |
+| otherwise                                        | your projected body                                                                                                     |
 
 Why it is built this way (the numbers are not arbitrary — don't re-tune them casually):
 

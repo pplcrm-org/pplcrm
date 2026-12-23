@@ -4,12 +4,9 @@ import { nameSchema, idSchema, descriptionSchema, notesSchema } from './core.sch
 const slugSchema = z
   .string()
   .trim()
-  .min(1)
+  .min(1, { error: 'Page address is required', abort: true })
   .max(200)
-  .regex(
-    /^(?=.*[a-z])[a-z0-9-]+$/,
-    'Slug must contain at least one letter and can only contain lowercase letters, numbers, and hyphens',
-  );
+  .regex(/^(?=.*[a-z])[a-z0-9-]+$/, 'Use lowercase letters, numbers and hyphens, with at least one letter');
 
 export const AddEventObj = z.object({
   /** Campaigns §15 — the context this event belongs to; backend defaults to the office. */

@@ -382,12 +382,11 @@
                 i18n-hint="PersonView|Volunteer empty hint@@person.volunteer.emptyHint"
                 hint="Shifts they sign up for or are assigned to appear here."
               >
-                <!-- No page lists events or shifts: /events and /events/shifts are blank. -->
                 <a
                   class="btn btn-outline btn-primary btn-sm mt-1"
-                  [routerLink]="['/events/shifts/add']"
+                  [routerLink]="['/events/shifts']"
                   i18n="@@person.volunteer.emptyCta"
-                  >Create a volunteer shift</a
+                  >Browse shifts</a
                 >
               </pc-empty-state>
               } @else {

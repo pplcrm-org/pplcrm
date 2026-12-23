@@ -16,6 +16,7 @@
     subtitle="Teams group volunteers for easier coordination."
     [form]="form"
     [isLoading]="saving()"
+    [saveAlwaysEnabled]="isNew() || form().invalid()"
     buttonsToShow="two"
     [btn1Text]="isNew() ? 'Create team' : 'Save team'"
     [showDelete]="!isNew()"
@@ -34,16 +35,21 @@
   <form class="grid gap-6" (submit)="save($event)" novalidate>
     <pc-card>
       <div class="grid gap-4 sm:grid-cols-3">
-        <pc-input id="team-name" label="Team name" [formField]="form.name" placeholder="Community Outreach"></pc-input>
+        <pc-input
+          id="team-name"
+          label="Team name *"
+          [formField]="form.name"
+          placeholder="Community Outreach"
+        ></pc-input>
 
-        <pc-select id="team-captain" label="Team Captain (Volunteer)" [formField]="form.team_captain_id">
+        <pc-select id="team-captain" label="Team captain (volunteer)" [formField]="form.team_captain_id">
           <option value="">No captain</option>
           @for (person of people(); track person.id) {
           <option [value]="person.id">{{ person.label }}</option>
           }
         </pc-select>
 
-        <pc-select id="team-lead" label="Team Lead (Organizer)" [formField]="form.team_lead_user_id">
+        <pc-select id="team-lead" label="Team lead (organizer)" [formField]="form.team_lead_user_id">
           <option value="">No lead</option>
           @for (user of users(); track user.id) {
           <option [value]="user.id">{{ user.first_name }} {{ user.last_name || '' }}</option>

@@ -27,7 +27,7 @@ describe('FormActions', () => {
   const navigate = vi.fn().mockResolvedValue(true);
 
   const saveButton = (): HTMLButtonElement =>
-    fixture.debugElement.query(By.css('button.btn-primary')).nativeElement as HTMLButtonElement;
+    fixture.debugElement.query(By.css('button.btn-primary:not(.btn-outline)')).nativeElement as HTMLButtonElement;
 
   beforeEach(async () => {
     navigate.mockClear();
@@ -131,9 +131,9 @@ describe('FormActions', () => {
     component.btn1Clicked.subscribe((done) => emitted.push(done));
     fixture.detectChanges();
 
-    const buttons = fixture.debugElement.queryAll(By.css('button.btn-primary'));
-    expect(buttons).toHaveLength(2); // buttonsToShow defaults to 'three'
-    (buttons[1].nativeElement as HTMLButtonElement).click();
+    // buttonsToShow defaults to 'three'
+    const addMore = fixture.debugElement.query(By.css('button.btn-primary.btn-outline'));
+    (addMore.nativeElement as HTMLButtonElement).click();
     expect(emitted).toHaveLength(1);
 
     emitted[0]();
@@ -157,5 +157,15 @@ describe('FormActions', () => {
     const cancelButton = fixture.debugElement.query(By.css('button.btn-accent')).nativeElement as HTMLButtonElement;
     cancelButton.click();
     expect(navigate).toHaveBeenCalledWith(['../'], { relativeTo: expect.anything() });
+  });
+
+  it('keeps "Save & add more" outlined, so the main button is the only filled one', () => {
+    fixture.componentRef.setInput('buttonsToShow', 'three');
+    fixture.detectChanges();
+    const buttons = fixture.debugElement.queryAll(By.css('button')).map((b) => b.nativeElement as HTMLButtonElement);
+    const filled = buttons.filter((b) => b.classList.contains('btn-primary') && !b.classList.contains('btn-outline'));
+    expect(buttons.some((b) => b.textContent?.includes('add more'))).toBe(true);
+    expect(filled).toHaveLength(1);
+    expect(filled[0].textContent).not.toContain('add more');
   });
 });

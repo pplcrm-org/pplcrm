@@ -190,6 +190,15 @@ export class PersonForm implements OnInit {
 
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
 
+  /** A person with none of these cannot be recognised in a list or contacted. */
+  private readonly hasIdentity = computed(() => {
+    const p = this.payload();
+    return [p.first_name, p.last_name, p.email, p.email2, p.mobile, p.home_phone].some((value) => !!value?.trim());
+  });
+  private readonly identityRequested = signal(false);
+  /** True once someone tried to create a person with no name, email or phone, until they add one. */
+  protected readonly identityMissing = computed(() => this.identityRequested() && !this.hasIdentity());
+
   protected id = input<string>();
   protected tags = signal<string[]>([]);
   protected issues = signal<string[]>([]);
@@ -383,6 +392,12 @@ export class PersonForm implements OnInit {
       });
       return false;
     }
+    if (!this.id() && !this.hasIdentity()) {
+      this.identityRequested.set(true);
+      this.host.nativeElement.querySelector<HTMLElement>('pc-input input')?.focus();
+      return false;
+    }
+    this.identityRequested.set(false);
     const raw = this.payload();
     const data = {
       ...raw,

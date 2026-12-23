@@ -72,7 +72,7 @@ export class EventViewComponent {
   protected readonly registrations = signal<any[]>([]);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
-    { label: 'Forms', route: '/forms' },
+    { label: 'Events & shifts', route: '/events' },
     { label: this.event()?.name || 'Event' },
   ]);
 
@@ -171,7 +171,7 @@ export class EventViewComponent {
       await this.eventsFrontendSvc.delete(this.id());
       this.eventsFrontendSvc.triggerRefresh();
       this.alertSvc.showSuccess('Event deleted');
-      await this.router.navigate(['/forms']);
+      await this.router.navigate(['/events']);
     } catch (err) {
       this.alertSvc.showError(err instanceof Error && err.message ? err.message : 'Unable to delete event');
     } finally {

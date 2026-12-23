@@ -1,5 +1,16 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import { Component, computed, DestroyRef, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
+import {
+  ElementRef,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  OnInit,
+  signal,
+  untracked,
+} from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -15,6 +26,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { AddTeamObj, AddTeamType, IAuthUser, UpdateTeamType } from '../../../../../../../libs/common/src';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 
 import { UserService } from '../../../services/user.service';
@@ -103,6 +115,7 @@ export class TeamFormComponent implements OnInit {
     list_ids: [] as string[],
   });
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddTeamObj);
   });
@@ -369,6 +382,7 @@ export class TeamFormComponent implements OnInit {
 
     this.form().markAsTouched();
     if (this.form().invalid()) {
+      focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
 

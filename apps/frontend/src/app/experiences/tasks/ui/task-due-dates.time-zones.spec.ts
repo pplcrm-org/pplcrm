@@ -187,7 +187,7 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
 
   it('the board shows the stored calendar date', async () => {
     tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
-    expect(textOf(await render(TasksBoard))).toContain('Due 2025-03-09');
+    expect(textOf(await render(TasksBoard))).toContain('Due Mar 9');
   });
 
   it.each([

@@ -81,8 +81,15 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     // tenant slug plus server config, neither of which the client can see, and it has to appear
     // alongside the verified addresses so the From picker can offer exactly what the save
     // validation and the send guard will accept. Null when the feature is off.
-    const tenant = await this.tenantRepo.findSlug(auth.tenant_id);
+    const tenant = await this.tenantRepo.findIdentity(auth.tenant_id);
     snapshot[PLATFORM_FROM_EMAIL_KEY] = sharedSendingAddressFor(tenant?.slug ?? null);
+
+    // Signup stores the name on the workspace and writes no setting. Public pages already fall back
+    // to it (publicOrgName), so the settings page must not show an empty box for the same name.
+    const storedName = snapshot['organization.name'];
+    if (tenant?.name && !(typeof storedName === 'string' && storedName.trim())) {
+      snapshot['organization.name'] = tenant.name;
+    }
 
     return snapshot;
   }

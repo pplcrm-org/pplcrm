@@ -200,6 +200,25 @@ describe('PersonForm', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Added'));
   });
 
+  it('refuses to add a person with no name, email or phone, and says what is needed', async () => {
+    mockRoute.snapshot.paramMap.get.mockReturnValue(null);
+    const fixtureNew = TestBed.createComponent(PersonForm);
+    const componentNew = fixtureNew.componentInstance;
+    fixtureNew.componentRef.setInput('mode', 'new');
+    fixtureNew.componentRef.setInput('id', null);
+    await componentNew['loadOnInit']();
+
+    componentNew['payload'].set({ ...componentNew['payload'](), first_name: '   ' });
+    await componentNew.save();
+    expect(mockPersonsSvc.add).not.toHaveBeenCalled();
+    expect(componentNew['identityMissing']()).toBe(true);
+
+    componentNew['payload'].set({ ...componentNew['payload'](), first_name: '', email: 'jane@example.org' });
+    expect(componentNew['identityMissing']()).toBe(false);
+    await componentNew.save();
+    expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
+  });
+
   it('should apply campaign standing after adding a new person', async () => {
     mockRoute.snapshot.paramMap.get.mockReturnValue(null);
     mockPersonsSvc.add.mockResolvedValueOnce({ id: 'new1', first_name: 'Jane', last_name: 'Smith' });

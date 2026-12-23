@@ -200,10 +200,10 @@ describe('PersonView', () => {
       expect(await volunteerTabLinks()).toEqual(['/events/shifts/ev9']);
     });
 
-    it('offers to create a volunteer shift when the person has none', async () => {
+    it('opens the list of shifts when the person has none', async () => {
       mockVolunteerSvc.getHistoryForPerson.mockResolvedValue([]);
       await component['loadAllData']();
-      expect(await volunteerTabLinks()).toEqual(['/events/shifts/add']);
+      expect(await volunteerTabLinks()).toEqual(['/events/shifts']);
     });
   });
 

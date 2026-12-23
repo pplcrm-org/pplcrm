@@ -780,6 +780,14 @@ describe('web-forms public route (/api/forms)', () => {
         .executeTakeFirst();
       expect(activity).toBeDefined();
       expect(String(activity.user_id)).toBe(seed.userId);
+      // The log names the form, so the activity page never has to show its id.
+      const form = await db
+        .selectFrom('web_forms')
+        .select('name')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', activity.entity_id)
+        .executeTakeFirstOrThrow();
+      expect(parseJson(activity.metadata)['entity_label']).toBe(form.name);
     });
 
     it('browser (form-encoded, no JSON accept) submissions redirect to the success page', async () => {

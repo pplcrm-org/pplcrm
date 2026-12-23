@@ -18,7 +18,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
 import { TasksService } from '../services/tasks-service';
-import { type DueDateValue, dueDateKey } from '../services/task-due-date';
+import { type DueDateValue, formatDueDate } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
 import { computeTaskSla } from '../services/task-sla';
 
@@ -229,7 +229,7 @@ export class TasksBoard implements OnInit {
   }
 
   protected dateLabel(v: DueDateValue): string {
-    return dueDateKey(v);
+    return formatDueDate(v, { month: 'short', day: 'numeric' });
   }
 
   protected priorityBadgeClass(p?: string | null): string {

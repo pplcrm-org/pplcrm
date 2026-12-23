@@ -37,9 +37,10 @@
     <p class="flex items-start gap-1.5 text-xs text-base-content/50">
       <pc-icon name="information-circle" [size]="4" class="mt-0.5 flex-shrink-0"></pc-icon>
       <span>
-        Invitations expire after 7 days and take a seat right away.@if (seatUsage(); as usage) {
+        Invitations expire after 7 days and take a seat right away. @if (seatUsage(); as usage) { @if (hasSeatLimit()) {
         <span class="tabular-nums">{{ seatsRemaining() }}</span> of
-        <span class="tabular-nums">{{ usage.seatLimit }}</span> seats remain on the {{ planLabel() }} plan.}
+        <span class="tabular-nums">{{ usage.seatLimit }}</span> seats remain on the {{ planLabel() }} plan. } @else {
+        The {{ planLabel() }} plan has unlimited seats. } }
       </span>
     </p>
   </form>

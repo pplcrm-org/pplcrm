@@ -416,6 +416,7 @@ export async function recordSubmissionAndQueueEmails(
     tenant_id: tenantId,
     user_id: creatorId,
     form_id: formId,
+    form_name: form.name,
     person_id: personId,
     email,
   });

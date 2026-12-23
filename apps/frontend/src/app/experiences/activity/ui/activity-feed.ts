@@ -14,6 +14,12 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 /** On these rows `metadata.name` is the tag, not the person. */
 const TAG_ACTION = /^(bulk_)?(attach|detach)_/;
 
+/** Ids that are only useful to the database, such as a form's. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** A moment as the database writes it, e.g. 2026-12-23T02:10:02.881Z. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
 /** Plurals that are not the singular plus "s". */
 const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', company: 'companies' };
 
@@ -266,7 +272,14 @@ export class ActivityFeed implements OnInit {
     }
   }
 
+  /** The log stores the form's creator on a public submission, but a visitor sent it. */
+  protected actorName(act: any): string {
+    if (act.metadata?.actor === 'anonymous_visitor') return 'A visitor';
+    return `${act.first_name ?? ''} ${act.last_name ?? ''}`.trim();
+  }
+
   protected getUserInitials(act: any): string {
+    if (act.metadata?.actor === 'anonymous_visitor') return 'V';
     const fn = act.first_name || '';
     const ln = act.last_name || '';
     return `${fn.charAt(0)}${ln.charAt(0)}`.toUpperCase() || '?';
@@ -331,6 +344,9 @@ export class ActivityFeed implements OnInit {
     if (typeof val === 'boolean') return val ? 'yes' : 'no';
     if (typeof val === 'object') return JSON.stringify(val);
     const str = String(val);
+    if (ISO_MOMENT.test(str) && !Number.isNaN(Date.parse(str))) {
+      return new Date(str).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    }
     if (str.length > 40) {
       return `"${str.substring(0, 40)}..."`;
     }
@@ -454,7 +470,8 @@ export class ActivityFeed implements OnInit {
     else if (entLower === 'volunteer_shifts' || entLower === 'volunteer_shift') typePrefix = 'volunteer shift ';
     else if (entLower === 'newsletters' || entLower === 'newsletter') typePrefix = 'newsletter ';
 
-    const id = act.entity_id || meta.id;
+    const storedId = act.entity_id || meta.id;
+    const id = UUID.test(String(storedId ?? '')) ? null : storedId;
     let label: string | undefined;
     if (meta.entity_label) {
       label = meta.entity_label;
@@ -476,6 +493,9 @@ export class ActivityFeed implements OnInit {
     } else {
       label = meta.name || meta.subject || meta.title || meta.task_name || (id && '#' + id);
     }
+
+    // One record that is known only by a database id.
+    if (!label && storedId && !id) return `a ${typePrefix.trim() || 'record'}`;
 
     // A row about many records (bulk delete, bulk tag, import, export) names none of them.
     if (!label) return this.countOf(typePrefix.trim() || 'record', meta.count ?? act.quantity);

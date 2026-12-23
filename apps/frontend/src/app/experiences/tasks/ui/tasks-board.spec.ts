@@ -254,4 +254,10 @@ describe('TasksBoard', () => {
 
     expect(mockTasksSvc.reorder).not.toHaveBeenCalled();
   });
+
+  it('shows a due date as a short month and day', () => {
+    const label = component['dateLabel']('2026-12-25');
+    expect(label).toContain('25');
+    expect(label).not.toContain('2026-12');
+  });
 });

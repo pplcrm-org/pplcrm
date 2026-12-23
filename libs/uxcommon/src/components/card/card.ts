@@ -5,6 +5,7 @@ import { PcIconNameType } from '@icons/icons.index';
 @Component({
   selector: 'pc-card',
   imports: [Icon],
+  host: { class: 'block' },
   template: `
     <div class="card pc-panel overflow-hidden w-full">
       <div class="card-body p-6 space-y-4">

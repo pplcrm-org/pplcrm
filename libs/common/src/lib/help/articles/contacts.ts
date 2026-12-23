@@ -17,7 +17,8 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           { title: 'Click the + button in the toolbar', detail: 'The new-person form opens.' },
           {
             title: 'Fill in what you know',
-            detail: 'If there’s a problem with an entry, a message appears below the field as you type.',
+            detail:
+              'Enter at least a name, an email or a phone number. Everything else is optional. If there’s a problem with an entry, a message appears below the field as you type.',
           },
           {
             title: 'Save',
