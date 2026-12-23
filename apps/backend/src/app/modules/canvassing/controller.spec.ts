@@ -882,6 +882,43 @@ describe('CanvassingController', () => {
       await expect(controller.getCompanionTurf(token, session)).rejects.toThrow('invalid or has been retired');
     });
 
+    // Operator decision, 2026-12-22: volunteers may not put themselves on a turf once its campaign is over.
+    it('cannot be claimed after the campaign’s last day, but the organizer can still assign it', async () => {
+      const { turf, session, otherTurf } = await expiredOnFirstTurf('campaign');
+      const endCampaign = (daysFromNow: number) =>
+        db
+          .updateTable('campaigns')
+          .set({ enddate: new Date(Date.now() + daysFromNow * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) })
+          .where('tenant_id', '=', s.tenantId)
+          .where('id', '=', s.campaignId)
+          .execute();
+
+      await endCampaign(-3);
+      // The other campaign is still running, but the volunteer was never placed in it.
+      expect((await controller.getMyTurfs(session)).available).toEqual([]);
+      await expect(controller.claimTurf(session, turf.id)).rejects.toThrow('campaign has ended');
+      await expect(controller.claimTurf(session, otherTurf)).rejects.toThrow('another campaign');
+      await expect(controller.getCompanionTurfBySession(session, turf.id)).rejects.toThrow(
+        'invalid or has been retired',
+      );
+
+      await controller.assignTurf(auth, { turf_id: turf.id, team_id: null, volunteer_person_id: s.volunteerPersonId });
+      expect((await controller.getMyTurfs(session)).mine.map((t) => t.turf_id)).toEqual([turf.id]);
+      expect(await controller.claimTurf(session, turf.id)).toEqual({ turf_id: turf.id });
+    });
+
+    it('can be claimed while the campaign has days left', async () => {
+      const { turf, session } = await expiredOnFirstTurf('campaign');
+      await db
+        .updateTable('campaigns')
+        .set({ enddate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) })
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', s.campaignId)
+        .execute();
+      expect((await controller.getMyTurfs(session)).available.map((t) => t.turf_id)).toContain(turf.id);
+      expect(await controller.claimTurf(session, turf.id)).toEqual({ turf_id: turf.id });
+    });
+
     it('cannot be claimed again when the organizer assigns turfs by hand', async () => {
       const { turf, session } = await expiredOnFirstTurf('assigned');
       await expect(controller.claimTurf(session, turf.id)).rejects.toThrow('Your organizer assigns turfs');

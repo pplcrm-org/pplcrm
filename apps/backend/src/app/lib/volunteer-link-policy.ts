@@ -3,35 +3,6 @@ import type { Kysely, Transaction } from 'kysely';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { localDateStartUtc, loadTenantTimeZone, type LocalDate } from './local-time';
 
-/** Workspace → App toggle (settings key). ON by default — expiry is the secure default. */
-export const VOLUNTEER_LINKS_EXPIRE_SETTING_KEY = 'app.volunteer_links_expire';
-
-/**
- * Does this tenant expire delivery-route volunteer links (30 days after minting)?
- *
- * The policy is evaluated LIVE at every enforcement point (never baked into the row):
- * `share_token_expires_at` is always stored at mint time as data, and this setting decides
- * whether it is enforced. That makes the toggle instant and reversible — turning expiry off
- * revives already-expired links, and turning it back on immediately re-applies the stored
- * dates (links minted more than 30 days ago stop working again).
- *
- * Enforced in DeliveriesController (mintShareLink active-check, isTokenUsable, sanitizeRoute)
- * and CompanionAccessController.resolveLink (the gate's route branch) — keep them in sync.
- */
-export async function volunteerLinksExpire(
-  db: Kysely<Models> | Transaction<Models>,
-  tenantId: string,
-): Promise<boolean> {
-  const row = await db
-    .selectFrom('settings')
-    .select('value')
-    .where('tenant_id', '=', tenantId)
-    .where('key', '=', VOLUNTEER_LINKS_EXPIRE_SETTING_KEY)
-    .executeTakeFirst();
-  // Anything other than an explicit "off" means the secure default: links expire.
-  return !(row?.value === false || row?.value === 'false');
-}
-
 /** Hard ceiling on a turf link's life, whatever the campaign says. */
 export const MAX_ASSIGNMENT_TTL_DAYS = 30;
 
@@ -47,12 +18,46 @@ function calendarDate(value: unknown): LocalDate | null {
   return year && month && day ? { year, month, day } : null;
 }
 
+/** The first moment after the campaign's last day in the workspace's time zone, or null without a readable date. */
+function endOfLastDay(enddate: unknown, timeZone: string): Date | null {
+  const last = enddate ? calendarDate(enddate) : null;
+  return last ? localDateStartUtc(last.year, last.month, last.day + 1, timeZone) : null;
+}
+
+/**
+ * The campaigns of this workspace whose last day is over. A volunteer cannot put themselves on a
+ * turf in one, by claiming it or through a join code. Staff still can: `turfAssignmentExpiry` gives
+ * the link they make its own 30 days.
+ */
+export async function endedCampaignIds(
+  db: Kysely<Models> | Transaction<Models>,
+  tenantId: string,
+): Promise<Set<string>> {
+  const campaigns = await db
+    .selectFrom('campaigns')
+    .select(['id', 'enddate'])
+    .where('tenant_id', '=', tenantId)
+    .where('enddate', 'is not', null)
+    .execute();
+  if (campaigns.length === 0) return new Set();
+  const timeZone = await loadTenantTimeZone(db, tenantId);
+  const now = new Date();
+  return new Set(
+    campaigns
+      .filter((c) => {
+        const end = endOfLastDay(c.enddate, timeZone);
+        return end !== null && end <= now;
+      })
+      .map((c) => String(c.id)),
+  );
+}
+
 /**
  * When a canvassing turf link stops working.
  *
  * The end of the campaign's last day in the workspace's time zone wins when it is sooner (spec §2:
- * "end of the canvass window"), otherwise the ceiling applies. A link made after the campaign ended
- * gets the ceiling too.
+ * "end of the canvass window"), otherwise the ceiling applies. A link staff make after the campaign
+ * ended gets the ceiling too; volunteers cannot make one then (`endedCampaignIds`).
  *
  * SECURITY (M5): this used to return null — "never expires" — whenever the campaign had
  * no end date, which is the common case for an ongoing office context. A bearer token
@@ -77,9 +82,7 @@ export async function turfAssignmentExpiry(
     .where('id', '=', campaignId)
     .executeTakeFirst();
   if (!campaign?.enddate) return ceiling;
-  const last = calendarDate(campaign.enddate);
-  if (!last) return ceiling;
-  const end = localDateStartUtc(last.year, last.month, last.day + 1, await loadTenantTimeZone(db, tenantId));
-  if (end <= new Date()) return ceiling;
+  const end = endOfLastDay(campaign.enddate, await loadTenantTimeZone(db, tenantId));
+  if (!end || end <= new Date()) return ceiling;
   return end < ceiling ? end : ceiling;
 }

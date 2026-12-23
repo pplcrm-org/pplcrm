@@ -196,21 +196,6 @@ async function mintApprovedSession(db: Db, tenantId: string, personId: string, c
   return raw;
 }
 
-/** Flip the Workspace → App link-expiry policy for the seeded tenant (absent row = ON). */
-async function setLinkExpiryPolicy(db: Db, tenantId: string, userId: string, expire: boolean): Promise<void> {
-  await db
-    .insertInto('settings')
-    .values({
-      tenant_id: tenantId,
-      key: 'app.volunteer_links_expire',
-      value: JSON.stringify(expire),
-      createdby_id: userId,
-      updatedby_id: userId,
-    })
-    .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ value: JSON.stringify(expire) }))
-    .execute();
-}
-
 async function cleanup(db: Db, tenantId: string): Promise<void> {
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();

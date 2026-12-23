@@ -209,7 +209,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Domain verification**: the DNS records (SPF, DKIM, DMARC) that let you send email from your own domain.',
           '**Service levels**: response-time targets for email and tasks, working days and hours, and the warning/critical thresholds behind the dashboard status.',
           '**Donations**: donation limit, residency restrictions, tax credit tiers, your Stripe connection, and tax receipt configuration — the receipting regime, registration number, signatory and signature image, and numbering prefix. None of it affects the donation receipt every gift gets automatically. See [Donation receipts and giving statements](/help/donation-receipts).',
-          '**App**: how the volunteer-facing apps behave, including whether volunteer links expire after 30 days. Expiry is the secure default (a forwarded or long-lost link goes dead on its own), but you can turn it off if your outings run longer. Volunteers still verify a code and need a one-time approval either way.',
+          '**App**: which turfs a canvasser can see: any turf in their campaign, or only the ones you assign. Volunteer links always expire, after 30 days or at the end of the campaign’s last day if that comes first.',
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
           '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',

@@ -23,6 +23,7 @@ import {
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
 import { volunteerMayRoam } from '../../../lib/canvass-roam-policy';
 import { chunk } from '../../../lib/chunk';
+import { endedCampaignIds } from '../../../lib/volunteer-link-policy';
 import { resolveTurfBoundary } from '../lib/turf-boundary';
 import { assignmentExpired, generateTurfToken } from '../repositories/turf-assignments.repo';
 import type { LastDoorKnock } from '../repositories/turf-knocks.repo';
@@ -293,7 +294,7 @@ export class CompanionTurfService extends CanvassingService {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
 
-    const [assigned, rows, progress, canvassers, mayRoam, campaigns, boundary] = await Promise.all([
+    const [assigned, rows, progress, canvassers, mayRoam, campaigns, boundary, ended] = await Promise.all([
       this.assignments.activeTurfsForVolunteer({ tenant_id, volunteer_person_id: session.person_id }),
       this.turfsRepo().getTurfs(tenant_id),
       this.knocks.getProgressByTenant(tenant_id),
@@ -304,6 +305,7 @@ export class CompanionTurfService extends CanvassingService {
       // workspace's office context supplies it, which is the same default every other unscoped
       // campaign read takes.
       resolveTurfBoundary(this.knocks.db, { tenant_id, campaign_id: null }),
+      endedCampaignIds(this.knocks.db, tenant_id),
     ]);
 
     // An expired assignment opens nothing, so its turf is offered again instead of listed as theirs.
@@ -334,7 +336,7 @@ export class CompanionTurfService extends CanvassingService {
       available: mayRoam
         ? rows
             .filter((r) => !mineSet.has(r.id) && r.status !== 'retired')
-            .filter((r) => myCampaigns.has(String(r.campaign_id ?? '')))
+            .filter((r) => myCampaigns.has(String(r.campaign_id ?? '')) && !ended.has(String(r.campaign_id ?? '')))
             .map(toChoice)
         : [],
       boundary_label: boundary.label,
@@ -375,7 +377,8 @@ export class CompanionTurfService extends CanvassingService {
    * would, so everything downstream is identical to being placed by hand.
    *
    * Refused when the volunteer may not roam — enforced here, not merely hidden in the
-   * picker, because the endpoint is reachable directly.
+   * picker, because the endpoint is reachable directly. Refused too once the campaign's
+   * last day is over; an organizer can still assign the turf.
    */
   public async claimTurf(sessionToken: string | null, turfId: string): Promise<{ turf_id: string }> {
     const session = await this.companionAccess.resolveSession(sessionToken);
@@ -410,6 +413,9 @@ export class CompanionTurfService extends CanvassingService {
     const myCampaigns = this.roamableCampaigns({ campaigns, mineIds, session, turfs: all });
     if (!myCampaigns.has(String(turf.campaign_id ?? ''))) {
       throw new ForbiddenError('That turf belongs to another campaign.');
+    }
+    if ((await endedCampaignIds(this.knocks.db, tenant_id)).has(String(turf.campaign_id ?? ''))) {
+      throw new BadRequestError('This campaign has ended. Ask your organizer if there is still work to do.');
     }
 
     // A volunteer has no CRM account, so the responsible actor is the staff member who

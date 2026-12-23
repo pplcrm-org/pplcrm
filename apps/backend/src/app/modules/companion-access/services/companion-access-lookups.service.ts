@@ -5,7 +5,7 @@ import { joinLinkRequestLimit } from '../../../../../../../libs/common/src';
 import { normalizeE164 } from '../../../lib/sms/phone';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
-import { turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
+import { endedCampaignIds, turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
 import { env } from '../../../../env';
 import { assignmentExpired, generateTurfToken } from '../../canvassing/repositories/turf-assignments.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
@@ -92,7 +92,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
 
   /**
    * Idempotently put a volunteer on a turf: no-op result when the turf is gone or
-   * retired, the existing assignment when they are already on it, a fresh one
+   * retired or its campaign's last day is over, the existing assignment when they are already on it, a fresh one
    * otherwise. An expired assignment opens nothing, so it is replaced; extending it
    * would make the old link in the volunteer's messages work again. Shared by
    * approval-time placement and by `attachJoinCode`, so the two paths can never
@@ -112,6 +112,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
       trx,
     );
     if (existing && !assignmentExpired(existing)) return { created: false };
+    if ((await endedCampaignIds(trx, input.tenant_id)).has(String(turf.campaign_id ?? ''))) return null;
     if (existing) {
       await this.turfAssignmentsRepo.revokeForVolunteer(
         {

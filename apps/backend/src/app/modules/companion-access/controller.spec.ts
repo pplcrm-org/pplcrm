@@ -800,6 +800,46 @@ describe('CompanionAccessController', () => {
     expect(new Date(now[0]?.expires_at ?? 0).getTime()).toBeGreaterThan(Date.now());
   });
 
+  // Operator decision, 2026-12-22: no turf by join code once the campaign is over.
+  it('places nobody from a join code after the campaign’s last day', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
+    const confirm = await controller.verifyConfirm('turf', s.token, verifyCode, null);
+    const volunteers = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteers[0]?.id));
+    const code = await makeJoinCode({ turf_id: s.turfId });
+    await db
+      .updateTable('campaigns')
+      .set({ enddate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    const working = () =>
+      db
+        .selectFrom('turf_assignments')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .where('volunteer_person_id', '=', s.personId)
+        .where('status', '=', 'active')
+        .where('expires_at', '>', new Date())
+        .execute();
+
+    // A link the organizer made that still works goes on working.
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBe(s.turfId);
+
+    await db
+      .updateTable('turf_assignments')
+      .set({ expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000) })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect((await controller.attachJoinCode(code, confirm.sessionToken)).turf_id).toBeNull();
+    expect(await working()).toEqual([]);
+  });
+
   it('refuses join-code attach without an approved session, and answers an unscoped code with no turf', async () => {
     const scoped = await makeJoinCode({ turf_id: s.turfId });
 
