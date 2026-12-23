@@ -382,6 +382,25 @@ describe('demo seeding and exit-demo', () => {
     expect(rows.map((r) => r.preview_text).sort()).toEqual(DEMO_EMAILS.map((e) => e.preview_text).sort());
   });
 
+  it('marks answered emails with who replied or forwarded and when', async () => {
+    const f = await seedFixture();
+    const rows = await ctx.trx
+      .selectFrom('emails')
+      .select(['subject', 'date_sent', 'replied_at', 'replied_by_id', 'forwarded_at', 'forwarded_by_id'])
+      .where('tenant_id', '=', f.tenant_id)
+      .execute();
+
+    for (const e of DEMO_EMAILS) {
+      const row = rows.find((r) => r.subject === e.subject);
+      expect(row, e.subject).toBeDefined();
+      expect(row?.replied_at != null, e.subject).toBe(e.replied != null);
+      expect(row?.replied_by_id != null, e.subject).toBe(e.replied != null);
+      expect(row?.forwarded_at != null, e.subject).toBe(e.forwarded != null);
+      expect(row?.forwarded_by_id != null, e.subject).toBe(e.forwarded != null);
+      if (e.replied?.by === 'owner') expect(String(row?.replied_by_id)).toBe(String(f.user_id));
+    }
+  });
+
   it('writes an email_headers row whose Message-ID a real sync can never adopt', async () => {
     const f = await seedFixture();
     const headers = await ctx.trx

@@ -182,6 +182,13 @@ export interface DemoIssueAssignmentDef {
   people: string[];
 }
 
+/** Who answered (or passed on) a seeded inbound message, and when. */
+export interface DemoEmailAnswerDef {
+  /** 'owner' or a demo user key. */
+  by: string;
+  daysAgo: number;
+}
+
 /**
  * One seeded message in the shared inbox.
  *
@@ -201,6 +208,11 @@ export interface DemoIssueAssignmentDef {
  * SLA pill the list draws from `date_sent` (see `email-sla.ts` in the frontend): something from
  * today reads "first response due in Nh", and each dataset leaves one deliberately unassigned
  * message at eight or nine days, which reads as overdue.
+ *
+ * An answered inbound message also carries `replied` / `forwarded`, which draw the reply and forward
+ * markers on the list. Each marker must have its message in `sent` (`Re: <subject>` to the same
+ * person, or `Fwd: <subject>` to anyone) with the same `daysAgo`, and the other way round:
+ * demo-datasets.spec.ts checks both directions.
  */
 export interface DemoEmailDef {
   folder: 'inbox' | 'sent';
@@ -218,6 +230,10 @@ export interface DemoEmailDef {
   assignTo?: string;
   daysAgo: number;
   is_favourite?: boolean;
+  /** Inbox only: who replied to this message, and when. */
+  replied?: DemoEmailAnswerDef;
+  /** Inbox only: who forwarded this message, and when. */
+  forwarded?: DemoEmailAnswerDef;
   body_html: string;
   /**
    * Asset keys from `demo-attachment-assets.ts`. Seeded as fully materialized

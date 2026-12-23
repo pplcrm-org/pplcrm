@@ -1464,6 +1464,7 @@ export const DEMO_EMAILS: DemoEmailDef[] = [
     preview_text: 'Bonjour! We talked at the market on Saturday — we would love a sign for our porch on Cooper…',
     status: 'open',
     daysAgo: 2,
+    replied: { by: 'owner', daysAgo: 1 },
     is_favourite: true,
     attachments: ['porch-sign-spot'],
     body_html:
@@ -1501,6 +1502,8 @@ export const DEMO_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-natalie',
     daysAgo: 5,
+    replied: { by: 'u-natalie', daysAgo: 4 },
+    forwarded: { by: 'u-natalie', daysAgo: 3 },
     body_html:
       '<p>Hi,</p><p>I am putting together a profile on new community organizations for the weekly. Could we set up 30 minutes this week? I would also love to speak with two of your volunteers.</p><p>Isabelle Fortin</p>',
   },
@@ -1595,6 +1598,7 @@ export const DEMO_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'u-carlos',
     daysAgo: 4,
+    forwarded: { by: 'u-carlos', daysAgo: 3 },
     attachments: ['canvass-shift-sheet'],
     body_html:
       '<p>I asked along the street. Sheet attached with who can do what — the yes is Théo, who has not been out before and should go with someone who has.</p>' +
@@ -1622,6 +1626,7 @@ export const DEMO_EMAILS: DemoEmailDef[] = [
     status: 'open',
     assignTo: 'owner',
     daysAgo: 5,
+    replied: { by: 'owner', daysAgo: 4 },
     body_html:
       '<p>I have read the pamphlet twice and I still cannot tell whether you would vote for it.</p>' +
       '<p>A straight answer would decide my vote either way. I am not looking for the long version.</p><p>Rebecca Stein</p>',
@@ -1649,6 +1654,32 @@ export const DEMO_EMAILS: DemoEmailDef[] = [
     body_html:
       '<p>Hi Isabelle,</p><p>Thursday afternoon or Friday morning both work — say which and it is yours.</p>' +
       '<p>For volunteers, try Grace Okafor and Harpreet Singh. Both have been at this longer than we have and neither will give you a talking point.</p>',
+  },
+
+  // Passed on to someone else. The original carries the `forwarded` marker for it.
+  {
+    folder: 'sent',
+    person: 'grace-okafor',
+    subject: 'Fwd: Interview request: community profile piece',
+    preview_text: 'Isabelle would like to speak with two volunteers. Would you be one of them?…',
+    status: 'open',
+    assignTo: 'u-natalie',
+    daysAgo: 3,
+    body_html:
+      '<p>Hi Grace,</p><p>Isabelle writes for the weekly and would like to speak with two volunteers. Would you be one of them? Her note is below.</p><p>Natalie</p>' +
+      '<blockquote><p>Could we set up 30 minutes this week? I would also love to speak with two of your volunteers.</p><p>Isabelle Fortin</p></blockquote>',
+  },
+  {
+    folder: 'sent',
+    person: 'michelle-thibault',
+    subject: 'Fwd: Sweetland — two maybes and one yes',
+    preview_text: 'Théo has not been out before. Could he walk with you on Saturday?…',
+    status: 'open',
+    assignTo: 'u-carlos',
+    daysAgo: 3,
+    body_html:
+      '<p>Hi Michelle,</p><p>Théo has not been out before. Could he walk with you on Saturday? Julie’s note is below.</p><p>Carlos</p>' +
+      '<blockquote><p>The yes is Théo, who has not been out before and should go with someone who has.</p><p>Julie</p></blockquote>',
   },
 
   // Done and closed — the mail that shows what a finished thread looks like.

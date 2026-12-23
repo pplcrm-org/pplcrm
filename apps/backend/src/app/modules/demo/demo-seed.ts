@@ -670,7 +670,9 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
     const personEmail = person?.email ?? OFFICE_EMAIL;
     const personName = person ? `${person.first_name} ${person.last_name}` : null;
     const isInbox = e.folder === 'inbox';
-    const assigned_to = e.assignTo === 'owner' ? user_id : e.assignTo ? (userIdByKey.get(e.assignTo) ?? null) : null;
+    const staffId = (key: string | undefined) =>
+      key === 'owner' ? user_id : key ? (userIdByKey.get(key) ?? null) : null;
+    const assigned_to = staffId(e.assignTo);
     const sentAt = daysAgo(e.daysAgo);
     const email = await trx
       .insertInto('emails')
@@ -689,6 +691,10 @@ export async function seedDemoData(params: SeedParams, trx: Transaction<Models>)
         status: e.status,
         assigned_to,
         is_favourite: e.is_favourite ?? false,
+        replied_at: e.replied ? daysAgo(e.replied.daysAgo) : null,
+        replied_by_id: staffId(e.replied?.by),
+        forwarded_at: e.forwarded ? daysAgo(e.forwarded.daysAgo) : null,
+        forwarded_by_id: staffId(e.forwarded?.by),
         created_at: sentAt,
         // The inbox sorts on date_sent, so demo mail has to carry the same backdated timestamp
         // as created_at or every seeded message stacks up at "now".
