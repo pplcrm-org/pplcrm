@@ -155,6 +155,24 @@ describe('DataGrid loading, typing and deleting', () => {
     });
   });
 
+  // A table cell is as wide as all the columns together, so on a phone the middle of it is out of view.
+  describe('messages about the whole list', () => {
+    const NONE = { rows: [], count: 0 };
+    it.each<[string, () => unknown, Record<string, unknown>]>([
+      ['No people yet', () => svc.getAll.mockResolvedValue(NONE), {}],
+      ['No results match your filters', () => svc.getAll.mockResolvedValue(NONE), { limitToTags: ['vip'] }],
+      ['We couldn’t load your people', () => svc.getAll.mockRejectedValue(new Error('offline')), {}],
+      ['End of list · 3 people', () => svc.getAll.mockResolvedValue({ rows: ROWS, count: 3 }), {}],
+    ])('shows "%s" beside the table, where it stays in view', async (message, answer, inputs) => {
+      answer();
+      await create(inputs);
+      const table = host().querySelector('table');
+      expect((table?.textContent ?? '').replace(/\s+/g, ' ')).not.toContain(message);
+      const beside = Array.from(table?.parentElement?.querySelectorAll(':scope > .sticky.left-0') ?? []);
+      expect(beside.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ')).join()).toContain(message);
+    });
+  });
+
   describe('a load that fails (UXC-5)', () => {
     it('says so instead of "No people yet", and shows the rows after Try again', async () => {
       svc.getAll.mockRejectedValue(new Error('offline'));

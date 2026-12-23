@@ -372,69 +372,7 @@
             <div class="skeleton h-6 w-full"></div>
           </td>
         </tr>
-        } } @if (showLoadError()) {
-        <tr>
-          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)">
-            <pc-empty-state
-              [bordered]="false"
-              icon="exclamation-triangle"
-              [title]="loadErrorTitle"
-              hint="Check your connection, then try again."
-              i18n-hint="Datagrid|Hint shown when the rows could not be loaded@@datagrid.loadError.hint"
-            >
-              <button
-                type="button"
-                class="btn btn-outline btn-primary btn-sm mt-1"
-                [disabled]="_loading.active()"
-                (click)="refresh()"
-                i18n="Datagrid|Button that loads the rows again after a failure@@datagrid.loadError.retry"
-              >
-                Try again
-              </button>
-            </pc-empty-state>
-          </td>
-        </tr>
-        } @else if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
-        <tr>
-          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)">
-            <!-- `bordered` off: the table shell already frames this (see pc-empty-state). -->
-            <pc-empty-state
-              [bordered]="false"
-              icon="funnel"
-              i18n-title="Datagrid|Heading when filter returned no results@@datagrid.filterEmptyState.heading"
-              title="No results match your filters"
-            >
-              <button
-                type="button"
-                class="btn btn-outline btn-primary btn-sm mt-1"
-                (click)="clearAllFilters()"
-                i18n="Datagrid|Button clearing filters from the empty state@@datagrid.filterEmptyState.clear"
-              >
-                Clear all filters
-              </button>
-            </pc-empty-state>
-          </td>
-        </tr>
-        } @else if (isEmptyState()) {
-        <tr>
-          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)">
-            <!--
-              A brand-new tenant's very first screen on every grid page. Design §3 requires an
-              empty state to END IN AN ACTION, not point at another control ("use the New button
-              above") — so the create action is offered right here, labelled from the grid's own
-              entityNoun exactly like the toolbar button. Grids with no addRoute simply omit it.
-            -->
-            <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
-              @if (addRoute()) {
-              <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
-                <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
-                <span>{{ addLabel() }}</span>
-              </button>
-              }
-            </pc-empty-state>
-          </td>
-        </tr>
-        } @let recordLinks = recordLinkBase(); @let tabStop = cellTabStop(); @for (r of visibleTableRows(); let i =
+        } } @let recordLinks = recordLinkBase(); @let tabStop = cellTabStop(); @for (r of visibleTableRows(); let i =
         $index; track r.id) {
         <tr
           class="group hover:bg-base-300/40"
@@ -674,25 +612,83 @@
           </td>
           } }
         </tr>
-        } @if (visibleTableRows().length && !canNext()) {
-        <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
-             would otherwise read as data that failed to load. -->
-        <tr class="hover:bg-transparent">
-          <td [attr.colspan]="leafHeaders().length + (enableSelection() ? 1 : 0)" class="px-2">
-            <div class="flex items-center gap-3 py-2 text-[11px] text-base-content/40">
-              <span class="h-px flex-1 bg-base-300"></span>
-              <span
-                class="whitespace-nowrap tabular-nums"
-                i18n="Datagrid|Marker under the last row showing the list is complete@@datagrid.rows.endOfList"
-                >End of list · {{ totalCountAll() }} {{ nounFor(totalCountAll()) }}</span
-              >
-              <span class="h-px flex-1 bg-base-300"></span>
-            </div>
-          </td>
-        </tr>
         }
       </tbody>
     </table>
+    <!-- These messages sit beside the table, not in a cell: a cell is as wide as all the columns, so on
+         a narrow screen its centre is out of view. Here they are as wide as the visible area, and
+         `sticky left-0` keeps them there while the columns scroll sideways. -->
+    @if (showLoadError()) {
+    <div class="sticky left-0 bg-base-100 px-4 py-2">
+      <pc-empty-state
+        [bordered]="false"
+        icon="exclamation-triangle"
+        [title]="loadErrorTitle"
+        hint="Check your connection, then try again."
+        i18n-hint="Datagrid|Hint shown when the rows could not be loaded@@datagrid.loadError.hint"
+      >
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-sm mt-1"
+          [disabled]="_loading.active()"
+          (click)="refresh()"
+          i18n="Datagrid|Button that loads the rows again after a failure@@datagrid.loadError.retry"
+        >
+          Try again
+        </button>
+      </pc-empty-state>
+    </div>
+    } @else if (hasLoaded() && hasActiveFilters() && !visibleTableRows().length) {
+    <div class="sticky left-0 bg-base-100 px-4 py-2">
+      <!-- `bordered` off: the table shell already frames this (see pc-empty-state). -->
+      <pc-empty-state
+        [bordered]="false"
+        icon="funnel"
+        i18n-title="Datagrid|Heading when filter returned no results@@datagrid.filterEmptyState.heading"
+        title="No results match your filters"
+      >
+        <button
+          type="button"
+          class="btn btn-outline btn-primary btn-sm mt-1"
+          (click)="clearAllFilters()"
+          i18n="Datagrid|Button clearing filters from the empty state@@datagrid.filterEmptyState.clear"
+        >
+          Clear all filters
+        </button>
+      </pc-empty-state>
+    </div>
+    } @else if (isEmptyState()) {
+    <div class="sticky left-0 bg-base-100 px-4 py-2">
+      <!--
+        A brand-new tenant's very first screen on every grid page. Design §3 requires an
+        empty state to END IN AN ACTION, not point at another control ("use the New button
+        above") — so the create action is offered right here, labelled from the grid's own
+        entityNoun exactly like the toolbar button. Grids with no addRoute simply omit it.
+      -->
+      <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
+        @if (addRoute()) {
+        <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
+          <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
+          <span>{{ addLabel() }}</span>
+        </button>
+        }
+      </pc-empty-state>
+    </div>
+    } @if (visibleTableRows().length && !canNext()) {
+    <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
+         would otherwise read as data that failed to load. -->
+    <div class="sticky left-0 bg-base-100 px-2 py-2">
+      <div class="flex items-center gap-3 py-2 text-[11px] text-base-content/40">
+        <span class="h-px flex-1 bg-base-300"></span>
+        <span
+          class="whitespace-nowrap tabular-nums"
+          i18n="Datagrid|Marker under the last row showing the list is complete@@datagrid.rows.endOfList"
+          >End of list · {{ totalCountAll() }} {{ nounFor(totalCountAll()) }}</span
+        >
+        <span class="h-px flex-1 bg-base-300"></span>
+      </div>
+    </div>
+    }
   </div>
   <div class="flex items-center justify-between mt-2 gap-3 text-xs flex-nowrap text-neutral-500">
     <div class="min-w-0"><ng-content select="[pcGridFooterStart]"></ng-content></div>
