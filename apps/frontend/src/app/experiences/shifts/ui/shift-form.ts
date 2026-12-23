@@ -253,7 +253,7 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event',
+      title: 'Delete event',
       message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -418,7 +418,7 @@ export class ShiftFormComponent implements OnInit {
 
   protected async removeVolunteer(shift: any) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Remove Volunteer',
+      title: 'Remove volunteer',
       message: 'Remove this person from the event roster?',
       variant: 'danger',
       confirmText: 'Remove',

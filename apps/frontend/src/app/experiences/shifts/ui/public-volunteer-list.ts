@@ -1,5 +1,6 @@
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { apiBase, tenantQuery } from '../../../shared/public-pages';
@@ -26,7 +27,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
 @Component({
   selector: 'pc-public-volunteer-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [PublicOrgHeader, DatePipe],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
       @switch (state()) {
@@ -35,16 +36,9 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
         }
         @case ('open') {
           <div class="w-full max-w-[760px]">
-            <div class="mb-6 flex items-center gap-2">
-              <div
-                class="flex size-7 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
-              >
-                {{ orgInitials() }}
-              </div>
-              <span class="text-sm font-medium text-base-content">{{ orgName() }}</span>
-            </div>
+            <pc-public-org-header class="mb-6 block" [name]="orgName()" />
 
-            <h1 class="mb-1 text-xl font-semibold text-base-content">Volunteer events</h1>
+            <h1 class="mb-1 text-xl font-bold text-base-content">Volunteer events</h1>
             <p class="mb-6 text-sm text-base-content/60">
               Join us and make a difference. Pick an upcoming event below.
             </p>
@@ -94,18 +88,18 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
               </div>
             }
 
-            <p class="mt-8 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+            <p class="mt-8 text-center text-xs text-base-content/60">Powered by pplCRM</p>
           </div>
         }
         @case ('error') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load volunteer opportunities</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load volunteer opportunities</h1>
             <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
           </div>
         }
         @case ('notfound') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">Organization not found</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">Organization not found</h1>
             <p class="text-sm text-base-content/60">Check the address and try again.</p>
           </div>
         }
@@ -119,11 +113,6 @@ export class PublicVolunteerListComponent implements OnInit {
   protected readonly state = signal<PageState>('loading');
   protected readonly orgName = signal('Our organization');
   protected readonly events = signal<PublicVolunteerEvent[]>([]);
-
-  protected readonly orgInitials = computed(() => {
-    const parts = this.orgName().trim().split(/\s+/).slice(0, 2);
-    return parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'pC';
-  });
 
   public ngOnInit(): void {
     void this.load();

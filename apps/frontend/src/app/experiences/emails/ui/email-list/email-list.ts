@@ -183,7 +183,7 @@ export class EmailList {
    * already says who owns every row.
    */
   protected rowStatus(email: EmailType): { label: string; tone: RowStatusTone; title?: string } | null {
-    if (this.isFolderTrash()) return { label: 'In Trash', tone: 'neutral' };
+    if (this.isFolderTrash()) return { label: 'In trash', tone: 'neutral' };
     if (OWNER_IMPLIED_FOLDERS.includes(String(this.currentFolderId()))) return null;
     if ((email.status || 'open') === 'closed') return { label: 'Closed', tone: 'neutral' };
     if (!email.assigned_to) return { label: 'Unassigned', tone: 'warning' };

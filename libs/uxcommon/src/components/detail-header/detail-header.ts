@@ -14,7 +14,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
   selector: 'pc-detail-header',
   imports: [Icon, FormActions, NgTemplateOutlet],
   template: `
-    <div class="flex flex-col gap-2 rounded-xl border border-base-200 bg-base-100 p-5 shadow-sm">
+    <div class="flex flex-col gap-2 pc-panel p-5">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 items-center gap-3">
           @if (avatarText()) {

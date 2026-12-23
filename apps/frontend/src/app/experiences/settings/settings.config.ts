@@ -159,7 +159,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
   },
   {
     id: 'app',
-    title: 'Companion Apps',
+    title: 'Companion apps',
     description: 'How the volunteer-facing apps behave for your organization.',
     icon: 'wrench-screwdriver',
     fields: [

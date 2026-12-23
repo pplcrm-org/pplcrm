@@ -89,7 +89,7 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   it('control: a task with no due date says so', async () => {
     await openTask(null);
 
-    expect(fixture.nativeElement.textContent).toContain('No Due Date');
+    expect(fixture.nativeElement.textContent).toContain('No due date');
   });
 
   it('control: choosing a date in the picker saves exactly the chosen date-only text', async () => {

@@ -69,7 +69,7 @@
         ></pc-stat-card>
 
         <pc-stat-card
-          [title]="'Target Lists'"
+          [title]="'Target lists'"
           [value]="listCount()"
           [description]="'Assigned lists'"
           [icon]="'queue-list'"
@@ -78,7 +78,7 @@
         ></pc-stat-card>
 
         <pc-stat-card
-          [title]="'Active Tasks'"
+          [title]="'Active tasks'"
           [value]="activeTasksCount()"
           [description]="'Tasks assigned'"
           [icon]="'document-check'"
@@ -184,12 +184,12 @@
                     </td>
                     <td>
                       <pc-status-badge [type]="getPriorityType(task.priority)">
-                        {{ task.priority || 'medium' }}
+                        {{ (task.priority || 'medium') | sentenceLabel }}
                       </pc-status-badge>
                     </td>
                     <td>
                       <pc-status-badge [type]="getStatusType(task.status)">
-                        {{ task.status || 'todo' }}
+                        {{ (task.status || 'todo') | sentenceLabel }}
                       </pc-status-badge>
                     </td>
                     <td>{{ task.due_at ? (task.due_at | date: 'mediumDate' : 'UTC') : '—' }}</td>

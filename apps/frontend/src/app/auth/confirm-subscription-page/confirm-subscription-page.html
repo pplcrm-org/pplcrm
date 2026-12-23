@@ -2,7 +2,7 @@
   @if (isLoading()) {
   <div class="flex flex-col items-center justify-center py-6 space-y-4">
     <span class="loading loading-spinner loading-lg text-primary"></span>
-    <p class="text-sm font-medium text-neutral-100">Confirming your subscription…</p>
+    <p class="text-sm font-medium">Confirming your subscription…</p>
   </div>
   } @else { @switch (status()) { @case ('success') {
   <div class="space-y-6 py-4 text-center">
@@ -10,8 +10,8 @@
       <pc-icon [size]="6" name="check-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Subscription confirmed</h2>
-      <p class="text-sm text-neutral-300">
+      <h2 class="text-xl font-bold tracking-tight">Subscription confirmed</h2>
+      <p class="text-sm text-base-content/70">
         Thank you for confirming. You will now receive our newsletters. You can close this window.
       </p>
     </div>
@@ -22,8 +22,8 @@
       <pc-icon [size]="6" name="exclamation-triangle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Something went wrong</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Something went wrong</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() }}</p>
     </div>
     <div class="pt-2">
       <button type="button" class="btn btn-primary w-full" (click)="loadOnInit()">Try again</button>
@@ -35,8 +35,8 @@
       <pc-icon [size]="6" name="exclamation-circle" />
     </div>
     <div class="space-y-2">
-      <h2 class="text-xl font-bold tracking-tight text-neutral-100">Confirmation failed</h2>
-      <p class="text-sm text-neutral-300">{{ errorMessage() || 'The confirmation link expired or is invalid.' }}</p>
+      <h2 class="text-xl font-bold tracking-tight">Confirmation failed</h2>
+      <p class="text-sm text-base-content/70">{{ errorMessage() || 'The confirmation link expired or is invalid.' }}</p>
     </div>
   </div>
   } } }

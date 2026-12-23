@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -24,6 +25,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 @Component({
   selector: 'pc-team-view',
   imports: [
+    SentenceLabelPipe,
     EmptyState,
     DatePipe,
     RouterModule,
@@ -144,7 +146,7 @@ export class TeamViewComponent {
   protected async deleteTeam() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Team',
+      title: 'Delete team',
       message: 'Are you sure you want to delete this team? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',

@@ -265,7 +265,7 @@ export class FundraisingFormComponent implements OnInit {
     const id = this.formId();
     if (!id) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Donation Page',
+      title: 'Delete donation page',
       message:
         'Are you sure you want to delete this donation page? This action cannot be undone. ' +
         'Only a draft with no responses can be deleted this way — a published or already-used ' +

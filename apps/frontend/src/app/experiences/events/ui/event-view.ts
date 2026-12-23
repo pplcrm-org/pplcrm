@@ -157,7 +157,7 @@ export class EventViewComponent {
 
   protected async deleteEvent() {
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event Page',
+      title: 'Delete event page',
       message: 'Are you sure you want to delete this event? All registrations will also be deleted.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -296,7 +296,7 @@ export class EventViewComponent {
 
   protected async deleteRegistration(reg: any) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Remove Registration',
+      title: 'Remove registration',
       message: `Remove ${reg.first_name} ${reg.last_name} from this event?`,
       variant: 'danger',
       confirmText: 'Remove',

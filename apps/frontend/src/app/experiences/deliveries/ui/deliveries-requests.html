@@ -125,7 +125,7 @@
         } @else { {{ row.address || '—' }} }
       </td>
       <td class="whitespace-nowrap text-base-content/70">{{ purposeLabel(row.purpose) }}</td>
-      <td><pc-status-badge [type]="statusTone(row.status)">{{ row.status }}</pc-status-badge></td>
+      <td><pc-status-badge [type]="statusTone(row.status)">{{ row.status | sentenceLabel }}</pc-status-badge></td>
       <td>
         <div class="flex items-center gap-2">
           <pc-geocode-chip [status]="row.geocoding_status" [overLimit]="row.geocoding_over_limit"></pc-geocode-chip>

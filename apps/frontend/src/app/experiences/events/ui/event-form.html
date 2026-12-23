@@ -84,7 +84,7 @@
 
           <div class="divider mt-4"></div>
           <div>
-            <h4 class="font-bold text-md">Collected Fields</h4>
+            <h4 class="font-bold text-md">Collected fields</h4>
             <h5>Choose which fields appear on the public RSVP form.</h5>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
@@ -96,21 +96,21 @@
 
           <h4 class="font-bold text-sm text-base-content flex items-center gap-2">
             <pc-icon name="user-circle" class="text-primary" [size]="5"></pc-icon>
-            Organizer Contact
+            Organizer contact
           </h4>
           <p class="text-xs text-base-content/60">Contact info for attendees who have questions about this event.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
               id="contact-email"
-              label="Contact Email"
+              label="Contact email"
               type="email"
               [formField]="form.contact_email"
               placeholder="organizer@example.com"
             ></pc-input>
             <pc-input
               id="contact-phone"
-              label="Contact Phone"
+              label="Contact phone"
               [formField]="form.contact_phone"
               placeholder="E.g., 555-0199"
             ></pc-input>
@@ -120,7 +120,7 @@
         <!-- Ticket Types (only for existing events) -->
         @if (!isNew()) {
         <pc-card
-          title="Ticket Types"
+          title="Ticket types"
           subtitle="Define ticket tiers for this event. Leave empty for a free, unticketed RSVP."
           icon="tag"
         >
@@ -131,13 +131,11 @@
             (click)="startAddTicket()"
             [disabled]="addingTicket()"
           >
-            <pc-icon name="plus" [size]="3"></pc-icon> Add Ticket Type
+            <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
           </button>
 
           @if (ticketTypes().length === 0 && !addingTicket()) {
-          <p class="text-sm text-base-content/40 italic">
-            No ticket types defined. This event uses a simple free RSVP.
-          </p>
+          <p class="text-sm text-base-content/65">No ticket types defined. This event uses a simple free RSVP.</p>
           } @else { @if (ticketTypes().length > 1) {
           <p class="text-[11px] text-base-content/50 mb-2">Drag the handle to set the order attendees see.</p>
           }
@@ -282,7 +280,7 @@
 
           <pc-input
             id="capacity"
-            label="Total Capacity"
+            label="Total capacity"
             type="number"
             [formField]="form.capacity"
             placeholder="Unlimited"
@@ -307,7 +305,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send Registration Confirmation</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Send registration confirmation</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send a confirmation email when someone RSVPs for this event.
                 </p>
@@ -337,7 +335,7 @@
 
         @if (!isNew()) {
         <pc-entity-overview
-          title="Event Overview"
+          title="Event overview"
           [createdAt]="detail()?.created_at"
           createdBy="Representative"
         ></pc-entity-overview>

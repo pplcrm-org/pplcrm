@@ -67,6 +67,18 @@
   /* Hairline border token — one line color app-wide, per theme (design §5). */
   --color-line: #e7e5e4;
 
+  /* Readable text shades of the feedback colours. The fills above are too light to be text on
+     white (1.9 to 2.1:1), so words and small icons use these instead: each is at least 4.5:1 on
+     white and on its own 14% tint. The CRM's styles.css applies them to text-success and friends. */
+  --color-success-text: #0f766e;
+  --color-warning-text: #80600a;
+  --color-info-text: #0369a1;
+  --color-error-text: #b01f1d; /* error text on an error tint; plain error is fine on white */
+
+  /* Card outline and shadow for the CRM's .pc-panel. */
+  --color-panel-line: #e3e6ea;
+  --panel-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+
   /* Floating-overlay elevation — see the .pc-overlay utility at the bottom of this
      file for why these are per-theme tokens and not `bg-base-100 + shadow-lg`. */
   --color-overlay: #ffffff;
@@ -134,6 +146,16 @@
 
   /* Hairline border token — one line color app-wide, per theme (design §5). */
   --color-line: #1a2b45;
+
+  /* Readable text shades — see the light theme. Here the fills already read as text. */
+  --color-success-text: #22c55e;
+  --color-warning-text: #f59e0b;
+  --color-info-text: #3ea6ff;
+  --color-error-text: #ff8a8a;
+
+  /* Card outline for the CRM's .pc-panel. No shadow: a dark shadow is invisible on this page. */
+  --color-panel-line: #1f3250;
+  --panel-shadow: none;
 
   /* Floating-overlay elevation. Deliberately LIGHTER than base-100/200/300: on a dark
      page a raised surface is read by how much light it catches, not by its shadow.

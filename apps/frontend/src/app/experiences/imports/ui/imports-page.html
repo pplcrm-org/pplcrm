@@ -35,7 +35,7 @@
     @if (loading()) {
     <progress class="progress w-full text-primary mb-4"></progress>
     } @if (error()) {
-    <div class="alert alert-error mb-4 gap-2 text-sm text-error-content shadow-lg">
+    <div class="alert alert-error mb-4 gap-2 text-sm">
       <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
       <span>{{ error() }}</span>
     </div>
@@ -162,7 +162,7 @@
       } @empty {
       <tr>
         <td colspan="7" class="text-center py-12 text-base-content/50">
-          <pc-icon name="document-text" class="text-base-content/30 mb-2 mx-auto" [size]="10"></pc-icon>
+          <pc-icon name="document-text" class="mb-2 flex justify-center text-base-content/30" [size]="10"></pc-icon>
           <h3 class="font-semibold text-base-content/70">No imports yet</h3>
           <p class="text-xs text-base-content/50 mt-1 mb-3">
             Bring in people, companies, households or tasks from a spreadsheet to get started.
@@ -199,7 +199,7 @@
         Exports start where the data is. Filter the People grid or Donations and use Export in the toolbar. Finished
         files land on this page.
       </span>
-      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to People</button>
+      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to people</button>
     </div>
     } @if (exportsLoading.visible()) {
     <progress class="progress w-full text-primary mb-4"></progress>
@@ -289,7 +289,11 @@
       } @empty {
       <tr>
         <td colspan="5" class="text-center py-12 text-base-content/50">
-          <pc-icon name="information-circle" class="text-base-content/30 mb-2 mx-auto" [size]="10"></pc-icon>
+          <pc-icon
+            name="information-circle"
+            class="mb-2 flex justify-center text-base-content/30"
+            [size]="10"
+          ></pc-icon>
           <h3 class="font-semibold text-base-content/70">No exports yet</h3>
           <p class="text-xs text-base-content/50 mt-1">
             Exports start where the data is. Filter the People grid or Donations and use Export in the toolbar.

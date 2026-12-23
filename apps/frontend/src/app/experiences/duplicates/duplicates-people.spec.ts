@@ -265,7 +265,7 @@ describe('PeopleDuplicatesComponent', () => {
     await component.mergeGroup(0);
 
     expect(mockDialogSvc.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Confirm Merge', variant: 'warning' }),
+      expect.objectContaining({ title: 'Confirm merge', variant: 'warning' }),
     );
     expect(mockPersonsSvc.mergePersons).toHaveBeenCalledWith('p1', 'p2');
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Merged into "John Doe"');

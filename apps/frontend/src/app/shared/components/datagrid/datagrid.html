@@ -654,7 +654,7 @@
             } @else if (col.field === 'address') {
             <!-- Address underlines only when the row links to a real (non-placeholder) household. -->
             <!-- Static (non-absolute) so wrapped 2-line addresses grow the row instead of being clipped. -->
-            <div class="py-1" [attr.title]="rawValue">
+            <div [attr.title]="rawValue">
               <div
                 class="whitespace-normal break-words decoration-base-content/30 underline-offset-[3px]"
                 [class.underline]="!!rawValue && isCellPointerInteractive(r.original, col)"

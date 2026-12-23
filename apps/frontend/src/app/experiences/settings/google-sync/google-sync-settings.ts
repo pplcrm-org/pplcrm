@@ -126,10 +126,10 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
     if (!confirmed) return;
 
     const removeLocal = await this.dialogs.confirm({
-      title: 'Delete Synced Emails',
+      title: 'Delete synced emails',
       message: 'Would you also like to delete all locally stored emails that were synced from this account?',
       variant: 'danger',
-      confirmText: 'Delete Emails',
+      confirmText: 'Delete emails',
       cancelText: 'Keep Emails',
     });
     try {

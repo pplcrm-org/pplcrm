@@ -211,7 +211,7 @@ describe('DataGridToolbarComponent (rendered)', () => {
 
   it('shows the filter and archive buttons only when enabled and runs each once', () => {
     render({ allowFilter: () => true, showArchiveIcon: () => true });
-    tool(desktop(), 'Advanced Filters')?.click();
+    tool(desktop(), 'Advanced filters')?.click();
     tool(desktop(), 'Show archived')?.click();
     expect(grid.filter).toHaveBeenCalledTimes(1);
     expect(grid.toggleArchiveModePublic).toHaveBeenCalledTimes(1);
@@ -220,7 +220,7 @@ describe('DataGridToolbarComponent (rendered)', () => {
     TestBed.resetTestingModule();
     render();
     expect(row(mobile(), 'Show archived')).toBeUndefined();
-    expect(row(mobile(), 'Advanced Filter')).toBeUndefined();
+    expect(row(mobile(), 'Advanced filter')).toBeUndefined();
   });
 
   it('wires the column picker: bulk actions and per-column checkboxes reach the grid', () => {

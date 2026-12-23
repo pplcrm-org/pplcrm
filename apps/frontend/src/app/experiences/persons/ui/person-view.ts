@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe, Location } from '@angular/common';
 import { Component, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -41,6 +42,7 @@ import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 @Component({
   selector: 'pc-person-view',
   imports: [
+    SentenceLabelPipe,
     DatePipe,
     RouterModule,
     PeopleInHousehold,
@@ -653,7 +655,7 @@ export class PersonView {
   protected async deletePerson() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Person',
+      title: 'Delete person',
       message: 'Are you sure you want to delete this person? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',

@@ -161,7 +161,7 @@ describe('summary', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const tile = () => fixture.nativeElement.querySelector('a[href="/donations"].rounded-lg')?.textContent ?? '';
+    const tile = () => fixture.nativeElement.querySelector('a[href="/donations"].pc-panel')?.textContent ?? '';
     expect(tile()).toContain('CA$0');
 
     TestBed.inject(SettingsService).snapshotSignal.set({ 'organization.currency': 'GBP' });

@@ -4,12 +4,12 @@
     <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading the live board"></span>
   </div>
   } @else if (!live() && loadFailed()) {
-  <div class="card border border-base-300 bg-base-100 p-6 text-sm text-base-content/70">
+  <div class="card pc-panel p-6 text-sm text-base-content/70">
     Could not load the live board. It retries every 30 seconds while this tab is open.
   </div>
   } @if (live(); as l) {
   <!-- Overview: one pin per turf, canvasser dots above, coverage panel beside. -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
       <h2 class="text-sm font-semibold">Where the crew is</h2>
       <span class="text-xs text-base-content/50">
@@ -70,7 +70,7 @@
                acts in Turfs & assignments, where the assignment tools live. -->
         @if (waitingTurfs().length > 0) {
         <div class="mt-auto rounded-lg border border-warning/40 bg-warning/10 p-3">
-          <div class="pc-eyebrow mb-1 text-warning-content/80">
+          <div class="pc-eyebrow mb-1 text-warning">
             {{ waitingTurfs().length }} {{ waitingTurfs().length === 1 ? 'turf' : 'turfs' }} waiting for a canvasser
           </div>
           <ul class="flex flex-col gap-1">
@@ -92,7 +92,7 @@
 
   <section class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
     <!-- The shift board: the working surface. -->
-    <div class="card border border-base-300 bg-base-100">
+    <div class="card pc-panel">
       <div class="flex items-center justify-between p-4 pb-2">
         <h2 class="text-sm font-semibold">Shift board</h2>
         <span class="text-xs text-base-content/50">Knock tape: 5-minute slots since {{ timeOf(l.tape_start) }}</span>
@@ -202,7 +202,7 @@
     </div>
 
     <!-- Street panel: the followed canvasser at street zoom. -->
-    <div class="card border border-base-300 bg-base-100">
+    <div class="card pc-panel">
       @if (selected(); as sel) {
       <div class="flex flex-wrap items-baseline justify-between gap-2 p-4 pb-2">
         <h2 class="text-sm font-semibold">{{ sel.name }} · {{ sel.turf_name }}</h2>

@@ -76,7 +76,7 @@ export class BulkActionsController {
     const name2 = this.getRowDisplayName(row2);
 
     const primaryChoice = await this.dialogs.choose({
-      title: 'Select Primary Record',
+      title: 'Select primary record',
       message:
         'Choose which record you want to keep as the primary record. The other record will be merged into this one and permanently deleted.',
       variant: 'info',
@@ -106,7 +106,7 @@ export class BulkActionsController {
       : null;
 
     const confirmed = await this.dialogs.confirm({
-      title: 'Confirm Merge',
+      title: 'Confirm merge',
       message: extra ? `${base}\n\n${extra}` : base,
       variant: 'warning',
       confirmText: 'Merge',

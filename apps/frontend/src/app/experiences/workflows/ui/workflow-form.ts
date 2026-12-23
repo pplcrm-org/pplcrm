@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormField, form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -107,6 +108,7 @@ type OutlinePart = (typeof OUTLINE_PARTS)[number];
 @Component({
   selector: 'pc-workflow-form',
   imports: [
+    SentenceLabelPipe,
     StatusBadge,
     RouterModule,
     FormField,

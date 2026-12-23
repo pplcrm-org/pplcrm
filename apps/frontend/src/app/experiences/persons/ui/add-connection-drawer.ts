@@ -14,11 +14,11 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
   selector: 'pc-add-connection-drawer',
   imports: [SideDrawer, Icon],
   template: `
-    <pc-side-drawer [isOpen]="isOpen()" title="Add Connection" i18n-title size="sm" i18n-size (close)="onClose()">
+    <pc-side-drawer [isOpen]="isOpen()" title="Add connection" i18n-title size="sm" i18n-size (close)="onClose()">
       <div class="flex flex-col gap-4">
         <!-- Person search -->
         <div class="flex flex-col gap-1.5">
-          <label i18n class="text-sm font-semibold text-base-content/80">Search Contact</label>
+          <label i18n class="text-sm font-semibold text-base-content/80">Search contact</label>
           @if (selectedPerson()) {
             <div class="flex items-center gap-2 px-3 py-2 bg-primary/10 rounded-xl border border-primary/30">
               <div
@@ -79,14 +79,14 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
               </div>
             }
             @if (isSearching() && searchStr().length > 0) {
-              <span i18n class="text-xs text-base-content/40 italic">Searching...</span>
+              <span i18n class="text-xs text-base-content/65">Searching...</span>
             }
           }
         </div>
 
         <!-- Relation type -->
         <div class="flex flex-col gap-1.5">
-          <label i18n class="text-sm font-semibold text-base-content/80">Relationship Type</label>
+          <label i18n class="text-sm font-semibold text-base-content/80">Relationship type</label>
           <select class="select select-bordered w-full text-sm" (change)="onRelationTypeChange($event)">
             <!-- Current value on the option, not on the select: a [value] binding on the
                  select runs before @for has made any options, so the browser falls back to
@@ -101,7 +101,7 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
         <!-- Custom label (shown when type = 'custom') -->
         @if (relationType() === 'custom') {
           <div class="flex flex-col gap-1.5">
-            <label i18n class="text-sm font-semibold text-base-content/80">Custom Label</label>
+            <label i18n class="text-sm font-semibold text-base-content/80">Custom label</label>
             <input
               type="text"
               class="input input-bordered w-full text-sm"
@@ -117,7 +117,7 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
         <!-- Mutual toggle -->
         <div class="flex items-center justify-between">
           <div class="flex flex-col gap-0.5">
-            <span i18n class="text-sm font-semibold text-base-content/80">Mutual Connection</span>
+            <span i18n class="text-sm font-semibold text-base-content/80">Mutual connection</span>
             <span i18n class="text-xs text-base-content/50">Shows on both profiles with ↔ indicator</span>
           </div>
           <input
@@ -154,7 +154,7 @@ type PersonSearchResult = { id: string; first_name: string | null; last_name: st
           @if (isSaving()) {
             <span class="loading loading-spinner loading-sm"></span>
           }
-          Add Connection
+          Add connection
         </button>
       </div>
     </pc-side-drawer>

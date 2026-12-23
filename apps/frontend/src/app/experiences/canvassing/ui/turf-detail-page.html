@@ -3,13 +3,13 @@
   <!-- Trail (Canvassing / turf name) renders in the navbar breadcrumb strip. -->
 
   <!-- Header -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="card-body gap-4 p-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex flex-col gap-1">
           <p class="pc-eyebrow">Turf</p>
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-bold tracking-tight text-base-content">{{ d.name }}</h1>
+            <h1 class="text-xl font-bold tracking-tight text-base-content">{{ d.name }}</h1>
             <!-- Edit sits next to the thing it edits rather than in the action row, which is
                  already full of turf-wide operations (design §4, one idiom per job). -->
             <button
@@ -141,7 +141,7 @@
 
   <!-- On this turf now (Live). Renders only for admin/owner with live data; today only. -->
   @if (liveNow().length > 0 || liveEarlier().length > 0) {
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex items-center justify-between p-4 pb-2">
       <h2 class="text-sm font-semibold">On this turf now</h2>
       <span class="text-xs text-base-content/50">Today only · positions clear at midnight</span>
@@ -174,7 +174,7 @@
   }
 
   <!-- Where the doors are -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="card-body gap-2 p-4">
       @if (markers().length > 0) {
       <pc-map
@@ -224,7 +224,7 @@
   </section>
 
   <!-- Canvassers -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex items-center justify-between p-4 pb-2">
       <h2 class="text-sm font-semibold">Canvassers</h2>
       <button type="button" class="link link-primary text-sm" (click)="rosterOpen.set(true)">
@@ -290,7 +290,7 @@
   </section>
 
   <!-- Doors -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
       <h2 class="text-sm font-semibold">Doors</h2>
       <pc-tab-bar

@@ -76,7 +76,7 @@
         <span class="badge badge-xs tabular-nums">{{ group.rows.length }}</span>
       </div>
 
-      <div class="border-line divide-y divide-base-200 rounded-lg border bg-base-100">
+      <div class="pc-panel divide-y divide-base-200">
         @for (t of group.rows; track t.id) { @let badge = slaBadge(t); @let reason = waitingReason(t); @let assignee =
         assigneeName(t.assigned_to);
         <div class="flex items-center gap-3 py-3 px-4 text-xs" [class.animate-saved-flash]="isFlashed(t.id)">
@@ -104,7 +104,9 @@
           </button>
 
           @if (t.priority) {
-          <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)">{{ t.priority }}</span>
+          <span class="badge badge-xs shrink-0" [class]="priorityBadgeClass(t.priority)"
+            >{{ t.priority | sentenceLabel }}</span
+          >
           } @if (badge) {
           <span
             class="badge badge-xs w-fit shrink-0"

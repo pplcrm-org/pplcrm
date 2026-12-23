@@ -112,8 +112,8 @@ export class PersonsGrid implements OnInit {
           .trim();
       },
     },
-    { field: 'first_name', headerName: 'First Name', editable: true, hide: true },
-    { field: 'last_name', headerName: 'Last Name', editable: true, hide: true },
+    { field: 'first_name', headerName: 'First name', editable: true, hide: true },
+    { field: 'last_name', headerName: 'Last name', editable: true, hide: true },
     {
       field: 'address',
       headerName: 'Address',
@@ -556,7 +556,7 @@ export class PersonsGrid implements OnInit {
       if (errMsg.includes('team captains')) {
         // Ask the user if they want to proceed despite being a team captain
         const forceOk = await this.dialogs.confirm({
-          title: 'Team Captain Warning',
+          title: 'Team captain warning',
           message: partialDeletePrefix(deleted, ids.length) + errMsg,
           variant: 'warning',
           confirmText: 'Yes, delete anyway',

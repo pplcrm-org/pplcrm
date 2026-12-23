@@ -18,15 +18,15 @@
   @if (!loadFailed()) {
   <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Active Pledges</div>
+      <div class="stat-title text-xs">Active pledges</div>
       <div class="stat-value text-2xl text-success tabular-nums">{{ activePledgeCount() }}</div>
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Monthly Committed</div>
+      <div class="stat-title text-xs">Monthly committed</div>
       <div class="stat-value text-2xl text-primary tabular-nums">{{ totalMonthlyCommitted() }}</div>
     </div>
     <div class="stat rounded-xl border border-base-200 bg-base-50/50 p-4">
-      <div class="stat-title text-xs">Total Pledges</div>
+      <div class="stat-title text-xs">Total pledges</div>
       <div class="stat-value text-2xl tabular-nums">{{ pledges().length }}</div>
     </div>
   </div>
@@ -50,7 +50,7 @@
       <th>Monthly</th>
       <th>Status</th>
       <th>Started</th>
-      <th>Next Billing</th>
+      <th>Next billing</th>
       <th>Region</th>
       <th class="text-right">Actions</th>
     </ng-container>

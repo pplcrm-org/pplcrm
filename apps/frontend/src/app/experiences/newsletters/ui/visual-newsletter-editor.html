@@ -14,7 +14,7 @@
             [class.btn-primary]="previewMode() === 'desktop'"
             [class.btn-ghost]="previewMode() !== 'desktop'"
             (click)="previewMode.set('desktop')"
-            title="Desktop View"
+            title="Desktop view"
           >
             <pc-icon name="view-column" [size]="4"></pc-icon>
             Desktop
@@ -25,7 +25,7 @@
             [class.btn-primary]="previewMode() === 'mobile'"
             [class.btn-ghost]="previewMode() !== 'mobile'"
             (click)="previewMode.set('mobile')"
-            title="Mobile View"
+            title="Mobile view"
           >
             <pc-icon name="collapse-content" [size]="4"></pc-icon>
             Mobile
@@ -76,7 +76,7 @@
           <pc-icon name="file-code" [size]="4" class="mr-1"></pc-icon>
           View HTML } @else {
           <pc-icon name="eye" [size]="4" class="mr-1"></pc-icon>
-          Visual Editor }
+          Visual editor }
         </button>
       </div>
     </div>
@@ -103,7 +103,7 @@
           >
             @if (blocks().length === 0) {
             <div class="p-8 text-center text-slate-400">
-              <pc-icon name="document-text" [size]="8" class="mx-auto text-slate-300 mb-2"></pc-icon>
+              <pc-icon name="document-text" [size]="8" class="flex justify-center text-slate-300 mb-2"></pc-icon>
               <p class="text-sm font-medium">Your canvas is empty.</p>
               <p class="text-xs text-slate-400 mt-1">Drag a block here, or pick one from the Blocks panel.</p>
             </div>
@@ -518,7 +518,7 @@
       @if (activeTab() === 'blocks') {
       <div class="space-y-4">
         <div>
-          <h3 class="text-sm font-bold text-base-content/75 mb-1">Add Elements</h3>
+          <h3 class="text-sm font-bold text-base-content/75 mb-1">Add elements</h3>
           <p class="text-xs text-base-content/60">Click to add, or drag a block into your email.</p>
         </div>
 
@@ -543,7 +543,7 @@
         </div>
 
         <!-- Quick action tip -->
-        <div class="mt-4 rounded bg-info/10 border border-info/20 p-3 text-xs text-info-content">
+        <div class="mt-4 rounded bg-info/10 border border-info/20 p-3 text-xs text-base-content">
           <p>
             <strong>Tip:</strong> Drag blocks on the canvas to rearrange them; the controls on a selected block move,
             duplicate, or delete it. The plus between blocks inserts one right there.
@@ -570,7 +570,7 @@
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
-              <span class="pc-eyebrow">Insert Variable</span>
+              <span class="pc-eyebrow">Insert variable</span>
               <span class="text-[9px] text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
@@ -592,7 +592,7 @@
         <!-- Text Styles -->
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Font Size</label>
+            <label class="label text-xs font-semibold py-1">Font size</label>
             <select
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.fontSize ?? ''"
@@ -611,7 +611,7 @@
           </div>
 
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text Align</label>
+            <label class="label text-xs font-semibold py-1">Text align</label>
             <select
               class="select select-bordered select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
@@ -626,7 +626,7 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text Color</label>
+            <label class="label text-xs font-semibold py-1">Text color</label>
             <input
               type="color"
               class="input input-bordered p-1 w-full h-8"
@@ -635,7 +635,7 @@
             />
           </div>
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Color Hex</label>
+            <label class="label text-xs font-semibold py-1">Color hex</label>
             <input
               type="text"
               class="input input-bordered input-sm w-full font-mono text-xs"
@@ -687,7 +687,7 @@
         </div>
 
         <div class="form-control">
-          <label class="label text-xs font-semibold py-1">Alt Text</label>
+          <label class="label text-xs font-semibold py-1">Alt text</label>
           <input
             type="text"
             class="input input-bordered w-full input-sm"
@@ -741,7 +741,7 @@
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
-              <span class="pc-eyebrow">Insert Variable</span>
+              <span class="pc-eyebrow">Insert variable</span>
               <span class="text-[9px] text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
@@ -773,7 +773,7 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Bg Color</label>
+            <label class="label text-xs font-semibold py-1">Bg color</label>
             <input
               type="color"
               class="input input-bordered p-1 w-full h-8"
@@ -782,7 +782,7 @@
             />
           </div>
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Text Color</label>
+            <label class="label text-xs font-semibold py-1">Text color</label>
             <input
               type="color"
               class="input input-bordered p-1 w-full h-8"
@@ -824,7 +824,7 @@
         @if (block.type === 'divider') {
         <div class="grid grid-cols-2 gap-2">
           <div class="form-control">
-            <label class="label text-xs font-semibold py-1">Divider Color</label>
+            <label class="label text-xs font-semibold py-1">Divider color</label>
             <input
               type="color"
               class="input input-bordered p-1 w-full h-8"
@@ -873,14 +873,14 @@
               [value]="block.socialIconStyle ?? 'circular-solid'"
               (change)="setSocialIconStyle(block, $event)"
             >
-              <option value="circular-solid">Circular Brand Color</option>
-              <option value="circular-gray">Circular Grayscale</option>
-              <option value="simple-color">Flat Brand Color</option>
-              <option value="simple-gray">Flat Grayscale</option>
+              <option value="circular-solid">Circular brand color</option>
+              <option value="circular-gray">Circular grayscale</option>
+              <option value="simple-color">Flat brand color</option>
+              <option value="simple-gray">Flat grayscale</option>
             </select>
           </div>
 
-          <label class="label text-xs font-semibold py-1">Social Networks</label>
+          <label class="label text-xs font-semibold py-1">Social networks</label>
           @for (social of block.socials; track social.platform) {
           <div class="flex flex-col gap-1 border border-base-200 rounded p-2 bg-base-50">
             <span class="text-[10px] font-bold uppercase text-base-content/60">{{ social.platform }} URL</span>
@@ -911,7 +911,7 @@
 
         <!-- COMMON BLOCK PADDING SETTINGS -->
         <div class="border-t border-base-200 pt-3 mt-3">
-          <h4 class="text-xs font-bold text-base-content/60 mb-2">Block Margins</h4>
+          <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="form-control">
               <label class="label text-[10px] uppercase font-bold py-0">Padding Top (px)</label>
@@ -942,7 +942,7 @@
       } @else {
       <div class="h-48 flex flex-col justify-center items-center text-center text-base-content/40 p-4">
         <pc-icon name="pencil-square" [size]="8" class="text-base-content/30 mb-2"></pc-icon>
-        <p class="text-sm font-semibold">No Block Selected</p>
+        <p class="text-sm font-semibold">No block selected</p>
         <p class="text-xs mt-1">Click on any block inside the preview area to edit its content and styling.</p>
       </div>
       } }

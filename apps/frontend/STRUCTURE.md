@@ -662,6 +662,8 @@ apps/
               undo-redo-mgr.ts
             grain-tabs/
               grain-tabs.ts
+            public-org-header/
+              public-org-header.ts
             query-builder/
               query-builder.html
               query-builder.ts
@@ -688,7 +690,6 @@ apps/
         environment-token.ts
       assets/
         .gitkeep
-        bg.webp
       environments/
         environment.prod.ts
         environment.ts

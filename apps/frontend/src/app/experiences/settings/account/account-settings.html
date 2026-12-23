@@ -10,7 +10,7 @@
 <div class="alert alert-error mb-6">
   <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
   <div>
-    <h4 class="font-bold">Account Deletion Scheduled</h4>
+    <h4 class="font-bold">Account deletion scheduled</h4>
     <p class="text-xs">
       Your account and all its data are scheduled to be permanently deleted on {{ status()!.deletion_scheduled_at | date
       : 'medium' }}. You can still cancel the deletion below at any time before then.
@@ -21,7 +21,7 @@
 <div class="alert alert-error mb-6">
   <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
   <div>
-    <h4 class="font-bold">Account Suspended</h4>
+    <h4 class="font-bold">Account suspended</h4>
     <p class="text-xs">
       Your account has been suspended since {{ status()!.suspended_at | date : 'mediumDate' }}. Please contact support
       to reactivate your account.
@@ -32,7 +32,7 @@
 <div class="alert alert-warning mb-6">
   <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
   <div>
-    <h4 class="font-bold">Account Paused</h4>
+    <h4 class="font-bold">Account paused</h4>
     <p class="text-xs">
       Your account has been paused since {{ status()!.paused_at | date : 'mediumDate' }}. Your data is preserved and
       billing is paused. Reactivate below to restore full access.
@@ -43,7 +43,7 @@
 <div class="alert alert-success mb-6">
   <pc-icon name="check-circle" [size]="5"></pc-icon>
   <div>
-    <h4 class="font-bold">Account Active</h4>
+    <h4 class="font-bold">Account active</h4>
     <p class="text-xs">Your account is active and in good standing.</p>
   </div>
 </div>
@@ -52,7 +52,7 @@
 <!-- Pause / Reactivate Section -->
 <div class="card border border-base-200 bg-base-50/50 rounded-xl p-6 space-y-4">
   <div class="space-y-1">
-    <h3 class="text-sm font-bold text-base-content/90">Pause Account</h3>
+    <h3 class="text-sm font-bold text-base-content/90">Pause account</h3>
     <p class="text-xs text-base-content/60">
       Temporarily pause your account. Your data is preserved and billing is paused. You can reactivate at any time by
       logging back in.
@@ -90,7 +90,7 @@
 <!-- Danger Zone -->
 <div class="card border border-error/30 bg-error/5 rounded-xl p-6 space-y-4">
   <div class="space-y-1">
-    <h3 class="text-sm font-bold text-error">Danger Zone</h3>
+    <h3 class="text-sm font-bold text-error">Danger zone</h3>
     <p class="text-xs text-base-content/60">
       Permanently delete this organization and all its data. This includes all contacts, emails, campaigns, imports,
       exports, and settings. This action cannot be undone.

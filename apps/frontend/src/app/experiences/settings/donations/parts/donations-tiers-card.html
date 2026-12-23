@@ -1,7 +1,7 @@
 <div class="space-y-4 rounded-xl border border-base-200 bg-base-50/50 p-6">
   <h3 class="text-lg font-semibold flex items-center gap-2 border-b border-base-200 pb-3">
     <pc-icon name="chart-pie" class="text-primary" [size]="5"></pc-icon>
-    Tax Credit Tiers
+    Tax credit tiers
   </h3>
   <p class="text-xs text-base-content/60">
     Define progressive tax credit brackets. Tax credits are computed automatically based on cumulative donations inside
@@ -12,9 +12,9 @@
   <div class="mt-3">
     <pc-table [columns]="4">
       <ng-container pcTableHead>
-        <th>Bracket Tier</th>
-        <th>Up to Limit</th>
-        <th>Credit Percentage</th>
+        <th>Bracket tier</th>
+        <th>Up to limit</th>
+        <th>Credit percentage</th>
         <th class="text-right w-24">Actions</th>
       </ng-container>
       @for (tier of taxCreditTiers(); track $index) {
@@ -36,7 +36,7 @@
       </tr>
       } @empty {
       <tr>
-        <td colspan="4" class="text-center py-6 text-base-content/50 italic">
+        <td colspan="4" class="text-center py-6 text-sm text-base-content/65">
           No tax credit tiers defined yet. Add a tier below to set up credit calculations.
         </td>
       </tr>

@@ -1,3 +1,4 @@
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -9,14 +10,14 @@ import { ConnectionCard } from './connection-card';
 
 @Component({
   selector: 'pc-person-connections',
-  imports: [ConnectionCard, AddConnectionDrawer, Icon],
+  imports: [EmptyState, ConnectionCard, AddConnectionDrawer, Icon],
   template: `
     <div class="flex flex-col gap-4">
       <!-- Header — the section title lives on the host page; this row only offers the add action -->
       <div class="flex items-center justify-end">
         <button type="button" class="btn btn-xs btn-primary gap-1.5" (click)="showAddDrawer.set(true)">
           <pc-icon name="plus" [size]="4"></pc-icon>
-          Add Connection
+          Add connection
         </button>
       </div>
 
@@ -30,9 +31,12 @@ import { ConnectionCard } from './connection-card';
         <!-- Only decide empty-vs-list once a fetch has finished, so a sub-300ms
              load (which never trips the skeleton) can't flash the empty state. -->
         @if (connections().length === 0) {
-          <div i18n class="text-center py-10 text-base-content/40 italic text-sm">
-            No connections recorded. Add one to start mapping this contact's network.
-          </div>
+          <pc-empty-state
+            icon="users"
+            [bordered]="false"
+            title="No connections yet"
+            hint="Add one to record who this person knows."
+          />
         } @else {
           <div class="flex flex-col gap-2">
             @for (conn of connections(); track conn.id) {
@@ -106,7 +110,7 @@ export class PersonConnections {
 
   protected async onRemove(id: string) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Remove Connection',
+      title: 'Remove connection',
       message: 'Are you sure you want to remove this connection?',
       confirmText: 'Remove',
       variant: 'danger',

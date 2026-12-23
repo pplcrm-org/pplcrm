@@ -2,11 +2,11 @@
   <div class="border-b border-base-200 pb-3 flex items-center justify-between">
     <h3 class="text-lg font-semibold flex items-center gap-2">
       <pc-icon name="calendar" class="text-primary" [size]="5"></pc-icon>
-      Donation Limit Periods
+      Donation limit periods
     </h3>
     <button type="button" class="btn btn-xs btn-primary" (click)="showAddPeriod.set(true)" [hidden]="showAddPeriod()">
       <pc-icon name="plus" [size]="3"></pc-icon>
-      Add Period
+      Add period
     </button>
   </div>
   <p class="text-xs text-base-content/60">
@@ -75,9 +75,9 @@
   <!-- Add period form -->
   @if (showAddPeriod()) {
   <div class="space-y-3 p-4 rounded-xl border border-base-300 bg-base-200/20 mt-1">
-    <h4 class="text-xs font-bold text-base-content/90">New Donation Period</h4>
+    <h4 class="text-xs font-bold text-base-content/90">New donation period</h4>
     <div class="flex flex-col gap-1.5">
-      <label class="text-xs font-semibold">Period Name</label>
+      <label class="text-xs font-semibold">Period name</label>
       <input
         type="text"
         class="input input-sm input-bordered bg-base-200/30"
@@ -102,7 +102,7 @@
     }
     <div class="grid grid-cols-2 gap-3">
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-semibold">Start Date</label>
+        <label class="text-xs font-semibold">Start date</label>
         <input
           type="date"
           class="input input-sm input-bordered bg-base-200/30"
@@ -111,7 +111,7 @@
         />
       </div>
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-semibold">End Date <span class="text-base-content/40">(optional)</span></label>
+        <label class="text-xs font-semibold">End date <span class="text-base-content/40">(optional)</span></label>
         <input
           type="date"
           class="input input-sm input-bordered bg-base-200/30"
@@ -135,7 +135,7 @@
     </div>
     <div class="flex items-center gap-2 pt-1">
       <button type="button" class="btn btn-sm btn-primary" (click)="addPeriod()" [disabled]="isSavingPeriod()">
-        @if (isSavingPeriod()) { <span class="loading loading-spinner loading-xs"></span> } Save Period
+        @if (isSavingPeriod()) { <span class="loading loading-spinner loading-xs"></span> } Save period
       </button>
       <!-- prettier-ignore -->
       <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="showAddPeriod.set(false)">

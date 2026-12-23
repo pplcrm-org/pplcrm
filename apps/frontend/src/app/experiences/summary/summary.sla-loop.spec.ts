@@ -217,7 +217,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(pageText()).toContain('Call back');
     });
 
-    it('"Load More" requests the next page and appends its rows', async () => {
+    it('"Load more" requests the next page and appends its rows', async () => {
       dashboardSvc.getBreachedTasks
         .mockResolvedValueOnce({ items: [{ id: 't1', name: 'Call back', due_at: null }], totalCount: 2, hasMore: true })
         .mockResolvedValueOnce({
@@ -229,7 +229,7 @@ describe('Summary SLA drill-down request count', () => {
       await click(TASKS_CONTROL);
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
 
-      await click('Load More');
+      await click('Load more');
       await settle();
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(2);
@@ -237,7 +237,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(dashboardSvc.getBreachedTasks).toHaveBeenNthCalledWith(2, 2, PAGE_SIZE);
       expect(pageText()).toContain('Call back');
       expect(pageText()).toContain('Send form');
-      expect(pageText()).not.toContain('Load More'); // the second page said there are no more rows
+      expect(pageText()).not.toContain('Load more'); // the second page said there are no more rows
     });
 
     it('reloading the stats while the drill-down is open requests the open list again, once', async () => {
@@ -292,7 +292,7 @@ describe('Summary SLA drill-down request count', () => {
       expect(pageText()).not.toContain('No conversations are past their response target.');
     });
 
-    it('"Load More" requests the next page and appends its rows', async () => {
+    it('"Load more" requests the next page and appends its rows', async () => {
       dashboardSvc.getBreachedEmails
         .mockResolvedValueOnce({
           items: [{ id: 'e1', from_email: 'ana@example.org', subject: 'Pothole on Main' }],
@@ -309,7 +309,7 @@ describe('Summary SLA drill-down request count', () => {
       await click(EMAILS_TAB);
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(1);
 
-      await click('Load More');
+      await click('Load more');
       await settle();
 
       expect(dashboardSvc.getBreachedEmails).toHaveBeenCalledTimes(2);

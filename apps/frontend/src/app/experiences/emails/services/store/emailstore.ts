@@ -348,7 +348,7 @@ export class EmailsStore {
       // failures now come back as `failedProviders` above, not as exceptions.
       if (msg.includes('No email accounts connected')) {
         const confirmed = await this.dialogs.confirm({
-          title: 'Email Account Connection Required',
+          title: 'Email account connection required',
           message:
             'No email account is connected. Would you like to connect a Microsoft or Google account now in Settings?',
           variant: 'info',

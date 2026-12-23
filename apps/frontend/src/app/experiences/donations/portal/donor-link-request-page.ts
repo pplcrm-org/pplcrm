@@ -1,3 +1,4 @@
+import { Icon } from '@icons/icon';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { DonorPortalApiError, DonorPortalApiService } from './donor-portal-api';
@@ -9,22 +10,23 @@ import { DonorPortalApiError, DonorPortalApiService } from './donor-portal-api';
  */
 @Component({
   selector: 'pc-donor-link-request-page',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
       @if (sent()) {
         <div class="w-full max-w-[440px] pc-panel p-8 text-center">
           <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
-            ✓
+            <pc-icon name="check-circle" [size]="7"></pc-icon>
           </div>
-          <h1 class="mb-2 text-xl font-semibold text-base-content">Check your email</h1>
+          <h1 class="mb-2 text-xl font-bold text-base-content">Check your email</h1>
           <p class="text-sm text-base-content/60">
             If that address matches our records, your giving link is on its way. It can take a few minutes to arrive.
           </p>
         </div>
       } @else {
         <div class="w-full max-w-[440px] pc-panel p-8">
-          <h1 class="mb-1 text-xl font-semibold text-base-content">Get your giving link</h1>
+          <h1 class="mb-1 text-xl font-bold text-base-content">Get your giving link</h1>
           <p class="mb-6 text-sm leading-relaxed text-base-content/60">
             Enter the email address you used to donate and we will send you a private link to your giving page.
           </p>
@@ -54,7 +56,7 @@ import { DonorPortalApiError, DonorPortalApiService } from './donor-portal-api';
             </button>
           </form>
 
-          <p class="mt-6 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+          <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
         </div>
       }
     </div>

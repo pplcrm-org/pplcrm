@@ -331,7 +331,7 @@ export class PersonForm implements OnInit {
     const id = this.id();
     if (!id) return;
     const confirmed = await this.confirmDlg.confirm({
-      title: 'Delete Person',
+      title: 'Delete person',
       message: 'Are you sure you want to delete this person? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -527,7 +527,7 @@ export class PersonForm implements OnInit {
     if (!this.person()) return;
 
     const confirmed = await this.confirmDlg.confirm({
-      title: 'Remove Address',
+      title: 'Remove address',
       message: 'This will move the person to a new blank household (clearing address). Continue?',
       variant: 'danger',
       confirmText: 'Remove',

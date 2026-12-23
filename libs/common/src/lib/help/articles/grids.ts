@@ -107,7 +107,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'advanced', text: 'Per-column filters' },
       {
         kind: 'p',
-        text: 'Open **Advanced Filters** to set one condition per column. A row must match all the conditions to appear. To filter a single column, open its header menu and select **Filter**. The rows update when you pause typing.',
+        text: 'Open **Advanced filters** to set one condition per column. A row must match all the conditions to appear. To filter a single column, open its header menu and select **Filter**. The rows update when you pause typing.',
       },
       { kind: 'h2', id: 'builder', text: 'The query builder' },
       {

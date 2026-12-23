@@ -9,7 +9,7 @@
     <!-- Task Name -->
     <div class="form-control w-full">
       <label class="label font-semibold text-sm" for="ct-name">
-        <span class="label-text">Task Name <span class="text-error">*</span></span>
+        <span class="label-text">Task name <span class="text-error">*</span></span>
       </label>
       <input
         id="ct-name"
@@ -70,7 +70,7 @@
       <!-- Due Date -->
       <div class="form-control w-full">
         <label class="label font-semibold text-sm" for="ct-due">
-          <span class="label-text">Due Date</span>
+          <span class="label-text">Due date</span>
         </label>
         <input
           id="ct-due"
@@ -101,10 +101,10 @@
     <!-- Team -->
     <div class="form-control w-full">
       <label class="label font-semibold text-sm" for="ct-team">
-        <span class="label-text">Associated Team</span>
+        <span class="label-text">Team</span>
       </label>
       <select id="ct-team" class="select select-bordered w-full focus:select-primary" [formField]="form.team_id">
-        <option value="">No Team</option>
+        <option value="">No team</option>
         @for (t of teamsList(); track t.id) {
         <option [value]="t.id">{{ t.name }}</option>
         }
@@ -126,7 +126,7 @@
       <span class="loading loading-spinner loading-sm"></span>
       } @else {
       <pc-icon name="plus" [size]="4"></pc-icon>
-      } Create Task
+      } Create task
     </button>
   </div>
 </pc-modal-shell>

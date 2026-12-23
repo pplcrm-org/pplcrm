@@ -17,7 +17,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due Today, Coming Up, No due date, and Done headings. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
+          '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due today, Coming up, No due date, and Done headings. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
           '[Task board](/tasks/board) shows one column per status: To do, In progress, Waiting, Done. Drag a card to another column to change its status, or drag it up and down within a column to set the order you want; the order sticks. Prefer the keyboard? The ‹ › buttons on a card still move it one column and dim at either end of the row. Jump to the board anytime with `g` then `b`.',
           'Select **Open board** or **Open list** in the header to switch views.',
         ],
@@ -32,7 +32,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Click the description, or **Edit Description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save Description** to keep your changes, or **Cancel** to discard them.',
+        text: 'Click the description, or **Edit description**, to change it. The editor’s toolbar has text styles, headings, lists, indents, right-to-left text, colors, fonts, sizes, alignment, links, images, videos and tables. Press `Ctrl+K` (`⌘K` on a Mac) to add a link. Select **Save description** to keep your changes, or **Cancel** to discard them.',
       },
       { kind: 'h2', id: 'accountability', text: 'Assignment, due dates, and SLAs' },
       {

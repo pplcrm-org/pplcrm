@@ -213,8 +213,8 @@ export class PeopleFilterGrid {
   private readonly grid = viewChild(DataGrid);
 
   protected col: ColDef[] = [
-    { field: 'first_name', headerName: 'First Name' },
-    { field: 'last_name', headerName: 'Last Name' },
+    { field: 'first_name', headerName: 'First name' },
+    { field: 'last_name', headerName: 'Last name' },
     { field: 'email', headerName: 'Email' },
     { field: 'mobile', headerName: 'Mobile' },
     { field: 'tags', headerName: 'Tags' },

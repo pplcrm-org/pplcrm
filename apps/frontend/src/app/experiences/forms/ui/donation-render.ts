@@ -1,3 +1,4 @@
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { onlineDonationLimitsLabel } from '@common';
 
@@ -13,17 +14,11 @@ import { FormDetail } from '../services/forms-service';
  */
 @Component({
   selector: 'pc-donation-render',
+  imports: [PublicOrgHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto w-full max-w-[440px] pc-panel p-8" [class.opacity-70]="closed()">
-      <div class="mb-5 flex items-center gap-2">
-        <div
-          class="flex size-7 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
-        >
-          {{ orgInitials() }}
-        </div>
-        <span class="text-sm font-medium text-base-content">{{ orgName() }}</span>
-      </div>
+      <pc-public-org-header class="mb-5 block" [name]="orgName()" />
 
       @if (closed()) {
         <h2 class="mb-2 text-2xl font-bold text-base-content">This form is closed</h2>
@@ -110,12 +105,5 @@ export class DonationFormRenderComponent {
     const label = this.form().submit_label?.trim();
     if (label) return label;
     return this.recurring() ? 'Give monthly' : 'Donate';
-  });
-
-  protected readonly orgInitials = computed(() => {
-    const name = this.orgName().trim();
-    if (!name) return 'pC';
-    const parts = name.split(/\s+/).slice(0, 2);
-    return parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'pC';
   });
 }

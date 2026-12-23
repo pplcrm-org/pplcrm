@@ -32,7 +32,7 @@
        legal wording on a tax document, and it does so silently, because a pre-selected field
        looks answered. -->
   @if (receiptRegimeHint(); as hint) { @if (hint.kind === 'suggested') {
-  <div class="alert alert-info max-w-xl text-xs">
+  <div class="alert border border-info/30 bg-info/10 text-base-content max-w-xl text-xs">
     <pc-icon name="information-circle" [size]="4"></pc-icon>
     <span>
       <span class="font-semibold">Your campaign's office suggests {{ suggestedRegimeLabel() }}.</span>
@@ -40,7 +40,7 @@
     </span>
   </div>
   } @else {
-  <div class="alert alert-info max-w-xl text-xs">
+  <div class="alert border border-info/30 bg-info/10 text-base-content max-w-xl text-xs">
     <pc-icon name="information-circle" [size]="4"></pc-icon>
     <span>
       <span class="font-semibold">No receipting regime applies to this campaign.</span>
@@ -50,13 +50,13 @@
   </div>
   } } @if (regimeSpec(); as spec) {
   <!-- Counsel caveat: plain language, never printed on receipts -->
-  <div class="alert alert-warning text-xs">
+  <div class="alert border border-warning/30 bg-warning/10 text-base-content text-xs">
     <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
     <span>{{ spec.settingsCaveat }}</span>
   </div>
 
   @if (regimeIsExternal()) {
-  <div class="alert alert-info text-xs">
+  <div class="alert border border-info/30 bg-info/10 text-base-content text-xs">
     <pc-icon name="information-circle" [size]="4"></pc-icon>
     <span>{{ spec.externalExplanation }}</span>
   </div>

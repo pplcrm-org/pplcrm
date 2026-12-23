@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Icon } from '@icons/icon';
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, safeRedirectUrl } from '../../../../../../../libs/common/src';
 
@@ -25,6 +27,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
  */
 @Component({
   selector: 'pc-public-form',
+  imports: [Icon, PublicOrgHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
@@ -34,16 +37,9 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
         }
         @case ('open') {
           <div class="w-full max-w-[440px] pc-panel p-8">
-            <div class="mb-4 flex items-center gap-2">
-              <div
-                class="flex size-7 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
-              >
-                {{ orgInitials() }}
-              </div>
-              <span class="text-sm font-medium text-base-content">{{ orgName() }}</span>
-            </div>
+            <pc-public-org-header class="mb-4 block" [name]="orgName()" />
 
-            <h1 class="mb-1 text-xl font-semibold text-base-content">{{ form()!.name }}</h1>
+            <h1 class="mb-1 text-xl font-bold text-base-content">{{ form()!.name }}</h1>
             @if (form()!.description) {
               <p class="mb-6 text-sm leading-relaxed text-base-content/60">{{ form()!.description }}</p>
             } @else {
@@ -136,33 +132,33 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
               </button>
             </form>
 
-            <p class="mt-6 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+            <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
           </div>
         }
         @case ('thanks') {
           <div class="w-full max-w-[440px] pc-panel p-8 text-center">
             <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
-              ✓
+              <pc-icon name="check-circle" [size]="7"></pc-icon>
             </div>
-            <h1 class="mb-2 text-xl font-semibold text-base-content">{{ form()?.thanks_title || 'Thank you!' }}</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">{{ form()?.thanks_title || 'Thank you!' }}</h1>
             <p class="text-sm text-base-content/60">{{ form()?.thanks_body || 'Your response has been recorded.' }}</p>
           </div>
         }
         @case ('error') {
           <div class="w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load this form</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load this form</h1>
             <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
           </div>
         }
         @case ('notfound') {
           <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">Form not found</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">Form not found</h1>
             <p class="text-sm text-base-content/60">Check the address and try again.</p>
           </div>
         }
         @case ('closed') {
           <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">This form is closed</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">This form is closed</h1>
             <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking new responses here right now.</p>
           </div>
         }
@@ -183,11 +179,6 @@ export class PublicFormComponent implements OnInit {
 
   private readonly values = new Map<string, string>();
   private readonly checks = new Map<string, Set<string>>();
-
-  protected readonly orgInitials = computed(() => {
-    const parts = this.orgName().trim().split(/\s+/).slice(0, 2);
-    return parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'pC';
-  });
 
   public ngOnInit(): void {
     void this.load();

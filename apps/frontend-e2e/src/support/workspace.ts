@@ -159,7 +159,7 @@ export async function signIn(page: Page, user: SeededUser): Promise<void> {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(user.email);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Enter your password')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 30_000 });
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 60_000 });

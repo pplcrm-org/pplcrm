@@ -1,9 +1,9 @@
 <div class="p-6 max-w-7xl mx-auto">
   <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
     <div>
-      <h1 class="text-2xl font-bold tracking-tight text-base-content flex items-center gap-2">
-        <pc-icon [name]="icon()" class="text-primary" [size]="7"></pc-icon>
-        Manage Duplicate {{ title() }}
+      <h1 class="text-xl font-bold text-base-content flex items-center gap-2">
+        <pc-icon [name]="icon()" class="text-primary" [size]="5"></pc-icon>
+        Duplicate {{ title() | lowercase }}
       </h1>
       <p class="text-sm text-base-content/60 mt-1">{{ description() }}</p>
       @if (!isLoading() && !loadFailed() && !isEmpty() && sweepSentence()) {
@@ -27,9 +27,9 @@
     <button type="button" class="btn btn-outline btn-primary btn-sm mt-1" (click)="retry.emit()">Try again</button>
   </pc-empty-state>
   } @if (!isLoading() && !loadFailed() && isEmpty()) {
-  <div class="card bg-base-100 border border-base-300 shadow-xl max-w-xl mx-auto mt-10">
+  <div class="card pc-panel max-w-xl mx-auto mt-10">
     <div class="card-body items-center text-center py-16">
-      <div class="w-20 h-20 rounded-full bg-success/15 flex items-center justify-center mb-4 animate-bounce">
+      <div class="w-20 h-20 rounded-full bg-success/15 flex items-center justify-center mb-4">
         <pc-icon name="check-circle" class="text-success" [size]="10"></pc-icon>
       </div>
       <h2 class="card-title text-xl font-bold text-success">No duplicates waiting</h2>

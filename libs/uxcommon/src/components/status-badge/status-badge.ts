@@ -5,7 +5,7 @@ export type PcStatusType = 'success' | 'warning' | 'error' | 'info' | 'neutral' 
 @Component({
   selector: 'pc-status-badge',
   template: `
-    <span class="badge whitespace-nowrap font-semibold uppercase" [class]="badgeClass()">
+    <span class="badge whitespace-nowrap font-semibold" [class]="badgeClass()">
       <ng-content></ng-content>
     </span>
   `,
@@ -24,15 +24,15 @@ export class StatusBadge {
 
     switch (t) {
       case 'success':
-        return cls + 'badge-success text-success-content';
+        return cls + 'badge-success';
       case 'warning':
-        return cls + 'badge-warning text-warning-content';
+        return cls + 'badge-warning';
       case 'error':
-        return cls + 'badge-error text-error-content';
+        return cls + 'badge-error';
       case 'info':
-        return cls + 'badge-info text-info-content';
+        return cls + 'badge-info';
       case 'neutral':
-        return cls + 'badge-neutral text-neutral-content';
+        return cls + 'badge-neutral';
       default:
         return cls + 'badge-ghost';
     }

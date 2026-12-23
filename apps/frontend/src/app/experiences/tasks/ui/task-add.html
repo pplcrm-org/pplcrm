@@ -1,17 +1,12 @@
-<section
-  class="max-w-2xl mx-auto my-8 p-8 bg-base-100 rounded-3xl border border-base-200 shadow-xl space-y-6 transition-all duration-300 hover:shadow-2xl"
->
+<section class="pc-panel max-w-2xl mx-auto my-8 p-8 space-y-6">
   <!-- Stacks below sm so the action buttons drop under the title instead of
        painting over the wrapped heading. -->
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-base-200/60 pb-5">
     <div>
-      <h1 class="text-2xl font-bold text-primary flex items-center gap-3">
-        <span class="p-2 bg-primary/10 rounded-xl">
-          <pc-icon name="plus" class="text-primary"></pc-icon>
-        </span>
-        Create New Task
-      </h1>
-      <p class="text-sm text-neutral-400 mt-2">Add a new task to assign, track priority, status, and deadlines.</p>
+      <h1 class="text-xl font-bold text-base-content">New task</h1>
+      <p class="mt-1 text-[13px] text-base-content/65">
+        Add a new task to assign, track priority, status, and deadlines.
+      </p>
     </div>
     <pc-form-actions
       [isLoading]="submitting()"
@@ -19,7 +14,7 @@
       [saveAlwaysEnabled]="true"
       (btn1Clicked)="submit($event)"
       [buttonsToShow]="'two'"
-      [btn1Text]="'Create Task'"
+      [btn1Text]="'Create task'"
       [btn1Icon]="'save'"
     ></pc-form-actions>
   </div>
@@ -27,8 +22,8 @@
   <form class="space-y-6" (submit)="submit($event)" novalidate>
     <!-- Task Name -->
     <div class="form-control w-full">
-      <label class="label font-semibold text-sm" for="name">
-        <span class="label-text">Task Name <span class="text-error">*</span></span>
+      <label class="label mb-1.5 font-semibold text-sm text-base-content" for="name">
+        <span class="label-text">Task name <span class="text-error">*</span></span>
       </label>
       <input
         #nameInput
@@ -51,8 +46,8 @@
 
     <!-- Details / Description -->
     <div class="form-control w-full">
-      <label class="label font-semibold text-sm" for="details">
-        <span class="label-text">Description / Details</span>
+      <label class="label mb-1.5 font-semibold text-sm text-base-content" for="details">
+        <span class="label-text">Description</span>
       </label>
       <textarea
         id="details"
@@ -73,7 +68,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Status -->
       <div class="form-control w-full">
-        <label class="label font-semibold text-sm" for="status">
+        <label class="label mb-1.5 font-semibold text-sm text-base-content" for="status">
           <span class="label-text">Status</span>
         </label>
         <select
@@ -89,7 +84,7 @@
 
       <!-- Priority -->
       <div class="form-control w-full">
-        <label class="label font-semibold text-sm" for="priority">
+        <label class="label mb-1.5 font-semibold text-sm text-base-content" for="priority">
           <span class="label-text">Priority</span>
         </label>
         <select
@@ -106,8 +101,8 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Due -->
-      <div class="form-control w-full">
-        <label class="label font-semibold text-sm">
+      <div class="form-control flex w-full flex-col items-start">
+        <label class="label mb-1.5 font-semibold text-sm text-base-content">
           <span class="label-text">Due</span>
         </label>
         <div class="join">
@@ -140,7 +135,7 @@
 
       <!-- Assigned To -->
       <div class="form-control w-full">
-        <label class="label font-semibold text-sm" for="assigned_to">
+        <label class="label mb-1.5 font-semibold text-sm text-base-content" for="assigned_to">
           <span class="label-text">Assignee</span>
         </label>
         <select
@@ -157,17 +152,17 @@
     </div>
 
     <div class="grid grid-cols-1 gap-6">
-      <!-- Associated Team -->
+      <!-- Team -->
       <div class="form-control w-full">
-        <label class="label font-semibold text-sm" for="team_id">
-          <span class="label-text">Associated Team</span>
+        <label class="label mb-1.5 font-semibold text-sm text-base-content" for="team_id">
+          <span class="label-text">Team</span>
         </label>
         <select
           id="team_id"
           class="select select-bordered w-full focus:select-primary transition-all duration-200"
           [formField]="form.team_id"
         >
-          <option value="">No Team</option>
+          <option value="">No team</option>
           @for (t of teamsList(); track t.id) {
           <option [value]="t.id">{{ t.name }}</option>
           }
@@ -176,7 +171,7 @@
     </div>
 
     @if (error()) {
-    <div class="alert alert-error py-3 text-sm text-error-content rounded-xl flex items-center gap-2">
+    <div class="alert alert-error py-3 text-sm rounded-xl flex items-center gap-2">
       <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
       <span>{{ error() }}</span>
     </div>

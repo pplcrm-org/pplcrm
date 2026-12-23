@@ -1,3 +1,5 @@
+import { Icon } from '@icons/icon';
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -69,7 +71,7 @@ const COUNTRY_OPTIONS = [
 @Component({
   selector: 'pc-public-event',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink],
+  imports: [Icon, PublicOrgHeader, DatePipe, RouterLink],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
       @switch (state()) {
@@ -85,19 +87,12 @@ const COUNTRY_OPTIONS = [
             }
 
             <div class="pc-panel p-8">
-              <div class="mb-4 flex items-center gap-2">
-                <div
-                  class="flex size-7 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
-                >
-                  {{ orgInitials() }}
-                </div>
-                <span class="text-sm font-medium text-base-content">{{ orgName() }}</span>
-              </div>
+              <pc-public-org-header class="mb-4 block" [name]="orgName()" />
 
               <p class="pc-eyebrow mb-1">
                 {{ kind === 'volunteer' ? 'Volunteer event' : 'Event' }}
               </p>
-              <h1 class="mb-1 text-xl font-semibold text-base-content">{{ event()!.name }}</h1>
+              <h1 class="mb-1 text-xl font-bold text-base-content">{{ event()!.name }}</h1>
               @if (event()!.description) {
                 <p class="mb-4 text-sm leading-relaxed text-base-content/60">{{ event()!.description }}</p>
               }
@@ -236,16 +231,16 @@ const COUNTRY_OPTIONS = [
                 </form>
               }
 
-              <p class="mt-6 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+              <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
             </div>
           </div>
         }
         @case ('thanks') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
             <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
-              ✓
+              <pc-icon name="check-circle" [size]="7"></pc-icon>
             </div>
-            <h1 class="mb-2 text-xl font-semibold text-base-content">
+            <h1 class="mb-2 text-xl font-bold text-base-content">
               {{ kind === 'volunteer' ? 'You’re signed up!' : 'You’re registered!' }}
             </h1>
             @if (event(); as details) {
@@ -261,13 +256,13 @@ const COUNTRY_OPTIONS = [
         }
         @case ('error') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">We couldn’t load this event</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load this event</h1>
             <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
           </div>
         }
         @case ('notfound') {
           <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-semibold text-base-content">Event not found</h1>
+            <h1 class="mb-2 text-xl font-bold text-base-content">Event not found</h1>
             <p class="text-sm text-base-content/60">This event doesn’t exist or hasn’t been published yet.</p>
           </div>
         }
@@ -294,11 +289,6 @@ export class PublicEventComponent implements OnInit {
   protected readonly submitting = signal(false);
 
   private readonly values = new Map<string, string>();
-
-  protected readonly orgInitials = computed(() => {
-    const parts = this.orgName().trim().split(/\s+/).slice(0, 2);
-    return parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'pC';
-  });
 
   /**
    * The signup form's fields, from the event's legacy string[] config ("mobile:required").

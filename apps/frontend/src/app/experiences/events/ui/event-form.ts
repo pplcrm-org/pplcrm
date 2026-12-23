@@ -198,7 +198,7 @@ export class EventFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event Page',
+      title: 'Delete event page',
       message: 'Are you sure you want to delete this event page? All registrations will also be deleted.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -245,7 +245,7 @@ export class EventFormComponent implements OnInit {
 
   protected async deleteTicketType(id: string) {
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Ticket Type',
+      title: 'Delete ticket type',
       message: 'Delete this ticket type?',
       variant: 'danger',
       confirmText: 'Delete',

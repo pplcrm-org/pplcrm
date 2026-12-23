@@ -35,7 +35,7 @@ function agoLabel(iso: string | null): string {
   imports: [PcMap, RouterLink],
   template: `
     @if (visible() && data(); as d) {
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="mb-3 flex flex-wrap items-center gap-3">
           <h3 class="pc-eyebrow">Canvassing today</h3>
           @if (d.open; as open) {

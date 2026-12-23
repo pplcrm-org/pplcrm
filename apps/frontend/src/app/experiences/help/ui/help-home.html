@@ -50,7 +50,7 @@
       @for (result of results(); track result.article.id) {
       <a
         [routerLink]="['/help', result.article.id]"
-        class="card block border border-base-300 bg-base-100 shadow-sm transition-all duration-150 hover:border-primary/40 hover:shadow-md"
+        class="card pc-panel block transition-all duration-150 hover:border-primary/40"
       >
         <div class="card-body gap-1.5 p-4">
           <p class="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-base-content/50">
@@ -91,7 +91,7 @@
   <!-- Browse by category -->
   <div class="mt-10 grid gap-4 sm:grid-cols-2">
     @for (section of sections; track section.category.id) {
-    <section class="card border border-base-300 bg-base-100 shadow-sm">
+    <section class="card pc-panel">
       <div class="card-body gap-3 p-5">
         <div class="flex items-center gap-3">
           <div class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -128,7 +128,7 @@
   </div>
 
   <!-- Report a bug -->
-  <div class="mt-10 flex items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100 p-5">
+  <div class="pc-panel mt-10 flex items-center justify-between gap-3 p-5">
     <div class="flex items-center gap-3 min-w-0">
       <div class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary/10 text-primary">
         <pc-icon name="bug-ant" [size]="5"></pc-icon>

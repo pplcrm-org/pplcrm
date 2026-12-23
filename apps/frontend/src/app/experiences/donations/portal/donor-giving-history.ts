@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { formatMoney, RECEIPT_KIND_LABELS, toWorkspaceCurrency } from '@common';
@@ -22,7 +23,7 @@ const METHOD_LABELS: Record<string, string> = {
 @Component({
   selector: 'pc-donor-giving-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, StatusBadge],
+  imports: [SentenceLabelPipe, DatePipe, StatusBadge],
   template: `
     <div class="pc-panel flex flex-col gap-4 p-5">
       <div>
@@ -57,7 +58,7 @@ const METHOD_LABELS: Record<string, string> = {
                     @if (gift.refunded_at || gift.status === 'refunded') {
                       <pc-status-badge type="neutral">Refunded</pc-status-badge>
                     } @else if (gift.status !== 'succeeded') {
-                      <pc-status-badge type="neutral">{{ gift.status }}</pc-status-badge>
+                      <pc-status-badge type="neutral">{{ gift.status | sentenceLabel }}</pc-status-badge>
                     } @else if (gift.refunded_amount_cents > 0) {
                       <pc-status-badge type="neutral"
                         >{{ money(gift, gift.refunded_amount_cents) }} of

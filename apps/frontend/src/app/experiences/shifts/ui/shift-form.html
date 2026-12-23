@@ -96,7 +96,7 @@
 
           <div class="divider mt-4"></div>
           <div>
-            <h4 class="font-bold text-md">Collected Fields</h4>
+            <h4 class="font-bold text-md">Collected fields</h4>
             <h5>Choose which fields appear on the public signup form.</h5>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
@@ -107,7 +107,7 @@
 
           <h4 class="font-bold text-sm text-base-content flex items-center gap-2">
             <pc-icon name="user-circle" class="text-primary" [size]="5"></pc-icon>
-            Organizer Contact Point
+            Organizer contact point
           </h4>
           <p class="text-xs text-base-content/60">
             Provide contact info for constituents who have questions about this shift.
@@ -116,14 +116,14 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
               id="contact-email"
-              label="Contact Email"
+              label="Contact email"
               type="email"
               [formField]="form.contact_email"
               placeholder="organizer@example.com"
             ></pc-input>
             <pc-input
               id="contact-phone"
-              label="Contact Phone"
+              label="Contact phone"
               [formField]="form.contact_phone"
               placeholder="E.g., 555-0199"
             ></pc-input>
@@ -133,19 +133,19 @@
         <!-- Roster Management (Only for existing events) -->
         @if (!isNew()) {
         <pc-card
-          title="Shift Roster"
+          title="Shift roster"
           subtitle="Sign up volunteers and record their attendance and hours."
           icon="user-group"
         >
           <div pc-card-actions class="badge badge-primary gap-1">
-            {{ activeRosterCount() }} Signed Up @if (detail()?.capacity !== null && detail()?.capacity !== undefined) {
+            {{ activeRosterCount() }} Signed up @if (detail()?.capacity !== null && detail()?.capacity !== undefined) {
             <span>/ {{ detail()?.capacity }} Max</span>
             }
           </div>
 
           <!-- Search to Add Volunteers -->
           <div class="relative space-y-1">
-            <label class="label text-xs font-semibold text-base-content/65 uppercase">Add Volunteer to Roster</label>
+            <label class="label text-xs font-semibold text-base-content/65 uppercase">Add volunteer to roster</label>
             <div class="relative">
               <input
                 type="text"
@@ -213,7 +213,7 @@
               <tbody class="divide-y divide-base-200">
                 @if (roster().length === 0) {
                 <tr>
-                  <td colspan="5" class="text-center py-8 text-base-content/60 italic">
+                  <td colspan="5" class="text-center py-8 text-sm text-base-content/65">
                     No volunteers signed up for this event yet.
                   </td>
                 </tr>
@@ -241,9 +241,9 @@
                       [class.select-warning]="shift.status === 'signed_up'"
                       [class.select-error]="shift.status === 'no_show'"
                     >
-                      <option value="signed_up">Signed Up</option>
+                      <option value="signed_up">Signed up</option>
                       <option value="attended">Attended</option>
-                      <option value="no_show">No Show</option>
+                      <option value="no_show">No show</option>
                       <option value="cancelled">Cancelled</option>
                     </select>
                   </td>
@@ -305,7 +305,7 @@
       <div class="space-y-6">
         @if (!isNew() && publicUrl()) {
         <pc-card
-          title="Public Signup Link"
+          title="Public signup link"
           subtitle="Constituents can use this URL to view the event and sign up for this shift."
           icon="globe-americas"
         >
@@ -320,7 +320,7 @@
             <button
               type="button"
               class="btn btn-primary btn-sm btn-square"
-              title="Copy Link"
+              title="Copy link"
               (click)="copyToClipboard(publicUrl())"
             >
               <pc-icon name="document-duplicate" [size]="5"></pc-icon>
@@ -365,7 +365,7 @@
 
           <pc-input
             id="capacity"
-            label="Volunteer Capacity"
+            label="Volunteer capacity"
             type="number"
             [formField]="form.capacity"
             placeholder="Unlimited"
@@ -376,7 +376,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send Shift Reminder</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Send shift reminder</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send automated reminder emails to signed up volunteers 24 hours before the shift start time.
                 </p>
@@ -390,7 +390,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send Signup Confirmation</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Send signup confirmation</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send a confirmation email with shift and coordinator details to constituents when they sign up.
                 </p>
@@ -408,7 +408,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Send Volunteer Alert</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Send volunteer alert</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   Send email alert notifications to the event coordinator or organization admins upon new volunteer
                   signups.
@@ -427,7 +427,7 @@
           <div class="form-control">
             <label class="label cursor-pointer flex justify-between items-start gap-4 whitespace-normal">
               <div class="flex-1 min-w-0">
-                <span class="label-text font-bold text-sm whitespace-normal">Private Event</span>
+                <span class="label-text font-bold text-sm whitespace-normal">Private event</span>
                 <p class="text-[11px] text-base-content/60 font-normal mt-0.5 whitespace-normal break-words">
                   If enabled, this event will not be shown on the public upcoming list. Only constituents with the
                   direct link can sign up.
@@ -440,7 +440,7 @@
 
         <!-- Event Summary Panel -->
         @if (!isNew()) {
-        <pc-entity-overview title="Event Overview" [createdAt]="detail()?.created_at" createdBy="Representative">
+        <pc-entity-overview title="Event overview" [createdAt]="detail()?.created_at" createdBy="Representative">
           <div pc-overview-prefix class="space-y-2 mb-2">
             <div class="flex justify-between">
               <span>Start:</span>
@@ -459,7 +459,7 @@
     @if (!isNew() && publicUrl()) {
     <pc-public-link-panel
       [url]="publicUrl()"
-      label="Public Signup Link"
+      label="Public signup link"
       subtitle="Share this link so volunteers can sign up for the shift."
     ></pc-public-link-panel>
     }

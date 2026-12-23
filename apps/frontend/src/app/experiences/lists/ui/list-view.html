@@ -5,16 +5,16 @@
     <div class="flex items-center gap-3">
       <div>
         <div class="flex items-center gap-2">
-          <h1 class="text-2xl font-bold tracking-tight text-base-content flex items-center gap-2">
-            <pc-icon name="queue-list" class="text-primary" [size]="6"></pc-icon>
+          <h1 class="text-xl font-bold tracking-tight text-base-content flex items-center gap-2">
+            <pc-icon name="queue-list" class="text-primary" [size]="5"></pc-icon>
             {{ listData()?.name }}
           </h1>
           @if (listData()?.is_dynamic) {
-          <span class="badge badge-primary font-semibold text-xs py-2 px-3 shadow-sm rounded-md">Dynamic List</span>
+          <span class="badge badge-primary font-semibold">Dynamic list</span>
           } @else {
-          <span class="badge badge-neutral font-semibold text-xs py-2 px-3 shadow-sm rounded-md">Static List</span>
+          <span class="badge badge-neutral font-semibold">Static list</span>
           } @if (isSystem()) {
-          <span class="badge badge-ghost font-semibold text-xs py-2 px-3 rounded-md">Built in</span>
+          <span class="badge badge-ghost font-semibold">Built in</span>
           }
         </div>
         <p class="text-sm text-base-content/60 mt-1">{{ listData()?.description || 'No description provided' }}</p>
@@ -25,7 +25,7 @@
     <div class="flex flex-wrap items-center gap-2 self-start sm:self-center">
       @if (listData()?.is_dynamic) {
       <div class="text-xs text-base-content/60 text-right hidden md:block mr-2">
-        <div>Last Refreshed</div>
+        <div>Last refreshed</div>
         <div class="font-semibold text-base-content">{{ formatDate(listData()?.last_refreshed_at) }}</div>
       </div>
       <button
@@ -37,17 +37,17 @@
         <span class="loading loading-spinner loading-xs"></span>
         Refreshing... } @else {
         <pc-icon name="arrow-path" [size]="4"></pc-icon>
-        Refresh Now }
+        Refresh now }
       </button>
       }
       <!-- Built-in lists (§8) can't be deleted, so the button is absent rather
            than present-and-failing. Editing stays open — the description is. -->
       <pc-form-actions
         [isLoading]="loading()"
-        [btn1Text]="'Edit List'"
+        [btn1Text]="'Edit list'"
         [btn1Icon]="'pencil-square'"
         [showDelete]="!isSystem()"
-        [deleteText]="'Delete List'"
+        [deleteText]="'Delete list'"
         (deleteClicked)="deleteList()"
         (btn1Clicked)="editList()"
       ></pc-form-actions>
@@ -65,7 +65,7 @@
   <!-- KPI Stats Cards -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
     <pc-stat-card
-      [title]="'List Size'"
+      [title]="'List size'"
       [value]="memberCount()"
       [description]="'Targeting ' + (isPeople() ? 'People' : 'Households')"
       [icon]="'users'"
@@ -74,7 +74,7 @@
     ></pc-stat-card>
 
     <pc-stat-card
-      [title]="'Newsletters Sent'"
+      [title]="'Newsletters sent'"
       [value]="stats()?.totalNewsletters || 0"
       [description]="'Campaign dispatches'"
       [icon]="'megaphone'"
@@ -83,7 +83,7 @@
     ></pc-stat-card>
 
     <pc-stat-card
-      [title]="'Avg Open Rate'"
+      [title]="'Avg open rate'"
       [value]="formatPercent(stats()?.avgOpenRate)"
       [icon]="'envelope'"
       [iconBgClass]="'bg-accent/10'"
@@ -95,7 +95,7 @@
     </pc-stat-card>
 
     <pc-stat-card
-      [title]="'Avg Click Rate'"
+      [title]="'Avg click rate'"
       [value]="formatPercent(stats()?.avgClickRate)"
       [icon]="'chart-pie'"
       [iconBgClass]="'bg-info/10'"
@@ -118,16 +118,16 @@
     </pc-tab-panel>
 
     <pc-tab-panel id="newsletters" [activeTab]="activeTab()">
-      <div class="card bg-base-100 border border-base-200/50 shadow-md overflow-hidden">
+      <div class="card pc-panel overflow-hidden">
         <div class="px-6 py-4 border-b border-base-200 flex justify-between items-center bg-base-100/50">
-          <h2 class="text-lg font-bold text-base-content">Newsletter Campaigns History</h2>
+          <h2 class="text-lg font-bold text-base-content">Newsletter campaigns history</h2>
           <span class="text-xs text-base-content/50">Sent newsletters targeting this list</span>
         </div>
 
         <div class="overflow-x-auto">
           @if (!stats()?.newsletters || stats()?.newsletters?.length === 0) {
           <div class="p-12 text-center text-base-content/50">
-            <pc-icon name="megaphone" [size]="12" class="mx-auto mb-3 opacity-30"></pc-icon>
+            <pc-icon name="megaphone" [size]="12" class="flex justify-center mb-3 opacity-30"></pc-icon>
             <p class="font-medium text-base">No campaign emails sent to this list</p>
             <p class="text-xs mt-1">
               Sent newsletters targeting this list will appear here with engagement statistics.
@@ -137,12 +137,12 @@
           <table class="table pc-table w-full">
             <thead>
               <tr>
-                <th>Newsletter Name</th>
+                <th>Newsletter name</th>
                 <th>Subject</th>
-                <th>Send Date</th>
+                <th>Send date</th>
                 <th class="text-right">Recipients</th>
-                <th class="text-right">Open Rate</th>
-                <th class="text-right">Click Rate</th>
+                <th class="text-right">Open rate</th>
+                <th class="text-right">Click rate</th>
                 <th class="text-center">Actions</th>
               </tr>
             </thead>
@@ -166,7 +166,7 @@
                 <td class="text-center">
                   <a [routerLink]="['/newsletters', n.id]" class="btn btn-outline btn-primary btn-xs gap-1">
                     <pc-icon name="presentation-chart-line" [size]="4"></pc-icon>
-                    View Report
+                    View report
                   </a>
                 </td>
               </tr>

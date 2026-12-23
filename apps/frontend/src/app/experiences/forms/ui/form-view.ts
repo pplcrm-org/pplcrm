@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, effect, inject, input, signal, computed, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -28,6 +29,7 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 @Component({
   selector: 'pc-form-view',
   imports: [
+    SentenceLabelPipe,
     StatusBadge,
     DatePipe,
     RouterModule,
@@ -265,7 +267,7 @@ ${
     if (!this.id()) return;
     const backRoute: string = this.route.snapshot.data['backRoute'] ?? '/forms';
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Web Form',
+      title: 'Delete form',
       message:
         'Are you sure you want to delete this web form? This action cannot be undone. ' +
         'Only a draft with no responses can be deleted this way — a published or already-used ' +

@@ -31,36 +31,38 @@
     -->
     @if (!online()) {
     <div
-      class="alert alert-warning border-b px-4 py-2 flex items-center gap-2 text-xs sm:text-sm shadow-inner"
+      class="flex items-center gap-2 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs sm:text-sm"
       role="status"
       aria-live="polite"
     >
-      <pc-icon name="exclamation-triangle" [size]="4" class="shrink-0"></pc-icon>
+      <pc-icon name="exclamation-triangle" [size]="4" class="shrink-0 text-warning"></pc-icon>
       <span i18n="Dashboard|Banner shown while the browser is offline@@dashboard.offline.banner">
         You’re offline. Reconnect before saving changes.
       </span>
     </div>
     } @if (isViewer()) {
     <div
-      class="alert alert-warning border-b px-4 py-2 flex items-center justify-between gap-4 text-xs sm:text-sm shadow-inner"
+      class="flex items-center justify-between gap-4 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs sm:text-sm"
     >
       <div class="flex items-center gap-2">
-        <pc-icon name="exclamation-circle" [size]="5"></pc-icon>
-        <span>You are in read-only <strong>Viewer Mode</strong>. Changes cannot be made.</span>
+        <pc-icon name="exclamation-circle" [size]="5" class="shrink-0 text-warning"></pc-icon>
+        <span>You are in read-only <strong>viewer mode</strong>. Changes cannot be made.</span>
       </div>
-      <a href="/profile" class="underline transition-colors text-xs font-semibold whitespace-nowrap">Manage Profile</a>
+      <a href="/profile" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
+        >Manage profile</a
+      >
     </div>
     } @if (isDemo()) {
     <div
-      class="alert alert-info border-b px-4 py-2 flex items-center justify-between gap-4 text-xs sm:text-sm shadow-inner"
+      class="flex items-center justify-between gap-4 border-b border-primary/20 bg-primary/8 px-4 py-2 text-xs sm:text-sm"
     >
       <div class="flex items-center gap-2">
-        <pc-icon name="information-circle" [size]="5"></pc-icon>
+        <pc-icon name="information-circle" [size]="5" class="shrink-0 text-primary"></pc-icon>
         <span>You’re exploring <strong>demo data</strong>. Everything is safe to change or delete.</span>
       </div>
       <!-- Same door as the dashboard demo card's primary action: the go-live wizard removes the
            demo data, then walks plan, address and sending identity. -->
-      <a routerLink="/go-live" class="underline transition-colors text-xs font-semibold whitespace-nowrap"
+      <a routerLink="/go-live" class="text-primary underline transition-colors text-xs font-semibold whitespace-nowrap"
         >Set up my workspace</a
       >
     </div>
@@ -68,7 +70,7 @@
     <pc-setup-return-bar></pc-setup-return-bar>
     <pc-module-off-bar></pc-module-off-bar>
     <pc-alerts></pc-alerts>
-    <div class="flex-1 border-l-2 border-l-base-300 min-h-0 relative" [class.hidden]="isMobileOpen()">
+    <div class="flex-1 min-h-0 relative" [class.hidden]="isMobileOpen()">
       <!-- Slim route-transition bar: only appears when a navigation outlasts the loading gate -->
       @if (navPending()) {
       <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>

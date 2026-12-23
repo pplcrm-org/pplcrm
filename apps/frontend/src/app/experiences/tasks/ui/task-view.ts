@@ -583,13 +583,13 @@ export class TaskView {
     if (!isTaskStatus(status)) return 'badge-ghost'; // unrecognized/corrupt data — neutral, not a crash
     switch (status) {
       case 'done':
-        return 'badge-success text-success-content';
+        return 'badge-success';
       case 'in_progress':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       case 'waiting':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'archived':
-        return 'badge-neutral text-neutral-content';
+        return 'badge-neutral';
       case 'todo':
         return 'badge-ghost';
       default: {
@@ -603,11 +603,11 @@ export class TaskView {
     const p = String(priority || '').toLowerCase();
     switch (p) {
       case 'urgent':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'high':
-        return 'badge-warning text-warning-content';
+        return 'badge-warning';
       case 'medium':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       default:
         return 'badge-ghost';
     }

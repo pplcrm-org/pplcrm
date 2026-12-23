@@ -61,7 +61,7 @@
   </pc-empty-state>
   } @else {
   <!-- In the field today -->
-  <section class="card mb-4 border border-base-300 bg-base-100">
+  <section class="card pc-panel mb-4">
     <div class="card-body p-4">
       <div class="mb-2 flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -112,7 +112,7 @@
   </section>
 
   <!-- Turf map strip -->
-  <section class="card mb-4 border border-base-300 bg-base-100">
+  <section class="card pc-panel mb-4">
     <div class="card-body p-4">
       @if (hasMap()) {
       <!-- Each pin is its turf: clicking one opens it. -->
@@ -137,7 +137,7 @@
   </section>
 
   <!-- Turf table -->
-  <section class="card border border-base-300 bg-base-100">
+  <section class="card pc-panel">
     <div class="overflow-x-auto">
       <table class="table pc-table">
         <thead>
@@ -283,19 +283,19 @@
     @if (report(); as r) {
     <!-- Stat tiles -->
     <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.doors }}</div>
         <div class="text-xs text-base-content/60">doors</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.conversations }}</div>
         <div class="text-xs text-base-content/60">conversations</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.contactRatePct }}%</div>
         <div class="text-xs text-base-content/60">contact rate</div>
       </div>
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <div class="text-2xl font-semibold">{{ r.supportIds }}</div>
         <div class="text-xs text-base-content/60">support IDs</div>
       </div>
@@ -305,7 +305,7 @@
          'supporter' response is the reminder given, so folding it into "support IDs"
          above without this line would misname what those volunteers did. -->
     @if (gotvReport(); as g) {
-    <div class="card mt-3 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mt-3 p-4">
       <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">GOTV outings</div>
       <div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <span><span class="font-semibold">{{ g.doors }}</span> doors</span>
@@ -320,7 +320,7 @@
          sends none at all and the shaded turf outlines are the map. Testing the sent doors here
          hid the whole card from exactly the large campaigns that need it most. -->
     @if (coverage(); as cov) { @if (hasCoverage()) {
-    <div class="card mb-4 border border-base-300 bg-base-100">
+    <div class="card pc-panel mb-4">
       <div class="flex flex-wrap items-center justify-between gap-2 p-4 pb-2">
         <h3 class="text-sm font-semibold">Coverage</h3>
         <!-- The boundary tab is named with the campaign's own word for the area, sent by the server. -->
@@ -425,7 +425,7 @@
     </div>
     } @else {
     <!-- What voters said -->
-    <div class="card mb-4 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
       <div class="flex h-3 w-full overflow-hidden rounded-full">
         <div class="h-full bg-success" [style.width.%]="barPct(r.responseMix.supporter, r.doors)"></div>
@@ -446,7 +446,7 @@
     </div>
 
     <!-- Doors knocked per day -->
-    <div class="card mb-4 border border-base-300 bg-base-100 p-4">
+    <div class="card pc-panel mb-4 p-4">
       <h3 class="mb-3 text-sm font-semibold">Doors knocked</h3>
       <div class="flex items-end gap-2" style="height: 120px">
         @for (d of r.perDay; track d.day) {
@@ -466,7 +466,7 @@
     </div>
 
     <!-- Performance by team -->
-    <div class="card mb-4 border border-base-300 bg-base-100">
+    <div class="card pc-panel mb-4">
       <div class="p-4 pb-2 text-sm font-semibold">Performance by team</div>
       <div class="overflow-x-auto">
         <table class="table pc-table">
@@ -494,7 +494,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2">
       <!-- When doors answer -->
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <h3 class="mb-3 text-sm font-semibold">When doors answer</h3>
         @if (r.byHour.length > 0) {
         <div class="flex items-end gap-1" style="height: 100px">
@@ -516,7 +516,7 @@
       </div>
 
       <!-- Top canvassers -->
-      <div class="card border border-base-300 bg-base-100 p-4">
+      <div class="card pc-panel p-4">
         <h3 class="mb-3 text-sm font-semibold">Top canvassers</h3>
         @if (r.topCanvassers.length > 0) {
         <ol class="space-y-1">

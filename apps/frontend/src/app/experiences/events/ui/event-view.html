@@ -56,7 +56,7 @@
 
           @if (event().contact_email || event().contact_phone) {
           <div class="divider my-1"></div>
-          <div class="pc-eyebrow px-1">Organizer Contact</div>
+          <div class="pc-eyebrow px-1">Organizer contact</div>
           @if (event().contact_email) {
           <pc-detail-row icon="envelope" iconClass="text-base-content/40">
             <span class="text-xs">{{ event().contact_email }}</span>
@@ -67,7 +67,7 @@
           </pc-detail-row>
           } } @if (ticketTypes().length > 0) {
           <div class="divider my-1"></div>
-          <div class="pc-eyebrow px-1">Ticket Types</div>
+          <div class="pc-eyebrow px-1">Ticket types</div>
           @for (ticket of ticketTypes(); track ticket.id) {
           <div class="flex justify-between text-xs px-1">
             <span class="font-semibold">{{ ticket.name }}</span>
@@ -129,7 +129,7 @@
         ></pc-stat-card>
 
         <pc-stat-card
-          [title]="'Capacity Left'"
+          [title]="'Capacity left'"
           [value]="remainingCapacity()"
           [description]="'of ' + (event().capacity ?? 'unlimited') + ' total'"
           [icon]="'adjustments-horizontal'"
@@ -143,10 +143,10 @@
         <pc-tab-panel id="attendees" [activeTab]="activeTab()">
           <div class="flex flex-col gap-4">
             <!-- Add Registration -->
-            <pc-card title="Add Registration" icon="user-plus">
+            <pc-card title="Add registration" icon="user-plus">
               <div class="flex flex-col sm:flex-row gap-3 items-end">
                 <div class="relative flex-1 space-y-1">
-                  <label class="label text-xs font-semibold text-base-content/65 uppercase">Search People</label>
+                  <label class="label text-xs font-semibold text-base-content/65 uppercase">Search people</label>
                   <div class="relative">
                     <input
                       type="text"
@@ -181,7 +181,7 @@
 
                 @if (ticketTypes().length > 0) {
                 <div class="space-y-1 w-40">
-                  <label class="label text-xs font-semibold text-base-content/65 uppercase">Ticket Type</label>
+                  <label class="label text-xs font-semibold text-base-content/65 uppercase">Ticket type</label>
                   <select
                     class="select select-bordered select-sm w-full"
                     [value]="selectedTicketTypeId() ?? ''"
@@ -212,7 +212,7 @@
 
             <!-- Attendees Table -->
             <div class="flex justify-between items-center">
-              <h4 class="font-semibold text-sm text-base-content/70">Attendee List</h4>
+              <h4 class="font-semibold text-sm text-base-content/70">Attendee list</h4>
               @if (registrations().length > 0) {
               <button type="button" class="btn btn-xs btn-outline btn-primary gap-1" (click)="exportCsv()">
                 <pc-icon name="arrow-down-tray" [size]="3"></pc-icon> Export CSV
@@ -268,7 +268,7 @@
                       >
                         <option value="registered">Registered</option>
                         <option value="attended">Attended</option>
-                        <option value="no_show">No Show</option>
+                        <option value="no_show">No show</option>
                         <option value="cancelled">Cancelled</option>
                       </select>
                     </td>

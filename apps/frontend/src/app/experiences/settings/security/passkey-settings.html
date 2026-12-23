@@ -13,7 +13,7 @@
       <span class="loading loading-spinner loading-xs"></span>
       } @else {
       <pc-icon name="plus" [size]="4"></pc-icon>
-      } Add Passkey
+      } Add passkey
     </button>
   </div>
 
@@ -23,7 +23,7 @@
   </div>
   } @else if (passkeys().length === 0) {
   <div class="rounded-xl border border-dashed border-base-300 bg-base-50/50 p-8 text-center">
-    <pc-icon name="lock-closed" [size]="10" class="mx-auto text-base-content/20 mb-3"></pc-icon>
+    <pc-icon name="lock-closed" [size]="10" class="flex justify-center text-base-content/20 mb-3"></pc-icon>
     <p class="text-xs text-base-content/50 font-medium">No passkeys registered</p>
     <p class="text-xs text-base-content/40 mt-1">Add a passkey to sign in faster and more securely.</p>
   </div>

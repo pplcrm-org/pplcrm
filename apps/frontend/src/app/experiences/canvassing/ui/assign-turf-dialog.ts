@@ -169,7 +169,7 @@ interface ManualLink {
               }
             </div>
             @if (stagedWithoutContact() > 0) {
-              <p class="text-xs text-warning-content">
+              <p class="text-xs text-warning">
                 {{ stagedWithoutContact() }} of them have no email or mobile on file. We’ll create their link, but they
                 can’t open it until you add one to their record.
               </p>

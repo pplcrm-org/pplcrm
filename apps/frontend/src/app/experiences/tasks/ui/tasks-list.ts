@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -40,8 +41,8 @@ interface ListTask {
 
 const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warning' | 'info' | 'neutral' }> = {
   overdue: { label: 'Overdue', tone: 'error' },
-  today: { label: 'Due Today', tone: 'warning' },
-  upcoming: { label: 'Coming Up', tone: 'info' },
+  today: { label: 'Due today', tone: 'warning' },
+  upcoming: { label: 'Coming up', tone: 'info' },
   none: { label: 'No due date', tone: 'neutral' },
   done: { label: 'Done', tone: 'neutral' },
 };
@@ -53,7 +54,7 @@ const DAYS_PER_WEEK = 7;
 
 @Component({
   selector: 'pc-tasks-list',
-  imports: [Icon, TabBar],
+  imports: [SentenceLabelPipe, Icon, TabBar],
   templateUrl: './tasks-list.html',
 })
 export class TasksList implements OnInit {

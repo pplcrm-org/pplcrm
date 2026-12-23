@@ -325,7 +325,7 @@ export class HouseholdView {
         }
       } else {
         const confirmed = await this.dialogSvc.confirm({
-          title: 'Delete Household',
+          title: 'Delete household',
           message: 'Are you sure you want to delete this household? This action cannot be undone.',
           variant: 'danger',
           confirmText: 'Delete',

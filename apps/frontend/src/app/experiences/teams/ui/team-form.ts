@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, computed, DestroyRef, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -52,6 +53,7 @@ const ADDABLE_VOLUNTEERS = {
 @Component({
   selector: 'pc-team-form',
   imports: [
+    SentenceLabelPipe,
     EmptyState,
     EntityPicker,
     FormField,
@@ -324,7 +326,7 @@ export class TeamFormComponent implements OnInit {
   protected async deleteTeam() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Team',
+      title: 'Delete team',
       message: 'Are you sure you want to delete this team? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -521,11 +523,11 @@ export class TeamFormComponent implements OnInit {
     const p = String(priority || '').toLowerCase();
     switch (p) {
       case 'urgent':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'high':
-        return 'badge-warning text-warning-content';
+        return 'badge-warning';
       case 'medium':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       default:
         return 'badge-ghost';
     }
@@ -535,13 +537,13 @@ export class TeamFormComponent implements OnInit {
     const s = String(status || '').toLowerCase();
     switch (s) {
       case 'done':
-        return 'badge-success text-success-content';
+        return 'badge-success';
       case 'in_progress':
-        return 'badge-info text-info-content';
+        return 'badge-info';
       case 'waiting':
-        return 'badge-error text-error-content';
+        return 'badge-error';
       case 'archived':
-        return 'badge-neutral text-neutral-content';
+        return 'badge-neutral';
       default:
         return 'badge-ghost';
     }

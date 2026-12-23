@@ -17,15 +17,15 @@
         [isLoading]="isLoading() || saving()"
         [signalForm]="form"
         (btn1Clicked)="save($event)"
-        [btn1Text]="'Save List'"
+        [btn1Text]="'Save list'"
         [showDelete]="!isSystem()"
-        [deleteText]="'Delete List'"
+        [deleteText]="'Delete list'"
         (deleteClicked)="deleteList()"
         buttonsToShow="two"
       ></pc-form-actions>
     </div>
 
-    <section class="grid gap-6 rounded border border-base-300 bg-base-100 p-6 shadow-sm">
+    <section class="pc-panel grid gap-6 p-6">
       <div class="space-y-2">
         <label class="text-sm font-medium text-base-content/80" for="list-name">List name</label>
         <!-- Built-in lists (§8) are found by name; renaming one would break that
@@ -167,7 +167,7 @@
         <div class="flex items-center gap-4">
           <pc-icon name="users" [size]="10"></pc-icon>
           <div>
-            <div class="font-semibold">People List</div>
+            <div class="font-semibold">People list</div>
             <div class="text-sm text-base-content/70">Individuals with contact and tag data.</div>
           </div>
         </div>
@@ -182,7 +182,7 @@
         <div class="flex items-center gap-4">
           <pc-icon name="house-modern" [size]="10"></pc-icon>
           <div>
-            <div class="font-semibold">Household List</div>
+            <div class="font-semibold">Household list</div>
             <div class="text-sm text-base-content/70">Households grouped by address.</div>
           </div>
         </div>

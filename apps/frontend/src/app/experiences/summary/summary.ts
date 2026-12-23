@@ -697,7 +697,7 @@ export class Summary implements OnInit {
       this.emailPage.update((p) => p + 1);
     } catch {
       // The first page is still missing: let Try again or the next opening of the tab request it.
-      // Nothing re-requests it automatically. A failed later page keeps its "Load More" button.
+      // Nothing re-requests it automatically. A failed later page keeps its "Load more" button.
       if (this.emailPage() === 1) {
         this.firstPageRequested.emails = false;
         this.emailsState.set('failed');

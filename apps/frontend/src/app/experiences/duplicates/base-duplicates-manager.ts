@@ -212,7 +212,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     const extra = await this.mergeWarning(targetId, sourceId, { target: primaryName, source: dupName });
 
     const confirmed = await this.dialogs.confirm({
-      title: 'Confirm Merge',
+      title: 'Confirm merge',
       message: extra ? `${base}\n\n${extra}` : base,
       variant: 'warning',
       confirmText: 'Merge',

@@ -6,7 +6,7 @@ import { PcIconNameType } from '@icons/icons.index';
   selector: 'pc-profile-card',
   imports: [Icon],
   template: `
-    <div class="card bg-base-100 shadow-xl overflow-hidden border border-base-300 w-full">
+    <div class="card pc-panel overflow-hidden w-full">
       <!-- Decorative Card Header Gradient -->
       <div class="h-24 bg-gradient-to-r from-primary/20 via-primary/30 to-secondary/20"></div>
 
@@ -15,7 +15,7 @@ import { PcIconNameType } from '@icons/icons.index';
         @if (avatarUrl() || avatarText() || iconName()) {
           <div class="avatar placeholder -mt-12 mb-3">
             <div
-              class="bg-gradient-to-tr from-primary to-secondary text-primary-content rounded-full w-24 h-24 ring ring-base-100 ring-offset-4 text-3xl font-bold flex items-center justify-center shadow-lg overflow-hidden"
+              class="bg-gradient-to-tr from-primary to-secondary text-primary-content rounded-full w-24 h-24 ring ring-base-100 ring-offset-4 text-3xl font-bold flex items-center justify-center overflow-hidden"
             >
               @if (avatarUrl()) {
                 <img [src]="avatarUrl()!" alt="Avatar" class="w-full h-full object-cover" />

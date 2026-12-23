@@ -288,28 +288,28 @@ export class UserViewComponent {
     return [
       {
         key: 'emails',
-        title: 'Emails Assigned',
+        title: 'Emails assigned',
         value: s.emails_assigned.total,
         subtitle: `${s.emails_assigned.open} open · ${s.emails_assigned.closed} closed`,
         asOf: null,
       },
       {
         key: 'contacts',
-        title: 'Contacts Added',
+        title: 'Contacts added',
         value: s.contacts_added.total,
         subtitle: s.contacts_added.last_created_at ? 'Last new contact' : 'No contacts yet',
         asOf: s.contacts_added.last_created_at,
       },
       {
         key: 'imports',
-        title: 'Files Imported',
+        title: 'Files imported',
         value: s.files_imported.count,
         subtitle: `${s.files_imported.total_rows} people imported`,
         asOf: s.files_imported.last_activity_at,
       },
       {
         key: 'exports',
-        title: 'Files Exported',
+        title: 'Files exported',
         value: s.files_exported.count,
         subtitle: `${s.files_exported.total_rows} rows exported`,
         asOf: s.files_exported.last_activity_at,

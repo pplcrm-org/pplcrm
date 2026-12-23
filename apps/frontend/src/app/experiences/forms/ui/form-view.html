@@ -31,7 +31,7 @@
           <pc-status-badge
             [type]="formRecord().status === 'active' ? 'success' : formRecord().status === 'archived' ? 'warning' : 'ghost'"
           >
-            {{ formRecord().status }}
+            {{ formRecord().status | sentenceLabel }}
           </pc-status-badge>
         </div>
 
@@ -70,7 +70,7 @@
       <!-- HTML Embed Snippet Card -->
       <pc-card title="Deploy & Embed">
         <button pc-card-actions class="btn btn-xs btn-outline btn-primary" (click)="copySnippet()">
-          <pc-icon name="document-duplicate" [size]="3"></pc-icon> Copy Code
+          <pc-icon name="document-duplicate" [size]="3"></pc-icon> Copy code
         </button>
 
         <div class="form-control text-xs">
@@ -112,7 +112,7 @@
         ></pc-stat-card>
 
         <pc-stat-card
-          [title]="'Fields Included'"
+          [title]="'Fields included'"
           [value]="fieldsCount()"
           [description]="'Active field inputs'"
           [icon]="'queue-list'"
@@ -133,7 +133,7 @@
         <pc-tab-panel id="targetActions" [activeTab]="activeTab()">
           <div class="flex flex-col gap-5 text-sm">
             <div>
-              <h4 class="font-semibold text-base-content mb-1">Add to Lists</h4>
+              <h4 class="font-semibold text-base-content mb-1">Add to lists</h4>
               @if (targetListsNames().length > 0) {
               <div class="flex flex-wrap gap-1.5">
                 @for (list of targetListsNames(); track list) {
@@ -146,7 +146,7 @@
             </div>
 
             <div>
-              <h4 class="font-semibold text-base-content mb-1">Apply Tags</h4>
+              <h4 class="font-semibold text-base-content mb-1">Apply tags</h4>
               <div class="flex flex-wrap gap-1.5">
                 @if (formRecord().target_tags?.length > 0) { @for (tag of formRecord().target_tags; track tag) {
                 <span class="badge badge-outline badge-primary px-3 py-2.5">{{ tag }}</span>
@@ -166,17 +166,17 @@
 
         <pc-tab-panel id="fieldsPreview" [activeTab]="activeTab()">
           <div class="flex flex-col gap-4">
-            <h4 class="font-semibold text-base-content">Form Input Preview</h4>
+            <h4 class="font-semibold text-base-content">Form input preview</h4>
             <div class="rounded-xl border border-base-200 bg-base-200/20 p-4 max-w-sm">
               @if (selectedFields().includes('first_name')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">First Name</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="First Name" disabled />
+                <span class="text-[10px] font-semibold uppercase text-base-content/50">First name</span>
+                <input type="text" class="input input-bordered input-xs" placeholder="First name" disabled />
               </div>
               } @if (selectedFields().includes('last_name')) {
               <div class="form-control mb-3">
-                <span class="text-[10px] font-semibold uppercase text-base-content/50">Last Name</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="Last Name" disabled />
+                <span class="text-[10px] font-semibold uppercase text-base-content/50">Last name</span>
+                <input type="text" class="input input-bordered input-xs" placeholder="Last name" disabled />
               </div>
               }
               <div class="form-control mb-3">
@@ -186,7 +186,7 @@
               @if (selectedFields().includes('mobile')) {
               <div class="form-control mb-3">
                 <span class="text-[10px] font-semibold uppercase text-base-content/50">Mobile / Phone</span>
-                <input type="text" class="input input-bordered input-xs" placeholder="Phone Number" disabled />
+                <input type="text" class="input input-bordered input-xs" placeholder="Phone number" disabled />
               </div>
               } @if (selectedFields().includes('notes')) {
               <div class="form-control mb-3">

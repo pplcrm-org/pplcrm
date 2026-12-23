@@ -2,6 +2,20 @@
      so two separate controls never read as one blob. Do not add a `gap-*` class to the
      buttons themselves — that would override the tighter inner gap and flatten the two. -->
 <div class="flex gap-3 justify-center">
+  <!-- Cancel comes first so the main action is always the right-most button. -->
+  @if (showCancel()) {
+  <button
+    type="button"
+    class="btn btn-outline btn-accent"
+    [class.btn-xs]="size() === 'xs'"
+    [class.btn-sm]="size() === 'sm'"
+    (click)="cancel()"
+    [disabled]="isLoading()"
+  >
+    <pc-icon name="x-mark" [size]="4" />
+    Cancel
+  </button>
+  }
   <button
     type="button"
     class="btn btn-primary"
@@ -41,18 +55,6 @@
     @if (isLoading()) {
     <span class="loading loading-spinner loading-xs text-primary-content"></span>
     } @else { {{ btn2Text() }} }
-  </button>
-  } @if (showCancel()) {
-  <button
-    type="button"
-    class="btn btn-outline btn-accent"
-    [class.btn-xs]="size() === 'xs'"
-    [class.btn-sm]="size() === 'sm'"
-    (click)="cancel()"
-    [disabled]="isLoading()"
-  >
-    <pc-icon name="x-mark" [size]="4" />
-    Cancel
   </button>
   }
 </div>

@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -41,6 +42,7 @@ const STATUS_TONE: Record<string, PcStatusType> = {
   selector: 'pc-deliveries-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SentenceLabelPipe,
     AddFromListDialog,
     EmptyState,
     RouterLink,

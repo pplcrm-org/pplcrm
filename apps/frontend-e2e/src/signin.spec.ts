@@ -28,14 +28,14 @@ async function gotoPasswordStep(page: Page, email = 'test@example.com'): Promise
   await page.goto('/signin');
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Enter your password')).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeVisible();
 }
 
 test.describe('Authentication', () => {
   test.describe('Email step', () => {
     test('@smoke loads the sign-in page on the email step', async ({ page }) => {
       await page.goto('/signin');
-      await expect(page.getByText('Enter your email to sign in')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Sign in to pplCRM' })).toBeVisible();
     });
 
     test('@smoke shows the email field and Continue, but no password yet', async ({ page }) => {
@@ -56,7 +56,7 @@ test.describe('Authentication', () => {
       await page.getByRole('button', { name: 'Continue' }).click();
 
       // Stays on the email step; the alert toast carries the message.
-      await expect(page.getByText('Enter your email to sign in')).toBeVisible();
+      await expect(page.getByLabel('Email')).toBeVisible();
       await expect(page.getByLabel('Password')).toHaveCount(0);
     });
   });
@@ -87,7 +87,7 @@ test.describe('Authentication', () => {
 
       await page.getByRole('button', { name: 'Change' }).click();
 
-      await expect(page.getByText('Enter your email to sign in')).toBeVisible();
+      await expect(page.getByLabel('Email')).toBeVisible();
       await expect(page.getByLabel('Password')).toHaveCount(0);
     });
 

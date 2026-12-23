@@ -83,7 +83,7 @@
       }
       <!-- The automatic acknowledgement, above the tax receipt because it always exists. -->
       @if (isAdmin()) {
-      <div class="card border border-base-200 bg-base-100 shadow-sm">
+      <div class="card pc-panel">
         <div class="card-body p-5">
           <h3 class="font-bold text-base-content mb-2">Donation receipt</h3>
           @if (acknowledgement(); as ack) {
@@ -154,7 +154,7 @@
       </div>
       }
 
-      <div class="card border border-base-200 bg-base-100 shadow-sm">
+      <div class="card pc-panel">
         <div class="card-body p-5">
           <div class="flex items-center justify-between gap-3 mb-2">
             <h3 class="font-bold text-base-content">Official tax receipt</h3>
@@ -275,7 +275,7 @@
       <!-- Year-end statements covering this gift: reference only. They belong to the donor's whole
            year, so cancelling or replacing one from a single gift is never offered here. -->
       @if (isAdmin() && coveringStatements().length > 0) {
-      <div class="card border border-base-200 bg-base-100 shadow-sm">
+      <div class="card pc-panel">
         <div class="card-body p-5">
           <h3 class="font-bold text-base-content mb-2">Year-end giving statement covering this gift</h3>
           @for (s of coveringStatements(); track s.id) {

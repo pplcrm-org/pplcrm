@@ -219,7 +219,7 @@ export class CompanyForm implements OnInit {
   protected async deleteCompany() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Company',
+      title: 'Delete company',
       message: 'Are you sure you want to delete this company? This action cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',

@@ -28,20 +28,20 @@
     (logged)="onInteractionLogged()"
   ></pc-log-interaction>
   } @if (household(); as h) { @if (h.is_placeholder) {
-  <div class="card bg-base-100 shadow-xl border border-base-300 p-8 text-center max-w-lg mx-auto mt-10">
+  <div class="card pc-panel p-8 text-center max-w-lg mx-auto mt-10">
     <div class="avatar placeholder mb-4">
       <div class="bg-warning/10 text-warning rounded-full w-20 h-20 flex items-center justify-center">
         <pc-icon name="exclamation-triangle" [size]="8"></pc-icon>
       </div>
     </div>
-    <h2 class="text-xl font-bold text-base-content mb-2">No Household Assigned</h2>
+    <h2 class="text-xl font-bold text-base-content mb-2">No household assigned</h2>
     <p class="text-sm text-base-content/60 mb-6">
       This is a system placeholder representing individuals who do not currently have a household or address assigned.
       It is not a real household record and cannot be edited.
     </p>
     <a routerLink="/people" class="btn btn-primary btn-sm gap-2">
       <pc-icon name="arrow-left" [size]="4"></pc-icon>
-      Return to People
+      Return to people
     </a>
   </div>
   } @else {

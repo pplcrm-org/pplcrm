@@ -31,7 +31,8 @@
 }
 
 :host table tbody td {
-  vertical-align: top;
+  vertical-align: middle;
+  padding-block: 0.56rem;
   white-space: normal !important;
   word-break: break-word;
   overflow-wrap: anywhere;

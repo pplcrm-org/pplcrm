@@ -191,7 +191,7 @@ describe('DonationsSettingsComponent card components', () => {
   });
 
   it('keeps the element the paused banner links to, inside the residency card', () => {
-    const link = find<HTMLAnchorElement>('.alert-warning a');
+    const link = find<HTMLAnchorElement>('a[href="#residency-restrictions-card"]');
     const target = find<HTMLElement>('#residency-restrictions-card');
 
     expect(link.getAttribute('href')).toBe('#residency-restrictions-card');
@@ -204,7 +204,7 @@ describe('DonationsSettingsComponent card components', () => {
     const target = find<HTMLElement>('#residency-restrictions-card');
     target.scrollIntoView = vi.fn();
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    find<HTMLAnchorElement>('.alert-warning a').dispatchEvent(click);
+    find<HTMLAnchorElement>('a[href="#residency-restrictions-card"]').dispatchEvent(click);
 
     expect(click.defaultPrevented).toBe(true);
     expect(target.scrollIntoView).toHaveBeenCalledOnce();
@@ -241,13 +241,13 @@ describe('DonationsSettingsComponent card components', () => {
     expect(tiers).toContain('first £400.00 donated');
     expect(tiers).toContain('exceeding £400.00.');
     expect(tiers).toContain('Bracket upper limit (GBP)');
-    await press('Add Period');
+    await press('Add period');
     expect(find<HTMLElement>('pc-donations-periods-card').textContent).toContain('Limit per Donor (GBP)');
     expect(root().textContent).not.toContain('$');
   });
 
   it('offers every open campaign for a new period, with the one being worked in chosen', async () => {
-    await press('Add Period');
+    await press('Add period');
     const select = find<HTMLSelectElement>('#period_campaign');
     expect([...select.options].map((o) => o.text.trim())).toEqual(['Office', 'Spring election']);
     expect(select.value).toBe('1');
@@ -259,7 +259,7 @@ describe('DonationsSettingsComponent card components', () => {
     type('#donation_limit', '2500');
     expect(Number(page['state'].donationLimit())).toBe(2500);
 
-    await press('Save Changes');
+    await press('Save changes');
     expect(savedValue('donations.limit')).toBe(2500);
     expect(alerts.showSuccess).toHaveBeenCalledWith('Donation settings saved.');
   });
@@ -268,7 +268,7 @@ describe('DonationsSettingsComponent card components', () => {
     type('#donation_limit', '0');
     expect(find<HTMLInputElement>('#donation_limit').classList.contains('input-error')).toBe(true);
 
-    await press('Save Changes');
+    await press('Save changes');
 
     expect(settings.upsert).not.toHaveBeenCalled();
     expect(alerts.showError).toHaveBeenCalledTimes(1);
@@ -285,7 +285,7 @@ describe('DonationsSettingsComponent card components', () => {
     expect(page['state'].selectedCountries()).toEqual([]);
     expect(page['state'].selectedRegions()).toEqual([]);
 
-    await press('Save Changes');
+    await press('Save changes');
     expect(savedValue('donations.restrict_residency')).toBe(true);
     expect(savedValue('donations.allowed_countries')).toBe('');
     expect(savedValue('donations.allowed_regions')).toBe('');
@@ -321,7 +321,7 @@ describe('DonationsSettingsComponent card components', () => {
     await press('Delete');
     expect(page['state'].taxCreditTiers()).toEqual([{ limit: 900, rate: 0.5 }]);
 
-    await press('Save Changes');
+    await press('Save changes');
     expect(savedValue('donations.tax_credit_tiers')).toBe(JSON.stringify([{ limit: 900, rate: 0.5 }]));
   });
 
@@ -335,7 +335,7 @@ describe('DonationsSettingsComponent card components', () => {
     type('#receipt-org-name', ' Friends of Ward 4 ');
     expect(page['state'].receiptOrgName()).toBe(' Friends of Ward 4 ');
 
-    await press('Save Changes');
+    await press('Save changes');
     expect(savedValue('receipts.regime')).toBe('cra_charity');
     expect(savedValue('receipts.org_legal_name')).toBe('Friends of Ward 4');
   });

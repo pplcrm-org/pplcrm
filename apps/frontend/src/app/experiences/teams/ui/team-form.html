@@ -34,7 +34,7 @@
   <form class="grid gap-6" (submit)="save($event)" novalidate>
     <pc-card>
       <div class="grid gap-4 sm:grid-cols-3">
-        <pc-input id="team-name" label="Team Name" [formField]="form.name" placeholder="Community Outreach"></pc-input>
+        <pc-input id="team-name" label="Team name" [formField]="form.name" placeholder="Community Outreach"></pc-input>
 
         <pc-select id="team-captain" label="Team Captain (Volunteer)" [formField]="form.team_captain_id">
           <option value="">No captain</option>
@@ -128,21 +128,21 @@
 
     <!-- Team Tasks Section -->
     @if (!isNew()) {
-    <pc-card title="Team Tasks" subtitle="Track the tasks and campaign progress assigned to this team.">
+    <pc-card title="Team tasks" subtitle="Track the tasks and campaign progress assigned to this team.">
       <a
         pc-card-actions
         class="btn btn-xs btn-primary gap-1"
         [routerLink]="['/tasks/add']"
         [queryParams]="{ team_id: id }"
       >
-        <pc-icon name="plus" [size]="3"></pc-icon> Add Task
+        <pc-icon name="plus" [size]="3"></pc-icon> Add task
       </a>
 
       <div class="overflow-x-auto rounded border border-base-200">
         @if (teamTasks().length === 0) {
         <pc-empty-state icon="task" [bordered]="false" title="No tasks assigned to this team yet">
           <a class="btn btn-primary btn-sm gap-1" [routerLink]="['/tasks/add']" [queryParams]="{ team_id: id }">
-            <pc-icon name="plus" [size]="3"></pc-icon> Add Task
+            <pc-icon name="plus" [size]="3"></pc-icon> Add task
           </a>
         </pc-empty-state>
         } @else {
@@ -163,13 +163,13 @@
                 <a [routerLink]="['/tasks', task.id]" class="hover:underline text-primary"> {{ task.name }} </a>
               </td>
               <td>
-                <span class="badge badge-sm uppercase font-semibold" [class]="getPriorityClass(task.priority)">
-                  {{ task.priority || 'medium' }}
+                <span class="badge badge-sm font-semibold" [class]="getPriorityClass(task.priority)">
+                  {{ (task.priority || 'medium') | sentenceLabel }}
                 </span>
               </td>
               <td>
-                <span class="badge badge-sm uppercase font-semibold" [class]="getStatusClass(task.status)">
-                  {{ task.status || 'todo' }}
+                <span class="badge badge-sm font-semibold" [class]="getStatusClass(task.status)">
+                  {{ (task.status || 'todo') | sentenceLabel }}
                 </span>
               </td>
               <td>{{ task.due_at ? (task.due_at | date:'mediumDate':'UTC') : '—' }}</td>

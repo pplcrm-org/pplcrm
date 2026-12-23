@@ -27,7 +27,7 @@ function randomHexColor(): string {
     <form id="add-issue-form" (submit)="add($event)" class="flex flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
         <label i18n class="label text-sm"> Enter a unique issue name (and optionally, give it a description) </label>
-        <pc-input placeholder="Issue Name" i18n-placeholder [formField]="form.name"></pc-input>
+        <pc-input placeholder="Issue name" i18n-placeholder [formField]="form.name"></pc-input>
         <pc-input placeholder="Optional description" i18n-placeholder [formField]="form.description"></pc-input>
         <div class="flex items-center gap-2">
           <label i18n class="label-text text-sm">Colour</label>

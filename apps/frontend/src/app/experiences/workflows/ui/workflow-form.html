@@ -6,7 +6,7 @@
         <pc-icon name="add-schedule" [size]="5"></pc-icon>
       </div>
       <div>
-        <h1 class="text-2xl font-bold tracking-tight">
+        <h1 class="text-xl font-bold tracking-tight">
           {{ isNew() && !triggerSelected() ? 'New automation' : payload().name || 'Untitled automation' }}
         </h1>
         <p class="mt-0.5 text-sm text-base-content/60">
@@ -281,14 +281,14 @@
           <!-- WAIT pill -->
           @if (step.kind === 'wait') {
           <div
-            class="flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning-content"
+            class="flex items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning"
             cdkDrag
           >
             <div class="pc-drop-slot w-48" *cdkDragPlaceholder></div>
             <button
               type="button"
               cdkDragHandle
-              class="cursor-grab text-warning-content/50 hover:text-warning-content active:cursor-grabbing"
+              class="cursor-grab text-warning/70 hover:text-warning active:cursor-grabbing"
               aria-label="Drag to reorder step"
               title="Drag to reorder step"
             >
@@ -681,7 +681,7 @@
                   <pc-status-badge
                     [type]="en.status === 'active' ? 'info' : en.status === 'completed' ? 'success' : 'ghost'"
                   >
-                    {{ en.status }}
+                    {{ en.status | sentenceLabel }}
                   </pc-status-badge>
                 </td>
                 <td class="text-right">

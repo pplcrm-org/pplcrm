@@ -1,3 +1,5 @@
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -25,6 +27,8 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 @Component({
   selector: 'pc-shift-view',
   imports: [
+    EmptyState,
+    SentenceLabelPipe,
     DatePipe,
     RouterModule,
     Icon,
@@ -68,8 +72,8 @@ export class ShiftViewComponent {
 
   /**
    * A cancelled shift has given its spot back, so it is not one of the people coming.
-   * The whole page counts volunteers this way — the tab badge, the "Signed Up" tile and
-   * "Remaining Capacity" all read this, so they cannot disagree with each other or with
+   * The whole page counts volunteers this way — the tab badge, the "Signed up" tile and
+   * "Remaining capacity" all read this, so they cannot disagree with each other or with
    * the public signup page's capacity check.
    */
   protected readonly activeRoster = computed(() => this.roster().filter((r) => r.status !== 'cancelled'));
@@ -134,7 +138,7 @@ export class ShiftViewComponent {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete Event',
+      title: 'Delete event',
       message: 'Are you sure you want to delete this event? This will also delete all signed up shifts.',
       variant: 'danger',
       confirmText: 'Delete',

@@ -1,3 +1,4 @@
+import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Router } from '@angular/router';
@@ -42,7 +43,7 @@ const BOARD_COL_PREFIX = 'board-col-';
 
 @Component({
   selector: 'pc-tasks-board',
-  imports: [Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
+  imports: [SentenceLabelPipe, Icon, CdkDropList, CdkDrag, CdkDragPlaceholder],
   templateUrl: './tasks-board.html',
 })
 export class TasksBoard implements OnInit {
