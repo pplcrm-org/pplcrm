@@ -1,3 +1,4 @@
+import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 import { calculateWorkingTimeMs } from '../../../../../../../libs/common/src/lib/sla';
 
 const MS_PER_HOUR = 3_600_000;
@@ -14,8 +15,12 @@ export interface SlaPill {
 export interface SlaInputs {
   /** Workspace SLA target for an email reply, in working hours. */
   emailsHours: number | null | undefined;
+  /** The email's stored folder. Only mail in the Inbox waits for a first response. */
+  folderId: string | null | undefined;
   /** When the inbound email was received. */
   receivedAt: Date | null | undefined;
+  /** The latest reply (`emails.replied_at`). A forward is not a reply: the sender still waits. */
+  repliedAt: Date | string | null | undefined;
   status: string | null | undefined;
   /** '09:00' */
   workingHoursEnd: string | null | undefined;
@@ -38,16 +43,24 @@ function parseWorkingDays(raw: string | null | undefined): number[] {
 
 /**
  * Honest per-thread SLA pill (§5) computed only from data we already have:
- * the received timestamp + the workspace SLA config. We do NOT know the actual
- * first-response time, so a closed thread reports only "Closed" — never a
- * fabricated "sent in 1.2h". Returns null when there's nothing truthful to show.
+ * the received timestamp, whether it was replied to, and the workspace SLA config.
+ * We do NOT know the actual first-response time (`replied_at` is the latest reply), so a
+ * closed thread reports only "Closed" — never a fabricated "sent in 1.2h" — and an open one
+ * that was replied to has no pill: the header already says who replied and when.
+ * Outside the Inbox (Sent, Drafts, Outbox, Trash, Spam) there is no pill at all, not even "Closed".
+ * Returns null when there's nothing truthful to show.
  */
 export function computeEmailSla(inputs: SlaInputs, now: Date = new Date()): SlaPill | null {
+  if (inputs.folderId !== ALL_FOLDERS.INBOX) return null;
+
   const status = (inputs.status ?? 'open').toLowerCase();
 
   if (status === 'closed') {
     return { text: 'Closed', tone: 'neutral' };
   }
+
+  // Replied to: no first response is due any more.
+  if (inputs.repliedAt != null) return null;
 
   const target = inputs.emailsHours;
   const received = inputs.receivedAt;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ALL_FOLDERS } from '../../../../../../../libs/common/src/lib/emails';
 import type { SlaInputs } from './email-sla';
 import { computeEmailSla } from './email-sla';
 
@@ -12,8 +13,10 @@ import { computeEmailSla } from './email-sla';
 // every date below, so each comment gives the Toronto wall clock the UTC instant maps to.
 const ZONE = 'America/Toronto';
 const BASE: SlaInputs = {
+  folderId: ALL_FOLDERS.INBOX,
   status: 'open',
   receivedAt: new Date('2026-01-05T14:00:00Z'), // Mon 09:00
+  repliedAt: null,
   emailsHours: 8,
   workingDays: '1,2,3,4,5',
   workingHoursStart: '09:00',
@@ -39,6 +42,20 @@ describe('computeEmailSla', () => {
 
   it('shows a neutral Closed chip without fabricating a response time', () => {
     expect(computeEmailSla({ ...BASE, status: 'closed' })).toEqual({ text: 'Closed', tone: 'neutral' });
+  });
+
+  it('asks for no first response once the email was replied to, whether it was on time or late', () => {
+    const repliedAt = new Date('2026-01-05T19:00:00Z');
+    expect(computeEmailSla({ ...BASE, repliedAt }, new Date('2026-01-05T20:00:00Z'))).toBeNull();
+    expect(computeEmailSla({ ...BASE, repliedAt }, new Date('2026-01-08T16:00:00Z'))).toBeNull();
+    expect(computeEmailSla({ ...BASE, repliedAt, status: 'closed' })).toEqual({ text: 'Closed', tone: 'neutral' });
+  });
+
+  it.each(['SENT', 'DRAFTS', 'OUTBOX', 'TRASH', 'SPAM'] as const)('shows no pill in %s, open or closed', (folder) => {
+    const now = new Date('2026-01-08T16:00:00Z');
+    const folderId = ALL_FOLDERS[folder];
+    expect(computeEmailSla({ ...BASE, folderId }, now)).toBeNull();
+    expect(computeEmailSla({ ...BASE, folderId, status: 'closed' }, now)).toBeNull();
   });
 
   it('returns null when there is nothing truthful to compute', () => {
