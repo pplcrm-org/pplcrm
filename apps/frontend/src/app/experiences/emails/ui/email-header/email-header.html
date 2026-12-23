@@ -49,7 +49,7 @@
                 (click)="handleForward()"
                 class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
               >
-                <pc-icon name="forward" [size]="4" class="text-base-content/60 scale-x-[-1]"></pc-icon> Forward
+                <pc-icon name="forward" [size]="4" class="text-base-content/60"></pc-icon> Forward
               </button>
             </li>
           </ul>
@@ -151,7 +151,7 @@
               (click)="handleForward()"
               class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
             >
-              <pc-icon [size]="4" name="forward" class="text-base-content/60 scale-x-[-1]"></pc-icon> Forward
+              <pc-icon [size]="4" name="forward" class="text-base-content/60"></pc-icon> Forward
             </button>
           </li>
 
@@ -602,7 +602,7 @@
   @for (marker of answerMarkers(); track marker.kind) {
   <p class="mt-2 flex items-center gap-1.5 text-xs text-base-content/60" data-testid="email-answer-line">
     @if (marker.kind === 'forward') {
-    <pc-icon name="forward" [size]="3" class="scale-x-[-1]"></pc-icon>
+    <pc-icon name="forward" [size]="3"></pc-icon>
     } @else {
     <pc-icon name="reply" [size]="3"></pc-icon>
     }

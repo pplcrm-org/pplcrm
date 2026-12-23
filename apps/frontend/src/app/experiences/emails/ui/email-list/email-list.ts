@@ -260,7 +260,7 @@ export class EmailList {
         items: [
           { label: 'Reply', icon: 'reply', action: () => this.handleReply() },
           { label: 'Reply all', icon: 'reply-all', action: () => this.handleReplyAll() },
-          { label: 'Forward', icon: 'forward', iconClass: 'scale-x-[-1]', action: () => this.handleForward() },
+          { label: 'Forward', icon: 'forward', action: () => this.handleForward() },
         ] as ContextMenuItem[],
       },
       // Section 2: Spam & Read
