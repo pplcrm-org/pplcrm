@@ -55,7 +55,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When you create a task from an email and the sender is one of your contacts, the task is linked to them. Clear the checkbox in the form if it isn’t about them. To unlink a person later, open the task and select **Remove link**.',
+        text: 'When you create a task from an email, the details start with a link to the email, its sender, date and subject. You can change this text before you create the task. If the sender is one of your contacts, the task is linked to them. Clear the checkbox in the form if it isn’t about them. To unlink a person later, open the task and select **Remove link**.',
       },
       { kind: 'h2', id: 'progress', text: 'Work on a task' },
       {

@@ -1,4 +1,11 @@
-<pc-modal-shell #dlg title="Create task from email" icon="add-task" [boxClass]="'max-w-2xl'" [dismissible]="false">
+<pc-modal-shell
+  #dlg
+  title="Create task from email"
+  icon="add-task"
+  [boxClass]="'max-w-2xl'"
+  [dismissible]="false"
+  (closed)="isOpen.set(false)"
+>
   <!-- Reassure the user the thread isn't lost when they leave the inbox for a task (§3) -->
   <p class="-mt-3 mb-5 flex items-center gap-1.5 text-xs text-base-content/60">
     <pc-icon name="paper-clip" [size]="4" class="text-base-content/40"></pc-icon>
@@ -30,14 +37,26 @@
 
     <!-- Details (pre-filled with email thread) -->
     <div class="form-control w-full">
-      <label class="label font-semibold text-sm" for="ct-details">
+      <span class="label font-semibold text-sm">
         <span class="label-text">Description / Details</span>
-      </label>
-      <textarea
-        id="ct-details"
-        class="textarea textarea-bordered h-40 w-full focus:textarea-primary resize-y font-mono text-xs"
-        [formField]="form.details"
-      ></textarea>
+      </span>
+      <!-- Created fresh each time the form opens, so undo never brings back the text of another email. -->
+      @if (isOpen()) {
+      <pc-rich-text-editor
+        class="pc-panel h-48 overflow-hidden"
+        toolbar="email"
+        label="Description / Details"
+        placeholder="Describe this task..."
+        [showFontControls]="false"
+        [value]="form.details().value()"
+        (valueChange)="form.details().value.set($event)"
+      ></pc-rich-text-editor>
+      } @if (form.details().invalid()) {
+      <p class="text-xs text-error mt-1 flex items-center gap-1" role="alert">
+        <pc-icon name="x-mark" [size]="3"></pc-icon>
+        The details are too long. Shorten the text or remove pictures.
+      </p>
+      }
     </div>
 
     <div class="grid grid-cols-2 gap-4">

@@ -3,6 +3,7 @@ import { form, FormField, validateStandardSchema } from '@angular/forms/signals'
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import {
@@ -21,7 +22,7 @@ import { dateKeyToUtcDate, formatDueDate } from '../../../tasks/services/task-du
 
 @Component({
   selector: 'pc-email-create-task-dialog',
-  imports: [FormField, Icon, ModalShell],
+  imports: [FormField, Icon, ModalShell, RichTextEditor],
   templateUrl: './email-create-task-dialog.html',
 })
 export class EmailCreateTaskDialog {
@@ -40,6 +41,9 @@ export class EmailCreateTaskDialog {
   /** The sender when the window was opened, and whether the task will be linked to them. */
   protected readonly sender = signal<{ id: string; name: string } | null>(null);
   protected readonly linkSender = signal(true);
+
+  /** True while the window is open. The details editor exists only then. */
+  protected readonly isOpen = signal(false);
 
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly teamsList = signal<any[]>([]);
@@ -122,6 +126,7 @@ export class EmailCreateTaskDialog {
       }
     }
 
+    this.isOpen.set(true);
     this.dlgRef().show();
   }
 

@@ -10,8 +10,8 @@ const STARTS_WITH_ELEMENT =
 /**
  * A task description as HTML, before it is cleaned.
  *
- * The editor on the task page stores HTML. The New task page, the task dialog of the inbox, an import, an
- * automation and a volunteer's report from the door store plain text. Plain text read as HTML loses its line
+ * The editor on the task page and the one in the inbox's task form store HTML. The New task page, an import,
+ * an automation and a volunteer's report from the door store plain text. Plain text read as HTML loses its line
  * breaks and everything between angle brackets, so it is escaped and its lines are kept.
  */
 export function taskDetailsHtml(details: string | null | undefined): string {
